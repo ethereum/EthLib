@@ -553,7 +553,7 @@ namespace GasCosts
 
 /-- The price to access and write the account that a contract creation deploys, from EIP-8038.
 
-It is the price of a creation in the schedule of Glamsterdam.
+It is the price of a creation in the gas schedule of Glamsterdam.
 
 That price is the write of an account plus a cold access to it, 9000 + 3000 = 12000.
 

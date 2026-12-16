@@ -1245,10 +1245,10 @@
   "The compressed public key and the domain of a URL `enrtree://<key>@<domain>`."
 
 #define DOC_fork_id \
-  "The fork identifier of a node with a schedule at a head: its hash and its next fork."
+  "The fork identifier of a node with a fork schedule at a head: its hash and its next fork."
 
 #define DOC_fork_id_schedule \
-  "The RLP schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain."
+  "The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain."
 
 #define DOC_fork_id_encode \
   "The RLP fork identifier `[FORK_HASH, FORK_NEXT]`, from its 4-byte hash and its next fork."

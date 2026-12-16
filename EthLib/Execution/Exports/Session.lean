@@ -152,10 +152,10 @@ Each event says whether this node sends it, then gives its message ID and its RL
 Each outcome is the verdict on the message and the number of pending requests after it. -/
 def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × ByteArray)) :
     Result (List (String × Nat)) := do
-  let (version, schedule, number, timestamp, events) := args
+  let (version, forkSchedule, number, timestamp, events) := args
   let some v := EthVersion.ofNumber? version
     | rejectArgument none s!"eth/{version} is not a version that EthLib specifies"
-  let s ← Networking.Devp2p.Exports.readSchedule schedule
+  let s ← Networking.Devp2p.Exports.readForkSchedule forkSchedule
   let mut session := EthSession.init v
   let mut outcomes := #[]
   -- The eth session takes its messages as events, each sent or received, in order.
@@ -178,7 +178,7 @@ def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × 
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
 
-The session runs on an eth version, for a node with a schedule and a head block.
+The session runs on an eth version, for a node with a fork schedule and a head block.
 
 Each event says whether this node sends it, then gives its message ID and its RLP data.
 

@@ -198,19 +198,20 @@ theorem environmentStep_blobbasefee_of_le (h : .dencun ≤ fork) {evm : Evm fork
   rw [show GasCosts.OPCODE_BLOBBASEFEE = GasCosts.BASE from rfl]
   cases GasMeter.charge evm.gas GasCosts.BASE <;> rfl
 
-/-- Below the threshold of its mainnet schedule, the word that BLOBBASEFEE pushes is the fee.
+/-- Below the threshold of its mainnet blob schedule, the word that BLOBBASEFEE pushes is the fee.
 
-The block sets no blob price of its own and has the mainnet schedule of its fork.
+The block sets no blob price of its own and has the mainnet blob schedule of its fork.
 
 Then the fee is below `2^256`, so the word is the base fee per blob gas of EIP-4844. -/
 theorem toNat_blobBaseFee_of_lt (h : .dencun ≤ fork) {env : BlockEnvironment fork}
-    (hPrice : env.blobGasPrice = none) (hSchedule : env.blobSchedule h = blobSchedule fork h)
+    (hPrice : env.blobGasPrice = none)
+    (hBlobSchedule : env.blobSchedule h = blobSchedule fork h)
     (hExcess : (env.excessBlobGas h).toNat < blobBaseFeeOverflowExcess fork h) :
     (BitVec.ofNat 256 (env.blobBaseFee h)).toNat =
       getBaseFeePerBlobGas (blobSchedule fork h) (env.excessBlobGas h).toNat := by
   have hfee : env.blobBaseFee h =
       getBaseFeePerBlobGas (blobSchedule fork h) (env.excessBlobGas h).toNat := by
-    simp [BlockEnvironment.blobBaseFee, hPrice, hSchedule]
+    simp [BlockEnvironment.blobBaseFee, hPrice, hBlobSchedule]
   -- Below the threshold the fee is below `2^256`, so reducing it modulo `2^256` keeps it.
   rw [hfee, BitVec.toNat_ofNat]
   exact Nat.mod_eq_of_lt ((getBaseFeePerBlobGas_blobSchedule_lt_iff h _).mpr hExcess)

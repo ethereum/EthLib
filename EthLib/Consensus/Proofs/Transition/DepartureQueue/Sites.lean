@@ -658,7 +658,7 @@ private theorem epoch_registry_cut {fork : Fork} {s t : BeaconState preset fork}
         DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
           (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
         DepartureCoverage s t calls ∧ PartialsAppended electra s t calls := by
-  -- Cut the schedule at registry updates, the only stage that calls the exit queue.
+  -- Cut the stage schedule at registry updates, the only stage that calls the exit queue.
   obtain ⟨rewarded, registered, head, entriesOk, tail⟩ := processEpoch_registryCut ok
   -- The stages before registry updates keep the slot, the registry and both queues.
   have headKept : rewarded.slot = s.slot ∧ rewarded.validators = s.validators ∧
@@ -2030,7 +2030,7 @@ private theorem consolidationRequestsSites_mem {fork : Fork} (electra : .pectra 
     simp only [List.foldlM_cons, headOk, bind, Except.bind] at reached
     exact List.mem_append_right _ (ih replayed reached)
 
-/-- Only a consolidation request that schedules its source moves the consolidation queue.
+/-- Only a consolidation request that sets its source's exit epoch moves the consolidation queue.
 
 Each other block operation keeps the consolidation epoch and balance of the queue. -/
 theorem consolidationQueue_dispatch {fork : Fork} (electra : .pectra ≤ fork)
@@ -2051,7 +2051,7 @@ theorem consolidationQueue_dispatch {fork : Fork} (electra : .pectra ≤ fork)
     ((∃ request, processWithdrawalRequest config s electra request = .ok t) → Kept) ∧
     ((∃ (altair : .altair ≤ fork) (aggregate : SyncAggregate preset),
         processSyncAggregate config checks s altair aggregate = .ok t) → Kept) ∧
-    -- A request returns its state, switches credentials, or schedules its source.
+    -- A request returns its state, switches credentials, or sets the exit epoch of its source.
     (∀ request, processConsolidationRequest config s electra request = .ok t →
       t = s ∨ (∃ index, switchToCompoundingValidator s electra index = .ok t) ∨
         ∃ (sourceIndex targetIndex : ValidatorIndex) (source : Validator),

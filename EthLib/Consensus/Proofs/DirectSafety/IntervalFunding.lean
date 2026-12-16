@@ -144,7 +144,7 @@ def epochReplayAction {fork : Fork} (stage : EpochStage) (pre : BalanceReplay pr
 
 /-- The replay ends after the last balance-changing epoch pass, before effective-balance updates.
 
-It runs the stages before the payments, in the order of the epoch schedule. -/
+It runs the stages before the payments, in the order of the stage schedule. -/
 @[no_expose] def epochBalanceReplay {fork : Fork} (s : BeaconState preset fork) :
     Except TransitionError (BalanceReplay preset fork) :=
   EpochTrace.run (epochReplayAction (config := config) (checks := checks))

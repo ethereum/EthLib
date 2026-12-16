@@ -115,7 +115,7 @@ theorem SIGMA_perm (i : Fin 10) : SIGMA[i].toList.Perm (List.finRange 16) := by
 
 /-- Round `i + 10` is round `i`, RFC 7693 §2.7.
 
-The schedule has 10 rows, so rounds 10 and 11 of BLAKE2b reuse rows 0 and 1. -/
+The message schedule has 10 rows, so rounds 10 and 11 of BLAKE2b reuse rows 0 and 1. -/
 theorem round_add_ten (m v : Vector UInt64 16) (i : Nat) : round m (i + 10) v = round m i v := by
   simp only [round, Nat.add_mod_right]
 

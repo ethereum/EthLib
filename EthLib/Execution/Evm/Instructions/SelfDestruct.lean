@@ -51,15 +51,15 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 `createsAccount` says whether the beneficiary gets an account it lacks. -/
 def selfdestructCost (fork : Fork) (cold createsAccount : Bool) : Nat :=
-  let schedule := gasSchedule fork
+  let forkGas := gasSchedule fork
   -- The base, 5000 from Tangerine Whistle and nothing before.
   --
   -- From Berlin, a cold beneficiary costs the price of a cold access more.
-  schedule.OPCODE_SELFDESTRUCT_BASE + (if cold then schedule.COLD_ACCOUNT_ACCESS else 0) +
+  forkGas.OPCODE_SELFDESTRUCT_BASE + (if cold then forkGas.COLD_ACCOUNT_ACCESS else 0) +
     -- From Tangerine Whistle, a beneficiary that gets an account costs 25000 more.
     --
     -- From Glamsterdam, it costs 9000, the write of an account, by EIP-8038.
-    (if createsAccount then schedule.OPCODE_SELFDESTRUCT_NEW_ACCOUNT else 0)
+    (if createsAccount then forkGas.OPCODE_SELFDESTRUCT_NEW_ACCOUNT else 0)
 
 /-- The state gas of SELFDESTRUCT at fork `fork`.
 

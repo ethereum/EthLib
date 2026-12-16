@@ -19,7 +19,7 @@ sha256sum -c SHA256SUMS
 ```
 
 The `BasicTests/difficulty*.json` files of the same commit are not vendored.
-Their cases name no fork, so the rule would come from the block number and a schedule of forks.
+Their cases name no fork, so the rule would come from the block number and a fork schedule.
 Some also give a block no later than its parent, which the header checks reject.
 
 ```text

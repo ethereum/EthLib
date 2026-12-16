@@ -127,7 +127,7 @@ The first byte is the most significant.
 
 /-! ## One block
 
-The words of the state and of the schedule are record fields. -/
+The words of the state and of the message schedule are record fields. -/
 
 /-- The eight words `a` to `h` of the working variables, or of a hash value. -/
 structure State where
@@ -141,7 +141,7 @@ structure Window where
   (w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 : UInt32)
 
 /--
-The first sixteen words of the schedule are those of the block, FIPS 180-4 §6.2.2, step 1.
+The first sixteen words of the message schedule are those of the block, FIPS 180-4 §6.2.2, step 1.
 
 The block is the `m / 8` bytes of `bytes` from `start`.
 
@@ -162,7 +162,7 @@ def Window.ofBlock (bytes : ByteArray) (start : Nat)
     word 8, word 9, word 10, word 11, word 12, word 13, word 14, word 15⟩
 
 /--
-The schedule sixteen words later, FIPS 180-4 §6.2.2, step 1.
+The message schedule sixteen words later, FIPS 180-4 §6.2.2, step 1.
 
 From the words `W_t` to `W_(t+15)`, it gives the words `W_(t+16)` to `W_(t+31)`.
 
@@ -195,7 +195,7 @@ def Window.next (w : Window) : Window :=
 /--
 Round `t` on the working variables a to h, FIPS 180-4 §6.2.2, step 3.
 
-It takes the constant `K_t^{256}` and the schedule word `W_t`, and adds modulo 2^32.
+It takes the constant `K_t^{256}` and the message schedule word `W_t`, and adds modulo 2^32.
 -/
 @[inline] def round (s : State) (K_t W_t : UInt32) : State :=
   -- `T1 = h + Σ_1^{256}(e) + Ch(e, f, g) + K_t^{256} + W_t`.
@@ -237,7 +237,7 @@ The block is the `m / 8` bytes of `bytes` from `start`, and `H` is `H^(i-1)`.
 def compress (H : State) (bytes : ByteArray) (start : Nat)
     (whole : start + BLOCK_SIZE_BYTES ≤ bytes.size) :
     State :=
-  -- Step 1: the schedule starts with the sixteen words of the block.
+  -- Step 1: the message schedule starts with the sixteen words of the block.
   --
   -- It is computed sixteen words at a time.
   let w0 := Window.ofBlock bytes start whole

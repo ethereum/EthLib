@@ -30,25 +30,25 @@ theorem keccak256_encode_nil :
   rfl
 
 variable {parentFork fork : Fork} {hFork : parentFork ≤ fork} {parent : Header parentFork}
-  {header : Header fork} {schedule : Since .dencun fork BlobSchedule}
+  {header : Header fork} {blobSchedule : Since .dencun fork BlobSchedule}
 
 /-- A valid header passes every check but the proof of work. -/
 theorem checkHeaderWithoutSeal_of_validateHeader
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
-    checkHeaderWithoutSeal hFork parent header schedule = .ok () := by
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
+    checkHeaderWithoutSeal hFork parent header blobSchedule = .ok () := by
   unfold validateHeader at hv
-  cases hc : checkHeaderWithoutSeal hFork parent header schedule with
+  cases hc : checkHeaderWithoutSeal hFork parent header blobSchedule with
   | error e => simp [hc, bind, Except.bind] at hv
   | ok u => rfl
 
 /-- A valid header passes each of its checks. -/
-theorem check_of_validateHeader (hv : validateHeader hFork parent header schedule = .ok ())
-    {c : Bool × BlockError} (hc : c ∈ headerChecks hFork parent header schedule) : c.1 = true :=
+theorem check_of_validateHeader (hv : validateHeader hFork parent header blobSchedule = .ok ())
+    {c : Bool × BlockError} (hc : c ∈ headerChecks hFork parent header blobSchedule) : c.1 = true :=
   (firstFailure_eq_ok_iff _).mp (checkHeaderWithoutSeal_of_validateHeader hv) c hc
 
 /-- A valid header uses at most its gas limit. -/
 theorem gasUsed_le_of_validateHeader
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     header.gasUsed ≤ header.gasLimit := by
   have := check_of_validateHeader hv (c := (decide (header.gasUsed ≤ header.gasLimit),
     .gasUsedAboveLimit header.gasUsed header.gasLimit)) (by simp [headerChecks])
@@ -56,14 +56,14 @@ theorem gasUsed_le_of_validateHeader
 
 /-- A valid header has a gas limit that the rule accepts, across a London transition too. -/
 theorem checkGasLimitAcross_of_validateHeader
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     GasLimit.checkGasLimitAcross parentFork fork header.gasLimit parent.gasLimit = true :=
   check_of_validateHeader hv (c := (GasLimit.checkGasLimitAcross parentFork fork header.gasLimit
     parent.gasLimit, .invalidGasLimit header.gasLimit parent.gasLimit)) (by simp [headerChecks])
 
 /-- With a parent from London on, a valid header has a gas limit that the plain rule accepts. -/
 theorem checkGasLimit_of_validateHeader (hLondon : .london ≤ parentFork)
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     GasLimit.checkGasLimit header.gasLimit parent.gasLimit = true := by
   have h := checkGasLimitAcross_of_validateHeader hv
   have hnot : ¬ (parentFork < .london ∧ .london ≤ fork) := fun ⟨hlt, _⟩ =>
@@ -72,7 +72,7 @@ theorem checkGasLimit_of_validateHeader (hLondon : .london ≤ parentFork)
 
 /-- From London on, a valid header has the base fee that the rule across forks gives. -/
 theorem baseFeeAcross_of_validateHeader (h : .london ≤ fork)
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     header.baseFeePerGas h = expectedBaseFeeAcross parent := by
   have := check_of_validateHeader hv
     (c := (decide (header.baseFeePerGas h = expectedBaseFeeAcross parent),
@@ -82,7 +82,7 @@ theorem baseFeeAcross_of_validateHeader (h : .london ≤ fork)
 
 /-- With a parent from London on, a valid header has the base fee that its parent gives. -/
 theorem baseFee_of_validateHeader (hLondon : .london ≤ parentFork)
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     header.baseFeePerGas (Nat.le_trans hLondon hFork) =
       BaseFee.calculateBaseFeePerGas parent.gasLimit parent.gasUsed
         (parent.baseFeePerGas hLondon) := by
@@ -91,7 +91,7 @@ theorem baseFee_of_validateHeader (hLondon : .london ≤ parentFork)
 
 /-- The first London block, whose parent is before London, has the initial base fee. -/
 theorem baseFee_of_validateHeader_first (h : .london ≤ fork) (hParent : ¬ .london ≤ parentFork)
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     header.baseFeePerGas h = INITIAL_BASE_FEE := by
   rw [baseFeeAcross_of_validateHeader h hv]
   simp [expectedBaseFeeAcross, hParent]
@@ -101,26 +101,26 @@ theorem baseFee_of_validateHeader_first (h : .london ≤ fork) (hParent : ¬ .lo
 Its parent must be from London on. -/
 theorem excessBlobGas_of_checkHeaderWithoutSeal (hLondon : .london ≤ parentFork)
     (h : .dencun ≤ fork)
-    (hc : checkHeaderWithoutSeal hFork parent header schedule = .ok ()) :
-    (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent schedule := by
+    (hc : checkHeaderWithoutSeal hFork parent header blobSchedule = .ok ()) :
+    (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent blobSchedule := by
   have := (firstFailure_eq_ok_iff _).mp hc
     (decide ((header.excessBlobGas h).toNat =
-        expectedExcessBlobGas hLondon h parent schedule),
-      .wrongExcessBlobGas (expectedExcessBlobGas hLondon h parent schedule)
+        expectedExcessBlobGas hLondon h parent blobSchedule),
+      .wrongExcessBlobGas (expectedExcessBlobGas hLondon h parent blobSchedule)
         (header.excessBlobGas h).toNat)
     (by simp [headerChecks, h, hLondon])
   simpa using this
 
 /-- From Dencun, with a parent from London on, a header has the excess blob gas its parent gives. -/
 theorem excessBlobGas_of_validateHeader (hLondon : .london ≤ parentFork) (h : .dencun ≤ fork)
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     -- The parent gives it under the blob schedule of the header.
-    (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent schedule :=
+    (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent blobSchedule :=
   excessBlobGas_of_checkHeaderWithoutSeal hLondon h (checkHeaderWithoutSeal_of_validateHeader hv)
 
 /-- From Paris on, a valid header has a parent from London on. -/
 theorem london_le_of_validateHeader (h : .paris ≤ fork)
-    (hv : validateHeader hFork parent header schedule = .ok ()) : .london ≤ parentFork := by
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) : .london ≤ parentFork := by
   have := check_of_validateHeader hv
     (c := (decide (.london ≤ parentFork), .parentBeforeLondon parentFork))
     (by simp [headerChecks, h])
@@ -128,7 +128,7 @@ theorem london_le_of_validateHeader (h : .paris ≤ fork)
 
 /-- A valid header follows its parent: one number higher, and later in time. -/
 theorem number_timestamp_of_validateHeader
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     header.number = parent.number + 1 ∧ parent.timestamp.toNat < header.timestamp.toNat := by
   constructor
   · simpa using check_of_validateHeader hv
@@ -141,7 +141,7 @@ theorem number_timestamp_of_validateHeader
 
 /-- Before Paris, a valid header has the difficulty that its parent gives. -/
 theorem difficulty_of_validateHeader (h : fork < .paris)
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     header.difficulty = expectedDifficulty parent header := by
   have := check_of_validateHeader hv
     (c := (decide (header.difficulty = expectedDifficulty parent header),
@@ -151,7 +151,7 @@ theorem difficulty_of_validateHeader (h : fork < .paris)
 
 /-- Before Paris, a valid header carries a valid proof of work. -/
 theorem checkProofOfWork_of_validateHeader (h : fork < .paris)
-    (hv : validateHeader hFork parent header schedule = .ok ()) :
+    (hv : validateHeader hFork parent header blobSchedule = .ok ()) :
     checkProofOfWork header = .ok () := by
   unfold validateHeader at hv
   rw [checkHeaderWithoutSeal_of_validateHeader hv] at hv
@@ -164,14 +164,14 @@ theorem checkProofOfWork_of_validateHeader (h : fork < .paris)
 
 The rules read only the header and its parent, not the body of the block or the state. -/
 theorem checkHeaderWithoutSeal_eq_ok_iff :
-    checkHeaderWithoutSeal hFork parent header schedule = .ok () ↔
+    checkHeaderWithoutSeal hFork parent header blobSchedule = .ok () ↔
       -- From Paris, the parent is at London or later.
       --
       -- The number is at least 1.
       (.paris ≤ fork → .london ≤ parentFork) ∧ 1 ≤ header.number ∧
       -- From Dencun, with a parent from London, the excess blob gas is the expected one.
       (∀ (h : .dencun ≤ fork) (hLondon : .london ≤ parentFork),
-        (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent schedule) ∧
+        (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent blobSchedule) ∧
       -- The gas used is at most the gas limit.
       header.gasUsed ≤ header.gasLimit ∧
       -- The gas limit passes its check against the parent's.
@@ -210,8 +210,8 @@ theorem checkHeaderWithoutSeal_eq_ok_iff :
 
 Before Paris it must also pass the check of its proof of work. -/
 theorem validateHeader_eq_ok_iff :
-    validateHeader hFork parent header schedule = .ok () ↔
-      checkHeaderWithoutSeal hFork parent header schedule = .ok () ∧
+    validateHeader hFork parent header blobSchedule = .ok () ↔
+      checkHeaderWithoutSeal hFork parent header blobSchedule = .ok () ∧
         (fork < .paris → checkProofOfWork header = .ok ()) := by
   constructor
   · intro hv

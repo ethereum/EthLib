@@ -30,7 +30,7 @@ namespace EthLib.Execution.Rpc
 
 open Lean (Json)
 open EthLib.Base
-open EthLib.Networking.Devp2p (Schedule activationValue)
+open EthLib.Networking.Devp2p (ForkSchedule activationValue)
 open EthLib.Serialization.JsonRpc (RpcError quantityJson dataJson optionJson)
 open EthLib.Execution.Blocks
 open EthLib.Execution.Fees.BlobBaseFee (chainBlobSchedule)
@@ -94,8 +94,8 @@ def configSystemContracts (config : ChainConfig) (fork : Fork) : List (String ×
 
 [eip-7892]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7892.md#execution-layer-configuration
 -/
-def configBlobsAtForks (s : Schedule) : Bool :=
-  -- EIP-7892 ties each schedule to a fork time; EthLib also accepts one by block at block 0.
+def configBlobsAtForks (s : ForkSchedule) : Bool :=
+  -- EIP-7892 ties each blob schedule to a fork time; EthLib also accepts one by block at block 0.
   s.config.blobSchedules.all fun (_, activation, _) =>
     match activation with
     | .block n => n == 0
@@ -112,7 +112,7 @@ def configTimeKnown (config : ChainConfig) (fork : Fork) : Bool :=
 /-- The activation time of the configuration at a head: the last fork time it has reached.
 
 It is zero when the head has reached no fork time after genesis. -/
-def configCurrentTime (s : Schedule) (timestamp : Nat) : Nat :=
+def configCurrentTime (s : ForkSchedule) (timestamp : Nat) : Nat :=
   -- EIP-7910: 0 for genesis, else the last fork time at or before the head.
   (0 :: s.forkTimes.filter (· ≤ timestamp)).getLast (by simp)
 
@@ -148,7 +148,8 @@ It fails on a chain ID of 0, or on a passed fork block or time of `2^64` or more
 The block number stays fixed for future timestamp forks.
 
 The fork ID is then the one of that activation when the head has passed every fork block. -/
-def configObject (s : Schedule) (number activationTime : Nat) : Except RpcError ConfigObject := do
+def configObject (s : ForkSchedule) (number activationTime : Nat) :
+    Except RpcError ConfigObject := do
   -- EIP-7910: 0 stands for genesis, so the time is at least that of genesis.
   let timestamp := max s.genesisTime activationTime
   -- The fork active then, else EthLib's choice of code -32001.
@@ -187,14 +188,14 @@ def configObject (s : Schedule) (number activationTime : Nat) : Except RpcError 
 /-- Whether the node supports the fork that is active at a fork time, at a head's block number.
 
 The supported forks run up to Glamsterdam. -/
-def configSupported (s : Schedule) (number time : Nat) : Bool :=
+def configSupported (s : ForkSchedule) (number time : Nat) : Bool :=
   -- EthLib's choice: the report covers the forks up to Glamsterdam.
   match s.config.activeFork number (max s.genesisTime time) with
   | some fork => decide (fork ≤ .glamsterdam)
   | none => false
 
 /-- The fork times after a head whose forks the node supports, in ascending order. -/
-def configFutureTimes (s : Schedule) (number timestamp : Nat) : List Nat :=
+def configFutureTimes (s : ForkSchedule) (number timestamp : Nat) : List Nat :=
   -- The fork times after the head whose forks EthLib supports, so a later fork is left out.
   --
   -- A fork at a block after genesis has no time, so it is never among them, as EIP-7910 asks.
@@ -239,7 +240,7 @@ def ConfigReport.toJson (r : ConfigReport) : Json :=
 namespace ChainView
 
 /-- The fork-ID schedule of the view, when the view knows its genesis hash and timestamp. -/
-def forkIdSchedule? (v : ChainView) : Option Schedule :=
+def forkIdSchedule? (v : ChainView) : Option ForkSchedule :=
   -- EIP-6122: the fork hash starts from the genesis hash, and a fork at genesis is no fork.
   v.genesis.map fun (genesisHash, genesisTime) =>
     ⟨genesisHash, genesisTime, v.config, v.mergeForkBlock⟩

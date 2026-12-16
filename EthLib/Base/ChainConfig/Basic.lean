@@ -77,9 +77,9 @@ def activeFork (config : ChainConfig) (number timestamp : Nat) : Option Fork :=
 
 /-- The last blob schedule in the list whose activation the block has reached, if any.
 
-Without one, the block's fork uses the schedule of its EIPs. -/
+Without one, the block's fork uses the blob schedule of its EIPs. -/
 def blobScheduleAt (config : ChainConfig) (number timestamp : Nat) : Option BlobSchedule :=
-  -- Search from the end, so of two schedules at one block the later one holds.
+  -- Search from the end, so of two blob schedules at one block the later one holds.
   (config.blobSchedules.reverse.find? fun entry => entry.2.1.reached number timestamp).map
     (·.2.2)
 

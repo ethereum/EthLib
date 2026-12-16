@@ -76,7 +76,7 @@ GENESIS_BLOCKS = [
 #
 # Repository: ethereum/EIPs
 # Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
-FORK_SCHEDULES = {
+FORK_BLOB_SCHEDULES = {
     "cancun": (3, 6, 3_338_477),
     "prague": (6, 9, 5_007_716),
     "bpo1": (10, 15, 8_346_193),
@@ -150,11 +150,12 @@ def test_configuration_is_the_genesis_file() -> None:
 
 
 def test_blob_schedules_are_those_of_the_forks() -> None:
-    """Each schedule of the genesis file is the one of its fork's EIP, so none is Sepolia's own."""
-    schedules = GENESIS["config"]["blobSchedule"]
+    """Each blob schedule of the genesis file is its fork's EIP's, so none is Sepolia's own."""
+    blob_schedules = GENESIS["config"]["blobSchedule"]
     assert {
-        fork: (s["target"], s["max"], s["baseFeeUpdateFraction"]) for fork, s in schedules.items()
-    } == FORK_SCHEDULES
+        fork: (s["target"], s["max"], s["baseFeeUpdateFraction"])
+        for fork, s in blob_schedules.items()
+    } == FORK_BLOB_SCHEDULES
 
 
 # The Glamsterdam time of Hoodi, under the key "amsterdamTime".
@@ -249,7 +250,7 @@ def test_fork_ids() -> None:
         ]
     ] + [(fork, TIME, time) for time, _, fork, _ in TIMES]
     # Paris activates by total difficulty, so the merge netsplit block takes its place.
-    chain = forkid.schedule(
+    chain = forkid.fork_schedule(
         genesis_hash(),
         int(GENESIS["timestamp"], 16),
         forks,

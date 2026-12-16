@@ -283,14 +283,14 @@ theorem validateLightClientUpdate_nextSyncCommittee {config : Config}
     isValidNormalizedMerkleBranch_value (nextSyncCommitteeGindexAtSlot_named indexed) valid state
       rooted read⟩
 
-/-- The client reads each light client node at the index of the fork that the schedule gives.
+/-- The client reads each light client node at the index of the fork that the fork schedule gives.
 
 This gives the index hypothesis of the theorems below for a state of the fork of the slot. -/
 theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fork}
-    -- Take a slot whose fork in the schedule is from Altair, and a store of that fork or later.
+    -- Take a slot of a fork from Altair in the fork schedule, and a store of that fork or later.
     (altair : .altair ≤ stateFork) (later : stateFork ≤ fork)
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset slot) = stateFork)
-    -- The schedule must start Electra no later than Fulu, and Gloas no later than Heze.
+    -- The fork schedule must start Electra no later than Fulu, and Gloas no later than Heze.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
     (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
     -- The finalized root and the two committees then sit at the indices of the fork of the slot.

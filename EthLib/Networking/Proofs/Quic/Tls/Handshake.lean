@@ -61,9 +61,9 @@ theorem complete_keySchedule (config : Config) (expected : Option ByteArray) (st
     keySchedule (bytesOfVector result.negotiated.sharedSecret) result.negotiated.helloTranscript
       result.negotiated.serverTranscript = .ok result.negotiated.secrets := by
   simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-  obtain ⟨negotiated, _, secrets, schedule, peer, _, rfl⟩ := accepted
+  obtain ⟨negotiated, _, secrets, keySchedule, peer, _, rfl⟩ := accepted
   cases Option.some.inj completed
-  exact mapError_ok_iff.mp schedule
+  exact mapError_ok_iff.mp keySchedule
 
 /-- ALPN rejects a parsed client offer without the libp2p application protocol. -/
 theorem serverClientHello_alpn (config : Config) (state : State) (hello : ClientHello)
@@ -449,7 +449,7 @@ private theorem serverStep_completion_phase {config : Config} {state : State}
     simp at completed
   all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
 
-/-- Every completed client step has passed the common authentication and schedule boundary. -/
+/-- Every completed client step has passed the common authentication and key schedule boundary. -/
 theorem clientStep_complete (config : Config) (expected : ByteArray) (state : State)
     (input : FlightMessage) (step : Step) (result : Completion)
     (accepted : clientStep config expected state input = .ok step)
@@ -458,7 +458,7 @@ theorem clientStep_complete (config : Config) (expected : ByteArray) (state : St
   obtain ⟨-, value, -, final⟩ := clientStep_completion_phase accepted completed
   exact clientFinished_complete config expected state value input step final
 
-/-- Every completed listener step has passed the common authentication and schedule boundary. -/
+/-- Every completed listener step has passed the common authentication and key schedule boundary. -/
 theorem serverStep_complete (config : Config) (state : State) (input : FlightMessage)
     (step : Step) (result : Completion)
     (accepted : serverStep config state input = .ok step)
@@ -503,7 +503,7 @@ theorem serverStep_peerId (config : Config) (state : State) (input : FlightMessa
 
 /-- The secrets of two completions are equal when their ECDHE secrets and transcripts are equal.
 
-The schedule is a function of those three inputs; no protocol agreement is claimed. -/
+The key schedule is a function of those three inputs; no protocol agreement is claimed. -/
 theorem completion_secrets_eq_of_inputs (clientConfig serverConfig : Config) (expected : ByteArray)
     (clientState serverState : State) (clientInput serverInput : FlightMessage)
     (clientStepResult serverStepResult : Step) (client server : Completion)
@@ -520,12 +520,12 @@ theorem completion_secrets_eq_of_inputs (clientConfig serverConfig : Config) (ex
     clientState clientInput clientStepResult client clientAccepted clientCompleted
   obtain ⟨serverFinal, serverOutput, serverBoundary⟩ := serverStep_complete serverConfig
     serverState serverInput serverStepResult server serverAccepted serverCompleted
-  have clientSchedule := complete_keySchedule clientConfig (some expected) clientFinal
+  have clientKeySchedule := complete_keySchedule clientConfig (some expected) clientFinal
     clientOutput clientStepResult client clientBoundary clientCompleted
-  have serverSchedule := complete_keySchedule serverConfig none serverFinal
+  have serverKeySchedule := complete_keySchedule serverConfig none serverFinal
     serverOutput serverStepResult server serverBoundary serverCompleted
-  rw [← shared, ← hello, ← finished] at serverSchedule
-  exact Except.ok.inj (clientSchedule.symm.trans serverSchedule)
+  rw [← shared, ← hello, ← finished] at serverKeySchedule
+  exact Except.ok.inj (clientKeySchedule.symm.trans serverKeySchedule)
 
 /-! ## States reached from a start -/
 

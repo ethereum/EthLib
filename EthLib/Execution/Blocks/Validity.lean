@@ -73,14 +73,14 @@ def parentBlobGasUsed {parentFork : Fork} (parent : Header parentFork) : Nat :=
 
 /-- The excess blob gas that a parent gives to a header at `fork`, from Dencun on.
 
-The blob schedule is the header's, by default the schedule of the fork. -/
+The blob schedule is the header's, by default the blob schedule of the fork. -/
 def expectedExcessBlobGas {parentFork fork : Fork} (hLondon : .london ≤ parentFork)
     (h : .dencun ≤ fork) (parent : Header parentFork)
-    (schedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) : Nat :=
+    (blobSchedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) : Nat :=
   -- EIP-4844: the excess blob gas follows from the excess blob gas and blob gas used of the parent.
   --
   -- From Osaka it also reads the base fee of the parent, by EIP-7918, under the blob schedule.
-  BlobBaseFee.calcExcessBlobGas fork (schedule h)
+  BlobBaseFee.calcExcessBlobGas fork (blobSchedule h)
     (parentExcessBlobGas parent) (parentBlobGasUsed parent) (parent.baseFeePerGas hLondon)
 
 /-- The excess blob gas that a parent gives to a child at `fork`, number and time, from Dencun.
@@ -89,7 +89,7 @@ It is 0 before Dencun, where a header has no excess, and on a parent before Lond
 
 A parent before London has no base fee, and so no blob gas fields.
 
-The schedule is that of the chain at the number and the time of the child. -/
+The blob schedule is that of the chain at the number and the time of the child. -/
 def childExcessBlobGas (config : ChainConfig) (fork : Fork) {parentFork : Fork}
     (parent : Header parentFork) (number time : Nat) : Nat :=
   if h : .dencun ≤ fork then
@@ -134,10 +134,10 @@ From Paris on, the parent must be from London on, as the base fee and the blob g
 
 Before Paris, the difficulty follows its rule; from Paris on, the proof-of-work fields are fixed.
 
-The blob schedule is the header's, by default the schedule of the fork. -/
+The blob schedule is the header's, by default the blob schedule of the fork. -/
 def headerChecks {parentFork fork : Fork} (_hFork : parentFork ≤ fork)
     (parent : Header parentFork) (header : Header fork)
-    (schedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
+    (blobSchedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
     List (Bool × BlockError) :=
   -- From Paris, a parent before London has no base fee to read.
   --
@@ -150,7 +150,7 @@ def headerChecks {parentFork fork : Fork} (_hFork : parentFork ≤ fork)
   let excessCheck :=
     if h : .dencun ≤ fork then
       if hLondon : .london ≤ parentFork then
-        let expected := expectedExcessBlobGas hLondon h parent schedule
+        let expected := expectedExcessBlobGas hLondon h parent blobSchedule
         let actual := (header.excessBlobGas h).toNat
         [(decide (actual = expected), BlockError.wrongExcessBlobGas expected actual)]
       else []
@@ -209,24 +209,24 @@ def headerChecks {parentFork fork : Fork} (_hFork : parentFork ≤ fork)
 
 The parent can be at an earlier fork, when the header is the first of a fork.
 
-The blob schedule is the header's, by default the schedule of the fork. -/
+The blob schedule is the header's, by default the blob schedule of the fork. -/
 def checkHeaderWithoutSeal {parentFork fork : Fork} (hFork : parentFork ≤ fork)
     (parent : Header parentFork) (header : Header fork)
-    (schedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
+    (blobSchedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
     Except BlockError Unit :=
   -- The header checks run in a fixed order, and the first that fails gives the error of the header.
-  firstFailure (headerChecks hFork parent header schedule)
+  firstFailure (headerChecks hFork parent header blobSchedule)
 
 /-- Check a header at `fork` against its parent at `parentFork`, at every fork.
 
 Before Paris, the proof of work is checked last, after every other check passes.
 
-The blob schedule is the header's, by default the schedule of the fork. -/
+The blob schedule is the header's, by default the blob schedule of the fork. -/
 def validateHeader {parentFork fork : Fork} (hFork : parentFork ≤ fork)
     (parent : Header parentFork) (header : Header fork)
-    (schedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
+    (blobSchedule : Since .dencun fork BlobSchedule := BlobBaseFee.blobSchedule fork) :
     Except BlockError Unit := do
-  checkHeaderWithoutSeal hFork parent header schedule
+  checkHeaderWithoutSeal hFork parent header blobSchedule
   -- Before Paris, last, the proof of work: `n <= 2^256 / H_d` and `m = H_m`.
   if fork < .paris then (checkProofOfWork header).mapError .proofOfWork
 

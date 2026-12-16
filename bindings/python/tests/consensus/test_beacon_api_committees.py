@@ -28,7 +28,7 @@ SYNC_COMMITTEE_SUBNET_COUNT = 4
 EPOCH = 20
 SLOT = EPOCH * SLOTS_PER_EPOCH
 
-# The minimal configuration does not schedule Gloas, so the PTC tests start it at epoch 0.
+# Gloas is at the far future epoch in minimal, so the PTC tests start it at epoch 0.
 GLOAS = {"GLOAS_FORK_EPOCH": "0"}
 
 

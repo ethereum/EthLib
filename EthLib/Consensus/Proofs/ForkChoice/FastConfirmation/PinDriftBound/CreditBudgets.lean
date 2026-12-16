@@ -2193,7 +2193,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     simp only [actualBalanceAt, Array.getElem?_eq_none (show
       split.balances.data.size ≤ v.toNat by omega), Option.map_none,
       Option.getD_none]
-  -- the key is not yet active at a state before the one that schedules it
+  -- the key is not yet active at a state before the one that sets its activation epoch
   have ahead : ∀ m : ForkedBeaconState preset, Run config checks m z → ∀ w : Validator,
       m.state.validators.data[v.toNat]? = some w → w.activationEpoch ≠ FAR_FUTURE_EPOCH →
         (getCurrentEpoch m.state).toNat + 1 < w.activationEpoch.toNat :=

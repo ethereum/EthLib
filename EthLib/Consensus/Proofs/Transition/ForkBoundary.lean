@@ -7,7 +7,7 @@ public import EthLib.Consensus.Transition.ForkBoundary
 /-!
 # Proofs: the state transition across a fork boundary
 
-An upgrade moves the state to the next consensus fork of the schedule.
+An upgrade moves the state to the next consensus fork of the fork schedule.
 
 Before the first slot of the next fork epoch, the slots and blocks run as in one fork.
 
@@ -32,7 +32,7 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- An upgrade moves the state to the next consensus fork of the schedule. -/
+/-- An upgrade moves the state to the next consensus fork of the fork schedule. -/
 theorem upgradeNext_fork {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) :

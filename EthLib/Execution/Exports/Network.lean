@@ -97,11 +97,11 @@ def decodeExport (version id : UInt64) (data : ByteArray) : Result ByteArray := 
 
 It returns true on acceptance, and raises the code of the refusal otherwise. -/
 @[export eth_check_status]
-def checkStatusExport (version : UInt64) (schedule : ByteArray) (number timestamp : UInt64)
+def checkStatusExport (version : UInt64) (forkSchedule : ByteArray) (number timestamp : UInt64)
     (data : ByteArray) : Result Bool := do
   let v ← readVersion version
-  -- A schedule crosses the boundary as the fork identifier exports read it.
-  let s ← Networking.Devp2p.Exports.readSchedule schedule
+  -- A fork schedule crosses the boundary as the fork identifier exports read it.
+  let s ← Networking.Devp2p.Exports.readForkSchedule forkSchedule
   match Message.decode v STATUS_ID data with
   | .error e => toResult none (.error e : Except EthError Bool)
   | .ok (.status status) =>

@@ -91,7 +91,7 @@ def specValuePy : BeaconApi.SpecValue → Json
   | .bytes value => hexString value
   | .text value => .str value
   | .list items => .arr (items.map specValuePy).toArray
-  | .scheduleEntry fields => Json.mkObj (fields.map fun (name, value) => (name, toJson value))
+  | .epochEntry fields => Json.mkObj (fields.map fun (name, value) => (name, toJson value))
 
 /-- The values of a preset or a configuration, each under its name, with numbers as numbers. -/
 def entriesJson (entries : List (String × BeaconApi.SpecValue)) : Json :=
@@ -124,8 +124,8 @@ def configOf : String → Result Config
 
 /-- A configuration, if its blob schedule and its gas limit schedule meet the rules of their forks.
 
-The specification forbids a schedule that breaks them, so such a configuration fails with code 0. -/
-def checkSchedules (preset : Preset) (config : Config) : Result Config := do
+The specification forbids a blob or gas limit schedule that breaks them, so the error has code 0. -/
+def checkBlobAndGasLimitSchedules (preset : Preset) (config : Config) : Result Config := do
   unless config.blobScheduleValid preset do
     rejectArgument none ("configuration: a blob schedule needs distinct epochs, " ++
       "each at least FULU_FORK_EPOCH, and limits of at most MAX_BLOB_COMMITMENTS_PER_BLOCK")
@@ -146,8 +146,8 @@ def configWith (name replacements : ByteArray) : Result Config := do
     UnreadArgument.mk s!"configuration: {e}")
   let replaced ← toResult none ((fromJson? ((toJson config).mergeObj replaced)).mapError fun e =>
     UnreadArgument.mk s!"configuration: {e}")
-  -- A schedule that breaks the rules of its fork has code 0.
-  checkSchedules (← presetOf name) replaced
+  -- A blob schedule or a gas limit schedule that breaks the rules of its fork has code 0.
+  checkBlobAndGasLimitSchedules (← presetOf name) replaced
 
 /-- The configuration of a name, with some of its values replaced by those of a `dict`. -/
 def configWithValue (name : String) (replacements : Option PyValue) : Result Config := do
@@ -164,8 +164,8 @@ def configWithValue (name : String) (replacements : Option PyValue) : Result Con
           UnreadArgument.mk s!"configuration: {e}")
     -- Any other value than a `dict` has code 0.
     | some _ => rejectArgument none "configuration: expected a dict"
-  -- A schedule that breaks the rules of its fork has code 0 as well.
-  checkSchedules (← presetOf name) config
+  -- A blob schedule or a gas limit schedule that breaks the rules of its fork has code 0 too.
+  checkBlobAndGasLimitSchedules (← presetOf name) config
 
 /-- The consensus fork in force at the fork of a name, for the forks from Phase 0 to Hegotá. -/
 def forkOf (name : ByteArray) : Result Fork := do

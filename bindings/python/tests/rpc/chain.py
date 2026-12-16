@@ -74,7 +74,7 @@ def chain_config(config: Mapping[str, Any]) -> dict[str, Any]:
         for key, fork in GENESIS_FORKS.items()
     ]
     # Each blob schedule starts at the time of the fork whose name it carries.
-    schedules = [
+    blob_schedules = [
         ["time", config[f"{name}Time"], s["target"], s["max"], s["baseFeeUpdateFraction"]]
         for name, s in config["blobSchedule"].items()
     ]
@@ -82,7 +82,7 @@ def chain_config(config: Mapping[str, Any]) -> dict[str, Any]:
         "chainId": config["chainId"],
         "depositContractAddress": config["depositContractAddress"],
         "activations": activations,
-        "blobSchedules": schedules,
+        "blobSchedules": blob_schedules,
         # The FORK_NEXT_VALUE of EIP-3675; without it, the fork ID would omit the Merge.
         "mergeForkBlock": config["mergeNetsplitBlock"],
     }

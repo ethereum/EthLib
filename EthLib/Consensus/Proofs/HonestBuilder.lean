@@ -166,7 +166,7 @@ end Build
 
 /-- The root that a builder signs for a bid is the root of its check in a scheduled state.
 
-The checking state must give its current epoch the version that the schedule gives the bid. -/
+The checking state must give its current epoch the version that the fork schedule gives the bid. -/
 theorem builderSigningRoot_bid {config : Config} {signerFork : Base.Fork}
     {signer : BeaconState preset signerFork} {bid : ExecutionPayloadBid preset fork} {root : Root}
     (chain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot)
@@ -202,7 +202,7 @@ private theorem verify_of_signed {key : Signatures.SecretKey}
 
 The builder may sign from a state of any fork on the chain, such as the last state before Gloas.
 
-The checking state must give its current epoch the version that the schedule gives the bid. -/
+The checking state must give its current epoch the version that the fork schedule gives the bid. -/
 theorem verifyExecutionPayloadBidSignature_of_sign {config : Config}
     (gloas : .glamsterdam ≤ fork) {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
     {signed : SignedExecutionPayloadBid preset fork} {key : Signatures.SecretKey}

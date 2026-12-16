@@ -34,7 +34,7 @@ GENESIS: Final = json_values.as_object(json_values.load(FIXTURES / "genesis.json
 LONDON: Final[int] = json_values.as_int(GENESIS, "londonBlock")
 
 # The time from which each blob schedule of the chain holds, by its name in the configuration.
-SCHEDULE_TIMES: Final = {
+BLOB_SCHEDULE_TIMES: Final = {
     name: json_values.as_int(GENESIS, f"{name}Time")
     for name in json_values.as_object(GENESIS, "blobSchedule")
 }
@@ -60,14 +60,14 @@ def _header(number: int) -> tuple[int, int, int]:
     return as_int(header[9]), as_int(header[10]), base_fee
 
 
-def _schedule(timestamp: int) -> dict[str, int] | None:
+def _blob_schedule_at(timestamp: int) -> dict[str, int] | None:
     """The blob schedule of the chain at a time, or None before Cancun."""
-    reached = [name for name, time in SCHEDULE_TIMES.items() if time <= timestamp]
+    reached = [name for name, time in BLOB_SCHEDULE_TIMES.items() if time <= timestamp]
     if not reached:
         return None
-    name = max(reached, key=SCHEDULE_TIMES.__getitem__)
-    schedule = json_values.as_object(GENESIS, "blobSchedule", name)
-    return {field: json_values.as_int(value) for field, value in schedule.items()}
+    name = max(reached, key=BLOB_SCHEDULE_TIMES.__getitem__)
+    blob_schedule = json_values.as_object(GENESIS, "blobSchedule", name)
+    return {field: json_values.as_int(value) for field, value in blob_schedule.items()}
 
 
 def _fake_exponential(factor: int, numerator: int, denominator: int) -> int:
@@ -83,12 +83,12 @@ def _fake_exponential(factor: int, numerator: int, denominator: int) -> int:
 def _blob_fields(number: int) -> tuple[int, float]:
     """The base fee per blob gas of a block and its blob gas ratio, both 0 before Cancun."""
     header = as_list(_block(number)[0])
-    schedule = _schedule(as_int(header[11]))
-    if schedule is None:
+    blob_schedule = _blob_schedule_at(as_int(header[11]))
+    if blob_schedule is None:
         return 0, 0
     # From Cancun, the blob gas used and the excess blob gas are fields 17 and 18 of the header.
-    fee = _fake_exponential(1, as_int(header[18]), schedule["baseFeeUpdateFraction"])
-    return fee, as_int(header[17]) / (schedule["max"] * GAS_PER_BLOB)
+    fee = _fake_exponential(1, as_int(header[18]), blob_schedule["baseFeeUpdateFraction"])
+    return fee, as_int(header[17]) / (blob_schedule["max"] * GAS_PER_BLOB)
 
 
 def _tips(number: int) -> list[int]:
@@ -223,7 +223,7 @@ def test_whole_history() -> None:
 
 def test_ratio_digits() -> None:
     """A ratio is written with 18 decimal places, rounded down."""
-    # Block 42 carries one blob under the Cancun schedule, whose most is six blobs.
+    # Block 42 carries one blob under the Cancun blob schedule, whose most is six blobs.
     text = _serve_text("eth_feeHistory", ["0x1", "0x2a", []])
     assert '"blobGasUsedRatio":[0.166666666666666666]' in text
 
@@ -485,7 +485,7 @@ def test_base_fee_takes_no_parameter() -> None:
 def test_blob_base_fee_is_for_child_of_head(
     excess_blobs: int, next_fork: bool, expected: list[str]
 ) -> None:
-    """`eth_blobBaseFee` gives the blob fee of the head's child, under the head's schedule."""
+    """`eth_blobBaseFee` gives the blob fee of the head's child, under the head's blob schedule."""
     state = genesis_state({})
     config = {
         "chainId": 1,
@@ -631,7 +631,7 @@ def test_blob_base_fee_reserve_price_from_osaka(base_fee: int, next_excess_blobs
     )
     (blob_fee,) = chain.serve([request_text("eth_blobBaseFee", [])])
     assert blob_fee is not None
-    # The Osaka schedule keeps the target of 6 blobs and the update fraction of Prague.
+    # The Osaka blob schedule keeps the target of 6 blobs and the update fraction of Prague.
     head_fee = _fake_exponential(1, 80 * GAS_PER_BLOB, 5007716)
     # The reserve price holds when 2^13 gas at the base fee costs more than a blob at the blob fee.
     assert (2**13 * base_fee > GAS_PER_BLOB * head_fee) == (next_excess_blobs == 80)

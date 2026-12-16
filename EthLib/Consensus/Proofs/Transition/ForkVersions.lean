@@ -160,7 +160,7 @@ private def ForkEntry (config : Config) (fork : Fork) (versions : ForkVersions) 
     ∃ previous epoch, config.nextConsensusFork previous = some (fork, epoch) ∧
       versions = ⟨config.forkVersion previous, config.forkVersion fork, epoch⟩
 
-/-- A fork follows at most one fork in the schedule, at one epoch. -/
+/-- A fork follows at most one fork in the fork schedule, at one epoch. -/
 private theorem nextConsensusFork_unique {previous other fork : Fork} {epoch later : Epoch}
     (one : config.nextConsensusFork previous = some (fork, epoch))
     (two : config.nextConsensusFork other = some (fork, later)) :
@@ -170,7 +170,7 @@ private theorem nextConsensusFork_unique {previous other fork : Fork} {epoch lat
     obtain ⟨rfl, rfl⟩ := one <;>
     cases other <;> simp_all [Config.nextConsensusFork]
 
-/-- A fork that follows another in the schedule is Altair or later. -/
+/-- A fork that follows another in the fork schedule is Altair or later. -/
 private theorem altair_le_of_nextConsensusFork {previous fork : Fork} {epoch : Epoch}
     (next : config.nextConsensusFork previous = some (fork, epoch)) : .altair ≤ fork := by
   cases previous <;>

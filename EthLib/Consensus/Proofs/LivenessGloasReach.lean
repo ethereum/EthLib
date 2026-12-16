@@ -3,7 +3,7 @@ module
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Bound
 public import EthLib.Consensus.Proofs.LivenessContinuation
 public import EthLib.Consensus.Proofs.PlausibleLivenessSteps
-public import EthLib.Consensus.Proofs.Transition.Schedule
+public import EthLib.Consensus.Proofs.Transition.OnForkSchedule
 
 /-!
 # Proofs: a window of empty slots that stays before Gloas does not reach Gloas
@@ -25,13 +25,13 @@ open Base Cryptography.Bls DirectSafety.Apriori
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- A state on the schedule at the Gloas fork epoch is at Gloas or later. -/
-private theorem glamsterdam_le_of_onSchedule {z : ForkedBeaconState preset}
-    (on : OnSchedule config z)
+/-- A state on the fork schedule at the Gloas fork epoch is at Gloas or later. -/
+private theorem glamsterdam_le_of_onForkSchedule {z : ForkedBeaconState preset}
+    (on : OnForkSchedule config z)
     (reached : (getCurrentEpoch z.state).toNat = config.GLOAS_FORK_EPOCH.toNat) :
     .glamsterdam ≤ z.fork := by
   have same : getCurrentEpoch z.state = config.GLOAS_FORK_EPOCH := UInt64.toNat_inj.mp reached
-  unfold OnSchedule at on
+  unfold OnForkSchedule at on
   rw [on]
   exact Config.le_consensusForkAtEpoch (fork := .glamsterdam) rfl (UInt64.le_of_eq same.symm)
 
@@ -69,7 +69,7 @@ theorem reachesGloas_eq_false_of_slots
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
         w.fork < .glamsterdam ∧ ∃ next, advanceSlotAcross config checks w = .ok next) :
     reachesGloas config x ((getCurrentEpoch x.state).toNat + 1) = false := by
-  have on : OnSchedule config x := scheduled
+  have on : OnForkSchedule config x := scheduled
   -- The state itself is before Gloas.
   have early := (slots x .nil rfl (by omega)).1
   simp only [reachesGloas, Bool.or_eq_false_iff, decide_eq_false_iff_not,
@@ -82,7 +82,7 @@ theorem reachesGloas_eq_false_of_slots
     fun w run none same => (slots w run none (by rw [same]; omega)).2
   have late₁ : ¬(getCurrentEpoch z₁.state).toNat = config.GLOAS_FORK_EPOCH.toNat := fun reached =>
     Nat.not_le_of_lt (slots z₁ run₁ none₁ (by omega)).1
-      (glamsterdam_le_of_onSchedule (run₁.onSchedule ordered on) reached)
+      (glamsterdam_le_of_onForkSchedule (run₁.onForkSchedule ordered on) reached)
   -- The Gloas fork epoch is then two epochs ahead: empty slots reach its first slot too.
   obtain ⟨z₂, run₂, none₂, epoch₂, -⟩ := exists_emptyContinuation positive
     (UInt64.le_of_lt fresh₁) fun w run none same =>
@@ -90,7 +90,8 @@ theorem reachesGloas_eq_false_of_slots
         rw [same]; omega)).2
   have none : (run₁.append run₂).blockCount = 0 := by rw [Run.blockCount_append, none₁, none₂]
   exact Nat.not_le_of_lt (slots z₂ (run₁.append run₂) none (by omega)).1
-    (glamsterdam_le_of_onSchedule ((run₁.append run₂).onSchedule ordered on) (by omega))
+    (glamsterdam_le_of_onForkSchedule ((run₁.append run₂).onForkSchedule ordered on)
+      (by omega))
 
 /-- From genesis, a window of empty slots through two epochs before Gloas does not reach Gloas. -/
 theorem reachesGloas_eq_false_of_genesis
@@ -107,12 +108,12 @@ theorem reachesGloas_eq_false_of_genesis
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 2 →
         w.fork < .glamsterdam ∧ ∃ next, advanceSlotAcross config checks w = .ok next) :
     reachesGloas config x ((getCurrentEpoch x.state).toNat + 1) = false := by
-  -- A genesis state is at Phase 0 and slot zero, so on the schedule.
-  have start : OnSchedule config g := by
+  -- A genesis state is at Phase 0 and slot zero, so on the fork schedule.
+  have start : OnForkSchedule config g := by
     obtain ⟨_, _, _, phase0, initialized⟩ := genesis
-    exact (onSchedule_iff_of_phase0 ordered phase0
+    exact (onForkSchedule_iff_of_phase0 ordered phase0
       (initializeBeaconStateFromEth1_checkpoints initialized).1).mpr altairLater
-  exact reachesGloas_eq_false_of_slots ordered positive (shared.onSchedule ordered start)
+  exact reachesGloas_eq_false_of_slots ordered positive (shared.onForkSchedule ordered start)
     (headerSlot_le_of_run genesis shared) slots
 
 end EthLib.Consensus

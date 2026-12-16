@@ -162,11 +162,11 @@ end Message
 /--
 The session after the peer sends the message `m`, and what to do with the message.
 
-The node has the schedule `s`, and its head has a block number and a timestamp.
+The node has the fork schedule `s`, and its head has a block number and a timestamp.
 
 The content of a response is checked apart, by the checks of each message.
 -/
-def receiveEth (s : Schedule) (number timestamp : Nat) (session : EthSession) (m : Message) :
+def receiveEth (s : ForkSchedule) (number timestamp : Nat) (session : EthSession) (m : Message) :
     Except EthSessionError (EthSession × EthVerdict) := do
   match session.remoteStatus with
   -- The section Basic Operation asks each side to send Status first.
@@ -298,8 +298,8 @@ def EthEvent.announcedHashes : EthEvent → List Hash32
 
 /-- The session after the events in turn, or none when one is refused or rejected.
 
-The node has the schedule `s`, and its head has a block number and a timestamp. -/
-def EthSession.run (s : Schedule) (number timestamp : Nat) (session : EthSession)
+The node has the fork schedule `s`, and its head has a block number and a timestamp. -/
+def EthSession.run (s : ForkSchedule) (number timestamp : Nat) (session : EthSession)
     (events : List EthEvent) : Option EthSession :=
   events.foldlM (init := session) fun session event =>
     match event with

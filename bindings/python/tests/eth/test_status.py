@@ -23,7 +23,7 @@ GENESIS = bytes.fromhex("d4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0
 LATEST_HASH = bytes(range(32))
 
 # The chain of EIP-2124 "Test Cases": mainnet up to Petersburg.
-SCHEDULE = forkid.schedule(
+FORK_SCHEDULE = forkid.fork_schedule(
     GENESIS,
     0,
     [
@@ -132,7 +132,7 @@ def test_unknown_version() -> None:
     "version, data", [(68, _status68()), (69, _status69()), (72, _status69(72))]
 )
 def test_status_accepted(version: int, data: bytes) -> None:
-    check_status(version, SCHEDULE, HEAD, 0, data)
+    check_status(version, FORK_SCHEDULE, HEAD, 0, data)
 
 
 @pytest.mark.parametrize(
@@ -161,7 +161,7 @@ def test_status_accepted(version: int, data: bytes) -> None:
 )
 def test_status_refused(version: int, data: bytes, code: int, message: str) -> None:
     with raises(EthWireError, message) as info:
-        check_status(version, SCHEDULE, HEAD, 0, data)
+        check_status(version, FORK_SCHEDULE, HEAD, 0, data)
     assert info.value.code == code
 
 

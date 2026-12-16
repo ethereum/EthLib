@@ -430,7 +430,7 @@ A component can be the exception, because EthLib means to be its reference by th
 The maintainers choose these components, and record each decision in an issue.
 No component is on the list today.
 Such a component is specified on its own, outside `Fork`, so no rule of an upgrade uses it.
-It joins the timeline by the rule above, when an upgrade schedules it.
+It joins the timeline by the rule above, when an upgrade includes it.
 
 The stages apply to changes, not to forks.
 On the branch of an upgrade, its constructor of `Fork`, such as Hegotá, exists from the first change that enters.
@@ -481,7 +481,7 @@ Each value is then written once, at the fork that set it.
 The blob schedule is one example.
 The target and the maximum are 3 and 6 blobs per block from Dencun (EIP-4844), and 6 and 9 from Pectra (EIP-7691).
 They are 10 and 15 from BPO1 (EIP-8134), and 14 and 21 from BPO2 (EIP-8135).
-EIP-7892 makes this schedule chain configuration, so a testnet can set other values.
+EIP-7892 makes this blob schedule chain configuration, so a testnet can set other values.
 A rule therefore takes the blob schedule as an argument, and the function of the fork gives the mainnet values.
 
 A constant with one value at every fork is a definition, named as in its source.

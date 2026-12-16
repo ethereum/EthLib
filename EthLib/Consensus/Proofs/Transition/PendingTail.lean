@@ -233,7 +233,7 @@ private theorem pendingTail_updateRegistryEntry {config : Config}
     exact pendingTail_initiateValidatorExit exited markedTail
   · cases rest; exact markedTail
 
-/-- Both registry schedules keep the pending suffix beyond their finalized boundary. -/
+/-- Both registry update passes keep the pending suffix beyond their finalized boundary. -/
 private theorem pendingTail_processRegistryUpdates {config : Config}
     {state after : BeaconState preset fork} {count : Nat} {epoch : Epoch}
     (run : processRegistryUpdates config state = .ok after)
@@ -554,7 +554,7 @@ private theorem pendingTail_epochStage {config : Config} {checks : SignatureChec
     exact pendingTail_of_validators
       (congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)) tail
 
-/-- An equation-bearing schedule without registry updates transports the pending tail. -/
+/-- An equation-bearing stage schedule without registry updates transports the pending tail. -/
 private theorem pendingTail_epochTrace {config : Config} {checks : SignatureChecks}
     {stages : List EpochStage} {source after : BeaconState preset fork}
     {count : Nat} {epoch : Epoch}

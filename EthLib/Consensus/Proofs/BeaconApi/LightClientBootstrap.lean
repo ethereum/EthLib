@@ -31,9 +31,9 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A fork that the schedule gives at an epoch has started by that epoch.
+/-- A fork that the fork schedule gives at an epoch has started by that epoch.
 
-This holds for Capella, Deneb and Gloas, on a schedule in fork order. -/
+This holds for Capella, Deneb and Gloas, on a fork schedule in fork order. -/
 theorem consensusForkAtEpoch_started {config : Config} {epoch : Epoch}
     (scheduled : config.consensusForkAtEpoch epoch = fork)
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
@@ -56,9 +56,9 @@ theorem hashTreeRoot_rooted {α : Type} [SszType α] (rooted : Rooted α) :
   simp only [SszType.hashTreeRoot]
   rw [show SszType.root rooted = SszType.root rooted.value from rooted.built]
 
-/-- The header of a block is valid for the fork of its slot, when the schedule gives that fork.
+/-- The header of a block is valid for the fork of its slot, when the fork schedule gives it.
 
-The fork must be from Altair, and the schedule must put the forks from Capella to Heze in order. -/
+The fork must be from Altair, and the fork schedule must put Capella to Heze in order. -/
 theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat]
@@ -183,7 +183,7 @@ theorem blockToLightClientHeader_beacon {config : Config} {block : SignedBeaconB
     | (obtain ⟨_, -, _, -, rfl⟩ := rest; rfl)
     | (obtain ⟨_, -, _, -, _, -, rfl⟩ := rest; rfl)
 
-/-- A block of any fork has a light client header, under any schedule.
+/-- A block of any fork has a light client header, under any fork schedule.
 
 It needs the sizes of the preset in the block to be nonzero.
 
@@ -310,7 +310,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)
     (rooted : SszType.hashTreeRoot block = .ok root)
     (stated : SszType.hashTreeRoot state = .ok block.stateRoot)
-    -- The schedule puts the forks from Capella to Heze in order.
+    -- The fork schedule puts the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
@@ -320,7 +320,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   unfold bootstrapFor at served
   simp only [held, heldState] at served
-  -- The node serves only a block of the fork that the schedule gives at its slot.
+  -- The node serves only a block of the fork that the fork schedule gives at its slot.
   have scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork := by
     by_contra other
     simp [other] at served
@@ -446,7 +446,7 @@ It needs the store to hold that state under the root.
 
 It needs the epoch of that state to be before the Altair fork epoch.
 
-It holds for a store of any fork and under any schedule. -/
+It holds for a store of any fork and under any fork schedule. -/
 theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
     {root : Root} {state : BeaconState preset fork}
     (heldState : store.blockStates[root]? = some state)

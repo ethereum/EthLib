@@ -20,7 +20,7 @@ from .expected_errors import (
     GAS_PER_BLOB,
     expected_message,
     fake_exponential,
-    fork_schedule,
+    fork_blob_schedule,
     has_reserve_price,
 )
 from .test_blocks import CASES, FORK_OF_NETWORK, _first_item
@@ -143,7 +143,7 @@ def test_fixture_invalid_header(case) -> None:
         case["exception"],
         bytes.fromhex(case["parent"]),
         bytes.fromhex(case["header"]),
-        fork_schedule(fork) if blobs else None,
+        fork_blob_schedule(fork) if blobs else None,
         blobs and has_reserve_price(fork),
     )
     with raises(blocks.BlockError, message) as error:
@@ -356,7 +356,7 @@ PLAIN_PARENT = (50_000_000, 15 * GAS_PER_BLOB, (7, 7))
 # The target of BPO2: 50,000,000 + 15 * 131,072 - 14 * 131,072 = 50,131,072.
 PLAIN_CHILD_EXCESS = 50_131_072
 # The target of BPO1 would give 50,000,000 + 5 * 131,072 = 50,655,360.
-PLAIN_PARENT_SCHEDULE_EXCESS = 50_655_360
+PLAIN_PARENT_BLOB_SCHEDULE_EXCESS = 50_655_360
 
 
 def test_bpo2_child_excess_takes_its_own_target() -> None:
@@ -365,11 +365,11 @@ def test_bpo2_child_excess_takes_its_own_target() -> None:
 
 
 def test_bpo2_child_excess_with_the_parent_target_is_invalid() -> None:
-    parent, header = _bpo1_to_bpo2(*PLAIN_PARENT, PLAIN_PARENT_SCHEDULE_EXCESS)
+    parent, header = _bpo1_to_bpo2(*PLAIN_PARENT, PLAIN_PARENT_BLOB_SCHEDULE_EXCESS)
     with raises(
         blocks.BlockError,
         "block invalid: wrongExcessBlobGas "
-        f"(expected := {PLAIN_CHILD_EXCESS}) (actual := {PLAIN_PARENT_SCHEDULE_EXCESS})",
+        f"(expected := {PLAIN_CHILD_EXCESS}) (actual := {PLAIN_PARENT_BLOB_SCHEDULE_EXCESS})",
     ) as error:
         blocks.validate_header("bpo1", "bpo2", parent, header)
     assert error.value.code == 202
@@ -383,7 +383,7 @@ RESERVE_PARENT = (6_000_000, 12 * GAS_PER_BLOB, (24, 21))
 # Under BPO2: 6,000,000 + 1,572,864 * (21 - 14) // 21 = 6,000,000 + 524,288 = 6,524,288.
 RESERVE_CHILD_EXCESS = 6_524_288
 # Under BPO1, without the reserve: 6,000,000 + 12 * 131,072 - 10 * 131,072 = 6,262,144.
-RESERVE_PARENT_SCHEDULE_EXCESS = 6_262_144
+RESERVE_PARENT_BLOB_SCHEDULE_EXCESS = 6_262_144
 
 
 def test_reserve_price_reads_the_child_fraction() -> None:
@@ -393,18 +393,18 @@ def test_reserve_price_reads_the_child_fraction() -> None:
     blocks.validate_header("bpo1", "bpo2", parent, header)
 
 
-def test_reserve_price_with_the_parent_schedule_is_invalid() -> None:
-    parent, header = _bpo1_to_bpo2(*RESERVE_PARENT, RESERVE_PARENT_SCHEDULE_EXCESS)
+def test_reserve_price_with_the_parent_blob_schedule_is_invalid() -> None:
+    parent, header = _bpo1_to_bpo2(*RESERVE_PARENT, RESERVE_PARENT_BLOB_SCHEDULE_EXCESS)
     with raises(
         blocks.BlockError,
         "block invalid: wrongExcessBlobGas "
-        f"(expected := {RESERVE_CHILD_EXCESS}) (actual := {RESERVE_PARENT_SCHEDULE_EXCESS})",
+        f"(expected := {RESERVE_CHILD_EXCESS}) (actual := {RESERVE_PARENT_BLOB_SCHEDULE_EXCESS})",
     ) as error:
         blocks.validate_header("bpo1", "bpo2", parent, header)
     assert error.value.code == 202
 
 
-# The share (max - target) / max is 1/3 in both schedules, so these cases pin only the fraction.
+# The share (max - target) / max is 1/3 in both blob schedules, so the cases pin only the fraction.
 # EIP-7918 compares the parent's base fee: 18 gives 8,192 * 18 = 147,456 > 131,072.
 # The child's base fee, 18 - 18 // 8 = 16, would give 131,072, which does not bind.
 PARENT_FEE_PARENT = (6_000_000, 12 * GAS_PER_BLOB, (18, 16))

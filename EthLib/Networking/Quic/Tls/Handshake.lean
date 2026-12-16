@@ -684,7 +684,7 @@ def authenticate (config : Config) (expected : Option ByteArray) (chain : List B
   checkSigningUsage peer.certificate
   return peer
 
-/-- Recompute the schedule from the saved inputs and check the saved certificate chain again.
+/-- Recompute the key schedule from the saved inputs and check the saved certificate chain again.
 
 The peer's proof of key possession comes only from the CertificateVerify step. -/
 def complete (config : Config) (expected : Option ByteArray) (state : State)

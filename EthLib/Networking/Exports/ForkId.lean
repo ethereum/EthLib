@@ -47,18 +47,18 @@ def readActivation (item : Item) : Result (Fork × Activation) := do
   | .ok 1 => return (fork, .time value)
   | _ => rejectArgument none "a fork kind is not 0 or 1"
 
-/-- The schedule in the RLP list `[genesis-hash, genesis-time, merge-fork, forks]`.
+/-- The fork schedule in the RLP list `[genesis-hash, genesis-time, merge-fork, forks]`.
 
 - `merge-fork` is an empty list, or a list of the one block of `FORK_NEXT_VALUE`.
 - `forks` holds `[name, kind, value]` for each fork, with kind 0 for a block and 1 for a time.
 - A fork name is written as its case is, such as `homestead`.
 
 The chain ID does not enter the fork identifier, so the configuration has chain ID 0. -/
-def readSchedule (bytes : ByteArray) : Result Schedule := do
+def readForkSchedule (bytes : ByteArray) : Result ForkSchedule := do
   let .ok item := Serialization.Rlp.decode bytes |
-    rejectArgument none "schedule is not one RLP item"
+    rejectArgument none "fork schedule is not one RLP item"
   let .ok [hash, time, merge, forks] := item.fields 4 |
-    rejectArgument none "schedule is not [genesis-hash, genesis-time, merge-fork, forks]"
+    rejectArgument none "fork schedule is not [genesis-hash, genesis-time, merge-fork, forks]"
   let .ok (hash : Hash32) := Codec.ofItem hash | rejectArgument none "genesis hash is not 32 bytes"
   let .ok (time : Nat) := Codec.ofItem time | rejectArgument none "genesis time is not a scalar"
   let mergeForkBlock ← match (Codec.ofItem merge : Except RlpError (List Nat)) with
@@ -81,16 +81,16 @@ The fork identifier of a node comes back to Python as these typed values. -/
 def forkIdFields (id : ForkId) : Vector UInt8 4 × UInt64 :=
   (id.hash, id.next)
 
-/-- The fork identifier of a node with a schedule in RLP at a head: its hash and its next fork. -/
+/-- The fork identifier of a node with an RLP fork schedule at a head: its hash and next fork. -/
 def forkIdOf (args : ByteArray × UInt64 × UInt64) : Result (Vector UInt8 4 × UInt64) := do
   -- A block number and a timestamp cross the boundary as 64-bit integers.
-  let (schedule, number, timestamp) := args
-  let s ← readSchedule schedule
+  let (forkSchedule, number, timestamp) := args
+  let s ← readForkSchedule forkSchedule
   return forkIdFields (s.forkId number.toNat timestamp.toNat)
 
-/-- The fork identifier of a node with a schedule at a head: its hash and its next fork.
+/-- The fork identifier of a node with a fork schedule at a head: its hash and its next fork.
 
-The arguments are the schedule in RLP, the block number and the timestamp of the head. -/
+The arguments are the fork schedule in RLP, the block number and the timestamp of the head. -/
 @[export eth_fork_id]
 def forkIdExport (args : PyValue) : Result PyValue :=
   pyExport forkIdOf args
@@ -101,23 +101,23 @@ The arguments are the block number and the timestamp of the head. -/
 @[export eth_mainnet_fork_id]
 def mainnetForkIdExport (args : PyValue) : Result PyValue :=
   pyExport (fun ((number, timestamp) : UInt64 × UInt64) =>
-    pure (forkIdFields (Schedule.mainnet.forkId number.toNat timestamp.toNat))) args
+    pure (forkIdFields (ForkSchedule.mainnet.forkId number.toNat timestamp.toNat))) args
 
-/-- The RLP schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.
+/-- The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.
 
 Each fork is its name, its kind, 0 for a block and 1 for a time, and its block or time.
 
-The kind is written as given, and the reader of a schedule rejects any other. -/
-def encodeSchedule (args : ByteArray × Nat × Option Nat × List (String × Nat × Nat)) :
+The kind is written as given, and the reader of a fork schedule rejects any other. -/
+def encodeForkSchedule (args : ByteArray × Nat × Option Nat × List (String × Nat × Nat)) :
     Result ByteArray := do
   let (hash, time, merge, forks) := args
   let item : Item := .list [.bytes hash, Codec.toItem time, .list (merge.toList.map Codec.toItem),
     .list (forks.map fun (name, kind, value) =>
       .list [.bytes name.toUTF8, Codec.toItem kind, Codec.toItem value])]
   toResult none ((Serialization.Rlp.encode item).mapError fun _ =>
-    UnreadArgument.mk "schedule has no RLP encoding")
+    UnreadArgument.mk "fork schedule has no RLP encoding")
 
-/-- The RLP schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.
+/-- The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.
 
 The arguments are the genesis hash, the genesis time, the merge fork block or `None`, and the forks.
 
@@ -125,8 +125,8 @@ Each fork is its name, its kind, 0 for a block and 1 for a time, and its block o
 
 It and the encoder of a fork identifier write RLP from typed Python values. -/
 @[export eth_fork_id_schedule]
-def scheduleExport (args : PyValue) : Result PyValue :=
-  pyExport encodeSchedule args
+def forkScheduleExport (args : PyValue) : Result PyValue :=
+  pyExport encodeForkSchedule args
 
 /-- The RLP fork identifier `[FORK_HASH, FORK_NEXT]`. -/
 def encodeOf (args : Vector UInt8 4 × UInt64) : Result ByteArray := do
@@ -139,13 +139,13 @@ def encodeOf (args : Vector UInt8 4 × UInt64) : Result ByteArray := do
 def encodeExport (args : PyValue) : Result PyValue :=
   pyExport encodeOf args
 
-/-- Whether a node with the schedule `schedule` at a head accepts the RLP identifier `remote`.
+/-- Whether a node with a fork schedule at a head accepts the RLP identifier `remote`.
 
 It returns true on acceptance, and the code of the rule that refuses otherwise. -/
 @[export eth_fork_id_validate]
-def validateExport (schedule : ByteArray) (number timestamp : UInt64) (remote : ByteArray) :
+def validateExport (forkSchedule : ByteArray) (number timestamp : UInt64) (remote : ByteArray) :
     Result Bool := do
-  let s ← readSchedule schedule
+  let s ← readForkSchedule forkSchedule
   let .ok (id : ForkId) := Codec.decode remote |
     rejectArgument none "remote is not an RLP fork identifier"
   toResult none ((s.validatePeerForkId number.toNat timestamp.toNat id).map fun _ => true)

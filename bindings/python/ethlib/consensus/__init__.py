@@ -55,7 +55,7 @@ def preset(name: str) -> dict[str, int]:
 
 def config(name: str) -> dict[str, Any]:
     """The values of a configuration."""
-    # A value is an int, a str such as 0x and hex, or a list of dicts for a schedule.
+    # A value is an int, a str of 0x and hex, or a list of dicts for a blob or gas limit schedule.
     return _native.consensus_config(name)
 
 
@@ -1102,8 +1102,8 @@ def api_resolve(
 def api_spec(name: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
     """The Beacon API spec map of a preset and the configuration of the same name."""
     # A number is a str of decimal digits, bytes are a str of 0x and lowercase hex, a name is text.
-    # A schedule is a list of dicts of decimal strs.
-    # The values are `Any`, so that a caller indexes a schedule without narrowing it.
+    # A blob or gas limit schedule is a list of dicts of decimal strs.
+    # The values are `Any`, so that a caller indexes such a list without narrowing it.
     return _native.consensus_api_spec(name, config)
 
 

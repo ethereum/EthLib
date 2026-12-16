@@ -67,8 +67,8 @@ private def Plain (e : BlockError) : Prop :=
 Nor do they keep a transaction out. -/
 private theorem plain_headerChecks {parentFork : Fork} (hFork : parentFork ≤ fork)
     (parent : Header parentFork) (header : Header fork)
-    (schedule : Since .dencun fork BlobSchedule) :
-    ∀ x ∈ headerChecks hFork parent header schedule, Plain x.2 := by
+    (blobSchedule : Since .dencun fork BlobSchedule) :
+    ∀ x ∈ headerChecks hFork parent header blobSchedule, Plain x.2 := by
   unfold headerChecks
   dsimp only
   simp only [List.forall_mem_append, List.forall_mem_cons]
@@ -81,11 +81,11 @@ private theorem plain_headerChecks {parentFork : Fork} (hFork : parentFork ≤ f
 Nor does it keep a transaction out. -/
 private theorem plain_validateHeader {parentFork : Fork} (hFork : parentFork ≤ fork)
     (parent : Header parentFork) (header : Header fork)
-    (schedule : Since .dencun fork BlobSchedule) :
-    ErrorsMeet Plain (validateHeader hFork parent header schedule) := by
+    (blobSchedule : Since .dencun fork BlobSchedule) :
+    ErrorsMeet Plain (validateHeader hFork parent header blobSchedule) := by
   unfold validateHeader
   refine ErrorsMeet.bind
-    (errorsMeet_firstFailure _ (plain_headerChecks hFork parent header schedule)) fun _ _ => ?_
+    (errorsMeet_firstFailure _ (plain_headerChecks hFork parent header blobSchedule)) fun _ _ => ?_
   split
   · exact ErrorsMeet.mapError fun _ _ => ⟨nofun, nofun, nofun, nofun⟩
   · exact ErrorsMeet.pure _

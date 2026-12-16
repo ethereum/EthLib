@@ -47,14 +47,15 @@ theorem ForkIdError.code_injective : Function.Injective ForkIdError.code := by
 /-- One more fork continues the CRC of the hash before it with the 8 bytes of the fork.
 
 So a node updates its hash fork by fork. -/
-theorem Schedule.remainder_checksumInput_append (g : Hash32) (forks : List Activation)
+theorem ForkSchedule.remainder_checksumInput_append (g : Hash32) (forks : List Activation)
     (a : Activation) :
-    Crc.remainder Crc32.generator (Schedule.checksumInput g (forks ++ [a]))
+    Crc.remainder Crc32.generator (ForkSchedule.checksumInput g (forks ++ [a]))
       = ((ByteOrder.toBE 8 (activationValue a)).toList).foldl (Crc.shiftByte Crc32.generator)
-          (Crc.remainder Crc32.generator (Schedule.checksumInput g forks)) := by
-  have : Schedule.checksumInput g (forks ++ [a])
-      = Schedule.checksumInput g forks ++ ⟨(ByteOrder.toBE 8 (activationValue a)).toArray⟩ := by
-    simp [Schedule.checksumInput, ByteArray.ext_iff, ByteArray.data_append] <;> rfl
+          (Crc.remainder Crc32.generator (ForkSchedule.checksumInput g forks)) := by
+  have : ForkSchedule.checksumInput g (forks ++ [a])
+      = ForkSchedule.checksumInput g forks ++
+        ⟨(ByteOrder.toBE 8 (activationValue a)).toArray⟩ := by
+    simp [ForkSchedule.checksumInput, ByteArray.ext_iff, ByteArray.data_append] <;> rfl
   rw [this, Crc.remainder_append]
   rfl
 
@@ -75,9 +76,9 @@ theorem flatMap_toBE_inj :
   rw [hcount, h] at readBack
   exact readBack.symm.trans (ByteOrder.map_range_ofBE_flatMap_toBE (w := 8) hl')
 
-namespace Schedule
+namespace ForkSchedule
 
-variable (s : Schedule) (number timestamp : Nat)
+variable (s : ForkSchedule) (number timestamp : Nat)
 
 /-- A head never passes more forks than the chain has. -/
 theorem length_passed_le : (s.passed number timestamp).length ≤ s.forks.length :=
@@ -384,7 +385,7 @@ theorem bounded_of_separated (hs : s.Separated) : s.Bounded := by
 theorem mainnet_bounded : mainnet.Bounded :=
   bounded_of_separated mainnet mainnet_separated
 
-end Schedule
+end ForkSchedule
 
 end EthLib.Networking.Devp2p
 

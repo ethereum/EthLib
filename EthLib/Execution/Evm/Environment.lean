@@ -74,7 +74,7 @@ structure BlockEnvironment (fork : Fork) where
   slotNumber : Since .glamsterdam fork UInt64
   /-- The blob schedule of the block, from Dencun.
 
-  A chain can set its own, and by default it is the schedule of the fork. -/
+  A chain can set its own, and by default it is the blob schedule of the fork. -/
   blobSchedule : Since .dencun fork BlobSchedule := Fees.BlobBaseFee.blobSchedule fork
   /-- The base fee per blob gas that a simulation sets, if any.
 
@@ -90,7 +90,7 @@ def BlockEnvironment.blobBaseFee {fork : Fork} (env : BlockEnvironment fork)
   --
   -- Else the base fee per blob gas of EIP-4844, with the update fraction of the blob schedule.
   --
-  -- EIP-7892 makes that schedule part of the chain configuration.
+  -- EIP-7892 makes that blob schedule part of the chain configuration.
   env.blobGasPrice.getD
     (Fees.BlobBaseFee.getBaseFeePerBlobGas (env.blobSchedule h) (env.excessBlobGas h).toNat)
 

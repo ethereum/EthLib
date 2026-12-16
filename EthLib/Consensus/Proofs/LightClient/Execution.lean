@@ -446,7 +446,7 @@ theorem isValidLightClientHeader_blobGas {config : Config}
     (valid : isValidLightClientHeader config header = .ok true)
     -- The slot is from Deneb.
     (started : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- The schedule must start Capella no later than Deneb.
+    -- The fork schedule must start Capella no later than Deneb.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH)
     -- Take a body of the fork of the header whose root is the body root.
     (body : BeaconBlockBody preset fork)
@@ -669,7 +669,7 @@ theorem isValidLightClientHeader_blobGas_upgrade {config : Config}
     (valid : isValidLightClientHeader config header = .ok true)
     -- The slot is from Deneb.
     (started : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- The schedule must start Capella no later than Deneb.
+    -- The fork schedule must start Capella no later than Deneb.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH)
     -- Take a body of a fork from Deneb to Fulu whose root is the body root.
     {bodyFork : Fork} (bodyDeneb : .dencun ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)

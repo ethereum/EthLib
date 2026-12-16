@@ -65,7 +65,7 @@ HEADER = [
     bytes(8),
 ]
 # A chain that starts at Frontier, with a zero genesis hash.
-SCHEDULE = forkid.schedule(bytes(32), 0, [("frontier", BLOCK, 0)])
+FORK_SCHEDULE = forkid.fork_schedule(bytes(32), 0, [("frontier", BLOCK, 0)])
 # A chain configuration that activates no fork.
 CONFIG = {"chainId": 1, "depositContractAddress": "0x" + "00" * 20, "activations": []}
 # A legacy transaction with a gas limit of 1, below the intrinsic gas of 21000.
@@ -469,7 +469,7 @@ ACCOUNT_ANSWER = {
             0,
             "a blob schedule is not [fork?, kind, n, target, max, fraction]",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": [5]}, 0, 0),
-            id="chain-schedule-shape",
+            id="chain-blob-schedule-shape",
         ),
         # The target of a blob schedule is a number, not text.
         pytest.param(
@@ -477,7 +477,7 @@ ACCOUNT_ANSWER = {
             0,
             "a blob schedule has no target",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": [["time", 0, "x", 6, 1]]}, 0, 0),
-            id="chain-schedule-target",
+            id="chain-blob-schedule-target",
         ),
         # The maximum of a blob schedule is a number, not text.
         pytest.param(
@@ -485,7 +485,7 @@ ACCOUNT_ANSWER = {
             0,
             "a blob schedule has no maximum",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": [["time", 0, 3, "x", 1]]}, 0, 0),
-            id="chain-schedule-maximum",
+            id="chain-blob-schedule-maximum",
         ),
         # The update fraction of a blob schedule is a number, not text.
         pytest.param(
@@ -493,7 +493,7 @@ ACCOUNT_ANSWER = {
             0,
             "a blob schedule has no fraction",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": [["time", 0, 3, 6, "x"]]}, 0, 0),
-            id="chain-schedule-fraction",
+            id="chain-blob-schedule-fraction",
         ),
         # A target of 7 is above a maximum of 6.
         pytest.param(
@@ -501,7 +501,7 @@ ACCOUNT_ANSWER = {
             0,
             "a blob schedule breaks a bound: EthLib.Base.BlobScheduleError.targetAboveMax",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": [["time", 0, 7, 6, 1]]}, 0, 0),
-            id="chain-schedule-bounds",
+            id="chain-blob-schedule-bounds",
         ),
         # The blob schedules are a list, not a number.
         pytest.param(
@@ -509,7 +509,7 @@ ACCOUNT_ANSWER = {
             0,
             "config: blobSchedules is not an array",
             lambda: chain.active_fork({**CONFIG, "blobSchedules": 5}, 0, 0),
-            id="chain-schedules-type",
+            id="chain-blob-schedules-type",
         ),
         # The configuration names no deposit contract.
         pytest.param(
@@ -583,7 +583,7 @@ ACCOUNT_ANSWER = {
             "Status announces version 70, not the negotiated one",
             lambda: network.check_status(
                 69,
-                SCHEDULE,
+                FORK_SCHEDULE,
                 0,
                 0,
                 rlp.encode([b"\x46", b"\x01", bytes(32), [bytes(4), b""], b"", b"", bytes(32)]),
@@ -595,7 +595,7 @@ ACCOUNT_ANSWER = {
             EthWireError,
             2,
             "message data is not RLP of the expected shape",
-            lambda: network.check_status(69, SCHEDULE, 0, 0, b"\x80"),
+            lambda: network.check_status(69, FORK_SCHEDULE, 0, 0, b"\x80"),
             id="eth-status-decode",
         ),
         # The answer repeats another request ID than the request.
@@ -637,7 +637,7 @@ ACCOUNT_ANSWER = {
             EthWireError,
             2,
             "event 0: message data is not RLP of the expected shape",
-            lambda: network.session(69, SCHEDULE, 0, 0, [(False, 0, b"\x80")]),
+            lambda: network.session(69, FORK_SCHEDULE, 0, 0, [(False, 0, b"\x80")]),
             id="eth-session-event",
         ),
         # A GetBlockHeaders request comes before the peer's Status.
@@ -647,7 +647,7 @@ ACCOUNT_ANSWER = {
             "event 0: message ID 3 came before the peer's Status",
             lambda: network.session(
                 69,
-                SCHEDULE,
+                FORK_SCHEDULE,
                 0,
                 0,
                 [(False, 3, rlp.encode([b"\x01", [b"\x01", b"\x01", b"", b""]]))],

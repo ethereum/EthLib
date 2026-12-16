@@ -37,7 +37,7 @@ structure BlobScheduleEntry where
 structure GasLimitScheduleEntry where
   /-- The first epoch of the entry. -/
   EPOCH : Epoch
-  /-- The gas limit that the schedule recommends from that epoch on. -/
+  /-- The gas limit that the gas limit schedule recommends from that epoch on. -/
   GAS_LIMIT : UInt64
   deriving DecidableEq, Repr
 
@@ -215,7 +215,7 @@ structure Config extends Networking.Gossip.SubnetParameters where
   MIN_TRANSACTION_GAS : UInt64
   /-- From Fulu: the limits of blobs from given epochs, as EIP-7892 allows. -/
   BLOB_SCHEDULE : List BlobScheduleEntry
-  /-- From Gloas: the gas limits that the schedule recommends from given epochs.
+  /-- From Gloas: the gas limits that the gas limit schedule recommends from given epochs.
 
   It adds no validity rule.
 

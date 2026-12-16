@@ -2556,16 +2556,16 @@ theorem deposit_prefix_facts {fork : Fork} {s t : BeaconState preset fork}
           v.exitEpoch ≠ FAR_FUTURE_EPOCH →
             v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
               v.withdrawableEpoch.toNat := by
-  let schedule : List EpochStage :=
+  let stageSchedule : List EpochStage :=
     [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset]
   let Q (rest : List EpochStage) (u : BeaconState preset fork) :=
-    (∀ k ∈ rest, k ∈ schedule) ∧ u.slot = s.slot ∧
+    (∀ k ∈ rest, k ∈ stageSchedule) ∧ u.slot = s.slot ∧
       PendingConsolidationsOrdered config (getCurrentEpoch u).toNat u ∧ ExitsOrdered u ∧
         ∀ (i : Nat) (v : Validator), u.validators.data[i]? = some v →
           v.exitEpoch ≠ FAR_FUTURE_EPOCH →
             v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
               v.withdrawableEpoch.toNat
-  have start : Q schedule s := ⟨fun _ member => member, rfl, ordered, exits, delay⟩
+  have start : Q stageSchedule s := ⟨fun _ member => member, rfl, ordered, exits, delay⟩
   have finish := trace.induction_on Q start (fun k rest a b ok prior => by
     have edge := EpochStage.action_cases.mp ok
     have member := prior.1 k List.mem_cons_self
@@ -2578,7 +2578,7 @@ theorem deposit_prefix_facts {fork : Fork} {s t : BeaconState preset fork}
       simpa only [ExitsOrdered, registry] using prior.2.2.2.1
     · have ordinary : k ≠ .justification ∧ k ≠ .payments ∧ k ≠ .participation ∧
           k ≠ .pendingDeposits := by
-        simp only [schedule, List.mem_cons, List.not_mem_nil, or_false] at member
+        simp only [stageSchedule, List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all
       exact (mutatorEpochFrameLaws.toEpochStepLaws.epochEdge ordinary ok).toFrame.exitsOrdered
         prior.2.2.2.1)

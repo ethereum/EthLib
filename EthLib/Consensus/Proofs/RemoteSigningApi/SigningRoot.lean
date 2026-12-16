@@ -274,7 +274,7 @@ theorem exitForkVersion_of_capella {info : ForkInfo} {epoch : Epoch}
 
 /-- The root of a bid is the root of the builder's bid signature, on the chain of a state.
 
-The builder signs at the fork version that the schedule gives the epoch of the bid.
+The builder signs at the fork version that the fork schedule gives the epoch of the bid.
 
 So the fork info must give that version at that epoch, on the chain of the state. -/
 theorem getExecutionPayloadBidSignature_eq_of_requestSigningRoot {signerFork : Fork}

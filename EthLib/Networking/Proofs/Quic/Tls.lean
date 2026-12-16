@@ -6,11 +6,11 @@ public import EthLib.Cryptography.Proofs.Hash.Tls13
 /-!
 # Proofs: the SHA-256 TLS key schedule
 
-The no-PSK schedule succeeds for every shared secret and pair of transcripts.
+The no-PSK key schedule succeeds for every shared secret and pair of transcripts.
 
 Its result is exactly its seven derivations, each by Derive-Secret, Extract or both.
 
-The schedule reads each transcript only through its SHA-256 hash.
+The key schedule reads each transcript only through its SHA-256 hash.
 
 These statements do not establish the authenticity of a transcript or a Diffie-Hellman agreement.
 
@@ -34,7 +34,7 @@ theorem deriveSecret_ok (secret : Secret) (label messages : ByteArray)
     rw [Vector.size_toArray]
     decide) (by decide)
 
-/-- Mixing the shared secret into the no-PSK schedule always succeeds. -/
+/-- Mixing the shared secret into the no-PSK key schedule always succeeds. -/
 theorem handshakeSecret_ok (sharedSecret : ByteArray) :
     ∃ output, handshakeSecret sharedSecret = .ok output := by
   obtain ⟨derived, hd⟩ := deriveSecret_ok earlySecret "derived".toUTF8 .empty
@@ -50,7 +50,7 @@ theorem mainSecret_ok (handshake : Secret) :
   refine ⟨Tls13.extract (bytesOfVector derived) (bytesOfVector zeros), ?_⟩
   simp only [mainSecret, hd, bind, Except.bind, pure, Except.pure]
 
-/-- The no-PSK schedule computes every secret for every shared secret and transcript pair. -/
+/-- The no-PSK key schedule computes every secret for every shared secret and transcript pair. -/
 theorem keySchedule_ok (sharedSecret helloTranscript serverTranscript : ByteArray) :
     ∃ output, keySchedule sharedSecret helloTranscript serverTranscript = .ok output := by
   obtain ⟨handshake, hh⟩ := handshakeSecret_ok sharedSecret
@@ -66,7 +66,7 @@ theorem keySchedule_ok (sharedSecret helloTranscript serverTranscript : ByteArra
   refine ⟨⟨earlySecret, handshake, main, ch, sh, ca, sa⟩, ?_⟩
   simp only [keySchedule, hh, hm, hch, hsh, hca, hsa, bind, Except.bind, pure, Except.pure]
 
-/-- A schedule returns exactly the early, handshake, main and four labelled traffic secrets. -/
+/-- A key schedule returns exactly the early, handshake, main and four labelled traffic secrets. -/
 theorem keySchedule_eq_ok_iff (sharedSecret helloTranscript serverTranscript : ByteArray)
     (out : KeySchedule) :
     keySchedule sharedSecret helloTranscript serverTranscript = .ok out ↔
@@ -91,7 +91,7 @@ theorem keySchedule_eq_ok_iff (sharedSecret helloTranscript serverTranscript : B
     cases out
     simp_all
 
-/-- Transcripts with equal SHA-256 hashes give equal schedules. -/
+/-- Transcripts with equal SHA-256 hashes give equal key schedules. -/
 theorem keySchedule_congr_hash (shared hello hello' server server' : ByteArray)
     (hhello : Sha256.hash32 hello = Sha256.hash32 hello')
     (hserver : Sha256.hash32 server = Sha256.hash32 server') :

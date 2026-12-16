@@ -13,19 +13,19 @@ BLOCK: Final = 0
 TIME: Final = 1
 
 
-def schedule(
+def fork_schedule(
     genesis_hash: bytes,
     genesis_time: int,
     forks: Sequence[tuple[str, int, int]],
     merge_fork_block: int | None = None,
 ) -> bytes:
-    """The RLP schedule of a chain, from its forks as (name, BLOCK or TIME, value)."""
+    """The RLP fork schedule of a chain, from its forks as (name, BLOCK or TIME, value)."""
     return _native.fork_id_schedule(genesis_hash, genesis_time, merge_fork_block, list(forks))
 
 
-def fork_id(schedule: bytes, number: int, timestamp: int) -> tuple[bytes, int]:
+def fork_id(fork_schedule: bytes, number: int, timestamp: int) -> tuple[bytes, int]:
     """The fork hash and the next fork of a node at a head."""
-    return _native.fork_id(schedule, number, timestamp)
+    return _native.fork_id(fork_schedule, number, timestamp)
 
 
 def mainnet_fork_id(number: int, timestamp: int) -> tuple[bytes, int]:
@@ -38,9 +38,9 @@ def encode(fork_hash: bytes, fork_next: int) -> bytes:
     return _native.fork_id_encode(fork_hash, fork_next)
 
 
-def validate(schedule: bytes, number: int, timestamp: int, remote: bytes) -> None:
+def validate(fork_schedule: bytes, number: int, timestamp: int, remote: bytes) -> None:
     """Accept the RLP fork identifier `remote` at a head, or raise ForkIdError."""
-    _native.fork_id_validate(schedule, number, timestamp, remote)
+    _native.fork_id_validate(fork_schedule, number, timestamp, remote)
 
 
 __all__ = [
@@ -49,7 +49,7 @@ __all__ = [
     "ForkIdError",
     "encode",
     "fork_id",
+    "fork_schedule",
     "mainnet_fork_id",
-    "schedule",
     "validate",
 ]

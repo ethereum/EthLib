@@ -126,7 +126,7 @@ A range is in order when it does not start after it ends.
 
 The forks of the node must fit rule 1a, and its head must be a real block.
 -/
-theorem checkStatus_own {version : EthVersion} {s : Schedule} {number timestamp : Nat}
+theorem checkStatus_own {version : EthVersion} {s : ForkSchedule} {number timestamp : Nat}
     (hs : s.Separated) (hn : number ≤ TIMESTAMP_THRESHOLD) (networkId : Nat) (genesis : Hash32)
     {r : BlockRange} (hr : r.earliest ≤ r.latest) :
     checkStatus version s number timestamp
@@ -138,7 +138,7 @@ theorem checkStatus_own {version : EthVersion} {s : Schedule} {number timestamp 
 /-- A Status of the eth/69 form gets one verdict for all the ranges in order that it may carry.
 
 So a node rejects no peer for how far the range of its Status reaches. -/
-theorem checkStatus_range {version : EthVersion} {s : Schedule} {number timestamp : Nat}
+theorem checkStatus_range {version : EthVersion} {s : ForkSchedule} {number timestamp : Nat}
     (v networkId : Nat) (genesis : Hash32) (forkId : ForkId) {r r' : BlockRange}
     (hr : r.Valid) (hr' : r'.Valid) :
     checkStatus version s number timestamp (.eth69 v networkId genesis forkId r) =
@@ -152,7 +152,7 @@ The Status carries the version of the node, and its fork identifier passes the c
 From eth/69, the announced range does not start after it ends, so a range of one block passes.
 
 The conditions do not read the network ID or the genesis hash. -/
-theorem checkStatus_eq_ok_iff {version : EthVersion} {s : Schedule} {number timestamp : Nat}
+theorem checkStatus_eq_ok_iff {version : EthVersion} {s : ForkSchedule} {number timestamp : Nat}
     {status : Status} :
     checkStatus version s number timestamp status = .ok () ↔
       status.version = version.number ∧

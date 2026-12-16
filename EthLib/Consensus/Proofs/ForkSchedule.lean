@@ -17,7 +17,7 @@ So it never moves back as the epoch grows, whatever the order of the configured 
 
 The forks of the mainnet and minimal configurations start in the order of the timeline.
 
-The checks of the two schedules accept exactly the schedules that meet the rules of their forks.
+The two checks accept exactly the blob and gas limit schedules that meet the rules of their forks.
 -/
 
 @[expose] public section
@@ -59,7 +59,7 @@ namespace EthLib.Consensus
 
 open Base
 
-/-- The latest started entry of a schedule.
+/-- The latest started entry of a list.
 
 When an entry has started by the epoch, the result is a latest such entry.
 
@@ -308,7 +308,7 @@ theorem getBlobParameters_perm {other : Config}
 
 That bound is the largest number of blob commitments in a block.
 
-So a block within the limit of the schedule also fits its list of commitments. -/
+So a block within the limit of the blob schedule also fits its list of commitments. -/
 theorem getBlobParameters_le_of_blobScheduleValid {preset : Preset}
     (valid : config.blobScheduleValid preset = true) {epoch : Epoch}
     (started : ∃ entry ∈ config.BLOB_SCHEDULE, entry.EPOCH ≤ epoch) :
@@ -376,7 +376,7 @@ theorem forkVersion_consensus (fork : Fork) :
     config.forkVersion fork.consensus = config.forkVersion fork := by
   simp only [forkVersion, Fork.consensus_consensus]
 
-/-- Only a consensus fork has a next fork, so BPO1 to BPO5 are no step of the schedule. -/
+/-- Only a consensus fork has a next fork, so BPO1 to BPO5 are no step of the fork schedule. -/
 theorem consensus_of_nextConsensusFork {fork next : Fork} {first : Epoch}
     (scheduled : config.nextConsensusFork fork = some (next, first)) : fork.consensus = fork := by
   cases fork <;> first | rfl | simp [nextConsensusFork] at scheduled
@@ -392,11 +392,11 @@ theorem consensusForkAtEpoch_consensus (epoch : Epoch) :
   obtain ⟨first, scheduled, -⟩ := activationEpoch_consensusForkAtEpoch (config := config) epoch
   exact (activationEpoch_isSome_iff _).mp (by rw [scheduled]; rfl)
 
-/-- The gas limit that the schedule recommends at an epoch.
+/-- The gas limit that the gas limit schedule recommends at an epoch.
 
 When an entry has started by the epoch, it is the limit of a latest such entry.
 
-Otherwise the schedule recommends nothing. -/
+Otherwise the gas limit schedule recommends nothing. -/
 theorem getScheduledGasLimit_spec (epoch : Epoch) :
     (∃ entry ∈ config.GAS_LIMIT_SCHEDULE,
         entry.EPOCH ≤ epoch ∧ config.getScheduledGasLimit epoch = some entry.GAS_LIMIT ∧
@@ -409,7 +409,7 @@ theorem getScheduledGasLimit_spec (epoch : Epoch) :
   · exact .inl ⟨entry, member, started, by simp [found], latest⟩
   · exact .inr ⟨early, by simp [found]⟩
 
-/-- An empty schedule recommends nothing. -/
+/-- An empty gas limit schedule recommends nothing. -/
 theorem getScheduledGasLimit_nil (empty : config.GAS_LIMIT_SCHEDULE = []) (epoch : Epoch) :
     config.getScheduledGasLimit epoch = none := by
   rcases getScheduledGasLimit_spec (config := config) epoch with
@@ -417,7 +417,7 @@ theorem getScheduledGasLimit_nil (empty : config.GAS_LIMIT_SCHEDULE = []) (epoch
   · simp [empty] at member
   · exact found
 
-/-- When every entry starts at or after Gloas, the schedule recommends nothing before Gloas.
+/-- When every entry starts at or after Gloas, the gas limit schedule recommends nothing before it.
 
 So the check of the first epoch of Gloas that EIP-8261 adds changes nothing. -/
 theorem getScheduledGasLimit_before_gloas
