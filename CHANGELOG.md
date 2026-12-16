@@ -16,7 +16,8 @@ Not yet released.
   `runMono_swapN` shares their new lemma for a failure around the charge; its statement does not change.
   `dupnStep_of_getElem?`, `swapnStep_of_exchangeItems`, `exchangeStep_of_exchangeItems` and `exchangeItems_of_getElem?` (new, `Execution/Proofs/Evm/Instructions/StackN.lean`) give each step in closed form once its checks pass.
   `evm_immediate` (new, `Execution/Proofs/Evm/Logic/Steps.lean`) evaluates the byte after the opcode and decodes it.
-  `evm_immediate` (new, `Logic/Steps.lean`) evaluates the byte after the opcode.
+  No existing statement changes.
+
 - In Lean, no later message changes the NODES answers kept for a FINDNODE exactly when their number reaches the limit or the `total` of the first answer ([#6415](https://github.com/ethereum/EthLib/pull/6415)).
   `acceptNodes_append_eq_self_iff` (new, `Networking/Proofs/Discv5/Exchange.lean`) states this.
   `acceptNodes_append` (new, same file) shows that after the first NODES answer, later answers fill only the space that `total` and the limit leave.
