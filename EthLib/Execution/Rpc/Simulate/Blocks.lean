@@ -20,7 +20,7 @@ A simulated block runs through the body of a real block, with the changes of the
 - without validation, a call skips the nonce check and the caps at `2^24` of EIP-8037;
 - without validation, by EthLib's reading, a call also skips the cap of EIP-7825;
 - without validation, a fee cap of 0 waives the fee for gas, as a fixture shows;
-- without validation, a blob fee cap of 0 waives the fee for [blob gas][blob-fee];
+- without validation, a blob fee cap of 0 or none waives the fee for [blob gas][blob-fee];
 - without validation, the block access list need not fit the gas limit, as a fixture shows;
 - code that the overrides set at a precompile address replaces it, by the [schema][schema].
 

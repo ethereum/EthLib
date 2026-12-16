@@ -4720,7 +4720,7 @@ Not yet released.
   `paidBlobGasPrice_empty` (new, `Execution/Proofs/Transactions/Settlement.lean`) states that it is the block's price without lifted rules.
   `paidBlobGasPrice_default`, `paidBlobGasPrice_of_zeroFee` and `paidBlobGasPrice_of_nonzeroCap` (new, `Execution/Proofs/Transactions/Overrides.lean`) give that price with the fee rule not lifted, with the rule lifted and a blob fee cap of 0, and with a nonzero cap.
   `Transaction.maxFeePerBlobGas` moves from `Execution/Transactions/Inclusion.lean` to `Execution/Transactions/Settlement.lean`, with the same name.
-  `simulatedBlobGasPrice` is removed; a simulated block takes the blob price of its overrides.
+  `simulatedBlobGasPrice` is removed; a simulated block takes the blob price that its overrides set, else the price that its excess blob gas gives.
   No existing statement changes.
 
 - The execution RPC caps `eth_estimateGas` at `2^24` at a block where EIP-7825 is active and EIP-8037 is not, as execution-apis requires from `074c220` ([#6432](https://github.com/ethereum/EthLib/pull/6432)).
