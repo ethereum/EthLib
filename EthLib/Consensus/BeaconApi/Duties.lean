@@ -48,7 +48,7 @@ inductive DutyPubkey where
   | xmss (key : XMSSPubkey)
   deriving DecidableEq, Repr
 
-/-- The public key that the validator registry writes at this fork. -/
+/-- The key that names a validator at a fork: its BLS key before PQ, its leanXMSS key from PQ. -/
 def dutyPubkey (fork : Fork) (validator : Validator) : DutyPubkey :=
   -- The PQ duty proposal uses the validator's key.
   --

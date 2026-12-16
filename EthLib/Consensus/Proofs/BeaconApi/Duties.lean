@@ -42,14 +42,12 @@ theorem resolveValidatorId_dutyPubkey {state : BeaconState preset fork} {index :
         (∀ j < position, ∀ other, state.validators.data[j]? = some other →
           dutyPubkey fork other ≠ dutyPubkey fork validator) ∧
         index = UInt64.ofNat position := by
-  rw [parseValidatorId_dutyPubkey]
-  split
-  · rename_i pq
-    simp only [dutyPubkey, pq, ↓reduceIte, ne_eq, DutyPubkey.xmss.injEq]
-    exact resolveValidatorId_xmssPubkey pq
-  · rename_i before
-    simp only [dutyPubkey, before, ↓reduceIte, ne_eq, DutyPubkey.bls.injEq]
-    exact resolveValidatorId_pubkey before
+  by_cases pq : .pq ≤ fork
+  · simp only [dutyPubkey, pq, ↓reduceIte, ne_eq, DutyPubkey.xmss.injEq]
+    exact resolveValidatorId_parse_xmssPubkey pq
+  · rw [parseValidatorId_dutyPubkey]
+    simp only [dutyPubkey, pq, ↓reduceIte, ne_eq, DutyPubkey.bls.injEq]
+    exact resolveValidatorId_pubkey pq
 
 /-- Looking up a duty key returns its validator index when no earlier validator holds the key. -/
 theorem resolveValidatorId_dutyPubkey_of_first {state : BeaconState preset fork}
