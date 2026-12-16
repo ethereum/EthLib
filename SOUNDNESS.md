@@ -9288,7 +9288,7 @@ The base fee of the block, which BASEFEE reads, stays unchanged, since the block
 The [simulation notes](https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L23) compute the blob price of the block in both modes.
 Without validation, an omitted or zero blob fee cap waives the fee, not the block price that BLOBBASEFEE reads ([the fee rule](https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L41), `paidBlobGasPrice_of_zeroFee`).
 A positive blob fee cap uses the block price for the cap check and payment (`paidBlobGasPrice_of_nonzeroCap`).
-The price paid in a real block is unchanged (`paidBlobGasPrice_empty`).
+The price paid in a real block, or with validation, is that of the block (`paidBlobGasPrice_empty`, `paidBlobGasPrice_default`).
 
 Block times strictly increase, and a block without a time comes a block time after the block before it, as the notes and the [schema of the time](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml#L116-L119) say.
 The block time is 12 seconds by default, that of Mainnet.

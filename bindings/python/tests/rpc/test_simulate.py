@@ -185,7 +185,15 @@ def test_simulate_uses_the_child_blob_schedule(
 
 @pytest.mark.parametrize(
     ("validation", "cap"),
-    [(False, None), (False, "0x0"), (False, "0x1"), (False, "0x2"), (True, "0x0")],
+    [
+        (False, None),
+        (False, "0x0"),
+        (False, "0x1"),
+        (False, "0x2"),
+        (False, "0x5"),
+        (True, "0x0"),
+        (True, "0x2"),
+    ],
 )
 def test_simulate_applies_blob_fee_cap(validation: bool, cap: str | None) -> None:
     """A zero cap waives payment; a positive cap is checked against the block price."""
@@ -216,15 +224,19 @@ def test_simulate_applies_blob_fee_cap(validation: bool, cap: str | None) -> Non
         }
     )
     response = answers_of([request])[request]
-    if validation or cap == "0x1":
+    capped = int(cap or "0x0", 16)
+    # A cap of 0 is waived only without validation; any other cap is checked against the price.
+    if capped < 2 and (validation or capped != 0):
+        # EthLib's code for a rule that the method's error list leaves out.
         assert as_int(response, "error", "code") == -32602
         assert as_str(response, "error", "message").endswith(
-            f"maximum fee per blob gas {int(cap or '0x0', 16)} is below the blob gas price 2"
+            f"maximum fee per blob gas {capped} is below the blob gas price 2"
         )
         return
     call = as_object(response, "result", 0, "calls", 0)
     assert as_str(call, "status") == "0x1"
-    paid = 2 * 131_072 if cap == "0x2" else 0
+    # A checked cap pays the block's price for one blob of 2^17 blob gas, not the cap.
+    paid = 2 * 131_072 if capped else 0
     assert as_str(call, "returnData") == f"0x{2:064x}{0x100000 - paid:064x}"
 
 

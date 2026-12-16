@@ -19,7 +19,7 @@ A simulated block runs through the body of a real block, with the changes of the
 - the cap at `2^32 - 1` on the gas limit never applies;
 - without validation, a call skips the nonce check and the caps at `2^24` of EIP-8037;
 - without validation, by EthLib's reading, a call also skips the cap of EIP-7825;
-- without validation, a zero fee cap waives the fee for gas or blob gas;
+- without validation, a zero fee cap waives the fee for gas or [blob gas][blob-fee];
 - without validation, the block access list need not fit the gas limit, as a fixture shows;
 - code that the overrides set at a precompile address replaces it, by the [schema][schema].
 
@@ -27,7 +27,7 @@ Its roots, its gas used, its hash and its size are computed as for a real block.
 
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
-[blob-fee]: https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L23
+[blob-fee]: https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 
 @[expose] public section
@@ -161,15 +161,6 @@ def simulatedHeader (config : ChainConfig) (fork : Fork) (base parent : RecentBl
     slotNumber := fun _ =>
       if h : .glamsterdam ≤ parent.fork then parent.header.slotNumber h + 1 else 0 }
 
-/-- The blob base fee override of a simulated block.
-
-The block computes its fee when there is no override, in either validation mode.
-
-The `validation` parameter is retained for callers of this helper. -/
-def simulatedBlobGasPrice (o : BlockOverrides) (validation : Bool) : Option Nat :=
-  let _ := validation
-  o.blobBaseFee
-
 /-- The state after the overrides of a block at `fork`.
 
 From Spurious Dragon, an override creates no account that it leaves empty, as the fixtures show.
@@ -208,8 +199,7 @@ It also says that a move comes before the code.
 
 So, by EthLib's reading, code at the address that a precompile moved to replaces it too.
 
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
-[blob-fee]: https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L23 -/
+[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml -/
 def simulatedPrecompiles (overrides : List (Address × AccountOverride)) (a : Address) :
     Option Address :=
   -- The moves of precompiles in the overrides apply first.
@@ -345,7 +335,8 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   --
   -- So they are not in its access list.
   let chain := { chain with state := overrideState fork chain.state request.stateOverrides }
-  let blobGasPrice := simulatedBlobGasPrice o validation
+  -- The notes compute the base fee per blob gas in both modes, unless the request sets it.
+  let blobGasPrice := o.blobBaseFee
   let precompiles := simulatedPrecompiles request.stateOverrides
   let hashes ← (recentHashes chain.recent).mapError simulateBlockError
   let env := blockEnvironment chain.config hashes header blobGasPrice

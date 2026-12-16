@@ -283,7 +283,9 @@ def checkInclusion {fork : Fork} (chainId : UInt64) (env : BlockEnvironment fork
       (checkContents fork tx).mapError .transaction
       pure (sender, intrinsic)
   let blobGas := calculateTotalBlobGas tx
-  -- A simulated zero blob fee cap can waive the fee without changing the block price.
+  -- The price per blob gas that the transaction pays: that of the block.
+  --
+  -- A simulation can lower it to 0 for a cap of 0, and the block keeps its price.
   let blobGasPrice := paidBlobGasPrice env tx lifted
   -- From Dencun, a transaction with blobs fails when its maximum fee per blob gas is below it.
   failIf (0 < blobGas ∧ tx.maxFeePerBlobGas < blobGasPrice)

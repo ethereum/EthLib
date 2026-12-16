@@ -415,7 +415,7 @@ structure LiftedRules where
   totalGasCap : Bool := false
   /-- Waive the fee for gas or blob gas when its fee cap is 0.
 
-  The corresponding base fee check passes, and the transaction pays nothing for that gas. -/
+  The check of that cap against its price passes, and the transaction pays nothing for that gas. -/
   zeroFee : Bool := false
   deriving DecidableEq, Repr
 

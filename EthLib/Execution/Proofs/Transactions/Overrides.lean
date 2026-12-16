@@ -123,6 +123,12 @@ theorem paidBaseFee_of_zeroFee {fork : Fork} (env : BlockEnvironment fork) {tx :
     paidBaseFee env tx lifted = 0 := by
   simp [paidBaseFee, h, hFee]
 
+/-- Unless a simulation waives the fee, a transaction pays for blob gas at the block's price. -/
+theorem paidBlobGasPrice_default {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
+    {lifted : LiftedRules} (h : lifted.zeroFee = false) :
+    paidBlobGasPrice env tx lifted = blobGasPriceOf env := by
+  simp [paidBlobGasPrice, h]
+
 /-- With the fee rule lifted, a transaction with a blob fee cap of 0 pays nothing for blob gas. -/
 theorem paidBlobGasPrice_of_zeroFee {fork : Fork} (env : BlockEnvironment fork) {tx : Transaction}
     {lifted : LiftedRules} (h : lifted.zeroFee = true) (hFee : tx.maxFeePerBlobGas = 0) :

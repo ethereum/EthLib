@@ -110,11 +110,9 @@ def paidBaseFee {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
     (lifted : LiftedRules := {}) : Nat :=
   if lifted.zeroFee && tx.maxFeePerGas == 0 then 0 else baseFeeOf env
 
-/-- The price at which a transaction pays for its blob gas.
+/-- The base fee per blob gas at which a transaction pays for its blob gas, in a block at `fork`.
 
-Without validation a simulated transaction with a zero blob fee cap pays nothing.
-
-BLOBBASEFEE still reads the price of the block. -/
+A simulation can lower it to 0 for a cap of 0, while BLOBBASEFEE still reads the block's price. -/
 def paidBlobGasPrice {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
     (lifted : LiftedRules := {}) : Nat :=
   if lifted.zeroFee && tx.maxFeePerBlobGas == 0 then 0 else blobGasPriceOf env

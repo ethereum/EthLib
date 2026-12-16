@@ -4711,6 +4711,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In `eth_simulateV1`, `BLOBBASEFEE` reads the block's computed or overridden blob price even when validation is off, as execution-apis requires from `a789e71` ([#6431](https://github.com/ethereum/EthLib/pull/6431)).
+  Before, that price was 0 without validation, unless the request set it.
+  With validation off, a call with no blob fee cap or a cap of 0 pays no blob fee.
+  A positive cap must cover the block price, and the call pays that price.
+  A real block charges the same fees as before.
+  `paidBlobGasPrice` (new, `Execution/Transactions/Settlement.lean`) gives the price per blob gas that the check of the cap and the purchase of the gas read.
+  `paidBlobGasPrice_empty` (new, `Execution/Proofs/Transactions/Settlement.lean`) states that it is the block's price without lifted rules.
+  `paidBlobGasPrice_default`, `paidBlobGasPrice_of_zeroFee` and `paidBlobGasPrice_of_nonzeroCap` (new, `Execution/Proofs/Transactions/Overrides.lean`) state the three cases.
+  `Transaction.maxFeePerBlobGas` moves from `Execution/Transactions/Inclusion.lean` to `Execution/Transactions/Settlement.lean`, with the same name.
+  `simulatedBlobGasPrice` is removed; a simulated block takes the blob price of its overrides.
+  No existing statement changes.
+
 - The execution RPC caps `eth_estimateGas` at `2^24` at a block where EIP-7825 is active and EIP-8037 is not, as execution-apis requires from `074c220` ([#6432](https://github.com/ethereum/EthLib/pull/6432)).
   There, a request with a gas above `2^24` runs at `2^24`, and a request without gas runs at the lower of `2^24` and the block gas limit.
   The sender then pays for that lower limit, and a revert at `2^24` gives code 3.
@@ -4732,12 +4744,6 @@ Not yet released.
   A request with one block and no calls still runs.
   `simulatePayload_blockStateCalls_ne_nil` (new, `Execution/Proofs/Rpc/Simulate.lean`) states that an accepted request has at least one block.
   No existing statement changes.
-
-- In `eth_simulateV1`, `BLOBBASEFEE` sees the block's computed or overridden blob price even when validation is off.
-  With validation off, a call with no blob fee cap or a cap of zero pays no blob fee.
-  A positive cap must cover the block price, and the call pays that price.
-  Tests that expect `BLOBBASEFEE` to return zero must use the block price or set the blob price to zero explicitly.
-  Production block execution charges the same fees as before.
 
 - The execution RPC serves `eth_blobBaseFee`, the base fee per blob gas of the block after the latest one ([#6395](https://github.com/ethereum/EthLib/pull/6395)).
   It takes the fork and the blob schedule at the next block number and at the time of the latest block, and gives 0 when that fork is before Dencun.
