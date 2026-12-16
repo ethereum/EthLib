@@ -566,57 +566,40 @@ private theorem Tracked.onBlock {config : Config} {checks : SignatureChecks}
     (tracked : store.Tracked anchorState anchorBlock)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.Tracked anchorState anchorBlock := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e =>
-    simp [Store.onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      exact tracked
-    simp only [Store.onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
-      Bool.false_eq_true] at added
-    unfold addBlock at added
-    simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
-    obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
-    have unknown : store.blocks[blockRoot]? = none := by
-      rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
-      simpa using known
-    have fresh := reachable.blockState_eq_none unknown
-    -- The new block adds a state at a fresh root, so every old state stays.
-    have inserted : ({ store with
-        blocks := store.blocks.insert blockRoot signed.message
-        blockStates := store.blockStates.insert blockRoot state } : Store preset fork).Tracked
-        anchorState anchorBlock := by
-      refine tracked.of_grow rfl rfl rfl rfl rfl ?_
-      intro key kept keptFound
-      dsimp only
-      rw [getElem?_insert_root]
-      by_cases same : blockRoot = key
-      · subst same
-        rw [fresh] at keptFound
-        cases keptFound
-      · simp only [same, ↓reduceIte]
-        exact keptFound
-    obtain ⟨-, -, recordedStates, -, ⟨justified, finalized, unrealizedJustified,
-      unrealizedFinalized⟩, justifications⟩ := recordBlockTimeliness_frame record
-    have recordedTracked : recorded.Tracked anchorState anchorBlock :=
-      inserted.of_eq justified finalized unrealizedJustified unrealizedFinalized justifications
-        recordedStates
-    obtain ⟨-, -, boostedStates, -, ⟨justified, finalized, unrealizedJustified,
-      unrealizedFinalized⟩, justifications⟩ := updateProposerBoostRoot_frame boost
-    have boostedTracked : boosted.Tracked anchorState anchorBlock :=
-      recordedTracked.of_eq justified finalized unrealizedJustified unrealizedFinalized
-        justifications boostedStates
-    have stateFound : boosted.blockStates[blockRoot]? = some state := by
-      rw [boostedStates, recordedStates]
-      exact (getElem?_insert_root).trans (by simp)
-    have source (field : BeaconState preset fork → Checkpoint) :
-        boosted.FromState field (field state) :=
-      ⟨blockRoot, state, stateFound, .inl rfl⟩
-    exact (boostedTracked.updateCheckpoints (.inr (source (·.currentJustifiedCheckpoint)))
-      (.inr (source (·.finalizedCheckpoint)))).computePulledUpTip added
+  rcases Store.onBlock_cases added with rfl | ⟨blockRoot, -, known, -, ⟨run⟩⟩
+  · exact tracked
+  have unknown : store.blocks[blockRoot]? = none := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
+    simpa using known
+  have fresh := reachable.blockState_eq_none unknown
+  -- The new block adds a state at a fresh root, so every old state stays.
+  have inserted : ({ store with
+      blocks := store.blocks.insert blockRoot signed.message
+      blockStates := store.blockStates.insert blockRoot run.state } : Store preset fork).Tracked
+      anchorState anchorBlock := by
+    refine tracked.of_grow rfl rfl rfl rfl rfl ?_
+    intro key kept keptFound
+    dsimp only
+    rw [getElem?_insert_root]
+    by_cases same : blockRoot = key
+    · subst same
+      rw [fresh] at keptFound
+      cases keptFound
+    · simp only [same, ↓reduceIte]
+      exact keptFound
+  obtain ⟨justified, finalized, unrealizedJustified, unrealizedFinalized⟩ :=
+    run.boosted_sameCheckpoints
+  have boostedTracked : run.boosted.Tracked anchorState anchorBlock :=
+    inserted.of_eq justified finalized unrealizedJustified unrealizedFinalized
+      run.boosted_unrealizedJustifications run.boosted_blockStates
+  have stateFound : run.boosted.blockStates[blockRoot]? = some run.state := by
+    rw [run.boosted_blockStates]
+    exact (getElem?_insert_root).trans (by simp)
+  have source (field : BeaconState preset fork → Checkpoint) :
+      run.boosted.FromState field (field run.state) :=
+    ⟨blockRoot, run.state, stateFound, .inl rfl⟩
+  exact (boostedTracked.updateCheckpoints (.inr (source (·.currentJustifiedCheckpoint)))
+    (.inr (source (·.finalizedCheckpoint)))).computePulledUpTip run.pulledOk
 
 end Store
 
@@ -1177,95 +1160,82 @@ private theorem resetAge_block {sources : BlockSources preset fork} {s t : Store
     {signed : SignedBeaconBlock preset fork}
     (added : s.onBlock config checks sources signed = .ok t) :
     ResetAge (getCurrentEpoch anchorState).toNat t (computeEpochAtSlot preset current) := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error err => simp [Store.onBlock, root, Except.mapError, bind, Except.bind] at added
-  | ok blockRoot =>
-    by_cases known : s.blocks.contains blockRoot
-    · rw [Store.onBlock_known root known] at added
-      cases added
-      exact h
-    simp only [Store.onBlock, root, known, bind, Except.bind, Except.mapError,
-      ↓reduceIte, Bool.false_eq_true] at added
-    unfold Store.addBlock at added
-    simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, _, voted, vote, recorded, record, boosted, boost, pulled⟩ := added
-    obtain ⟨pre, preFound, _, _, transition⟩ := Store.validateOnBlock_ok valid
-    have stateBound := finalized_transition_bound ((reached.ordered sound).2 preFound)
-      (finalized_states_bound sound reached preFound) transition
-    have stateSlot := (stateTransition_slot transition).2
-    obtain ⟨⟨slot, slotOk, slotLe⟩, _⟩ := Store.validateOnBlock_checks valid
-    rw [clock, Except.ok.injEq] at slotOk
-    subst slot
-    have epochLe : (getCurrentEpoch state).toNat ≤ (computeEpochAtSlot preset current).toNat := by
-      simp only [getCurrentEpoch_toNat, stateSlot, computeEpochAtSlot, UInt64.toNat_div]
-      exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp slotLe)
-    have stateBound' : state.finalizedCheckpoint.epoch.toNat ≤
-        (getCurrentEpoch anchorState).toNat ∨ state.finalizedCheckpoint.epoch.toNat + 2 ≤
-          (computeEpochAtSlot preset current).toNat := by
-      omega
-    -- Timeliness, payload votes and proposer boost leave both checkpoint pairs unchanged.
-    obtain ⟨_, _, rfl⟩ := Store.recordBlockPtcVotes_onlyPtcVotes vote
-    have boostedAge : ResetAge (getCurrentEpoch anchorState).toNat boosted
-        (computeEpochAtSlot preset current) :=
-      resetAge_same (Store.updateProposerBoostRoot_frame boost).2.2.2.2.1
-        (resetAge_same (Store.recordBlockTimeliness_frame record).2.2.2.2.1 h)
-    have boostedClock : boosted.getCurrentSlot config = .ok current := by
-      rw [(Store.updateProposerBoostRoot_frame boost).2.2.2.1.getCurrentSlot,
-        (Store.recordBlockTimeliness_frame record).2.2.2.1.getCurrentSlot]
-      exact clock
-    have boostedState : boosted.blockStates[blockRoot]? = some state := by
-      rw [(Store.updateProposerBoostRoot_frame boost).2.2.1,
-        (Store.recordBlockTimeliness_frame record).2.2.1]
-      simp
-    have boostedBlock : boosted.blocks[blockRoot]? = some signed.message := by
-      rw [(Store.updateProposerBoostRoot_frame boost).2.1,
-        (Store.recordBlockTimeliness_frame record).2.1]
-      simp
-    have updatedAge := resetAge_update boostedAge stateBound'
-      (j := state.currentJustifiedCheckpoint)
-    unfold Store.computePulledUpTip at pulled
-    simp only [bind_ok_iff] at pulled
-    obtain ⟨base, baseOk, endState, endOk, block, blockOk, epoch, epochOk, pulled⟩ := pulled
-    have baseEq : base = state := by
-      have found := Store.blockState_ok_iff.mp baseOk
-      rw [Store.updateCheckpoints_blockStates, boostedState] at found
-      exact (Option.some.inj found).symm
-    subst base
-    have blockEq : block = signed.message := by
-      have found := Store.block_ok_iff.mp blockOk
-      simpa only [Store.updateUnrealizedCheckpoints_blocks, Store.updateCheckpoints_blocks,
-        boostedBlock, Option.some.injEq] using found.symm
-    subst block
-    have epochEq : epoch = computeEpochAtSlot preset current := by
-      unfold Store.getCurrentSlot at boostedClock
-      simp only [Store.getCurrentStoreEpoch, Store.updateCheckpoints_eq,
-        Store.updateUnrealizedCheckpoints_eq] at epochOk
-      simpa only [Store.getCurrentSlot, boostedClock,
-        bind, Except.bind, pure, Except.pure, Except.ok.injEq] using epochOk.symm
-    subst epoch
-    have pulledBound := finalized_pull_bound stateBound (mapError_ok_iff.mp endOk)
-    have unrealizedBound : endState.finalizedCheckpoint.epoch.toNat ≤
-        (getCurrentEpoch anchorState).toNat ∨ endState.finalizedCheckpoint.epoch.toNat + 1 ≤
-          (computeEpochAtSlot preset current).toNat := by
-      omega
-    have unrealizedAge := resetAge_update_unrealized
-      (s := { (boosted.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint)
-        with unrealizedJustifications :=
-          ((boosted.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint
-            ).unrealizedJustifications.insert blockRoot endState.currentJustifiedCheckpoint) })
-      updatedAge unrealizedBound (j := endState.currentJustifiedCheckpoint)
-    split at pulled
-    · rename_i earlier
-      -- A pull-up becomes realized only after the epoch of its block.
-      cases Except.ok.inj pulled
-      apply resetAge_update unrealizedAge
-      have earlier := UInt64.lt_iff_toNat_lt.mp earlier
-      have epochState : getCurrentEpoch state = computeEpochAtSlot preset signed.message.slot := by
-        simp only [getCurrentEpoch, stateSlot]
-      rw [epochState] at pulledBound
-      omega
-    · cases Except.ok.inj pulled
-      exact unrealizedAge
+  rcases Store.onBlock_cases added with rfl | ⟨blockRoot, -, -, -, ⟨run⟩⟩
+  · exact h
+  obtain ⟨pre, preFound, transition⟩ := run.parentState
+  have stateBound := finalized_transition_bound ((reached.ordered sound).2 preFound)
+    (finalized_states_bound sound reached preFound) transition
+  have stateSlot := (stateTransition_slot transition).2
+  obtain ⟨⟨slot, slotOk, slotLe⟩, _⟩ := Store.validateOnBlock_checks run.validOk
+  rw [clock, Except.ok.injEq] at slotOk
+  subst slot
+  have epochLe : (getCurrentEpoch run.state).toNat ≤ (computeEpochAtSlot preset current).toNat := by
+    simp only [getCurrentEpoch_toNat, stateSlot, computeEpochAtSlot, UInt64.toNat_div]
+    exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp slotLe)
+  have stateBound' : run.state.finalizedCheckpoint.epoch.toNat ≤
+      (getCurrentEpoch anchorState).toNat ∨ run.state.finalizedCheckpoint.epoch.toNat + 2 ≤
+        (computeEpochAtSlot preset current).toNat := by
+    omega
+  -- Timeliness, payload votes and proposer boost leave both checkpoint pairs unchanged.
+  have boostedAge : ResetAge (getCurrentEpoch anchorState).toNat run.boosted
+      (computeEpochAtSlot preset current) :=
+    resetAge_same run.boosted_sameCheckpoints h
+  have boostedClock : run.boosted.getCurrentSlot config = .ok current := by
+    rw [run.boosted_sameClock.getCurrentSlot]
+    exact clock
+  have boostedState : run.boosted.blockStates[blockRoot]? = some run.state := by
+    simp [run.boosted_blockStates]
+  have boostedBlock : run.boosted.blocks[blockRoot]? = some signed.message := by
+    simp [run.boosted_blocks]
+  have pulled := run.pulledOk
+  have updatedAge := resetAge_update boostedAge stateBound'
+    (j := run.state.currentJustifiedCheckpoint)
+  unfold Store.computePulledUpTip at pulled
+  simp only [bind_ok_iff] at pulled
+  obtain ⟨base, baseOk, endState, endOk, block, blockOk, epoch, epochOk, pulled⟩ := pulled
+  have baseEq : base = run.state := by
+    have found := Store.blockState_ok_iff.mp baseOk
+    rw [Store.updateCheckpoints_blockStates, boostedState] at found
+    exact (Option.some.inj found).symm
+  subst base
+  have blockEq : block = signed.message := by
+    have found := Store.block_ok_iff.mp blockOk
+    simpa only [Store.updateUnrealizedCheckpoints_blocks, Store.updateCheckpoints_blocks,
+      boostedBlock, Option.some.injEq] using found.symm
+  subst block
+  have epochEq : epoch = computeEpochAtSlot preset current := by
+    unfold Store.getCurrentSlot at boostedClock
+    simp only [Store.getCurrentStoreEpoch, Store.updateCheckpoints_eq,
+      Store.updateUnrealizedCheckpoints_eq] at epochOk
+    simpa only [Store.getCurrentSlot, boostedClock,
+      bind, Except.bind, pure, Except.pure, Except.ok.injEq] using epochOk.symm
+  subst epoch
+  have pulledBound := finalized_pull_bound stateBound (mapError_ok_iff.mp endOk)
+  have unrealizedBound : endState.finalizedCheckpoint.epoch.toNat ≤
+      (getCurrentEpoch anchorState).toNat ∨ endState.finalizedCheckpoint.epoch.toNat + 1 ≤
+        (computeEpochAtSlot preset current).toNat := by
+    omega
+  have unrealizedAge := resetAge_update_unrealized
+    (s := { (run.boosted.updateCheckpoints run.state.currentJustifiedCheckpoint
+        run.state.finalizedCheckpoint) with
+      unrealizedJustifications :=
+        (run.boosted.updateCheckpoints run.state.currentJustifiedCheckpoint
+          run.state.finalizedCheckpoint).unrealizedJustifications.insert blockRoot
+            endState.currentJustifiedCheckpoint })
+    updatedAge unrealizedBound (j := endState.currentJustifiedCheckpoint)
+  split at pulled
+  · rename_i earlier
+    -- A pull-up becomes realized only after the epoch of its block.
+    rw [← Except.ok.inj pulled]
+    apply resetAge_update unrealizedAge
+    have earlier := UInt64.lt_iff_toNat_lt.mp earlier
+    have epochState :
+        getCurrentEpoch run.state = computeEpochAtSlot preset signed.message.slot := by
+      simp only [getCurrentEpoch, stateSlot]
+    rw [epochState] at pulledBound
+    omega
+  · rw [← Except.ok.inj pulled]
+    exact unrealizedAge
 
 /-- A forward-reachable store keeps realized finality at the anchor or two epochs old. -/
 private theorem resetAge_forward {store : Store preset fork}

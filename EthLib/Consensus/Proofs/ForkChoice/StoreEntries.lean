@@ -317,9 +317,7 @@ private theorem addBlock_entries {checks : SignatureChecks} {sources : BlockSour
         ((after.payloadDataAvailabilityVote gloas)[blockRoot]?).isSome) ∧
       (∀ r, r ≠ blockRoot → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
       ∀ g, after.payloads g = a.payloads g := by
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨⟨_, -, _, -, _, vote, _, _, -, _, record, _, boost, added⟩⟩ := addBlock_run added
   obtain ⟨k1, v1⟩ := recordBlockPtcVotes_entries vote
   obtain ⟨k2, t2, p2, o2, s2⟩ := recordBlockTimeliness_entries record
   have k3 := updateProposerBoostRoot_keeps boost
@@ -346,18 +344,10 @@ private theorem onBlock_entries {checks : SignatureChecks} {sources : BlockSourc
         ((after.payloadDataAvailabilityVote gloas)[blockRoot]?).isSome) ∧
       (∀ r, r ≠ blockRoot → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
       ¬ a.blocks.contains blockRoot ∧ ∀ g, after.payloads g = a.payloads g := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : a.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      exact .inl rfl
-    · obtain ⟨blocks, -⟩ := onBlock_insert root known added
-      simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
-        Bool.false_eq_true] at added
-      obtain ⟨k, u, t, p, o, same⟩ := addBlock_entries added
-      exact .inr ⟨blockRoot, k, blocks, u, t, p, o, known, same⟩
+  rcases onBlock_cases added with rfl | ⟨blockRoot, -, known, added, ⟨run⟩⟩
+  · exact .inl rfl
+  obtain ⟨k, u, t, p, o, same⟩ := addBlock_entries added
+  exact .inr ⟨blockRoot, k, run.blocks, u, t, p, o, known, same⟩
 
 /-- An accepted envelope keeps the keys of the five maps. -/
 private theorem onExecutionPayloadEnvelope_keeps {checks : SignatureChecks}
@@ -563,15 +553,12 @@ theorem addBlock_blockTimeliness {checks : SignatureChecks} {sources : BlockSour
       store.getTimeIntoSlotMs config = .ok time ∧ getAttestationDueMs config fork = .ok due ∧
       after.blockTimeliness[blockRoot]? =
         some (decide (current = signed.message.slot ∧ time < due)) := by
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨state, -, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨⟨_, -, _, -, _, -, _, _, rfl, _, record, _, boost, added⟩⟩ := addBlock_run added
   -- The steps after the record keep the timeliness.
   have tail := (updateProposerBoostRoot_keeps boost).trans
     ((updateCheckpoints_keeps _ _).trans (computePulledUpTip_entries added).1)
   rw [tail.2.1]
   -- The record reads the clock of the store, and the block that the store has just taken.
-  obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
   obtain ⟨block, current, time, due, found, currentOk, timeOk, dueOk, timely⟩ :=
     recordBlockTimeliness_blockTimeliness record
   simp only [getElem?_insert_root, ↓reduceIte, Option.some.injEq] at found

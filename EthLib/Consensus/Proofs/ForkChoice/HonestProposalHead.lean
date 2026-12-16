@@ -35,43 +35,33 @@ theorem onBlock_proposerBoostRoot_cases {checks : SignatureChecks}
     after.proposerBoostRoot = store.proposerBoostRoot ∨
       (after.blocks[after.proposerBoostRoot]? = some signed.message ∧
         store.getCurrentSlot config = .ok signed.message.slot) := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      exact .inl rfl
-    have held := (onBlock_new root known added).2.1
-    simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
-      Bool.false_eq_true] at added
-    unfold addBlock at added
-    simp only [bind_ok_iff] at added
-    obtain ⟨_, _, read, -, voted, vote, recorded, record, boosted, boost, final⟩ := added
-    rw [computePulledUpTip_boost final, updateCheckpoints_boost]
-    obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
-    -- The record reads the clock of the store, and the boost update reads the record.
-    obtain ⟨block, now, elapsed, limit, found, nowOk, -, -, timely⟩ :=
-      recordBlockTimeliness_blockTimeliness record
-    have kept := recordBlockTimeliness_boost record
-    simp only [getElem?_insert_root, ↓reduceIte, Option.some.injEq] at found
-    subst found
-    unfold updateProposerBoostRoot at boost
-    rw [timely] at boost
-    simp only [bind_ok_iff, pure_bind] at boost
-    obtain ⟨epoch, epochOk, headRoot, headRootOk, blockDependent, blockDependentOk, boost⟩ := boost
-    split at boost
-    · -- The block takes the boost only when it is timely, so the clock is in its slot.
-      rename_i taken
-      simp only [pure, Except.pure, Except.ok.injEq] at boost
-      subst boost
-      refine .inr ⟨held, ?_⟩
-      have same : now = signed.message.slot := (of_decide_eq_true taken.1).1
-      rw [← same, ← nowOk]
-      rfl
-    · simp only [pure, Except.pure, Except.ok.injEq] at boost
-      subst boost
-      exact .inl kept
+  rcases onBlock_cases added with rfl | ⟨blockRoot, -, -, -, ⟨run⟩⟩
+  · exact .inl rfl
+  have held : after.blocks[blockRoot]? = some signed.message := by simp [run.blocks]
+  obtain ⟨_, -, read, -, _, -, _, _, rfl, recorded, record, boosted, boost, final⟩ := run
+  rw [computePulledUpTip_boost final, updateCheckpoints_boost]
+  -- The record reads the clock of the store, and the boost update reads the record.
+  obtain ⟨block, now, elapsed, limit, found, nowOk, -, -, timely⟩ :=
+    recordBlockTimeliness_blockTimeliness record
+  have kept := recordBlockTimeliness_boost record
+  simp only [getElem?_insert_root, ↓reduceIte, Option.some.injEq] at found
+  subst found
+  unfold updateProposerBoostRoot at boost
+  rw [timely] at boost
+  simp only [bind_ok_iff, pure_bind] at boost
+  obtain ⟨epoch, epochOk, headRoot, headRootOk, blockDependent, blockDependentOk, boost⟩ := boost
+  split at boost
+  · -- The block takes the boost only when it is timely, so the clock is in its slot.
+    rename_i taken
+    simp only [pure, Except.pure, Except.ok.injEq] at boost
+    subst boost
+    refine .inr ⟨held, ?_⟩
+    have same : now = signed.message.slot := (of_decide_eq_true taken.1).1
+    rw [← same, ← nowOk]
+    rfl
+  · simp only [pure, Except.pure, Except.ok.injEq] at boost
+    subst boost
+    exact .inl kept
 
 /-- A nonzero boost names a held block of the current slot, in a store with a forward clock. -/
 theorem ForwardReachable.proposerBoostRoot_current

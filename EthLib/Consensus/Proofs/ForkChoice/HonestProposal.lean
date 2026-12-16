@@ -55,10 +55,7 @@ theorem addBlock_proposerBoostRoot_of_ne_zero {checks : SignatureChecks}
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨_, _, _, _, voted, vote, recorded, record, _, boost, added⟩ := added
-  obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
+  obtain ⟨⟨_, -, _, -, _, -, _, _, rfl, _, record, _, boost, added⟩⟩ := addBlock_run added
   have kept := recordBlockTimeliness_boost record
   rw [computePulledUpTip_boost added, updateCheckpoints_boost,
     updateProposerBoostRoot_of_ne_zero (kept ▸ boosted) boost, kept]
@@ -69,16 +66,9 @@ theorem onBlock_proposerBoostRoot_of_ne_zero {checks : SignatureChecks}
     {after : Store preset fork} (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (added : store.onBlock config checks sources signed = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      rfl
-    simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
-      Bool.false_eq_true] at added
-    exact addBlock_proposerBoostRoot_of_ne_zero boosted added
+  rcases onBlock_cases added with rfl | ⟨_, -, -, added, -⟩
+  · rfl
+  · exact addBlock_proposerBoostRoot_of_ne_zero boosted added
 
 /-- The dependent slot of the epoch of a slot is before that slot, when the slot is not 0. -/
 private theorem dependentSlot_lt {slot dependent : Slot} (positive : 0 < slot)
@@ -148,13 +138,11 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
     (lower : parent.slot < signed.message.slot)
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
     after.proposerBoostRoot = blockRoot := by
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨_, _, read, readOk, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨⟨_, -, read, readOk, _, -, _, _, rfl, recorded, record, _, boost, added⟩⟩ :=
+    addBlock_run added
   rw [headOk, Except.ok.injEq] at readOk
   subst readOk
   rw [computePulledUpTip_boost added, updateCheckpoints_boost]
-  obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
   -- The record finds the block timely, and keeps the boost, the blocks and the clock.
   obtain ⟨block, now, elapsed, limit, found, nowOk, elapsedOk, limitOk, timely⟩ :=
     recordBlockTimeliness_blockTimeliness record

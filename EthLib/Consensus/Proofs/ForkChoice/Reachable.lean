@@ -157,17 +157,11 @@ theorem onBlock_same_or_insert {config : Config} {checks : SignatureChecks}
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates = store.blockStates.insert blockRoot state := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e =>
-    simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      exact .inl rfl
-    · obtain ⟨blocks, rest⟩ := onBlock_insert root known added
-      exact .inr ⟨blockRoot, rfl, Std.TreeMap.getElem?_eq_none_of_contains_eq_false
-        (Bool.eq_false_iff.mpr known), blocks, rest⟩
+  rcases onBlock_cases added with rfl | ⟨blockRoot, root, known, -, ⟨run⟩⟩
+  · exact .inl rfl
+  obtain ⟨pre, found, transition⟩ := run.parentState
+  exact .inr ⟨blockRoot, root, Std.TreeMap.getElem?_eq_none_of_contains_eq_false
+    (Bool.eq_false_iff.mpr known), run.blocks, pre, run.state, found, transition, run.blockStates⟩
 
 /-- A block keeps every block of the store. -/
 theorem onBlock_blocks_of_found {config : Config} {checks : SignatureChecks}

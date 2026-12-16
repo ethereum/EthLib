@@ -405,40 +405,27 @@ private theorem Store.Reachable.storeBelow {store : Store preset fork}
       (fun h tick => h.onTickPerSlot tick) ih caughtUp).onTickPerSlot ticked
   | @block prior after checks sources signed reached added ih =>
     have reachedAfter := Store.Reachable.block reached added
-    cases root : SszType.hashTreeRoot signed.message with
-    | error err => simp [Store.onBlock, root, Except.mapError, bind, Except.bind] at added
-    | ok blockRoot =>
-      by_cases known : prior.blocks.contains blockRoot
-      · rw [Store.onBlock_known root known] at added
-        cases added
-        exact ih
-      simp only [Store.onBlock, root, known, bind, Except.bind, Except.mapError,
-        ↓reduceIte, Bool.false_eq_true] at added
-      unfold Store.addBlock at added
-      simp only [bind_ok_iff] at added
-      obtain ⟨state, valid, head, _, voted, vote, recorded, record, boosted, boost, pulled⟩ :=
-        added
-      obtain ⟨pre, preFound, _, _, transition⟩ := Store.validateOnBlock_ok valid
-      obtain ⟨preBelow, preLinked⟩ := reached.states_finalBelow sound preFound
-      have stateBelow := (stateTransition_keeps ((reached.ordered sound).2 preFound) preBelow
-        preLinked transition).1
-      obtain ⟨_, _, rfl⟩ := Store.recordBlockPtcVotes_onlyPtcVotes vote
-      have boostedBelow : StoreBelow (getCurrentEpoch anchorState).toNat boosted :=
-        StoreBelow.same (Store.updateProposerBoostRoot_frame boost).2.2.2.2.1
-          (StoreBelow.same (Store.recordBlockTimeliness_frame record).2.2.2.2.1 ih)
-      have updatedBelow := boostedBelow.update stateBelow
-      obtain ⟨-, -, states, -, counted, countedState, countedFound, countedOk, moved, which,
-        same, -⟩ := Store.computePulledUpTip_frame pulled
-      have afterFound : after.blockStates[blockRoot]? = some counted := by
-        rw [states]
-        exact countedFound
-      obtain ⟨countedBelow, countedLinked⟩ := reachedAfter.states_finalBelow sound afterFound
-      have pulledBelow := (justification_step ((reachedAfter.ordered sound).2 afterFound)
-        countedBelow countedLinked countedOk).1
-      apply StoreBelow.same same
-      rcases which with rfl | rfl
-      · exact updatedBelow.updateUnrealized pulledBelow
-      · exact (updatedBelow.updateUnrealized pulledBelow).update pulledBelow
+    rcases Store.onBlock_cases added with rfl | ⟨blockRoot, -, -, -, ⟨run⟩⟩
+    · exact ih
+    obtain ⟨pre, preFound, transition⟩ := run.parentState
+    obtain ⟨preBelow, preLinked⟩ := reached.states_finalBelow sound preFound
+    have stateBelow := (stateTransition_keeps ((reached.ordered sound).2 preFound) preBelow
+      preLinked transition).1
+    have boostedBelow : StoreBelow (getCurrentEpoch anchorState).toNat run.boosted :=
+      StoreBelow.same run.boosted_sameCheckpoints ih
+    have updatedBelow := boostedBelow.update stateBelow
+    obtain ⟨-, -, states, -, counted, countedState, countedFound, countedOk, moved, which,
+      same, -⟩ := Store.computePulledUpTip_frame run.pulledOk
+    have afterFound : after.blockStates[blockRoot]? = some counted := by
+      rw [states]
+      exact countedFound
+    obtain ⟨countedBelow, countedLinked⟩ := reachedAfter.states_finalBelow sound afterFound
+    have pulledBelow := (justification_step ((reachedAfter.ordered sound).2 afterFound)
+      countedBelow countedLinked countedOk).1
+    apply StoreBelow.same same
+    rcases which with rfl | rfl
+    · exact updatedBelow.updateUnrealized pulledBelow
+    · exact (updatedBelow.updateUnrealized pulledBelow).update pulledBelow
   | attestation _ attested ih => exact ih.same (Store.onAttestation_frame attested).2.2.2.1
   | attesterSlashing _ slashed ih =>
     exact ih.same (Store.onAttesterSlashing_frame slashed).2.2.2.1
