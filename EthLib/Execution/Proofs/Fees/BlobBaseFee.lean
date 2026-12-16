@@ -171,9 +171,10 @@ theorem fakeExponentialLoop_eq_partialSum (factor numerator denominator fuel : N
 /-- `fake_exponential` is the sum of the accumulators, divided by the denominator.
 
 Any `m` at which the accumulator is 0 gives the whole sum. -/
-theorem fakeExponential_eq_partialSum {factor numerator denominator m : Nat}
+theorem fakeExponential_eq_partialSum {factor numerator denominator m : Nat} {hd : 0 < denominator}
     (h : accum factor numerator denominator m = 0) :
-    fakeExponential factor numerator denominator = partialSum factor numerator denominator m / denominator := by
+    fakeExponential factor numerator denominator hd =
+      partialSum factor numerator denominator m / denominator := by
   have hfuel : accum factor numerator denominator (fakeExponentialFuel factor numerator denominator) = 0 :=
     accum_eq_zero_of_fuel_le (by omega)
   unfold fakeExponential
@@ -184,16 +185,16 @@ theorem fakeExponential_eq_partialSum {factor numerator denominator m : Nat}
   · rw [partialSum_eq_of_le hfuel hle]
 
 /-- At least `fakeExponentialFuel` steps give the same result: the bound never changes `fake_exponential`. -/
-theorem fakeExponential_eq_loop {factor numerator denominator fuel : Nat}
+theorem fakeExponential_eq_loop {factor numerator denominator fuel : Nat} {hd : 0 < denominator}
     (h : fakeExponentialFuel factor numerator denominator ≤ fuel) :
-    fakeExponential factor numerator denominator
+    fakeExponential factor numerator denominator hd
       = fakeExponentialLoop numerator denominator fuel 1 (factor * denominator) 0 / denominator := by
   have hacc : accum factor numerator denominator fuel = 0 := accum_eq_zero_of_fuel_le (by omega)
   rw [fakeExponential_eq_partialSum hacc, fakeExponentialLoop_eq_partialSum]
 
 /-- For a positive denominator, a numerator of 0 makes `fake_exponential` return its factor. -/
 theorem fakeExponential_zero (factor : Nat) {denominator : Nat} (hd : 0 < denominator) :
-    fakeExponential factor 0 denominator = factor := by
+    fakeExponential factor 0 denominator hd = factor := by
   -- The accumulators are `factor * denominator`, then 0.
   rw [fakeExponential_eq_partialSum (m := 1) (by simp [accum])]
   simp [partialSum, accum, Nat.mul_div_cancel _ hd]
@@ -227,8 +228,10 @@ theorem partialSum_le_of_le {factor numerator denominator j k : Nat} (h : j ≤ 
 /-- `fake_exponential` is monotone in its numerator.
 
 Both values are sums up to the later of the two bounds, and each term grows with the numerator. -/
-theorem fakeExponential_mono {factor numerator numerator' denominator : Nat} (h : numerator ≤ numerator') :
-    fakeExponential factor numerator denominator ≤ fakeExponential factor numerator' denominator := by
+theorem fakeExponential_mono {factor numerator numerator' denominator : Nat} {hd : 0 < denominator}
+    (h : numerator ≤ numerator') :
+    fakeExponential factor numerator denominator hd ≤
+      fakeExponential factor numerator' denominator hd := by
   -- At the later of the two bounds, both accumulators are 0.
   have h1 : fakeExponentialFuel factor numerator denominator
       ≤ max (fakeExponentialFuel factor numerator denominator) (fakeExponentialFuel factor numerator' denominator) + 1 :=

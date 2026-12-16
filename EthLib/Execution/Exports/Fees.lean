@@ -47,11 +47,14 @@ def baseFeePerGasExport (args : PyValue) : Result PyValue :=
 
 /-- `factor * e^(numerator / denominator)`, the integer approximation of EIP-4844.
 
-A denominator of 0 gives 0, where the EIP divides by 0 and fails. -/
+A denominator of 0 fails with code 0, as the EIP fails on its division by 0. -/
 @[export eth_fees_fake_exponential]
 def fakeExponentialExport (args : PyValue) : Result PyValue :=
   pyExport (fun ((factor, numerator, denominator) : Nat × Nat × Nat) =>
-    pure (fakeExponential factor numerator denominator)) args
+    if hd : 0 < denominator then
+      pure (fakeExponential factor numerator denominator hd)
+    else
+      rejectArgument none "the denominator is 0") args
 
 /-- The base fee per blob gas at an excess, under the blob schedule of a fork. -/
 def baseFeePerBlobGasOf (args : String × Nat) : Result Nat := do

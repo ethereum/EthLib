@@ -127,7 +127,7 @@ theorem jumpi_revert {pc : Nat} {condition : U256} {rest : List U256} (hfork : .
 
 /-- A call from another address reaches byte 113 with the fee, or reverts under the inhibitor. -/
 theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hpos : 0 < fraction)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits 1 fraction (storageOf state message.currentTarget 0).toNat m)
@@ -142,7 +142,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
       gas - (2216 + 87 * m) ≤ g → ss.logs = substate.logs →
       Spec fork (At code message 113
         [BitVec.ofNat 256 (fakeExponential 1 (storageOf state message.currentTarget 0).toNat
-          fraction)]
+          fraction hpos)]
         .empty g (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) ss
         returnData) Q) :
     Spec fork (At code message 0 [] .empty gas state substate returnData) Q := by
@@ -197,7 +197,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
       exact fun e => absurd e.symm hinh
     simp only [Nat.reducePow, Nat.reduceSub] at hz
     evm_step [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
-    refine Triple.seq (feeLoop hfork hc.loop (d := fraction) (hfits hinh) ?_) ?_
+    refine Triple.seq (feeLoop hfork hc.loop (d := fraction) hpos (hfits hinh) ?_) ?_
     · omega
     rintro evm ⟨g', hg', hat⟩
     refine hcont hinh g' _ ?_ ?_ evm hat
@@ -243,7 +243,7 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
       Nat.mod_eq_of_lt (by omega : c.inputSize < 2 ^ 256)] at this
     omega
   rw [hmin] at hfits
-  refine hc.spec_fee hfork hcaller hfits (by omega) (fun hinh evm h => ?_)
+  refine hc.spec_fee hfork hcaller c.feeFraction_pos hfits (by omega) (fun hinh evm h => ?_)
     (fun hinh g ss hg _ => ?_)
   · simp only [getFeeResult, fee, getFee, hinh, ite_true, Option.map_none, ite_self]
     exact h
@@ -327,22 +327,22 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
     rw [hsize]
     simp [equal]
   rw [hmin] at hfits
-  refine hc.spec_fee hfork hcaller hfits (by omega) (fun hinh evm h => ?_)
+  refine hc.spec_fee hfork hcaller c.feeFraction_pos hfits (by omega) (fun hinh evm h => ?_)
     (fun hinh g ss hg hlogs => ?_)
   · simp only [pays, fee, getFee, hinh, ite_true]
     exact h
-  · have hF : fakeExponential 1 (storageOf state message.currentTarget 0).toNat c.feeFraction <
-        2 ^ 256 := by
+  · have hF : fakeExponential 1 (storageOf state message.currentTarget 0).toNat c.feeFraction
+        c.feeFraction_pos < 2 ^ 256 := by
       obtain ⟨h1, h2, -, -⟩ := hfits hinh
       rw [Fees.BlobBaseFee.fakeExponential_eq_partialSum h1]
       exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) h2
     have hpays : c.pays (storageOf state message.currentTarget) message.value =
         decide (fakeExponential 1 (storageOf state message.currentTarget 0).toNat
-          c.feeFraction ≤ message.value.toNat) := by
+          c.feeFraction c.feeFraction_pos ≤ message.value.toNat) := by
       simp only [pays, fee, getFee, hmin, hinh, ite_false]
     rw [hpays] at hadd ⊢
     generalize fakeExponential 1 (storageOf state message.currentTarget 0).toNat
-      c.feeFraction = F at hF hadd ⊢
+      c.feeFraction c.feeFraction_pos = F at hF hadd ⊢
     evm_step [hb, hl, hc.push114, hc.push117, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
       FEE_PATH_NUMBER]
     evm_step [hb, hl, hc.push114, hc.push117, ne_eq, Nat.reduceEqDiff, not_false_eq_true,

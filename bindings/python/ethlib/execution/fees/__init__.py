@@ -13,7 +13,7 @@ def calculate_base_fee_per_gas(
 
 
 def fake_exponential(factor: int, numerator: int, denominator: int) -> int:
-    """`factor * e^(numerator / denominator)` of EIP-4844, and 0 for a denominator of 0."""
+    """`factor * e^(numerator / denominator)` of EIP-4844; a denominator of 0 raises FeesError."""
     return _native.fees_fake_exponential(factor, numerator, denominator)
 
 

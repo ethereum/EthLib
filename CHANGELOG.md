@@ -4731,6 +4731,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- The fake exponential of EIP-4844 takes a proof that its denominator is positive, and `execution.fees.fake_exponential` rejects a denominator of 0 ([#6472](https://github.com/ethereum/EthLib/pull/6472)).
+  EIP-4844 divides by the denominator, so a denominator of 0 fails there, where EthLib returned Lean's `x / 0 = 0`.
+  In Python, `fake_exponential(f, n, 0)` now raises `FeesError` with code 0 and the message `the denominator is 0`, where it returned 0.
+  In Lean, `Fees.BlobBaseFee.fakeExponential` (`Execution/Fees/BlobBaseFee.lean`) takes `(hd : 0 < denominator)` after its three numbers, and the base fee per blob gas passes the bound of its blob schedule.
+  `fakeExponential_eq_partialSum`, `fakeExponential_eq_loop` and `fakeExponential_mono` (`Execution/Proofs/Fees/BlobBaseFee.lean`) gain an implicit `{hd : 0 < denominator}`.
+  `fakeExponential_zero` (same file) and `fakeExponential_le` (`Execution/Proofs/Fees/BlobBaseFeeBound.lean`) keep their hypothesis, which is now the argument of the fake exponential.
+  `Blocks.RequestQueue.getFee` takes `(hfraction : 0 < fraction)`, and `Blocks.RequestQueue.RequestContract` gains the field `feeFraction_pos`, proved by `decide` by default.
+  `Blocks.RequestQueue.feeLoop_exit`, `Blocks.RequestQueue.feeLoop_head`, `Blocks.RequestQueue.feeLoop` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) and `Blocks.RequestQueue.FeePathCode.spec_fee` (`Execution/Proofs/Blocks/SystemCall/FeePath.lean`) take `(hpos : 0 < d)` or `(hpos : 0 < fraction)`.
+  Migration: pass a proof that the denominator is positive, such as the field `BlobSchedule.baseFeeUpdateFraction_pos`; in Python, catch `FeesError` where a denominator can be 0.
+  Every other statement says the same as before for a positive denominator.
+
 - In Lean, the blob gas and the blob fee of a transaction move to the namespace of their file, and the blob base fee no longer re-exports two names of `Base` ([#6469](https://github.com/ethereum/EthLib/pull/6469)).
   `Transactions.calculateTotalBlobGas` and `Transactions.calculateDataFee` (`Execution/Transactions/BlobGas.lean`) replace `Fees.BlobBaseFee.calculateTotalBlobGas` and `Fees.BlobBaseFee.calculateDataFee`.
   Their four theorems move with them, from `Execution/Proofs/Fees/BlobGas.lean` to `Execution/Proofs/Transactions/BlobGas.lean`: `calculateTotalBlobGas_eq_zero`, `calculateDataFee_mono`, `calculateDataFee_zero` and `calculateTotalBlobGas_le_calculateDataFee`.
