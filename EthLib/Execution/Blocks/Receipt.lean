@@ -110,7 +110,7 @@ A frame transaction of [EIP-8141][eip-8141] has a receipt of its own, from Hegot
 
 It has no status and no Bloom filter of its own, and it names the account that paid.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#receipt-encoding -/
+[eip-8141]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#receipt-encoding -/
 inductive Receipt (fork : Fork) : Type where
   /-- The receipt of a transaction with one call: its outcome, its gas, its filter and its logs.
 
