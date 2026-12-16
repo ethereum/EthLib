@@ -70,8 +70,9 @@ A downstream file without a `module` header sees hidden bodies, so the module sy
 
 The `EthLib` library holds the specification, and `Proofs` holds its properties.
 `PythonConversions` holds the shared Python conversion core and the proofs of its laws, with the hex reader that the core shares with the specification.
-`Exports` holds the remaining C exports that the Python bindings call, except those that import leanVM or lean-sphincs.
-`LeanVMExports` holds those, which import leanVM's statement package or lean-sphincs, and with lean-sphincs Mathlib and VCVio.
+`Exports` holds the remaining C exports that the Python bindings call, except those in `LeanVMExports`.
+`LeanVMExports` holds the leanSPHINCS export, the consensus exports that check leanXMSS and the test exports for PQ.
+It reaches Mathlib and VCVio through lean-sphincs.
 It precompiles nothing, so Lake builds no shared library of Mathlib or VCVio for it.
 The conversion library imports only the Lean toolchain, so both exports and properties can use it without a cycle between native libraries.
 
@@ -79,12 +80,19 @@ The exports library has one root and a library name that matches its module init
 Lake then treats it as a plugin, and Lean loads the specification plugin before it.
 The export globs assign each domain's export modules to that library, except for the separately owned conversion core.
 So each module of `Base/Exports/` is listed by name; a missing entry fails the build with a cycle.
-The modules of `Cryptography/Exports/`, `Execution/Exports/` and `Engine/Exports/` are listed by name too, since each of these directories holds a module of `LeanVMExports`.
+The modules of `Execution/Exports/` and `Engine/Exports/` are listed by name too, since both directories hold modules of `LeanVMExports`.
 This load order lets a property module import a C export.
+
+The specification imports `Statement.LeanXmss`, so precompiling `Exports` also builds `Statement:shared`.
+The pinned statement package lists guest modules whose [inputs leanVM generates with Rust](https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/check-all.sh#L146-L152).
+The `statementShared` build rule in `lakefile.lean` omits modules that need missing guest data from that shared library.
+It leaves the sources and other targets of the package unchanged.
+Lake registers the rule for the whole workspace.
+It delegates every other library to Lake's default rule, so it can replace a downstream project's custom rule for the same `shared` target.
 
 Conversion laws enter the exports through `public meta import` during elaboration.
 The Python extension links only ordinary runtime imports and calls the runtime initializer of `EthLib.Exports`.
-It then calls the runtime initializer of the root of the leanVM exports, which `EthLib.Exports` does not import.
+It then calls the runtime initializer of `EthLib.Engine.Exports.LeanVM`, which `EthLib.Exports` does not import.
 `scripts/leanvm_deps.py` archives the objects of the other packages that those exports reach.
 The linker takes only the members of the archive that the extension needs, and hides their symbols.
 The linker discards EthLib's unused compile-time and legacy initializers while preserving runtime initializers and the C exports.
@@ -134,9 +142,9 @@ Pull requests read the cache but never publish one.
 
 The library and the library `Exports` import no module of Mathlib, VCVio or their dependencies.
 So the jobs that build only those two first run `lake env true`, which loads the workspace: the `spec-exports` job and the workflow `vectors-slow`.
-Then they fetch the part of the Mathlib cache that the leanVM exports reach, and build those exports.
-`scripts/mathlib_cache.py modules EthLib/Cryptography/Exports/LeanXmss.lean EthLib/Execution/Exports/LeanSphincs.lean` lists that part.
-The archive of `scripts/leanvm_deps.py` has a cache of its own, whose key holds the toolchain, the manifest, the two exports and the scripts.
+Then they fetch the part of the Mathlib cache that lean-sphincs reaches, and build `LeanVMExports`.
+`scripts/mathlib_cache.py modules EthLib/Cryptography/Xmss/Verify.lean EthLib/Execution/Exports/LeanSphincs.lean` lists that part.
+The archive of `scripts/leanvm_deps.py` has a cache of its own, whose key holds the toolchain, the manifest, the two verifiers and the scripts.
 On a miss, the `spec-exports` job builds the archive and saves it.
 
 Before Lake can build anything, it clones the packages of the manifest and compiles their Lake configurations into `.lake/config`.

@@ -611,7 +611,7 @@ unsafe def run (args : List String) : IO UInt32 := do
   let check := args.contains "--check"
   initSearchPath (← findSysroot)
   enableInitializersExecution
-  -- The exports that import leanVM have a library of their own, so the root does not import them.
+  -- Load both roots of `LeanVMExports` separately, since `EthLib.Exports` imports neither.
   let env ← importModules #[{ module := `EthLib.Exports },
     { module := `EthLib.Engine.Exports.LeanVM }, { module := `EthLib.Engine.Exports.PyspecStark }]
     {} (loadExts := true)

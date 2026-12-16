@@ -49,11 +49,41 @@ require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
 --
 -- The pinned statement package uses Lean core and Std, without Mathlib or VCVio.
 --
--- Only a property module or the leanXMSS export may import it, as the layer check requires.
+-- Outside the proofs, only the leanXMSS verifier imports it, and only its leanXMSS module.
 --
 -- The package turns warnings into errors, also as a dependency.
 require statement from git "https://github.com/leanEthereum/leanVM" @
   "ae8153db6b1d4e1baa47e4921bbf64352d99e7f0" / "formal/Statement"
+
+/-- Build the shared library of leanVM's statement modules that have all their sources.
+
+Lake precompiles the imports of `Exports` and thus asks for the shared library of `Statement`.
+
+leanVM [generates][guest] its guest data with Rust, outside the pinned sources.
+
+[guest]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/check-all.sh#L146-L152
+-/
+@[«library_facet»] def statementShared : LibraryFacetDecl :=
+  ⟨LeanLib.sharedFacet, mkFacetJobConfig fun (lib : LeanLib) => do
+    if lib.pkg.baseName == `statement && lib.name == `Statement &&
+        lib.config.globs.contains (.submodules `Statement.Data) then
+      withRegisterJob "Statement:shared" <| withCurrPackage lib.pkg do
+        let data := lib.srcDir / "Statement" / "Data"
+        let bytecode ← (data / "Bytecode.lean").pathExists
+        let advice ← (data / "AdviceHints.lean").pathExists
+        -- Only these modules import the guest data, directly or through another module.
+        let globs := lib.config.globs.filter fun
+          | .submodules `Statement.Data | .one `Statement.LeanVmGuest => bytecode
+          | .one `Statement.LeanVmGuestProver | .one `Statement.LeanVmGuestCompleteness
+          | .one `Statement.Theorems | .one `Statement.Corollaries => bytecode && advice
+          | _ => true
+        -- Leave the cached module list intact for other targets, such as `Statement:static`.
+        let modules ← LeanLib.getModuleArray { lib with config.globs := globs }
+        let objects ← modules.mapM (·.oExport.fetch)
+        -- Only Lean and Std are external, and there is no root module to initialize as a plugin.
+        buildLeanSharedLib lib.libName lib.sharedLibFile objects #[]
+    else
+      LeanLib.sharedFacetConfig.run lib⟩
 
 -- leanVM's proofs of leanXMSS, for its proofs that the byte codecs are inverses only.
 --
@@ -141,19 +171,9 @@ lean_lib «Exports» where
     .one `EthLib.Base.Exports.Echo, .one `EthLib.Base.Exports.Fin,
     .one `EthLib.Base.Exports.PyDerive, .one `EthLib.Base.Exports.PyValue,
     .one `EthLib.Base.Exports.PyValueJson,
-    -- Each cryptography export by name, since the one that imports leanVM has a library below.
-    .one `EthLib.Cryptography.Exports, .one `EthLib.Cryptography.Exports.Aes,
-    .one `EthLib.Cryptography.Exports.Bip39, .one `EthLib.Cryptography.Exports.Bls,
-    .one `EthLib.Cryptography.Exports.ChaCha20Poly1305, .one `EthLib.Cryptography.Exports.Crc32,
-    .one `EthLib.Cryptography.Exports.Crc32c, .one `EthLib.Cryptography.Exports.Ethash,
-    .one `EthLib.Cryptography.Exports.Hmac, .one `EthLib.Cryptography.Exports.Keccak,
-    .one `EthLib.Cryptography.Exports.KeyDerivation, .one `EthLib.Cryptography.Exports.Keystore,
-    .one `EthLib.Cryptography.Exports.Kzg, .one `EthLib.Cryptography.Exports.PasswordKdf,
-    .one `EthLib.Cryptography.Exports.Secp256k1, .one `EthLib.Cryptography.Exports.Secp256r1,
-    .one `EthLib.Cryptography.Exports.Sha256, .one `EthLib.Cryptography.Exports.Sha512,
-    .one `EthLib.Cryptography.Exports.Tls13, .one `EthLib.Cryptography.Exports.X25519,
+    .andSubmodules `EthLib.Cryptography.Exports,
     .andSubmodules `EthLib.Networking.Exports,
-    -- Each execution export by name, since the one that imports leanVM has a library below.
+    -- Each execution export by name, since leanSPHINCS has a library below.
     .one `EthLib.Execution.Exports, .one `EthLib.Execution.Exports.Blocks,
     .one `EthLib.Execution.Exports.E2hs, .one `EthLib.Execution.Exports.Era1,
     .one `EthLib.Execution.Exports.Ere, .one `EthLib.Execution.Exports.Errors,
@@ -165,7 +185,7 @@ lean_lib «Exports» where
     .one `EthLib.Execution.Exports.Transition, .one `EthLib.Execution.Exports.Trie,
     .andSubmodules `EthLib.Consensus.Exports,
     .andSubmodules `EthLib.Serialization.Exports,
-    -- Each Engine export by name, since the root of the exports that import leanVM is one.
+    -- Each Engine export by name, since one is the root of `LeanVMExports`.
     .one `EthLib.Engine.Exports, .one `EthLib.Engine.Exports.BeaconApiEvents,
     .one `EthLib.Engine.Exports.BuildPayload, .one `EthLib.Engine.Exports.Capabilities,
     .one `EthLib.Engine.Exports.Errors, .one `EthLib.Engine.Exports.ExecutionEngine,
@@ -187,11 +207,9 @@ lean_lib «Exports» where
   platformIndependent := true
   defaultFacets := #[LeanLib.leanArtsFacet, LeanLib.staticExportFacet]
 
-/-- The C exports that import leanVM's statement package or lean-sphincs, and with them Mathlib.
+/-- The C exports that reach Mathlib through lean-sphincs.
 
-leanVM defines leanXMSS, lean-sphincs defines leanSPHINCS, and these exports run both.
-
-One root imports the module of each scheme, and holds the consensus exports that check leanXMSS.
+One root imports the leanSPHINCS export and holds the consensus exports that check leanXMSS.
 
 It is a library of its own, since a module of `Exports` loads the shared libraries of its imports.
 
@@ -207,7 +225,7 @@ lean_lib «LeanVMExports» where
   requiresModuleSystem := true
   roots := #[`EthLib.Engine.Exports.LeanVM, `EthLib.Engine.Exports.PyspecStark]
   globs := #[.one `EthLib.Engine.Exports.LeanVM, .one `EthLib.Execution.Exports.LeanSphincs,
-    .one `EthLib.Cryptography.Exports.LeanXmss, .one `EthLib.Engine.Exports.PyspecStark]
+    .one `EthLib.Engine.Exports.PyspecStark]
   libName := "EthLib_LeanVMExports"
   -- Off, so that no shared library of Mathlib or VCVio is built.
   precompileModules := false

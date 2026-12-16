@@ -13073,7 +13073,9 @@ The repository has none of the three today.
 
 ### B6. The build and its publication
 
-`setup.py` runs `lake build Exports`, and links the objects under `.lake/build/ir/EthLib/` with `libleanshared`, `libgmp` and `libuv`.
+By default `setup.py` runs `lake build Exports LeanVMExports`.
+It links the EthLib objects that the exports reach at runtime and the objects they need from the archive of the other packages.
+The extension links `libleanshared`, and also `libgmp` and `libuv` when the toolchain supplies their archives.
 `.github/workflows/publish.yml` builds the wheels with `cibuildwheel`, cleans the build before each wheel, and publishes them to PyPI.
 
 The workflow installs elan and the Lean toolchain that `lean-toolchain` names from pinned releases, and checks the SHA-256 digest of each archive first.
@@ -13140,16 +13142,17 @@ Keystore decryption does this itself with a model of the cost, against limits th
 ### D2. Dependencies
 
 `lake-manifest.json` pins every dependency.
+The only direct import of the specification outside EthLib and the Lean toolchain is leanVM's `Statement.LeanXmss`.
+Only the proofs import the companion package `lean-xmss-security`, for its codec laws.
+The leanSPHINCS export reaches Mathlib and VCVio through lean-sphincs.
 
 <!-- generated: pins -->
-The specification requires no package.
 The package requires Mathlib, at `v4.36.0`, commit `fc4f59e`.
 The package requires PolyFun, at `7f64d8b`.
 The package requires VCVio, at `de1c84d`.
 The package requires leansphincs, at `e03316d`.
 The package requires statement, at `ae8153d`.
 The package requires «lean-xmss-security», at `ae8153d`.
-Only the proofs, and the exports of leanXMSS and leanSPHINCS, import them.
 The Lean toolchain is `leanprover/lean4:v4.36.0`.
 <!-- end generated -->
 
@@ -13209,7 +13212,15 @@ No specification file imports it.
 leanVM's statement package defines the signature schemes leanXMSS and leanSPHINCS, and EthLib defines neither.
 The names in `EthLib/Cryptography/Proofs/HashSignatures.lean` stand for its definitions at the pinned commit.
 So a use of them trusts leanVM's definitions, and EthLib proves no security property of the two schemes yet.
-Their verification runs over leanVM's own Keccak-f[1600].
+
+`SignatureChecks.verifyAt_of_leanVM` (`EthLib/Consensus/Proofs/SignatureChecks.lean`) shows what the leanVM check does from PQ.
+It passes the signing root followed by four zero bytes to `LeanXmss.verifyWithKeccak`, with the given key and signature.
+This holds for any check of aggregate proofs.
+The default bindings accept every aggregate proof at this check (`SignatureChecks.leanVM_verifyAggregates` in `EthLib/Engine/Proofs/LeanVM.lean`).
+
+Both schemes run verification over leanVM's own Keccak-f[1600].
+The leanXMSS verifier imports [leanVM's proved compiler substitutions for Keccak](https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/Fast/Keccak.lean).
+For example, `keccakF_eq_keccakFScalar` justifies compiling the permutation with one scalar per lane, and `keccak256With_eq_keccak256WithArray` justifies reading the blocks from arrays.
 `State.ofLeanVM_keccakF1600` (`EthLib/Cryptography/Proofs/Hash/Keccak/LeanVM.lean`) proves that permutation equal to EthLib's `keccakF`, lane by lane.
 So `Xmss.verify_eq_verify_keccakF` and `Sphincs.verify_eq_verify_keccakF` (`EthLib/Cryptography/Proofs/HashSignatures/Keccak.lean`) prove each verification as deployed equal to the same verification over `keccakF`, read and written back on leanVM's lanes.
 `toList_keccak256_eq_digestBytes` also proves that leanVM's Keccak-256 returns the bytes of EthLib's `keccak256` on every input.

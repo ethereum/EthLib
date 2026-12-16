@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Cryptography.Exports.LeanXmss
+public import EthLib.Cryptography.Xmss.Checks
 public import EthLib.Execution.Exports.LeanSphincs
 public import EthLib.Consensus.Exports.BeaconApiBlocks
 public import EthLib.Consensus.Exports.BeaconApiChainEvents
@@ -20,7 +20,7 @@ public import EthLib.Engine.Exports.PreparePayload
 /-!
 # `Exports.LeanVM`
 
-The root of the C exports that import leanVM, and the consensus exports that check signatures.
+This root imports the leanSPHINCS export and holds the consensus exports that check signatures.
 
 Those include the answers of the Beacon API that read the store of a fork choice case.
 
@@ -32,9 +32,7 @@ They also include the event of the payload attributes of a proposer at Gloas, on
 
 Those exports check BLS signatures before PQ, and from PQ leanXMSS signatures with leanVM.
 
-leanVM gives no check of the bytes of a STARK proof, so they accept every proof.
-
-The aggregate is then an abstract relation: the bytes of a proof that is not empty go unchecked.
+Their aggregate check accepts every STARK proof without verifying its bytes.
 
 Every export here accepts PQ, except that event, which the Beacon API gives only before Heze.
 
@@ -51,7 +49,7 @@ namespace EthLib.Consensus
 
 /-- The checks of the bindings: those of BLS, with leanVM's leanXMSS verification from PQ.
 
-They accept every STARK proof, since leanVM gives no check of its bytes. -/
+The bindings leave the verification of STARK proofs out of this check. -/
 def SignatureChecks.leanVM : SignatureChecks :=
   { SignatureChecks.bls with xmss := Cryptography.Xmss.XMSSChecks.leanVM fun _ _ => true }
 

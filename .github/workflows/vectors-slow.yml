@@ -194,7 +194,7 @@ jobs:
             .lake/config
           key: ethlib-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
 
-      # The library and the library `Exports` import no module of Mathlib or of the other packages.
+      # The specification and `Exports` need only the toolchain and leanVM's statement package.
       # So this step only loads the workspace, and clones the packages when their cache missed.
       - name: fetch the dependencies
         if: matrix.bindings
@@ -204,8 +204,8 @@ jobs:
         if: matrix.bindings
         run: lake build --wfail EthLib Exports
 
-      # The exports that import leanVM can reach part of Mathlib through leanVM's packages.
-      # An empty list means that they reach no module of Mathlib, so the step fetches nothing.
+      # The leanSPHINCS export reaches Mathlib through lean-sphincs.
+      # The step skips the fetch if neither signature scheme reaches Mathlib.
       # With no module, `lake exe cache get` would fetch the whole cache.
       # The job `spec-exports` of `ci.yml` fails if the same build makes Lake build a Mathlib module.
       - name: fetch the Mathlib cache of the leanVM exports
@@ -213,7 +213,7 @@ jobs:
         shell: bash
         run: |
           listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules \
-            EthLib/Cryptography/Exports/LeanXmss.lean EthLib/Execution/Exports/LeanSphincs.lean)
+            EthLib/Cryptography/Xmss/Verify.lean EthLib/Execution/Exports/LeanSphincs.lean)
           if [ -z "$listed" ]; then
             echo "scripts/mathlib_cache.py listed no module, so no Mathlib cache is fetched"
             exit 0
@@ -246,7 +246,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/lib/libEthLib_LeanVMDeps.a
-          key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
+          key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Xmss/Verify.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       - name: archive of leanVM's packages
         if: matrix.bindings && steps.leanvm-deps.outputs.cache-hit != 'true'

@@ -280,9 +280,7 @@ def pins(root: Path) -> str:
         if not p.get("inherited", False)
     )
     return (
-        "The specification requires no package.\n"
-        + "".join(f"The package requires {name}, at {at}.\n" for name, at in required)
-        + "Only the proofs, and the exports of leanXMSS and leanSPHINCS, import them.\n"
+        "".join(f"The package requires {name}, at {at}.\n" for name, at in required)
         + f"The Lean toolchain is `{toolchain}`.\n"
     )
 

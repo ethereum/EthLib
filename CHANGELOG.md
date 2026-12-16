@@ -5407,6 +5407,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the specification now verifies individual leanXMSS signatures with leanVM ([#5591](https://github.com/ethereum/EthLib/issues/5591)).
+  Replace `import EthLib.Cryptography.Exports.LeanXmss` with `import EthLib.Cryptography.Xmss.Checks`.
+  Use `EthLib.Cryptography.Xmss.verify` to check one signature or `XMSSChecks.leanVM checkProofs` to supply a check of aggregate proofs as well.
+  Calls to `checks.verify` still work.
+  The `verify` field is gone, so a structure literal must select `signatures := .leanVM`, `.rejectAll` or `.acceptAll`.
+  `SignatureChecks.verifyAt_of_leanVM` proves that from PQ the selected verifier checks the signing root followed by four zero bytes.
+  In proofs, pass `checks` to `XMSSChecks.claimSet` and its lemmas.
+  For an arbitrary signature check, use `verifyClaimSet`, `verifyClaimSet_empty`, `claimSet_mergeSoundWith` and `claimSet_proveCompleteWith`.
+  The test helper `pyspecStarkStandIn` now checks the signatures with leanVM and takes only the statements and proof bytes.
+  Projects that customize Lake's `shared` target should review [the build rule for leanVM](BUILDING.md#module-boundaries).
+
 - In Lean, the pre-active row of the PQ entry record charges one deposit cap less ([#6382](https://github.com/ethereum/EthLib/pull/6382)).
   It charged the cap for each epoch from that of the split state through `high + 1`, but the stake grows only at the epochs after it.
   `preActiveStake_add_fundingCarry_le_of_run` (new, `Consensus/Proofs/AccountablePq/PqEntryPreActive.lean`) bounds the growth along any run that starts from Electra, after the Altair fork epoch, and ends before PQ.

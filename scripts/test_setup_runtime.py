@@ -100,38 +100,47 @@ class SetupRuntimeTests(unittest.TestCase):
         self.assertEqual(self.collect(), sorted(map(str, [root, probe, value])))
 
     def test_depends_lists_headers_runtime_objects_and_archives(self) -> None:
-        root = self.write_module("EthLib.Exports", [["EthLib.Base.Value", False, False, False]])
-        value = self.write_module("EthLib.Base.Value")
+        # Both roots reach the leanXMSS verifier, so the link must keep just one copy of its object.
+        verifier = "EthLib.Cryptography.Xmss.Verify"
+        shared = self.write_module(verifier, [["Statement.LeanXmss", False, False, False]])
+        root = self.write_module("EthLib.Exports", [[verifier, False, False, False]])
+        leanvm = "EthLib.Engine.Exports.LeanVM"
+        stand_in = "EthLib.Engine.Exports.PyspecStark"
+        bindings = self.write_module(leanvm, [[verifier, False, False, False]])
+        test_root = self.write_module(stand_in, [[leanvm, False, False, False]])
         archive = self.root / "lib/libgmp.a"
         archive.parent.mkdir()
         archive.touch()
-
-        leanvm = self.write_module("EthLib.Engine.Exports.LeanVM")
         deps = self.root / "lib/libEthLib_LeanVMDeps.a"
         deps.touch()
 
         self.namespace["_lean_sysroot"] = lambda: self.root
-        self.namespace["LEANVM_ROOT"] = "EthLib.Engine.Exports.LeanVM"
+        self.namespace["LEANVM_ROOT"] = leanvm
+        self.namespace["LEANVM_TEST_ROOT"] = stand_in
         self.namespace["LEANVM_DEPS"] = deps
         self.namespace["_leanvm_deps_link"] = lambda archive: ([str(archive)], [])
-        ext = self.namespace["_make_extension"]()
-        ext.library_dirs = []
-        ext.runtime_library_dirs = []
-        build = self.namespace["LakeThenBuild"](extensions=[ext], build_temp=self.root / "build")
-        with patch.dict(os.environ, {"ETHLIB_SKIP_LAKE": "1"}):
-            build.run()
-
-        objects = [*sorted(map(str, [root, value, leanvm])), str(deps), str(archive)]
-        self.assertEqual(ext.extra_objects, objects)
-        self.assertCountEqual(
-            ext.depends,
-            [
-                "bindings/python/wrappers.h",
-                "bindings/python/docstrings.h",
-                "bindings/python/constructor_tags.h",
-                *objects,
-            ],
-        )
+        for flag, extra in (("0", []), ("1", [test_root])):
+            env = {"ETHLIB_SKIP_LAKE": "1", "ETHLIB_TEST_EXPORTS": flag}
+            with self.subTest(flag=flag), patch.dict(os.environ, env):
+                ext = self.namespace["_make_extension"]()
+                ext.library_dirs = []
+                ext.runtime_library_dirs = []
+                build = self.namespace["LakeThenBuild"](
+                    extensions=[ext], build_temp=self.root / "build"
+                )
+                build.run()
+                selected = [root, shared, bindings, *extra]
+                objects = [*sorted(map(str, selected)), str(deps), str(archive)]
+                self.assertEqual(ext.extra_objects, objects)
+                self.assertCountEqual(
+                    ext.depends,
+                    [
+                        "bindings/python/wrappers.h",
+                        "bindings/python/docstrings.h",
+                        "bindings/python/constructor_tags.h",
+                        *objects,
+                    ],
+                )
 
     def test_ordinary_proof_import_is_selected_so_the_boundary_check_can_reject_it(self) -> None:
         root = self.write_module(

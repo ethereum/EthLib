@@ -257,18 +257,53 @@ class Rules(unittest.TestCase):
             "a C export imports only EthLib",
         )
 
+    def test_leanxmss_verifier(self):
+        verifier = "EthLib.Cryptography.Xmss.Verify"
+        tree = with_modules({verifier: ["EthLib.Cryptography.A", "Statement.LeanXmss"]})
+        # An ordinary export may use the specification's verifier.
+        tree["EthLib.Execution.Exports.A"] = [verifier]
+        self.assertEqual(Tree(tree).problems(), [])
+        for other in (
+            "Statement",
+            "Statement.LeanSphincs",
+            "Statement.LeanXmss.Other",
+            "LeanXmss.Codec",
+            "Scheme.Spec",
+            "Mathlib.Tactic",
+            "VCVio",
+        ):
+            with self.subTest(other=other):
+                self.assert_fails(
+                    tree | {verifier: [other]},
+                    "a specification imports only EthLib, Statement.LeanXmss and the toolchain",
+                )
+        self.assert_fails(
+            with_imports("EthLib.Cryptography.A", "Statement.LeanXmss"),
+            "a specification imports only EthLib",
+        )
+        old_export = "EthLib.Cryptography.Exports.LeanXmss"
+        self.assert_fails(
+            with_imports("EthLib.Exports", old_export) | {old_export: ["Statement.LeanXmss"]},
+            "a C export imports only EthLib",
+        )
+        self.assert_fails(
+            tree | {verifier: "module\nmeta import Statement.LeanXmss\n"},
+            "a specification never uses `meta import`",
+        )
+        self.assert_fails(
+            tree | {verifier: "module\nimport all Statement.LeanXmss\n"},
+            "imports all of Statement.LeanXmss",
+        )
+
     def test_leanvm_exports(self):
-        # The export of leanSPHINCS may import lean-sphincs's scheme, and that of leanXMSS leanVM's.
-        # Their root imports both, and the root of the stand-in exports imports that root.
-        # Only a property imports any of the four otherwise.
+        # The leanSPHINCS export may import its scheme and only its root may import the export.
+        # The exports for the tests import that root.
         sphincs = "EthLib.Execution.Exports.LeanSphincs"
-        xmss = "EthLib.Cryptography.Exports.LeanXmss"
         root = "EthLib.Engine.Exports.LeanVM"
         stand_in = "EthLib.Engine.Exports.PyspecStark"
         tree = with_imports("EthLib.Proofs", "EthLib.Execution.Proofs.V", "EthLib.Engine.Proofs.W")
         tree[sphincs] = ["EthLib.Execution.A", "Scheme.Spec"]
-        tree[xmss] = ["EthLib.Cryptography.A", "Statement.LeanXmss"]
-        tree[root] = [sphincs, xmss, "EthLib.Consensus.Exports.A"]
+        tree[root] = [sphincs, "EthLib.Consensus.Exports.A"]
         tree[stand_in] = [root]
         tree["EthLib.Execution.Proofs.V"] = [sphincs]
         tree["EthLib.Engine.Proofs.W"] = [root, stand_in]
@@ -285,20 +320,17 @@ class Rules(unittest.TestCase):
             other = dict(tree)
             other[sphincs] = ["EthLib.Execution.A", module]
             self.assert_fails(other, "a C export imports only EthLib")
-        scheme = dict(tree)
-        scheme[xmss] = ["EthLib.Cryptography.A", "Scheme.Spec"]
-        self.assert_fails(scheme, "a C export imports only EthLib")
         statement = dict(tree)
-        statement[root] = [sphincs, xmss, "Statement.LeanXmss"]
+        statement[root] = [sphincs, "Statement.LeanXmss"]
         self.assert_fails(statement, "a C export imports only EthLib")
         mathlib = dict(tree)
         mathlib[sphincs] = ["EthLib.Execution.A", "Mathlib.Tactic"]
         self.assert_fails(mathlib, "a C export imports only EthLib")
         # The root of the stand-in exports imports no scheme of its own.
         direct = dict(tree)
-        direct[stand_in] = [root, xmss]
-        self.assert_fails(direct, f"only a property or {root} imports {xmss}")
-        for imported in (sphincs, xmss, root, stand_in):
+        direct[stand_in] = [root, sphincs]
+        self.assert_fails(direct, f"only a property or {root} imports {sphincs}")
+        for imported in (sphincs, root, stand_in):
             exported = dict(tree)
             exported["EthLib.Engine.Exports.A"] = ["EthLib.Engine.A", imported]
             exported["EthLib.Exports"] = ["EthLib.Execution.Exports.A", "EthLib.Engine.Exports.A"]
@@ -306,7 +338,7 @@ class Rules(unittest.TestCase):
             text = (
                 f"only a property or {importer} imports {imported}"
                 if importer
-                else "only a property imports an export that imports leanVM"
+                else "only a property imports the test exports"
             )
             self.assert_fails(exported, text)
 

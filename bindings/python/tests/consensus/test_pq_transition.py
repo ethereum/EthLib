@@ -334,7 +334,7 @@ def test_double_vote_at_target_epoch(pq_state: bytes, target_epoch: int) -> None
 
 
 def test_double_vote_with_the_checks_on(pq_state: bytes) -> None:
-    # The checks of the bindings accept every STARK proof, since leanVM gives no verifier of one.
+    # The aggregate check of the bindings accepts every STARK proof.
     #
     # So a slashing whose attestations carry empty proofs gives the same state as with them off.
     #

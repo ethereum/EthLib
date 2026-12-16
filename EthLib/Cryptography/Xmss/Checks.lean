@@ -1,18 +1,15 @@
 module
 
-public import EthLib.Base.Bytes
-public import EthLib.Cryptography.Xmss.Types
+public import EthLib.Cryptography.Xmss.Verify
 
 /-!
 # `Xmss.Checks`
 
-The checks of leanXMSS signatures and of STARK proofs of many of them, and the steps of a prover.
+leanVM checks individual signatures.
+
+The caller supplies the check of STARK proofs and the prover.
 
 A STARK proof shows the signatures of many keys at once, in place of an aggregate.
-
-A specification takes the checks and the prover as an argument, since it cannot import leanVM.
-
-leanVM's definitions import Mathlib and VCVio, which no specification imports.
 -/
 
 @[expose] public section
@@ -35,38 +32,59 @@ structure XMSSAggregateStatement where
   message : Bytes36
   deriving DecidableEq, Repr
 
+/-- How to check one signature. -/
+inductive XMSSSignatureCheck where
+  /-- Run leanVM's leanXMSS verifier. -/
+  | leanVM
+  /-- Reject leanXMSS signatures when only BLS is enabled. -/
+  | rejectAll
+  /-- Skip the check for test vectors with placeholder signatures. -/
+  | acceptAll
+
 /-- The checks of leanXMSS signatures and of their STARK proofs. -/
 structure XMSSChecks where
-  /-- Whether a signature is one of a message by a key, at the leaf that the signature carries.
-
-  It accepts any leaf: a rule that restricts the leaf checks it apart. -/
-  verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool
+  /-- The rule for individual signatures. -/
+  signatures : XMSSSignatureCheck
   /-- Whether the bytes of a proof prove a signature for each statement and each of its keys.
 
   Each such signature should be one of the message of its statement.
 
   A STARK proves a set of claims of keys on messages, so the order and repeats may not matter.
 
-  The structure does not tie this check to the first. -/
+  This check is independent of the rule for individual signatures. -/
   verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool
+
+/-- Check one signature according to the selected rule. -/
+def XMSSChecks.verify (checks : XMSSChecks) (key : XMSSPubkey) (message : Bytes36)
+    (signature : XMSSSignature) : Bool :=
+  match checks.signatures with
+  | .leanVM => Xmss.verify key message signature
+  | .rejectAll => false
+  | .acceptAll => true
+
+/-- Use leanVM for each signature and the given check for aggregate proofs. -/
+def XMSSChecks.leanVM (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) :
+    XMSSChecks where
+  signatures := .leanVM
+  verifyAggregates := verifyAggregates
 
 /-- Checks that reject every signature and every proof.
 
 They suit code that carries no leanXMSS signature. -/
 def XMSSChecks.rejectAll : XMSSChecks where
-  verify _ _ _ := false
+  signatures := .rejectAll
   verifyAggregates _ _ := false
 
 /-- Checks that accept every signature and every proof.
 
 Test vectors use them for the cases that carry placeholder signatures and proofs. -/
 def XMSSChecks.acceptAll : XMSSChecks where
-  verify _ _ _ := true
+  signatures := .acceptAll
   verifyAggregates _ _ := true
 
 /-- The leanXMSS steps of an honest node: it signs, proves signatures and merges STARK proofs.
 
-The specification takes them as an argument, as it takes the checks. -/
+The caller supplies these operations. -/
 structure XMSSProver where
   /-- The signature of a message by a secret key, at a leaf of its tree. -/
   sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature

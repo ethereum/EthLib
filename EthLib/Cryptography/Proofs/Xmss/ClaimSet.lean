@@ -80,17 +80,20 @@ decreasing_by
 They accept a proof for statements when its entries hold exactly the claims of the statements.
 
 Each entry must also carry a signature of its claim that the check of one signature accepts. -/
-def XMSSChecks.claimSet (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool) : XMSSChecks where
-  verify := verify
-  verifyAggregates statements proof :=
-    match decodeClaimEntries proof.data.toList with
-    | none => false
-    | some entries =>
-      let claims := XMSSAggregateStatement.claims statements
-      -- Each entry is a claim of the statements, with a signature of it.
-      entries.all (fun entry => claims.contains entry.1 && verify entry.1.1 entry.1.2 entry.2) &&
-        -- Each claim of the statements has an entry.
-        claims.all fun claim => entries.any (·.1 == claim)
+def verifyClaimSet (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
+    (statements : Array XMSSAggregateStatement) (proof : ByteArray) : Bool :=
+  match decodeClaimEntries proof.data.toList with
+  | none => false
+  | some entries =>
+    let claims := XMSSAggregateStatement.claims statements
+    -- Each entry is a claim of the statements, with a signature of it.
+    entries.all (fun entry => claims.contains entry.1 && verify entry.1.1 entry.1.2 entry.2) &&
+      -- Each claim of the statements has an entry.
+      claims.all fun claim => entries.any (·.1 == claim)
+
+/-- Use the same signature check on each entry of a claim-set proof. -/
+def XMSSChecks.claimSet (checks : XMSSChecks) : XMSSChecks :=
+  { checks with verifyAggregates := verifyClaimSet checks.verify }
 
 /-- The entries of a proof of signatures: each key of each statement, its message and signature.
 
@@ -210,13 +213,12 @@ private theorem decodeClaimEntries_encode (entries : List (XMSSClaim × XMSSSign
 private theorem claimSet_verifyAggregates_iff
     (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
     (statements : Array XMSSAggregateStatement) (proof : ByteArray) :
-    (XMSSChecks.claimSet verify).verifyAggregates statements proof = true ↔
+    verifyClaimSet verify statements proof = true ↔
       ∃ entries, decodeClaimEntries proof.data.toList = some entries ∧
         (∀ entry ∈ entries, entry.1 ∈ XMSSAggregateStatement.claims statements ∧
           verify entry.1.1 entry.1.2 entry.2 = true) ∧
         ∀ claim ∈ XMSSAggregateStatement.claims statements, ∃ entry ∈ entries, entry.1 = claim := by
-  unfold XMSSChecks.claimSet
-  dsimp only
+  unfold verifyClaimSet
   split
   next decoded => simp [decoded]
   next entries decoded => simp [decoded, List.all_eq_true, List.any_eq_true]
@@ -293,10 +295,10 @@ private theorem claimSetEntries_spec {verify : XMSSPubkey → Bytes36 → XMSSSi
 /-- The claim-set checks reject a proof with no entry for statements with a claim.
 
 So they are not the checks that accept every proof. -/
-theorem XMSSChecks.claimSet_verifyAggregates_empty
+theorem verifyClaimSet_empty
     (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool) (pubkey : XMSSPubkey)
     (message : Bytes36) :
-    (XMSSChecks.claimSet verify).verifyAggregates #[⟨#[pubkey], message⟩] .empty = false := by
+    verifyClaimSet verify #[⟨#[pubkey], message⟩] .empty = false := by
   rw [Bool.eq_false_iff]
   intro accepted
   obtain ⟨entries, decoded, -, complete⟩ :=
@@ -310,10 +312,10 @@ theorem XMSSChecks.claimSet_verifyAggregates_empty
 /-- The claim-set prover merges proofs into a proof of the claims of their parts.
 
 This holds for every check and every signer of one signature. -/
-theorem XMSSProver.claimSet_mergeSoundOn
+theorem XMSSProver.claimSet_mergeSoundWith
     (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
     (sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature) :
-    (XMSSProver.claimSet sign).MergeSoundOn (XMSSChecks.claimSet verify) := by
+    (XMSSProver.claimSet sign).MergeSoundWith (verifyClaimSet verify) := by
   intro parts _ valid
   -- The proof of each part decodes.
   have each : ∀ part ∈ parts.toList, decodeClaimEntries part.2.data.toList =
@@ -349,10 +351,10 @@ theorem XMSSProver.claimSet_mergeSoundOn
 /-- The claim-set prover proves the signatures it is given.
 
 This holds for every check and every signer of one signature. -/
-theorem XMSSProver.claimSet_proveCompleteOn
+theorem XMSSProver.claimSet_proveCompleteWith
     (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
     (sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature) :
-    (XMSSProver.claimSet sign).ProveCompleteOn (XMSSChecks.claimSet verify) := by
+    (XMSSProver.claimSet sign).ProveCompleteWith verify (verifyClaimSet verify) := by
   intro statements signatures _ _ signed
   obtain ⟨statements⟩ := statements
   obtain ⟨signatures⟩ := signatures
@@ -369,5 +371,27 @@ theorem XMSSProver.claimSet_proveCompleteOn
   · intro claim member
     rw [← claims] at member
     exact List.mem_map.mp member
+
+/-! ## The model with the signature check of the specification -/
+
+/-- The check of a claim with one key rejects a proof with no entries. -/
+theorem XMSSChecks.claimSet_verifyAggregates_empty (checks : XMSSChecks) (pubkey : XMSSPubkey)
+    (message : Bytes36) :
+    checks.claimSet.verifyAggregates #[⟨#[pubkey], message⟩] .empty = false :=
+  verifyClaimSet_empty checks.verify pubkey message
+
+/-- The claim-set prover preserves the claims when it merges accepted proofs. -/
+theorem XMSSProver.claimSet_mergeSoundOn (checks : XMSSChecks)
+    (sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature) :
+    (XMSSProver.claimSet sign).MergeSoundOn checks.claimSet :=
+  claimSet_mergeSoundWith checks.verify sign
+
+/-- The claim-set prover proves the accepted signatures of a nonempty list of statements.
+
+Each statement must have a key, with one accepted signature per key in order. -/
+theorem XMSSProver.claimSet_proveCompleteOn (checks : XMSSChecks)
+    (sign : Bytes32 → UInt64 → Bytes36 → XMSSSignature) :
+    (XMSSProver.claimSet sign).ProveCompleteOn checks.claimSet :=
+  claimSet_proveCompleteWith checks.verify sign
 
 end EthLib.Cryptography.Xmss
