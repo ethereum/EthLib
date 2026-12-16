@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Hash.Collision
 public import EthLib.Cryptography.Hash.Padding
 public import EthLib.Cryptography.Hash.Sha256
 public import EthLib.Cryptography.Hash.Sha512

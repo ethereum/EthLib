@@ -4731,6 +4731,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a collision of a hash at two inputs has one definition for any hash, in the cryptography layer ([#6456](https://github.com/ethereum/EthLib/pull/6456)).
+  `Cryptography.Hash.IsCollision` (new, `Cryptography/Hash/Collision.lean`) holds for two different inputs with one output, for a hash of any input and output types.
+  It replaces three copies, which are removed:
+  - `Execution.Trie.IsCollision` (`Execution/Proofs/Trie/Binding.lean`), for hashes of byte strings into 32 bytes;
+  - `Networking.DnsDisc.IsCollision` (`Networking/DnsDisc.lean`), for the hash of DNS discovery entries;
+  - `Networking.Rlpx.IsMacCollision` (`Networking/Proofs/Rlpx/Frame.lean`), for the first 16 bytes of Keccak-256 that an RLPx MAC keeps.
+  Migration: write `Cryptography.Hash.IsCollision hash pair` for `Execution.Trie.IsCollision hash pair`, `Cryptography.Hash.IsCollision hashOf pair` for `Networking.DnsDisc.IsCollision pair`, and `Cryptography.Hash.IsCollision macOf pair` for `Networking.Rlpx.IsMacCollision pair`.
+  Every statement that uses them states the same proposition as before, up to unfolding.
+  With `keccak256`, the two digests are now compared at its own type, `Vector UInt8 DIGEST_LEN_256`, which unfolds to `Hash32`.
+
 - In Lean, five no-abort lemmas for the meter of one counter of gas are removed ([#6450](https://github.com/ethereum/EthLib/pull/6450)).
   The general lemmas for any lawful meter cover them.
   `Evm.Logic.noAbort_popWord`, `Evm.Logic.noAbort_pushWord`, `Evm.Logic.noAbort_chargeGas`, `Evm.Logic.noAbort_chargeGasAndMemory` and `Evm.Logic.noAbort_popTopics` (`Execution/Proofs/Evm/Logic/NoAbort.lean`) are removed.

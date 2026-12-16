@@ -23,6 +23,7 @@ The relevant sections are "AccountRange (0x01)" and "StorageRanges (0x03)".
 namespace EthLib.Execution.Trie
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Serialization.Rlp
 
 /-! ## The proof of one key that a range gives -/

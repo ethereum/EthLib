@@ -2,6 +2,7 @@ module
 
 public import EthLib.Networking.Rlpx.Frame
 public import EthLib.Networking.Proofs.Rlpx.Handshake
+public import EthLib.Cryptography.Hash.Collision
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Hasher
 import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.CodeInjective
@@ -24,6 +25,7 @@ That collision is two Keccak-256 inputs whose digests agree on their first 16 by
 namespace EthLib.Networking.Rlpx
 
 open EthLib.Cryptography
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak
 open EthLib.Cryptography.Secp256k1.Point
 
@@ -272,10 +274,6 @@ theorem writeFrame_eq_ok {st st' : FrameState} {frameData frame : ByteArray}
 /-- The first 16 bytes of a Keccak-256 digest: the part an RLPx MAC keeps. -/
 def macOf (input : ByteArray) : List UInt8 := (keccak256 input).toList.take BLOCK_SIZE
 
-/-- Two different inputs whose Keccak-256 digests agree on their first 16 bytes. -/
-def IsMacCollision (pair : ByteArray × ByteArray) : Prop :=
-  pair.1 ≠ pair.2 ∧ macOf pair.1 = macOf pair.2
-
 /--
 The bytes that the header MAC of the frame `f` hashes, after the bytes `t`.
 
@@ -309,7 +307,7 @@ def findMacCollision (macKey : Aes.Key .aes256) (t f f' : ByteArray) :
 /-- Every pair that the search returns is a MAC collision. -/
 theorem findMacCollision_valid {macKey : Aes.Key .aes256} {t f f' : ByteArray}
     {pair : ByteArray × ByteArray} (h : findMacCollision macKey t f f' = some pair) :
-    IsMacCollision pair := by
+    IsCollision macOf pair := by
   unfold findMacCollision at h
   dsimp only at h
   split at h
@@ -393,7 +391,7 @@ theorem readFrame_changed {st st' : FrameState} {frameData f : ByteArray}
       (f.data.toList.drop BLOCK_SIZE).take BLOCK_SIZE)
     (hmac2 : f'.data.toList.drop (f.size - BLOCK_SIZE) = f.data.toList.drop (f.size - BLOCK_SIZE))
     (hread : readFrame st (f' ++ rest) = .ok out) :
-    f' = f ∨ ∃ pair, findMacCollision st.macKey t f f' = some pair ∧ IsMacCollision pair := by
+    f' = f ∨ ∃ pair, findMacCollision st.macKey t f f' = some pair ∧ IsCollision macOf pair := by
   obtain ⟨H, F, hH, hF, hsz, rfl⟩ := writeFrame_eq_ok hw
   set h1 := macStep st.macKey st.mac H.data.toList with hh1
   set h2 := frameMacStep st.macKey h1 F with hh2

@@ -431,10 +431,6 @@ def resolve (lookup : String → Option String) (key : Vector UInt8 33) (seenSeq
 
 /-! ## Two lookups that disagree -/
 
-/-- Two texts that differ and have one hash: a collision of the truncated Keccak-256. -/
-def IsCollision (pair : String × String) : Prop :=
-  pair.1 ≠ pair.2 ∧ hashOf pair.1 = hashOf pair.2
-
 /-- The first place where two lookups give two different texts with one hash, at the name of a hash.
 
 It follows the first lookup where they agree.

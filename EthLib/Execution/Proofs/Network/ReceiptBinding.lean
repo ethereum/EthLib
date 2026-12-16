@@ -30,6 +30,7 @@ public section
 namespace EthLib.Execution.Network
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Blocks EthLib.Execution.Evm EthLib.Execution.Transactions
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp

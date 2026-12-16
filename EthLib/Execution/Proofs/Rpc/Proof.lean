@@ -28,7 +28,7 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base
 open EthLib.Serialization.JsonRpc
 open EthLib.Execution.State (AccountProof StorageKey StorageProof State StorageMap EMPTY_ACCOUNT)
-open EthLib.Execution.Trie (IsCollision)
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-- A number below `16 ^ k` has at most `k` hex digits, when `k` is positive. -/
