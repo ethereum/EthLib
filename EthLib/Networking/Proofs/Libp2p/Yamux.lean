@@ -3,6 +3,7 @@ module
 public import EthLib.Networking.Libp2p.Yamux
 public import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.CodeInjective
 import EthLib.Networking.Proofs.Encoding.ByteReader
 
 /-!
@@ -147,3 +148,8 @@ theorem encode_decode {bytes rest : List UInt8} {frame : Frame}
         rw [hsplit] at hb
         rw [hb]
         simp [hv0]
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Networking.Libp2p.Yamux.YamuxError.code_injective
+    (e₁ e₂ : YamuxError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective YamuxError.code
