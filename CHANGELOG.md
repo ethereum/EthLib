@@ -4749,12 +4749,7 @@ Not yet released.
   `publish_fanout_cached`: the fanout then holds exactly its peers that still announce the topic, if there are any.
   `publish_fanout_fill`: otherwise, with a lawful choice, it holds `D` of the eligible peers, or all of them if fewer.
   `publish_forward_fanout`: the message goes exactly to the explicit peers and the fanout peers not below that threshold.
-  Two are in `Networking/Proofs/Gossip/Membership.lean`.
-  `join_mesh_topicPeers` states that each mesh peer of a newly joined topic announces the topic.
-  `publish_fanout` covers an unseen message on a topic not joined, without flood publishing.
-  The fanout then holds exactly its peers that still announce the topic, if there are any.
-  Otherwise it holds `D` of the peers of the topic that it may take, or all of them if fewer.
-  The message goes exactly to the explicit peers and the fanout peers not below that threshold.
+
 - A due slashing penalty now fails with a division by zero on a zero divisor, as the consensus specification does ([#6436](https://github.com/ethereum/EthLib/pull/6436)).
   Before, Lean gave a 64-bit quotient by 0 the value 0, so the penalty could be 0 and the step succeed.
   `applySlashingPenalty` and `applySlashingPenaltyElectra` (`Consensus/Transition/EpochUpdates.lean`) reject a zero `EFFECTIVE_BALANCE_INCREMENT` for a due penalty.
