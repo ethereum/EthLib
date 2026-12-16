@@ -4718,7 +4718,7 @@ Not yet released.
   The error is `.accessor (.arith .divisionByZero)`, as for the other zero divisors of the transition.
   Before Electra, `processSlashings` with a zero increment now fails once it reaches a due penalty.
   From Electra it already failed on a zero increment.
-  The `mainnet` and `minimal` presets give the same results as before.
+  With the `mainnet` and `minimal` presets, `processSlashings` gives the same results as before.
   Migration: expect the division-by-zero error where these steps succeeded with a penalty of 0.
   `applySlashingPenalty_eq_divisionByZero_iff_of_due` and `applySlashingPenaltyElectra_eq_divisionByZero_iff_of_due` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) state when a due penalty gives that error.
   `processSlashings_eq_of_increment_eq_zero_of_lt_electra` and `processSlashings_eq_error_of_increment_eq_zero_of_electra` (new, same file) give the result of the slashings with a zero increment, before and from Electra.

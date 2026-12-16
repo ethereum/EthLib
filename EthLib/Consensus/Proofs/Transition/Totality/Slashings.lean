@@ -66,7 +66,7 @@ private theorem penalty_reads (within : state.RegistryWithinLimit)
     rw [epoch, addChecked_of_lt halfway]; rfl
   exact ⟨indexOk, read, due⟩
 
-/-- The penalty step from Electra succeeds at an index of the registry.
+/-- The penalty step from Electra succeeds at an index when its divisors and products fit.
 
 The current state and the result have the starting registry, slot and sizes. -/
 private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWithinLimit)
@@ -112,7 +112,7 @@ private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWi
   · simp only [isSlashed]
     exact ⟨current, rfl, kept⟩
 
-/-- The penalty step before Electra succeeds at an index of the registry.
+/-- The penalty step before Electra succeeds at an index when its divisors and products fit.
 
 The current state and the result have the starting registry, slot and sizes. -/
 private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLimit)
