@@ -223,25 +223,9 @@ theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter] (n : Nat
             | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq started) hrun rfl)
       · cases h
     refine ⟨call, fun message state substate meter held hn room address h => ?_⟩
-    rw [processCreateMessage_unfold] at h
-    rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · exact absurd hp prepareCreation_ne_error
-    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
-    · exact call message prepared substate meter held hn
-        (by rwa [supply_prepareCreation hprep]) address hm
-    split at h
-    split at h
-    · rename_i hdep
-      cases h
-      unfold depositCode at hdep
-      dsimp only at hdep
-      repeat' split at hdep
-      all_goals first
-        | (cases hdep; done)
-        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
-           · exact mapError_ne_of_isOk (State.TransactionState.setCode_isOk _ _ _ _) _ hs
-           · cases hs)
-    · cases h
+    obtain ⟨prepared, hprep, hm⟩ := processMessage_error_of_processCreateMessage_error h
+    exact call message prepared substate meter held hn
+      (by rwa [supply_prepareCreation hprep]) address hm
 
 /-- No call overflows a balance when the supply it starts with leaves room. -/
 theorem processMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Message fork}

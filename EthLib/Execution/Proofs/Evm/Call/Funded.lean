@@ -194,28 +194,12 @@ theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter] (n :
             | (rename_i hrun; cases hdo; exact ran hrun rfl)
       · cases h
     refine ⟨call, fun message state substate meter held hn funded address h => ?_⟩
-    rw [processCreateMessage_unfold] at h
-    rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · exact absurd hp prepareCreation_ne_error
+    obtain ⟨prepared, hprep, hm⟩ := processMessage_error_of_processCreateMessage_error h
     -- A creation prepares its new address, and that keeps every balance.
     have ready : Funded message prepared := fun transfers => by
       rw [balance_prepareCreation hprep]
       exact funded transfers
-    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
-    · exact call message prepared substate meter held hn ready address hm
-    split at h
-    split at h
-    · rename_i hdep
-      cases h
-      unfold depositCode at hdep
-      dsimp only at hdep
-      repeat' split at hdep
-      all_goals first
-        | (cases hdep; done)
-        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
-           · exact mapError_ne_of_isOk (State.TransactionState.setCode_isOk _ _ _ _) _ hs
-           · cases hs)
-    · cases h
+    exact call message prepared substate meter held hn ready address hm
 
 /-- A call whose caller holds its value never fails for a balance below an amount. -/
 theorem processMessage_ne_insufficientBalance [LawfulGasMeter Meter] {message : Message fork}

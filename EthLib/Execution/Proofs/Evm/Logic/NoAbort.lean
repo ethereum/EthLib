@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Proofs.Evm.Logic.RunMono
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: runs with less gas that never abort
@@ -65,43 +66,21 @@ theorem NoAbort.map {α β : Type} {x : Except EvmError α} (f : α → β) (hx 
   ErrorsMeet.map f hx
 
 /-- A pop fails only with a stack underflow. -/
-theorem noAbort_popWord (evm : Evm fork Nat) : NoAbort (popWord evm) := by
-  rintro e h
-  rcases hs : evm.stack with ⟨_ | ⟨x, rest⟩, hp⟩ <;>
-    simp [popWord, Stack.pop, hs, bind, Except.bind, pure, Except.pure] at h
-  subst h
-  rfl
+theorem noAbort_popWord (evm : Evm fork Nat) : NoAbort (popWord evm) :=
+  aborts_eq_false_of_popWord evm
 
 /-- A push fails only with a stack overflow. -/
-theorem noAbort_pushWord (evm : Evm fork Nat) (x : U256) : NoAbort (pushWord evm x) := by
-  rintro e h
-  simp only [pushWord, Stack.push, bind, Except.bind] at h
-  split at h
-  · rename_i heq
-    cases h
-    split at heq
-    · cases heq
-      rfl
-    · cases heq
-  · cases h
+theorem noAbort_pushWord (evm : Evm fork Nat) (x : U256) : NoAbort (pushWord evm x) :=
+  aborts_eq_false_of_pushWord evm x
 
 /-- A charge fails only out of gas. -/
-theorem noAbort_chargeGas (evm : Evm fork Nat) (cost : Nat) : NoAbort (chargeGas evm cost) := by
-  rintro e h
-  simp only [chargeGas, GasMeter.charge, bind, Except.bind] at h
-  split at h
-  · rename_i heq
-    cases h
-    split at heq
-    · cases heq
-      rfl
-    · cases heq
-  · cases h
+theorem noAbort_chargeGas (evm : Evm fork Nat) (cost : Nat) : NoAbort (chargeGas evm cost) :=
+  aborts_eq_false_of_chargeGas evm cost
 
 /-- A charge of gas and of the growth of memory fails only out of gas. -/
 theorem noAbort_chargeGasAndMemory (evm : Evm fork Nat) (cost : Nat)
     (ranges : List (U256 × U256)) : NoAbort (chargeGasAndMemory evm cost ranges) :=
-  NoAbort.bind (noAbort_chargeGas _ _) fun _ => NoAbort.ok _
+  aborts_eq_false_of_chargeGasAndMemory evm cost ranges
 
 /-- PUSHn fails only out of gas or of stack. -/
 theorem noAbort_pushN (n : Fin 33) (evm : Evm fork Nat) : NoAbort (pushN n evm) :=
@@ -266,12 +245,8 @@ theorem noAbort_jumpi (evm : Evm fork Nat) : NoAbort (jumpiStep evm) := by
     · exact NoAbort.error rfl
 
 /-- The pops of the topics of a log fail only with a stack underflow. -/
-theorem noAbort_popTopics (n : Nat) : ∀ evm : Evm fork Nat, NoAbort (popTopics evm n) := by
-  induction n with
-  | zero => exact fun _ => NoAbort.ok _
-  | succ n ih =>
-    exact fun _ => NoAbort.bind (noAbort_popWord _) fun _ =>
-      NoAbort.bind (ih _) fun _ => NoAbort.ok _
+theorem noAbort_popTopics (n : Nat) : ∀ evm : Evm fork Nat, NoAbort (popTopics evm n) :=
+  aborts_eq_false_of_popTopics n
 
 /-- LOGn fails only out of gas or of stack, or in a static frame. -/
 theorem noAbort_log (n : Nat) (evm : Evm fork Nat) : NoAbort (logStep n evm) := by
