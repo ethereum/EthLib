@@ -42,7 +42,7 @@ private theorem coef_le {K Y A B T : ℝ} (hY : 0 < Y) (hA : 4 ≤ A) (hB : 4 �
 
 /-- The birthday coefficient fits: `1 / 2^1600 + 1 / 2^e + 1 / (2^512 2^1088) <= 1 / 2^1024`.
 
-It needs `e ≥ 1026`. -/
+It assumes `e ≥ 1026`. -/
 private theorem coef_le_of_le {e : ℕ} (he : 1026 ≤ e) :
     (1 / 2 ^ 1600 + (1 : ℝ) / 2 ^ e) + 1 / ((2 : ℝ) ^ 512 * 2 ^ 1088) ≤
       1 / ((2 : ℝ) ^ 512) ^ 2 := by
@@ -105,7 +105,9 @@ private theorem num_le_of_le {e : ℕ} (he : 1026 ≤ e) (N : ℕ) :
 
 /-- **The product sponge bound at rate 1088 and capacity 512 is below the closed form.**
 
-It holds when the digest leaves `k ≥ 514` bits of the rate unread, at every cost. -/
+It holds for `2^k` rate rests with `k ≥ 514`, at every cost.
+
+Keccak-256 has `k = 832`, and SHAKE256/320 has `k = 768`. -/
 theorem spongeTightBound_le_spongeBound {k : ℕ} (hk : 514 ≤ k) (N : ℕ) :
     spongeTightBound (2 ^ 1600) (2 ^ 512) (2 ^ k * 2 ^ 512) N ≤ spongeBound 1088 512 N := by
   have h := num_le_of_le (e := k + 512) (by omega) N

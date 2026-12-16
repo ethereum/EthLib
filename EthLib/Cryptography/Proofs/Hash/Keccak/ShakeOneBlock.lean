@@ -10,9 +10,11 @@ A message of at most 135 bytes pads to one block of 136 bytes.
 
 SHAKE256/320 of it is the first 320 bits of one permutation call with suffix `0x1F`.
 
-Table 4 of [FIPS 202][fips] gives 160-bit collision and ≥ 256-bit preimage strength at `d = 320`.
+At `d = 320`, Table 4 of [FIPS 202][fips] gives 160-bit collision strength.
 
-[fips]: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf
+It gives at least 256-bit preimage strength.
+
+[fips]: https://doi.org/10.6028/NIST.FIPS.202
 -/
 
 @[expose] public section
@@ -330,7 +332,11 @@ theorem shakeOneCallHash_eq (π : State → State) (m : ShortMessage) :
 
 /-- **Collisions of one-block SHAKE256/320 over a random permutation.**
 
-For `q` forward/inverse calls (`Q = q + 2`), short-message collision chance is at most this ratio.
+The adversary makes `q` calls to the permutation and its inverse.
+
+It finds two distinct messages below 136 bytes with one digest with chance at most this ratio.
+
+The two hashing calls count in `Q = q + 2`.
 
 Bound: `(Q(Q - 1)/2 * 2^1280 + Q * 2^1088) / (2^1600 - Q)`, near `Q(Q - 1)/2^321 + Q/2^512`.
 
@@ -352,7 +358,11 @@ theorem shake256_320_collisionAdvantage_le
 
 /-- **Preimages of one-block SHAKE256/320 over a random permutation.**
 
-For `q` forward/inverse calls (`Q = q + 1`), short-message preimage chance is at most this ratio.
+The adversary makes `q` calls to the permutation and its inverse.
+
+It finds a message below 136 bytes with the given digest with chance at most this ratio.
+
+The hashing call counts in `Q = q + 1`.
 
 The ratio is `Q (2^1280 + 2^1088) / (2^1600 - Q)`, about `Q / 2^320 + Q / 2^512`.
 
