@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
+public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 import EthLib.Consensus.Proofs.Containers.Block
 import EthLib.Consensus.Proofs.Transition.RunKept
 
@@ -57,33 +58,13 @@ theorem Store.Reachable.anchor_known
     (reachable : Store.Reachable config anchorState anchorBlock store) :
     ∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
       store.blocks[root]? = some anchorBlock := by
-  induction reachable with
-  | anchor made =>
+  refine (Store.ReachableRules.of_maps (P := fun s : Store preset fork => ∃ root,
+    SszType.hashTreeRoot anchorBlock = .ok root ∧ s.blocks[root]? = some anchorBlock) ?_ ?_
+    fun ⟨r, h, f⟩ blocks _ => ⟨r, h, blocks ▸ f⟩).reachable reachable
+  · intro _ made
     obtain ⟨anchorRoot, hashed, blocks, -⟩ := getForkchoiceStore_maps made
     exact ⟨anchorRoot, hashed, by rw [blocks, getElem?_insert_root]; simp⟩
-  | tick _ ticked ih =>
-    obtain ⟨-, -, blocks, -⟩ := Store.onTick_frame ticked
-    obtain ⟨r, h, f⟩ := ih
-    exact ⟨r, h, blocks ▸ f⟩
-  | @block _ _ _ _ _ _ added ih =>
-    obtain ⟨r, h, f⟩ := ih
-    exact ⟨r, h, onBlock_blocks_of_found added f⟩
-  | attestation _ attested ih =>
-    obtain ⟨-, blocks, -⟩ := Store.onAttestation_frame attested
-    obtain ⟨r, h, f⟩ := ih
-    exact ⟨r, h, blocks ▸ f⟩
-  | attesterSlashing _ slashed ih =>
-    obtain ⟨-, blocks, -⟩ := Store.onAttesterSlashing_frame slashed
-    obtain ⟨r, h, f⟩ := ih
-    exact ⟨r, h, blocks ▸ f⟩
-  | payloadAttestation _ voted ih =>
-    obtain ⟨-, blocks, -⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    obtain ⟨r, h, f⟩ := ih
-    exact ⟨r, h, blocks ▸ f⟩
-  | envelope _ accepted ih =>
-    obtain ⟨-, blocks, -⟩ := Store.onExecutionPayloadEnvelope_frame accepted
-    obtain ⟨r, h, f⟩ := ih
-    exact ⟨r, h, blocks ▸ f⟩
+  · exact fun _ _ ⟨r, h, f⟩ added => ⟨r, h, onBlock_blocks_of_found added f⟩
 
 /-- A handler that keeps the blocks and the block states keeps the states from the parents. -/
 private theorem Store.BlockStatesFromParents.of_maps {allowed : SignatureChecks → Prop}
@@ -157,6 +138,13 @@ private theorem Store.BlockStatesFromParents.onBlock {allowed : SignatureChecks 
     simp only [parentNe hp, ↓reduceIte]
     exact hp
 
+/-- The rules that keep the states from the parents, for blocks under allowed checks. -/
+private theorem Store.BlockStatesFromParents.rules (allowed : SignatureChecks → Prop) :
+    Store.ReachableRules config allowed anchorState anchorBlock
+      (·.BlockStatesFromParents config allowed anchorState anchorBlock) :=
+  .of_maps .anchor (fun ok previous ih added => .onBlock ok previous ih added)
+    fun holds blocks states => .of_maps blocks states holds
+
 /-- In a reachable store, each known block has the state after it, from the state of its parent.
 
 A known anchor block has the anchor state instead.
@@ -164,25 +152,8 @@ A known anchor block has the anchor state instead.
 The transitions may run with any setting of the signature checks. -/
 theorem Store.Reachable.blockStatesFromParents
     (reachable : Store.Reachable config anchorState anchorBlock store) :
-    store.BlockStatesFromParents config (fun _ => True) anchorState anchorBlock := by
-  induction reachable with
-  | anchor made => exact .anchor made
-  | tick _ ticked ih =>
-    obtain ⟨-, -, blocks, states⟩ := Store.onTick_frame ticked
-    exact .of_maps blocks states ih
-  | block previous added ih => exact .onBlock trivial previous ih added
-  | attestation _ attested ih =>
-    obtain ⟨-, blocks, states, -⟩ := Store.onAttestation_frame attested
-    exact .of_maps blocks states ih
-  | attesterSlashing _ slashed ih =>
-    obtain ⟨-, blocks, states, -⟩ := Store.onAttesterSlashing_frame slashed
-    exact .of_maps blocks states ih
-  | payloadAttestation _ voted ih =>
-    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    exact .of_maps blocks states ih
-  | envelope _ accepted ih =>
-    obtain ⟨-, blocks, states⟩ := Store.onExecutionPayloadEnvelope_frame accepted
-    exact .of_maps blocks states ih
+    store.BlockStatesFromParents config (fun _ => True) anchorState anchorBlock :=
+  (Store.BlockStatesFromParents.rules _).reachable reachable
 
 /-- A property holds at each held state when it holds at the anchor state and follows the blocks.
 
@@ -263,25 +234,8 @@ Each transition runs with that setting.
 A known anchor block has the anchor state instead. -/
 theorem Store.ForwardReachableWith.blockStatesFromParents {checks : SignatureChecks}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store) :
-    store.BlockStatesFromParents config (· = checks) anchorState anchorBlock := by
-  induction reached with
-  | anchor made => exact .anchor made
-  | tick _ _ ticked ih =>
-    obtain ⟨-, -, blocks, states⟩ := Store.onTick_frame ticked
-    exact .of_maps blocks states ih
-  | block previous added ih => exact .onBlock rfl previous.reachable ih added
-  | attestation _ attested ih =>
-    obtain ⟨-, blocks, states, -⟩ := Store.onAttestation_frame attested
-    exact .of_maps blocks states ih
-  | attesterSlashing _ slashed ih =>
-    obtain ⟨-, blocks, states, -⟩ := Store.onAttesterSlashing_frame slashed
-    exact .of_maps blocks states ih
-  | payloadAttestation _ voted ih =>
-    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    exact .of_maps blocks states ih
-  | envelope _ accepted ih =>
-    obtain ⟨-, blocks, states⟩ := Store.onExecutionPayloadEnvelope_frame accepted
-    exact .of_maps blocks states ih
+    store.BlockStatesFromParents config (· = checks) anchorState anchorBlock :=
+  (Store.BlockStatesFromParents.rules _).forwardReachableWith reached
 
 /-- A handler that changes neither the block states nor the clock keeps their slot bound. -/
 private theorem blockStates_le_of_same {after : Store preset fork}

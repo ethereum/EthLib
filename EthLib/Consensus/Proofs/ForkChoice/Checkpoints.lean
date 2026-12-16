@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
+public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 
 /-!
 # Proofs: the checkpoints of a store and its states
@@ -1092,46 +1093,31 @@ theorem Store.Reachable.justified_le_of_blockState (anchor : Invariant anchorSta
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     {state : BeaconState preset fork} (held : store.blockStates[root]? = some state) :
     state.currentJustifiedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch := by
-  have all : ∀ (r : Root) (s : BeaconState preset fork), store.blockStates[r]? = some s →
-      s.currentJustifiedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch := by
-    clear held state root
-    induction reachable with
-    | anchor made =>
-      obtain ⟨anchorRoot, _, _, states⟩ := getForkchoiceStore_maps made
-      obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
-      intro r s found
-      rw [states, getElem?_insert_root] at found
-      split at found
-      · cases Option.some.inj found
-        rw [anchorRun.justifiedCheckpointOk]
-        exact UInt64.le_trans anchor.settled (getPreviousEpoch_le _)
-      · simp at found
-    | @block before after checks sources signed _ added ih =>
-      rcases Store.onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
-      · exact ih
-      intro r s found
-      rw [run.blockStates, Std.TreeMap.getElem?_insert] at found
-      split at found
-      · cases found
-        exact UInt64.le_trans (Store.justified_le_updateCheckpoints _ _)
-          (Store.computePulledUpTip_frame run.pulledOk).1.1.epoch_le
-      · exact UInt64.le_trans (ih _ _ found) run.checkpointsAdvance.1.epoch_le
-    | tick _ handled ih =>
-      obtain ⟨_, le, _, states⟩ := Store.onTick_frame handled
-      exact fun r s found => UInt64.le_trans (ih r s (states ▸ found)) le.1.epoch_le
-    | attestation _ handled ih =>
-      obtain ⟨le, _, states, -⟩ := Store.onAttestation_frame handled
-      exact fun r s found => UInt64.le_trans (ih r s (states ▸ found)) le.1.epoch_le
-    | attesterSlashing _ handled ih =>
-      obtain ⟨le, _, states, -⟩ := Store.onAttesterSlashing_frame handled
-      exact fun r s found => UInt64.le_trans (ih r s (states ▸ found)) le.1.epoch_le
-    | payloadAttestation _ handled ih =>
-      obtain ⟨le, _, states⟩ := (Store.onPayloadAttestationMessage_onlyPtcVotes handled).frame
-      exact fun r s found => UInt64.le_trans (ih r s (states ▸ found)) le.1.epoch_le
-    | envelope _ handled ih =>
-      obtain ⟨le, _, states⟩ := Store.onExecutionPayloadEnvelope_frame handled
-      exact fun r s found => UInt64.le_trans (ih r s (states ▸ found)) le.1.epoch_le
-  exact all root state held
+  refine (Store.ReachableRules.mk (P := fun store => ∀ (r : Root) (s : BeaconState preset fork),
+      store.blockStates[r]? = some s →
+        s.currentJustifiedCheckpoint.epoch ≤ store.justifiedCheckpoint.epoch)
+    ?_ ?_ ?_).reachable reachable root state held
+  · intro _ made r s found
+    obtain ⟨anchorRoot, _, _, states⟩ := getForkchoiceStore_maps made
+    obtain ⟨anchorRun⟩ := getForkchoiceStore_ok made
+    rw [states, getElem?_insert_root] at found
+    split at found
+    · cases Option.some.inj found
+      rw [anchorRun.justifiedCheckpointOk]
+      exact UInt64.le_trans anchor.settled (getPreviousEpoch_le _)
+    · simp at found
+  · intro _ _ _ _ _ _ _ ih added
+    rcases Store.onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
+    · exact ih
+    intro r s found
+    rw [run.blockStates, Std.TreeMap.getElem?_insert] at found
+    split at found
+    · cases found
+      exact UInt64.le_trans (Store.justified_le_updateCheckpoints _ _)
+        (Store.computePulledUpTip_frame run.pulledOk).1.1.epoch_le
+    · exact UInt64.le_trans (ih _ _ found) run.checkpointsAdvance.1.epoch_le
+  · exact fun ih step r s found =>
+      UInt64.le_trans (ih r s (step.blockStates ▸ found)) step.checkpointsAdvance.1.epoch_le
 
 /-- Forward clocks adopt the pull-up of each held block by the epoch after that block. -/
 private theorem Store.ForwardReachable.adoption (anchor : Invariant anchorState)
