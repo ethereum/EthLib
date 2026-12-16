@@ -7,13 +7,15 @@ public import EthLib.Execution.Rpc.Call
 
 The methods `eth_estimateGas` and `eth_createAccessList`.
 
-Both take the request and block parameter of `eth_call`.
+Both take the request and the block parameter of `eth_call`, and run its call the same way.
 
-Both default to the latest block, as `eth_call` does.
+The block parameter is optional, and `latest` by default.
 
-Source: [`execute.yaml`][execute], at commit `1ca0818` of execution-apis: the two methods.
+Of the three methods, only `eth_call` states that default, and the other two follow it.
 
-[execute]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml
+Source: [`execute.yaml`][execute], at commit `074c220` of execution-apis: the two methods.
+
+[execute]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml
 -/
 
 @[expose] public section
@@ -62,24 +64,22 @@ def searchGas (v : ChainView) (tx : GenericTransaction) (p : BlockParam) (c : Ca
   else hi
 termination_by hi - lo
 
-/-- The gas of an estimate request, capped when EIP-7825 is active without EIP-8037.
+/-- The gas limit that an estimate requests, with the cap of EIP-7825 when it applies.
 
-The source bounds the answer and clamps an explicit request above the cap.
+The cap applies at a block where EIP-7825 is active and EIP-8037 is not.
 
-It requires the revert at the cap unless the block or the request gives a lower limit.
+There, a gas above `2^24` becomes `2^24`, and a request without gas takes the block gas limit.
 
 Source: [`execute.yaml`][gas-cap], `eth_estimateGas`.
 
 [gas-cap]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L81-L86
 -/
-def estimateRequestGas (v : ChainView) (gas : Option Nat) (p : BlockParam)
-    (c : CallChoices) : Except RpcError (Option Nat) :=
+def estimateRequestGas (v : ChainView) (gas : Option Nat) (p : BlockParam) :
+    Except RpcError (Option Nat) :=
   v.ofBlock p fun r =>
     if .fusaka ≤ r.fork ∧ r.fork < .glamsterdam then
-      -- The request, the block and the cap bound the highest limit of the search.
-      let blockLimit := r.block.header.gasLimit
-      let limit := gas.getD (c.gasLimit.getD (c.environment v r).env.gasLimit)
-      .ok (some (min TX_MAX_GAS_LIMIT (min blockLimit limit)))
+      -- The source names only the request and the block as limits below the cap.
+      .ok (some (min TX_MAX_GAS_LIMIT (gas.getD r.block.header.gasLimit)))
     else .ok gas
 
 /-- The answer of `eth_estimateGas`: a gas limit with which the call completes.
@@ -91,8 +91,11 @@ If the limits that complete form an interval, the answer is the least positive o
 Code that reads the gas left can break that property, and the answer may then not be the least. -/
 def estimateGas (v : ChainView) (tx : GenericTransaction) (p : BlockParam) (c : CallChoices) :
     Except RpcError Nat := do
-  -- Apply the cap before preparing the call, since preparation buys gas at the given limit.
-  let gas ← v.estimateRequestGas tx.gas p c
+  -- The gas of the request, capped where EIP-7825 applies.
+  --
+  -- The cap comes first, since the preparation buys the gas of that limit.
+  let gas ← v.estimateRequestGas tx.gas p
+  -- The call prepared as for a call: a rejection fails the method, and the gas limit is set.
   let s ← v.prepareCall { tx with gas } p c
   let hi := s.transaction.gas.toNat
   -- The call at that limit; a failure is the error of a call, the revert of code 3 included.

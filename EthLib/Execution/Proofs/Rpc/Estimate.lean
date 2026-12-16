@@ -6,13 +6,17 @@ import EthLib.Execution.Proofs.Rpc.Call
 /-!
 # Proofs: `eth_estimateGas` and `eth_createAccessList`
 
-The estimate is least when the successful limits form an interval.
+The estimate is a gas limit with which the call completes.
 
-The access list reports what the call read or wrote.
+The method fails exactly when `eth_call` fails at the gas limit of the search, with the same error.
 
-Its gas and error match the call with that list.
+It is the least positive such limit when the limits that complete form an interval.
 
-Both methods ignore the type of the request.
+The result of `eth_createAccessList` lists what the call read or wrote.
+
+Its gas used and its error are those of the call with that list.
+
+Both methods ignore the type of the request, as `eth_call` does.
 -/
 
 public section
@@ -20,6 +24,8 @@ public section
 namespace EthLib.Execution.Rpc
 
 namespace ChainView
+
+open EthLib.Execution.Evm.GasCosts (TX_MAX_GAS_LIMIT)
 
 variable {v : ChainView} {tx : GenericTransaction} {p : BlockParam} {c : CallChoices}
 
@@ -84,6 +90,20 @@ theorem searchGas_least
     simp only [hlt, ↓reduceIte]
     omega
 
+/-- Two requests that complete with the same gas limits give the same search. -/
+private theorem searchGas_congr {tx' : GenericTransaction}
+    (hc : ∀ g, v.Completes tx p c g ↔ v.Completes tx' p c g) (lo hi : Nat) :
+    v.searchGas tx p c lo hi = v.searchGas tx' p c lo hi := by
+  rw [searchGas, searchGas]
+  split
+  · by_cases h : v.Completes tx' p c ((lo + hi) / 2)
+    · rw [ite_eq_left ((hc _).mpr h), ite_eq_left h]
+      exact searchGas_congr hc lo _
+    · rw [ite_eq_right (fun h' => h ((hc _).mp h')), ite_eq_right h]
+      exact searchGas_congr hc _ hi
+  · rfl
+termination_by hi - lo
+
 /-- A call completes with gas limit `g` exactly when `eth_call` answers data at that limit. -/
 theorem completes_iff {g : Nat} :
     v.Completes tx p c g ↔ ∃ out, v.ethCall { tx with gas := some g } p c = .ok out := by
@@ -98,11 +118,11 @@ theorem completes_iff {g : Nat} :
 
 It is the answer of the search from 0 to that limit. -/
 private theorem estimateGas_ok {g : Nat} (h : v.estimateGas tx p c = .ok g) :
-    ∃ gas s, v.estimateRequestGas tx.gas p c = .ok gas ∧
+    ∃ gas s, v.estimateRequestGas tx.gas p = .ok gas ∧
       v.prepareCall { tx with gas } p c = .ok s ∧ v.Completes tx p c s.transaction.gas.toNat ∧
         g = v.searchGas tx p c 0 s.transaction.gas.toNat := by
   unfold estimateGas at h
-  rcases hg : v.estimateRequestGas tx.gas p c with e | gas
+  rcases hg : v.estimateRequestGas tx.gas p with e | gas
   · simp [hg, bind, Except.bind] at h
   simp only [hg, bind, Except.bind] at h
   rcases hs : v.prepareCall { tx with gas } p c with e | s
@@ -124,20 +144,46 @@ private theorem estimateGas_ok {g : Nat} (h : v.estimateGas tx p c = .ok g) :
 
 It is at most the gas limit of the call that the capped request prepares. -/
 theorem estimateGas_completes {g : Nat} (h : v.estimateGas tx p c = .ok g) :
-    v.Completes tx p c g ∧ ∃ gas s, v.estimateRequestGas tx.gas p c = .ok gas ∧
+    v.Completes tx p c g ∧ ∃ gas s, v.estimateRequestGas tx.gas p = .ok gas ∧
       v.prepareCall { tx with gas } p c = .ok s ∧ g ≤ s.transaction.gas.toNat := by
   obtain ⟨gas, s, hg, hs, hdone, rfl⟩ := estimateGas_ok h
   exact ⟨searchGas_completes hdone, gas, s, hg, hs, searchGas_le _ _⟩
 
-/-- Once EIP-7825 is active and before EIP-8037, the estimate is bounded by the cap. -/
+/-- The gas that an estimate requests where EIP-7825 is active and EIP-8037 is not. -/
+private theorem estimateRequestGas_of_capped {r : BlockRecord} {gas : Option Nat}
+    (hr : v.resolve p = .ok (some r)) (hf : .fusaka ≤ r.fork ∧ r.fork < .glamsterdam) :
+    v.estimateRequestGas gas p =
+      .ok (some (min TX_MAX_GAS_LIMIT (gas.getD r.block.header.gasLimit))) := by
+  simp [estimateRequestGas, ofBlock, hr, hf, bind, Except.bind]
+
+/-- The gas that an estimate requests at a block where the cap of EIP-7825 does not apply. -/
+private theorem estimateRequestGas_of_uncapped {r : BlockRecord} {gas : Option Nat}
+    (hr : v.resolve p = .ok (some r)) (hf : ¬(.fusaka ≤ r.fork ∧ r.fork < .glamsterdam)) :
+    v.estimateRequestGas gas p = .ok gas := by
+  simp [estimateRequestGas, ofBlock, hr, hf, bind, Except.bind]
+
+/-- Where EIP-7825 is active and EIP-8037 is not, the estimate is at most `2^24`. -/
 theorem estimateGas_le_cap {r : BlockRecord} {g : Nat}
     (hr : v.resolve p = .ok (some r)) (hf : .fusaka ≤ r.fork ∧ r.fork < .glamsterdam)
-    (h : v.estimateGas tx p c = .ok g) : g ≤ Execution.Evm.GasCosts.TX_MAX_GAS_LIMIT := by
+    (h : v.estimateGas tx p c = .ok g) : g ≤ TX_MAX_GAS_LIMIT := by
   obtain ⟨-, gas, s, hg, hs, hle⟩ := estimateGas_completes h
-  simp [estimateRequestGas, ofBlock, hr, hf, bind, Except.bind] at hg
+  rw [estimateRequestGas_of_capped hr hf, Except.ok.injEq] at hg
   subst gas
   rw [prepareCall_gas_of_some hs rfl] at hle
   exact Nat.le_trans hle (Nat.min_le_left _ _)
+
+/-- Where EIP-7825 is active and EIP-8037 is not, a gas above `2^24` estimates as `2^24`. -/
+theorem estimateGas_gas_above_cap {r : BlockRecord} {g : Nat}
+    (hr : v.resolve p = .ok (some r)) (hf : .fusaka ≤ r.fork ∧ r.fork < .glamsterdam)
+    (hg : TX_MAX_GAS_LIMIT ≤ g) :
+    v.estimateGas { tx with gas := some g } p c =
+      v.estimateGas { tx with gas := some TX_MAX_GAS_LIMIT } p c := by
+  have hsearch (x : Option Nat) (lo hi : Nat) :
+      v.searchGas { tx with gas := x } p c lo hi = v.searchGas tx p c lo hi :=
+    searchGas_congr (tx := { tx with gas := x }) (tx' := tx) (fun _ => Iff.rfl) lo hi
+  unfold estimateGas
+  simp only [estimateRequestGas_of_capped hr hf, Option.getD_some, Nat.min_eq_left hg,
+    Nat.min_self, hsearch]
 
 /-- The estimate is at most each positive gas limit with which the call completes.
 
@@ -152,9 +198,10 @@ theorem estimateGas_least
   obtain ⟨-, s, -, -, hdone, rfl⟩ := estimateGas_ok h
   exact searchGas_least hconv hdone hpos hc
 
-/-- The estimate and the call at its gas search bound fail with the same error. -/
+/-- The estimate fails exactly when the call with the gas that it requests fails, with that error.
+-/
 theorem estimateGas_eq_error_iff {gas : Option Nat} {e : Serialization.JsonRpc.RpcError}
-    (hg : v.estimateRequestGas tx.gas p c = .ok gas) :
+    (hg : v.estimateRequestGas tx.gas p = .ok gas) :
     v.estimateGas tx p c = .error e ↔ v.ethCall { tx with gas } p c = .error e := by
   unfold estimateGas ethCall
   simp only [hg, bind, Except.bind]
@@ -167,6 +214,30 @@ theorem estimateGas_eq_error_iff {gas : Option Nat} {e : Serialization.JsonRpc.R
   · simp
   simp only
   rcases callAnswer o with e' | out <;> simp [pure, Except.pure]
+
+/-- Where the cap of EIP-7825 does not apply, the estimate fails exactly as `eth_call` fails. -/
+theorem estimateGas_eq_error_iff_of_uncapped {r : BlockRecord}
+    {e : Serialization.JsonRpc.RpcError} (hr : v.resolve p = .ok (some r))
+    (hf : ¬(.fusaka ≤ r.fork ∧ r.fork < .glamsterdam)) :
+    v.estimateGas tx p c = .error e ↔ v.ethCall tx p c = .error e :=
+  estimateGas_eq_error_iff (estimateRequestGas_of_uncapped hr hf)
+
+/-- At the cap, the estimate fails exactly as the call at `2^24` fails, a revert of code 3 included.
+
+This holds where EIP-7825 is active and EIP-8037 is not.
+
+Neither the gas of the request nor the gas limit of the block may be below `2^24`. -/
+theorem estimateGas_eq_error_iff_at_cap {r : BlockRecord} {e : Serialization.JsonRpc.RpcError}
+    (hr : v.resolve p = .ok (some r)) (hf : .fusaka ≤ r.fork ∧ r.fork < .glamsterdam)
+    (hb : TX_MAX_GAS_LIMIT ≤ r.block.header.gasLimit)
+    (hreq : ∀ g, tx.gas = some g → TX_MAX_GAS_LIMIT ≤ g) :
+    v.estimateGas tx p c = .error e ↔
+      v.ethCall { tx with gas := some TX_MAX_GAS_LIMIT } p c = .error e := by
+  have hmin : min TX_MAX_GAS_LIMIT (tx.gas.getD r.block.header.gasLimit) = TX_MAX_GAS_LIMIT := by
+    cases h : tx.gas with
+    | none => exact Nat.min_eq_left hb
+    | some g => exact Nat.min_eq_left (hreq g h)
+  exact estimateGas_eq_error_iff (by rw [estimateRequestGas_of_capped hr hf, hmin])
 
 /-- With one gas less than the answer of the search, the call does not complete, or that gas is 0.
 
@@ -240,22 +311,6 @@ theorem createAccessList_before_berlin {s : CallSetup} {o : Transactions.CallOut
   have hf' : ¬(.berlin ≤ s.fork) := Nat.not_le.mpr hf
   simp [createAccessList, h, hf', Base.ensure, bind, Except.bind]
 
-/-- The search of a gas limit ignores the type of the request, as each call that it runs does. -/
-private theorem searchGas_type (type : Option UInt8) (lo hi : Nat) :
-    v.searchGas { tx with type } p c lo hi = v.searchGas tx p c lo hi := by
-  rw [searchGas, searchGas]
-  split
-  · -- Each call drops the type first, so it completes exactly when the call of no type does.
-    have hc : v.Completes { tx with type } p c ((lo + hi) / 2) ↔
-        v.Completes tx p c ((lo + hi) / 2) := Iff.rfl
-    by_cases h : v.Completes tx p c ((lo + hi) / 2)
-    · rw [ite_eq_left (hc.mpr h), ite_eq_left h]
-      exact searchGas_type type lo _
-    · rw [ite_eq_right (fun h' => h (hc.mp h')), ite_eq_right h]
-      exact searchGas_type type _ hi
-  · rfl
-termination_by hi - lo
-
 /-- `eth_estimateGas` ignores the type of the request: any type gives the answer of no type. -/
 theorem estimateGas_type (type : Option UInt8) :
     v.estimateGas { tx with type } p c = v.estimateGas tx p c := by
@@ -263,9 +318,11 @@ theorem estimateGas_type (type : Option UInt8) :
       v.prepareCall { tx with type, gas } p c = v.prepareCall { tx with gas } p c := rfl
   have hrun : ∀ g, v.runCall { { tx with type } with gas := some g } p c =
       v.runCall { tx with gas := some g } p c := fun _ => rfl
+  have hsearch (lo hi : Nat) : v.searchGas { tx with type } p c lo hi = v.searchGas tx p c lo hi :=
+    searchGas_congr (tx := { tx with type }) (tx' := tx) (fun _ => Iff.rfl) lo hi
   unfold estimateGas
-  cases v.estimateRequestGas tx.gas p c <;>
-    simp only [bind, Except.bind, hprepare, hrun, searchGas_type]
+  cases v.estimateRequestGas tx.gas p <;>
+    simp only [bind, Except.bind, hprepare, hrun, hsearch]
 
 /-- `eth_createAccessList` ignores the type of the request: any type gives the answer of no type.
 -/

@@ -1099,7 +1099,7 @@ def test_estimate_gas_capped_at_osaka() -> None:
 
 
 def test_estimate_gas_respects_the_lower_block_limit() -> None:
-    """A Fusaka header below the transaction cap bounds the estimator."""
+    """A Fusaka block gas limit below the cap bounds a request without gas."""
     header_limit = 15_000_000
     state = rlp.encode([])
     genesis = (
@@ -1133,15 +1133,19 @@ def test_estimate_gas_respects_the_lower_block_limit() -> None:
     maximum = hex(2**24)
     header = _answer_of(chain, request_text("eth_getBlockByNumber", ["latest", False]))
     assert header["result"]["gasLimit"] == hex(header_limit)
-    at = _answer_of(
-        chain, request_text("eth_estimateGas", [{"input": at_limit, "gas": maximum}, "latest"])
-    )
-    above = _answer_of(
-        chain, request_text("eth_estimateGas", [{"input": above_limit, "gas": maximum}, "latest"])
-    )
-    assert at["result"] == hex(header_limit)
+
+    def estimate(code: str, gas: str | None) -> dict[str, Any]:
+        tx = {"input": code} if gas is None else {"input": code, "gas": gas}
+        return _answer_of(chain, request_text("eth_estimateGas", [tx, "latest"]))
+
+    # Without a gas, the search starts at the block gas limit, below the cap.
+    assert estimate(at_limit, None)["result"] == hex(header_limit)
+    above = estimate(above_limit, None)
     assert "result" not in above
     assert above["error"] == {"code": 3, "message": "execution reverted", "data": "0x"}
+    # A gas of `2^24` is not lowered to the block gas limit, as at the other forks.
+    assert estimate(at_limit, maximum)["result"] == hex(header_limit)
+    assert estimate(above_limit, maximum)["result"] == hex(header_limit + 1)
 
 
 def test_estimate_gas_caps_the_balance_check() -> None:

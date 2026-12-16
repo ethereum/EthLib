@@ -9201,18 +9201,24 @@ A revert has the message `"execution reverted"`, the only text that the source g
 A halt that is not a revert has code 801 for a lack of gas, 4 for an invalid opcode, and `-32000` otherwise.
 The error groups of the source define these codes, but no text assigns them to `eth_call`.
 
-`eth_estimateGas` and `eth_createAccessList` use the call of `eth_call` (`Execution/Rpc/Estimate.lean`).
+`eth_estimateGas` and `eth_createAccessList` run the same call as `eth_call`, with the same choices (`Execution/Rpc/Estimate.lean`).
 Their block parameter is `latest` by default, as for `eth_call`.
 Of the three methods, the source states that default only for `eth_call`.
 
+The source asks `eth_estimateGas` for "an estimate of how much gas is necessary to allow the transaction to complete".
 EthLib answers a gas limit with which the call completes, which means that the call prepares and its message neither reverts nor halts (`Completes`).
-When EIP-7825 is active and EIP-8037 is not, the estimate is capped at `2^24` (`estimateGas_le_cap`).
-The cap and the condition on the revert are rules of the source.
-EthLib bounds the search by a lower block limit or a lower requested limit to meet those rules.
-The estimate and `eth_call` at the search bound fail with the same error (`estimateGas_eq_error_iff`).
-This includes a revert of code 3.
-Otherwise it runs a binary search up to that limit, or the uncapped request or default limit at other forks.
-When the request names a fee, the sender must hold the fee of the highest limit after capping.
+It runs a binary search below a gas limit, after a call at that limit.
+The limit is the gas of the request, or else the default gas limit of a call.
+When the request names a fee, the sender must hold the fee of that whole limit.
+The method fails exactly when `eth_call` fails at that limit, with the same error, a revert of code 3 included (`estimateGas_eq_error_iff`).
+
+At a block where EIP-7825 is active and EIP-8037 is not, the source adds three rules, from execution-apis `074c220`.
+The estimate is at most `2^24` (`estimateGas_le_cap`).
+A gas above `2^24` does not make the request invalid, and `2^24` takes its place (`estimateGas_gas_above_cap`).
+A revert at `2^24` gives code 3 when neither the gas of the request nor the block gas limit is lower (`estimateGas_eq_error_iff_at_cap`).
+There, EthLib caps the limit of the search at `2^24`, and a request without gas takes the block gas limit.
+There, the default gas limit that the node chooses for a call plays no part.
+At any other block, the estimate fails exactly when `eth_call` fails on the same request (`estimateGas_eq_error_iff_of_uncapped`).
 
 The answer completes and is at most the gas limit that the estimate prepares (`estimateGas_completes`, `Proofs/Rpc/Estimate.lean`).
 It is the least positive limit that completes when the limits that complete form an interval (`estimateGas_least`).
