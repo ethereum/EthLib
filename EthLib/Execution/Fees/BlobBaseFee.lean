@@ -5,11 +5,11 @@ public import EthLib.Base.ChainConfig.Basic
 /-!
 # `Fees.BlobBaseFee`
 
-The base fee per blob gas of EIP-4844, with the reserve price of EIP-7918.
+The base fee per blob gas of EIP-4844: blobs pay in blob gas, which has a fee market of its own.
+
+Its reserve price comes from EIP-7918.
 
 Sources: <https://eips.ethereum.org/EIPS/eip-4844> and <https://eips.ethereum.org/EIPS/eip-7918>.
-
-Blobs pay in blob gas, which has a fee market of its own.
 -/
 
 @[expose] public section
@@ -18,26 +18,24 @@ namespace EthLib.Execution.Fees.BlobBaseFee
 
 open EthLib.Base
 
-/-- The fee at an excess of 0.
+/-- The fee at an excess of 0: `MIN_BASE_FEE_PER_BLOB_GAS` of [EIP-4844][eip-4844].
 
-Source: [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#parameters). -/
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters -/
 def MIN_BASE_FEE_PER_BLOB_GAS : Nat := 1
 
-/-- The execution gas that prices the reserve.
+/-- The execution gas that prices the reserve: `BLOB_BASE_COST` of [EIP-7918][eip-7918].
 
-Source: [EIP-7918](https://eips.ethereum.org/EIPS/eip-7918#parameters). -/
+[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#parameters -/
 def BLOB_BASE_COST : Nat := 2 ^ 13
 
 -- The blob parameters are chain configuration, so they live in `Base` with the gas of a blob.
 export EthLib.Base (BlobSchedule GAS_PER_BLOB)
 
-/-- The loop of the exponential of EIP-4844, from step `i`, run at most `fuel` times.
-
-The accumulator can grow before it shrinks, so the recursion counts down `fuel`.
-
-With the fuel below, the loop always stops on its own first. -/
+/-- The loop of the fake exponential of EIP-4844, from step `i`, run at most `fuel` times. -/
 def fakeExponentialLoop (numerator denominator : Nat) : Nat → Nat → Nat → Nat → Nat
-  -- Out of fuel: unreachable with the fuel below.
+  -- The accumulator can grow before it shrinks, so the recursion counts down `fuel`.
+  --
+  -- Out of fuel: unreachable with the fuel below, since the loop stops on its own first.
   | 0, _, _, output => output
   | fuel + 1, i, numeratorAccum, output =>
     -- The sum stops at the first term `a_i = 0`.
@@ -53,21 +51,22 @@ def fakeExponentialLoop (numerator denominator : Nat) : Nat → Nat → Nat → 
         -- The sum gains `a_i`, the term before the update.
         (output + numeratorAccum)
 
-/-- Enough steps for the loop of the exponential to stop.
-
-- From step `2 * numerator` on, each step at least halves the accumulator.
-- By then the accumulator is below `2^(factor * denominator + 2 * numerator^2)`.
-- So that many more steps reach 0. -/
+/-- Enough steps for the loop of the fake exponential to stop. -/
 def fakeExponentialFuel (factor numerator denominator : Nat) : Nat :=
-  2 * numerator + (factor * denominator + 2 * numerator * numerator) + 1
+  -- From step `2 * numerator` on, each step at least halves the accumulator.
+  2 * numerator
+    -- By then it is below `2^(factor * denominator + 2 * numerator^2)`: that many steps reach 0.
+    + (factor * denominator + 2 * numerator * numerator)
+    -- One more step finds the zero term and stops.
+    + 1
 
-/-- `factor * e^(numerator / denominator)`, from the Taylor series in integers.
+/-- `factor * e^(numerator / denominator)` in integers: `fake_exponential` of [EIP-4844][eip-4844].
 
-Source: the fake exponential of [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#helpers).
-
-A denominator of 0 gives 0, where the EIP divides by 0. -/
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#helpers -/
 def fakeExponential (factor numerator denominator : Nat) : Nat :=
-  -- The loop runs with enough fuel to stop on a zero term, as the loop of the EIP does.
+  -- The loop sums the Taylor series of `e^x` in integers.
+  --
+  -- It runs with enough fuel to stop on a zero term, as the loop of the EIP does.
   fakeExponentialLoop numerator denominator (fakeExponentialFuel factor numerator denominator)
     -- The first step is `i = 1`.
     1
@@ -76,14 +75,16 @@ def fakeExponential (factor numerator denominator : Nat) : Nat :=
     -- The sum starts at 0.
     0
     -- The result is the sum divided by `d`, rounded down.
+    --
+    -- A denominator of 0 gives 0, where the EIP divides by 0.
     / denominator
 
-/-- The base fee per blob gas at a given excess.
+/-- The base fee per blob gas at an excess: `get_base_fee_per_blob_gas` of [EIP-4844][eip-4844].
 
-It grows exponentially with the excess, as the Rationale of EIP-4844 says.
-
-Source: [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#gas-accounting), Gas accounting. -/
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting -/
 def getBaseFeePerBlobGas (schedule : BlobSchedule) (excessBlobGas : Nat) : Nat :=
+  -- It grows exponentially with the excess, as the Rationale of EIP-4844 says.
+  --
   -- It approximates `MIN_BASE_FEE_PER_BLOB_GAS * e^(x / F)` in integers.
   --
   -- Here `x` is the excess, and `F` the update fraction.
@@ -95,39 +96,33 @@ def getBaseFeePerBlobGas (schedule : BlobSchedule) (excessBlobGas : Nat) : Nat :
 
 /-- The mainnet blob schedule of a fork, from Dencun on.
 
-- Dencun: target 3, max 6, update fraction 3338477, from [EIP-4844][eip-4844].
-- Pectra: target 6, max 9, update fraction 5007716, from [EIP-7691][eip-7691].
-- BPO1: target 10, max 15, update fraction 8346193, from [EIP-8134][eip-8134].
-- BPO2: target 14, max 21, update fraction 11684671, from [EIP-8135][eip-8135].
-
-Fusaka keeps the values of Pectra, and the forks after BPO2 keep those of BPO2.
-
-No EIP gives BPO3, BPO4 or BPO5 other values yet.
-
-[EIP-7892][eip-7892] makes the schedule chain configuration, so a chain can set others.
+Sources: [EIP-4844][eip-4844], [EIP-7691][eip-7691], [EIP-8134][eip-8134], [EIP-8135][eip-8135].
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
 [eip-7691]: https://eips.ethereum.org/EIPS/eip-7691#parameters
-[eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration
 [eip-8134]: https://eips.ethereum.org/EIPS/eip-8134#bpo1-parameters
 [eip-8135]: https://eips.ethereum.org/EIPS/eip-8135#bpo2-parameters -/
 def blobSchedule (fork : Fork) : Since .dencun fork BlobSchedule := fun _ =>
-  -- From BPO2 on, the values of EIP-8135.
+  -- EIP-7892 makes the schedule chain configuration, so a chain can set others.
+  --
+  -- From BPO2 on, EIP-8135: target 14, max 21, update fraction 11684671.
+  --
+  -- No EIP gives BPO3, BPO4 or BPO5 other values yet, so they and later forks keep those of BPO2.
   if fork ≥ .bpo2 then { target := 14, max := 21, baseFeeUpdateFraction := 11684671 }
-  -- From BPO1, the values of EIP-8134.
+  -- At BPO1, EIP-8134: target 10, max 15, update fraction 8346193.
   else if fork ≥ .bpo1 then { target := 10, max := 15, baseFeeUpdateFraction := 8346193 }
-  -- From Pectra, through Fusaka, the values of EIP-7691.
+  -- At Pectra, EIP-7691: target 6, max 9, update fraction 5007716.
+  --
+  -- Fusaka keeps those values.
   else if fork ≥ .pectra then { target := 6, max := 9, baseFeeUpdateFraction := 5007716 }
-  -- At Dencun, the values of EIP-4844.
+  -- At Dencun, EIP-4844: target 3, max 6, update fraction 3338477.
   else { target := 3, max := 6, baseFeeUpdateFraction := 3338477 }
 
-/-- The blob schedule of a block at `fork` on a chain, from Dencun on.
+/-- The blob schedule of a block on a chain from Dencun, by the activations of [EIP-7892][eip-7892].
 
 The header check reads it for the excess blob gas.
 
-The block environment holds it, for the blob gas limit, the blob gas price and BLOBBASEFEE.
-
-[EIP-7892][eip-7892] links each schedule of the configuration to an activation.
+The block environment reads it for the blob gas limit, the blob gas price and BLOBBASEFEE.
 
 [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration -/
 def chainBlobSchedule (config : ChainConfig) (fork : Fork) (number timestamp : Nat) :
@@ -137,34 +132,26 @@ def chainBlobSchedule (config : ChainConfig) (fork : Fork) (number timestamp : N
   -- Without one, it is the schedule of the fork.
   (config.blobScheduleAt number timestamp).getD (blobSchedule fork h)
 
-/-- The excess blob gas of a block at `fork`, from its parent's excess, blob gas and base fee.
+/-- The excess blob gas of a block, the blob gas used above the target so far, from its parent's.
 
-Each header carries it: the blob gas used above the target so far.
+It follows [EIP-7918][eip-7918] from Dencun.
 
-The steps are those of the excess blob gas of [EIP-7918][eip-7918], at every fork from Dencun.
+A parent without the blob gas fields passes 0 for its excess, blob gas used and base fee.
 
-Before Fusaka, the reserve price branch is skipped, as in [EIP-4844][eip-4844].
-
-A parent without the blob gas fields counts all three as 0.
-
-EthLib computes these steps in naturals, where a 64-bit computation fails on an overflow.
-
-The header extension of EIP-4844 stores the excess in 64 bits.
-
-The header check compares the result with the 64-bit excess of the header.
-
-So a result of `2^64` or more makes the header invalid, as that failure would.
-
-A block that is built or simulated takes the result only below `2^64`, and fails otherwise.
-
-With the blob schedules of the forks so far, the excess grows by less than 2^20 per block.
-
-So it cannot reach 2^64 within 2^44 blocks.
+The header stores it in 64 bits ([EIP-4844][eip-4844]), so `2^64` or more makes the header invalid.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#header-extension
 [eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#functions -/
 def calcExcessBlobGas (fork : Fork) (schedule : BlobSchedule)
     (parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat) : Nat :=
+  -- EthLib computes in naturals, where a 64-bit computation fails on an overflow.
+  --
+  -- A block that is built or simulated takes the result only below `2^64`, and fails otherwise.
+  --
+  -- With the schedules of the forks so far, the excess grows by less than `2^20` per block.
+  --
+  -- So it cannot reach `2^64` within `2^44` blocks.
+  --
   -- The schedule is the one of this block, as EIP-7918 asks, at every step.
   --
   -- The target blob gas `T = GAS_PER_BLOB * target`, below `2^64` by the schedule's bound.
@@ -179,6 +166,8 @@ def calcExcessBlobGas (fork : Fork) (schedule : BlobSchedule)
   if parentExcessBlobGas + parentBlobGasUsed < targetBlobGas then
     0
   -- From Fusaka, the reserve price of EIP-7918 binds when `BLOB_BASE_COST * f > GAS_PER_BLOB * b`.
+  --
+  -- Before Fusaka, this branch is skipped, as in EIP-4844.
   --
   -- Here `f` is the base fee of the parent, and `b` its base fee per blob gas.
   --
