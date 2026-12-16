@@ -252,11 +252,12 @@ private theorem le_of_mem_recordStarts_zip {pos : Nat} {records : List Record}
     · have := ih later
       omega
 
-/-- Each record starts after the start of every record before it. -/
-theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
+/-- A later record starts at or after the end of an earlier header and its data. -/
+theorem end_le_of_recordStarts_zip {pos : Nat} {records : List Record}
     {pre rest : List (Nat × Record)} {start : Nat} {record : Record}
     (split : (recordStarts pos records).zip records = pre ++ (start, record) :: rest)
-    {located : Nat × Record} (member : located ∈ rest) : start < located.1 := by
+    {located : Nat × Record} (member : located ∈ rest) :
+    start + 8 + record.data.size ≤ located.1 := by
   induction records generalizing pos pre with
   | nil => simp at split
   | cons r rs ih =>
@@ -264,12 +265,19 @@ theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
     cases pre with
     | nil =>
       simp only [List.nil_append, List.cons.injEq, Prod.mk.injEq] at split
-      obtain ⟨⟨rfl, -⟩, tail⟩ := split
-      have := le_of_mem_recordStarts_zip (tail ▸ member)
-      omega
+      obtain ⟨⟨rfl, rfl⟩, tail⟩ := split
+      exact le_of_mem_recordStarts_zip (tail ▸ member)
     | cons _ pre =>
       simp only [List.cons_append, List.cons.injEq] at split
       exact ih split.2
+
+/-- Each record starts after the start of every record before it. -/
+theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
+    {pre rest : List (Nat × Record)} {start : Nat} {record : Record}
+    (split : (recordStarts pos records).zip records = pre ++ (start, record) :: rest)
+    {located : Nat × Record} (member : located ∈ rest) : start < located.1 := by
+  have := end_le_of_recordStarts_zip split member
+  omega
 
 /-- In the bytes of records after a prefix, each record sits at its position. -/
 private theorem record_at_foldr (records : List Record) (pre : ByteArray)
