@@ -11209,8 +11209,9 @@ The epoch step moves each kept entry back by one epoch, blocks keep the lookahea
 The upgrade from Electra to Fulu fills the initial lookahead, on the state that it carries over.
 `initializeProposerLookahead_eq_ok_iff` (`Consensus/Proofs/Proposers.lean`) states the whole result of that fill: the draws of the current epoch and of the next `MIN_SEED_LOOKAHEAD` epochs, in order.
 Each of these epochs must fit in 64 bits, and each draw must succeed.
-`getBeaconProposerIndices_fusaka_eq_pectra` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`) shows that Electra and Fulu draw the same proposers from the same validators and RANDAO mixes.
-So `upgradeToFulu_proposerLookahead` gives each epoch of the initial lookahead, position by position, as the proposers that the Electra state draws.
+`initializeProposerLookahead_getElem?` (same file) reads entry `position` of the draw for the epoch `offset` epochs ahead at `offset * SLOTS_PER_EPOCH + position`.
+`getBeaconProposerIndices_eq_of_eq_of_fork` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`) shows that two forks on the same side of Electra and of Gloas draw the same proposers from the same validators and RANDAO mixes.
+So `upgradeToFulu_proposerLookahead` shows that the upgrade stores the initial lookahead of the Electra state.
 
 `Run.getBeaconProposerIndex_of_upgradeToFulu` takes a run that contains a slot step from Electra to Fulu or later, and ends at a slot that the initial lookahead covers.
 The last state of the run then computes the proposer that the Electra state draws for that slot.

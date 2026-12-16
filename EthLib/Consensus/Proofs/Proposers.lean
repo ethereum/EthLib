@@ -237,6 +237,34 @@ theorem initializeProposerLookahead_eq_ok_iff
   rw [Uint64.addChecked_ok_iff, Uint64.toNat_toUInt64 small]
   exact ⟨And.right, fun eq => ⟨eq ▸ epoch.toNat_lt, eq⟩⟩
 
+/-- The initial lookahead holds each epoch's proposers in the order of their draw.
+
+The epoch is `offset` epochs after the current one.
+
+Entry `position` of its draw sits at `offset * SLOTS_PER_EPOCH + position`. -/
+theorem initializeProposerLookahead_getElem? {lookahead : Vector ValidatorIndex
+      ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)}
+    (computed : initializeProposerLookahead state = .ok lookahead) {offset : Nat}
+    (covered : offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat) :
+    ∃ epoch proposers, epoch.toNat = (getCurrentEpoch state).toNat + offset ∧
+      getBeaconProposerIndices state epoch = .ok proposers ∧
+      ∀ (position : Nat) (inside : position < preset.SLOTS_PER_EPOCH.toNat),
+        lookahead[offset * preset.SLOTS_PER_EPOCH.toNat + position]? =
+          some proposers[position] := by
+  obtain ⟨epochs, each, rfl⟩ := initializeProposerLookahead_eq_ok_iff.mp computed
+  obtain ⟨epoch, counted, drawn⟩ := each offset (Nat.lt_succ_of_le covered)
+  refine ⟨epoch, _, counted, drawn, fun position inside => ?_⟩
+  have room : offset * preset.SLOTS_PER_EPOCH.toNat + position <
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat := by
+    rw [Nat.add_mul, Nat.one_mul]
+    have := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat covered
+    omega
+  -- Division recovers the epoch offset and the remainder gives the position in that epoch.
+  rw [Vector.getElem?_eq_getElem room, Vector.getElem_flatten]
+  have pos := Nat.zero_lt_of_lt inside
+  simp only [Nat.mul_comm offset, Nat.mul_add_div pos, Nat.div_eq_of_lt inside,
+    Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt inside]
+
 /-- Each entry of a lookahead drawn from a state is a proposer that the state draws for its epoch.
 
 Entry `k` belongs to the epoch that is `k / SLOTS_PER_EPOCH` epochs after the current one. -/
