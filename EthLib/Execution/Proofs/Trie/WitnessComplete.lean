@@ -141,6 +141,27 @@ private theorem not_witnessBranchAt_iff (obj : List (List Nibble × ByteArray))
       rw [witnessBranchAt, h]
       exact hfalse
 
+private theorem witnessSubmap_filter (obj : List (List Nibble × ByteArray))
+    {pre : List Nibble} {level : Nat} {nibble : Nibble}
+    (hlevelLt : level < pre.length) (hpreGet : pre[level]? = some nibble) :
+    witnessSubmap (obj.filter fun entry => decide (entry.1[level]? = some nibble)) pre =
+      witnessSubmap obj pre := by
+  unfold witnessSubmap
+  rw [List.filter_filter]
+  apply List.filter_congr
+  intro x hx
+  by_cases hp : pre.isPrefixOf x.1 = true
+  · have hpx := List.isPrefixOf_iff_prefix.mp hp
+    obtain ⟨tail, htail⟩ := hpx
+    have hgetEq := congrArg (fun path : List Nibble => path[level]?) htail
+    have hgetPre : (pre ++ tail)[level]? = pre[level]? :=
+      List.getElem?_append_left hlevelLt
+    have hxGet : x.1[level]? = some nibble := by
+      rw [hgetPre] at hgetEq
+      exact hgetEq.symm.trans hpreGet
+    simp [hp, hxGet]
+  · simp [hp]
+
 /-- A prefix where paths diverge gives a branch in the trie built from its submap. -/
 private theorem branch_at_of_patricialize (hash : ByteArray → Hash32) :
     (fuel : Nat) → ∀ {obj : List (List Nibble × ByteArray)} {level : Nat}
@@ -177,10 +198,7 @@ private theorem branch_at_of_patricialize (hash : ByteArray → Hash32) :
         by_cases hlong : level + (first :: rest).length ≤ pre.length
         · have hsome' := hsome
           obtain ⟨entry, hentry, hentryPrefix⟩ := hsome
-          have hpreDrop : pre.drop level <+: entry.1.drop level := by
-            obtain ⟨tail, htail⟩ := hentryPrefix
-            rw [← htail, List.drop_append]
-            exact ⟨_, rfl⟩
+          have hpreDrop := hentryPrefix.drop level
           have hsegLe : (first :: rest).length ≤ (pre.drop level).length := by
             simp only [List.length_drop]
             omega
@@ -202,136 +220,26 @@ private theorem branch_at_of_patricialize (hash : ByteArray → Hash32) :
           have hprefix' : ∀ x ∈ obj,
               pre.take (level + (first :: rest).length) <+: x.1 := by
             intro x hx
-            have hsegX : first :: rest <+: x.1.drop level := by
-              rw [← hcommon x hx]
-              exact List.take_prefix _ _
-            obtain ⟨tail, htail⟩ := hsegX
-            have htakeLen : (pre.take level).length = level := by
-              simp only [List.length_take, Nat.min_eq_left hlevel]
-            have hdropEq : x.1 = pre.take level ++ x.1.drop level := by
-              have h := List.prefix_iff_eq_append.mp (hprefix x hx)
-              rw [htakeLen] at h
-              exact h.symm
-            refine ⟨tail, ?_⟩
-            calc
-              pre.take (level + (first :: rest).length) ++ tail =
-                  (pre.take level ++ (first :: rest)) ++ tail := by rw [hpreTake]
-              _ = pre.take level ++ (first :: rest ++ tail) := by
-                simp [List.append_assoc]
-              _ = pre.take level ++ x.1.drop level := by rw [htail]
-              _ = x.1 := hdropEq.symm
-          have hdiff : pre.length - (level + (first :: rest).length) =
-              (pre.length - level) - (first :: rest).length := by
-            simp [Nat.sub_sub]
+            have ht := List.prefix_iff_eq_take.mp (hprefix x hx)
+            rw [List.length_take, Nat.min_eq_left hlevel] at ht
+            rw [List.prefix_iff_eq_take, List.length_take, Nat.min_eq_left hlong, hpreTake,
+              List.take_add, ← ht, hcommon x hx]
           have hnewFuel : pre.length - (level + (first :: rest).length) < fuel := by
-            rw [hdiff]
-            have hdropLen : (pre.drop level).length = pre.length - level := by
-              simp [List.length_drop]
-            have hsegLeDiff : (first :: rest).length ≤ pre.length - level := by
-              rw [← hdropLen]
-              exact hsegLe
-            have hold : pre.length - level ≤ fuel := by omega
             have hsegPos : 0 < (first :: rest).length := by simp
-            have hdiffPos : 0 < pre.length - level := by omega
-            have hstrict : (pre.length - level) - (first :: rest).length <
-                pre.length - level := Nat.sub_lt hdiffPos hsegPos
             omega
           exact ih (obj := obj) (level := level + (first :: rest).length)
             (pre := pre) (node := child) (by omega) hprefix' hsome' hbranch hchild hnewFuel
         · have hk : pre.length - level < (first :: rest).length := by omega
-          have hsegDrop : ∃ next tail,
-              (first :: rest).drop (pre.length - level) = next :: tail := by
-            cases hdrop : (first :: rest).drop (pre.length - level) with
-            | nil =>
-              have hle : (first :: rest).length ≤ pre.length - level :=
-                List.drop_eq_nil_iff.mp hdrop
-              omega
-            | cons next tail => exact ⟨next, tail, rfl⟩
-          obtain ⟨next, segmentTail, hsegDrop⟩ := hsegDrop
-          have hnext : ∀ x ∈ obj, x.1[pre.length]? = some next := by
+          have hnext : ∀ x ∈ obj,
+              x.1[pre.length]? = (first :: rest)[pre.length - level]? := by
             intro x hx
-            have hfullX : x.1.drop level =
-                (first :: rest) ++ x.1.drop (level + (first :: rest).length) := by
-              rw [← List.take_append_drop (first :: rest).length (x.1.drop level)]
-              rw [hcommon x hx, List.drop_drop]
-            have hpreLevel : pre.length = level + (pre.length - level) := by omega
-            have htailDrop : segmentTail =
-                (first :: rest).drop ((pre.length - level) + 1) := by
-              rw [← List.drop_drop, hsegDrop]
-              rfl
-            have hk1 : pre.length - level + 1 ≤ (first :: rest).length := by omega
-            have hpost : x.1.drop (pre.length + 1) =
-                (first :: rest).drop ((pre.length - level) + 1) ++
-                  x.1.drop (level + (first :: rest).length) := by
-              calc
-                x.1.drop (pre.length + 1) =
-                    x.1.drop (level + ((pre.length - level) + 1)) := by
-                  have heq : pre.length + 1 = level + ((pre.length - level) + 1) := by omega
-                  rw [heq]
-                _ = (x.1.drop level).drop ((pre.length - level) + 1) := by
-                  simp [List.drop_drop, Nat.add_comm]
-                _ = ((first :: rest) ++
-                    x.1.drop (level + (first :: rest).length)).drop
-                      ((pre.length - level) + 1) := by rw [hfullX]
-                _ = (first :: rest).drop ((pre.length - level) + 1) ++
-                    x.1.drop (level + (first :: rest).length) := by
-                  rw [List.drop_append, Nat.sub_eq_zero_of_le hk1]
-                  simp
-            have hdropX : x.1.drop pre.length =
-                next :: x.1.drop (pre.length + 1) := by
-              calc
-                x.1.drop pre.length =
-                    (x.1.drop level).drop (pre.length - level) := by
-                  rw [hpreLevel]
-                  simp [List.drop_drop]
-                _ = ((first :: rest) ++
-                    x.1.drop (level + (first :: rest).length)).drop
-                      (pre.length - level) := by rw [hfullX]
-                _ = (first :: rest).drop (pre.length - level) ++
-                    x.1.drop (level + (first :: rest).length) := by
-                  rw [List.drop_append, Nat.sub_eq_zero_of_le (Nat.le_of_lt hk)]
-                  simp
-                _ = next :: (segmentTail ++
-                    x.1.drop (level + (first :: rest).length)) := by
-                  rw [hsegDrop]
-                  rfl
-                _ = next :: x.1.drop (pre.length + 1) := by
-                  rw [hpost, htailDrop]
-            have hltX : pre.length < x.1.length := by
-              by_contra hnot
-              have hnil : x.1.drop pre.length = [] := by
-                apply List.drop_eq_nil_iff.mpr
-                omega
-              rw [hnil] at hdropX
-              simp at hdropX
-            apply List.getElem?_eq_some_iff.mpr
-            refine ⟨hltX, ?_⟩
-            have hdropGet := (List.drop_eq_getElem_cons hltX).symm
-            rw [hdropX] at hdropGet
-            exact (List.cons.inj hdropGet).1
-          unfold witnessBranchAt at hbranch
-          cases hobj : witnessSubmap obj pre with
-          | nil =>
-            rw [hobj] at hbranch
-            simp at hbranch
-          | cons firstObj restObj =>
-            rw [hobj] at hbranch
-            obtain ⟨other, hother, hdiff⟩ := List.any_eq_true.mp hbranch
-            have hfirstSub : firstObj ∈ witnessSubmap obj pre := by
-              rw [hobj]
-              simp
-            have hotherSub : other ∈ witnessSubmap obj pre := by
-              rw [hobj]
-              simp [hother]
-            have hfirstMem : firstObj ∈ obj := by
-              exact (List.mem_filter.mp hfirstSub).1
-            have hotherMem : other ∈ obj := by
-              exact (List.mem_filter.mp hotherSub).1
-            have hfirst := hnext firstObj hfirstMem
-            have hother' := hnext other hotherMem
-            have heq : firstObj.1[pre.length]? = other.1[pre.length]? :=
-              hfirst.trans hother'.symm
-            simp [heq] at hdiff
+            rw [← hcommon x hx, List.getElem?_take_of_lt hk, List.getElem?_drop]
+            congr 1
+            omega
+          have hfalse := (not_witnessBranchAt_iff obj pre).mpr fun a ha b hb =>
+            (hnext a (List.mem_filter.mp ha).1).trans (hnext b (List.mem_filter.mp hb).1).symm
+          rw [hbranch] at hfalse
+          cases hfalse
     | branch refs hchildren value hvalue =>
       by_cases hEq : pre.length = level
       · have hprefixAt : ∀ x ∈ obj, pre <+: x.1 := by
@@ -356,21 +264,10 @@ private theorem branch_at_of_patricialize (hash : ByteArray → Hash32) :
         refine ⟨refs, value, ?_⟩
         simpa [hsub, hEq] using hpat
       · have hlevelLt : level < pre.length := by omega
-        have hpreDropNe : pre.drop level ≠ [] := by
-          intro hdrop
-          have hle := List.drop_eq_nil_iff.mp hdrop
-          omega
-        obtain ⟨nibble, rest, hpreDrop⟩ :
-            ∃ nibble rest, pre.drop level = nibble :: rest := by
-          cases hdrop : pre.drop level with
-          | nil => exact (hpreDropNe hdrop).elim
-          | cons nibble rest => exact ⟨nibble, rest, rfl⟩
-        have hpreGet : pre[level]? = some nibble := by
-          apply List.getElem?_eq_some_iff.mpr
-          refine ⟨hlevelLt, ?_⟩
-          have hdropGet := List.drop_eq_getElem_cons hlevelLt
-          rw [hpreDrop] at hdropGet
-          exact (List.cons.inj hdropGet).1.symm
+        let nibble := pre[level]'hlevelLt
+        have hpreDrop := List.drop_eq_getElem_cons hlevelLt
+        have hpreGet : pre[level]? = some nibble :=
+          List.getElem?_eq_some_iff.mpr ⟨hlevelLt, rfl⟩
         obtain ⟨entry, hentry, hentryPrefix⟩ := hsome
         have hentryGet : entry.1[level]? = some nibble := by
           obtain ⟨tail, htail⟩ := hentryPrefix
@@ -382,47 +279,12 @@ private theorem branch_at_of_patricialize (hash : ByteArray → Hash32) :
         have hprefix' : ∀ x ∈ obj.filter
             (fun entry => decide (entry.1[level]? = some nibble)),
             pre.take (level + 1) <+: x.1 := by
-          intro x hx
-          have hx' := List.mem_filter.mp hx
-          have hget := hx'.2
-          have hdropX : x.1.drop level = nibble :: x.1.drop (level + 1) := by
-            obtain ⟨hlt, hval⟩ := List.getElem?_eq_some_iff.mp (by simpa using hget)
-            rw [List.drop_eq_getElem_cons hlt, hval]
-          have htakeLen : (pre.take level).length = level := by
-            simp only [List.length_take, Nat.min_eq_left hlevelLt.le]
-          have hdropEq : x.1 = pre.take level ++ x.1.drop level := by
-            have h := List.prefix_iff_eq_append.mp (hprefix x hx'.1)
-            rw [htakeLen] at h
-            exact h.symm
-          refine ⟨x.1.drop (level + 1), ?_⟩
           have hpreTake : pre.take (level + 1) = pre.take level ++ [nibble] := by
             rw [List.take_add, hpreDrop]
             rfl
-          rw [hpreTake]
-          calc
-            (pre.take level ++ [nibble]) ++ x.1.drop (level + 1) =
-                pre.take level ++ (nibble :: x.1.drop (level + 1)) := by
-              simp [List.append_assoc]
-            _ = pre.take level ++ x.1.drop level := by rw [hdropX]
-            _ = x.1 := hdropEq.symm
-        have hsub : witnessSubmap
-            (obj.filter fun entry => decide (entry.1[level]? = some nibble)) pre =
-            witnessSubmap obj pre := by
-          unfold witnessSubmap
-          rw [List.filter_filter]
-          apply List.filter_congr
-          intro x hx
-          by_cases hp : pre.isPrefixOf x.1 = true
-          · have hpx := List.isPrefixOf_iff_prefix.mp hp
-            obtain ⟨tail, htail⟩ := hpx
-            have hgetEq := congrArg (fun path : List Nibble => path[level]?) htail
-            have hgetPre : (pre ++ tail)[level]? = pre[level]? :=
-              List.getElem?_append_left hlevelLt
-            have hxGet : x.1[level]? = some nibble := by
-              rw [hgetPre] at hgetEq
-              exact hgetEq.symm.trans hpreGet
-            simp [hp, hxGet]
-          · simp [hp]
+          simpa only [hpreTake, sub, List.length_take, Nat.min_eq_left hlevelLt.le] using
+            (prefix_sub (nibble := nibble) hprefix)
+        have hsub := witnessSubmap_filter obj hlevelLt hpreGet
         have hbranch' : witnessBranchAt
             (obj.filter fun entry => decide (entry.1[level]? = some nibble)) pre = true := by
           unfold witnessBranchAt
@@ -432,12 +294,7 @@ private theorem branch_at_of_patricialize (hash : ByteArray → Hash32) :
             (fun entry => decide (entry.1[level]? = some nibble)), pre <+: entry.1 := by
           exact ⟨entry, List.mem_filter.mpr ⟨hentry, by simp [hentryGet]⟩, hentryPrefix⟩
         obtain ⟨child, hchild, _⟩ := hchildren nibble
-        have hdiff : pre.length - (level + 1) = (pre.length - level) - 1 := by
-          simp [Nat.sub_sub]
-        have hnewFuel : pre.length - (level + 1) < fuel := by
-          rw [hdiff]
-          have hold : pre.length - level ≤ fuel := by omega
-          omega
+        have hnewFuel : pre.length - (level + 1) < fuel := by omega
         have hrec := ih (obj := obj.filter
           (fun entry => decide (entry.1[level]? = some nibble)))
           (level := level + 1) (pre := pre) (node := child)
@@ -480,16 +337,15 @@ private theorem built_submap_of_built (hash : ByteArray → Hash32)
   | append_singleton pre i ih =>
     obtain ⟨n, hn⟩ := ih
     rw [witnessSubmap_succ_eq_sub, List.length_append, List.length_singleton]
-    have emp : ∀ l, patricialize hash [] l = .ok none := fun l => by
-      rw [patricialize_nil]
     cases n with
     | none =>
       cases built_of_patricialize hash hn with
-      | none hnil => simpa [hnil, sub] using Exists.intro none (emp (pre.length + 1))
+      | none hnil =>
+        simpa [hnil, sub] using Exists.intro none (patricialize_nil hash (pre.length + 1))
     | some n =>
       obtain ⟨cs, _, hcs⟩ := branchView_of_patricialize hash (honest_witnessSubmap honest pre) hn
       cases hs : cs[i] with
-      | none => exact ⟨none, by rw [(hcs i).1.mp hs]; exact emp _⟩
+      | none => exact ⟨none, by rw [(hcs i).1.mp hs, patricialize_nil]⟩
       | some c =>
         obtain ⟨n', hn', _, _⟩ := (hcs i).2 c hs
         exact ⟨some n', hn'⟩
@@ -512,17 +368,11 @@ private theorem proofBelow_witnessSubmap_mem_trieNodes
     simpa [witnessSubmap] using hsub
   | append_singleton pre i ih =>
     rw [witnessSubmap_succ_eq_sub] at hsub
-    cases budget with
-    | zero =>
-      rw [proofBelow_zero] at hsub
-      cases hsub
-      simp
-    | succ budget =>
-      obtain ⟨parent, hpat⟩ := built_submap_of_built hash honest hrootNode pre
-      apply proofBelow_sub_mem_trieNodes hash trie
-        (honest_witnessSubmap honest pre) hpat (by
-          intro budget' path' below' hbelow'
-          exact ih hbelow') i (by simpa [List.length_append] using hsub)
+    obtain ⟨parent, hpat⟩ := built_submap_of_built hash honest hrootNode pre
+    apply proofBelow_sub_mem_trieNodes hash trie (budget := budget) (path := path) (below := below)
+      (honest_witnessSubmap honest pre) hpat (by
+        intro budget' path' below' hbelow'
+        exact ih hbelow') i (by simpa [List.length_append] using hsub)
 
 /-- A branch node with a nonempty child has paths that branch at its prefix. -/
 private theorem witnessBranchAt_of_branch_patricialize
@@ -815,23 +665,20 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
       simp only [hprepare] at hencoded
       simp only [List.mem_eraseDups, List.mem_filter] at hencoded
       have hroot := root_of_prepareProof hash hprepare
-      obtain ⟨rootNode, encodedRoot, hdataPlain, hnodePlain, hencodePlain, -, hcanonical⟩ :=
+      obtain ⟨rootNode, encodedRoot, hdataPlain, hnodePlain, hencodePlain, -, -⟩ :=
         prepareProof_of_root hash hroot
-      obtain ⟨obj, hobjData⟩ : ∃ obj, obj = trie.data.map fun entry =>
-          (keyPath hash trie.secured entry.1, entry.2) := ⟨_, rfl⟩
-      obtain ⟨prepared', hcanonical, hencodedRoot⟩ := hcanonical
-      obtain rfl := Except.ok.inj (hprepare.symm.trans hcanonical)
-      rw [← hobjData] at hdataPlain hnodePlain
+      let obj := witnessPathEntries hash trie.secured trie.data
+      change prepareData hash trie.data trie.secured = .ok obj at hdataPlain
+      change patricialize hash obj 0 = .ok rootNode at hnodePlain
       have hproofFromBelow : ∀ key path below,
           keyPath hash trie.secured key = path →
           proofBelow hash (path.length + 1) obj 0 path = .ok below →
-          prepared.proof hash key = .ok (prepared.encodedRoot :: below) := by
+          prepared.proof hash key = .ok (encodedRoot :: below) := by
         intro key path below hpath hbelow
         rw [← getProof_of_prepareProof hprepare key]
         rw [getProof_eq]
         simp only [hdataPlain, hnodePlain, hencodePlain, hpath, hbelow,
           Bind.bind, Except.bind, Except.mapError, pure, Except.pure]
-        simp [hencodedRoot]
       have hproofContains : ∀ fuel, ∀ {obj : List (List Nibble × ByteArray)}
           {level : Nat} {pre path : List Nibble} {node : Option InternalNode}
           {entry : List Nibble × ByteArray} {below : List ByteArray}
@@ -889,9 +736,6 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
                   rw [List.prefix_iff_eq_take.mp ((List.take_prefix (first :: rest).length
                     (pre.drop level)).trans hpathPrefix), hlen]
                   exact hfollow.symm
-                have hsegPrefix : first :: rest <+: pre.drop level := by
-                  rw [← hsegPrefixTake]
-                  exact List.take_prefix _ _
                 have hpreTake :
                     pre.take (level + (first :: rest).length) =
                       pre.take level ++ (first :: rest) := by
@@ -899,46 +743,14 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
                 have hprefix' : ∀ x ∈ obj,
                     pre.take (level + (first :: rest).length) <+: x.1 := by
                   intro x hx
-                  have hsegX : first :: rest <+: x.1.drop level := by
-                    rw [← hcommon x hx]
-                    exact List.take_prefix _ _
-                  obtain ⟨tail, htail⟩ := hsegX
-                  have htakeLen : (pre.take level).length = level := by
-                    simp only [List.length_take, Nat.min_eq_left hlevelBound]
-                  have hdropEq : x.1 = pre.take level ++ x.1.drop level := by
-                    have h := List.prefix_iff_eq_append.mp (hprefix x hx)
-                    rw [htakeLen] at h
-                    exact h.symm
-                  refine ⟨tail, ?_⟩
-                  calc
-                    pre.take (level + (first :: rest).length) ++ tail =
-                        (pre.take level ++ (first :: rest)) ++ tail := by
-                      rw [hpreTake]
-                    _ = pre.take level ++ (first :: rest ++ tail) := by
-                      simp [List.append_assoc]
-                    _ = pre.take level ++ x.1.drop level := by rw [htail]
-                    _ = x.1 := hdropEq.symm
-                have hpreDropAppend : pre.drop level =
-                    (first :: rest) ++ pre.drop (level + (first :: rest).length) := by
-                  rw [← List.take_append_drop (first :: rest).length (pre.drop level)]
-                  rw [List.prefix_iff_eq_take.mp hsegPrefix]
-                  simp [List.drop_drop]
-                have hpathAppend : path =
-                    (first :: rest) ++ path.drop (first :: rest).length := by
-                  calc
-                    path = path.take (first :: rest).length ++
-                        path.drop (first :: rest).length :=
-                      (List.take_append_drop _ _).symm
-                    _ = (first :: rest) ++ path.drop (first :: rest).length := by
-                      exact congrArg (fun x : List Nibble =>
-                        x ++ path.drop (first :: rest).length) hfollow.symm
+                  have ht := List.prefix_iff_eq_take.mp (hprefix x hx)
+                  rw [List.length_take, Nat.min_eq_left hlevelBound] at ht
+                  rw [List.prefix_iff_eq_take, List.length_take, Nat.min_eq_left hlong, hpreTake,
+                    List.take_add, ← ht, hcommon x hx]
                 have hpathPrefix' :
                     pre.drop (level + (first :: rest).length) <+:
                       path.drop (first :: rest).length := by
-                  obtain ⟨tail, htail⟩ := hpathPrefix
-                  rw [hpreDropAppend, hpathAppend] at htail
-                  rw [List.append_assoc] at htail
-                  exact ⟨tail, List.append_cancel_left htail⟩
+                  simpa only [List.drop_drop] using hpathPrefix.drop (first :: rest).length
                 have hentryPath' : entry.1.drop
                     (level + (first :: rest).length) =
                     path.drop (first :: rest).length := by
@@ -958,11 +770,7 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
                   hpathPrefix' hentry hentryPath' hprefix' hbranch hentryChild hchildParent
                   hchild hencode hsize hdropFuel hbelow'
                 rw [hconcat]
-                by_cases hshort : parentEncoded.size < 32
-                · simp [hshort, hrec]
-                · by_cases heq : encoded = parentEncoded
-                  · simp [hshort, heq]
-                  · simp [hshort, heq, hrec]
+                exact List.mem_append.mpr (Or.inr hrec)
               · have hk : pre.length - level < (first :: rest).length := by omega
                 have hnext : ∀ x ∈ obj,
                     x.1[pre.length]? = (first :: rest)[pre.length - level]? := by
@@ -1044,38 +852,16 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
                     exact ⟨restPre, by simp [hfirst]⟩
                 obtain ⟨preTail, hpreDrop⟩ := hpreDrop
                 have hpathPrefix' : pre.drop (level + 1) <+: rest := by
-                  obtain ⟨tail, htail⟩ := hpathPrefix
-                  rw [hpreDrop] at htail
-                  have hdropNext : pre.drop (level + 1) = preTail := by
-                    rw [← List.drop_drop, hpreDrop]
-                    rfl
-                  exact ⟨tail, hdropNext ▸ (List.cons.inj htail).2⟩
+                  simpa only [List.drop_drop, List.drop_succ_cons, List.drop_zero] using
+                    hpathPrefix.drop 1
                 have hpreTake : pre.take (level + 1) = pre.take level ++ [nibble] := by
                   rw [List.take_add, hpreDrop]
                   rfl
                 have hprefix' : ∀ x ∈ obj.filter
                     (fun entry => decide (entry.1[level]? = some nibble)),
                     pre.take (level + 1) <+: x.1 := by
-                  intro x hx
-                  have hx' := List.mem_filter.mp hx
-                  have hget := hx'.2
-                  have hdropX : x.1.drop level = nibble :: x.1.drop (level + 1) := by
-                    obtain ⟨hlt, hval⟩ := List.getElem?_eq_some_iff.mp (by simpa using hget)
-                    rw [List.drop_eq_getElem_cons hlt, hval]
-                  have htakeLen : (pre.take level).length = level := by
-                    simp only [List.length_take, Nat.min_eq_left hlevelBound]
-                  have hdropEq : x.1 = pre.take level ++ x.1.drop level := by
-                    have h := List.prefix_iff_eq_append.mp (hprefix x hx'.1)
-                    rw [htakeLen] at h
-                    exact h.symm
-                  refine ⟨x.1.drop (level + 1), ?_⟩
-                  rw [hpreTake]
-                  calc
-                    (pre.take level ++ [nibble]) ++ x.1.drop (level + 1) =
-                        pre.take level ++ (nibble :: x.1.drop (level + 1)) := by
-                      simp [List.append_assoc]
-                    _ = pre.take level ++ x.1.drop level := by rw [hdropX]
-                    _ = x.1 := hdropEq.symm
+                  simpa only [hpreTake, sub, List.length_take, Nat.min_eq_left hlevelBound] using
+                    (prefix_sub (nibble := nibble) hprefix)
                 have hlevelLt : level < pre.length := by
                   by_contra hnot
                   apply hpreEmpty
@@ -1086,24 +872,7 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
                   have hdropGet := List.drop_eq_getElem_cons hlevelLt
                   rw [hpreDrop] at hdropGet
                   exact (List.cons.inj hdropGet).1.symm
-                have hsubFiltered : witnessSubmap
-                    (obj.filter fun entry => decide (entry.1[level]? = some nibble)) pre =
-                    witnessSubmap obj pre := by
-                  unfold witnessSubmap
-                  rw [List.filter_filter]
-                  apply List.filter_congr
-                  intro x hx
-                  by_cases hp : pre.isPrefixOf x.1 = true
-                  · have hpx := List.isPrefixOf_iff_prefix.mp hp
-                    obtain ⟨tail, htail⟩ := hpx
-                    have hgetEq := congrArg (fun path : List Nibble => path[level]?) htail
-                    have hgetPre : (pre ++ tail)[level]? = pre[level]? :=
-                      List.getElem?_append_left hlevelLt
-                    have hxGet : x.1[level]? = some nibble := by
-                      rw [hgetPre] at hgetEq
-                      exact hgetEq.symm.trans hpreGet
-                    simp [hp, hxGet]
-                  · simp [hp]
+                have hsubFiltered := witnessSubmap_filter obj hlevelLt hpreGet
                 have hbranch' : witnessBranchAt
                     (obj.filter fun entry => decide (entry.1[level]? = some nibble))
                       pre = true := by
@@ -1132,31 +901,19 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
                   hpathPrefix' hentryFiltered hentryPath' hprefix' hbranch' hentryChild'
                   hcurrentChild hchild' hencode hsize hrestFuel hbelow'
                 rw [hconcat]
-                by_cases hshort : currentEncoded.size < 32
-                · simp [hshort, hrec]
-                · by_cases heq : encoded = currentEncoded
-                  · simp [hshort, heq]
-                  · simp [hshort, heq, hrec]
+                exact List.mem_append.mpr (Or.inr hrec)
       rcases List.mem_append.mp hencoded.1 with hpaths | hsiblings
       rcases List.mem_flatMap.mp hpaths with ⟨entry, hentry, hmem⟩
       cases hproof : prepared.proof hash entry.1 with
-      | error error =>
-        have hnil : (ProofTrie.proof hash prepared entry.1).toOption.toList.flatten = [] := by
-          simp [hproof, Except.toOption, Option.toList]
-        rw [hnil] at hmem
-        simp at hmem
+      | error error => simp [hproof, Except.toOption, Option.toList] at hmem
       | ok proof =>
-        have hproofList :
-          (ProofTrie.proof hash prepared entry.1).toOption.toList.flatten = proof := by
-          simp [hproof, Except.toOption, Option.toList]
-        rw [hproofList] at hmem
-        have hmem' : encoded ∈ proof := hmem
+        simp [hproof, Except.toOption, Option.toList] at hmem
         have hne : encoded ≠ ⟨#[0x80]⟩ := by
           intro heq
           subst encoded
           simp at hencoded
         exact (mem_trieNodes_iff_of_root hash hroot encoded).mpr
-          ⟨hne, entry.1, proof, (getProof_of_prepareProof hprepare entry.1).trans hproof, hmem'⟩
+          ⟨hne, entry.1, proof, (getProof_of_prepareProof hprepare entry.1).trans hproof, hmem⟩
       unfold trieNodes
       simp only [hprepare, List.mem_eraseDups]
       rcases List.mem_flatMap.mp hsiblings with ⟨pre, hpre, hmem⟩
@@ -1195,27 +952,17 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
             have hsourceObj := List.mem_filter.mp hsourceSub.1
             have hsourcePath : pre <+: source.1 :=
               List.isPrefixOf_iff_prefix.mp hsourceObj.2
-            have hobjPrepared :
-                (witnessPathEntries hash trie.secured trie.data) = obj := hobjData.symm
-            have hrootNodePrepared : patricialize hash
-                (witnessPathEntries hash trie.secured trie.data) 0 = .ok rootNode := by
-              simpa [hobjPrepared] using hnodePlain
             have hrootBelow := proofBelow_ok hash (source.1.length + 1)
-              hrootNodePrepared source.1
+              hnodePlain source.1
             obtain ⟨rootBelow, hrootBelowEq⟩ := hrootBelow
             have hcontains := @hproofContains (source.1.length + 1)
-                (witnessPathEntries hash trie.secured trie.data) 0 pre
+                obj 0 pre
               source.1 rootNode source rootBelow childNode childEncoded i (by simp)
               (by simpa using hsourcePath) hsourceObj.1 (by simp) (by simp)
-              hbranch'' hsource hrootNodePrepared hchild hencode hsize (by omega) hrootBelowEq
-            have hsourceObj' : source ∈ obj := by simpa [hobjPrepared] using hsourceObj.1
-            have hrootBelowEq' :
-                proofBelow hash (source.1.length + 1) obj 0 source.1 = .ok rootBelow := by
-              simpa [hobjPrepared] using hrootBelowEq
-            rw [hobjData] at hsourceObj'
-            obtain ⟨raw, hraw, hsourceEq⟩ := List.mem_map.mp hsourceObj'
+              hbranch'' hsource hnodePlain hchild hencode hsize (by omega) hrootBelowEq
+            obtain ⟨raw, hraw, hsourceEq⟩ := List.mem_map.mp hsourceObj.1
             have hpathEq := congrArg Prod.fst hsourceEq
-            have hsourceProof := hproofFromBelow raw.1 source.1 rootBelow hpathEq hrootBelowEq'
+            have hsourceProof := hproofFromBelow raw.1 source.1 rootBelow hpathEq hrootBelowEq
             refine List.mem_flatMap.mpr ⟨raw, hraw, ?_⟩
             rw [hsourceProof]
             rw [← hencodedEq]
@@ -1237,8 +984,7 @@ theorem mem_updateWitness_iff (hash : ByteArray → Hash32) {trie : Trie} {r : H
   private theorem pathCover_empty (hash : ByteArray → Hash32) (nodes : List ByteArray)
       (level : Nat) (path : List Nibble) : PathCover hash nodes [] level path := by
     refine ⟨path.length + 1, [], by omega, ?_, List.nil_subset _⟩
-    have hn : patricialize hash [] level = .ok none := by rw [patricialize_nil]
-    rw [proofBelow_succ, hn]
+    rw [proofBelow_succ, patricialize_nil]
     rfl
   
   /-- Coverage of a path covers the next child and the rest of the path below it. -/
