@@ -84,6 +84,17 @@ def test_fork_schedule_follows_replacements() -> None:
     assert schedule[7]["epoch"] == "500000"
 
 
+def test_fork_schedule_uses_the_same_replaced_version_on_both_sides() -> None:
+    """A replaced version is the end of one entry and the start of the next."""
+    replacements = {"GLOAS_FORK_VERSION": "0x1234abcd"}
+    expected = consensus.api_fork_schedule("mainnet")
+    gloas = 1 + SCHEDULED.index("GLOAS")
+    expected[gloas]["current_version"] = "0x1234abcd"
+    expected[gloas + 1]["previous_version"] = "0x1234abcd"
+    assert consensus.api_fork_schedule("mainnet", replacements) == expected
+    assert consensus.api_spec("mainnet", replacements)["GLOAS_FORK_VERSION"] == "0x1234abcd"
+
+
 @pytest.mark.parametrize("name", PRESETS)
 def test_deposit_contract(name: str) -> None:
     config = _load(f"configs/{name}.yaml")
