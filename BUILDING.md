@@ -297,8 +297,11 @@ site/build.sh
 cd site && npx astro preview
 ```
 
-The script needs Node, at the version in `site/.node-version`, and a built library.
-With `SITE_SKIP_LAKE=1` it skips `lake build`, and with `SITE_NO_CAP=1` it runs without the memory cap, as CI does.
+The script needs Bash 4.4 or newer and Node at the version in `site/.node-version`.
+It uses `mapfile` and expands empty arrays with `set -u`.
+On macOS, put Bash 4.4 or newer on `PATH` and run `SITE_NO_CAP=1 bash site/build.sh`.
+The `SITE_NO_CAP=1` setting also applies on other systems without a systemd user session.
+With `SITE_SKIP_LAKE=1` it uses the existing library build instead of running `lake build`.
 
 ### How the site is built
 
