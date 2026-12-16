@@ -103,14 +103,9 @@ theorem unpadFp_bytesToFieldElement_isOk {padded : List UInt8} (hlength : padded
       simp [Except.toOption, hge]
   · -- Nonzero padding: the 64-byte integer is at least `2^384`.
     have hpos : 0 < ByteOrder.ofBE (padded.take 16) := by
-      rcases Nat.eq_zero_or_pos (ByteOrder.ofBE (padded.take 16)) with h | h
-      · exfalso
-        apply hpad
-        have hround := EthLib.Base.ByteOrder.toList_toBE_ofBE (padded.take 16)
-        rw [hhigh, h] at hround
-        rw [← hround]
-        decide
-      · exact h
+      refine Nat.pos_of_ne_zero fun h => hpad ?_
+      -- Padding that reads as zero is 16 zero bytes.
+      exact List.eq_replicate_iff.2 ⟨hhigh, EthLib.Base.ByteOrder.ofBE_eq_zero_iff.1 h⟩
     simp only [unpadFp, PAD_BYTES, hpad, ↓reduceIte, bind, Except.bind, Except.toOption, Option.isSome_none,
       Bool.false_eq_true, false_iff, Nat.not_lt]
     rw [hsplit, hlow]
