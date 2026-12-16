@@ -1,4 +1,4 @@
-"""The Merkle Patricia trie of the execution layer: its root, its proofs and its path encoding."""
+"""The Merkle Patricia trie: its root, proofs, witnesses and path encoding."""
 
 # Both hash with Keccak-256, and a secured trie hashes each key before it becomes a path.
 
@@ -25,6 +25,34 @@ def verify_proof(
     # The proof lists the encodings of the nodes on the path of the key, from the root down.
     # A proof that does not verify raises TrieError, a ValueError.
     return _native.trie_verify_proof(root, secured, key, rlp.encode(list(proof)))
+
+
+def witness_get(
+    root: bytes, key: bytes, nodes: Sequence[bytes], secured: bool = False
+) -> bytes | None:
+    """The value of a key under a root, as a set of witness nodes shows."""
+    # The witness lists the RLP encodings of nodes in any order.
+    # On a Mac, reads of an unsecured path ran at 4,096 and 16,384 branch levels.
+    return _native.trie_witness_get(root, secured, key, rlp.encode(list(nodes)))
+
+
+def witness_update(
+    root: bytes,
+    writes: Sequence[tuple[bytes, bytes]],
+    nodes: Sequence[bytes],
+    secured: bool = False,
+) -> bytes:
+    """The root after writes to a trie, as a set of witness nodes shows."""
+    # An empty value removes a key, and the nodes may occur in any order.
+    # The update recurses on the native stack once per branch level of each path.
+    # A secured path has at most 64 nibbles.
+    # On a Mac, an update of an unsecured path ran at 4,096 branch levels and aborted at 16,384.
+    return _native.trie_witness_update(
+        root,
+        secured,
+        rlp.encode([[key, value] for key, value in writes]),
+        rlp.encode(list(nodes)),
+    )
 
 
 def verify_range(
@@ -79,6 +107,8 @@ def hex_prefix(nibbles: Sequence[int], is_leaf: bool) -> bytes:
 __all__ = [
     "root",
     "verify_proof",
+    "witness_get",
+    "witness_update",
     "verify_range",
     "verify_account_proof",
     "verify_account_proof_for",

@@ -306,6 +306,8 @@ PyObject* py_ethash_hashimoto_light                       (PyObject* self, PyObj
 PyObject* py_keccak_f1600                                 (PyObject* self, PyObject* args);
 PyObject* py_trie_root                                    (PyObject* self, PyObject* args);
 PyObject* py_trie_verify_proof                            (PyObject* self, PyObject* args);
+PyObject* py_trie_witness_get                            (PyObject* self, PyObject* args);
+PyObject* py_trie_witness_update                         (PyObject* self, PyObject* args);
 PyObject* py_trie_hex_prefix                              (PyObject* self, PyObject* args);
 PyObject* py_trie_verify_range                            (PyObject* self, PyObject* args);
 PyObject* py_trie_verify_account_proof                    (PyObject* self, PyObject* args);

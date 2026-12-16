@@ -525,6 +525,8 @@ static PyMethodDef methods[] = {
   {"keccak_f1600", py_keccak_f1600, METH_VARARGS, DOC_keccak_f1600},
   {"trie_root", py_trie_root, METH_VARARGS, DOC_trie_root},
   {"trie_verify_proof", py_trie_verify_proof, METH_VARARGS, DOC_trie_verify_proof},
+  {"trie_witness_get", py_trie_witness_get, METH_VARARGS, DOC_trie_witness_get},
+  {"trie_witness_update", py_trie_witness_update, METH_VARARGS, DOC_trie_witness_update},
   {"trie_hex_prefix", py_trie_hex_prefix, METH_VARARGS, DOC_trie_hex_prefix},
   {"trie_verify_range", py_trie_verify_range, METH_VARARGS, DOC_trie_verify_range},
   {"trie_verify_account_proof", py_trie_verify_account_proof, METH_VARARGS, DOC_trie_verify_account_proof},

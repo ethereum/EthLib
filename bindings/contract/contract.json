@@ -1948,6 +1948,82 @@
    "docstring":
    "The value of `key` in the trie of `root`, as the nodes of `proof` show.\n\nThe proof is an RLP list of byte strings, the encodings of the nodes.\n\nNo bytes means that `key` is not set, since no value is empty.\n\nA root of another length than 32 bytes, or a proof that does not verify, is an error."},
   {"summary":
+   "The value of `key` in the trie of `root`, as witness nodes show.",
+   "signature":
+   "(root: bytes, secured: int, key: bytes, nodes: bytes) -> bytes | None",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Trie.Exports.witnessGetExport",
+   "method": "trie_witness_get",
+   "errors":
+   [{"type": "EthLib.Execution.Trie.ProofError",
+     "codes":
+     [{"constructor": "missingNode", "code": 101},
+      {"constructor": "hashMismatch", "code": 102},
+      {"constructor": "rlp", "code": 103},
+      {"constructor": "hexPrefix", "code": 104},
+      {"constructor": "invalidNode", "code": 105},
+      {"constructor": "invalidReference", "code": 106},
+      {"constructor": "emptyExtension", "code": 107},
+      {"constructor": "unusedNodes", "code": 108}]},
+    {"type": "EthLib.Serialization.Rlp.RlpError",
+     "codes":
+     [{"constructor": "payloadTooLong", "code": 1},
+      {"constructor": "inputTooShort", "code": 2},
+      {"constructor": "singleByteWithPrefix", "code": 3},
+      {"constructor": "longFormForShortLength", "code": 4},
+      {"constructor": "leadingZeroInLength", "code": 5},
+      {"constructor": "trailingBytes", "code": 6},
+      {"constructor": "leadingZeroInScalar", "code": 7},
+      {"constructor": "listAsScalar", "code": 8},
+      {"constructor": "listAsBytes", "code": 9},
+      {"constructor": "bytesAsList", "code": 10},
+      {"constructor": "wrongLength", "code": 11},
+      {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
+      {"constructor": "wrongFieldCount", "code": 13},
+      {"constructor": "inField", "code": 14}]}],
+   "error_class": "TrieError",
+   "docstring":
+   "The value of `key` in the trie of `root`, as witness nodes show."},
+  {"summary":
+   "The root after writes to the trie of `root`, as witness nodes show.",
+   "signature":
+   "(root: bytes, secured: int, writes: bytes, nodes: bytes) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Trie.Exports.witnessUpdateExport",
+   "method": "trie_witness_update",
+   "errors":
+   [{"type": "EthLib.Execution.Trie.ProofError",
+     "codes":
+     [{"constructor": "missingNode", "code": 101},
+      {"constructor": "hashMismatch", "code": 102},
+      {"constructor": "rlp", "code": 103},
+      {"constructor": "hexPrefix", "code": 104},
+      {"constructor": "invalidNode", "code": 105},
+      {"constructor": "invalidReference", "code": 106},
+      {"constructor": "emptyExtension", "code": 107},
+      {"constructor": "unusedNodes", "code": 108}]},
+    {"type": "EthLib.Serialization.Rlp.RlpError",
+     "codes":
+     [{"constructor": "payloadTooLong", "code": 1},
+      {"constructor": "inputTooShort", "code": 2},
+      {"constructor": "singleByteWithPrefix", "code": 3},
+      {"constructor": "longFormForShortLength", "code": 4},
+      {"constructor": "leadingZeroInLength", "code": 5},
+      {"constructor": "trailingBytes", "code": 6},
+      {"constructor": "leadingZeroInScalar", "code": 7},
+      {"constructor": "listAsScalar", "code": 8},
+      {"constructor": "listAsBytes", "code": 9},
+      {"constructor": "bytesAsList", "code": 10},
+      {"constructor": "wrongLength", "code": 11},
+      {"constructor": "scalarTooLarge", "code": 12},
+      {"constructor": "scalarTooLong", "code": 15},
+      {"constructor": "wrongFieldCount", "code": 13},
+      {"constructor": "inField", "code": 14}]}],
+   "error_class": "TrieError",
+   "docstring":
+   "The root after writes to the trie of `root`, as witness nodes show."},
+  {"summary":
    "The hex-prefix encoding of a path of nibbles, for a leaf or an extension.",
    "signature":
    "(nibbles: list[int] | tuple[int, ...], is_leaf: bool) -> bytes",

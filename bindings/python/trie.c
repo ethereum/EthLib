@@ -20,6 +20,22 @@ eth_trie_verify_proof(
 );
 
 extern lean_object*
+eth_trie_witness_get(
+  lean_object* root,
+  uint8_t secured,
+  lean_object* key,
+  lean_object* nodes
+);
+
+extern lean_object*
+eth_trie_witness_update(
+  lean_object* root,
+  uint8_t secured,
+  lean_object* writes,
+  lean_object* nodes
+);
+
+extern lean_object*
 eth_trie_hex_prefix(
   lean_object* args
 );
@@ -93,6 +109,48 @@ py_trie_verify_proof(
     Py_RETURN_NONE;
   }
   return value;
+}
+
+PyObject*
+py_trie_witness_get(
+  PyObject* self,
+  PyObject* args
+) {
+  /* The root, whether the keys are hashed, the key, and the witness nodes. */
+  PyObject *root_obj, *key_obj, *nodes_obj;
+  int secured;
+  if (!PyArg_ParseTuple(args, "OpOO", &root_obj, &secured, &key_obj, &nodes_obj)) return NULL;
+  if (!PyBytes_Check(root_obj) || !PyBytes_Check(key_obj) || !PyBytes_Check(nodes_obj)) {
+    PyErr_SetString(PyExc_TypeError, "root, key and nodes must be bytes");
+    return NULL;
+  }
+  lean_object* res = eth_trie_witness_get(
+    bytes_arg(root_obj, "root"), (uint8_t) secured,
+    bytes_arg(key_obj, "key"), bytes_arg(nodes_obj, "nodes"));
+  PyObject* value = except_into_pybytes(res, TRIE_ERROR);
+  if (value && PyBytes_GET_SIZE(value) == 0) {
+    Py_DECREF(value);
+    Py_RETURN_NONE;
+  }
+  return value;
+}
+
+PyObject*
+py_trie_witness_update(
+  PyObject* self,
+  PyObject* args
+) {
+  /* The root, whether the keys are hashed, the writes, and the witness nodes. */
+  PyObject *root_obj, *writes_obj, *nodes_obj;
+  int secured;
+  if (!PyArg_ParseTuple(args, "OpOO", &root_obj, &secured, &writes_obj, &nodes_obj)) return NULL;
+  if (!PyBytes_Check(root_obj) || !PyBytes_Check(writes_obj) || !PyBytes_Check(nodes_obj)) {
+    PyErr_SetString(PyExc_TypeError, "root, writes and nodes must be bytes");
+    return NULL;
+  }
+  return except_into_pybytes(eth_trie_witness_update(
+    bytes_arg(root_obj, "root"), (uint8_t) secured,
+    bytes_arg(writes_obj, "writes"), bytes_arg(nodes_obj, "nodes")), TRIE_ERROR);
 }
 
 PyObject*

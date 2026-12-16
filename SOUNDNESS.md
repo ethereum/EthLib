@@ -3401,6 +3401,65 @@ The first trie may be fixed before the run, so the same bound covers a second tr
 That bound is still `Q^2 / N`, not a sharper fixed-target bound.
 `Q` counts every hash call of the experiment, repeats included, and the extraction makes many: each proof level rebuilds its subtree.
 
+An execution witness lets a caller read a key or compute a new root without the whole trie.
+The `state` list of `ExecutionWitness` holds the RLP encodings of account and storage trie nodes ([EIP-8025, Stateless input and output](https://eips.ethereum.org/EIPS/eip-8025#stateless-input-and-output)).
+`witnessGet` and `witnessUpdate` (`Execution/Trie/Witness.lean`) take a root, the secured flag and these encodings in any order.
+`witnessGet` takes one key and `witnessUpdate` takes a list of writes.
+Each call builds one index, ordered by hash, and reads embedded children from their parents.
+If two encodings have the same hash, the index keeps the first one in `readSet`.
+`lookupIndexed_witnessIndex` proves that the index and the list search give the same result for every reference.
+For the empty trie root, `readSet` puts `0x80` first, so the witness can omit it.
+
+The read and update walks recurse once per branch level along a path.
+A secured path has at most 64 nibbles.
+An unsecured path can have enough branch levels to exhaust the native stack during an update.
+On a Mac, an update ran at 4,096 branch levels and aborted at 16,384.
+The read succeeded at both depths.
+The depth at which the stack runs out depends on the platform and the stack size.
+
+The two walks use `decodeNode` on the nodes they reach and do not check slots they do not visit.
+For example, the decoder accepts a leaf at the wrong depth in a secured trie or a child too large to embed.
+It can also accept a branch with only one entry or an extension whose child is a leaf.
+The five witness theorems assume a trie with distinct keys for which `root` returns the supplied root.
+They hold for any hash and use the secured flag of that trie.
+
+`valueAt` gives the value at the requested path or `none` if the path has no value.
+`witnessGet_sound` (`Execution/Proofs/Trie/Witness.lean`) states that a successful read gives `valueAt` or a search returns a collision.
+`witnessGet_complete` assumes that `getProof` succeeds for the key and that the witness contains every encoding in that proof except possibly `0x80`.
+Then the read succeeds with `valueAt` or a search returns a collision.
+In both theorems, `findCrossCollision` looks for different encodings with one hash, one in the trie's own proofs (`trieNodes`) and one in `readSet`.
+For a secured trie, `findPathCollision` also looks for two different keys of the trie with one hash.
+
+The last write to each key wins, and an empty value removes the key.
+`witnessUpdate_sound` (`Execution/Proofs/Trie/WitnessBinding.lean`) states that a successful update gives the root of `setPairs (trie.data ++ writes)`, or a search returns a collision.
+The node search is the same as for a read.
+For a secured trie, `findKeyCollision` searches the keys of the trie together with all written keys.
+
+A deletion can leave a branch with just one child and no value.
+To join the child's path to the path above it, the update may need a child outside the proof of the deleted key.
+`updateWitness` (`Execution/Proofs/Trie/WitnessComplete.lean`) includes the nodes in the proof of each written key, omitting the empty trie encoding `0x80`.
+Consider each prefix where paths branch before the writes but do not branch after them.
+For each such branch, `updateWitness` also includes the encodings of all its children held by hash.
+`witnessUpdate_complete` assumes that the supplied nodes contain `updateWitness`.
+Unless one of the update searches returns a collision, the update and `root` on the new trie have two possible outcomes.
+Both succeed with the same root or both fail with RLP errors.
+The errors can differ because the two computations can encode children in different orders.
+`witnessUpdate_whole` gives the same result when the supplied list is `trieNodes` of the old trie.
+
+In Python, `ethlib.execution.trie.witness_get` returns the value as bytes and `witness_update` returns the new 32-byte root.
+Both use Keccak-256.
+The read export (`Execution/Exports/Trie.lean`) returns empty bytes for both `none` and a matching leaf with an empty value.
+Python maps both to `None`.
+For a trie built by `trie.root`, `None` means absence under the soundness hypotheses above unless a search returns a collision.
+The trie holds no empty value by `size_ne_zero_of_mem_setPairs`.
+
+Both functions raise `TrieError` on a witness error.
+A root of the wrong length has code 0.
+The code of a proof error identifies the `ProofError` constructor, even when the error comes from decoding RLP.
+For example, truncated node data gives `rlp` (103) and a bad compact path gives `hexPrefix` (104).
+An RLP error from encoding a new node keeps its own `RlpError` code, such as `payloadTooLong` (1).
+The [binding contract](bindings/contract/contract.json) lists the codes of both types.
+
 `verifyAccountRange_complete` and `verifyStorageRanges_complete` (`Execution/Proofs/Network/SnapRangeComplete.lean`) prove that honest snap answers from secured tries pass their checks, or `findCrossCollision` returns a Keccak-256 collision among proof nodes.
 The keys are listed by increasing hash, and the proof contains the proofs of the start and the last entry.
 That order assumes the keys of each trie have distinct Keccak-256 hashes; no search returns two keys with one hash.
@@ -12665,12 +12724,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 581 operations and 27 size constants.
-The Python extension calls 581 of the operations and 27 of the constants.
+Lean exports 583 operations and 27 size constants.
+The Python extension calls 583 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12233 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1485), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (886), `x25519.c` (21).
+12295 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1487), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (186), `wrappers.h` (888), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

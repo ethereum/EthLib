@@ -1,9 +1,10 @@
-"""A reference Merkle Patricia trie over 32-byte keys, with its root and the proof of each key."""
+"""A reference Merkle Patricia trie over byte strings, with its root and the proof of each key."""
 
 # It is written apart from EthLib's trie and follows Appendix D of the Yellow Paper.
 # It shares only Keccak-256 and RLP with EthLib, which have their own vector suites.
-# Each key is already a 32-byte hash, so the trie does not hash it again.
+# The caller supplies each key as its path, after any key hashing.
 
+from collections.abc import Iterable
 from typing import TypeAlias
 
 from ethlib.cryptography import keccak
@@ -31,6 +32,7 @@ def _shared(paths: list[list[int]], level: int) -> int:
     length = len(paths[0]) - level
     for path in paths[1:]:
         n = 0
+        length = min(length, len(path) - level)
         while n < length and path[level + n] == paths[0][level + n]:
             n += 1
         length = n
@@ -38,14 +40,15 @@ def _shared(paths: list[list[int]], level: int) -> int:
 
 
 class Trie:
-    """A trie of 32-byte keys, with the encoding of every node that its parent holds by hash."""
+    """A trie of byte strings, with the encoding of every node that its parent holds by hash."""
 
     def __init__(self, pairs: dict[bytes, bytes]) -> None:
-        self._pairs = pairs
-        self._paths = {key: nibbles(key) for key in pairs}
+        self._pairs = {key: value for key, value in pairs.items() if value}
+        self._paths = {key: nibbles(key) for key in self._pairs}
         self._nodes: dict[bytes, bytes] = {}
+        self._branch_children: dict[tuple[int, ...], list[Node]] = {}
         # The root is the hash of the root node's encoding, even when it is short.
-        encoded = rlp.encode(self._build(sorted(pairs), 0))
+        encoded = rlp.encode(self._build(sorted(self._pairs), 0))
         self.root = keccak.keccak256(encoded)
         self._nodes[self.root] = encoded
 
@@ -67,12 +70,41 @@ class Trie:
         if shared:
             child = self._held(self._build(keys, level + shared))
             return [_compact(paths[0][level : level + shared], False), child]
-        # Every key has 64 nibbles, so no key ends at a branch and its value is empty.
-        children = [
-            self._held(self._build([k for k in keys if self._paths[k][level] == n], level + 1))
-            for n in range(16)
-        ]
-        return [*children, b""]
+        groups: list[list[bytes]] = [[] for _ in range(16)]
+        value = b""
+        for key, path in zip(keys, paths, strict=True):
+            if len(path) == level:
+                value = self._pairs[key]
+            else:
+                groups[path[level]].append(key)
+        children = [self._held(self._build(group, level + 1)) for group in groups]
+        self._branch_children[tuple(paths[0][:level])] = children
+        return [*children, value]
+
+    def after(self, writes: Iterable[tuple[bytes, bytes]]) -> "Trie":
+        """Build the full post-state trie from the source map and the final value of each key."""
+        return Trie(self._pairs | dict(writes))
+
+    def value(self, key: bytes) -> bytes | None:
+        """The value at the key in the source map."""
+        return self._pairs.get(key)
+
+    def nodes(self) -> set[bytes]:
+        """The encoded root and hashed descendants, or no nodes for the empty trie."""
+        return set(self._nodes.values()) if self._pairs else set()
+
+    def proof_nodes(self, keys: Iterable[bytes]) -> set[bytes]:
+        """The union of the paths of the keys, excluding the synthetic empty root."""
+        return {node for key in keys for node in self.proof(key)} if self._pairs else set()
+
+    def collapse_siblings(self, after: "Trie") -> set[bytes]:
+        """The hashed children of branches that disappear at their original nibble paths."""
+        return {
+            self._nodes[child]
+            for path in self._branch_children.keys() - after._branch_children.keys()
+            for child in self._branch_children[path]
+            if isinstance(child, bytes) and len(child) == 32
+        }
 
     def proof(self, key: bytes) -> list[bytes]:
         """The encodings of the root node and of each node on the path of `key` held by hash."""
@@ -90,6 +122,8 @@ class Trie:
                     return out
             items = as_list(node)
             if len(items) == 17:
+                if not path:
+                    return out
                 node, path = items[path[0]], path[1:]
                 continue
             # A leaf or an extension: its path follows the flag nibble and its padding.

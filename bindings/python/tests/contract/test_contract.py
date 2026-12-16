@@ -9,7 +9,9 @@ import pytest
 
 from ethlib import JsonValue, errors
 from ethlib.cryptography import _native
+from ethlib.serialization import rlp
 from json_values import as_list, as_object, as_str, load
+from raising import raises
 
 DOCUMENT = as_object(load(Path(__file__).parents[3] / "contract" / "contract.json"))
 CONTRACT = as_list(DOCUMENT, "methods")
@@ -124,3 +126,28 @@ def test_stub_declares_exactly_the_module_names() -> None:
         if alias.asname == alias.name
     }
     assert declared == {name for name in dir(_native) if not name.startswith("__")}
+
+
+@pytest.mark.parametrize(
+    ("name", "payload"),
+    [
+        ("trie_witness_get", b"k"),
+        ("trie_witness_update", rlp.encode([[b"k", b"v"]])),
+    ],
+)
+def test_contract_lists_witness_missing_node_code(name: str, payload: bytes) -> None:
+    root = bytes(32)
+    with raises(
+        errors.TrieError,
+        "proof does not verify: EthLib.Execution.Trie.ProofError.missingNode "
+        f"(hash := some 0x{root.hex()})",
+    ) as caught:
+        getattr(_native, name)(root, False, payload, rlp.encode([]))
+    assert caught.value.code == 101
+    method = next(entry for entry in CONTRACT if as_str(entry, "method") == name)
+    declared = [
+        as_object(code)["code"]
+        for error in as_list(method, "errors")
+        for code in as_list(error, "codes")
+    ]
+    assert caught.value.code in declared

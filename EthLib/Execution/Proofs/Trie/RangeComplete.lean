@@ -103,11 +103,11 @@ private theorem inRange_of_rangePlace_inside {left pre : List Nibble}
 /-! ## The nodes that the check reads -/
 
 /-- The absent node is held as the empty byte string. -/
-private theorem encodeInternalNode_none (hash : ByteArray → Hash32) :
+theorem encodeInternalNode_none (hash : ByteArray → Hash32) :
     encodeInternalNode hash none = .ok (.bytes .empty) := rfl
 
 /-- A node is never held as the empty byte string. -/
-private theorem encodeInternalNode_some_ne_empty {hash : ByteArray → Hash32}
+theorem encodeInternalNode_some_ne_empty {hash : ByteArray → Hash32}
     {node : InternalNode} {reference : Item}
     (h : encodeInternalNode hash (some node) = .ok reference) : reference ≠ .bytes .empty := by
   obtain ⟨encoded, -, rfl⟩ := encode_of_encodeInternalNode h
@@ -136,7 +136,7 @@ private theorem isPrefixOf_append_singleton (nibble : Nibble) :
       List.length_cons, List.getElem?_cons_succ, Bool.and_assoc]
 
 /-- The keys of one child of a branch are the keys that start with its path. -/
-private theorem filter_branch (trie : List (List Nibble × ByteArray)) (pre : List Nibble)
+theorem filter_branch (trie : List (List Nibble × ByteArray)) (pre : List Nibble)
     (nibble : Nibble) :
     ((trie.filter fun entry => pre.isPrefixOf entry.1).filter fun entry =>
       decide (entry.1[pre.length]? = some nibble)) =
@@ -182,7 +182,7 @@ private theorem any_branch (sub : List (List Nibble × ByteArray)) (level : Nat)
     simp
 
 /-- A node built from some keys has a key. -/
-private theorem exists_mem_of_patricialize_some {hash : ByteArray → Hash32}
+theorem exists_mem_of_patricialize_some {hash : ByteArray → Hash32}
     {sub : List (List Nibble × ByteArray)} {level : Nat} {node : InternalNode}
     (h : patricialize hash sub level = .ok (some node)) : ∃ entry, entry ∈ sub := by
   cases sub with

@@ -5,18 +5,21 @@ public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Execution.Trie.HexPrefix
 public import EthLib.Execution.Trie.Proof
 public import EthLib.Execution.Trie.Range
+public import EthLib.Execution.Trie.Witness
 public import EthLib.Serialization.Rlp.Codec
 
 /-!
 # Exports: the Merkle Patricia trie
 
-The C exports of the trie root, of proof verification and of the hex-prefix encoding.
+The C exports of the trie root, proof verification, witness reads and updates.
+
+They also expose the hex-prefix encoding.
 
 Both hash with Keccak-256.
 
 The Engine exports check an answer of `eth_getProof`, whose fields are JSON.
 
-The pairs of a trie and the nodes of a proof cross the boundary as RLP lists.
+The pairs of a trie, the writes of an update and the node sets cross the boundary as RLP lists.
 -/
 
 public section
@@ -71,6 +74,12 @@ instance : ExportError ProofError where
   code := ProofError.code
   message := oneLine
 
+/-- A witness error comes back with the code and message of its underlying error. -/
+instance : ExportError WitnessError where
+  -- A witness error keeps the code of the proof or RLP error it contains.
+  code := WitnessError.code
+  message := oneLine
+
 /-- The value of `key` in the trie of `root`, as the nodes of `proof` show.
 
 The proof is an RLP list of byte strings, the encodings of the nodes.
@@ -89,6 +98,33 @@ def verifyProofExport (root : ByteArray) (secured : UInt8) (key proof : ByteArra
       (verifyProof Cryptography.Hash.Keccak.keccak256 root (secured != 0) key nodes) with
   | some value => return value
   | none => return .empty
+
+/-- The value of `key` in the trie of `root`, as witness nodes show. -/
+@[export eth_trie_witness_get]
+def witnessGetExport (root : ByteArray) (secured : UInt8) (key nodes : ByteArray) :
+    Result ByteArray := do
+  let root ← toResult none (Base.exactBytes 32 root fun size =>
+    UnreadArgument.mk s!"bad root size: {size}, expected 32")
+  let .ok nodes := (← readList nodes "nodes").mapM Item.toBytes
+    | rejectArgument none "a node of the witness is not a byte string"
+  match ← toResult "proof does not verify"
+      (witnessGet Cryptography.Hash.Keccak.keccak256 root (secured != 0) nodes key) with
+  | some value => return value
+  | none => return .empty
+
+/-- The root after writes to the trie of `root`, as witness nodes show. -/
+@[export eth_trie_witness_update]
+def witnessUpdateExport (root : ByteArray) (secured : UInt8) (writes nodes : ByteArray) :
+    Result ByteArray := do
+  let root ← toResult none (Base.exactBytes 32 root fun size =>
+    UnreadArgument.mk s!"bad root size: {size}, expected 32")
+  let .ok writes := (← readList writes "writes").mapM ofPairItem
+    | rejectArgument none "a write is not a list of a key and a value"
+  let .ok nodes := (← readList nodes "nodes").mapM Item.toBytes
+    | rejectArgument none "a node of the witness is not a byte string"
+  let updated ← toResult "proof does not verify"
+    (witnessUpdate Cryptography.Hash.Keccak.keccak256 root (secured != 0) nodes writes)
+  return ⟨updated.toArray⟩
 
 /-- A range that does not verify reaches Python with its code, and its message is on one line. -/
 instance : ExportError RangeError where

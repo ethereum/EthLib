@@ -261,6 +261,14 @@ def trie_verify_proof(root: bytes, secured: int, key: bytes, proof: bytes, /) ->
     """The value of `key` in the trie of `root`, as the nodes of `proof` show."""
     ...
 
+def trie_witness_get(root: bytes, secured: int, key: bytes, nodes: bytes, /) -> bytes | None:
+    """The value of `key` in the trie of `root`, as witness nodes show."""
+    ...
+
+def trie_witness_update(root: bytes, secured: int, writes: bytes, nodes: bytes, /) -> bytes:
+    """The root after writes to the trie of `root`, as witness nodes show."""
+    ...
+
 def trie_hex_prefix(nibbles: list[int] | tuple[int, ...], is_leaf: bool, /) -> bytes:
     """The hex-prefix encoding of a path of nibbles, for a leaf or an extension."""
     ...

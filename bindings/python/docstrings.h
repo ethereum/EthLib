@@ -155,6 +155,12 @@
 #define DOC_trie_verify_proof \
   "The value of `key` in the trie of `root`, as the nodes of `proof` show."
 
+#define DOC_trie_witness_get \
+  "The value of `key` in the trie of `root`, as witness nodes show."
+
+#define DOC_trie_witness_update \
+  "The root after writes to the trie of `root`, as witness nodes show."
+
 #define DOC_trie_hex_prefix \
   "The hex-prefix encoding of a path of nibbles, for a leaf or an extension."
 
