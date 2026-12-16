@@ -114,7 +114,7 @@ Code that a `meta import` makes runnable must not reach the specification.
 Such a module runs no other specification code, so the conversion core can share it, as it shares the hex reader of `Base/HexDigits.lean`.
 The hex reader is a root of `PythonConversions`, so the conversion core links no code of the `EthLib` library.
 The Python extension still links the specification.
-`setup.py` links every module of the package that `EthLib.Exports` reaches through ordinary imports, and no module that only a `meta import` reaches.
+`setup.py` follows only ordinary imports from `EthLib.Exports` and links each module of the package on that walk.
 
 These four libraries form one package, `EthLib`.
 A property or a model may import Mathlib, Batteries or VCVio, and it goes in `EthLib/<Domain>/Proofs/<Module>/` like any other property.
