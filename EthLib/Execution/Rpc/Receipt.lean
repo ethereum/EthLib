@@ -11,17 +11,17 @@ The receipt of a transaction of a block, as the receipt methods return it.
 
 The object adds to the receipt of the block the values that the node computes from the block.
 
-Sources, at commit `ea956d3` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - [`receipt.yaml`][receipt]: the object `ReceiptInfo`, with its logs as objects `Log`
 - [EIP-7778][eip-7778]: the gas of a block before the refunds, from Glamsterdam
 - [EIP-8037][eip-8037]: the gas that the senders paid, which the receipts count apart
 - the notes of [`eth_simulateV1`][simulate]: the position of a log in its block
 
-[receipt]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/receipt.yaml
+[receipt]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/receipt.yaml
 [eip-7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#receipt-semantics
-[simulate]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx
+[simulate]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 
 @[expose] public section

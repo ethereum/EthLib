@@ -272,44 +272,104 @@ def test_every_method_has_fixtures() -> None:
     assert {path.parent.name for path in SERVED} == set(RESULT_SCHEMAS)
 
 
-@pytest.mark.parametrize("path", SERVED, ids=lambda path: f"{path.parent.name}/{path.stem}")
+# The fields of an opcode trace that execution-apis#852 proposes for the gas of EIP-8037.
+# The schema at the pin does not define them, but go-ethereum writes them at an Amsterdam block.
+_EIP_8037_TRACE_FIELDS: Final = frozenset({"regularGasUsed", "stateGasUsed", "gasRefund"})
+
+# Each served fixture that checks a rule EthLib does not implement yet, with that rule.
+# Such a fixture must fail, so that it fails the suite once EthLib implements the rule.
+PLANNED: Final = {
+    name: "the gas fields of EIP-8037 in an opcode trace, proposed in execution-apis#852"
+    for name in (
+        "debug_traceCall/trace-call-omitted-block",
+        "debug_traceCall/trace-call-opcode-default",
+    )
+}
+
+
+def _fixture_name(path: Path) -> str:
+    """The name of a served fixture: its method directory and its stem."""
+    return f"{path.parent.name}/{path.stem}"
+
+
+def _served_param(path: Path) -> pytest.ParameterSet:
+    """A served fixture, marked to fail if it is planned."""
+    name = _fixture_name(path)
+    marks = ()
+    if name in PLANNED:
+        marks = (pytest.mark.xfail(strict=True, raises=AssertionError, reason=PLANNED[name]),)
+    return pytest.param(path, id=name, marks=marks)
+
+
+def test_planned_fixtures_are_served() -> None:
+    """Each planned fixture is a served one, so a stale entry does not pass silently."""
+    assert set(PLANNED) <= {_fixture_name(path) for path in SERVED}
+
+
+def _check_exchange(
+    method: str, got: dict[str, Any], expected: dict[str, Any], *, speconly: bool
+) -> None:
+    """The answer of the view to one request of a fixture is the one that the fixture expects."""
+    assert got["jsonrpc"] == "2.0"
+    assert got["id"] == expected["id"]
+    if "error" in expected:
+        # The source fixes the code of an error, and its data where a fixture gives it.
+        assert set(got) == {"jsonrpc", "id", "error"}
+        assert got["error"]["code"] == expected["error"]["code"]
+        if "data" in expected["error"]:
+            assert got["error"]["data"] == expected["error"]["data"]
+        else:
+            # Only an error whose data the source declares carries data.
+            assert "data" not in got["error"]
+        return
+    assert set(got) == {"jsonrpc", "id", "result"}
+    # Every result reads under the schema of its method, when a reader has one.
+    schema = RESULT_SCHEMAS[method]
+    if schema is not None:
+        rpc.read_param(schema, got["result"])
+    check = RESULT_CHECKS.get(method)
+    if check is not None:
+        check(got["result"])
+    # A fixture marked speconly is checked against the schema only, as the source says.
+    # Without a check of the schema, such a fixture would check nothing, so none may exist.
+    assert schema is not None or check is not None or not speconly
+    if not speconly:
+        assert got["result"] == expected["result"]
+    elif method in TRACE_METHODS:
+        # The trace leaves out a refund counter of zero, as the source requires.
+        #
+        # The source fixes every value but the text of an error and of a Panic revert reason.
+        assert _without_error_text(got["result"]) == _without_error_text(expected["result"])
+
+
+@pytest.mark.parametrize("path", [_served_param(path) for path in SERVED])
 def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
     """The view answers each request of the fixture as the fixture expects."""
     fixture = read_fixture(path)
     for exchange in fixture.exchanges:
-        got, expected = answers[exchange.request], exchange.response
         # A trace fixture may also read the receipt of the transaction that it traces.
         method = json.loads(exchange.request)["method"]
-        assert got["jsonrpc"] == "2.0"
-        assert got["id"] == expected["id"]
-        if "error" in expected:
-            # The source fixes the code of an error, and its data where a fixture gives it.
-            assert set(got) == {"jsonrpc", "id", "error"}
-            assert got["error"]["code"] == expected["error"]["code"]
-            if "data" in expected["error"]:
-                assert got["error"]["data"] == expected["error"]["data"]
-            else:
-                # Only an error whose data the source declares carries data.
-                assert "data" not in got["error"]
-            continue
-        assert set(got) == {"jsonrpc", "id", "result"}
-        # Every result reads under the schema of its method, when a reader has one.
-        schema = RESULT_SCHEMAS[method]
-        if schema is not None:
-            rpc.read_param(schema, got["result"])
-        check = RESULT_CHECKS.get(method)
-        if check is not None:
-            check(got["result"])
-        # A fixture marked speconly is checked against the schema only, as the source says.
-        # Without a check of the schema, such a fixture would check nothing, so none may exist.
-        assert schema is not None or check is not None or not fixture.speconly
-        if not fixture.speconly:
-            assert got["result"] == expected["result"]
-        elif method in TRACE_METHODS:
-            # The trace leaves out a refund counter of zero, as the source requires.
-            #
-            # The source fixes every value but the text of an error and of a Panic revert reason.
-            assert _without_error_text(got["result"]) == _without_error_text(expected["result"])
+        got = answers[exchange.request]
+        _check_exchange(method, got, exchange.response, speconly=fixture.speconly)
+
+
+@pytest.mark.parametrize("name", sorted(PLANNED))
+def test_planned_trace_differs_only_in_gas_fields(
+    name: str, answers: dict[str, dict[str, Any]]
+) -> None:
+    """A planned trace passes every check of its fixture without the fields of EIP-8037."""
+    fixture = read_fixture(FIXTURES / f"{name}.io")
+    (exchange,) = fixture.exchanges
+    got, expected = answers[exchange.request], exchange.response
+    assert _EIP_8037_TRACE_FIELDS <= set(expected["result"])
+    assert not _EIP_8037_TRACE_FIELDS & set(got["result"])
+    kept = {
+        field: value
+        for field, value in expected["result"].items()
+        if field not in _EIP_8037_TRACE_FIELDS
+    }
+    method = json.loads(exchange.request)["method"]
+    _check_exchange(method, got, {**expected, "result": kept}, speconly=fixture.speconly)
 
 
 def test_chain_links() -> None:
@@ -1173,13 +1233,35 @@ def test_estimate_gas_caps_the_balance_check() -> None:
     assert json.loads(estimate_text)["result"] == "0x5208"
 
 
+# The codes of the gas errors that a call with too little gas gets: intrinsic gas, out of gas.
+_SHORT_OF_GAS: Final = frozenset({800, 801})
+
+# The fixtures whose creation code reverts, with code 3, when it starts with less gas than it needs.
+_REVERTS_WHEN_SHORT: Final = frozenset(
+    {
+        "estimate-osaka-gas-cap-at-cap",
+        "estimate-osaka-gas-cap-at-cap-refund",
+        "estimate-osaka-gas-cap-request-above-cap",
+    }
+)
+
 # Each request of `eth_estimateGas` in the fixtures that has a result.
+# It comes with the codes that the call with one gas below the estimate may fail with.
 ESTIMATED: Final = [
-    pytest.param(exchange.request, id=f"{path.stem}-{exchange.response['id']}")
+    pytest.param(
+        exchange.request,
+        frozenset({3}) if path.stem in _REVERTS_WHEN_SHORT else _SHORT_OF_GAS,
+        id=f"{path.stem}-{exchange.response['id']}",
+    )
     for path in sorted((FIXTURES / "eth_estimateGas").glob("*.io"))
     for exchange in read_fixture(path).exchanges
     if "result" in exchange.response
 ]
+
+
+def test_reverting_estimates_are_fixtures() -> None:
+    """Each fixture whose code reverts when short of gas has an estimate, so none is stale."""
+    assert {str(case.id).rsplit("-", 1)[0] for case in ESTIMATED} >= _REVERTS_WHEN_SHORT
 
 
 # The answer of an estimate, then those of the call at the estimate and one gas below, if any.
@@ -1220,15 +1302,17 @@ def estimated(answers: dict[str, dict[str, Any]]) -> dict[str, Estimated]:
     return result
 
 
-@pytest.mark.parametrize("estimate_request", ESTIMATED)
-def test_estimate_is_least(estimate_request: str, estimated: dict[str, Estimated]) -> None:
+@pytest.mark.parametrize(("estimate_request", "short_codes"), ESTIMATED)
+def test_estimate_is_least(
+    estimate_request: str, short_codes: frozenset[int], estimated: dict[str, Estimated]
+) -> None:
     """The call completes with the estimate as its gas limit, and fails with one gas less."""
     estimate, at, below = estimated[estimate_request]
     assert set(estimate) == {"jsonrpc", "id", "result"}
     assert at is not None
     assert set(at) == {"jsonrpc", "id", "result"}
     assert below is not None
-    assert _error_of(below)["error"]["code"] in {800, 801}
+    assert _error_of(below)["error"]["code"] in short_codes
 
 
 def _blockhash_code(back: int) -> str:

@@ -11,10 +11,10 @@ The source leaves some points open, and the definitions below say how the method
 
 Source for `eth_feeHistory` and `eth_baseFee`: [`fee_market.yaml`][fees], at commit `1ca0818`.
 
-Source for `eth_blobBaseFee`: [`fee_market.yaml`][blobfees], at commit `4fb7313`.
+Source for `eth_blobBaseFee`: [`fee_market.yaml`][blobfees], at commit `074c220`.
 
 [fees]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml
-[blobfees]: https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml
+[blobfees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml
 -/
 
 @[expose] public section
@@ -276,7 +276,7 @@ It uses the blob schedule at the time of the head, as the last entry of a fee hi
 
 Source: [`fee_market.yaml`][blobfees], `eth_blobBaseFee`.
 
-[blobfees]: https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml
+[blobfees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml
 -/
 def blobBaseFee (v : ChainView) : Nat :=
   v.head.nextBlobBaseFee v.config
