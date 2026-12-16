@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Keep build/ intact when switching between test and release wheels.
+# Build test and release wheels in turn without cleaning build/, and check what each one holds.
 # CI supplies prebuilt Lean objects so a rebuild cannot hide a stale extension.
 set -euo pipefail
+# A Lake run rewrites the archive of leanVM's packages, which relinks every build.
+if [ "${ETHLIB_SKIP_LAKE:-}" != 1 ]; then
+  echo "set ETHLIB_SKIP_LAKE=1 and supply prebuilt Lean objects" >&2
+  exit 1
+fi
 cd "$(dirname "$0")/.."
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT

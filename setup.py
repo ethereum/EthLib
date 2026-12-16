@@ -351,7 +351,7 @@ setup(
     packages=find_packages(where="bindings/python", include=["ethlib", "ethlib.*"]),
     # The type stub of the extension, which `lake exe gen-bindings` writes from Lean.
     package_data={"ethlib": ["py.typed"], "ethlib.cryptography": ["_native.pyi"]},
-    # setuptools 84.2.1 includes stubs in wheels even when MANIFEST.in omits them from the sdist.
+    # setuptools adds every stub to the wheel, even one that MANIFEST.in omits from the sdist.
     exclude_package_data=(
         {} if _with_test_exports() else {"ethlib.cryptography": ["_test_exports.pyi"]}
     ),

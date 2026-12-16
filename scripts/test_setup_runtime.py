@@ -195,7 +195,7 @@ class SetupRuntimeTests(unittest.TestCase):
         with patch.dict(os.environ, {"ETHLIB_SKIP_LAKE": "1"}, clear=True):
             self.assertFalse(should_run())
 
-    def test_only_the_test_flag_links_the_test_exports(self) -> None:
+    def test_only_the_test_flag_builds_and_packages_the_test_exports(self) -> None:
         # Exercise the setup call with the same extension builder as the link tests.
         tree = ast.parse((ROOT / "setup.py").read_text(encoding="utf-8"))
         calls: list[ast.stmt] = [

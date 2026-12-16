@@ -27,8 +27,9 @@ cp "$project/pyproject.toml" "$work_dir/pyproject.toml"
 
 cd "$work_dir"
 python -c "import ethlib, sys; print('testing', ethlib.__file__, 'with Python', sys.version)"
-# A wheel holds no module of the tests: its exports run the PQ vectors with a stand-in for STARKs.
-# An extension built for the CI suites holds that module on purpose, so only a wheel is checked.
+# A release wheel holds no module of the tests.
+# The test module's exports run the PQ vectors with a stand-in for STARKs.
+# An extension built for the CI suites holds it on purpose, so only a release wheel is checked.
 if [ "${ETHLIB_TEST_EXPORTS:-}" != "1" ]; then
   python - <<'EOF'
 import sys

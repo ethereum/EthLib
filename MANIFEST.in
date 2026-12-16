@@ -21,6 +21,8 @@ exclude bindings/python/ethlib/cryptography/_test_exports.pyi
 
 # Don't ship caches or local-only state.
 prune .lake
+# The sdist prunes only the build directory of the current mode.
+prune build
 prune .pytest_cache
 prune .venv
 prune tests

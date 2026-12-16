@@ -201,7 +201,7 @@ The six Python `suites` jobs and `parity-sample` download those artifacts and se
 `setup.py` then compiles the C wrappers in parallel without running Lake again.
 The `suites` jobs also set `ETHLIB_TEST_EXPORTS=1`, so the extension holds the module that only the tests use.
 That module, `ethlib.cryptography._test_exports`, runs the PQ vectors with the stand-in for STARK proofs of their source.
-The release workflow never sets the variable, and the test of each wheel checks that the module is absent.
+The release workflow never sets the variable, and the test of each release wheel checks that the module is absent.
 
 The Python 3.12 job runs `bash scripts/test_wheel_modes.sh` to build a test wheel, a release wheel and another test wheel in the same checkout.
 The two modes write their objects and package files under `build/tests` and `build/release` so that neither can reuse the other's extension or stubs.
