@@ -41,16 +41,16 @@ The earlier leaves are distinct and below the starting counter.
 
 The duties are distinct and fit in the remaining leaves.
 
+Each signature is one that the prover makes at the leaf of its duty, as a signed duty is.
+
 The prover must write the requested leaf into the signature. -/
 theorem XmssSigning.Room.nodup_append_signature_leaves (room : signing.Room validators)
     (member : index ∈ validators) (distinct : used.Nodup)
     (below : ∀ leaf ∈ used, leaf < (signing.counter index).nextLeafIndex)
     (encodes : signing.prover.EncodesLeafOn (signing.key index))
-    {preset : Preset} {fork : Base.Fork} {config : Config}
-    {stateOf : XmssDuty → BeaconState preset fork} {signatureOf : XmssDuty → XMSSSignature}
-    (signed : ∀ duty ∈ signing.duties index,
-      duty.SignedAt config (stateOf duty) signing.prover (signing.key index)
-        (signing.leaf index duty) (signatureOf duty)) :
+    {signatureOf : XmssDuty → XMSSSignature}
+    (signed : ∀ duty ∈ signing.duties index, ∃ message,
+      signatureOf duty = signing.prover.sign (signing.key index) (signing.leaf index duty) message) :
     (used.map UInt64.toNat ++ (signing.duties index).map fun duty =>
       (signatureOf duty).toLeanVM.fields.leafIndex.val).Nodup := by
   -- Read the indices as natural numbers, as leanVM does.
@@ -63,7 +63,7 @@ theorem XmssSigning.Room.nodup_append_signature_leaves (room : signing.Room vali
       (signing.duties index).map (UInt64.toNat ∘ signing.leaf index) := by
     apply List.map_congr_left
     intro duty listed
-    obtain ⟨root, equation⟩ := (signed duty listed).signs
+    obtain ⟨message, equation⟩ := signed duty listed
     rw [equation]
     exact encodes _ _ (room.leaf_lt_keyLeaves member listed)
   rw [same]

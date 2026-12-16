@@ -8163,8 +8163,11 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
     In general, take any list of distinct earlier leaves below the starting counter of one validator.
     With room for its duties, `XmssSigning.Room.nodup_append_leaves` (`Consensus/Proofs/XmssDutySignatures.lean`) shows that the assigned leaves repeat neither an earlier leaf nor one another.
     The theorem takes the history and counter as inputs and covers only the earlier leaves in that history.
+    The room for duties in the liveness hypotheses puts no lower bound on the counter.
+    So those hypotheses still allow a counter of zero, whose first duty signs at the leaf of the proof of possession.
   - For one signature per listed duty, `XmssSigning.Room.nodup_append_signature_leaves` gives the same result for the indices that leanVM reads from the signatures.
     It assumes that the prover encodes the requested leaf for this key (`XMSSProver.EncodesLeafOn`).
+    Some prover meets this condition for every key (`XMSSProver.exists_encodesLeafOn`).
     The key pair checks alone do not imply this condition.
     A prover that passes those checks still passes if we replace the requested leaf with zero on every call (`XMSSChecks.KeyPairOn.exists_not_encodesLeafOn`, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`).
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
