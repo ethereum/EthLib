@@ -2,8 +2,8 @@ module
 
 public import EthLib.Networking.Libp2p.Yamux
 public import EthLib.Base.Proofs.ByteOrder
-import EthLib.Base.Proofs.CodeInjective
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.CodeInjective
 import EthLib.Networking.Proofs.Encoding.ByteReader
 
 /-!
