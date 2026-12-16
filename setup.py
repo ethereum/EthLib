@@ -351,6 +351,12 @@ setup(
     packages=find_packages(where="bindings/python", include=["ethlib", "ethlib.*"]),
     # The type stub of the extension, which `lake exe gen-bindings` writes from Lean.
     package_data={"ethlib": ["py.typed"], "ethlib.cryptography": ["_native.pyi"]},
+    # setuptools adds every stub to the wheel, even one that MANIFEST.in omits from the sdist.
+    exclude_package_data=(
+        {} if _with_test_exports() else {"ethlib.cryptography": ["_test_exports.pyi"]}
+    ),
+    # The two modes share a binary name, so each needs its own objects and package files.
+    options={"build": {"build_base": "build/tests" if _with_test_exports() else "build/release"}},
     ext_modules=[_make_extension()],
     cmdclass={"build_ext": LakeThenBuild},
 )
