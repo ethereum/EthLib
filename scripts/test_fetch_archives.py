@@ -11,6 +11,7 @@ import unittest
 import urllib.error
 import zipfile
 from pathlib import Path
+from typing import IO
 from unittest import mock
 
 import fetch_archives as fetch
@@ -49,6 +50,23 @@ def zip_file(members: dict[str, bytes], links: dict[str, str] | None = None) -> 
             info.external_attr = 0o120777 << 16
             zipped.writestr(info, target)
     return buffer.getvalue()
+
+
+class StopHalfway:
+    """A text file whose first write keeps half of its text and then fails."""
+
+    def __init__(self, stream: IO[str]) -> None:
+        self.stream = stream
+
+    def __enter__(self) -> "StopHalfway":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.stream.close()
+
+    def write(self, text: str) -> int:
+        self.stream.write(text[: len(text) // 2])
+        raise OSError("write interrupted")
 
 
 class Fetch(unittest.TestCase):
@@ -133,25 +151,24 @@ class Fetch(unittest.TestCase):
             fetch.download(archive, self.cache)
         self.assertEqual(list(self.cache.glob("*.part")), [])
 
-    def stop_index_publish(self, index: Path):
-        """Fail only the replace that publishes the chosen index."""
-        replace = Path.replace
+    def stop_index_write(self, index: Path):
+        """Make each write of a file named like the index stop halfway."""
+        open_path = Path.open
 
-        def stop_at_index(staged: Path, destination: Path):
-            if destination == index:
-                raise OSError("write interrupted")
-            return replace(staged, destination)
+        def open_index(path: Path, mode: str = "r", *args, **kwargs):
+            stream = open_path(path, mode, *args, **kwargs)
+            return stream if path.name != index.name or "r" in mode else StopHalfway(stream)
 
-        return mock.patch.object(Path, "replace", autospec=True, side_effect=stop_at_index)
+        return mock.patch.object(Path, "open", autospec=True, side_effect=open_index)
 
-    def test_an_interrupted_listing_write_leaves_no_cache_entry(self):
+    def test_a_listing_write_that_stops_leaves_no_listing(self):
         archive = self.archive(tar_gz(MEMBERS))
         fetch.download(archive, self.cache)
         listing = self.cache / f"{archive.sha256}.members.json"
         before = set(self.cache.iterdir())
 
         with (
-            self.stop_index_publish(listing),
+            self.stop_index_write(listing),
             self.assertRaisesRegex(OSError, r"\Awrite interrupted\Z"),
         ):
             fetch.members(archive, self.cache)
@@ -160,14 +177,14 @@ class Fetch(unittest.TestCase):
         self.assertEqual(set(self.cache.iterdir()), before)
         self.assertEqual(fetch.members(archive, self.cache), sorted(p[2:] for p in MEMBERS))
 
-    def test_an_interrupted_record_write_keeps_the_previous_entry(self):
+    def test_a_record_write_that_stops_keeps_the_previous_record(self):
         archive = self.archive(tar_gz(MEMBERS))
         target = fetch.unpack(archive, self.cache, ["fixtures/a"])
         record = target / fetch.UNPACKED
         before = record.read_bytes()
 
         with (
-            self.stop_index_publish(record),
+            self.stop_index_write(record),
             self.assertRaisesRegex(OSError, r"\Awrite interrupted\Z"),
         ):
             fetch.unpack(archive, self.cache, ["fixtures/b"])
@@ -192,25 +209,6 @@ class Fetch(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o660)
         finally:
             os.umask(previous_umask)
-
-    def test_a_partial_record_write_keeps_the_previous_entry(self):
-        archive = self.archive(tar_gz(MEMBERS))
-        target = fetch.unpack(archive, self.cache, ["fixtures/a"])
-        record = target / fetch.UNPACKED
-        before = record.read_bytes()
-
-        def partial_dump(value, stream, **options):
-            stream.write("[")
-            raise OSError("write interrupted")
-
-        with (
-            mock.patch.object(fetch.json, "dump", partial_dump),
-            self.assertRaisesRegex(OSError, r"\Awrite interrupted\Z"),
-        ):
-            fetch.unpack(archive, self.cache, ["fixtures/b"])
-
-        self.assertEqual(record.read_bytes(), before)
-        self.assertEqual(set(target.iterdir()), {record, target / "fixtures"})
 
     def test_a_listing_that_is_not_a_list_of_strings_is_an_error(self):
         archive = self.archive(tar_gz(MEMBERS))
