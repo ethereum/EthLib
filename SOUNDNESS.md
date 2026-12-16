@@ -2105,7 +2105,7 @@ That game does not model several such batches, each with its own challenge.
 There the adversary outputs a commitment, openings and `m` columns, and the verifier makes one oracle query per column.
 A column holds an opening when one of its entries has the commitment, the cell and the proof of the opening, at the cell index of the column.
 `verifyDataColumnSidecarKzgProofs_eq_verify` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that the client's check of a sidecar is the batch check of such a column.
-`verifyDataColumnSidecar_eq_true_iff` (`Consensus/Proofs/Gossip/Sidecar.lean`) states exactly when a sidecar passes its shape check.
+`verifyDataColumnSidecar_eq_true_iff` (`Consensus/Proofs/DataAvailability/ColumnShape.lean`) states exactly when a sidecar passes its shape check.
 A passing sidecar has one cell and one proof for each commitment it answers to, which from Gloas are the commitments given with it (those of the bid, when gossip checks it).
 Before Gloas it also answers to no more commitments than the blob limit at the epoch of its header.
 Let each column have at most `n` cells, and let the adversary make at most `q` queries.
@@ -6970,8 +6970,7 @@ Each optimistic root names a known block, and each known parent sits at a lower 
 `onInvalidatedPayload_ok_of_reachable` takes the second from a reachable store of the fork choice.
 The optimistic store must hold exactly its blocks, and its anchor must meet the same two conditions.
 `onValidPayload_known` and `onInvalidatedPayload_known` show that both updates of the optimistic store keep the first.
-The Heze `onValidatedPayload` keeps it too: by `OptimisticStore.onValidatedPayload_ok` it applies `onValidPayload`.
-All three keep the blocks, by their `_spec` theorems, so they keep the second condition.
+Both keep the blocks, by their `_spec` theorems, so they keep the second condition.
 So once both conditions hold, every later removal through these updates succeeds too, though the fork choice drops blocks that the optimistic store keeps.
 Both conditions are the caller's when it adds blocks or roots.
 No executable handler of EthLib adds an optimistic root, since the import of a block is left to the caller.
