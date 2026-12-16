@@ -468,4 +468,26 @@ theorem card_bytes32 : Nat.card (Vector UInt8 32) = 2 ^ 256 := by
     Nat.card_eq_fintype_card (α := UInt8), ← FinEnum.card_eq_fintypeCard, FinEnum.card_UInt8]
   simp
 
+-- Matching `2 ^ 320` with `2 ^ (8 * 40)` evaluates both powers.
+set_option exponentiation.threshold 320 in
+/-- There are `2^320` digests of 40 bytes.
+
+So `N = 2^320` in the bounds above, for a 40-byte hash such as SHAKE256/320. -/
+theorem card_bytes40 : Nat.card (Vector UInt8 40) = 2 ^ 320 := by
+  -- A 40-byte vector is a function from 40 positions to 256 byte values.
+  rw [Nat.card_congr (arrayVectorEquivFin UInt8 40), Nat.card_fun,
+    Nat.card_eq_fintype_card (α := UInt8), ← FinEnum.card_eq_fintypeCard, FinEnum.card_UInt8,
+    Nat.card_fin, ← Nat.pow_mul]
+
+/-- `q` queries to a 40-byte random oracle collide with chance at most `q * (q / 2^320)`. -/
+theorem prEvent_collision_le_bytes40 {D α : Type} [DecidableEq D]
+    [SampleableType (Vector UInt8 40)]
+    (oa : OracleComp (unifSpec + (D →ₒ Vector UInt8 40)) α) {q : Nat}
+    (hq : IsQueryBoundP oa (fun t => t.isRight = true) q) :
+    Pr{let z ← (simulateQ (D →ₒ Vector UInt8 40).romImpl oa).run ∅}[Collision z.2] ≤
+      q * ((q : ℝ≥0∞) / ((2 ^ 320 : Nat) : ℝ≥0∞)) := by
+  have h := prEvent_collision_le (D := D) (R := Vector UInt8 40) oa hq
+  rw [card_bytes40] at h
+  exact h
+
 end EthLib.Cryptography.Merkle.RandomOracle

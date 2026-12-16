@@ -1906,6 +1906,19 @@ It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/I
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
 
+`Proofs/Hash/Keccak/ShakeOneBlock.lean` bounds collisions and preimages of SHAKE256/320.
+The output is fixed at 40 bytes, and the messages have fewer than 136 bytes.
+Let the adversary make `q` calls to a uniform permutation and its inverse.
+`shake256_320_collisionAdvantage_le` bounds its chance of a collision by `(Q (Q - 1) / 2 * 2^1280 + Q * 2^1088) / (2^1600 - Q)` with `Q = q + 2`.
+`shake256_320_preimageAdvantage_le` bounds its chance of a preimage of any given digest by `Q (2^1280 + 2^1088) / (2^1600 - Q)` with `Q = q + 1`.
+
+`shake256_320Indifferentiable` (`Proofs/Hash/Keccak/ShakeSponge.lean`) proves indifferentiability from a 40-byte random oracle for arbitrary-length byte strings over a uniform permutation.
+Its bound is the closed form of Bertoni et al., §4.3, equation (6), with `r = 1088` and `c = 512`.
+For a cost `N`, it is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`.
+`shake256_320_realProb_le_spongeBound` carries a query-bounded random-oracle bound `δ` to `δ + spongeBound 1088 512 N`.
+Applying these security bounds to concrete `keccakF` relies on the ideal-permutation assumption.
+EthLib assumes that model and does not prove it for the fixed permutation.
+
 ### KZG
 
 No text is agreed yet as the normative KZG specification.

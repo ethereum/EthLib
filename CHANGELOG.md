@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, SHAKE256 with fixed 40-byte outputs has bounds over a uniform permutation.
+  `compress80Shake_eq_shake256` (new) proves that 80-byte compression uses one `keccakF` call.
+  The new one-block bounds cover collisions and preimages for messages below 136 bytes.
+  `shake256_320Indifferentiable` (new) proves indifferentiability from a 40-byte random oracle for arbitrary-length inputs.
+  `prEvent_collision_le_bytes40` (new) bounds random-oracle collisions by `q * (q / 2^320)`.
+  Applying the security bounds to concrete `keccakF` relies on the ideal-permutation assumption.
+  No executable code, bindings or existing public statements change.
 - In Lean, each e2store record ends, after its 8-byte header and its data, at or before the start of every later record ([#6429](https://github.com/ethereum/EthLib/pull/6429)).
   `end_le_of_recordStarts_zip` (new, `Serialization/Proofs/E2store.lean`) states it, so the records of an encoded file do not overlap.
   `lt_of_recordStarts_zip` now follows from it.
