@@ -8157,6 +8157,21 @@ Its hypotheses differ from those of `plausible_liveness_beacon` in these points.
   So the proposer of a slot signs one block of the run there, and two blocks of one proposer at one leaf are one block (`Run.Honest.block_eq_of_blockLeaf_eq`).
   Over the run the conditions require of a validator its vote for each epoch from `e` to `e + 2` (to `e + 4` for the late form) and its block at each slot where it proposes, a handful of leaves against `2^32`.
   `XmssSigning.Room.exists_run` builds one signer run that releases the leaves, and `XmssDuty.drawnLeaf_lt_keyLeaves` and `XmssDuty.drawnLeaf_ne` show that each is a leaf of the key that no other duty of the list has, so the key pair accepts what the key signs there.
+  - Separate theorems account for leaves the same key used before the run.
+    For example, the [proof of possession in EIP-8483 at `03b1c726`](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#reusing-leaf-0-for-proofs-of-possession) uses leaf zero.
+    If that is the only earlier leaf, a counter of one leaves room for `2^32 - 1` different duties.
+    In general, take any list of distinct earlier leaves below the starting counter of one validator.
+    With room for its duties, `XmssSigning.Room.nodup_append_leaves` (`Consensus/Proofs/XmssDutySignatures.lean`) shows that the assigned leaves repeat neither an earlier leaf nor one another.
+    The theorem takes the history and counter as inputs and covers only the earlier leaves in that history.
+    `XmssSigning.Room.mem_leaves_iff` shows that the duties draw exactly the leaves from the counter to the counter plus their number, excluded.
+    So the history and the duty leaves repeat no leaf exactly when the history is distinct and has no leaf in that range (`XmssSigning.Room.nodup_append_leaves_iff`).
+    The room for duties in the liveness hypotheses puts no lower bound on the counter.
+    So those hypotheses still allow a counter of zero, whose first duty signs at the leaf of the proof of possession.
+  - For one signature per listed duty, `XmssSigning.Room.nodup_append_signature_leaves` gives the same result for the indices that leanVM reads from the signatures.
+    It assumes that the prover encodes the requested leaf for this key (`XMSSProver.EncodesLeafOn`).
+    Some prover meets this condition for every key, together with the key pair assumption (`XMSSProver.exists_encodesLeafOn`).
+    The key pair checks alone do not imply this condition.
+    A prover that passes those checks still passes if we replace the requested leaf with zero on every call (`XMSSChecks.KeyPairOn.exists_not_encodesLeafOn`, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`).
 - Every slot of `e + 1` and `e + 2` but the last `MIN_ATTESTATION_INCLUSION_DELAY_PQ` has a proposal at least that delay after it, in its epoch and within the gap.
 - For `e + 1` and `e + 2`, three times the honest stake outside any set of at most the missed slots' share of the active validators, plus one each, covers twice the active stake plus the stake margin at `x`, with the churns of Gloas.
   `plausible_liveness_beacon_pq_of_share` derives that from a cap on the active balances and room in the honest stake for those validators at the cap.

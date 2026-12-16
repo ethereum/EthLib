@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a validator can account for leanXMSS leaves that it used before its first duty, such as the leaf of a registration proof of possession ([#6475](https://github.com/ethereum/EthLib/pull/6475), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `XmssSigning.Room.mem_leaves_iff` (new, `Consensus/Proofs/XmssDutySignatures.lean`) shows that distinct duties that fit in the key draw exactly the leaves from the counter to the counter plus their number, excluded.
+  `XmssSigning.Room.nodup_append_leaves_iff` (new, same file) characterizes when the history and the duty leaves repeat no leaf, among them or with each other.
+  This holds exactly when the history is distinct and has no leaf in that range.
+  `XmssSigning.Room.nodup_append_leaves` (new, same file) is the case of a history below the starting counter.
+  The liveness theorems do not assume this history, so their counter can still start at leaf zero.
+  For one signature per duty, `XmssSigning.Room.nodup_append_signature_leaves` (new, same file) gives the same guarantee for the encoded indices if the signer writes the requested index.
+  `XMSSProver.EncodesLeafOn` (new, `Cryptography/Proofs/Xmss/SignatureLeaves.lean`) states that condition.
+  `XMSSProver.exists_encodesLeafOn` and `XMSSChecks.KeyPairOn.exists_not_encodesLeafOn` (new, same file) show that some prover meets it together with the key pair assumption, and that the key pair checks do not imply it.
+
 - In Lean on the PQ branch, the leanSPHINCS verifier of EIP-8141 never asks for a random draw or the inverse permutation ([#6404](https://github.com/ethereum/EthLib/pull/6404), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `allQueriesSatisfy_verify` (new, `Cryptography/Proofs/LeanSphincs.lean`) proves this for every public key, message and signature, including malformed inputs.
   `simulateQ_verify_eq_of_forward_eq` (new, same file) proves that two oracles in the same lawful monad give the same verification result if they agree on forward queries.
