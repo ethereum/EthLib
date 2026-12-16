@@ -1478,6 +1478,166 @@ theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
     · rfl
   · rfl
 
+/-! ## One run of the block handler -/
+
+/-- The steps that add a new block to a store, with the store after each step. -/
+structure AddBlockRun (config : Config) (checks : SignatureChecks)
+    (sources : BlockSources preset fork) (signed : SignedBeaconBlock preset fork)
+    (blockRoot : Root) (store after : Store preset fork) where
+  /-- The state after the block. -/
+  state : BeaconState preset fork
+  /-- The block passes its checks, with that state. -/
+  validOk : store.validateOnBlock config checks sources signed blockRoot = .ok state
+  /-- The head before the block, for the boost. -/
+  head : ForkChoiceNode
+  /-- The store has that head. -/
+  headOk : store.getHead config = .ok head
+  /-- The store with the block, its state and the votes of the payload committee. -/
+  voted : Store preset fork
+  /-- The votes go to the store that holds the block and its state. -/
+  votedOk : recordBlockPtcVotes config { store with
+      blocks := store.blocks.insert blockRoot signed.message
+      blockStates := store.blockStates.insert blockRoot state } checks signed blockRoot state =
+    .ok voted
+  /-- The votes of the payload committee on the timeliness of each payload. -/
+  timelinessVotes :
+    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) preset.PTC_SIZE.toNat))
+  /-- The votes of the payload committee on the data availability of each payload. -/
+  availabilityVotes :
+    Since .glamsterdam fork (Std.TreeMap Root (Vector (Option Bool) preset.PTC_SIZE.toNat))
+  /-- The votes change only their two maps. -/
+  votedEq : voted = { store with
+    blocks := store.blocks.insert blockRoot signed.message
+    blockStates := store.blockStates.insert blockRoot state
+    payloadTimelinessVote := timelinessVotes, payloadDataAvailabilityVote := availabilityVotes }
+  /-- The store with the timeliness of the block too. -/
+  recorded : Store preset fork
+  /-- The timeliness goes to the store with the votes. -/
+  recordedOk : voted.recordBlockTimeliness config blockRoot = .ok recorded
+  /-- The store with the boost updated too. -/
+  boosted : Store preset fork
+  /-- The boost reads the head before the block. -/
+  boostedOk : recorded.updateProposerBoostRoot config head.root blockRoot = .ok boosted
+  /-- The checkpoints of the state, then the tip pulled up to its epoch's end, give the result. -/
+  pulledOk : (boosted.updateCheckpoints state.currentJustifiedCheckpoint
+    state.finalizedCheckpoint).computePulledUpTip config blockRoot = .ok after
+
+/-- A block that the store takes runs the steps that add it. -/
+theorem addBlock_run {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+    (added : store.addBlock config checks sources signed blockRoot = .ok after) :
+    Nonempty (AddBlockRun config checks sources signed blockRoot store after) := by
+  unfold addBlock at added
+  simp only [bind_ok_iff] at added
+  obtain ⟨state, valid, head, headOk, voted, vote, recorded, record, boosted, boost, added⟩ := added
+  obtain ⟨timeliness, availability, votedEq⟩ := recordBlockPtcVotes_onlyPtcVotes vote
+  exact ⟨⟨state, valid, head, headOk, voted, vote, timeliness, availability, votedEq, recorded,
+    record, boosted, boost, added⟩⟩
+
+/-- A new block that the handler accepts is added to the store. -/
+theorem onBlock_addBlock {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    (new : ¬ store.blocks.contains blockRoot)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    store.addBlock config checks sources signed blockRoot = .ok after := by
+  simpa only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
+    Bool.false_eq_true] using added
+
+/-- A new block that the handler accepts runs the steps that add it. -/
+theorem onBlock_run {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    (new : ¬ store.blocks.contains blockRoot)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    Nonempty (AddBlockRun config checks sources signed blockRoot store after) :=
+  addBlock_run (onBlock_addBlock root new added)
+
+/-- A block leaves the store as it was, or is new at its root and runs the steps that add it. -/
+theorem onBlock_cases {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {signed : SignedBeaconBlock preset fork} {after : Store preset fork}
+    (added : store.onBlock config checks sources signed = .ok after) :
+    after = store ∨ ∃ blockRoot, SszType.hashTreeRoot signed.message = .ok blockRoot ∧
+      ¬ store.blocks.contains blockRoot ∧
+      store.addBlock config checks sources signed blockRoot = .ok after ∧
+      Nonempty (AddBlockRun config checks sources signed blockRoot store after) := by
+  cases root : SszType.hashTreeRoot signed.message with
+  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
+  | ok blockRoot =>
+    by_cases known : store.blocks.contains blockRoot
+    · simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte, pure,
+        Except.pure, Except.ok.injEq] at added
+      exact .inl added.symm
+    · have added := onBlock_addBlock root known added
+      exact .inr ⟨blockRoot, rfl, known, added, addBlock_run added⟩
+
+namespace AddBlockRun
+
+variable {checks : SignatureChecks} {sources : BlockSources preset fork}
+  {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+  (run : AddBlockRun config checks sources signed blockRoot store after)
+
+include run
+
+/-- After the boost, the store holds the new block. -/
+theorem boosted_blocks : run.boosted.blocks = store.blocks.insert blockRoot signed.message := by
+  rw [(updateProposerBoostRoot_frame run.boostedOk).2.1,
+    (recordBlockTimeliness_frame run.recordedOk).2.1, run.votedEq]
+
+/-- After the boost, the store holds the state after the new block. -/
+theorem boosted_blockStates :
+    run.boosted.blockStates = store.blockStates.insert blockRoot run.state := by
+  rw [(updateProposerBoostRoot_frame run.boostedOk).2.2.1,
+    (recordBlockTimeliness_frame run.recordedOk).2.2.1, run.votedEq]
+
+/-- The store after the boost has the clock of the store. -/
+theorem boosted_sameClock : SameClock store run.boosted := by
+  have recorded := (recordBlockTimeliness_frame run.recordedOk).2.2.2.1
+  rw [run.votedEq] at recorded
+  exact recorded.trans (updateProposerBoostRoot_frame run.boostedOk).2.2.2.1
+
+/-- The store after the boost has the four checkpoints of the store. -/
+theorem boosted_sameCheckpoints : SameCheckpoints store run.boosted := by
+  obtain ⟨-, -, -, -, ⟨j1, f1, u1, v1⟩, -⟩ := recordBlockTimeliness_frame run.recordedOk
+  obtain ⟨-, -, -, -, ⟨j2, f2, u2, v2⟩, -⟩ := updateProposerBoostRoot_frame run.boostedOk
+  rw [run.votedEq] at j1 f1 u1 v1
+  exact ⟨j2.trans j1, f2.trans f1, u2.trans u1, v2.trans v1⟩
+
+/-- The store after the boost has the unrealized justifications of the store. -/
+theorem boosted_unrealizedJustifications :
+    run.boosted.unrealizedJustifications = store.unrealizedJustifications := by
+  rw [(updateProposerBoostRoot_frame run.boostedOk).2.2.2.2.2,
+    (recordBlockTimeliness_frame run.recordedOk).2.2.2.2.2, run.votedEq]
+
+/-- The handler adds the block at its root. -/
+theorem blocks : after.blocks = store.blocks.insert blockRoot signed.message := by
+  rw [(computePulledUpTip_frame run.pulledOk).2.1, updateCheckpoints_blocks, run.boosted_blocks]
+
+/-- The handler adds the state after the block at its root. -/
+theorem blockStates : after.blockStates = store.blockStates.insert blockRoot run.state := by
+  rw [(computePulledUpTip_frame run.pulledOk).2.2.1, updateCheckpoints_blockStates,
+    run.boosted_blockStates]
+
+/-- The handler lowers neither the justified nor the finalized epoch. -/
+theorem checkpointsAdvance : store.CheckpointsAdvance after :=
+  ((CheckpointsAdvance.of_eq run.boosted_sameCheckpoints.justified
+      run.boosted_sameCheckpoints.finalized).trans
+    (updateCheckpoints_checkpointsAdvance _ _)).trans (computePulledUpTip_frame run.pulledOk).1
+
+/-- The handler keeps the clock. -/
+theorem sameClock : SameClock store after := by
+  have pulled := (computePulledUpTip_frame run.pulledOk).2.2.2.1
+  exact run.boosted_sameClock.trans ⟨by rw [pulled.1, updateCheckpoints_timeMs],
+    by rw [pulled.2, updateCheckpoints_genesisTimeMs]⟩
+
+/-- The state after the block is the transition of the block from the state of its parent. -/
+theorem parentState : ∃ pre, store.blockStates[signed.message.parentRoot]? = some pre ∧
+    stateTransition config checks sources.engine pre signed true = .ok run.state := by
+  obtain ⟨pre, found, -, -, transition⟩ := validateOnBlock_ok run.validOk
+  exact ⟨pre, found, transition⟩
+
+end AddBlockRun
+
 /-- A new block enters the store with the state after it, and no epoch falls.
 
 That state is the one the state transition computes from the state after the parent. -/
@@ -1489,21 +1649,10 @@ theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fo
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates[blockRoot]? = some state := by
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
-  obtain ⟨le0, b0, bs0⟩ := (recordBlockPtcVotes_onlyPtcVotes vote).frame
-  obtain ⟨le1, b1, bs1, -⟩ := recordBlockTimeliness_frame record
-  obtain ⟨le2, b2, bs2, -⟩ := updateProposerBoostRoot_frame boost
-  obtain ⟨le3, b3, bs3, -⟩ := computePulledUpTip_frame added
-  refine ⟨((CheckpointsAdvance.of_eq rfl rfl).trans (le0.trans (le1.trans le2))).trans
-    ((updateCheckpoints_checkpointsAdvance _ _).trans le3), ?_, ?_⟩
-  · rw [b3, updateCheckpoints_blocks, b2, b1, b0]
-    simp
-  · obtain ⟨pre, found, -, -, transition⟩ := validateOnBlock_ok valid
-    refine ⟨pre, state, found, transition, ?_⟩
-    rw [bs3, updateCheckpoints_blockStates, bs2, bs1, bs0]
-    simp
+  obtain ⟨run⟩ := addBlock_run added
+  obtain ⟨pre, found, transition⟩ := run.parentState
+  exact ⟨run.checkpointsAdvance, by simp [run.blocks], pre, run.state, found, transition,
+    by simp [run.blockStates]⟩
 
 /-- A block that the store holds already leaves the store as it was. -/
 theorem onBlock_known {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -1526,9 +1675,7 @@ theorem onBlock_new {checks : SignatureChecks} {sources : BlockSources preset fo
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates[blockRoot]? = some state := by
-  simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
-    Bool.false_eq_true] at added
-  exact addBlock_ok added
+  exact addBlock_ok (onBlock_addBlock root new added)
 
 /-- A new block enters the store at its root, with the state that the transition computes for it.
 
@@ -1543,18 +1690,9 @@ theorem onBlock_insert {checks : SignatureChecks} {sources : BlockSources preset
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates = store.blockStates.insert blockRoot state := by
-  simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
-    Bool.false_eq_true] at added
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
-  obtain ⟨-, b0, bs0⟩ := (recordBlockPtcVotes_onlyPtcVotes vote).frame
-  obtain ⟨-, b1, bs1, -⟩ := recordBlockTimeliness_frame record
-  obtain ⟨-, b2, bs2, -⟩ := updateProposerBoostRoot_frame boost
-  obtain ⟨-, b3, bs3, -⟩ := computePulledUpTip_frame added
-  obtain ⟨pre, found, -, -, transition⟩ := validateOnBlock_ok valid
-  refine ⟨by rw [b3, updateCheckpoints_blocks, b2, b1, b0], pre, state, found, transition, ?_⟩
-  rw [bs3, updateCheckpoints_blockStates, bs2, bs1, bs0]
+  obtain ⟨run⟩ := onBlock_run root new added
+  obtain ⟨pre, found, transition⟩ := run.parentState
+  exact ⟨run.blocks, pre, run.state, found, transition, run.blockStates⟩
 
 /-- A new block that the handler accepts passed the check of its parent's payload.
 
@@ -1566,12 +1704,8 @@ theorem onBlock_validateParentPayload {checks : SignatureChecks}
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after) :
     store.validateParentPayload signed.message = .ok () := by
-  simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
-    Bool.false_eq_true] at added
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨state, valid, -⟩ := added
-  exact (validateOnBlock_ok valid).choose_spec.2.1
+  obtain ⟨run⟩ := onBlock_run root new added
+  exact (validateOnBlock_ok run.validOk).choose_spec.2.1
 
 /-- A new block that the handler accepts is not from the future, and is after the finalized slot.
 
@@ -1588,12 +1722,8 @@ theorem onBlock_checks {checks : SignatureChecks} {sources : BlockSources preset
           finalizedSlot < signed.message.slot) ∧
       store.getCheckpointBlock signed.message.parentRoot store.finalizedCheckpoint.epoch =
         .ok store.finalizedCheckpoint.root := by
-  simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
-    Bool.false_eq_true] at added
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨_, valid, -⟩ := added
-  exact validateOnBlock_checks valid
+  obtain ⟨run⟩ := onBlock_run root new added
+  exact validateOnBlock_checks run.validOk
 
 /-- At Fulu, a new block with blobs that the handler accepts has every sampled column, each valid.
 
@@ -1618,13 +1748,9 @@ theorem onBlock_sampled {checks : SignatureChecks} {sources : BlockSources prese
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
-  simp only [onBlock, root, new, bind, Except.bind, Except.mapError, ↓reduceIte,
-    Bool.false_eq_true] at added
-  unfold addBlock at added
-  simp only [bind_ok_iff] at added
-  obtain ⟨_, valid, -⟩ := added
+  obtain ⟨run⟩ := onBlock_run root new added
   -- The block passed the check of its data, which is the sampled check at Fulu.
-  have data := (validateOnBlock_ok valid).choose_spec.2.2.1
+  have data := (validateOnBlock_ok run.validOk).choose_spec.2.2.1
   have deneb : .dencun ≤ fork := Nat.le_trans (by decide) fulu
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   unfold validateDataAvailability isDataAvailable at data
@@ -1688,39 +1814,17 @@ theorem onBlock_checkpointsAdvance {checks : SignatureChecks} {sources : BlockSo
     {signed : SignedBeaconBlock preset fork}
     {after : Store preset fork} (added : store.onBlock config checks sources signed = .ok after) :
     store.CheckpointsAdvance after := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      exact CheckpointsAdvance.refl _
-    · exact (onBlock_new root known added).1
+  rcases onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
+  · exact CheckpointsAdvance.refl _
+  · exact run.checkpointsAdvance
 
 /-- A block keeps the clock. -/
 theorem onBlock_sameClock {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork} {after : Store preset fork}
     (added : store.onBlock config checks sources signed = .ok after) : SameClock store after := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e =>
-    simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      exact .refl _
-    simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
-      Bool.false_eq_true] at added
-    unfold addBlock at added
-    simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
-    obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
-    have first := (recordBlockTimeliness_frame record).2.2.2.1
-    have second := (updateProposerBoostRoot_frame boost).2.2.2.1
-    have third := (computePulledUpTip_frame added).2.2.2.1
-    refine ⟨?_, ?_⟩
-    · rw [third.1, updateCheckpoints_timeMs, second.1, first.1]
-    · rw [third.2, updateCheckpoints_genesisTimeMs, second.2, first.2]
+  rcases onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
+  · exact .refl _
+  · exact run.sameClock
 
 /-- One more vote keeps each latest vote, or replaces it with a vote of a later rank. -/
 theorem recordVote_rank {equivocating : List ValidatorIndex} {message : LatestMessage fork}

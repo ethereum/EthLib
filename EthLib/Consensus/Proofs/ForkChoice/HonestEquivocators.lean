@@ -142,22 +142,11 @@ theorem onTick_equivocatingIndices {timeMs : UInt64}
 theorem onBlock_equivocatingIndices {signed : SignedBeaconBlock preset fork}
     (added : store.onBlock config checks sources signed = .ok after) :
     after.equivocatingIndices = store.equivocatingIndices := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e => simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      rfl
-    simp only [onBlock, root, known, bind, Except.bind, Except.mapError, ↓reduceIte,
-      Bool.false_eq_true] at added
-    unfold addBlock at added
-    simp only [bind_ok_iff] at added
-    obtain ⟨state, valid, head, -, voted, vote, recorded, record, boosted, boost, added⟩ := added
-    obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes vote
-    rw [computePulledUpTip_equivocatingIndices added, updateCheckpoints_equivocatingIndices,
-      updateProposerBoostRoot_equivocatingIndices boost,
-      recordBlockTimeliness_equivocatingIndices record]
+  rcases onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
+  · rfl
+  rw [computePulledUpTip_equivocatingIndices run.pulledOk, updateCheckpoints_equivocatingIndices,
+    updateProposerBoostRoot_equivocatingIndices run.boostedOk,
+    recordBlockTimeliness_equivocatingIndices run.recordedOk, run.votedEq]
 
 /-- An attestation keeps the equivocators. -/
 theorem onAttestation_equivocatingIndices {attestation : Attestation preset fork}

@@ -406,22 +406,13 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
       exact False.elim (frames (Store.onExecutionPayloadEnvelope_frame h).2.1 rfl rfl)
     | @block sb mem blockOk =>
       have bf := found
-      rcases Store.onBlock_same_or_insert blockOk with same | ⟨q, hash, fresh, maps, rest⟩
+      rcases Store.onBlock_cases blockOk with same | ⟨q, hash, -, -, ⟨run⟩⟩
       · exact False.elim (held (same ▸ bf))
-      rw [maps, getElem?_insert_root] at bf
+      rw [run.blocks, getElem?_insert_root] at bf
       by_cases eq : q = r
       · subst q
         simp only [↓reduceIte, Option.some.injEq] at bf
-        right
-        refine ⟨n, Nat.lt_succ_self n, sb, ?_⟩
-        unfold Store.onBlock at blockOk
-        simp only [hash, Except.mapError, bind, Except.bind,
-          Std.TreeMap.contains_eq_isSome_getElem?, fresh, Option.isSome_none,
-          Bool.false_eq_true, ↓reduceIte] at blockOk
-        unfold Store.addBlock at blockOk
-        simp only [bind_ok_iff] at blockOk
-        obtain ⟨post, valid, _⟩ := blockOk
-        exact ⟨post, mem, bf, hash, valid⟩
+        exact .inr ⟨n, Nat.lt_succ_self n, sb, run.state, mem, bf, hash, run.validOk⟩
       · simp only [eq, ↓reduceIte] at bf
         exact False.elim (held bf)
 

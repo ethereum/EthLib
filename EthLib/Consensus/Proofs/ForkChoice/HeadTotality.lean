@@ -320,22 +320,11 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
     · exact keep same (onTickPerSlot_frame last).2.2.2.1 caughtHolds
     · exact .inl zero
   | @block s a c src sg prior added ih =>
-    cases rootOk : Serialization.Ssz.SszType.hashTreeRoot sg.message with
-    | error e => simp [onBlock, rootOk, bind, Except.bind, Except.mapError] at added
-    | ok blockRoot =>
-    by_cases known : s.blocks.contains blockRoot
-    · rw [onBlock_known rootOk known, Except.ok.injEq] at added
-      subst added
-      exact ih
-    obtain ⟨-, pre, -, preFound, -⟩ := onBlock_insert rootOk known added
+    rcases onBlock_cases added with rfl | ⟨blockRoot, -, known, -, ⟨run⟩⟩
+    · exact ih
+    obtain ⟨pre, preFound, -⟩ := run.parentState
     obtain ⟨parent, parentFound⟩ := prior.known_of_blockState preFound
-    simp only [onBlock, rootOk, known, bind, Except.bind, Except.mapError, ↓reduceIte,
-      Bool.false_eq_true] at added
-    unfold addBlock at added
-    simp only [bind_ok_iff] at added
-    obtain ⟨state, -, head, -, recorded, recordedOk, timed, timedOk, boosted, boostedOk,
-      pulledOk⟩ := added
-    obtain ⟨_, _, rfl⟩ := recordBlockPtcVotes_onlyPtcVotes recordedOk
+    obtain ⟨_, -, _, -, _, -, _, _, rfl, _, timedOk, _, boostedOk, pulledOk⟩ := run
     have tBoost := recordBlockTimeliness_boost timedOk
     have tBlocks := (recordBlockTimeliness_frame timedOk).2.1
     have bBoost := updateProposerBoostRoot_boost boostedOk

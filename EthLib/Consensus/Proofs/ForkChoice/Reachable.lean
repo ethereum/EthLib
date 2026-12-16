@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.Ghost
 public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.ForkChoice.PayloadGhost
+public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
 public import EthLib.Consensus.Proofs.Transition.BlockRoots
 public import EthLib.Consensus.Proofs.Transition.PayloadInputs
 public import EthLib.Consensus.Proofs.Transition.Slot
@@ -157,17 +158,11 @@ theorem onBlock_same_or_insert {config : Config} {checks : SignatureChecks}
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         after.blockStates = store.blockStates.insert blockRoot state := by
-  cases root : SszType.hashTreeRoot signed.message with
-  | error e =>
-    simp [onBlock, root, bind, Except.bind, Except.mapError] at added
-  | ok blockRoot =>
-    by_cases known : store.blocks.contains blockRoot
-    · rw [onBlock_known root known] at added
-      cases added
-      exact .inl rfl
-    · obtain ⟨blocks, rest⟩ := onBlock_insert root known added
-      exact .inr ⟨blockRoot, rfl, Std.TreeMap.getElem?_eq_none_of_contains_eq_false
-        (Bool.eq_false_iff.mpr known), blocks, rest⟩
+  rcases onBlock_cases added with rfl | ⟨blockRoot, root, known, -, ⟨run⟩⟩
+  · exact .inl rfl
+  obtain ⟨pre, found, transition⟩ := run.parentState
+  exact .inr ⟨blockRoot, root, Std.TreeMap.getElem?_eq_none_of_contains_eq_false
+    (Bool.eq_false_iff.mpr known), run.blocks, pre, run.state, found, transition, run.blockStates⟩
 
 /-- A block keeps every block of the store. -/
 theorem onBlock_blocks_of_found {config : Config} {checks : SignatureChecks}
@@ -187,51 +182,6 @@ theorem onBlock_blocks_of_found {config : Config} {checks : SignatureChecks}
       cases found
     · exact found
 
-/-- A store that the handlers build from an anchor block and the state after it.
-
-A store with a forward clock has the same cases, with a tick that never sets the time back. -/
-inductive Reachable (config : Config) (anchorState : BeaconState preset fork)
-    (anchorBlock : BeaconBlock preset fork) : Store preset fork → Prop where
-  /-- The store built from the anchor. -/
-  | anchor {store : Store preset fork} :
-    getForkchoiceStore config anchorState anchorBlock = .ok store →
-      Reachable config anchorState anchorBlock store
-  /-- The store after a tick. -/
-  | tick {store after : Store preset fork} {timeMs : UInt64} :
-    Reachable config anchorState anchorBlock store → store.onTick config timeMs = .ok after →
-      Reachable config anchorState anchorBlock after
-  /-- The store after a signed block. -/
-  | block {store after : Store preset fork} {checks : SignatureChecks}
-      {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} :
-    Reachable config anchorState anchorBlock store →
-      store.onBlock config checks sources signed = .ok after →
-      Reachable config anchorState anchorBlock after
-  /-- The store after an attestation, from the wire or from a block. -/
-  | attestation {store after : Store preset fork} {checks : SignatureChecks}
-      {attestation : Attestation preset fork} {isFromBlock : Bool} :
-    Reachable config anchorState anchorBlock store →
-      store.onAttestation config checks attestation isFromBlock = .ok after →
-      Reachable config anchorState anchorBlock after
-  /-- The store after an attester slashing. -/
-  | attesterSlashing {store after : Store preset fork} {checks : SignatureChecks}
-      {slashing : AttesterSlashing preset fork} :
-    Reachable config anchorState anchorBlock store →
-      store.onAttesterSlashing config checks slashing = .ok after →
-      Reachable config anchorState anchorBlock after
-  /-- From Gloas, the store after a vote of a member of the payload committee. -/
-  | payloadAttestation {store after : Store preset fork} {checks : SignatureChecks}
-      {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool} :
-    Reachable config anchorState anchorBlock store →
-      store.onPayloadAttestationMessage config checks gloas message isFromBlock = .ok after →
-      Reachable config anchorState anchorBlock after
-  /-- From Gloas, the store after a signed envelope. -/
-  | envelope {store after : Store preset fork} {checks : SignatureChecks}
-      {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
-      {signed : SignedExecutionPayloadEnvelope preset fork} :
-    Reachable config anchorState anchorBlock store →
-      store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after →
-      Reachable config anchorState anchorBlock after
-
 variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
 
@@ -239,22 +189,17 @@ variable {config : Config} {anchorState : BeaconState preset fork}
 theorem Reachable.root (reachable : Reachable config anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
     SszType.hashTreeRoot block = .ok root := by
-  induction reachable generalizing root block with
-  | anchor made =>
+  refine (ReachableRules.of_maps (P := fun s : Store preset fork => ∀ {root : Root}
+    {block : BeaconBlock preset fork}, s.blocks[root]? = some block →
+      SszType.hashTreeRoot block = .ok root) ?_ ?_ ?_).reachable reachable found
+  · intro _ made root block found
     obtain ⟨anchorRoot, hashed, blocks, -⟩ := getForkchoiceStore_maps made
     rw [blocks, getElem?_insert_root] at found
     by_cases same : anchorRoot = root
     · simp only [same, ↓reduceIte, Option.some.injEq] at found
       rw [← found, ← same, hashed]
     · simp [same] at found
-  | tick _ ticked holds => exact holds ((onTick_frame ticked).2.2.1 ▸ found)
-  | attestation _ attested holds => exact holds ((onAttestation_frame attested).2.1 ▸ found)
-  | attesterSlashing _ slashed holds => exact holds ((onAttesterSlashing_frame slashed).2.1 ▸ found)
-  | payloadAttestation _ voted holds =>
-    exact holds ((onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.1 ▸ found)
-  | envelope _ accepted holds =>
-    exact holds ((onExecutionPayloadEnvelope_frame accepted).2.1 ▸ found)
-  | @block before _ checks sources signed _ added holds =>
+  · intro before _ _ _ signed _ _ holds added root block found
     rcases onBlock_same_or_insert added with same | ⟨blockRoot, hashed, -, blocks, -⟩
     · exact holds (same ▸ found)
     rw [blocks, getElem?_insert_root] at found
@@ -263,14 +208,17 @@ theorem Reachable.root (reachable : Reachable config anchorState anchorBlock sto
       rw [← found, ← same, hashed]
     · simp only [same, ↓reduceIte] at found
       exact holds found
+  · exact fun holds blocks _ _ _ found => holds (blocks ▸ found)
 
 /-- A reachable store keeps a state only for a known block. -/
 theorem Reachable.known_of_blockState
     (reachable : Reachable config anchorState anchorBlock store) {root : Root}
     {state : BeaconState preset fork} (found : store.blockStates[root]? = some state) :
     ∃ block, store.blocks[root]? = some block := by
-  induction reachable generalizing root state with
-  | anchor made =>
+  refine (ReachableRules.of_maps (P := fun s : Store preset fork => ∀ {root : Root}
+    {state : BeaconState preset fork}, s.blockStates[root]? = some state →
+      ∃ block, s.blocks[root]? = some block) ?_ ?_ ?_).reachable reachable found
+  · intro _ made root state found
     obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
     rw [states, getElem?_insert_root] at found
     rw [blocks, getElem?_insert_root]
@@ -278,32 +226,7 @@ theorem Reachable.known_of_blockState
     · simp only [same, ↓reduceIte]
       exact ⟨_, rfl⟩
     · simp [same] at found
-  | tick _ ticked ih =>
-    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
-    rw [states] at found
-    rw [blocks]
-    exact ih found
-  | attestation _ attested ih =>
-    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
-    rw [states] at found
-    rw [blocks]
-    exact ih found
-  | attesterSlashing _ slashed ih =>
-    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
-    rw [states] at found
-    rw [blocks]
-    exact ih found
-  | payloadAttestation _ voted ih =>
-    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    rw [states] at found
-    rw [blocks]
-    exact ih found
-  | envelope _ accepted ih =>
-    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    rw [states] at found
-    rw [blocks]
-    exact ih found
-  | block _ added ih =>
+  · intro _ _ _ _ _ _ _ ih added root state found
     rcases onBlock_same_or_insert added with
       same | ⟨blockRoot, -, -, blocks, -, state', -, -, states⟩
     · subst same
@@ -315,6 +238,7 @@ theorem Reachable.known_of_blockState
       exact ⟨_, rfl⟩
     · simp only [same, ↓reduceIte] at found ⊢
       exact ih found
+  · exact fun ih blocks states _ _ found => blocks ▸ ih (states ▸ found)
 
 /-- In a reachable store, a known block whose parent is unknown has the parent root of the anchor.
 
@@ -326,8 +250,11 @@ theorem Reachable.parentRoot_of_unknown_parent
     {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
     (unknown : store.blocks[block.parentRoot]? = none) :
     block.parentRoot = anchorBlock.parentRoot := by
-  induction reachable generalizing root block with
-  | anchor made =>
+  refine (ReachableRules.of_maps (P := fun s : Store preset fork => ∀ {root : Root}
+    {block : BeaconBlock preset fork}, s.blocks[root]? = some block →
+      s.blocks[block.parentRoot]? = none → block.parentRoot = anchorBlock.parentRoot) ?_ ?_ ?_
+    ).reachable reachable found unknown
+  · intro _ made root block found _
     -- The only block is the anchor.
     obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
     rw [blocks, getElem?_insert_root] at found
@@ -335,27 +262,7 @@ theorem Reachable.parentRoot_of_unknown_parent
     · simp only [same, ↓reduceIte, Option.some.injEq] at found
       rw [found]
     · simp [same] at found
-  | tick _ ticked holds =>
-    have blocks := (onTick_frame ticked).2.2.1
-    rw [blocks] at found unknown
-    exact holds found unknown
-  | attestation _ attested holds =>
-    have blocks := (onAttestation_frame attested).2.1
-    rw [blocks] at found unknown
-    exact holds found unknown
-  | attesterSlashing _ slashed holds =>
-    have blocks := (onAttesterSlashing_frame slashed).2.1
-    rw [blocks] at found unknown
-    exact holds found unknown
-  | payloadAttestation _ voted holds =>
-    have blocks := (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.1
-    rw [blocks] at found unknown
-    exact holds found unknown
-  | envelope _ accepted holds =>
-    have blocks := (onExecutionPayloadEnvelope_frame accepted).2.1
-    rw [blocks] at found unknown
-    exact holds found unknown
-  | @block before after checks sources signed earlier added holds =>
+  · intro _ _ _ _ signed _ earlier holds added root block found unknown
     rcases onBlock_same_or_insert added with
       same | ⟨blockRoot, -, new, blocks, pre, state, parentState, -, -⟩
     · subst same
@@ -374,6 +281,7 @@ theorem Reachable.parentRoot_of_unknown_parent
       split at unknown
       · cases unknown
       · exact holds found unknown
+  · exact fun holds blocks _ _ _ found unknown => holds (blocks ▸ found) (blocks ▸ unknown)
 
 /-- A reachable store keeps no state at a root without a known block. -/
 theorem Reachable.blockState_eq_none
@@ -391,39 +299,26 @@ That needs the anchor block at or before the slot of the anchor state. -/
 theorem Reachable.linked (reachable : Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) :
     store.Linked anchorBlock.parentRoot ∨ store.blocks.contains anchorBlock.parentRoot := by
-  induction reachable with
-  | anchor made => exact linked_getForkchoiceStore made anchorSlot
-  | tick _ ticked holds =>
-    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
-    exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
-  | attestation _ attested holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
-    exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
-  | attesterSlashing _ slashed holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
-    exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
-  | payloadAttestation _ voted holds =>
-    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
-  | envelope _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    exact holds.imp (·.of_maps blocks states) (blocks ▸ ·)
-  | @block before after checks sources signed _ added holds =>
-    rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
-    · exact same ▸ holds
-    obtain ⟨pre, state, parentState, transition, states⟩ := inserted
-    have contains : ∀ root, before.blocks.contains root → after.blocks.contains root := by
-      intro root known
-      rw [blocks, Std.TreeMap.contains_insert]
-      exact Bool.or_eq_true_iff.mpr (.inr known)
-    rcases holds with linked | known
-    · by_cases hits : blockRoot = anchorBlock.parentRoot
-      · right
-        rw [blocks, ← hits]
-        simp
-      · obtain ⟨earlier, atSlot⟩ := stateTransition_slot transition
-        exact .inl (linked.insert new hits parentState earlier atSlot blocks states)
-    · exact .inr (contains _ known)
+  refine (ReachableRules.of_maps (P := fun s : Store preset fork =>
+    s.Linked anchorBlock.parentRoot ∨ s.blocks.contains anchorBlock.parentRoot)
+    (fun made => linked_getForkchoiceStore made anchorSlot) ?_
+    fun holds blocks states => holds.imp (·.of_maps blocks states) (blocks ▸ ·)).reachable reachable
+  intro before after _ _ signed _ _ holds added
+  rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
+  · exact same ▸ holds
+  obtain ⟨pre, state, parentState, transition, states⟩ := inserted
+  have contains : ∀ root, before.blocks.contains root → after.blocks.contains root := by
+    intro root known
+    rw [blocks, Std.TreeMap.contains_insert]
+    exact Bool.or_eq_true_iff.mpr (.inr known)
+  rcases holds with linked | known
+  · by_cases hits : blockRoot = anchorBlock.parentRoot
+    · right
+      rw [blocks, ← hits]
+      simp
+    · obtain ⟨earlier, atSlot⟩ := stateTransition_slot transition
+      exact .inl (linked.insert new hits parentState earlier atSlot blocks states)
+  · exact .inr (contains _ known)
 
 /-- A reachable store is linked under the parent root of the anchor, when it knows no such block.
 
@@ -485,8 +380,9 @@ private theorem StatesKeepBids.of_maps (bids : store.StatesKeepBids)
 The anchor store keeps one state, and the transition of a block keeps the genesis time. -/
 theorem Reachable.oneGenesisTime (reachable : Reachable config anchorState anchorBlock store) :
     store.OneGenesisTime := by
-  induction reachable with
-  | @anchor st made =>
+  refine (ReachableRules.of_maps (P := OneGenesisTime) ?_ ?_
+    fun holds _ states => holds.of_states states).reachable reachable
+  · intro st made
     obtain ⟨anchorRoot, -, -, states⟩ := getForkchoiceStore_maps made
     -- The only state is the anchor state.
     have only : ∀ {r : Root} {s : BeaconState preset fork}, st.blockStates[r]? = some s →
@@ -499,15 +395,7 @@ theorem Reachable.oneGenesisTime (reachable : Reachable config anchorState ancho
       · simp [same] at found
     intro _ _ _ _ found otherFound
     rw [only found, only otherFound]
-  | tick _ ticked holds => exact holds.of_states (onTick_frame ticked).2.2.2
-  | attestation _ attested holds => exact holds.of_states (onAttestation_frame attested).2.2.1
-  | attesterSlashing _ slashed holds =>
-    exact holds.of_states (onAttesterSlashing_frame slashed).2.2.1
-  | payloadAttestation _ voted holds =>
-    exact holds.of_states (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.2
-  | envelope _ accepted holds =>
-    exact holds.of_states (onExecutionPayloadEnvelope_frame accepted).2.2
-  | @block before after checks sources signed _ added holds =>
+  · intro before after _ _ signed _ _ holds added
     rcases onBlock_same_or_insert added with
       same | ⟨blockRoot, -, -, -, pre, state, parentState, transition, states⟩
     · exact same ▸ holds
@@ -542,36 +430,20 @@ theorem Reachable.statesKeepBids (reachable : Reachable config anchorState ancho
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
       anchorState.latestBlockHash gloas = (anchorState.latestExecutionPayloadBid gloas).blockHash) :
     store.StatesKeepBids := by
-  induction reachable with
-  | anchor made =>
+  refine (ReachableRules.of_maps (P := StatesKeepBids) ?_ ?_
+    fun holds blocks states => holds.of_maps blocks states).reachable reachable
+  · intro _ made r s found
     obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
-    intro r s found
     rw [states, getElem?_insert_root] at found
     rw [blocks, getElem?_insert_root]
     by_cases same : anchorRoot = r
     · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
       exact ⟨anchorBlock, rfl, found ▸ anchorBid⟩
     · simp [same] at found
-  | tick _ ticked holds =>
-    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
-    exact holds.of_maps blocks states
-  | attestation _ attested holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
-    exact holds.of_maps blocks states
-  | attesterSlashing _ slashed holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
-    exact holds.of_maps blocks states
-  | payloadAttestation _ voted holds =>
-    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    exact holds.of_maps blocks states
-  | envelope _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    exact holds.of_maps blocks states
-  | @block before after checks sources signed _ added holds =>
+  · intro _ _ _ _ signed _ _ holds added r kept found
     rcases onBlock_same_or_insert added with
       same | ⟨blockRoot, -, -, blocks, pre, state, -, transition, states⟩
-    · exact same ▸ holds
-    intro r kept found
+    · exact (same ▸ holds) found
     rw [states, getElem?_insert_root] at found
     rw [blocks, getElem?_insert_root]
     by_cases same : blockRoot = r
@@ -678,32 +550,17 @@ theorem Reachable.statesKeepBidHashes (reachable : Reachable config anchorState 
         (anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash)) :
     store.StatesKeepBidHashes := by
-  induction reachable with
-  | anchor made =>
-    obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
-    intro r s found
-    rw [states, getElem?_insert_root] at found
-    rw [blocks, getElem?_insert_root]
-    by_cases same : anchorRoot = r
-    · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
-      exact ⟨anchorBlock, rfl, found ▸ anchorHashes⟩
-    · simp [same] at found
-  | tick _ ticked holds =>
-    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
-    exact holds.of_maps blocks states
-  | attestation _ attested holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
-    exact holds.of_maps blocks states
-  | attesterSlashing _ slashed holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
-    exact holds.of_maps blocks states
-  | payloadAttestation _ voted holds =>
-    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    exact holds.of_maps blocks states
-  | envelope _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    exact holds.of_maps blocks states
-  | block _ added holds => exact holds.onBlock added
+  refine (ReachableRules.of_maps (P := StatesKeepBidHashes) ?_
+    (fun _ _ holds added => holds.onBlock added)
+    fun holds blocks states => holds.of_maps blocks states).reachable reachable
+  intro _ made r s found
+  obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
+  rw [states, getElem?_insert_root] at found
+  rw [blocks, getElem?_insert_root]
+  by_cases same : anchorRoot = r
+  · simp only [same, ↓reduceIte, Option.some.injEq] at found ⊢
+    exact ⟨anchorBlock, rfl, found ▸ anchorHashes⟩
+  · simp [same] at found
 
 /-- From Gloas, a block that runs on the state of its parent builds on a hash of the parent's bid.
 
@@ -807,8 +664,11 @@ theorem Reachable.linkedBids (reachable : Reachable config anchorState anchorBlo
     --
     -- Otherwise a block that the store took later could be the parent of the anchor.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none) : store.LinkedBids := by
-  induction reachable with
-  | @anchor st made =>
+  refine (ReachableRules.of_maps (P := fun s : Store preset fork =>
+    s.blocks[anchorBlock.parentRoot]? = none → s.LinkedBids) ?_ ?_
+    fun holds blocks _ unknown => (holds (blocks ▸ unknown)).of_blocks blocks).reachable
+      reachable unknown
+  · intro st made _
     obtain ⟨anchorRoot, -, blocks, -⟩ := getForkchoiceStore_maps made
     -- The only block is the anchor, so a block and its known parent are both the anchor.
     have only : ∀ {r : Root} {b : BeaconBlock preset fork}, st.blocks[r]? = some b →
@@ -822,22 +682,7 @@ theorem Reachable.linkedBids (reachable : Reachable config anchorState anchorBlo
     intro _ _ _ found parentFound _
     rw [only found, only parentFound]
     exact .inr rfl
-  | tick _ ticked holds =>
-    have blocks := (onTick_frame ticked).2.2.1
-    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
-  | attestation _ attested holds =>
-    have blocks := (onAttestation_frame attested).2.1
-    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
-  | attesterSlashing _ slashed holds =>
-    have blocks := (onAttesterSlashing_frame slashed).2.1
-    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
-  | payloadAttestation _ voted holds =>
-    have blocks := (onPayloadAttestationMessage_onlyPtcVotes voted).frame.2.1
-    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
-  | envelope _ accepted holds =>
-    have blocks := (onExecutionPayloadEnvelope_frame accepted).2.1
-    exact LinkedBids.of_blocks (holds (blocks ▸ unknown)) blocks
-  | @block before after checks sources signed earlier added holds =>
+  · intro before after _ _ _ _ earlier holds added unknown
     -- The store before the block does not know the parent root of the anchor either.
     have unknownBefore : before.blocks[anchorBlock.parentRoot]? = none := by
       rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, -, blocks, -⟩
@@ -880,8 +725,9 @@ private theorem OrphansLow.of_maps {store after : Store preset fork} (low : Orph
 That needs the anchor block at or before the slot of the anchor state. -/
 private theorem Reachable.orphansLow (reachable : Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) : OrphansLow store := by
-  induction reachable with
-  | @anchor st made =>
+  refine (ReachableRules.of_maps (P := OrphansLow) ?_ ?_
+    fun holds blocks states => holds.of_maps blocks states).reachable reachable
+  · intro st made
     obtain ⟨anchorRoot, -, blocks, states⟩ := getForkchoiceStore_maps made
     have only : ∀ (r : Root) (b : BeaconBlock preset fork), st.blocks[r]? = some b →
         b = anchorBlock := by
@@ -901,22 +747,7 @@ private theorem Reachable.orphansLow (reachable : Reachable config anchorState a
       · simp [same] at found
     · rw [only r b found, only o ob otherFound]
       exact UInt64.le_refl _
-  | tick _ ticked holds =>
-    obtain ⟨-, -, blocks, states⟩ := onTick_frame ticked
-    exact holds.of_maps blocks states
-  | attestation _ attested holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttestation_frame attested
-    exact holds.of_maps blocks states
-  | attesterSlashing _ slashed holds =>
-    obtain ⟨-, blocks, states, -⟩ := onAttesterSlashing_frame slashed
-    exact holds.of_maps blocks states
-  | payloadAttestation _ voted holds =>
-    obtain ⟨-, blocks, states⟩ := (onPayloadAttestationMessage_onlyPtcVotes voted).frame
-    exact holds.of_maps blocks states
-  | envelope _ accepted holds =>
-    obtain ⟨-, blocks, states⟩ := onExecutionPayloadEnvelope_frame accepted
-    exact holds.of_maps blocks states
-  | @block before after checks sources signed _ added holds =>
+  · intro before after _ _ signed _ _ holds added
     rcases onBlock_same_or_insert added with same | ⟨blockRoot, -, new, blocks, inserted⟩
     · exact same ▸ holds
     obtain ⟨pre, state, parentState, transition, states⟩ := inserted
