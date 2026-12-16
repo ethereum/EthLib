@@ -11,7 +11,6 @@ import shutil
 import stat
 import sys
 import tarfile
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -203,15 +202,20 @@ def _read_names(path: Path) -> list[str]:
     return names
 
 
-def _write_names(path: Path, names: list[str], indent: int | None = None) -> None:
+def _write_names(path: Path, names: list[str], *, indent: int | None = None) -> None:
     """Replace a cache index only once the new list has been written and closed."""
-    with tempfile.TemporaryDirectory(dir=path.parent, prefix=f".{path.name}.") as directory:
-        staged = Path(directory) / path.name
-        with staged.open("x", encoding="utf-8") as out:
+    # The caller holds the archive's lock, so no other process writes this staging file.
+    # A file that a killed run left is overwritten by the next one.
+    part = path.with_name(f"{path.name}.part")
+    try:
+        with part.open("w", encoding="utf-8") as out:
             json.dump(names, out, indent=indent)
         if path.exists():
-            staged.chmod(stat.S_IMODE(path.stat().st_mode))
-        staged.replace(path)
+            part.chmod(stat.S_IMODE(path.stat().st_mode))
+        part.replace(path)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
 
 
 def members(archive: Archive, cache: Path) -> list[str]:

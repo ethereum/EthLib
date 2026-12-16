@@ -152,12 +152,13 @@ class Fetch(unittest.TestCase):
         self.assertEqual(list(self.cache.glob("*.part")), [])
 
     def stop_index_write(self, index: Path):
-        """Make each write of a file named like the index stop halfway."""
+        """Make each write of the index, or of a file beside it named after it, stop halfway."""
         open_path = Path.open
 
         def open_index(path: Path, mode: str = "r", *args, **kwargs):
             stream = open_path(path, mode, *args, **kwargs)
-            return stream if path.name != index.name or "r" in mode else StopHalfway(stream)
+            beside = path.parent == index.parent and path.name.startswith(index.name)
+            return StopHalfway(stream) if beside and "r" not in mode else stream
 
         return mock.patch.object(Path, "open", autospec=True, side_effect=open_index)
 
