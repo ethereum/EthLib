@@ -223,7 +223,9 @@ theorem createdAccounts_settleGas {env : BlockEnvironment fork}
   · split <;> rfl
   · exact credit hpay
 
-/-- The deletions clear each account to delete, then delete the touched empty accounts. -/
+/-- The deletions clear each account to delete, then delete the touched empty accounts.
+
+The touched empty accounts go only from Spurious Dragon. -/
 theorem deleteAccounts_steps {state state' : State.TransactionState}
     {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
     ∃ cleared, output.accountsToDelete.toList.foldlM (fun state address =>
@@ -236,7 +238,9 @@ theorem deleteAccounts_steps {state state' : State.TransactionState}
   rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hcleared
   exact ⟨cleared, hcleared, rfl⟩
 
-/-- A property that each deletion preserves holds before the empty touched accounts go. -/
+/-- A property that holds at the start and that each deletion keeps also holds after the deletions.
+
+The result then removes the touched empty accounts, from Spurious Dragon. -/
 theorem deleteAccounts_invariant (P : State.TransactionState → Prop)
     {state state' : State.TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') (initial : P state)
