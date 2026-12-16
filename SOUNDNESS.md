@@ -9319,7 +9319,7 @@ A simulated block differs from a real one in these places:
 - no call fails for the code of its sender (`applyTransactions_ne_senderNotEoa`), and the method lists no code for a sender that is not an EOA;
 - the cap at `2^32 - 1` on the gas limit never applies, and without validation the nonce check and the caps at `2^24` of EIP-8037 do not either;
 - without validation, the block access list need not fit the gas limit;
-- without validation, a call with a fee cap of 0 pays nothing for that gas or blob gas;
+- without validation, a call pays nothing for its gas when its fee cap is 0, and nothing for its blob gas when its blob fee cap is 0 or omitted, even below a price that the request sets;
 - the overrides of the accounts change the state before the block, and are not in its access list;
 - code that the overrides set at the address of a precompile runs in place of the precompile, as the [state override schema](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml) says;
 - the default gas of a call follows the gas that its block has used, within a global budget of 50,000,000 that each call spends;
@@ -9360,7 +9360,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - without validation, a fee cap of 0 passes at any base fee, as a fixture shows at a base fee of 10;
 - without validation, the block access list need not fit the gas limit, as a fixture shows at a gas limit of 1004, where the bound of [EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) allows no item, though the notes say that the list otherwise follows EIP-7928 without change; with validation it must, since the simulation then makes the checks of a real block;
 - a nonzero fee cap below the base fee still gets `-38012`;
-- a blob fee cap below a base fee per blob gas that the request sets still fails, with `-32602`;
+- a blob fee cap below a base fee per blob gas that the request sets still fails, with `-32602`, unless validation is off and the cap is 0;
 - the base block must be canonical, so that the hashes before each block are those of its chain;
 - code at the address that a precompile moved to replaces that precompile too, since the schema applies the move before the code;
 - a move of a precompile holds in the block of its overrides only, as the fixture `ethSimulate-move-ecrecover-twice-and-call` shows, and so does code that replaces a precompile, on which the schema is silent; the code itself stays in the state of the later blocks;

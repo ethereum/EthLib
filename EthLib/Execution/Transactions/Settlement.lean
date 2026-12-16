@@ -59,7 +59,7 @@ def baseFeeOf {fork : Fork} (env : BlockEnvironment fork) : Nat :=
 def blobGasPriceOf {fork : Fork} (env : BlockEnvironment fork) : Nat :=
   if h : .dencun ≤ fork then env.blobBaseFee h else 0
 
-/-! ## The price per gas -/
+/-! ## The prices per gas and per blob gas -/
 
 /-- The most wei per gas that a transaction pays: its gas price, or its maximum fee. -/
 def Transaction.maxFeePerGas : Transaction → Nat
@@ -111,6 +111,8 @@ def paidBaseFee {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
   if lifted.zeroFee && tx.maxFeePerGas == 0 then 0 else baseFeeOf env
 
 /-- The base fee per blob gas at which a transaction pays for its blob gas, in a block at `fork`.
+
+It is the base fee per blob gas of the block.
 
 A simulation can lower it to 0 for a cap of 0, while BLOBBASEFEE still reads the block's price. -/
 def paidBlobGasPrice {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)

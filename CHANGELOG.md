@@ -4718,7 +4718,7 @@ Not yet released.
   A real block charges the same fees as before.
   `paidBlobGasPrice` (new, `Execution/Transactions/Settlement.lean`) gives the price per blob gas that the check of the cap and the purchase of the gas read.
   `paidBlobGasPrice_empty` (new, `Execution/Proofs/Transactions/Settlement.lean`) states that it is the block's price without lifted rules.
-  `paidBlobGasPrice_default`, `paidBlobGasPrice_of_zeroFee` and `paidBlobGasPrice_of_nonzeroCap` (new, `Execution/Proofs/Transactions/Overrides.lean`) state the three cases.
+  `paidBlobGasPrice_default`, `paidBlobGasPrice_of_zeroFee` and `paidBlobGasPrice_of_nonzeroCap` (new, `Execution/Proofs/Transactions/Overrides.lean`) give that price with the fee rule not lifted, with the rule lifted and a blob fee cap of 0, and with a nonzero cap.
   `Transaction.maxFeePerBlobGas` moves from `Execution/Transactions/Inclusion.lean` to `Execution/Transactions/Settlement.lean`, with the same name.
   `simulatedBlobGasPrice` is removed; a simulated block takes the blob price of its overrides.
   No existing statement changes.

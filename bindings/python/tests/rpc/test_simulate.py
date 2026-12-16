@@ -110,7 +110,7 @@ WORD_42: Final = f"0x{42:064x}"
 
 @pytest.mark.parametrize("validation", [None, False, True])
 def test_simulate_reports_blob_base_fee(validation: bool | None) -> None:
-    """BLOBBASEFEE sees the computed fee even if validation is absent or off."""
+    """BLOBBASEFEE reads the computed blob price even if validation is absent or off."""
     # BLOBBASEFEE; store and return the 32-byte word.
     block: dict[str, Any] = {
         "stateOverrides": {MOVED: {"code": "0x4a5f5260205ff3"}},
@@ -196,7 +196,7 @@ def test_simulate_uses_the_child_blob_schedule(
     ],
 )
 def test_simulate_applies_blob_fee_cap(validation: bool, cap: str | None) -> None:
-    """A zero cap waives payment; a positive cap is checked against the block price."""
+    """Without validation a zero or omitted cap waives the blob fee; other caps meet the price."""
     tx: dict[str, Any] = {
         "from": CALLER,
         "to": MOVED,
@@ -225,7 +225,7 @@ def test_simulate_applies_blob_fee_cap(validation: bool, cap: str | None) -> Non
     )
     response = answers_of([request])[request]
     capped = int(cap or "0x0", 16)
-    # A cap of 0 is waived only without validation; any other cap is checked against the price.
+    # Without validation, a cap of 0 or none is waived; any other cap meets the price.
     if capped < 2 and (validation or capped != 0):
         # EthLib's code for a rule that the method's error list leaves out.
         assert as_int(response, "error", "code") == -32602

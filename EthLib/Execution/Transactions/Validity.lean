@@ -413,7 +413,7 @@ structure LiftedRules where
   gasCap : Bool := false
   /-- Lift the cap at `2^32 - 1` on the gas limit, which a simulation does in both modes. -/
   totalGasCap : Bool := false
-  /-- Waive the fee for gas or blob gas when its fee cap is 0.
+  /-- Waive the fee for gas, or for blob gas, whose own fee cap is 0.
 
   The check of that cap against its price passes, and the transaction pays nothing for that gas. -/
   zeroFee : Bool := false

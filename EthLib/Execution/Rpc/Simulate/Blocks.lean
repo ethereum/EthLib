@@ -14,12 +14,13 @@ A simulated block runs through the body of a real block, with the changes of the
 
 - its header takes the default values of the notes, then the overrides of the request;
 - without validation, its base fee per gas defaults to 0;
-- its [base fee per blob gas][blob-fee] follows the block in either mode, unless overridden;
+- in both modes, its excess blob gas gives its [base fee per blob gas][blob-fee], unless overridden;
 - each call runs as a transaction from its given sender, with no signature;
 - the cap at `2^32 - 1` on the gas limit never applies;
 - without validation, a call skips the nonce check and the caps at `2^24` of EIP-8037;
 - without validation, by EthLib's reading, a call also skips the cap of EIP-7825;
-- without validation, a zero fee cap waives the fee for gas or [blob gas][blob-fee];
+- without validation, a fee cap of 0 waives the fee for gas, as a fixture shows;
+- without validation, a blob fee cap of 0 waives the fee for [blob gas][blob-fee];
 - without validation, the block access list need not fit the gas limit, as a fixture shows;
 - code that the overrides set at a precompile address replaces it, by the [schema][schema].
 
