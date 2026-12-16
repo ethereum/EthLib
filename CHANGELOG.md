@@ -4711,7 +4711,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- A due slashing penalty now fails with a division by zero on a zero divisor, as the specification does ([#6436](https://github.com/ethereum/EthLib/pull/6436)).
+- A due slashing penalty now fails with a division by zero on a zero divisor, as the consensus specification does ([#6436](https://github.com/ethereum/EthLib/pull/6436)).
   Before, Lean gave a 64-bit quotient by 0 the value 0, so the penalty could be 0 and the step succeed.
   `applySlashingPenalty` and `applySlashingPenaltyElectra` (`Consensus/Transition/EpochUpdates.lean`) reject a zero `EFFECTIVE_BALANCE_INCREMENT` for a due penalty.
   `applySlashingPenalty` also rejects a zero active balance, after the check that the numerator fits in 64 bits.

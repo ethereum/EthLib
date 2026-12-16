@@ -173,11 +173,11 @@ def applySlashingPenalty (state : BeaconState preset fork)
       --
       -- The penalty is `floor(floor(b / I) * A / T) * I`.
       --
-      -- Counting in increments reduces the numerator.
+      -- Counting `b` in increments shrinks the numerator.
       --
-      -- The product must still fit in 64 bits.
+      -- The numerator must still be below `2^64`.
       let increment := preset.EFFECTIVE_BALANCE_INCREMENT
-      -- The numerator is `floor(b / I) * A`, so `I` is the first divisor checked.
+      -- The numerator `floor(b / I) * A` checks `I` first.
       let numerator ← liftAccessor (liftArith do
         mulChecked (← divChecked validator.effectiveBalance increment) adjustedSlashingBalance)
       -- The penalty is `floor(numerator / T) * I`, so `T` is checked once the numerator fits.
@@ -239,7 +239,7 @@ def processSlashings (state : BeaconState preset fork) :
     indices.foldlM (applySlashingPenaltyElectra · perIncrement ·) state
   -- Before Electra each validator's penalty reads `A = min(S, T)`: the scaled sum capped at `T`.
   --
-  -- Before Electra, only a due penalty divides by the increment.
+  -- Only a due penalty divides by the increment.
   else
     indices.foldlM (applySlashingPenalty · total (min slashed total) ·) state
 

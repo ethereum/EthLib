@@ -68,16 +68,11 @@ private theorem penalty_reads (within : state.RegistryWithinLimit)
 
 /-- The penalty step from Electra succeeds at an index of the registry.
 
-The registry must be within its limit, and the balances must have its size.
-
-The current state shares the starting registry, slot and array sizes, and so does the result.
-
-The current epoch plus half the slashings vector length must be below `2^64`.
-
-No divisor may be zero. -/
+The current state and the result have the starting registry, slot and sizes. -/
 private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWithinLimit)
     (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (perIncrement : Gwei)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
     (halfway : (getCurrentEpoch state).toNat +
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
     -- The penalty per increment, times each effective balance in increments, is below `2^64`.
@@ -119,16 +114,11 @@ private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWi
 
 /-- The penalty step before Electra succeeds at an index of the registry.
 
-The registry must be within its limit, and the balances must have its size.
-
-The current state shares the starting registry, slot and array sizes, and so does the result.
-
-The current epoch plus half the slashings vector length must be below `2^64`.
-
-No divisor may be zero. -/
+The current state and the result have the starting registry, slot and sizes. -/
 private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLimit)
     (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (total adjusted : Gwei) (positive : total ≠ 0)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
     (halfway : (getCurrentEpoch state).toNat +
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
     -- The numerator of each validator is below `2^64`.

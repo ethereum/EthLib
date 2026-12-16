@@ -1035,7 +1035,7 @@ theorem applySlashingPenalty_eq_divisionByZero_iff_of_due {total adjusted : Gwei
         (total = 0 ∧ validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
           adjusted.toNat < 2 ^ 64) := by
   unfold applySlashingPenalty
-  rw [show liftAccessor (getValidatorAt state j) = .ok validator by rw [found]; rfl]
+  rw [liftAccessor_ok.mpr found]
   simp only [bind, Except.bind, due.1, ↓reduceIte, dueEpoch_ok halfway, due.2]
   -- A zero increment fails at the first quotient.
   by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
@@ -1080,7 +1080,7 @@ theorem applySlashingPenaltyElectra_eq_divisionByZero_iff_of_due {perIncrement :
         .error (.accessor (.arith .divisionByZero)) ↔
       preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
   unfold applySlashingPenaltyElectra
-  rw [show liftAccessor (getValidatorAt state j) = .ok validator by rw [found]; rfl]
+  rw [liftAccessor_ok.mpr found]
   simp only [bind, Except.bind, due.1, ↓reduceIte, dueEpoch_ok halfway, due.2]
   -- A zero increment fails at the quotient.
   by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
@@ -1452,7 +1452,7 @@ private theorem applySlashingPenalty_of_increment_eq_zero
     exact (applySlashingPenalty_eq_divisionByZero_iff_of_due found halfway due).2 (.inl zero)
   · rw [ite_eq_right due]
     unfold applySlashingPenalty
-    rw [show liftAccessor (getValidatorAt state j) = .ok validator by rw [found]; rfl]
+    rw [liftAccessor_ok.mpr found]
     simp only [bind, Except.bind]
     -- A validator with no due penalty is not slashed, or has another withdrawable epoch.
     by_cases slashed : validator.slashed = true
@@ -1495,20 +1495,16 @@ private theorem foldlM_applySlashingPenalty_of_increment_eq_zero
       rw [ih (fun k mem => inside k (List.mem_cons_of_mem _ mem))]
       simp [List.mem_cons, or_and_right, exists_or, Array.getElem?_eq_getElem lt, due]
 
-/-- Before Electra, with an increment of 0, the slashings fail exactly when a penalty is due.
+/-- Before Electra, with a zero increment, the slashings fail exactly when a penalty is due.
 
-They then fail with a division by zero, and otherwise keep the state.
-
-The step must first compute the active balance and the scaled sum of the slashed balances.
-
-The current epoch plus half the length of the slashings vector must be below `2^64`. -/
+They then fail with a division by zero, and otherwise keep the state. -/
 theorem processSlashings_eq_of_increment_eq_zero_of_lt_electra (before : fork < .pectra)
     (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total sum : Gwei}
     -- The step computes the active balance and the sum of the recent slashed balances.
     (totalOk : getTotalActiveBalance state = .ok total) (sumOk : slashingsSum state = .ok sum)
-    -- That sum times the multiplier of the fork fits.
+    -- That sum times the multiplier of the fork is below `2^64`.
     (scaled : sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64)
-    -- The current epoch plus half the length of the slashings vector fits too.
+    -- So is the current epoch plus half the length of the slashings vector.
     (halfway : (getCurrentEpoch state).toNat +
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64) :
     processSlashings state =
@@ -1534,16 +1530,14 @@ theorem processSlashings_eq_of_increment_eq_zero_of_lt_electra (before : fork < 
     rintro ⟨j, -, validator, registered, due⟩
     exact anyDue ⟨validator, Array.mem_of_getElem? registered, due⟩
 
-/-- From Electra, with an increment of 0, the slashings fail with a division by zero.
+/-- From Electra, with a zero increment, the slashings fail with a division by zero.
 
-That holds even when no penalty is due.
-
-The step must first compute the active balance and the scaled sum of the slashed balances. -/
+That holds even when no penalty is due. -/
 theorem processSlashings_eq_error_of_increment_eq_zero_of_electra (electra : .pectra ≤ fork)
     (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total sum : Gwei}
     -- The step computes the active balance and the sum of the recent slashed balances.
     (totalOk : getTotalActiveBalance state = .ok total) (sumOk : slashingsSum state = .ok sum)
-    -- That sum times the multiplier of the fork fits.
+    -- That sum times the multiplier of the fork is below `2^64`.
     (scaled :
       sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64) :
     processSlashings state = .error (.accessor (.arith .divisionByZero)) := by
