@@ -9367,41 +9367,57 @@ Its `pruned_access_lists` argument removes lists at named block numbers while ke
 It does not check the order of the list, so only a list in canonical order gives the hash of the header.
 
 The receipt methods return the object `ReceiptInfo` of [`receipt.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/receipt.yaml), with its logs as objects `Log` (`Execution/Rpc/Receipt.lean`).
-The receipt objects of a block are one for each receipt, in order, each built from its transaction and its receipt (`receiptInfos_eq_ok`, `receiptInfo_eq_ok`, `Proofs/Rpc/Receipt.lean`).
-Their logs are numbered `0, 1, 2, …` across the block (`logIndex_receiptInfos`), and the lookup of one receipt returns the object at its index among those of its block (`transactionReceipt_eq_ok`).
-In a valid view, it is the object at that index among the receipts of the number of the block, so both methods give each log the same `logIndex` (`Valid.transactionReceipt_blockReceipts`).
-That theorem takes the block that the lookup returns, which is canonical (`findTransaction_some`).
+[`eth_getTransactionReceipt`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/eth/transaction.yaml#L134-L155) finds the transaction by hash in a canonical block (`findTransaction_some`).
+It builds only the object at the transaction's index, using the cumulative gas and the number of logs before it (`transactionReceipt_eq_ok`, `receiptInfo_eq_ok`, `Proofs/Rpc/Receipt.lean`).
+Earlier frame transactions count toward both totals.
+In a valid view, take a regular transaction found in a canonical block after the lowest.
+The lookup returns its receipt object even when other transactions in that block have frames (`Valid.exists_transactionReceipt_of_regular`).
+
+The [receipt of a frame transaction](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#receipt-encoding) has a status for each frame and none for the transaction.
+EthLib returns `-32603` for its receipt object and for the full list of receipt objects of a block that contains one.
+When the full list exists, it has one object per receipt, in order (`receiptInfos_eq_ok`).
+The logs are numbered from zero across the block (`logIndex_receiptInfos`).
+The single lookup returns the same object at that index (`transactionReceipt_of_receiptInfos`).
+In a valid view, the lookup by block number returns that full list (`Valid.transactionReceipt_blockReceipts`).
+
 A creation has the address that the sender makes at its nonce, and a call has none (`receiptInfo_contractAddress`).
 A receipt object has `blobGasUsed` and `blobGasPrice` exactly for a blob transaction (`receiptInfo_blob`).
 It reports `2^17` blob gas for each versioned hash.
 From Dencun, its blob gas price is the base fee per blob gas that the blob schedule of the chain, at the fork, number and timestamp of the block, gives for the excess blob gas of its header.
-No text of a receipt or a log defines `logIndex`; the section "Log index" of the [notes of `eth_simulateV1`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx) states the rule and says that receipts use it.
-These properties hold whenever the receipt objects of a block are built.
-They are built exactly when the block has one receipt for each transaction, and each transaction has a hash and a sender (`exists_receiptInfos_eq_ok_iff`).
+The section "Log index" of the [notes of `eth_simulateV1`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx) states how receipts number the logs.
+
+The full list exists exactly when each transaction has a hash, a sender and one regular receipt, with no extra receipts (`exists_receiptInfos_eq_ok_iff`).
 That sender is the one that the signature names at the fork of the block.
-Otherwise they fail with `-32603`.
+Otherwise the request for the list fails with `-32603`.
 Computing the contract address of a creation never fails, since each nonce is below `2^256` (`createAddress_ok`, `Proofs/Evm/Call/ContractAddress.lean`).
+
 In a valid view, a canonical block after the lowest has one receipt for each transaction (`Valid.length_receipts`), since it keeps the receipts of its run.
 The run of a body gives one receipt for each transaction (`applyTransactions_receipts_length`, `Proofs/Blocks/Transition.lean`).
-Each signature of the block names a sender (`Valid.exists_recoverSender`, `Proofs/Rpc/Block.lean`).
-Each transaction of the block has a hash (`Valid.exists_transactionHash`), since the run computes the transactions root from their bytes (`transactionsRoot_eq_ok_iff`, `Proofs/Blocks/TypedRoots.lean`).
-So the receipt objects of the block are built (`Valid.exists_receiptInfos`).
-The method for the receipts of a block answers them for a parameter that resolves to that block (`Valid.exists_blockReceipts`).
-The method for one receipt answers the object at the index of a transaction that the lookup by hash finds there (`Valid.exists_transactionReceipt`).
+Each regular transaction has a sender (`Valid.exists_recoverSender`, `Proofs/Rpc/Block.lean`).
+Each transaction has a hash (`Valid.exists_transactionHash`).
+For regular transactions this follows from the transactions root (`transactionsRoot_eq_ok_iff`, `Proofs/Blocks/TypedRoots.lean`).
+For a frame transaction the run computes the signature hash, which suffices to build its [identifying hash](https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#transaction-hash).
+Before Hegotá or in a block with no frame transactions, every receipt is regular and the full list exists (`Valid.receipts_not_frame`, `Valid.exists_receiptInfos`).
+Under those conditions, the block lookup returns the list and a single lookup returns the object at the transaction's index (`Valid.exists_blockReceipts`, `Valid.exists_transactionReceipt`).
+
 The lowest block, the blocks off the canonical chain and the pending block are inputs of the view.
 So no theorem says that their receipt objects are built.
 From Byzantium, the outcome of a receipt object is a status, `true` exactly when the receipt is a success (`outcomeOf_of_byzantium`), which the object writes as `status` `0x1`; before Byzantium it is the state root, which the object writes as `root` (`outcomeOf_of_lt_byzantium`).
 In a valid view, take a canonical block after the lowest.
-Each receipt has the Bloom filter of its logs, and so does each receipt object (`Valid.bloom_receipts`, `Valid.logsBloom_receiptInfos`).
-The cumulative gas of its receipts never decreases (`Valid.cumulativeGasUsed_receipts`), so the gas of the receipt objects adds up to the last cumulative gas (`Valid.sum_gasUsed`).
-The base fee of the block is at most the maximum fee of each transaction (`Valid.baseFee_le_maxFeePerGas`).
-So the effective gas price of each receipt object follows the formula of the description, read in integers (`Valid.effectiveGasPrice_receiptInfos`, `effectiveGasPrice_description`).
-The run of the block reaches each transaction, and on the state that the transaction starts from its sender can buy the gas (`Valid.buyGas_receiptInfos`).
+Each receipt has the Bloom filter of its logs (`Valid.bloom_receipts`).
+The cumulative gas of its receipts never decreases (`Valid.cumulativeGasUsed_receipts`).
+The base fee of the block is at most the maximum fee per gas of each regular transaction (`Valid.baseFee_le_maxFeePerGas`).
+
+When the full list of receipt objects exists, each object has the Bloom filter of its logs (`Valid.logsBloom_receiptInfos`).
+The gas of the objects adds up to the last cumulative gas (`Valid.sum_gasUsed`).
+The effective gas price of each object follows the formula of the description, read in integers (`Valid.effectiveGasPrice_receiptInfos`, `effectiveGasPrice_description`).
+The sender of each transaction can buy the gas on the state that the transaction starts from (`Valid.buyGas_receiptInfos`).
 Buying it lowers the balance of the sender by exactly the gas limit of the transaction times `effectiveGasPrice`.
 A blob transaction also pays `blobGasUsed` times `blobGasPrice`; other types add nothing (`receiptInfo_blob`).
 The theorem states the purchase on that state; that the run of the transaction starts with it rests on the proof, not on the statement.
-From Glamsterdam, EIP-8037 makes the cumulative gas of a receipt the gas that the senders paid.
-As a choice of EthLib, the object copies it, so `gasUsed` is the gas that the sender paid, while the descriptions of `receipt.yaml` read "gas used".
+From Glamsterdam, the cumulative gas of a receipt counts the gas paid for under EIP-8037.
+A frame transaction can name a payer other than the sender.
+For a regular transaction, EthLib takes the difference from the preceding cumulative value, starting at zero, so `gasUsed` gives the gas its sender paid for.
 
 `eth_getLogs` reads the logs that a filter of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/filter.yaml) selects (`Execution/Rpc/Filter.lean`).
 A filter names one block by its hash, or a range of canonical blocks by its bounds, and then the addresses and the topics at each position that it takes.
@@ -9411,14 +9427,18 @@ A number bound above the head makes the range invalid, whatever the other bound,
 So do bounds that resolve above the head or out of order, whatever the pruned history (`filterBlocks_invalid`).
 So two equal bounds between the lowest block and the head are valid, and so is a last bound at the head, as the inclusive range of the method requires.
 A block hash reads the one block of that hash (`filterBlocks_hash`).
-The returned logs are the matching logs of the receipt objects of those blocks, in block order, then in their order in each block (`getLogs_eq_ok`).
-Only a block whose stored receipts hold a log that the filter selects builds its receipt objects, which hash its transactions and recover their senders.
-When every block that the filter reads builds its receipt objects, the answer is the same as when each block builds them (`getLogs_eq`).
-A block without a selected log that fails to build them does not make the method fail.
-When the method fails after its blocks resolve, a block with a selected log fails to build them, with that error (`getLogs_eq_error`).
-Every returned log matches the filter and is a log of a receipt object of a block that the filter reads (`getLogs_sound`).
-When the method answers, every such log that matches is returned, and so is every matching log of the receipts of those blocks (`getLogs_complete`, `getLogs_complete_log`).
-In a valid view, take a canonical block after the lowest.
+
+The node reads the logs of the stored receipts in block order, then in their order in each block (`getLogs_eq_ok`).
+A frame transaction contributes the logs of its frames in frame order.
+Each log object carries its block hash, transaction hash and transaction index, and the logs are numbered across the block before filtering (`receiptLogs_eq_ok`).
+Only blocks with a matching log need transaction hashes.
+When the method fails after its blocks resolve, the error comes from building log objects for such a block (`getLogs_eq_error`).
+
+Every returned log matches the filter and belongs to the stored receipt at its transaction index in a block that the filter reads (`getLogs_sound`).
+When the method answers, it returns every matching log, including frame logs (`getLogs_complete_receiptLogs`, `getLogs_complete_log`).
+When all the receipt objects exist, the answer agrees with filtering their logs (`receiptLogs_of_receiptInfos`, `getLogs_eq`, `getLogs_complete`).
+
+In a valid view, every canonical block after the lowest has log objects, including a block with frame transactions (`Valid.exists_receiptLogs`).
 The logs of its receipts are its logs (`Valid.logs_receipts`), and the Bloom filter of its header is that of its logs (`Valid.logsBloom_eq`).
 So the block has no log that a filter selects when its Bloom filter has none of the addresses of a nonempty list that the filter takes, or none of the topics of a nonempty list that the filter takes at some position (`Valid.not_selects_of_bloom`).
 The source leaves several cases open: a block hash with a bound, an empty topic list at a position, an empty address list, a log with fewer topics than the filter, an omitted bound, the order of the results and a block below the lowest one (`4444` here).

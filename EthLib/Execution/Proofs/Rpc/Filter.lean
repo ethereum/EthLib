@@ -149,23 +149,6 @@ theorem Filter.selects_eq_false_of_length_lt {f : Filter} {log : Log}
     (h : log.topics.length < f.topics.length) : f.selects log = false := by
   simp [Filter.selects, Nat.not_le.mpr h]
 
-/-- Each log object of a receipt object of a block holds a log of the receipts of that block. -/
-private theorem log_mem_receipts {r : BlockRecord} {config : ChainConfig}
-    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) {info : ReceiptInfo}
-    (hinfo : info ∈ infos) {l : LogInfo} (hl : l ∈ info.logs) :
-    l.log ∈ r.receipts.flatMap (·.2.logs) := by
-  obtain ⟨hlen, -, hall⟩ := BlockRecord.receiptInfos_eq_ok h
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hinfo
-  obtain ⟨tx, receipt, -, hrec, hri⟩ := hall k hk
-  obtain ⟨-, -, -, -, -, hlogs, -⟩ := BlockRecord.receiptInfo_eq_ok hri
-  have hk' : k < r.receipts.length := by omega
-  have hrp : receipt = r.receipts[k].2 := by
-    simp [List.getElem?_eq_getElem hk'] at hrec
-    exact hrec.symm
-  refine List.mem_flatMap.mpr ⟨r.receipts[k], List.getElem_mem hk', ?_⟩
-  rw [← hrp, ← hlogs]
-  exact List.mem_map_of_mem hl
-
 /-- A block holds a log that a filter selects when one of its stored receipts does. -/
 theorem Filter.selectsIn_eq_true {f : Filter} {r : BlockRecord} {log : Log}
     (hl : log ∈ r.receipts.flatMap (·.2.logs)) (hs : f.selects log = true) :
@@ -174,23 +157,24 @@ theorem Filter.selectsIn_eq_true {f : Filter} {r : BlockRecord} {log : Log}
   simp only [Filter.selectsIn, List.any_eq_true]
   exact ⟨p, hp, log, hlp, hs⟩
 
-/-- A block that holds no selected log adds no selected log object, once its objects are built. -/
-private theorem filter_logs_eq_nil {f : Filter} {r : BlockRecord} {config : ChainConfig}
-    {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos)
-    (hs : f.selectsIn r = false) :
-    (infos.flatMap (·.logs)).filter (f.selects ·.log) = [] := by
+/-- If no stored log matches, filtering the log objects gives an empty list. -/
+private theorem filter_logs_eq_nil {f : Filter} {r : BlockRecord} {logs : List LogInfo}
+    (h : r.receiptLogs = .ok logs) (hs : f.selectsIn r = false) :
+    logs.filter (f.selects ·.log) = [] := by
   refine List.filter_eq_nil_iff.mpr fun l hl hsel => ?_
-  obtain ⟨info, hinfo, hlinfo⟩ := List.mem_flatMap.mp hl
-  have := Filter.selectsIn_eq_true (log_mem_receipts h hinfo hlinfo) (by simpa using hsel)
+  have hm : l.log ∈ r.receipts.flatMap (·.2.logs) := by
+    rw [← (BlockRecord.receiptLogs_eq_ok h).1]
+    exact List.mem_map_of_mem hl
+  have := Filter.selectsIn_eq_true hm (by simpa using hsel)
   rw [hs] at this
   cases this
 
-/-- Building the receipt objects of the selected blocks only keeps the selected log objects. -/
+/-- Reading the logs of just the selected blocks agrees with filtering all receipt objects. -/
 private theorem mapM_filter_selectsIn {f : Filter} {config : ChainConfig} :
     ∀ {blocks : List BlockRecord} {infos : List (List ReceiptInfo)},
       blocks.mapM (·.receiptInfos config) = .ok infos →
-      ∃ kept, (blocks.filter f.selectsIn).mapM (·.receiptInfos config) = .ok kept ∧
-        (kept.flatten.flatMap (·.logs)).filter (f.selects ·.log) =
+      ∃ kept, (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs = .ok kept ∧
+        kept.flatten.filter (f.selects ·.log) =
           (infos.flatten.flatMap (·.logs)).filter (f.selects ·.log)
   | [], _, h => by
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
@@ -198,40 +182,37 @@ private theorem mapM_filter_selectsIn {f : Filter} {config : ChainConfig} :
     exact ⟨[], rfl, rfl⟩
   | r :: rest, _, h => by
     obtain ⟨is, others, hr, hrest, rfl⟩ := mapM_cons_ok.mp h
+    have hlogs := BlockRecord.receiptLogs_of_receiptInfos hr
     obtain ⟨kept, hkept, heq⟩ := mapM_filter_selectsIn (f := f) hrest
     cases hs : f.selectsIn r with
     | true =>
-      refine ⟨is :: kept, ?_, ?_⟩
+      refine ⟨is.flatMap (·.logs) :: kept, ?_, ?_⟩
       · simp only [List.filter_cons, hs, ↓reduceIte]
-        exact mapM_cons_ok.mpr ⟨is, kept, hr, hkept, rfl⟩
+        exact mapM_cons_ok.mpr ⟨_, kept, hlogs, hkept, rfl⟩
       · simp only [List.flatten_cons, List.flatMap_append, List.filter_append, heq]
     | false =>
       refine ⟨kept, ?_, ?_⟩
       · simpa only [List.filter_cons, hs, Bool.false_eq_true, ↓reduceIte] using hkept
       · simp only [List.flatten_cons, List.flatMap_append, List.filter_append,
-          filter_logs_eq_nil hr hs, List.nil_append, heq]
+          filter_logs_eq_nil hlogs hs, List.nil_append, heq]
 
 namespace ChainView
 
-/-- The logs that the method returns are the matching ones among the receipt objects of blocks.
+/-- The method filters the stored logs in block order, then in log order within each block.
 
-Those blocks are the blocks that it reads with a log that the filter selects.
-
-They come in the order of the blocks, then of the logs in each block. -/
+It reads log objects only for blocks with a matching log. -/
 theorem getLogs_eq_ok {v : ChainView} {f : Filter} {logs : List LogInfo}
     (h : v.getLogs f = .ok logs) :
     ∃ blocks infos, v.filterBlocks f.blocks = .ok blocks ∧
-      (blocks.filter f.selectsIn).mapM (·.receiptInfos v.config) = .ok infos ∧
-      logs = (infos.flatten.flatMap (·.logs)).filter (f.selects ·.log) := by
+      (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs = .ok infos ∧
+      logs = infos.flatten.filter (f.selects ·.log) := by
   unfold getLogs at h
   obtain ⟨blocks, hb, h⟩ := bind_ok_iff.mp h
   unfold matchingLogs at h
   obtain ⟨infos, hi, h⟩ := bind_ok_iff.mp h
   exact ⟨blocks, infos, hb, hi, by simpa [pure, Except.pure] using h.symm⟩
 
-/-- When every block that a filter reads builds its receipt objects, the answer is unchanged.
-
-It is then the selected logs of the objects of all those blocks. -/
+/-- When every block has receipt objects, filtering their logs gives the same answer. -/
 theorem getLogs_eq {v : ChainView} {f : Filter} {blocks : List BlockRecord}
     {infos : List (List ReceiptInfo)} (hb : v.filterBlocks f.blocks = .ok blocks)
     (hi : blocks.mapM (·.receiptInfos v.config) = .ok infos) :
@@ -239,15 +220,15 @@ theorem getLogs_eq {v : ChainView} {f : Filter} {blocks : List BlockRecord}
   obtain ⟨kept, hkept, heq⟩ := mapM_filter_selectsIn (f := f) hi
   simp only [getLogs, matchingLogs, hb, hkept, heq, bind, Except.bind, pure, Except.pure]
 
-/-- When the blocks resolve but the method fails, a block with a selected log fails its objects.
+/-- An error after the blocks resolve comes from a block with a selected log.
 
-The error is that of its receipt objects. -/
+The node could not build the log objects of that block. -/
 theorem getLogs_eq_error {v : ChainView} {f : Filter} {blocks : List BlockRecord}
     {e : Serialization.JsonRpc.RpcError}
     (hb : v.filterBlocks f.blocks = .ok blocks) (h : v.getLogs f = .error e) :
-    ∃ r ∈ blocks, f.selectsIn r = true ∧ r.receiptInfos v.config = .error e := by
+    ∃ r ∈ blocks, f.selectsIn r = true ∧ r.receiptLogs = .error e := by
   simp only [getLogs, matchingLogs, hb, bind, Except.bind] at h
-  cases hm : (blocks.filter f.selectsIn).mapM (·.receiptInfos v.config) with
+  cases hm : (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs with
   | ok infos => simp [hm, pure, Except.pure] at h
   | error e' =>
     rw [hm] at h
@@ -255,22 +236,6 @@ theorem getLogs_eq_error {v : ChainView} {f : Filter} {blocks : List BlockRecord
     obtain ⟨r, hr, hre⟩ := exists_mem_of_mapM_error hm
     obtain ⟨hr, hs⟩ := List.mem_filter.mp hr
     exact ⟨r, hr, hs, hre⟩
-
-/-- Each log object of a receipt object of a block has the hash of that block. -/
-private theorem receiptInfo_blockHash {r : BlockRecord} {config : ChainConfig}
-    {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
-    {info : ReceiptInfo} (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
-    ∀ l ∈ info.logs, l.blockHash = r.hash := by
-  unfold BlockRecord.receiptInfo BlockRecord.logInfos at h
-  obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
-  obtain ⟨ti, hti, h⟩ := bind_ok_iff.mp h
-  obtain ⟨sender, hash, -, -, rfl⟩ := BlockRecord.transactionInfo_eq_ok.mp hti
-  cases hto : tx.to <;> simp only [hto] at h <;>
-    obtain ⟨address, -, h⟩ := bind_ok_iff.mp h <;> cases Except.ok.inj h
-  all_goals
-    simp only [List.mem_map, Prod.exists]
-    rintro l ⟨x, i, -, rfl⟩
-    rfl
 
 /-- A number bound above the head makes the range invalid, whatever the other bound. -/
 theorem filterBlocks_aboveHead {v : ChainView} {fromBlock toBlock : Option BlockParam} {n : Nat}
@@ -368,45 +333,53 @@ theorem filterBlocks_hash {v : ChainView} {hash : Hash32} {blocks : List BlockRe
     have := List.find?_some (p := fun r : BlockRecord => r.hash == hash) hf
     exact ⟨r, rfl, List.mem_of_find?_eq_some hf, by simpa using this⟩
 
-/-- Soundness: every log that a filter returns matches it, and is a log of a block that it reads.
+/-- Each returned log matches the filter and comes from a block that the filter reads.
 
-The log is in the receipt object of a transaction of that block. -/
+Its transaction index identifies both its transaction and its stored receipt. -/
 theorem getLogs_sound {v : ChainView} {f : Filter} {logs : List LogInfo}
     (h : v.getLogs f = .ok logs) :
     ∃ blocks, v.filterBlocks f.blocks = .ok blocks ∧ ∀ l ∈ logs, f.selects l.log = true ∧
-      ∃ r ∈ blocks, ∃ infos, r.receiptInfos v.config = .ok infos ∧
-        ∃ info ∈ infos, l ∈ info.logs := by
+      ∃ r ∈ blocks, l.blockHash = r.hash ∧ ∃ tx receipt,
+        r.block.transactions[l.transactionIndex]? = some tx ∧
+        r.receipts[l.transactionIndex]?.map Prod.snd = some receipt ∧
+        transactionHash tx = .ok l.transactionHash ∧ l.log ∈ receipt.logs := by
   obtain ⟨blocks, infos, hb, hi, rfl⟩ := getLogs_eq_ok h
   refine ⟨blocks, hb, fun l hl => ?_⟩
   obtain ⟨hl, hs⟩ := List.mem_filter.mp hl
-  refine ⟨by simpa using hs, ?_⟩
-  obtain ⟨info, hinfo, hlinfo⟩ := List.mem_flatMap.mp hl
-  obtain ⟨is, his, hinfo⟩ := List.mem_flatten.mp hinfo
+  obtain ⟨is, his, hlinfo⟩ := List.mem_flatten.mp hl
   obtain ⟨r, hr, hri⟩ := mapM_ok_mem hi is his
-  exact ⟨r, (List.mem_filter.mp hr).1, is, hri, info, hinfo, hlinfo⟩
+  exact ⟨by simpa using hs, r, (List.mem_filter.mp hr).1,
+    (BlockRecord.receiptLogs_eq_ok hri).2.2 l hlinfo⟩
 
-/-- Completeness: every log of a block that a filter reads, which matches the filter, is returned.
+/-- Every matching log object of a block that the filter reads is returned, including frame logs.
+-/
+theorem getLogs_complete_receiptLogs {v : ChainView} {f : Filter} {logs : List LogInfo}
+    (h : v.getLogs f = .ok logs) {blocks : List BlockRecord}
+    (hb : v.filterBlocks f.blocks = .ok blocks) {r : BlockRecord} (hr : r ∈ blocks)
+    {infos : List LogInfo} (hi : r.receiptLogs = .ok infos)
+    {l : LogInfo} (hl : l ∈ infos) (hs : f.selects l.log = true) :
+    l ∈ logs := by
+  obtain ⟨blocks', infos', hb', hi', rfl⟩ := getLogs_eq_ok h
+  obtain rfl : blocks = blocks' := Except.ok.inj (hb.symm.trans hb')
+  have hm : l.log ∈ r.receipts.flatMap (·.2.logs) := by
+    rw [← (BlockRecord.receiptLogs_eq_ok hi).1]
+    exact List.mem_map_of_mem hl
+  have hsel := Filter.selectsIn_eq_true hm hs
+  obtain ⟨is, his, hris⟩ := exists_mem_of_mapM_ok hi' (List.mem_filter.mpr ⟨hr, hsel⟩)
+  obtain rfl : infos = is := Except.ok.inj (hi.symm.trans hris)
+  exact List.mem_filter.mpr ⟨List.mem_flatten.mpr ⟨infos, his, hl⟩, by simpa using hs⟩
 
-That holds whenever the method returns logs. -/
+/-- Each matching log of a receipt object of a block that the filter reads is returned. -/
 theorem getLogs_complete {v : ChainView} {f : Filter} {logs : List LogInfo}
     (h : v.getLogs f = .ok logs) {blocks : List BlockRecord}
     (hb : v.filterBlocks f.blocks = .ok blocks) {r : BlockRecord} (hr : r ∈ blocks)
     {infos : List ReceiptInfo} (hi : r.receiptInfos v.config = .ok infos) {info : ReceiptInfo}
     (hinfo : info ∈ infos) {l : LogInfo} (hl : l ∈ info.logs) (hs : f.selects l.log = true) :
-    l ∈ logs := by
-  obtain ⟨blocks', infos', hb', hi', rfl⟩ := getLogs_eq_ok h
-  obtain rfl : blocks = blocks' := Except.ok.inj (hb.symm.trans hb')
-  have hsel := Filter.selectsIn_eq_true (log_mem_receipts hi hinfo hl) hs
-  obtain ⟨is, his, hris⟩ := exists_mem_of_mapM_ok hi' (List.mem_filter.mpr ⟨hr, hsel⟩)
-  obtain rfl : infos = is := Except.ok.inj (hi.symm.trans hris)
-  refine List.mem_filter.mpr ⟨List.mem_flatMap.mpr
-    ⟨info, List.mem_flatten.mpr ⟨infos, his, hinfo⟩, hl⟩, by simpa using hs⟩
+    l ∈ logs :=
+  getLogs_complete_receiptLogs h hb hr (BlockRecord.receiptLogs_of_receiptInfos hi)
+    (List.mem_flatMap.mpr ⟨info, hinfo, hl⟩) hs
 
-/-- Completeness for the logs of a block: each log of its receipts that matches is returned.
-
-It comes as an object of the block that it is a log of.
-
-That holds whenever the method returns logs. -/
+/-- Every matching log in the stored receipts is returned with its block hash. -/
 theorem getLogs_complete_log {v : ChainView} {f : Filter} {logs : List LogInfo}
     (h : v.getLogs f = .ok logs) {blocks : List BlockRecord}
     (hb : v.filterBlocks f.blocks = .ok blocks) {r : BlockRecord} (hr : r ∈ blocks) {log : Log}
@@ -416,19 +389,10 @@ theorem getLogs_complete_log {v : ChainView} {f : Filter} {logs : List LogInfo}
   obtain rfl : blocks = blocks' := Except.ok.inj (hb.symm.trans hb')
   have hsel := Filter.selectsIn_eq_true hl hs
   obtain ⟨is, -, hris⟩ := exists_mem_of_mapM_ok hi' (List.mem_filter.mpr ⟨hr, hsel⟩)
-  obtain ⟨hlen, -, hall⟩ := BlockRecord.receiptInfos_eq_ok hris
-  obtain ⟨p, hp, hlp⟩ := List.mem_flatMap.mp hl
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hp
-  have hk' : k < is.length := by omega
-  obtain ⟨tx, receipt, -, hrec, hri⟩ := hall k hk'
-  obtain ⟨-, -, -, -, -, hlogs, -⟩ := BlockRecord.receiptInfo_eq_ok hri
-  have hrp : receipt = r.receipts[k].2 := by
-    simp [List.getElem?_eq_getElem hk] at hrec
-    exact hrec.symm
-  rw [hrp] at hlogs
-  obtain ⟨l, hlmem, hll⟩ := List.mem_map.mp (hlogs ▸ hlp : log ∈ is[k].logs.map (·.log))
-  refine ⟨l, getLogs_complete h hb hr hris (List.getElem_mem hk') hlmem
-    (by rw [hll]; exact hs), hll, receiptInfo_blockHash hri l hlmem⟩
+  obtain ⟨hlogs, -, hm⟩ := BlockRecord.receiptLogs_eq_ok hris
+  rw [← hlogs] at hl
+  obtain ⟨l, hlmem, rfl⟩ := List.mem_map.mp hl
+  exact ⟨l, getLogs_complete_receiptLogs h hb hr hris hlmem hs, rfl, (hm l hlmem).1⟩
 
 /-- In a valid view, the logs of the receipts of a canonical block after the lowest are its logs. -/
 theorem Valid.logs_receipts {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal) {i : Nat}

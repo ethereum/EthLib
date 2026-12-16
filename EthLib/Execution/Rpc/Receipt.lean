@@ -226,6 +226,10 @@ def receiptInfosFrom (r : BlockRecord) (config : ChainConfig) :
       (firstLog + receipt.logs.length) rest
     return info :: infos
 
+/-- The node needs one receipt per transaction to pair them by index. -/
+def receiptCountError : RpcError :=
+  internalError.toRpcError (some "receipts: not one per transaction")
+
 /-- The receipt objects of the transactions of a block, in order.
 
 It fails when the block does not have one receipt for each transaction. -/
@@ -233,7 +237,32 @@ def receiptInfos (r : BlockRecord) (config : ChainConfig) : Except RpcError (Lis
   -- One receipt per transaction, else EthLib's choice of code -32603.
   if r.block.transactions.length = r.receipts.length then
     r.receiptInfosFrom config 0 0 0 (r.block.transactions.zip (r.receipts.map (·.2)))
-  else .error (internalError.toRpcError (some "receipts: not one per transaction"))
+  else .error receiptCountError
+
+/-- The logs from transaction `index` on, with `firstLog` logs before them in the block.
+
+[EIP-8141][receipt] counts the logs of a frame transaction in frame order.
+
+Its [transaction hash][hash] identifies the transaction in each log.
+
+[receipt]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#receipt-encoding
+[hash]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#transaction-hash -/
+def receiptLogsFrom (r : BlockRecord) :
+    Nat → Nat → List (Transaction × Receipt r.fork) → Except RpcError (List LogInfo)
+  | _, _, [] => .ok []
+  | index, firstLog, (tx, receipt) :: rest => do
+    -- A log needs the transaction hash even when the receipt has no transaction status.
+    let hash ← (transactionHash tx).mapError fun _ => encodingError "transaction hash"
+    let logs := receipt.logs
+    -- Count all logs before the next transaction, including those outside the filter.
+    let more ← r.receiptLogsFrom (index + 1) (firstLog + logs.length) rest
+    return r.logInfos index firstLog hash logs ++ more
+
+/-- The logs of the stored receipts, numbered from zero across the block. -/
+def receiptLogs (r : BlockRecord) : Except RpcError (List LogInfo) :=
+  if r.block.transactions.length = r.receipts.length then
+    r.receiptLogsFrom 0 0 (r.block.transactions.zip (r.receipts.map (·.2)))
+  else .error receiptCountError
 
 end BlockRecord
 
@@ -249,18 +278,25 @@ def blockReceipts (v : ChainView) (p : BlockParam) :
   | none => return none
   | some r => some <$> r.receiptInfos v.config
 
-/-- The receipt object of the transaction of a hash, or none when no canonical block has one.
+/-- The [receipt][method] of the transaction with the given hash in a canonical block.
 
-It is the object at the index of the transaction among those of its block. -/
+The lookup returns none when no canonical block holds that transaction.
+
+[method]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/eth/transaction.yaml#L134-L155 -/
 def transactionReceipt (v : ChainView) (hash : Hash32) : Except RpcError (Option ReceiptInfo) :=
   match v.findTransaction hash with
-  -- The method gives null for an unknown transaction; EthLib also gives null for a side block only.
+  -- The method gives null for a transaction outside the canonical chain.
   --
   -- The view holds every block it finds, so it never answers 4444, which the method allows.
   | none => .ok none
-  | some (r, _, index) => do
-    let infos ← r.receiptInfos v.config
-    return infos[index]?
+  | some (r, tx, index) =>
+    if r.block.transactions.length = r.receipts.length then
+      match r.receipts[index]? with
+      | none => .error BlockRecord.receiptCountError
+      | some (_, receipt) =>
+        -- Earlier receipts supply the cumulative gas and log count even for frame transactions.
+        some <$> r.receiptInfo v.config index (r.gasBefore index) (r.logsBefore index) tx receipt
+    else .error BlockRecord.receiptCountError
 
 end ChainView
 

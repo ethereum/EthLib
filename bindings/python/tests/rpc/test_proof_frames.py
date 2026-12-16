@@ -1,4 +1,4 @@
-"""A block whose frame transaction carries a leanSPHINCS proof, served by the JSON-RPC export."""
+"""JSON-RPC answers for blocks with proof frames, including a signed leanSPHINCS claim."""
 
 import json
 import re
@@ -8,6 +8,7 @@ from typing import Final, NamedTuple
 
 import pytest
 
+import json_values
 import yaml_values
 from ethlib.cryptography import leansphincs, secp256k1
 from ethlib.cryptography.keccak import keccak256
@@ -26,7 +27,7 @@ from frame_transactions import (
 )
 from json_values import as_object, as_str
 from raising import raises
-from rlp_items import as_int, as_list
+from rlp_items import as_bytes, as_int, as_list
 
 # The signature of the signature hash and four zero bytes, by lean-sphincs's Python reference.
 # `tests/sources.toml` and `SHA256SUMS` pin it, and `format.md` beside it says how it was made.
@@ -41,6 +42,10 @@ CHAIN_ID: Final = 1337
 # The sender approves with a secp256k1 key, which the default code of a VERIFY frame checks.
 SENDER_KEY: Final = bytes(31) + b"\x01"
 SENDER: Final = secp256k1.address(SENDER_KEY)
+OTHER_KEY: Final = bytes(31) + b"\x02"
+# The type 2 call and each of the two DEFAULT frames call a different contract.
+LOGGER: Final = b"\x22" * 20
+FRAME_LOGGERS: Final = (b"\x33" * 20, b"\x44" * 20)
 
 
 # The request contracts of Hegotá: EIP-7002, EIP-7251, and two each of EIP-8282 and EIP-8483.
@@ -129,10 +134,13 @@ def _claim_key() -> bytes:
 
 
 def _state() -> bytes:
-    """The state of the genesis block: the funded sender, and the request contracts."""
+    """The state of the genesis block: funded senders, loggers and request contracts."""
     sender = [SENDER, b"", int_bytes(10**18), b"", []]
     contracts = [[bytes.fromhex(a), b"", b"", b"\x00", []] for a in REQUEST_CONTRACTS]
-    return rlp.encode([sender, *contracts])
+    other = [secp256k1.address(OTHER_KEY), b"", int_bytes(10**18), b"", []]
+    # PUSH0 PUSH0 LOG0 STOP emits one empty log.
+    loggers = [[a, b"", b"", bytes.fromhex("5f5fa000"), []] for a in (LOGGER, *FRAME_LOGGERS)]
+    return rlp.encode([sender, other, *loggers, *contracts])
 
 
 @cache
@@ -160,26 +168,47 @@ def _proof_frame(verifier: bytes, key: bytes, proof: bytes, gas: int) -> list[It
     return frame(Mode.PROOF, execution=gas, target=verifier, data=key + bytes(32) + proof)
 
 
-def _transaction(key: bytes, leansphincs_proof: bytes, secp256k1_proof: bytes) -> list[Item]:
-    """The seven fields of the frame transaction, with the leanSPHINCS claim and the two proofs."""
+def _transaction(proofs: list[Item], calls: list[Item], secp256k1_proof: bytes) -> list[Item]:
+    """The proof frames, the sender's approval and the calls it authorizes."""
     frames: list[Item] = [
-        # The leanSPHINCS verifier costs 21200 gas, after the frame's access to its address.
-        _proof_frame(LEANSPHINCS_VERIFIER, key, leansphincs_proof, 30_000),
+        *proofs,
         _proof_frame(SECP256K1_VERIFIER, bytes(12) + SENDER, secp256k1_proof, 10_000),
-        # The default code approves when the transaction proves the sender's secp256k1 claim.
         frame(Mode.VERIFY, execution=50_000, flags=APPROVE_EXECUTION_AND_PAYMENT),
+        *calls,
     ]
     return [int_bytes(CHAIN_ID), [], b"", SENDER, frames, [int_bytes(10**16), int_bytes(1)], []]
 
 
-def _signed(key: bytes, leansphincs_proof: bytes) -> bytes:
-    """The frame transaction with this leanSPHINCS claim, and the sender's secp256k1 proof."""
+def _signed_frames(proofs: list[Item], calls: list[Item]) -> bytes:
     # The signature hash holds the length of each proof, not its bytes.
-    message = signature_hash(_transaction(key, leansphincs_proof, bytes(65)))
+    message = signature_hash(_transaction(proofs, calls, bytes(65)))
     signature = secp256k1.sign(SENDER_KEY, message)
-    # The secp256k1 verifier takes `v || r || s`, and the signer gives `r || s || v`.
-    secp256k1_proof = signature[64:] + signature[:64]
-    return b"\x06" + rlp.encode(_transaction(key, leansphincs_proof, secp256k1_proof))
+    # The secp256k1 verifier takes v || r || s, and the signer gives r || s || v.
+    proof = signature[64:] + signature[:64]
+    return b"\x06" + rlp.encode(_transaction(proofs, calls, proof))
+
+
+def _signed(key: bytes, leansphincs_proof: bytes) -> bytes:
+    # The leanSPHINCS verifier costs 21200 gas after access to its address.
+    return _signed_frames([_proof_frame(LEANSPHINCS_VERIFIER, key, leansphincs_proof, 30_000)], [])
+
+
+def _ordinary_call() -> bytes:
+    """A type 2 call from a different sender so either transaction can go first."""
+    fields: list[Item] = [
+        int_bytes(CHAIN_ID),
+        b"",
+        b"\x03",
+        int_bytes(2_000_000_000),
+        int_bytes(100_000),
+        LOGGER,
+        b"",
+        b"",
+        [],
+    ]
+    signature = secp256k1.sign(OTHER_KEY, keccak256(b"\x02" + rlp.encode(fields)))
+    r, s, v = signature[:32], signature[32:64], signature[64]
+    return b"\x02" + rlp.encode([*fields, int_bytes(v), r.lstrip(b"\0"), s.lstrip(b"\0")])
 
 
 def _parent() -> list[tuple[str, bytes, list[bytes]]]:
@@ -204,12 +233,12 @@ def _first_header() -> list[Item]:
     return header
 
 
-def _block(tx: bytes) -> bytes:
-    """The block of the transaction after genesis, with the header fields that its run gives."""
+def _block(*txs: bytes) -> bytes:
+    """Block 1 with the header fields that its execution gives."""
     header = _first_header()
     # Each run reports the first field of the header that disagrees with it.
     for _ in range(len(OUTPUT_FIELDS) + 1):
-        block = rlp.encode([header, [tx], [], []])
+        block = rlp.encode([header, list(txs), [], []])
         try:
             blocks.state_transition(CONFIG, _state(), _parent(), FORK, block)
         except BlockError as error:
@@ -244,7 +273,8 @@ def _request(method: str, params: list[object]) -> str:
 
 def test_case_signs_the_signature_hash() -> None:
     # The proofs leave the signature hash, so a placeholder of the right length gives it.
-    sig_hash = signature_hash(_transaction(_claim_key(), bytes(len(_proof())), bytes(65)))
+    claim = _proof_frame(LEANSPHINCS_VERIFIER, _claim_key(), bytes(len(_proof())), 30_000)
+    sig_hash = signature_hash(_transaction([claim], [], bytes(65)))
     # The verifier checks a signature of the 32-byte message of the claim, then four zero bytes.
     assert _case().message == sig_hash + bytes(4)
 
@@ -258,11 +288,86 @@ def test_block_with_the_proof_is_served() -> None:
     block = _valid_block()
     [answer] = _serve(block, [_request("eth_getBlockByNumber", ["latest", False])])
     assert answer is not None
-    result = json.loads(answer)["result"]
+    result = as_object(json_values.parse(answer), "result")
     assert result["number"] == "0x1"
     assert result["hash"] == "0x" + blocks.header_hash(FORK, rlp.encode(_header(block))).hex()
     tx_hash = transactions.tx_hash(FORK, _signed(_claim_key(), _proof()))
     assert result["transactions"] == ["0x" + tx_hash.hex()]
+
+
+def _frame_hash(tx: bytes) -> str:
+    """EIP-8141, Transaction Hash, for the mixed block's single proof frame."""
+    fields = as_list(rlp.decode(tx[1:]))
+    # The first 64 bytes of the frame data hold the key and the message.
+    proof = as_bytes(fields, 4, 0, 5)[64:]
+    witness_hash = keccak256(keccak256(proof))
+    return "0x" + keccak256(b"\x06" + rlp.encode([signature_hash(fields), witness_hash])).hex()
+
+
+@pytest.mark.parametrize("ordinary_index", [0, 1])
+def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
+    ordinary = _ordinary_call()
+    calls: list[Item] = [frame(Mode.DEFAULT, execution=50_000, target=a) for a in FRAME_LOGGERS]
+    framed = _signed_frames([], calls)
+    txs = [framed]
+    txs.insert(ordinary_index, ordinary)
+    block = _block(*txs)
+    ordinary_hash = "0x" + keccak256(ordinary).hex()
+    frame_hash = _frame_hash(framed)
+    address = "0x" + LOGGER.hex()
+    replies = _serve(
+        block,
+        [
+            _request("eth_getTransactionReceipt", [ordinary_hash]),
+            _request("eth_getLogs", [{}]),
+            _request("eth_getLogs", [{"address": address}]),
+            _request("eth_getLogs", [{"address": "0x" + FRAME_LOGGERS[1].hex()}]),
+            _request("eth_getLogs", [{"address": "0x" + SENDER.hex()}]),
+            _request("eth_getTransactionReceipt", ["0x" + "00" * 32]),
+            _request("eth_getTransactionReceipt", [frame_hash]),
+            _request("eth_getBlockReceipts", ["latest"]),
+        ],
+    )
+    receipt, all_logs, selected, second, empty, unknown, direct, whole = [
+        as_object(json_values.parse(reply)) for reply in replies if reply is not None
+    ]
+    info = as_object(receipt, "result")
+    assert info["transactionHash"] == ordinary_hash
+    assert info["transactionIndex"] == hex(ordinary_index)
+    assert info["status"] == "0x1"
+    # EIP-2780 charges 15000 for the call. The two PUSH0s cost 4 and LOG0 costs 375.
+    log_gas = 4 + 375
+    ordinary_gas = 15_000 + log_gas
+    # EIP-8141, Gas Accounting. The claim has 44 zero and 20 nonzero bytes.
+    # All 65 bytes of the proof count as nonzero.
+    intrinsic = 12_000 + 4 * 475 + 4 * (44 + 4 * (20 + 65))
+    # The proof costs its limit, VERIFY accesses the warm sender and both calls are cold.
+    frame_gas = intrinsic + 10_000 + 100 + 2 * (3_000 + log_gas)
+    cumulative = ordinary_gas + (frame_gas if ordinary_index else 0)
+    assert int(as_str(info, "gasUsed"), 16) == ordinary_gas
+    assert int(as_str(info, "cumulativeGasUsed"), 16) == cumulative
+
+    # EIP-8141 counts each frame's logs in order, even when the filter drops them.
+    expected = [("0x" + a.hex(), frame_hash, hex(1 - ordinary_index)) for a in FRAME_LOGGERS]
+    expected.insert(2 * ordinary_index, (address, ordinary_hash, hex(ordinary_index)))
+    logs = [as_object(log) for log in json_values.as_list(all_logs, "result")]
+    assert [
+        (log["address"], log["transactionHash"], log["transactionIndex"]) for log in logs
+    ] == expected
+    assert [log["logIndex"] for log in logs] == ["0x0", "0x1", "0x2"]
+    assert selected["result"] == info["logs"] == [logs[2 * ordinary_index]]
+    assert second["result"] == [logs[2 - ordinary_index]]
+    assert empty["result"] == []
+    assert unknown["result"] is None
+    # A frame receipt has no single status. Its own JSON object remains unsupported.
+    assert (
+        direct["error"]
+        == whole["error"]
+        == {
+            "code": -32603,
+            "message": "Internal error: receipt: a frame receipt has no status",
+        }
+    )
 
 
 def _assert_claim_fails(key: bytes, proof: bytes) -> None:

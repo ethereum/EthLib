@@ -194,14 +194,12 @@ def filterBlocks (v : ChainView) : FilterBlocks → Except RpcError (List BlockR
       first ≤ r.block.header.number && r.block.header.number ≤ last
 
 /-- The logs of some blocks that match a filter, in the order of the blocks, then of the logs. -/
-def matchingLogs (v : ChainView) (f : Filter) (blocks : List BlockRecord) :
-    Except RpcError (List LogInfo) := do
-  -- The receipt objects of a block hash its transactions and recover their senders.
-  --
-  -- So only the blocks with a log that the filter selects build them.
-  let infos ← (blocks.filter f.selectsIn).mapM (·.receiptInfos v.config)
-  -- The logs of those blocks in order, each block's in their order, that the filter selects.
-  return (infos.flatten.flatMap (·.logs)).filter (f.selects ·.log)
+def matchingLogs : (v : ChainView) → (f : Filter) → (blocks : List BlockRecord) →
+    Except RpcError (List LogInfo) := fun _ f blocks => do
+  -- Only a block with a selected log needs the hashes of its transactions.
+  let logs ← (blocks.filter f.selectsIn).mapM BlockRecord.receiptLogs
+  -- Keep block order and log order, with the indices the logs had before filtering.
+  return logs.flatten.filter (f.selects ·.log)
 
 /-- The logs that a filter selects, as `eth_getLogs` returns them.
 

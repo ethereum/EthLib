@@ -5438,6 +5438,15 @@ Not yet released.
   The test helper `pyspecStarkStandIn` now checks the signatures with leanVM and takes only the statements and proof bytes.
   To keep your own rule for Lake's `shared` target, set [`disableStatementShared`](BUILDING.md#module-boundaries) to `"1"` on the EthLib dependency.
 
+- From Hegotá, `eth_getTransactionReceipt` returns the receipt of a regular transaction even when its block also has frame transactions.
+  `eth_getLogs` includes the logs of the frames and keeps the index of each log across the block.
+  A request for a frame receipt or the full list of receipts of such a block still gets `-32603`.
+  In Lean, `transactionReceipt_eq_ok` identifies the stored receipt and the gas and log counts before it.
+  Use `Valid.exists_transactionReceipt_of_regular` (new) for a regular transaction in a mixed block.
+  Pass the successful construction of the full list to `Valid.transactionReceipt_blockReceipts` to compare the two methods.
+  `getLogs_eq_ok` and `getLogs_eq_error` now use `BlockRecord.receiptLogs` (new), and `getLogs_sound` identifies the stored receipt and transaction that produced each log.
+  Use `getLogs_complete_receiptLogs` (new) for log objects in a mixed block.
+
 - In Lean, the pre-active row of the PQ entry record charges one deposit cap less ([#6382](https://github.com/ethereum/EthLib/pull/6382)).
   It charged the cap for each epoch from that of the split state through `high + 1`, but the stake grows only at the epochs after it.
   `preActiveStake_add_fundingCarry_le_of_run` (new, `Consensus/Proofs/AccountablePq/PqEntryPreActive.lean`) bounds the growth along any run that starts from Electra, after the Altair fork epoch, and ends before PQ.
