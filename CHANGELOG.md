@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the program logic has rules for a frame that halts on a stack too short for its opcode, at every fork, and on an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair; `evm_fault` applies them.
-  `shortG`, `short`, `no_wordsG` and `no_words` (new, `Execution/Proofs/Evm/Logic/Fault.lean`) go from a running frame to a frame that halted with an error that does not abort, with no output and no gas, keeping its state and substate.
-  `At.faultsG` (new, same file) proves such a rule from a step that fails from every frame with the code, the program counter and the stack, and shows that the step is monotone in gas.
+- In Lean, the program logic has rules for a frame that halts on a stack too short for its opcode, at every fork, and on an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair; `evm_fault` applies them ([#6440](https://github.com/ethereum/EthLib/pull/6440)).
+  `stack_shortG`, `stack_short`, `immediate_invalidG` and `immediate_invalid` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) go from a running frame to a frame that halted with an error that does not abort, with no output and no gas, keeping its state and substate.
+  `At.faultG_of_fails` (new, same file) proves such a rule from a step that fails from every frame with the code, the program counter and the stack, and shows that the step is monotone in gas.
 
   No existing statement changes.
 

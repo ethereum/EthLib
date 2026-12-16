@@ -2376,7 +2376,7 @@ EXCHANGE exchanges the words at depths `n` and `m`, counted from 0 at the top (`
 The tactics `evm_step` and `evm_stepG` of `Logic/Steps.lean` apply these rules and decode the byte after the opcode.
 `evm_stepG` works over the steps from frames that are monotone in gas.
 A byte that encodes no depth or pair, a stack too short for the depth, and DUPN on a full stack halt the frame.
-`Logic/Fault.lean` has the rules for the first two halts.
+`Logic/FaultTables.lean` has the rules for the first two halts.
 No rule covers DUPN on a full stack.
 `Logic/NatCode.lean` stores a code of `size` bytes as one natural number.
 It states the size of the code, its bytes and the data of a PUSH from that number.
@@ -2390,10 +2390,10 @@ The tactic proves nothing on its own: each step it takes applies one of the rule
 The caller discards that state; no theorem here states it.
 `Logic.invalid` is the rule for a byte that is no opcode at the fork, such as `0xfe` at every fork.
 `Logic.jump_invalid` and `Logic.jumpi_invalid` are the rules for a jump to a position that is not a valid jump destination.
-`Logic.short` is the rule for a stack that holds fewer words than the opcode takes, for every opcode at every fork.
-`Logic.no_words` is the rule for an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair.
-These two leave the error unnamed, since it comes from the first check of the instruction that fails.
-No rule of the logic covers an opcode whose step overflows the stack, or that has less gas than its constant price.
+`Logic.stack_short` (`Logic/FaultTables.lean`) is the rule for a stack that holds fewer words than the opcode takes, for every opcode at every fork.
+`Logic.immediate_invalid` (same file) is the rule for an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair.
+These two state only that the error does not abort, since it comes from the first check of the instruction that fails.
+No rule here covers the other exceptional halts, such as a stack overflow or too little gas for the constant price.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.
@@ -2608,8 +2608,8 @@ That step continues, halts exceptionally, or resumes after a message that the ru
 `Hoare.of_wp` turns the weakest precondition of an opcode with an instruction into a triple of one step, by `Logic.wp_iff_step`.
 `At.rule` is proved from it, and `Step.of_instruction`, which `At.ruleG` and `At.ruleGA` use, from `Logic.wp_iff_step`.
 The rules of a step that sends a message (`HoareUnder.of_child`, `HoareOn.of_child`) are proved from `Logic.wpFrame_iff`.
-Most rules of an exceptional halt (`Logic/Fault.lean`) state the error of the step directly.
-`Logic.short` and `Logic.no_words` take the error from the tables of the opcode, by `step_eq_error_of_length_lt` and `step_eq_error_of_stackWords_eq_none`.
+The rules of an exceptional halt (`Logic/Fault.lean`) state the error of the step directly.
+`Logic.stack_short` and `Logic.immediate_invalid` prove from the tables of the opcode that the step fails, by `step_eq_error_of_length_lt` and `step_eq_error_of_stackWords_eq_none`; they do not name the error.
 `runFrame_eq_of_reaches` proves that `runFrame` runs a frame as it runs each frame that it reaches.
 It holds for every relation whose steps `runFrame` runs alike at both ends, as `Step` and `StepBy` do.
 A runner can also fail on a message, and then `runFrame` fails with the error of the runner.
@@ -2820,8 +2820,8 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.HoareG.toHoare` proves that such a triple is a triple over `Step`.
 `Logic.At.ruleG` is the rule of an opcode whose instruction is `RunMono`.
 `Logic.invalidG` (`Logic/Fault.lean`) is the rule for a byte that is no opcode at the fork, and `Logic.invalid` follows from it.
-`Logic.shortG` and `Logic.no_wordsG` are the rules for a short stack and for an immediate byte that encodes no words.
-`Logic.short` and `Logic.no_words` follow from them.
+`Logic.stack_shortG` and `Logic.immediate_invalidG` are the rules for a short stack and for an immediate byte that encodes no words.
+`Logic.stack_short` and `Logic.immediate_invalid` follow from them.
 Their steps fail with any gas, so they are monotone in gas.
 `Logic.reaches_low` proves that these steps from a frame `l` with `k` more gas follow the run of `l`, when that run ends with no error.
 `Logic.low_of_reaches` proves that a stopped frame these steps reach is then the end of the run of `l`, with `k` more gas.

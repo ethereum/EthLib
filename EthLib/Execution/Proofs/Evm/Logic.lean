@@ -56,6 +56,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.GasMono
 public import EthLib.Execution.Proofs.Evm.Logic.RunMono
 public import EthLib.Execution.Proofs.Evm.Logic.NoAbort
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
+-- The tables of the opcodes give the halts on a short stack and on a bad immediate byte.
+public import EthLib.Execution.Proofs.Evm.Logic.FaultTables
 -- By steps monotone in gas, a run with less gas follows the run with more gas, or it fails.
 public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 -- Upper bounds on the gas of a run add along code and loops, and take the larger branch.
