@@ -53,7 +53,7 @@ def zip_file(members: dict[str, bytes], links: dict[str, str] | None = None) -> 
 
 
 class StopHalfway:
-    """A text file whose first write keeps half of its text and then fails."""
+    """A text file whose writes keep half of their text and then fail."""
 
     def __init__(self, stream: IO[str]) -> None:
         self.stream = stream

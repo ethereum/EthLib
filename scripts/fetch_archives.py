@@ -205,11 +205,13 @@ def _read_names(path: Path) -> list[str]:
 def _write_names(path: Path, names: list[str], *, indent: int | None = None) -> None:
     """Replace a cache index only once the new list has been written and closed."""
     # The caller holds the archive's lock, so no other process writes this staging file.
-    # A file that a killed run left is overwritten by the next one.
+    # A file that a killed run left is removed first, so the new one takes the umask's mode.
     part = path.with_name(f"{path.name}.part")
+    part.unlink(missing_ok=True)
     try:
-        with part.open("w", encoding="utf-8") as out:
+        with part.open("x", encoding="utf-8") as out:
             json.dump(names, out, indent=indent)
+        # The old in-place write kept the mode of an existing index, so the copy keeps it too.
         if path.exists():
             part.chmod(stat.S_IMODE(path.stat().st_mode))
         part.replace(path)
