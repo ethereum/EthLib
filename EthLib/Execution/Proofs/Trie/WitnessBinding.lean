@@ -966,8 +966,6 @@ theorem applyPathWrites_sub_perm {obj writes : List (List Nibble × ByteArray)}
     fun entry => decide (entry.1[level]? = some nibble)
   let encodePath : (List Nibble × ByteArray) → ByteArray × ByteArray :=
     fun entry => (nibbleListToCompact entry.1 false, entry.2)
-  let decodePair : (ByteArray × ByteArray) → Option (List Nibble × ByteArray) :=
-    fun entry => (compactToNibbleList entry.1).toOption.map fun (path, _) => (path, entry.2)
   let keyPredicate : ByteArray → Bool := fun key =>
     ((compactToNibbleList key).toOption.map
         (fun (path, _) => decide (path[level]? = some nibble))).getD false
@@ -981,24 +979,25 @@ theorem applyPathWrites_sub_perm {obj writes : List (List Nibble × ByteArray)}
     rw [List.filter_map]
     exact congrArg (fun p => ((obj ++ writes).filter p).map encodePath) (funext hencoded)
   have hset := setPairs_filter_perm ((obj ++ writes).map encodePath) keyPredicate
-  have hfilter := filterMap_filter_perm decodePair
+  have hfilter := filterMap_filter_perm decodePathPair
       (fun entry => pathPredicate entry) (setPairs ((obj ++ writes).map encodePath))
   have hdecode : ∀ entry : ByteArray × ByteArray,
-      ((decodePair entry).map pathPredicate).getD false = keyPredicate entry.1 := by
+      ((decodePathPair entry).map pathPredicate).getD false = keyPredicate entry.1 := by
     intro entry
     cases hcompact : compactToNibbleList entry.1 with
-    | error error => simp [decodePair, keyPredicate, hcompact, Except.toOption]
+    | error error => simp [decodePathPair, keyPredicate, hcompact, Except.toOption]
     | ok decoded =>
       cases decoded with
-      | mk path isLeaf => simp [decodePair, keyPredicate, pathPredicate, hcompact, Except.toOption]
+      | mk path isLeaf =>
+        simp [decodePathPair, keyPredicate, pathPredicate, hcompact, Except.toOption]
   have hfilter' :
       List.Perm
-        ((setPairs ((obj ++ writes).map encodePath)).filterMap decodePair |>.filter
+        ((setPairs ((obj ++ writes).map encodePath)).filterMap decodePathPair |>.filter
           (fun entry => pathPredicate entry))
         (((setPairs ((obj ++ writes).map encodePath)).filter
-          (fun entry => keyPredicate entry.1)).filterMap decodePair) := by
+          (fun entry => keyPredicate entry.1)).filterMap decodePathPair) := by
     simpa [hdecode] using hfilter
-  have hset' := hset.filterMap decodePair
+  have hset' := hset.filterMap decodePathPair
   have hperm := hfilter'.trans (hset'.trans (by rw [hmap]))
   rw [List.filter_append] at hperm
   rw [path_filter_eq_drop_filter (entries := writes) level nibble] at hperm
@@ -1578,25 +1577,18 @@ private theorem rebuild_children_represents (hash : ByteArray → Hash32)
   have hnewHonest := honest_applyPathWrites hpre hwrites
   by_cases hi : below i = []
   · have hperm := sub_perm_of_no_writes i honest hpre hi
-    have hnewHonest := honest_applyPathWrites hpre hwrites
-    have hnewSubHonest := honest_sub hnewHonest i
     have hrep := represents_perm hash hperm.symm (honest_sub honest i).distinct (hold i)
     have hchild : newChildren[i] = oldChildren[i] := hno i hi
     refine ⟨?_, ?_⟩
     · simpa [hchild] using hrep
     · intro _
       exact (patricialize_perm hash hperm.symm (honest_sub honest i).distinct).symm
-  · have hsubHonest := honest_sub honest i
-    have hsubPre : ∀ entry ∈ sub obj pre.length i, pre ++ [i] <+: entry.1 :=
+  · have hsubPre : ∀ entry ∈ sub obj pre.length i, pre ++ [i] <+: entry.1 :=
       prefix_sub hpre
     have hsubWrites : ∀ entry ∈ below i, pre ++ [i] <+: entry.1 := by
       simpa [below] using prefix_below hwrites
     have hupdatedHonest := honest_applyPathWrites hsubPre hsubWrites
-    have hperm := applyPathWrites_sub_perm (obj := obj) (writes := writes)
-      pre.length i
-    have hperm' : List.Perm (sub (applyPathWrites obj writes) pre.length i)
-        (applyPathWrites (sub obj pre.length i) (below i)) := by
-      exact hperm
+    have hperm' := applyPathWrites_sub_perm (obj := obj) (writes := writes) pre.length i
     obtain ⟨hrep, heq⟩ := hwrite i hi
     have hupdatedDistinct : Distinct (applyPathWrites (sub obj pre.length i) (below i))
         (pre.length + 1) := by
@@ -1607,62 +1599,24 @@ private theorem rebuild_children_represents (hash : ByteArray → Hash32)
     exact (patricialize_perm hash hperm' (honest_sub hnewHonest i).distinct).trans
       (heq hchild)
 
-/-- A fold keeps its starting value when no path ends at its level. -/
-private theorem endValue_fold_no_match
-    (obj : List (List Nibble × ByteArray)) (level : Nat) (start : ByteArray)
-    (hno : ∀ entry ∈ obj, entry.1.length ≠ level) :
-    obj.foldl (fun value (key, keyValue) => if key.length = level then keyValue else value)
-      start = start := by
-  induction obj generalizing start with
-  | nil => rfl
-  | cons entry rest ih =>
-    simp only [List.foldl_cons]
-    simp only [hno entry (by simp), ↓reduceIte]
-    exact ih start (by
-      intro other hmem
-      exact hno other (by simp [hmem]))
-
 /-- A unique entry at a prefixed path gives the end value. -/
 private theorem endValue_of_mem {obj : List (List Nibble × ByteArray)} {pre : List Nibble}
     {value : ByteArray} (hmem : (pre, value) ∈ obj)
-    (hprefix : ∀ entry ∈ obj, pre <+: entry.1) (hdistinct : Distinct obj pre.length) :
+    (hdistinct : Distinct obj pre.length) :
     endValue obj pre.length = value := by
-  induction obj with
-  | nil => cases hmem
-  | cons first rest ih =>
-    cases List.mem_cons.mp hmem with
-    | inl hfirst =>
-      cases hfirst
-      have hrestNo : ∀ entry ∈ rest, entry.1.length ≠ pre.length := by
-        intro entry hentry hlength
-        have hpath := ((hprefix entry (by simp [hentry])).eq_of_length hlength.symm).symm
-        have hnodup := List.nodup_cons.mp hdistinct
-        apply hnodup.1
-        change pre.drop pre.length ∈ rest.map (fun entry => entry.1.drop pre.length)
-        have hmap : entry.1.drop pre.length = pre.drop pre.length :=
-          congrArg (fun path => path.drop pre.length) hpath
-        exact List.mem_map.mpr ⟨entry, hentry, hmap⟩
-      simp only [endValue, List.foldl_cons]
-      simp only [↓reduceIte]
-      exact endValue_fold_no_match rest pre.length value hrestNo
-    | inr hrest =>
-      have hprefixRest : ∀ entry ∈ rest, pre <+: entry.1 := by
-        intro entry hentry
-        exact hprefix entry (by simp [hentry])
-      have hdistinctRest : Distinct rest pre.length := by
-        exact List.nodup_cons.mp hdistinct |>.2
-      by_cases hlength : first.1.length = pre.length
-      · have hpath := ((hprefix first (by simp)).eq_of_length hlength.symm).symm
-        have hnodup := List.nodup_cons.mp hdistinct
-        apply False.elim
-        apply hnodup.1
-        change first.1.drop pre.length ∈ rest.map (fun entry => entry.1.drop pre.length)
-        have hmap : pre.drop pre.length = first.1.drop pre.length := by
-          simp [hpath]
-        exact List.mem_map.mpr ⟨(pre, value), hrest, hmap⟩
-      · simp only [endValue, List.foldl_cons]
-        simp only [hlength, ↓reduceIte]
-        exact ih hrest hprefixRest hdistinctRest
+  have hlast := foldl_last (fun entry : List Nibble × ByteArray =>
+    decide (entry.1.length = pre.length)) Prod.snd obj .empty
+  simp only [decide_eq_true_eq] at hlast
+  refine hlast.trans ?_
+  have hone := hdistinct.length_filter_le_one
+  have hin : (pre, value) ∈ obj.filter (fun entry => decide (entry.1.length = pre.length)) :=
+    List.mem_filter.mpr ⟨hmem, by simp⟩
+  generalize obj.filter (fun entry => decide (entry.1.length = pre.length)) = xs at hone hin ⊢
+  match xs, hone with
+  | [], _ => cases hin
+  | [e], _ =>
+    rw [← List.mem_singleton.mp hin]
+    rfl
 
 /-- No entry at a prefixed path gives the empty end value. -/
 private theorem endValue_of_no_mem {obj : List (List Nibble × ByteArray)} {pre : List Nibble}
@@ -1783,7 +1737,7 @@ theorem endValue_applyPathWrites {obj writes : List (List Nibble × ByteArray)}
         apply setPairs_mem_iff_last.mpr
         refine ⟨hvalue, ?_⟩
         simp [hfindAll]
-      simpa [hfind] using endValue_of_mem (hmemOut _ hset) houtputPrefix houtput.distinct
+      simpa [hfind] using endValue_of_mem (hmemOut _ hset) houtput.distinct
   | none =>
     have hwriteNo : ∀ entry ∈ writes, entry.1 ≠ pre := by
       intro entry hmem hpath
@@ -1822,8 +1776,8 @@ theorem endValue_applyPathWrites {obj writes : List (List Nibble × ByteArray)}
         apply setPairs_mem_iff_last.mpr
         refine ⟨honest.full (pre, foundValue) hobjMem, ?_⟩
         simp [hfindAll]
-      have hnew := endValue_of_mem (hmemOut _ hset) houtputPrefix houtput.distinct
-      have hold := endValue_of_mem hobjMem hpre honest.distinct
+      have hnew := endValue_of_mem (hmemOut _ hset) houtput.distinct
+      have hold := endValue_of_mem hobjMem honest.distinct
       exact hnew.trans hold.symm
     | none =>
       have hobjNo : ∀ entry ∈ obj, entry.1 ≠ pre := by
@@ -2496,20 +2450,9 @@ theorem path_setPairs_perm
             exact (hfind hrest).elim
           | some entry => simp [h]
         | false =>
-          have hfind : rest.reverse.find? (fun entry => entry.1 == first.1) = none := by
-            apply List.find?_eq_none.mpr
-            intro entry hentry
-            have hfalse := List.any_eq_false.mp hany entry (List.mem_reverse.mp hentry)
-            intro hsame
-            have heq := beq_iff_eq.mp hsame
-            have hsame' : sameBytes entry.1 first.1 = true := (sameBytes_iff _ _).2 heq
-            rw [hsame'] at hfalse
-            exact hfalse rfl
-          have hlast : (lastWrites rest).reverse.find?
-              (fun entry => entry.1 == first.1) = none := by
-            rw [← ih first.1]
-            exact hfind
-          simp [lastWrites, hany, List.reverse_cons, List.find?_append, hfind, hlast]
+          simp only [lastWrites, hany, Bool.false_eq_true, ↓reduceIte, List.reverse_cons,
+            List.find?_append]
+          rw [ih first.1]
   have happendFind : ∀ (base source : List (ByteArray × ByteArray)) (key : ByteArray),
       (base ++ source).reverse.find? (fun entry => entry.1 == key) =
         (base ++ lastWrites source).reverse.find? (fun entry => entry.1 == key) := by
