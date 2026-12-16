@@ -267,7 +267,9 @@ def hash {fork : Fork} (h : Header fork) : Except RlpError Hash32 := do
   let bytes ← Codec.encode h
   return keccak256 bytes
 
-/-- The index of the number among the fields of a header, at every fork. -/
+/-- The index of `H_i` in `L_H(H)` of the Yellow Paper, §4.4.3, counted from 0, at every fork.
+
+The eight fields `H_p` to `H_d` come before it, and each fork after Frontier appends fields. -/
 def NUMBER_FIELD : Nat := 8
 
 /-- The number that the item of a header holds, read before the header is decoded at a fork.
