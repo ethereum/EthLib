@@ -251,9 +251,7 @@ theorem invariant_of_advanceSlots (P : BeaconState preset fork → Prop)
   relation_of_advanceSlots (fun s t => P s → P t) (fun _ => id) (fun one two => two ∘ one)
     (fun ok held => slot held ok) computed holds
 
-/-- Advancing to a slot gives a state exactly when the slot steps up to it give that state.
-
-The slot must also be after the slot of the state. -/
+/-- Moving to a slot gives a state exactly when the slot is later and the slot steps give it. -/
 theorem processSlots_ok_iff {slot : Slot} :
     processSlots config checks state slot = .ok after ↔
       state.slot < slot ∧
