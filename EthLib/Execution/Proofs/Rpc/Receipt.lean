@@ -603,11 +603,11 @@ theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
       (info.blob.map fun (used, price) => used * price).getD 0 =
       tx.gas.toNat * effectiveGasPrice (baseFeeOf (blockEnvironment v.config hashes
         v.canonical[i + 1].block.header)) tx +
-      Fees.BlobBaseFee.calculateTotalBlobGas tx * blobGasPriceOf (blockEnvironment v.config hashes
+      Transactions.calculateTotalBlobGas tx * blobGasPriceOf (blockEnvironment v.config hashes
         v.canonical[i + 1].block.header) := by
     rw [hprice, hbase, hblob]
     rcases tx with t | t | t | t | t <;>
-      simp [Fees.BlobBaseFee.calculateTotalBlobGas, Fees.BlobBaseFee.GAS_PER_BLOB,
+      simp [Transactions.calculateTotalBlobGas, GAS_PER_BLOB,
         blobGasPriceOf, blockEnvironment, Evm.BlockEnvironment.blobBaseFee]
   obtain ⟨hle, hbal, -⟩ := buyGas_sender hfee hbought
   omega

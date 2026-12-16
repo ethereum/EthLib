@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Transactions.AccessListWarm
 public import EthLib.Execution.Proofs.Transactions.Authorization
+public import EthLib.Execution.Proofs.Transactions.BlobGas
 public import EthLib.Execution.Proofs.Transactions.Burn
 public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.CodeRules

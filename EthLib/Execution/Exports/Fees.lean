@@ -21,10 +21,11 @@ public section
 
 namespace EthLib.Execution.Fees.Exports
 
-open EthLib.Base (Fork)
+open EthLib.Base (BlobSchedule Fork)
 open EthLib.Exports (Result PyValue UnreadArgument forkUpTo pyExport rejectArgument toResult)
 open EthLib.Execution.Fees.BaseFee (calculateBaseFeePerGas)
 open EthLib.Execution.Fees.BlobBaseFee
+open EthLib.Execution.Transactions (calculateDataFee)
 
 /-- The blob schedule of a named fork, from Dencun on. -/
 def blobScheduleOfName (name : String) : Result (Fork × BlobSchedule) := do

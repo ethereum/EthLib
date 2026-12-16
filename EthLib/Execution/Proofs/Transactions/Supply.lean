@@ -30,7 +30,6 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base
 open EthLib.Execution.Evm
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 open State.TransactionState (supply balanceOf)
 
 variable {fork : Fork} {tx : Transaction}

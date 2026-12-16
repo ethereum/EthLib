@@ -624,7 +624,7 @@ theorem processTransaction_gasUsed_of_lt_london {env : BlockEnvironment fork}
       out.gasUsed = tx.gas.toNat - output.gasLeft -
         min ((tx.gas.toNat - output.gasLeft) / 2) output.refund ∧
       -- The block counts that gas used, no state gas, and the blob gas of the transaction.
-      out.blockGas = ⟨out.gasUsed, 0, Fees.BlobBaseFee.calculateTotalBlobGas tx⟩ := by
+      out.blockGas = ⟨out.gasUsed, 0, calculateTotalBlobGas tx⟩ := by
   have hGlam : fork < .glamsterdam := Nat.lt_trans hlt (by decide)
   obtain ⟨target, bought, message, output, _, hTarget, hBought, hMessage, hOutput, hBlock,
       hSettle, -⟩ :=
@@ -667,7 +667,7 @@ theorem processTransaction_gasUsed_of_london_of_lt_pectra {env : BlockEnvironmen
       out.gasUsed = tx.gas.toNat - output.gasLeft -
         min ((tx.gas.toNat - output.gasLeft) / 5) output.refund ∧
       -- The block counts that gas used, no state gas, and the blob gas of the transaction.
-      out.blockGas = ⟨out.gasUsed, 0, Fees.BlobBaseFee.calculateTotalBlobGas tx⟩ := by
+      out.blockGas = ⟨out.gasUsed, 0, calculateTotalBlobGas tx⟩ := by
   have hGlam : fork < .glamsterdam := Nat.lt_trans hlt (by decide)
   obtain ⟨target, bought, message, output, _, hTarget, hBought, hMessage, hOutput, hBlock,
       hSettle, -⟩ :=
@@ -713,7 +713,7 @@ theorem processTransaction_gasUsed {env : BlockEnvironment fork} {block : State.
           min ((tx.gas.toNat - output.gasLeft) / 5) output.refund)
         (calldataFloor fork included.sender tx) ∧
       -- The block counts that gas used, no state gas, and the blob gas of the transaction.
-      out.blockGas = ⟨out.gasUsed, 0, Fees.BlobBaseFee.calculateTotalBlobGas tx⟩ := by
+      out.blockGas = ⟨out.gasUsed, 0, calculateTotalBlobGas tx⟩ := by
   obtain ⟨target, bought, message, output, _, hTarget, hBought, hMessage, hOutput, hBlock,
       hSettle, -⟩ :=
     processTransaction_eq_ok_of_lt hlt h
@@ -776,7 +776,7 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
           -- A negative state gas used counts as 0, a case that the EIP leaves open.
           output.stateGasUsed.toNat,
           -- The block also counts the blob gas of the transaction.
-          Fees.BlobBaseFee.calculateTotalBlobGas tx⟩ := by
+          calculateTotalBlobGas tx⟩ := by
   obtain ⟨target, bought, message, output, _, hTarget, hBought, hMessage, hOutput, hBlock,
       hSettle, -⟩ :=
     runTransaction_eq_ok (by rwa [processTransaction_of_glamsterdam hGlam hlt] at h)
@@ -793,13 +793,13 @@ theorem processTransaction_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
 theorem processTransaction_blockGas_blob {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
     (h : processTransaction env block included tx = .ok out) :
-    out.blockGas.blob = Fees.BlobBaseFee.calculateTotalBlobGas tx := by
+    out.blockGas.blob = calculateTotalBlobGas tx := by
   rw [processTransaction_unfold] at h
   split at h
   · cases h
   · have hBlock : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter],
         runTransaction Meter env block included tx = .ok out →
-          out.blockGas.blob = Fees.BlobBaseFee.calculateTotalBlobGas tx := by
+          out.blockGas.blob = calculateTotalBlobGas tx := by
       intro Meter _ _ hRun
       obtain ⟨_, _, _, _, _, -, -, -, -, hGas, -⟩ := runTransaction_eq_ok hRun
       rw [hGas, transactionBlockGas]

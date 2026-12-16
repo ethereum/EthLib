@@ -18,7 +18,6 @@ They also describe its payments, the gas that a block counts for it, and the pur
 namespace EthLib.Execution.Transactions
 
 open EthLib.Base
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 /-! ## The base fee paid -/
 

@@ -31,7 +31,6 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.Transactions
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 variable {fork : Fork}
 

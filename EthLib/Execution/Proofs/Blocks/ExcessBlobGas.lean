@@ -25,7 +25,7 @@ namespace EthLib.Execution.Blocks
 
 open EthLib.Base
 open EthLib.Execution.Fees
-open EthLib.Execution.Fees.BlobBaseFee (GAS_PER_BLOB chainBlobSchedule)
+open EthLib.Execution.Fees.BlobBaseFee (chainBlobSchedule)
 
 /-- A bound on the rise of the excess blob gas over `k` headers, under their schedules.
 
@@ -132,7 +132,7 @@ theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ for
   -- The output checks equate the header field with the gas accumulated during the transactions.
   rw [← blobGasUsed_of_outputChecks hFork transitionRun.outputChecksOk, hOutput,
     show bodyRun.result.gas = bodyRun.txs.gas from rfl, applyTransactions_blob_eq_sum bodyRun.txsOk]
-  have hCharge : BlobBaseFee.calculateTotalBlobGas =
+  have hCharge : Transactions.calculateTotalBlobGas =
       (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) := by
     funext tx
     cases tx <;> rfl

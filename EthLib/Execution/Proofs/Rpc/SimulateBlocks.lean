@@ -1133,7 +1133,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
     (hSenders : ∀ p ∈ txs.zip b.senders, recoverSender b.record.fork p.1 = .ok p.2 ∧
       checkChainId b.record.fork chain.config.chainId p.1 = .ok ())
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
-    (hBlob : (txs.map Fees.BlobBaseFee.calculateTotalBlobGas).sum < 2 ^ 64)
+    (hBlob : (txs.map Transactions.calculateTotalBlobGas).sum < 2 ^ 64)
     (hRoot : transactionsRoot txs = .ok root)
     (hCheck : checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok ()) :
     stateTransition chain (b.withTransactions txs root) false = .ok b.record.state ∨
@@ -1240,7 +1240,7 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
     -- The blob gas must fit the 64 bits of the header.
     --
     -- A large blob schedule of a chain allows more.
-    (hBlob : (txs.map Fees.BlobBaseFee.calculateTotalBlobGas).sum < 2 ^ 64)
+    (hBlob : (txs.map Transactions.calculateTotalBlobGas).sum < 2 ^ 64)
     -- The root is that of the signed transactions.
     (hRoot : transactionsRoot txs = .ok root)
     -- The parent must be the last block of the chain.

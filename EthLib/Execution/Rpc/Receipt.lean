@@ -171,7 +171,7 @@ def receiptInfo (r : BlockRecord) (config : ChainConfig) (index before firstLog 
   -- EIP-4844: a blob transaction uses `2^17` blob gas per blob, at the price of the block.
   let blob := match tx with
     | .blob _ =>
-      some (Fees.BlobBaseFee.GAS_PER_BLOB * tx.blobHashes.length, r.blobGasPrice config)
+      some (GAS_PER_BLOB * tx.blobHashes.length, r.blobGasPrice config)
     | _ => none
   -- The schema: the cumulative gas sums the gas of this and the earlier transactions.
   --
