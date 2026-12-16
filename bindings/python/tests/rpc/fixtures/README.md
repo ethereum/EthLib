@@ -71,7 +71,7 @@ The chain view only reads the chain, so it serves neither.
 
 The file of `eth_blobBaseFee` expects 1 wei.
 The head of the test chain has that blob base fee, and so would the block after it, so the file does not tell them apart.
-The pinned file predates [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), merged as commit `4fb7313`, which defines the result as the blob base fee of the block after the latest one.
+The pinned file predates [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), which defines the result as the blob base fee of the block after the latest one.
 That pull request changes only the comment line of the file, so the expected value at the pin still holds.
 The [fee tests](../test_fees.py) check that rule on synthetic chains, under the blob schedule at the time of the head.
 

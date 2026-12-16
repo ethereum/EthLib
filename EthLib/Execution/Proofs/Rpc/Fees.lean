@@ -92,7 +92,7 @@ theorem baseFee_eq_feeHistory (v : ChainView) :
   rw [feeHistory_eq_ok.mpr ⟨rfl, v.head, rfl, rfl⟩]
   simp [baseFee, Except.map]
 
-/-- `eth_blobBaseFee` gives the last blob base fee of any history that ends at the latest block. -/
+/-- `eth_blobBaseFee` gives the last blob base fee of any history requested at `latest`. -/
 theorem blobBaseFee_eq_feeHistory {v : ChainView} {count : Nat} {ps : List Percentile}
     {h : FeeHistory} (hok : v.feeHistory count (.tag .latest) ps = .ok h) :
     h.baseFeePerBlobGas.getLast? = some v.blobBaseFee := by

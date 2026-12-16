@@ -9401,7 +9401,7 @@ When that fork is before Glamsterdam, or no fork is active at the base block, no
 `eth_feeHistory` and `eth_baseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml) report base fees, gas ratios and tips (`Execution/Rpc/Fees.lean`).
 `eth_blobBaseFee` of [`fee_market.yaml` at commit `4fb7313`](https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml) reports the base fee per blob gas of the block after the latest one.
 That later text computes the threshold of a reward percentile as `G * p / 100` in binary64 arithmetic, truncated to an integer.
-EthLib compares exactly, its own choice under the earlier text, so a reward can differ from the later text when that threshold is not an integer.
+EthLib compares exactly, its own choice under the earlier text, so a reward can differ from the later text, for example when that threshold is not an integer.
 A history is the one of the blocks of its range, when its percentiles strictly increase and the node holds its newest block (`ChainView.feeHistory_eq_ok`, `Proofs/Rpc/Fees.lean`).
 The base fee of each block of the range is that of its header, or 0 before London (`ChainView.feeHistory_baseFeePerGas`).
 The last base fee is `expectedBaseFeeAcross` of the newest header, the rule that checks the base fee of a header, or 0 when the next block is before London.
@@ -9411,7 +9411,7 @@ That covers the first London block when London activates by number, as it does o
 Take a next block at the fork that the history gives it, where the chain sets the same blob schedule at both block times.
 The last blob base fee is then the blob base fee of that block (`ChainView.Valid.nextBlobBaseFee`).
 `eth_baseFee` gives the last base fee of the history of the head alone (`ChainView.baseFee_eq_feeHistory`).
-`eth_blobBaseFee` gives the last base fee per blob gas of any history that ends at the latest block (`ChainView.blobBaseFee_eq_feeHistory`), as its source requires.
+`eth_blobBaseFee` gives the last base fee per blob gas of any history requested at `latest` (`ChainView.blobBaseFee_eq_feeHistory`), as its source requires.
 The lists of base fees have one more entry than the list of gas ratios (`ChainView.feeHistory_length`).
 Each reward of a block with transactions, whose receipts match them, is the tip of one of them (`BlockRecord.mem_rewards`).
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).

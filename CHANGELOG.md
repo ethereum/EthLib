@@ -4709,7 +4709,7 @@ Not yet released.
 - The execution RPC serves `eth_blobBaseFee`, the base fee per blob gas of the block after the latest one ([#6395](https://github.com/ethereum/EthLib/pull/6395)).
   It takes the fork and the blob schedule at the next block number and at the time of the latest block, and gives 0 when that fork is before Dencun.
   In Lean, `dispatchMethod_unknown` requires the method name to differ from `eth_blobBaseFee`.
-  `ChainView.blobBaseFee_eq_feeHistory` (new, `Execution/Proofs/Rpc/Fees.lean`) states that the result is the last base fee per blob gas of any fee history that ends at the latest block.
+  `ChainView.blobBaseFee_eq_feeHistory` (new, `Execution/Proofs/Rpc/Fees.lean`) states that the result is the last base fee per blob gas of any fee history requested at `latest`.
   Nothing breaks in Python: `rpc.serve` answers the method instead of failing with code `-32601`.
 
 - In Lean, the block and ommer errors derive their message form with the `ErrorRepr` handler, in place of their hand-written `Repr` instances ([#6413](https://github.com/ethereum/EthLib/pull/6413)).
