@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the program logic has rules for DUPN, SWAPN and EXCHANGE of EIP-8024, from Glamsterdam, and `evm_step` and `evm_stepG` step over them ([#6417](https://github.com/ethereum/EthLib/pull/6417)).
+  `Execution/Proofs/Evm/Logic/StackN.lean` (new): `dupn`, `swapn` and `exchange`, each also in a `G` and a `GA` form, go from a running frame to the next for 3 gas, with the depths that the byte after the opcode encodes.
+  `instruction_dupn`, `instruction_swapn` and `instruction_exchange` (new, same file) give the instruction that each opcode runs from Glamsterdam.
+  `runMono_dupn`, `runMono_swapn` and `runMono_exchange` (new, `Execution/Proofs/Evm/Logic/RunMono.lean`) show that the three steps are monotone in gas, and `noAbort_dupn`, `noAbort_swapn` and `noAbort_exchange` (new, `Execution/Proofs/Evm/Logic/NoAbort.lean`) that they never abort.
+  `runMono_swapN` shares their new lemma for a failure around the charge; its statement does not change.
+  `dupnStep_of_getElem?`, `swapnStep_of_exchangeItems`, `exchangeStep_of_exchangeItems` and `exchangeItems_of_getElem?` (new, `Execution/Proofs/Evm/Instructions/StackN.lean`) give each step in closed form once its checks pass.
+  `evm_immediate` (new, `Execution/Proofs/Evm/Logic/Steps.lean`) evaluates the byte after the opcode and decodes it.
+  No existing statement changes.
+
 - In Lean, no later message changes the NODES answers kept for a FINDNODE exactly when their number reaches the limit or the `total` of the first answer ([#6415](https://github.com/ethereum/EthLib/pull/6415)).
   `acceptNodes_append_eq_self_iff` (new, `Networking/Proofs/Discv5/Exchange.lean`) states this.
   `acceptNodes_append` (new, same file) shows that after the first NODES answer, later answers fill only the space that `total` and the limit leave.

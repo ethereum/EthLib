@@ -44,6 +44,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.Precompile
 public import EthLib.Execution.Proofs.Evm.Logic.NewAccount
 public import EthLib.Execution.Proofs.Evm.Logic.Branch
 public import EthLib.Execution.Proofs.Evm.Logic.Stack
+public import EthLib.Execution.Proofs.Evm.Logic.StackN
 -- A code can be stored as one number.
 public import EthLib.Execution.Proofs.Evm.Logic.NatCode
 -- A template lemma proves one shape of block at any offset of any code that holds its bytes.

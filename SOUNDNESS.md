@@ -2346,10 +2346,19 @@ A run that ends out of gas ends in an exceptional halt, so a postcondition of a 
 `Logic.At` is a running frame of a code that names every field of the frame, its return data included.
 `Logic/Rules.lean` gives rules for the opcodes that push bytes of the code, read call data and the caller, compare, jump, hash memory, read and write storage, and return or revert.
 `Logic/Stack.lean` gives rules for POP, SWAP1 to SWAP16, EXP and the opcodes of three operands, at every fork with the one-counter meter.
-The rules of `Logic/Rules.lean`, `Logic/Stack.lean`, `Logic/Copy.lean` and `Logic/Log.lean` keep the return data that `At` names.
+The rules of `Logic/Rules.lean`, `Logic/Stack.lean`, `Logic/StackN.lean`, `Logic/Copy.lean` and `Logic/Log.lean` keep the return data that `At` names.
 `Logic/Rules.lean` gives the rule for DUP1 to DUP16, and the rule for DUP1 is its case at depth 0.
 Every opcode whose instruction takes one, two or three operands runs by the matching rule, with its instruction from the fork.
-DUPN, SWAPN and EXCHANGE of Glamsterdam have no rule yet.
+`Logic/StackN.lean` gives rules for DUPN, SWAPN and EXCHANGE, from Glamsterdam, with the one-counter meter, by EIP-8024.
+Each rule takes the depth, or the pair of depths, that the byte after the opcode encodes, and moves the program counter by 2.
+That byte is 0 past the end of the code.
+DUPN pushes the `n`th word from the top (`dupn`).
+SWAPN exchanges the top word with the word `n` below it (`swapn`).
+EXCHANGE exchanges the words at depths `n` and `m`, counted from 0 at the top (`exchange`).
+The tactics `evm_step` and `evm_stepG` of `Logic/Steps.lean` apply these rules and decode the byte after the opcode.
+`evm_stepG` works over the steps from frames that are monotone in gas.
+A byte that encodes no depth or pair, a stack too short for the depth, and DUPN on a full stack halt the frame.
+No rule here covers those halts.
 `Logic/NatCode.lean` stores a code of `size` bytes as one natural number.
 It states the size of the code, its bytes and the data of a PUSH from that number.
 `NatCode.valid_of_walk` proves that a JUMPDEST is a valid jump destination when a walk along the opcodes from position 0 reaches it.
