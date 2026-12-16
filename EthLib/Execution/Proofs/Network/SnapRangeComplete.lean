@@ -31,6 +31,7 @@ The slim form of an account is in [Data format][format].
 namespace EthLib.Execution.Network
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Trie
 open EthLib.Cryptography.Hash.Keccak
 open EthLib.Serialization.Rlp

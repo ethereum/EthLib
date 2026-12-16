@@ -22,6 +22,7 @@ The theorems give no bound on the cost of finding one.
 namespace EthLib.Execution.State
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp
 

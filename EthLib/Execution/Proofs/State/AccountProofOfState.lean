@@ -15,6 +15,7 @@ The answer that a state gives passes the check against its root, unless the hash
 namespace EthLib.Execution.State
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp
 

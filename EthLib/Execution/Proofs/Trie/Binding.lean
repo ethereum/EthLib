@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Hash.Collision
 public import EthLib.Execution.Proofs.Trie.Proof
 
 /-!
@@ -17,13 +18,10 @@ Instead, each theorem names a search that returns the collision.
 namespace EthLib.Execution.Trie
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Serialization.Rlp
 
 /-! ## The search -/
-
-/-- Two different byte strings with one hash, such as two node encodings or two keys. -/
-def IsCollision (hash : ByteArray → Hash32) (pair : ByteArray × ByteArray) : Prop :=
-  pair.1 ≠ pair.2 ∧ hash pair.1 = hash pair.2
 
 /-- The first place where two proofs hold different nodes with one hash. -/
 def findProofCollision (hash : ByteArray → Hash32) :

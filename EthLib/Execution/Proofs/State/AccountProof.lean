@@ -21,6 +21,7 @@ Others name the first check that fails.
 namespace EthLib.Execution.State
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp
 

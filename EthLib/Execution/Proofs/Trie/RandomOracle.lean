@@ -26,6 +26,7 @@ Source: Bellare and Rogaway, "Random Oracles are Practical", CCS 1993, section 2
 namespace EthLib.Execution.Trie.RandomOracle
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open OracleComp OracleSpec ENNReal
 open EthLib.Cryptography (evalWithAnswerFn_exceptT_bind evalWithAnswerFn_exceptT_pure
   evalWithAnswerFn_exceptT_throw evalWithAnswerFn_exceptT_lift evalWithAnswerFn_exceptT_liftExcept

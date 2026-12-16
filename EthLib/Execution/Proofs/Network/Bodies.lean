@@ -30,6 +30,7 @@ Otherwise a Keccak-256 collision is named.
 namespace EthLib.Execution.Network
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Blocks
 open EthLib.Execution.Transactions
@@ -466,7 +467,7 @@ def TransactionsBound (hash : ByteArray → Hash32) (t₁ t₂ : Encoded) : Prop
   t₁.item = t₂.item ∨
     ∃ values₁ values₂ pair, transactionValues t₁ = .ok values₁ ∧
       transactionValues t₂ = .ok values₂ ∧
-      findIndexedCollision hash values₁ values₂ = some pair ∧ Trie.IsCollision hash pair
+      findIndexedCollision hash values₁ values₂ = some pair ∧ IsCollision hash pair
 
 /-- Two withdrawals items are equal, or their withdrawals give a collision of the hash. -/
 def WithdrawalsBound (hash : ByteArray → Hash32) (w₁ w₂ : Item) : Prop :=
@@ -474,11 +475,11 @@ def WithdrawalsBound (hash : ByteArray → Hash32) (w₁ w₂ : Item) : Prop :=
     ∃ ws₁ ws₂ : List Withdrawal, ∃ values₁ values₂ pair, Codec.ofItem w₁ = .ok ws₁ ∧
       Codec.ofItem w₂ = .ok ws₂ ∧ ws₁.mapM Codec.encode = .ok values₁ ∧
       ws₂.mapM Codec.encode = .ok values₂ ∧
-      findIndexedCollision hash values₁ values₂ = some pair ∧ Trie.IsCollision hash pair
+      findIndexedCollision hash values₁ values₂ = some pair ∧ IsCollision hash pair
 
 /-- Two ommers lists have equal items, or the bytes they keep are a collision of the hash. -/
 def OmmersBound (hash : ByteArray → Hash32) (o₁ o₂ : Encoded) : Prop :=
-  o₁.item = o₂.item ∨ Trie.IsCollision hash (o₁.bytes, o₂.bytes)
+  o₁.item = o₂.item ∨ IsCollision hash (o₁.bytes, o₂.bytes)
 
 /-- Two transactions lists that keep their own encodings and pass for one header are equal.
 

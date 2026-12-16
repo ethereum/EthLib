@@ -24,6 +24,7 @@ Two lists with one root are equal, or a search over their indices finds a Keccak
 namespace EthLib.Execution.Blocks
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Transactions
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp

@@ -18,7 +18,7 @@ Two headers at one fork with one hash are equal, or a search returns a Keccak-25
 namespace EthLib.Execution.Blocks
 
 open EthLib.Base
-open EthLib.Execution.Trie (IsCollision)
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Serialization.Rlp
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
