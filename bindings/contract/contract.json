@@ -13158,7 +13158,7 @@
    "errors": [],
    "error_class": "FeesError",
    "docstring":
-   "`factor * e^(numerator / denominator)`, the integer approximation of EIP-4844.\n\nA denominator of 0 gives 0, where the EIP divides by 0 and fails."},
+   "`factor * e^(numerator / denominator)`, the integer approximation of EIP-4844.\n\nA denominator of 0 fails with code 0, as the EIP fails on its division by 0."},
   {"summary":
    "The base fee per blob gas at an excess, under the blob schedule of a fork.",
    "signature": "(fork: str, excess_blob_gas: int) -> int",

@@ -82,7 +82,7 @@ For `f = factor`, `d = denominator` and the rational `x = numerator / d`, it is 
 `S` sums the terms `a_k`: the Taylor terms `f * d * x^k / k!` of `f * d * e^x`, rounded down.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#helpers -/
-def fakeExponential (factor numerator denominator : Nat) : Nat :=
+def fakeExponential (factor numerator denominator : Nat) (_hd : 0 < denominator) : Nat :=
   -- The sum of the terms, with enough fuel to reach a zero term, as the loop of the EIP does.
   let output :=
     fakeExponentialLoop numerator denominator (fakeExponentialFuel factor numerator denominator)
@@ -94,9 +94,7 @@ def fakeExponential (factor numerator denominator : Nat) : Nat :=
       0
   -- The division by `d` removes that scale, rounding down.
   --
-  -- A blob schedule has `d > 0`, so `d = 0` comes only from a caller without a schedule.
-  --
-  -- There Lean's `x / 0 = 0` gives 0, where the `//` of the EIP raises an error.
+  -- The denominator is positive, so Lean's `x / 0 = 0` never applies.
   output / denominator
 
 /-- The base fee per blob gas at an excess: `get_base_fee_per_blob_gas` of [EIP-4844][eip-4844].
@@ -113,6 +111,7 @@ def getBaseFeePerBlobGas (schedule : BlobSchedule) (excessBlobGas : Nat) : Nat :
   --
   -- EIP-7691 and the BPO forks change that fraction, and EIP-7892 makes it configuration.
   fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction
+    schedule.baseFeeUpdateFraction_pos
 
 /-- The mainnet blob schedule of a fork, from Dencun on.
 

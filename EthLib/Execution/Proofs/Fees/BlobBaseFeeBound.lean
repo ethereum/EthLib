@@ -118,7 +118,7 @@ theorem partialSum_le (hd : 0 < denominator) (m : Nat) :
 
 /-- The blob fee exponential is at most `factor * 3^c`, where `c` is `⌈numerator / denominator⌉`. -/
 theorem fakeExponential_le (hd : 0 < denominator) :
-    fakeExponential factor numerator denominator ≤
+    fakeExponential factor numerator denominator hd ≤
       factor * 3 ^ ((numerator + denominator - 1) / denominator) := by
   -- At the bound of the loop the accumulator is 0, so the result is that sum over the denominator.
   rw [fakeExponential_eq_partialSum
@@ -194,7 +194,7 @@ theorem getBaseFeePerBlobGas_lt_of_le (schedule : BlobSchedule) {excessBlobGas :
     rw [Nat.div_le_iff_le_mul_add_pred hF]
     omega
   unfold getBaseFeePerBlobGas
-  calc fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction
+  calc fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction hF
       ≤ MIN_BASE_FEE_PER_BLOB_GAS * 3 ^ ((excessBlobGas + schedule.baseFeeUpdateFraction - 1) /
           schedule.baseFeeUpdateFraction) := fakeExponential_le hF
     _ ≤ 1 * 3 ^ 161 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hc)
@@ -230,8 +230,8 @@ theorem lt_two_pow_128_of_le (schedule : BlobSchedule) {excessBlobGas : Nat}
       (∀ k, partialSum MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas schedule.baseFeeUpdateFraction k <
         2 ^ 128) ∧
       getBaseFeePerBlobGas schedule excessBlobGas < 2 ^ 128 := by
-  have hF := schedule.baseFeeUpdateFraction_pos
   unfold getBaseFeePerBlobGas
+  generalize schedule.baseFeeUpdateFraction_pos = hF
   generalize schedule.baseFeeUpdateFraction = F at hF fraction h ⊢
   -- The ceiling of the excess over the update fraction is at most 46.
   have hc : (excessBlobGas + F - 1) / F ≤ 46 := by
@@ -262,7 +262,7 @@ theorem lt_two_pow_128_of_le (schedule : BlobSchedule) {excessBlobGas : Nat}
       _ = 46 * 2 ^ 24 * 2 ^ 24 * 3 ^ 46 := by ring
       _ < 2 ^ 128 := bigger
   · -- The fee is at most `3^46`.
-    calc fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas F
+    calc fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas F hF
         ≤ MIN_BASE_FEE_PER_BLOB_GAS * 3 ^ ((excessBlobGas + F - 1) / F) := fakeExponential_le hF
       _ ≤ 1 * 3 ^ 46 := Nat.mul_le_mul_left _ h3
       _ < 2 ^ 128 := by decide

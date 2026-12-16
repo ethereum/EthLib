@@ -56,6 +56,14 @@ def test_fake_exponential(factor: int, numerator: int, denominator: int, expecte
     assert fake_exponential(factor, numerator, denominator) == expected
 
 
+@pytest.mark.parametrize("factor, numerator", [(1, 0), (1, 5007716), (0, 0)])
+def test_fake_exponential_zero_denominator(factor: int, numerator: int) -> None:
+    # EIP-4844 divides by the denominator, so a denominator of 0 fails.
+    with raises(FeesError, "the denominator is 0") as info:
+        fake_exponential(factor, numerator, 0)
+    assert info.value.code == 0
+
+
 @pytest.mark.parametrize(
     "fork, excess, expected",
     [

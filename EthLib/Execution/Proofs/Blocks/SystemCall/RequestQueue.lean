@@ -42,8 +42,10 @@ def EXCESS_INHIBITOR : U256 := BitVec.allOnes 256
 It approximates `factor * e^(excess / fraction)` by the integer loop of `fake_exponential`.
 
 A call from another address with no input and no value gets this fee. -/
-def getFee (factor fraction : Nat) (excess : U256) : Option Nat :=
-  if excess = EXCESS_INHIBITOR then none else some (fakeExponential factor excess.toNat fraction)
+def getFee (factor fraction : Nat) (hfraction : 0 < fraction) (excess : U256) : Option Nat :=
+  if excess = EXCESS_INHIBITOR then none
+  -- The fraction is positive, as the EIP divides by it.
+  else some (fakeExponential factor excess.toNat fraction hfraction)
 
 /-- The loop of the fee stops within `m` steps, and computes on words with no overflow.
 
@@ -263,12 +265,12 @@ variable {fork : EthLib.Base.Fork} {code : ByteArray} {message : Message fork}
 
 The code divides the sum by the fraction, and reaches byte 113 with the fee, for 49 gas. -/
 theorem feeLoop_exit (hfork : .shapella ≤ fork) (hc : FeeLoopCode code) {x : U256}
-    {d j g : Nat} (hacc : accum 1 x.toNat d j = 0) (hps : partialSum 1 x.toNat d j < 2 ^ 256)
-    (hd : d < 2 ^ 256) (hg : 49 ≤ g) :
+    {d j g : Nat} (hpos : 0 < d) (hacc : accum 1 x.toNat d j = 0)
+    (hps : partialSum 1 x.toNat d j < 2 ^ 256) (hd : d < 2 ^ 256) (hg : 49 ≤ g) :
     Hoare fork (At code message 77 [BitVec.ofNat 256 (partialSum 1 x.toNat d j),
         BitVec.ofNat 256 (accum 1 x.toNat d j), BitVec.ofNat 256 (j + 1), x, BitVec.ofNat 256 d]
         memory g state substate returnData)
-      (At code message 113 [BitVec.ofNat 256 (fakeExponential 1 x.toNat d)] memory (g - 49)
+      (At code message 113 [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory (g - 49)
         state substate returnData) := by
   have hb := hc.byte
   have hp := hc.push
@@ -361,13 +363,13 @@ theorem feeLoop_body (hfork : .shapella ≤ fork) (hc : FeeLoopCode code) {x : U
 
 It reaches byte 113 with the fee, for at most 49 gas and 87 more for each step left. -/
 theorem feeLoop_head (hfork : .shapella ≤ fork) (hc : FeeLoopCode code) {x : U256} {d m : Nat}
-    (hfits : FeeFits 1 d x.toNat m) (n : Nat) :
+    (hpos : 0 < d) (hfits : FeeFits 1 d x.toNat m) (n : Nat) :
     ∀ j g, j + n = m → 49 + 87 * n ≤ g →
     Hoare fork (At code message 77 [BitVec.ofNat 256 (partialSum 1 x.toNat d j),
         BitVec.ofNat 256 (accum 1 x.toNat d j), BitVec.ofNat 256 (j + 1), x, BitVec.ofNat 256 d]
         memory g state substate returnData)
       (fun evm => ∃ g', g - (49 + 87 * n) ≤ g' ∧ At code message 113
-        [BitVec.ofNat 256 (fakeExponential 1 x.toNat d)] memory g' state substate returnData
+        [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory g' state substate returnData
           evm) := by
   obtain ⟨hf1, hf2, hf3, hf4⟩ := hfits
   have hd : d < 2 ^ 256 := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right d (Nat.succ_pos m)) hf3
@@ -384,15 +386,16 @@ theorem feeLoop_head (hfork : .shapella ≤ fork) (hc : FeeLoopCode code) {x : U
           BitVec.ofNat 256 (accum 1 x.toNat d (m - k)), BitVec.ofNat 256 (m - k + 1), x,
           BitVec.ofNat 256 d] memory g state substate returnData evm ∨
       ∃ g', g ≤ g' + (87 * k + 49) ∧ At code message 113
-        [BitVec.ofNat 256 (fakeExponential 1 x.toNat d)] memory g' state substate returnData evm))
+        [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory g' state substate returnData
+          evm))
     (Q := fun g evm => ∃ g', g ≤ g' ∧ At code message 113
-      [BitVec.ofNat 256 (fakeExponential 1 x.toNat d)] memory g' state substate returnData evm)
+      [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory g' state substate returnData evm)
     (cost := fun _ => 87) (exitCost := 49) ?body ?exit n g (by rw [hcost]; omega))
     ?pre ?post
   · intro k g hk evm ⟨hkn, h⟩
     rcases h with h | ⟨g', hg', h⟩
     · by_cases hacc : accum 1 x.toNat d (m - (k + 1)) = 0
-      · obtain ⟨after, hr, hq⟩ := feeLoop_exit hfork hc hacc
+      · obtain ⟨after, hr, hq⟩ := feeLoop_exit hfork hc hpos hacc
           (Nat.lt_of_le_of_lt (partialSum_le_of_le (by omega)) hf2) hd (by omega) evm h
         exact ⟨after, hr, by omega, Or.inr ⟨_, by omega, hq⟩⟩
       · obtain ⟨mid, hr, hq⟩ := feeLoop_body hfork hc hacc (hf4 _ (by omega))
@@ -403,7 +406,7 @@ theorem feeLoop_head (hfork : .shapella ≤ fork) (hc : FeeLoopCode code) {x : U
   · intro g hg evm ⟨_, h⟩
     rcases h with h | ⟨g', hg', h⟩
     · rw [Nat.sub_zero] at h
-      obtain ⟨after, hr, hq⟩ := feeLoop_exit hfork hc hf1 hf2 hd hg evm h
+      obtain ⟨after, hr, hq⟩ := feeLoop_exit hfork hc hpos hf1 hf2 hd hg evm h
       exact ⟨after, hr, _, Nat.le_refl _, hq⟩
     · exact ⟨evm, .refl evm, g', by omega, h⟩
   · exact fun evm h => ⟨Nat.le_refl _, Or.inl (by rw [show m - n = j by omega]; exact h)⟩
@@ -420,10 +423,10 @@ The run reaches byte 113 with the fee alone on the stack.
 
 It pays at most 68 gas, and 87 more for each step. -/
 theorem feeLoop (hfork : .shapella ≤ fork) (hc : FeeLoopCode code) {x : U256} {d m g : Nat}
-    (hfits : FeeFits 1 d x.toNat m) (hg : 68 + 87 * m ≤ g) :
+    (hpos : 0 < d) (hfits : FeeFits 1 d x.toNat m) (hg : 68 + 87 * m ≤ g) :
     Hoare fork (At code message 69 [x, BitVec.ofNat 256 d] memory g state substate returnData)
       (fun evm => ∃ g', g - (68 + 87 * m) ≤ g' ∧ At code message 113
-        [BitVec.ofNat 256 (fakeExponential 1 x.toNat d)] memory g' state substate returnData
+        [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory g' state substate returnData
           evm) := by
   have hb := hc.byte
   have hp := hc.push
@@ -439,7 +442,7 @@ theorem feeLoop (hfork : .shapella ≤ fork) (hc : FeeLoopCode code) {x : U256} 
   refine Triple.seq (reshape (s' := [BitVec.ofNat 256 (partialSum 1 x.toNat d 0),
     BitVec.ofNat 256 (accum 1 x.toNat d 0), BitVec.ofNat 256 (0 + 1), x, BitVec.ofNat 256 d])
     (by rw [e]; rfl) rfl rfl) ?_
-  exact Triple.consequence (feeLoop_head hfork hc hfits m 0 _ (by omega) (by omega))
+  exact Triple.consequence (feeLoop_head hfork hc hpos hfits m 0 _ (by omega) (by omega))
     (fun _ h => h) fun _ ⟨g', hg', h⟩ => ⟨g', by omega, h⟩
 
 end FeeLoop
@@ -794,6 +797,8 @@ structure RequestContract where
   supported : SupportedCode code = true
   /-- The code is not a delegation indicator. -/
   delegatedAddress_eq_none : delegatedAddress code = none
+  /-- The divisor of the excess is positive, so the fee never divides by 0. -/
+  feeFraction_pos : 0 < feeFraction := by decide
 
 namespace RequestContract
 
@@ -809,7 +814,7 @@ theorem addedAt : Precompiles.addedAt c.entry.address.toU256.toNat = none :=
 
 /-- The fee to add a request with the storage `read`, or none while the inhibitor holds. -/
 def fee (read : U256 → U256) : Option Nat :=
-  getFee c.minFee c.feeFraction (read 0)
+  getFee c.minFee c.feeFraction c.feeFraction_pos (read 0)
 
 /-- What a call with the input `input` and the value `value` gets, when it adds no request.
 
