@@ -276,6 +276,16 @@ theorem ofBE_inj {a b : List UInt8} (length : a.length = b.length) (same : ofBE 
     a = b := by
   rw [← toList_toBE_ofBE a, ← toList_toBE_ofBE b, length, same]
 
+/-- Bytes read big-endian as zero exactly when every byte is zero. -/
+theorem ofBE_eq_zero_iff {bytes : List UInt8} : ofBE bytes = 0 ↔ ∀ b ∈ bytes, b = 0 := by
+  induction bytes with
+  | nil => simp
+  | cons b bytes ih =>
+    -- A byte is zero exactly when its value is.
+    have first : b.toNat = 0 ↔ b = 0 := UInt8.toNat_inj (b := 0)
+    -- The first byte has a positive weight, so it and the rest must both read as zero.
+    simp [ofBE_cons, ih, Nat.add_eq_zero_iff, Nat.mul_eq_zero, first]
+
 /-! ## Big-endian bytes as a list
 
 Many encodings concatenate big-endian fields, so these lemmas state the bytes as a list.
