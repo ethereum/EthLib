@@ -48,6 +48,16 @@ theorem withdrawnTo_cons (w : Withdrawal) (rest : List Withdrawal) (address : Ad
   by_cases hsame : w.address = address <;>
     simp [withdrawnTo, hsame, Nat.add_mul]
 
+/-- The wei that a list gives an address does not depend on the order of the list. -/
+theorem withdrawnTo_perm {withdrawals withdrawals' : List Withdrawal}
+    -- The two lists hold the same withdrawals, in some order.
+    (hperm : withdrawals.Perm withdrawals') (address : Address) :
+    -- The address gets the same wei from both lists.
+    withdrawnTo withdrawals address = withdrawnTo withdrawals' address := by
+  -- A sum over the withdrawals to the address is the same in any order.
+  unfold withdrawnTo
+  rw [List.Perm.sum_nat ((hperm.filter _).map _)]
+
 /-- The wei that the withdrawals give an address is the sum of the wei of each withdrawal. -/
 private theorem withdrawnTo_eq_sum (withdrawals : List Withdrawal) (address : Address) :
     withdrawnTo withdrawals address =
@@ -192,5 +202,75 @@ theorem accountExists_processWithdrawals_iff_of_mem {fork : Fork}
     have hzeroBalance : EMPTY_ACCOUNT.balance.toNat = 0 := rfl
     rw [hempty, hzeroBalance] at hbalance
     omega
+
+/-- Whether the withdrawals of a block succeed does not depend on their order. -/
+theorem processWithdrawals_isOk_iff_of_perm {fork : Fork} {block : BlockState}
+    {withdrawals withdrawals' : List Withdrawal}
+    -- The two lists hold the same withdrawals, in some order.
+    (hperm : withdrawals.Perm withdrawals') :
+    -- Left: the withdrawals succeed in the first order.
+    (∃ block', processWithdrawals fork block withdrawals = .ok block') ↔
+      -- Right: they succeed in the second order.
+      ∃ block', processWithdrawals fork block withdrawals' = .ok block' := by
+  -- Success depends only on the wei that each address gets, a sum.
+  simp only [processWithdrawals_isOk_iff, withdrawnTo_perm hperm]
+
+/-- Successful withdrawals in two orders give each address the same account, absent read as empty.
+
+The error that a failure reports can depend on the order. -/
+theorem getAccount_processWithdrawals_of_perm {fork : Fork} {block block₁ block₂ : BlockState}
+    {withdrawals withdrawals' : List Withdrawal}
+    -- The two lists hold the same withdrawals, in some order.
+    (hperm : withdrawals.Perm withdrawals')
+    -- The withdrawals succeed in the first order.
+    (h₁ : processWithdrawals fork block withdrawals = .ok block₁)
+    -- They succeed in the second order.
+    (h₂ : processWithdrawals fork block withdrawals' = .ok block₂) (address : Address) :
+    -- The account read at the address is the same after both.
+    (TransactionState.ofBlock block₁).getAccount address =
+      (TransactionState.ofBlock block₂).getAccount address := by
+  -- After each order, the balance gains the same wei, and the nonce and code hash stay.
+  obtain ⟨hbalance₁, hnonce₁, hcode₁⟩ := getAccount_processWithdrawals h₁ address
+  obtain ⟨hbalance₂, hnonce₂, hcode₂⟩ := getAccount_processWithdrawals h₂ address
+  rw [withdrawnTo_perm hperm, ← hbalance₂] at hbalance₁
+  -- So the two accounts agree field by field.
+  cases haccount₁ : (TransactionState.ofBlock block₁).getAccount address
+  cases haccount₂ : (TransactionState.ofBlock block₂).getAccount address
+  simp only [haccount₁, haccount₂] at hbalance₁ hnonce₁ hcode₁ hnonce₂ hcode₂
+  simp only [Account.mk.injEq]
+  exact ⟨hnonce₁.trans hnonce₂.symm, BitVec.eq_of_toNat_eq hbalance₁, hcode₁.trans hcode₂.symm⟩
+
+/-- From Paris, successful withdrawals in two orders leave each address the same account or none. -/
+theorem getAccountOptional_processWithdrawals_of_perm {fork : Fork}
+    -- From Paris, where EIP-7523 deletes at once an account that a change leaves empty.
+    (hfork : fork ≥ .paris)
+    {block block₁ block₂ : BlockState} {withdrawals withdrawals' : List Withdrawal}
+    -- The two lists hold the same withdrawals, in some order.
+    (hperm : withdrawals.Perm withdrawals')
+    -- The withdrawals succeed in the first order.
+    (h₁ : processWithdrawals fork block withdrawals = .ok block₁)
+    -- They succeed in the second order.
+    (h₂ : processWithdrawals fork block withdrawals' = .ok block₂) (address : Address) :
+    -- The account at the address, or its absence, is the same after both.
+    (TransactionState.ofBlock block₁).getAccountOptional address =
+      (TransactionState.ofBlock block₂).getAccountOptional address := by
+  by_cases hmem : address ∈ withdrawals.map (·.address)
+  -- A named address: it exists after both orders or after neither, with the same account.
+  · have hmem' : address ∈ withdrawals'.map (·.address) := (hperm.map _).mem_iff.mp hmem
+    have hexists₁ := accountExists_processWithdrawals_iff_of_mem hfork h₁ hmem
+    have hexists₂ := accountExists_processWithdrawals_iff_of_mem hfork h₂ hmem'
+    rw [← withdrawnTo_perm hperm address] at hexists₂
+    have hexists := hexists₁.trans hexists₂.symm
+    have hget := getAccount_processWithdrawals_of_perm hperm h₁ h₂ address
+    unfold TransactionState.accountExists at hexists
+    unfold TransactionState.getAccount at hget
+    cases ho₁ : (TransactionState.ofBlock block₁).getAccountOptional address <;>
+      cases ho₂ : (TransactionState.ofBlock block₂).getAccountOptional address <;>
+      simp_all
+  -- An address that no withdrawal names keeps its account, or its absence, in both orders.
+  · have hnot' : address ∉ withdrawals'.map (·.address) := fun h =>
+      hmem ((hperm.map _).mem_iff.mpr h)
+    rw [getAccountOptional_processWithdrawals_of_not_mem h₁ hmem,
+      getAccountOptional_processWithdrawals_of_not_mem h₂ hnot']
 
 end EthLib.Execution.Blocks
