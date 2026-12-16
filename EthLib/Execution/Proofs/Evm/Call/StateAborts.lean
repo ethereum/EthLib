@@ -486,7 +486,7 @@ private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
             | (rename_i hrun; cases hdo; exact ran start hrun)
       · cases h
     refine ⟨call, fun message state substate meter held hn hfit hwords htarget e h => ?_⟩
-    obtain ⟨prepared, hprep, hm⟩ := processMessage_error_of_processCreateMessage_error h
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     have marked : ((state.destroyStorage message.currentTarget).markAccountCreated
         message.currentTarget).NoncesFit :=
       NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) hfit

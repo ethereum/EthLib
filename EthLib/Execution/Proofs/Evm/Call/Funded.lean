@@ -194,7 +194,7 @@ theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter] (n :
             | (rename_i hrun; cases hdo; exact ran hrun rfl)
       · cases h
     refine ⟨call, fun message state substate meter held hn funded address h => ?_⟩
-    obtain ⟨prepared, hprep, hm⟩ := processMessage_error_of_processCreateMessage_error h
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     -- A creation prepares its new address, and that keeps every balance.
     have ready : Funded message prepared := fun transfers => by
       rw [balance_prepareCreation hprep]

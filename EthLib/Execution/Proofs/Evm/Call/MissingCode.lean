@@ -27,7 +27,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 def NoMiss {α : Type} (r : Except EvmError α) : Prop :=
   ErrorsMeet (fun e => ∀ c, e ≠ .state (.missingCode c)) r
 
-/-- A missing code aborts the execution. -/
+/-- A result that never aborts has no missing code. -/
 private theorem NoMiss.of_noAbort {α : Type} {r : Except EvmError α}
     (h : Base.ErrorsMeet (·.aborts = false) r) : NoMiss r := by
   rintro e he c rfl
@@ -462,7 +462,7 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨fun message state substate meter held hn available c =>
       NoMiss.ne (call message state substate meter held hn available) c,
       fun message state substate meter held hn available c h => ?_⟩
-    obtain ⟨prepared, hprep, hm⟩ := processMessage_error_of_processCreateMessage_error h
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     have marked : HasCodes ((state.destroyStorage message.currentTarget).markAccountCreated
         message.currentTarget) := hasCodes_of_getCode (fun _ => rfl) (fun _ => .inl rfl) available
     have ready : HasCodes prepared := by

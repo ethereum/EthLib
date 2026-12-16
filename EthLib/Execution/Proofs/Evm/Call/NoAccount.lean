@@ -219,7 +219,7 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨fun message state substate meter held hn hosts address => call message state substate
       meter held hn (fun hs => settledLe_startState message state _ (hosts hs)) address,
       fun message state substate meter held hn address h => ?_⟩
-    obtain ⟨prepared, hprep, hm⟩ := processMessage_error_of_processCreateMessage_error h
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     -- A creation runs at its new address, which has an account once the creation starts.
     have ready : Hosts fork message (startState fork message prepared) := fun _ => by
       rcases startState_cases message prepared with ⟨hlt, hs⟩ | ⟨hge, hs⟩ <;> rw [hs]

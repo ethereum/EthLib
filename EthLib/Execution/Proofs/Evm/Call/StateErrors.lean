@@ -97,7 +97,7 @@ private theorem Cls.keepReads {α : Type} {evm : Evm fork Meter} {halted : Evm f
     {rest : Except EvmError α} (h : Cls t o v rest) : Cls t o v (keepReads evm halted rest) :=
   fun e he => h e (keepReads_eq_error.mp he).1
 
-/-- An error of the state aborts the execution. -/
+/-- A result that never aborts fails with no error of the state. -/
 private theorem Cls.of_noAbort {α : Type} {r : Except EvmError α}
     (h : Base.ErrorsMeet (·.aborts = false) r) : Cls t o v r := by
   intro e he

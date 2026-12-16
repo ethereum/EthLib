@@ -223,7 +223,7 @@ theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter] (n : Nat
             | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq started) hrun rfl)
       · cases h
     refine ⟨call, fun message state substate meter held hn room address h => ?_⟩
-    obtain ⟨prepared, hprep, hm⟩ := processMessage_error_of_processCreateMessage_error h
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     exact call message prepared substate meter held hn
       (by rwa [supply_prepareCreation hprep]) address hm
 
