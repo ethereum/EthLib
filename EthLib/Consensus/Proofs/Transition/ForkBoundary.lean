@@ -150,6 +150,41 @@ theorem processSlotsAcross_of_before {fork : Fork} {state : BeaconState preset f
       loop (slot.toNat - state.slot.toNat) state (by omega)]
   · simp [ensure, later, bind, Except.bind, Except.map]
 
+/-- Some count of slots with their upgrades keeps a relation that each such slot keeps. -/
+theorem relation_of_advanceSlotsAcross
+    (R : ForkedBeaconState preset → ForkedBeaconState preset → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : ForkedBeaconState preset}, advanceSlotAcross config checks s = .ok t →
+      R s t) :
+    ∀ {count : Nat} {forked after : ForkedBeaconState preset},
+      advanceSlotsAcross config checks count forked = .ok after → R forked after
+  | 0, forked, after, computed => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ refl forked
+  | count + 1, forked, after, computed => by
+    simp only [advanceSlotsAcross, bind_ok_iff] at computed
+    obtain ⟨next, nextOk, rest⟩ := computed
+    exact trans (slot nextOk) (relation_of_advanceSlotsAcross R refl trans slot rest)
+
+/-- Some count of slots with their upgrades keeps a property that each such slot keeps. -/
+theorem invariant_of_advanceSlotsAcross (P : ForkedBeaconState preset → Prop)
+    (slot : ∀ {s t : ForkedBeaconState preset}, P s → advanceSlotAcross config checks s = .ok t →
+      P t)
+    {count : Nat} {forked after : ForkedBeaconState preset} (holds : P forked)
+    (computed : advanceSlotsAcross config checks count forked = .ok after) : P after :=
+  relation_of_advanceSlotsAcross (fun s t => P s → P t) (fun _ => id) (fun one two => two ∘ one)
+    (fun ok held => slot held ok) computed holds
+
+/-- Moving across forks gives a state exactly when the slot is later and the slot steps give it. -/
+theorem processSlotsAcross_ok_iff {forked after : ForkedBeaconState preset} {slot : Slot} :
+    processSlotsAcross config checks forked slot = .ok after ↔
+      forked.state.slot < slot ∧
+        advanceSlotsAcross config checks (slot.toNat - forked.state.slot.toNat) forked =
+          .ok after := by
+  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff]
+  exact ⟨fun ⟨_, later, advanced⟩ => ⟨later, advanced⟩,
+    fun ⟨later, advanced⟩ => ⟨(), later, advanced⟩⟩
+
 /-- A valid block ran on the state of its own fork, advanced to its slot. -/
 theorem stateTransitionAcross_ok {fork : Fork} {engine : ExecutionEngine preset fork}
     {forked : ForkedBeaconState preset} {signed : SignedBeaconBlock preset fork}
@@ -338,17 +373,16 @@ theorem advanceSlotsAcross_invariant :
     ∀ {count : Nat} {forked after : ForkedBeaconState preset}, Invariant forked.state →
       advanceSlotsAcross config checks count forked = .ok after →
       Invariant after.state ∧
-        forked.state.finalizedCheckpoint.epoch ≤ after.state.finalizedCheckpoint.epoch
-  | 0, forked, after, holds, computed => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨holds, UInt64.le_refl _⟩
-  | count + 1, forked, after, holds, computed => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    obtain ⟨nextHolds, first⟩ := advanceSlotAcross_invariant holds nextOk
-    obtain ⟨afterHolds, second⟩ := advanceSlotsAcross_invariant nextHolds rest
-    exact ⟨afterHolds, UInt64.le_trans first second⟩
+        forked.state.finalizedCheckpoint.epoch ≤ after.state.finalizedCheckpoint.epoch :=
+  fun holds computed =>
+    relation_of_advanceSlotsAcross (fun s t => Invariant s.state → Invariant t.state ∧
+        s.state.finalizedCheckpoint.epoch ≤ t.state.finalizedCheckpoint.epoch)
+      (fun _ holds => ⟨holds, UInt64.le_refl _⟩)
+      (fun one two holds =>
+        let ⟨middleHolds, first⟩ := one holds
+        let ⟨lastHolds, second⟩ := two middleHolds
+        ⟨lastHolds, UInt64.le_trans first second⟩)
+      (fun ok holds => advanceSlotAcross_invariant holds ok) computed holds
 
 /-- Advancing to a later slot, with the upgrades on the way, keeps the invariant.
 
@@ -357,10 +391,8 @@ theorem processSlotsAcross_invariant {forked after : ForkedBeaconState preset} {
     (holds : Invariant forked.state)
     (computed : processSlotsAcross config checks forked slot = .ok after) :
     Invariant after.state ∧
-      forked.state.finalizedCheckpoint.epoch ≤ after.state.finalizedCheckpoint.epoch := by
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
-  exact advanceSlotsAcross_invariant holds advanced
+      forked.state.finalizedCheckpoint.epoch ≤ after.state.finalizedCheckpoint.epoch :=
+  advanceSlotsAcross_invariant holds (processSlotsAcross_ok_iff.mp computed).2
 
 /-- Each valid block keeps the invariant, from a state that may be of an earlier fork.
 

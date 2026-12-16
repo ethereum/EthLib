@@ -143,23 +143,16 @@ theorem advanceSlotAcross_onSchedule (ordered : config.ForkEpochsOrdered)
 /-- When the forks start in order, slots and their upgrades keep a state on the schedule. -/
 theorem advanceSlotsAcross_onSchedule (ordered : config.ForkEpochsOrdered) :
     ∀ {count : Nat} {forked after : ForkedBeaconState preset}, OnSchedule config forked →
-      advanceSlotsAcross config checks count forked = .ok after → OnSchedule config after
-  | 0, _, _, on, computed => by
-    cases computed
-    exact on
-  | _ + 1, _, _, on, computed => by
-    obtain ⟨next, nextOk, rest⟩ := bind_ok_iff.mp computed
-    exact advanceSlotsAcross_onSchedule ordered
-      (advanceSlotAcross_onSchedule ordered on nextOk) rest
+      advanceSlotsAcross config checks count forked = .ok after → OnSchedule config after :=
+  fun on computed => invariant_of_advanceSlotsAcross (OnSchedule config)
+    (fun on ok => advanceSlotAcross_onSchedule ordered on ok) on computed
 
 /-- When the forks start in order, advancing to a later slot keeps a state on the schedule. -/
 theorem processSlotsAcross_onSchedule (ordered : config.ForkEpochsOrdered)
     {forked after : ForkedBeaconState preset} {slot : Slot} (on : OnSchedule config forked)
     (computed : processSlotsAcross config checks forked slot = .ok after) :
-    OnSchedule config after := by
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
-  exact advanceSlotsAcross_onSchedule ordered on advanced
+    OnSchedule config after :=
+  advanceSlotsAcross_onSchedule ordered on (processSlotsAcross_ok_iff.mp computed).2
 
 /-- When the forks start in order, each step of a run keeps a state on the schedule. -/
 theorem Step.onSchedule (ordered : config.ForkEpochsOrdered)

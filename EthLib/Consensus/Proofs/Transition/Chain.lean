@@ -46,15 +46,8 @@ inductive ChainStep (config : Config) (checks : SignatureChecks) :
 theorem advanceSlotsAcross_chainSteps :
     ∀ {count : Nat} {forked advanced : ForkedBeaconState preset},
       advanceSlotsAcross config checks count forked = .ok advanced →
-      Relation.ReflTransGen (ChainStep config checks) forked advanced
-  | 0, forked, advanced, computed => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact Relation.ReflTransGen.refl
-  | count + 1, forked, advanced, computed => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact Relation.ReflTransGen.head (ChainStep.slot nextOk) (advanceSlotsAcross_chainSteps rest)
+      Relation.ReflTransGen (ChainStep config checks) forked advanced :=
+  relation_of_advanceSlotsAcross _ (fun _ => .refl) .trans (fun ok => .single (.slot ok))
 
 /-- A block that the state transition accepts is a run of steps of a chain. -/
 theorem stateTransitionAcross_chainSteps {fork : Fork} {engine : ExecutionEngine preset fork}
@@ -64,9 +57,7 @@ theorem stateTransitionAcross_chainSteps {fork : Fork} {engine : ExecutionEngine
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
     Relation.ReflTransGen (ChainStep config checks) forked ⟨fork, after⟩ := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, slotsOk⟩ := slotsOk
-  exact (advanceSlotsAcross_chainSteps slotsOk).tail
+  exact (advanceSlotsAcross_chainSteps (processSlotsAcross_ok_iff.mp slotsOk).2).tail
     (ChainStep.block engine signed validateResult applied)
 
 /-- A run of steps of a chain, each of which meets a property, is a run of steps with it.

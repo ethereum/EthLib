@@ -178,16 +178,14 @@ private theorem advanceSlotsAcross_latestBlockHeader_of_ne :
     ∀ (count : Nat) {forked after : ForkedBeaconState preset},
       advanceSlotsAcross config checks count forked = .ok after →
       forked.state.latestBlockHeader.stateRoot ≠ Vector.replicate 32 0 →
-      after.state.latestBlockHeader = forked.state.latestBlockHeader
-  | 0, forked, after, computed, _ => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    rw [← computed]
-  | count + 1, forked, after, computed, filled => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    obtain ⟨-, -, -, _, -, header⟩ := advanceSlotAcross_cases nextOk
-    simp only [filled, ↓reduceIte] at header
-    rw [advanceSlotsAcross_latestBlockHeader_of_ne count rest (header ▸ filled), header]
+      after.state.latestBlockHeader = forked.state.latestBlockHeader :=
+  fun _ {forked _} computed filled =>
+    invariant_of_advanceSlotsAcross
+      (fun s => s.state.latestBlockHeader = forked.state.latestBlockHeader)
+      (fun same stepped => by
+        obtain ⟨-, -, -, _, -, header⟩ := advanceSlotAcross_cases stepped
+        simp only [same, filled, ↓reduceIte] at header
+        exact header) rfl computed
 
 /-- The root of the header after a slot is that of the header at the end, or of the header before.
 
