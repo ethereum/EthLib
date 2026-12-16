@@ -12,9 +12,9 @@ Each query reads the state after the block that its block parameter names, the l
 
 The parameter, when present, must not be null: null is an invalid parameter, -32602.
 
-Source: [`state.yaml`][state], at commit `aef8a15` of execution-apis: the methods and their schemas.
+Source: [`state.yaml`][state], at commit `074c220` of execution-apis: the methods and their schemas.
 
-[state]: https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml
+[state]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml
 -/
 
 @[expose] public section
@@ -65,7 +65,7 @@ At least one member must list a key, and no two members may name one address.
 
 Source: [`state.yaml`][storage-values], method `eth_getStorageValues`, for requests with no keys.
 
-[storage-values]: https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml#L61-L66
+[storage-values]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L61-L66
 -/
 def storageRequests (j : Json) : Read (List (Address × List Bytes32)) := do
   let .obj members := j | reject "requests: not an object"

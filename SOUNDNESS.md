@@ -8647,7 +8647,7 @@ A blob with its cell proofs holds exactly `CELLS_PER_EXT_BLOB` proofs, by its ty
 The selected cells decode only from two arrays of one length, with `null` at the same positions (`blobCellsOfJson_nulls`).
 Step 4 of `engine_getBlobsV4` asks only that a `null` cell have a `null` proof; the reader also rejects a cell without its proof.
 The writer keeps the rule by its type, which pairs each cell with its proof.
-A cell has `BYTES_PER_CELL`, 2048 bytes, as [`BlobCellsAndProofsV1`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/engine/amsterdam.md#blobcellsandproofsv1) states: `FIELD_ELEMENTS_PER_CELL * BYTES_PER_FIELD_ELEMENT = 64 * 32`.
+A cell has `BYTES_PER_CELL`, 2048 bytes, as [`BlobCellsAndProofsV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#blobcellsandproofsv1) states: `FIELD_ELEMENTS_PER_CELL * BYTES_PER_FIELD_ELEMENT = 64 * 32`.
 The reader and the writer take that size from the type of a cell, which the KZG cell proofs share.
 The Python tests read back every result example of `engine_getPayloadBodiesByHash` and `engine_getPayloadBodiesByRange`, versions 1 and 2, and of `engine_getBlobsV1` to `V4` in the OpenRPC method files.
 
@@ -8911,9 +8911,10 @@ The reader takes a reading where its sources leave a choice:
 
 The execution JSON-RPC API is the interface through which wallets, indexers and test suites read an execution node.
 EthLib follows commit [`ea956d3`](https://github.com/ethereum/execution-apis/tree/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c) of `ethereum/execution-apis`, which is ahead of release `v1.0.0-beta.7`.
+Its fixtures come from the later commit `074c220`, whose rules EthLib also follows, except the reward percentile of `eth_feeHistory` below.
 The definitions are in `Execution/Rpc/`, and the theorems in `Execution/Proofs/Rpc/`.
 
-An error carries `data` only where the source declares a schema for it, as the [error groups](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/error-groups/README.md#error-data) require.
+An error carries `data` only where the source declares a schema for it, as the [error groups](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/README.md#error-data) require.
 The only such error is the revert, code 3, of `eth_call`, `eth_estimateGas` and the call results of `eth_simulateV1`, whose data is the output of the revert, `0x` when empty.
 Every other error puts its detail in its message, after the message of its code, and has no data (`ErrorCode.toRpcError_data`, `invalidParams_data`, `invalidRequest_data`, `Execution/Proofs/Rpc/Errors.lean`).
 The Engine API keeps its own rule, a `null` data.
@@ -9004,7 +9005,7 @@ A lookup by hash returns only that object for a transaction of that hash, at its
 It finds nothing only when no canonical block has one (`transactionByHash_none`).
 The search under it reads the canonical blocks alone (`findTransaction_some`, `findTransaction_eq_none`, `findTransaction_side`).
 So a transaction that only a block off the canonical chain holds has no object and no receipt.
-The [method text](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/eth/transaction.yaml#L1-L8) at the pinned commit states the canonical part of this rule.
+The [method text](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/transaction.yaml#L1-L8) at commit `074c220` states the canonical part of this rule.
 When a canonical block includes the transaction, the result names that block, and it never names a block off the canonical chain.
 When no canonical block includes it, the method answers the pending transaction from the transaction pool, if the pool holds one, and `null` otherwise.
 The view holds no transaction pool, and EthLib defines no `PendingTransactionInfo` object, so the lookup answers `null` in that case.
@@ -9078,7 +9079,7 @@ Its `pruned_access_lists` argument removes lists at named block numbers while ke
 `encode_block_access_list` reads a JSON list under the same schema and returns its RLP bytes, so callers can check a JSON answer against a header hash.
 It does not check the order of the list, so only a list in canonical order gives the hash of the header.
 
-The receipt methods return the object `ReceiptInfo` of [`receipt.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/receipt.yaml), with its logs as objects `Log` (`Execution/Rpc/Receipt.lean`).
+The receipt methods return the object `ReceiptInfo` of [`receipt.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/receipt.yaml), with its logs as objects `Log` (`Execution/Rpc/Receipt.lean`).
 The receipt objects of a block are one for each receipt, in order, each built from its transaction and its receipt (`receiptInfos_eq_ok`, `receiptInfo_eq_ok`, `Proofs/Rpc/Receipt.lean`).
 Their logs are numbered `0, 1, 2, …` across the block (`logIndex_receiptInfos`), and the lookup of one receipt returns the object at its index among those of its block (`transactionReceipt_eq_ok`).
 In a valid view, it is the object at that index among the receipts of the number of the block, so both methods give each log the same `logIndex` (`Valid.transactionReceipt_blockReceipts`).
@@ -9087,7 +9088,7 @@ A creation has the address that the sender makes at its nonce, and a call has no
 A receipt object has `blobGasUsed` and `blobGasPrice` exactly for a blob transaction (`receiptInfo_blob`).
 It reports `2^17` blob gas for each versioned hash.
 From Dencun, its blob gas price is the base fee per blob gas that the blob schedule of the chain, at the fork, number and timestamp of the block, gives for the excess blob gas of its header.
-No text of a receipt or a log defines `logIndex`; the section "Log index" of the [notes of `eth_simulateV1`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx) states the rule and says that receipts use it.
+No text of a receipt or a log defines `logIndex`; the section "Log index" of the [notes of `eth_simulateV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx) states the rule and says that receipts use it.
 These properties hold whenever the receipt objects of a block are built.
 They are built exactly when the block has one receipt for each transaction, and each transaction has a hash and a sender (`exists_receiptInfos_eq_ok_iff`).
 That sender is the one that the signature names at the fork of the block.
@@ -9155,9 +9156,9 @@ The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and
 A topic position reads from `null`, one topic or an array of topics (`filterTopic_eq_ok_iff`).
 The addresses read from `null`, one address or an array of addresses, each in either case (`filterAddress_eq_ok_iff`).
 
-The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
+The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
-A request of `eth_getStorageValues` with no storage key gets code -32602, as the [text of the method](https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml#L61-L66) at commit `aef8a15` requires.
+A request of `eth_getStorageValues` with no storage key gets code -32602, as the [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L61-L66) at commit `074c220` requires.
 Such a request is an empty object, or an object whose lists of keys are all empty.
 An address with no account has balance and nonce zero and empty code (`balance_of_none`, `nonce_of_none`, `code_of_none`), as the fixtures expect, though no text states it.
 
@@ -9289,11 +9290,12 @@ EthLib specifies its request, the checks before the execution, and the simulated
 The reader rejects a key outside the schema of block or account overrides (`blockOverrides_unknown_key`, `accountOverride_unknown_key`, `Proofs/Rpc/Simulate.lean`).
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
 A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`dispatchMethod_simulate_rejected`, `Proofs/Rpc/Methods.lean`).
-It rejects a request without blocks, as the [schema](https://github.com/ethereum/execution-apis/blob/51b7d2472fbca00f6076f72ee532cc0579dd04f2/src/schemas/execute.yaml#L29-L33) requires from commit `51b7d24`, so an accepted request has at least one block (`simulatePayload_blockStateCalls_ne_nil`).
+It rejects a request without blocks, as the [schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L29-L33) requires from commit `51b7d24`, so an accepted request has at least one block (`simulatePayload_blockStateCalls_ne_nil`).
 Each block keeps the number and the time that the request gives it (`planBlocks_number`, `planBlocks_time`).
 Without these overrides, the order check passes while the last number and the last time stay below `2^64` (`checkOrder_planBlocks_of_none`).
 It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included, and each stays below `2^64` (`checkOrder_planBlocks_iff`).
 A number or a time at or above `2^64` fails it with code `-38020` or `-38021` (`checkOrder_error_of_two_pow_le`).
+The check gives `-38020` for such a number and `-38021` for such a time, as the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L103) require for a number or a time that the defaults compute.
 So each block of the request in a plan has a number and a time below `2^64` (`planSimulate_lt_two_pow`, `Proofs/Rpc/SimulateBlocks.lean`).
 An account override sets each field that it gives, and keeps the others (`applyAccountOverride_nonce` and the lemmas after it).
 `stateDiff` keeps the slots that it does not name, and `state` clears them (`applyAccountOverride_stateDiff`, `applyAccountOverride_state`).
@@ -9307,7 +9309,7 @@ A nonce or a balance that the override sets must be 0, and a code must have the 
 A call fills its defaults: its type, its nonce, its gas and the zero address as sender.
 Filling them keeps every field that the call gives, and changes no other field (`GenericTransaction.withDefaults_type` and the lemmas after it).
 The nonce is that of the sender after the earlier calls, and the gas is what the block has left.
-A call without `from` comes from the zero address, and a call without `to` has no recipient, as the [notes](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx#L54-L55) and the [schema of a call](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/execute.yaml#L255-L264) give.
+A call without `from` comes from the zero address, and a call without `to` has no recipient, as the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L54-L55) and the [schema of a call](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L256-L265) give.
 So a call of type 0, 1 or 2 without `to` asks to create a contract (`to_of_toTransaction_eq_ok`).
 A call of type 3 or 4 needs a recipient (`exists_toTransaction_eq_ok_iff`).
 That lemma says when the request makes a transaction, not whether the transaction then succeeds.
@@ -9327,8 +9329,8 @@ Unless that rule is lifted, a transaction pays for its gas at the base fee of it
 Once it is, a transaction whose fee cap is 0 pays at a base fee of 0 (`paidBaseFee_of_zeroFee`).
 The check of the base fee, the purchase of the gas and the settlement read that base fee, by definition.
 The base fee of the block, which BASEFEE reads, stays unchanged, since the block environment is not modified.
-The [simulation notes](https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L23) compute the blob price of the block in both modes.
-Without validation, an omitted or zero blob fee cap waives the fee, not the block price that BLOBBASEFEE reads ([the fee rule](https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx#L41), `paidBlobGasPrice_of_zeroFee`).
+The [simulation notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L23) compute the blob price of the block in both modes.
+Without validation, an omitted or zero blob fee cap waives the fee, not the block price that BLOBBASEFEE reads ([the fee rule](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L41), `paidBlobGasPrice_of_zeroFee`).
 A positive blob fee cap uses the block price for the cap check and payment (`paidBlobGasPrice_of_nonzeroCap`).
 The price paid in a real block, or with validation, is that of the block (`paidBlobGasPrice_empty`, `paidBlobGasPrice_default`).
 
@@ -9337,9 +9339,6 @@ The block time is 12 seconds by default, that of Mainnet.
 
 Where the source is silent or conflicts with itself, EthLib follows the fixtures, else decides:
 
-- the [schema of the overrides](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/execute.yaml#L103-L120) types a number and a time as 64-bit quantities, but is silent on a default above `2^64 - 1`, such as the time after a time override of `2^64 - 1`.
-  The [notes](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx#L101) check the numbers and times once the defaults are computed.
-  So EthLib rejects a block number at or above `2^64` with `-38020`, and such a time with `-38021`, since no 64-bit value follows `2^64 - 1`;
 - a call without a type is type 2, and type 3 with blob hashes, as the fixtures show; a blob fee cap alone keeps type 2;
 - the source is silent on a call without a type that type 2 cannot carry, so EthLib makes authorizations type 4, and a gas price type 0, or type 1 with an access list;
 - the schema gives `to` the default `null` for every type, but EIP-4844 and EIP-7702 give a transaction of type 3 or 4 a recipient, so EthLib rejects such a call without `to` with `-32602`;
@@ -9406,7 +9405,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - the base block must be canonical, so that the hashes before each block are those of its chain;
 - code at the address that a precompile moved to replaces that precompile too, since the schema applies the move before the code;
 - a move of a precompile holds in the block of its overrides only, as the fixture `ethSimulate-move-ecrecover-twice-and-call` shows, and so does code that replaces a precompile, on which the schema is silent; the code itself stays in the state of the later blocks;
-- in a later block, an EIP-7702 delegation to such a precompile address runs empty code although the code stays in the state, as the notes at the fixture pin `ea956d3` add ([#981](https://github.com/ethereum/execution-apis/pull/981)), which `test_delegation_to_precompile` checks;
+- in a later block, an EIP-7702 delegation to such a precompile address runs empty code although the code stays in the state, as the notes at the fixture pin `074c220` add ([#981](https://github.com/ethereum/execution-apis/pull/981)), which `test_delegation_to_precompile` checks;
 - from Fusaka to BPO5 with validation, the default gas of a call is at most `2^24`, the cap of EIP-7825, so that the call fits a real block;
 - from Fusaka to BPO5 without validation, the cap of EIP-7825 does not apply, and the default gas of a call is the gas that its block has left, as the table of the notes gives; the notes lift a cap at `2^24` only from Amsterdam, but say that a simulation without validation behaves like `eth_call`, which ignores that cap (`validateTransaction_gas_le_of_gasCap` keeps it with validation);
 - before London, a call without a type or a fee cap is legacy, or type 1 with an access list from Berlin;
@@ -9456,7 +9455,7 @@ When that fork is Glamsterdam or later, the answer is the same either way (`simu
 When that fork is before Glamsterdam, or no fork is active at the base block, no theorem derives the hypothesis on the blocks of the plan.
 
 `eth_feeHistory` and `eth_baseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml) report base fees, gas ratios and tips (`Execution/Rpc/Fees.lean`).
-`eth_blobBaseFee` of [`fee_market.yaml` at commit `4fb7313`](https://github.com/ethereum/execution-apis/blob/4fb731382ac31e9eddd4c37e2ed0251166355052/src/eth/fee_market.yaml) reports the base fee per blob gas of the block after the latest one.
+`eth_blobBaseFee` of [`fee_market.yaml` at commit `074c220`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml) reports the base fee per blob gas of the block after the latest one.
 That later text computes the threshold of a reward percentile as `G * p / 100` in binary64 arithmetic, truncated to an integer.
 EthLib compares exactly, its own choice under the earlier text, so a reward can differ from the later text, for example when that threshold is not an integer.
 A history is the one of the blocks of its range, when its percentiles strictly increase and the node holds its newest block (`ChainView.feeHistory_eq_ok`, `Proofs/Rpc/Fees.lean`).
@@ -9526,7 +9525,7 @@ The code 802 names a minimum that the node configures.
 The codes 805, 807 and 808 name values that the decoder already rejects.
 The code 1000 names a transaction that the node already knows, and the codes `-32000` to `-32006` name no single condition.
 
-`debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash` of [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/debug/trace.yaml) return the trace of the opcode logger, whose shape [`opcode-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/opcode-tracer.yaml) fixes (`Execution/Rpc/Trace.lean`, `Execution/Rpc/TraceView.lean`).
+`debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash` of [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/trace.yaml) return the trace of the opcode logger, whose shape [`opcode-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml) fixes (`Execution/Rpc/Trace.lean`, `Execution/Rpc/TraceView.lean`).
 The trace is an observer of the one interpreter: the frame loop, the message runs and the transaction runs take an observer of the steps and of the end of each message that a step runs, and the runs of the rest of EthLib are the instances with no observer (`processMessageCall_unfold`, `runTransaction_unfold`, `processTransaction_unfold`, `Proofs/Transactions/Unfold.lean`).
 An observer that only records in a state leaves the run unchanged once the state is dropped (`processTransactionWith_modify`, `Proofs/Transactions/Observe.lean`), so the traced run gives what the run gives, for every configuration and bound (`traceRun_output`, `Proofs/Rpc/Trace.lean`).
 Two recording observers related by a map of their states give related runs (`runFrameWith_map`, `processTransactionWith_map`).
@@ -9548,7 +9547,7 @@ So a block that passes its transition has a trace with one entry per receipt, an
 Before it traces, a method runs the transactions once more with the observer `hashGuard`.
 When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
 The Python suite runs the 15 fixtures of the opcode logger of these three methods, under `bindings/python/tests/rpc/fixtures/`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
-The [schema of an entry](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
+The [schema of an entry](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
 The schema fixes `refund` as the refund counter of the transaction before the step.
 The run hands the logger the refund of the EIP-7702 authorizations before the first frame runs (the argument `onAuthorizationRefund` of `processTransactionWith`).
@@ -9575,7 +9574,7 @@ The source leaves these points open, and EthLib picks:
 - A named tracer other than `callTracer` fails as an invalid parameter, since the source puts its output out of its scope; `timeout` and `debug` change no answer, nor does `tracerConfig` of the opcode logger.
 - The traced block replays the start of the body, then each transaction twice, once traced and once plain.
 
-With `tracer` set to `callTracer`, the three methods return the call trace of [`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/call-tracer.yaml) (`Execution/Rpc/CallTracer.lean`).
+With `tracer` set to `callTracer`, the three methods return the call trace of [`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml) (`Execution/Rpc/CallTracer.lean`).
 The call tracer is a second observer of the one interpreter: it opens a frame at each step that starts a message, and closes it at the end of that message, which the interpreter shows its observers.
 A call or a creation that starts no message, and a SELFDESTRUCT, give their frame from their step, with the charges that the step reports.
 The frame of a creation whose address collides names that address in its error, and that address is the one that the creation computes (`skippedCreateFrame_of_collision`, `Proofs/Rpc/CallTracer.lean`).

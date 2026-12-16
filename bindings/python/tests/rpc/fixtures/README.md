@@ -5,7 +5,7 @@ These directories keep the layout of the source, one directory for each method.
 
 The directory `error-groups` holds the groups of error codes of the API, from `src/error-groups/` of the source.
 
-- Source: [`ethereum/execution-apis`](https://github.com/ethereum/execution-apis) at commit `ea956d3f4e433b6896d5d7b23fd0e6f96aef424c`.
+- Source: [`ethereum/execution-apis`](https://github.com/ethereum/execution-apis) at commit `074c220c6a19b89f5c75642c23a44e036c35a60c`.
 - Authors: the contributors of `ethereum/execution-apis`.
 - Licence: CC0 1.0 Universal.
 
@@ -36,6 +36,11 @@ The view serves `eth_blockNumber`, `eth_chainId`, `eth_config`, `net_version`, `
 The view also serves the submission `eth_sendRawTransaction`, the simulation `eth_simulateV1`, and the traces `debug_traceTransaction`, `debug_traceBlockByNumber`, `debug_traceBlockByHash` and `debug_traceCall`, with the opcode logger or the call tracer.
 The tests compare each trace value for value, even in a file marked `speconly`.
 The source leaves only the text of an error free, and for the call tracer the text of a `Panic(uint256)` revert reason, so the tests compare neither.
+Two files of `debug_traceCall`, `trace-call-omitted-block.io` and `trace-call-opcode-default.io`, trace a call at the Amsterdam head.
+Their results also hold `regularGasUsed`, `stateGasUsed` and `gasRefund`, which go-ethereum writes for the gas of EIP-8037.
+The schema at the pin does not define these fields, and [ethereum/execution-apis#852](https://github.com/ethereum/execution-apis/pull/852) proposes them.
+EthLib does not write them yet, so the tests mark both files as planned: each must fail until EthLib writes the fields.
+A separate test runs every other check of the two files, with the three fields left out of the expected result.
 The two block access-list methods run against the same chain and the `bal` files, since the pin has no `.io` fixture for them.
 
 The [tests of `eth_simulateV1`](../test_simulate.py) send every fixture request to the chain view.
@@ -45,6 +50,11 @@ They omit the `message` field of each call error from the comparison.
 For a revert (code `3`), they first check that the message starts with `execution reverted`.
 
 The trie suite also checks each answer of `eth_getProof` against the state root of block 60.
+
+The tests of `eth_estimateGas` also call with the estimate as the gas limit, and with one gas less.
+The first call must complete, and the second must fail with a gas error, code 800 or 801.
+Three files of Osaka blocks need exactly the cap of EIP-7825, `2^24`.
+Their creation code reverts when it starts with less gas than it needs, so for them the second call must fail with code 3.
 
 Two files of `eth_getStorageAt` and one of `debug_traceBlockByNumber` answer with an error, because a reader rejects a parameter.
 The files of `eth_getStorageAt` and of the raw getters that answer with an error go through the view, and also through the readers alone.
@@ -69,11 +79,9 @@ The chain view only reads the chain, so it serves neither.
 
 ## The blob base fee fixture
 
-The file of `eth_blobBaseFee` expects 1 wei.
-The head of the test chain has that blob base fee, and so would the block after it, so the file does not tell them apart.
-The pinned file predates [ethereum/execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004), which defines the result as the blob base fee of the block after the latest one.
-That pull request changes only the comment line of the file, so the expected value at the pin still holds.
-The [fee tests](../test_fees.py) check that rule on synthetic chains, under the blob schedule at the time of the head.
+The file of `eth_blobBaseFee` expects 1 wei, the blob base fee of the block after the head.
+The head of the test chain has the same blob base fee, so the file does not tell the two blocks apart.
+The [fee tests](../test_fees.py) check the rule of the next block on synthetic chains, under the blob schedule at the time of the head.
 
 ## Error groups
 

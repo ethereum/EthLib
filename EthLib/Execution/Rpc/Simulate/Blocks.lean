@@ -28,7 +28,7 @@ Its roots, its gas used, its hash and its size are computed as for a real block.
 
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
-[blob-fee]: https://github.com/ethereum/execution-apis/blob/a789e71ea2d0405d535fa3117fbc848ddf19d574/docs-api/docs/ethsimulatev1-notes.mdx
+[blob-fee]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 
 @[expose] public section

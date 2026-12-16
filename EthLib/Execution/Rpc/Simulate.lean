@@ -13,11 +13,14 @@ The method runs calls in a sequence of blocks on top of a base block, `latest` b
 
 The [schemas][schema], the [notes][notes] and the fixtures fix the request and its codes.
 
-The rule of at least one block follows a later commit of the schema, `51b7d24`.
+The rule of at least one block follows a later commit of the schema, `074c220`.
+
+The rule of 64 bits on a computed number or time follows [the notes][bounds] at that commit.
 
 [method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
+[bounds]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L103
 -/
 
 @[expose] public section
@@ -177,7 +180,7 @@ def blockStateCall (j : Json) : Read BlockStateCall := do
 
 The block list is nonempty, as [the schema][block-list] requires.
 
-[block-list]: https://github.com/ethereum/execution-apis/blob/51b7d2472fbca00f6076f72ee532cc0579dd04f2/src/schemas/execute.yaml#L29-L33
+[block-list]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L29-L33
 -/
 def simulatePayload (j : Json) : Read SimulatePayload := do
   let fs ← fields "payload" j
@@ -312,7 +315,7 @@ def checkOrder (blockTime number time : Nat) : List PlannedBlock → Except RpcE
     -- The number increases, else code -38020.
     ensure (number < b.number)
       (blockNumberOrder.toRpcError (some s!"{b.number} <= {number}"))
-    -- EthLib's choice: a block number at or above `2^64` fails with code -38020 too.
+    -- A block number at or above `2^64` fails with code -38020 too, as the notes require.
     --
     -- An override holds 64 bits, so no number of an override follows `2^64 - 1`.
     ensure (b.number < 2 ^ 64)
@@ -320,7 +323,7 @@ def checkOrder (blockTime number time : Nat) : List PlannedBlock → Except RpcE
     -- The time is past that of the block before, the last gap block if any, else code -38021.
     let before := time + blockTime * b.gap
     ensure (before < b.time) (blockTimeOrder.toRpcError (some s!"{b.time} <= {before}"))
-    -- EthLib's choice: a time at or above `2^64`, as a default time can be, fails with -38021.
+    -- A time at or above `2^64`, as a default time can be, fails with -38021, as the notes require.
     --
     -- An override holds 64 bits, so no time of an override follows `2^64 - 1`.
     ensure (b.time < 2 ^ 64) (blockTimeOrder.toRpcError (some s!"{b.time} >= {2 ^ 64}"))

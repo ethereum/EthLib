@@ -146,7 +146,7 @@ def test_status_names_are_those_of_the_engine_api() -> None:
     # The enums of PayloadStatusV1 and RestrictedPayloadStatusV1 of the Engine API.
     #
     # Repository: ethereum/execution-apis
-    # Commit: ea956d3f4e433b6896d5d7b23fd0e6f96aef424c
+    # Commit: 074c220c6a19b89f5c75642c23a44e036c35a60c
     # File: src/engine/openrpc/schemas/payload.yaml
     payload = {"VALID", "INVALID", "SYNCING", "ACCEPTED", "INVALID_BLOCK_HASH"}
     forkchoice = {"VALID", "INVALID", "SYNCING"}
