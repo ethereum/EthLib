@@ -100,13 +100,6 @@ private theorem balance_prepareCreation {state prepared : TransactionState} {add
       rfl
   · rw [marked]
 
-/-- A write of the state that succeeds gives the frame no error of the state. -/
-theorem mapError_ne_of_isOk {α : Type} {x : Except State.StateError α}
-    (hx : ∃ a, x = .ok a) (e : State.StateError) :
-    x.mapError EvmError.state ≠ .error (.state e) := by
-  obtain ⟨a, rfl⟩ := hx
-  nofun
-
 /-- A move of the value of a funded message fails with no lack of balance. -/
 private theorem moveEther_ne_insufficientBalance {message : Message fork}
     {state : TransactionState} (funded : Funded message state)

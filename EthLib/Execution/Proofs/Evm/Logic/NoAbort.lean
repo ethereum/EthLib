@@ -65,88 +65,71 @@ theorem NoAbort.map {α β : Type} {x : Except EvmError α} (f : α → β) (hx 
     NoAbort (f <$> x) :=
   ErrorsMeet.map f hx
 
-/-- A pop fails only with a stack underflow. -/
-theorem noAbort_popWord (evm : Evm fork Nat) : NoAbort (popWord evm) :=
-  errorsMeet_popWord evm
-
-/-- A push fails only with a stack overflow. -/
-theorem noAbort_pushWord (evm : Evm fork Nat) (x : U256) : NoAbort (pushWord evm x) :=
-  errorsMeet_pushWord evm x
-
-/-- A charge fails only out of gas. -/
-theorem noAbort_chargeGas (evm : Evm fork Nat) (cost : Nat) : NoAbort (chargeGas evm cost) :=
-  errorsMeet_chargeGas evm cost
-
-/-- A charge of gas and of the growth of memory fails only out of gas. -/
-theorem noAbort_chargeGasAndMemory (evm : Evm fork Nat) (cost : Nat)
-    (ranges : List (U256 × U256)) : NoAbort (chargeGasAndMemory evm cost ranges) :=
-  errorsMeet_chargeGasAndMemory evm cost ranges
-
 /-- PUSHn fails only out of gas or of stack. -/
 theorem noAbort_pushN (n : Fin 33) (evm : Evm fork Nat) : NoAbort (pushN n evm) :=
-  NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-    NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+    NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- A one-operand instruction of the stack fails only out of gas or of stack. -/
 theorem noAbort_unaryOp (cost : Nat) (f : U256 → U256) (evm : Evm fork Nat) :
     NoAbort (unaryOp cost f evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-      NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+      NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- A two-operand instruction of the stack fails only out of gas or of stack. -/
 theorem noAbort_binaryOp (cost : Nat) (f : U256 → U256 → U256) (evm : Evm fork Nat) :
     NoAbort (binaryOp cost f evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_popWord _) fun _ =>
-      NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-        NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+        NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- POP fails only out of gas or of stack. -/
 theorem noAbort_pop (evm : Evm fork Nat) : NoAbort (popStep evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_chargeGas _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_chargeGas _ _) fun _ => NoAbort.ok _
 
 /-- JUMPDEST fails only out of gas. -/
 theorem noAbort_jumpdest (evm : Evm fork Nat) : NoAbort (jumpdestStep evm) :=
-  NoAbort.bind (noAbort_chargeGas _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_chargeGas _ _) fun _ => NoAbort.ok _
 
 /-- CALLDATALOAD fails only out of gas or of stack. -/
 theorem noAbort_calldataload (evm : Evm fork Nat) : NoAbort (calldataloadStep evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-      NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+      NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- MLOAD fails only out of gas or of stack. -/
 theorem noAbort_mload (evm : Evm fork Nat) : NoAbort (mloadStep evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_chargeGasAndMemory _ _ _) fun _ =>
-      NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ =>
+      NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- MSTORE fails only out of gas or of stack. -/
 theorem noAbort_mstore (evm : Evm fork Nat) : NoAbort (mstoreStep evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_popWord _) fun _ =>
-      NoAbort.bind (noAbort_chargeGasAndMemory _ _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ => NoAbort.ok _
 
 /-- KECCAK256 fails only out of gas or of stack. -/
 theorem noAbort_keccak256 (evm : Evm fork Nat) : NoAbort (keccak256Step evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_popWord _) fun _ =>
-      NoAbort.bind (noAbort_chargeGasAndMemory _ _ _) fun _ =>
-        NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ =>
+        NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- SLOAD fails only out of gas or of stack. -/
 theorem noAbort_sload (evm : Evm fork Nat) : NoAbort (sloadStep evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-      NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+      NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- RETURN fails only out of gas or of stack. -/
 theorem noAbort_return (evm : Evm fork Nat) : NoAbort (returnStep evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_popWord _) fun _ =>
-      NoAbort.bind (noAbort_chargeGasAndMemory _ _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ => NoAbort.ok _
 
 /-- STOP never fails. -/
 theorem noAbort_stop (evm : Evm fork Nat) : NoAbort (stopStep evm) := NoAbort.ok _
@@ -165,35 +148,35 @@ theorem NoAbort.error {α : Type} {e : EvmError} (h : e.aborts = false) :
 /-- A three-operand instruction of the stack fails only out of gas or of stack. -/
 theorem noAbort_ternaryOp (cost : Nat) (f : U256 → U256 → U256 → U256) (evm : Evm fork Nat) :
     NoAbort (ternaryOp cost f evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_popWord _) fun _ =>
-      NoAbort.bind (noAbort_popWord _) fun _ =>
-        NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-          NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_popWord _) fun _ =>
+        NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+          NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- EXP fails only out of gas or of stack. -/
 theorem noAbort_exp (evm : Evm fork Nat) : NoAbort (expStep fork evm) :=
-  NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_popWord _) fun _ =>
-      NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-        NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popWord _) fun _ =>
+      NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+        NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- An instruction that pushes a word of the frame fails only out of gas or of stack. -/
 theorem noAbort_readFrame (cost : Nat) (f : Evm fork Nat → U256) (evm : Evm fork Nat) :
     NoAbort (readFrame cost f evm) :=
-  NoAbort.bind (noAbort_chargeGas _ _) fun _ =>
-    NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  NoAbort.bind (errorsMeet_chargeGas _ _) fun _ =>
+    NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- DUPn fails only out of gas or of stack. -/
 theorem noAbort_dupN (n : Fin 16) (evm : Evm fork Nat) : NoAbort (dupN n evm) := by
-  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  refine NoAbort.bind (errorsMeet_chargeGas _ _) fun b => ?_
   split
   · exact NoAbort.error rfl
-  · exact NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+  · exact NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
 
 /-- SWAPn fails only out of gas or of stack. -/
 theorem noAbort_swapN (n : Fin 16) (evm : Evm fork Nat) : NoAbort (swapN n evm) := by
-  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  refine NoAbort.bind (errorsMeet_chargeGas _ _) fun b => ?_
   split
   · split
     · exact NoAbort.error rfl
@@ -202,16 +185,16 @@ theorem noAbort_swapN (n : Fin 16) (evm : Evm fork Nat) : NoAbort (swapN n evm) 
 
 /-- DUPN fails only out of gas, out of stack, or on an immediate byte that encodes no depth. -/
 theorem noAbort_dupn (evm : Evm fork Nat) : NoAbort (dupnStep evm) := by
-  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  refine NoAbort.bind (errorsMeet_chargeGas _ _) fun b => ?_
   split
   · split
     · exact NoAbort.error rfl
-    · exact NoAbort.bind (noAbort_pushWord _ _) fun _ => NoAbort.ok _
+    · exact NoAbort.bind (errorsMeet_pushWord _ _) fun _ => NoAbort.ok _
   · exact NoAbort.error rfl
 
 /-- SWAPN fails only out of gas, out of stack, or on an immediate byte that encodes no depth. -/
 theorem noAbort_swapn (evm : Evm fork Nat) : NoAbort (swapnStep evm) := by
-  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  refine NoAbort.bind (errorsMeet_chargeGas _ _) fun b => ?_
   split
   · split
     · exact NoAbort.ok _
@@ -220,7 +203,7 @@ theorem noAbort_swapn (evm : Evm fork Nat) : NoAbort (swapnStep evm) := by
 
 /-- EXCHANGE fails only out of gas, out of stack, or on an immediate byte that encodes no pair. -/
 theorem noAbort_exchange (evm : Evm fork Nat) : NoAbort (exchangeStep evm) := by
-  refine NoAbort.bind (noAbort_chargeGas _ _) fun b => ?_
+  refine NoAbort.bind (errorsMeet_chargeGas _ _) fun b => ?_
   split
   · split
     · exact NoAbort.ok _
@@ -229,30 +212,27 @@ theorem noAbort_exchange (evm : Evm fork Nat) : NoAbort (exchangeStep evm) := by
 
 /-- JUMP fails only out of gas or of stack, or at an invalid destination. -/
 theorem noAbort_jump (evm : Evm fork Nat) : NoAbort (jumpStep evm) := by
-  refine NoAbort.bind (noAbort_popWord _) fun _ => NoAbort.bind (noAbort_chargeGas _ _) fun _ => ?_
+  refine NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_chargeGas _ _) fun _ => ?_
   split
   · exact NoAbort.ok _
   · exact NoAbort.error rfl
 
 /-- JUMPI fails only out of gas or of stack, or at an invalid destination. -/
 theorem noAbort_jumpi (evm : Evm fork Nat) : NoAbort (jumpiStep evm) := by
-  refine NoAbort.bind (noAbort_popWord _) fun _ => NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_chargeGas _ _) fun _ => ?_
+  refine NoAbort.bind (errorsMeet_popWord _) fun _ => NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_chargeGas _ _) fun _ => ?_
   split
   · exact NoAbort.ok _
   · split
     · exact NoAbort.ok _
     · exact NoAbort.error rfl
 
-/-- The pops of the topics of a log fail only with a stack underflow. -/
-theorem noAbort_popTopics (n : Nat) : ∀ evm : Evm fork Nat, NoAbort (popTopics evm n) :=
-  errorsMeet_popTopics n
-
 /-- LOGn fails only out of gas or of stack, or in a static frame. -/
 theorem noAbort_log (n : Nat) (evm : Evm fork Nat) : NoAbort (logStep n evm) := by
-  refine NoAbort.bind (noAbort_popWord _) fun _ => NoAbort.bind (noAbort_popWord _) fun _ =>
-    NoAbort.bind (noAbort_popTopics _ _) fun _ =>
-      NoAbort.bind (noAbort_chargeGasAndMemory _ _ _) fun _ => ?_
+  refine NoAbort.bind (errorsMeet_popWord _) fun _ => NoAbort.bind (errorsMeet_popWord _) fun _ =>
+    NoAbort.bind (errorsMeet_popTopics _ _) fun _ =>
+      NoAbort.bind (errorsMeet_chargeGasAndMemory _ _ _) fun _ => ?_
   split
   · exact NoAbort.error rfl
   · exact NoAbort.ok _
