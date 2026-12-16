@@ -22,32 +22,18 @@ open Base Cryptography.Xmss
 variable {signing : XmssSigning} {validators : Finset ValidatorIndex} {index : ValidatorIndex}
   {used : List UInt64}
 
-/-- With room for its duties, a validator draws different leaves for them and avoids earlier leaves.
-
-The earlier leaves are distinct and all lie below the starting counter. -/
-theorem XmssSigning.Room.nodup_append_leaves (room : signing.Room validators)
-    (member : index ∈ validators) (distinct : used.Nodup)
-    (below : ∀ leaf ∈ used, leaf < (signing.counter index).nextLeafIndex) :
-    (used ++ (signing.duties index).map (signing.leaf index)).Nodup := by
-  obtain ⟨_, run⟩ := room.exists_run member
-  -- The signer starts with the same counter in memory and on record.
-  refine (run.nodup_append distinct ?_).1
-  intro leaf hit
-  exact ⟨below leaf hit, by simpa using below leaf hit⟩
-
 /-- With room, the duties of a validator draw exactly the leaves from its counter on, one each.
 
 They are the leaves at or above the counter and below the counter plus their number. -/
 theorem XmssSigning.Room.mem_leaves_iff (room : signing.Room validators)
     (member : index ∈ validators) {leaf : UInt64} :
     leaf ∈ (signing.duties index).map (signing.leaf index) ↔
-      (signing.counter index).nextLeafIndex ≤ leaf ∧
+      (signing.counter index).nextLeafIndex.toNat ≤ leaf.toNat ∧
         leaf.toNat <
           (signing.counter index).nextLeafIndex.toNat + (signing.duties index).length := by
   obtain ⟨nodup, fits⟩ := room index member
   have keyLeaves : XMSS_KEY_LEAVES.toNat = 2 ^ 32 := by decide
   rw [keyLeaves] at fits
-  rw [UInt64.le_iff_toNat_le]
   constructor
   · rintro hit
     obtain ⟨duty, listed, rfl⟩ := List.mem_map.mp hit
@@ -75,12 +61,13 @@ The earlier leaves must also be distinct. -/
 theorem XmssSigning.Room.nodup_append_leaves_iff (room : signing.Room validators)
     (member : index ∈ validators) :
     (used ++ (signing.duties index).map (signing.leaf index)).Nodup ↔
-      used.Nodup ∧ ∀ leaf ∈ used, ¬((signing.counter index).nextLeafIndex ≤ leaf ∧
+      used.Nodup ∧ ∀ leaf ∈ used, ¬((signing.counter index).nextLeafIndex.toNat ≤ leaf.toNat ∧
         leaf.toNat <
           (signing.counter index).nextLeafIndex.toNat + (signing.duties index).length) := by
   -- The duties alone draw distinct leaves.
   have drawn : ((signing.duties index).map (signing.leaf index)).Nodup := by
-    simpa using room.nodup_append_leaves member List.nodup_nil (by simp)
+    obtain ⟨_, run⟩ := room.exists_run member
+    exact run.nodup
   rw [List.nodup_append]
   constructor
   · rintro ⟨distinct, -, apart⟩
@@ -89,6 +76,16 @@ theorem XmssSigning.Room.nodup_append_leaves_iff (room : signing.Room validators
   · rintro ⟨distinct, outside⟩
     exact ⟨distinct, drawn, fun leaf hit other listed same =>
       outside leaf hit (same ▸ (room.mem_leaves_iff member).mp listed)⟩
+
+/-- With room, a validator draws different leaves for its duties and avoids earlier leaves.
+
+The earlier leaves are distinct and all lie below the starting counter. -/
+theorem XmssSigning.Room.nodup_append_leaves (room : signing.Room validators)
+    (member : index ∈ validators) (distinct : used.Nodup)
+    (below : ∀ leaf ∈ used, leaf < (signing.counter index).nextLeafIndex) :
+    (used ++ (signing.duties index).map (signing.leaf index)).Nodup :=
+  (room.nodup_append_leaves_iff member).mpr ⟨distinct, fun leaf hit inside =>
+    Nat.not_lt.mpr inside.1 (UInt64.lt_iff_toNat_lt.mp (below leaf hit))⟩
 
 /-- The leaf indices of one signature per duty are distinct and avoid the earlier leaves.
 

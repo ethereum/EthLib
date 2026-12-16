@@ -39,9 +39,11 @@ theorem XMSSChecks.KeyPairOn.exists_not_encodesLeafOn {checks : XMSSChecks} {pro
   have same := (encodes 0 default (by decide)).symm.trans (encodes 1 default (by decide))
   exact (by decide : (0 : UInt64).toNat ≠ (1 : UInt64).toNat) same
 
-/-- The assumption can hold: some prover writes the requested leaf for every key. -/
-theorem XMSSProver.exists_encodesLeafOn :
-    ∃ prover : XMSSProver, ∀ key, prover.EncodesLeafOn key := by
+/-- The assumption can hold: some prover writes the requested leaf for every key.
+
+It also meets the key pair assumption, with the checks that accept every signature. -/
+theorem XMSSProver.exists_encodesLeafOn : ∃ prover : XMSSProver,
+    ∀ key pubkey, XMSSChecks.acceptAll.KeyPairOn prover key pubkey ∧ prover.EncodesLeafOn key := by
   -- Each leaf of the key has a signature whose fields carry it.
   have carried (leaf : UInt64) : ∃ signature : XMSSSignature,
       signature.toLeanVM.fields.leafIndex.val = leaf.toNat % 2 ^ 32 := by
@@ -50,7 +52,7 @@ theorem XMSSProver.exists_encodesLeafOn :
         leafIndex := ⟨leaf.toNat % 2 ^ 32, Nat.mod_lt _ (by decide)⟩ }
     exact ⟨signature, congrArg (fun fields => fields.leafIndex.val) same⟩
   refine ⟨{ XMSSProver.zero with sign := fun _ leaf _ => (carried leaf).choose },
-    fun _ leaf _ inKey => ?_⟩
+    fun key pubkey => ⟨XMSSChecks.acceptAll_keyPairOn _ key pubkey, fun leaf _ inKey => ?_⟩⟩
   rw [(carried leaf).choose_spec]
   exact Nat.mod_eq_of_lt (UInt64.lt_iff_toNat_lt.mp inKey)
 
