@@ -47,13 +47,7 @@ A read or a write fails on a zero length, so the proofs take them as separate hy
 structure Preset.DivisorsPositive (preset : Preset) : Prop where
   -- The run computes epochs from slots.
   slotsPerEpoch : preset.SLOTS_PER_EPOCH ≠ 0
-  -- It also counts effective balances in increments.
-  --
-  -- Division by zero is undefined.
-  --
-  -- EthLib reports `.accessor (.arith .divisionByZero)` when the slashings reach one.
-  --
-  -- The totality theorem assumes a positive increment to cover due penalties at every fork.
+  -- It also counts effective balances in increments, as a due slashing penalty does at every fork.
   increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0
   -- The update of an effective balance divides the increment by the hysteresis quotient.
   hysteresis : preset.HYSTERESIS_QUOTIENT ≠ 0

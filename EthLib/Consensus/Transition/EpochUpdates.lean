@@ -153,7 +153,7 @@ def slashingsSum (state : BeaconState preset fork) : Except TransitionError Gwei
 
 A due penalty divides the effective balance by the increment, and fails if the increment is zero.
 
-Once the numerator fits in 64 bits, a zero active balance gives the division-by-zero error. -/
+It then fails on a zero active balance, once its numerator fits in 64 bits. -/
 def applySlashingPenalty (state : BeaconState preset fork)
     (totalBalance adjustedSlashingBalance : Gwei) (index : Nat) :
     Except TransitionError (BeaconState preset fork) := do

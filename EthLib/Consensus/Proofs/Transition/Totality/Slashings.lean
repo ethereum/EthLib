@@ -66,13 +66,15 @@ private theorem penalty_reads (within : state.RegistryWithinLimit)
     rw [epoch, addChecked_of_lt halfway]; rfl
   exact ⟨indexOk, read, due⟩
 
-/-- Sufficient conditions for the penalty step from Electra to succeed at an index.
+/-- The penalty step from Electra succeeds at an index of the registry.
 
-The registry is within its limit and holds the index, and the balances have its size.
+The registry must be within its limit, and the balances must have its size.
 
-The current state and then the result share the starting registry, slot and array sizes.
+The current state shares the starting registry, slot and array sizes, and so does the result.
 
-The current epoch plus half the slashings vector length is below `2^64`, and no divisor is zero. -/
+The current epoch plus half the slashings vector length must be below `2^64`.
+
+No divisor may be zero. -/
 private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWithinLimit)
     (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (perIncrement : Gwei)
@@ -115,13 +117,15 @@ private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWi
   · simp only [isSlashed]
     exact ⟨current, rfl, kept⟩
 
-/-- Sufficient conditions for the penalty step before Electra to succeed at an index.
+/-- The penalty step before Electra succeeds at an index of the registry.
 
-The registry is within its limit and holds the index, and the balances have its size.
+The registry must be within its limit, and the balances must have its size.
 
-The current state and then the result share the starting registry, slot and array sizes.
+The current state shares the starting registry, slot and array sizes, and so does the result.
 
-The current epoch plus half the slashings vector length is below `2^64`, and no divisor is zero. -/
+The current epoch plus half the slashings vector length must be below `2^64`.
+
+No divisor may be zero. -/
 private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLimit)
     (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (total adjusted : Gwei) (positive : total ≠ 0)

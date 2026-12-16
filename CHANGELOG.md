@@ -4711,45 +4711,19 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, a due slashing penalty checks each divisor before it divides.
-  `applySlashingPenalty` and `applySlashingPenaltyElectra` compute the penalty of one validator.
-  Both are in `Consensus/Transition/EpochUpdates.lean`.
-  Before, both divided by `EFFECTIVE_BALANCE_INCREMENT` without a check.
-  `applySlashingPenalty` also divided its numerator by the given active balance without a check.
-  The numerator is the effective balance in increments times the adjusted slashed balance.
-  Lean gives a 64-bit quotient by 0 the value 0, so the penalty was 0 if the numerator fit.
-  The step then succeeded if the index conversion and the balance access did.
-  Both steps now reject an increment of 0 once the penalty is due.
-  It is the first divisor checked, after the validator lookup and the check of the due epoch.
-  Only `applySlashingPenalty` takes an active balance.
-  It also rejects an active balance of 0, once the numerator fits in 64 bits.
-  A numerator that does not fit still gives the overflow error first.
-  Division by zero is undefined, and EthLib reports it as `.accessor (.arith .divisionByZero)`.
+- A due slashing penalty now fails with a division by zero on a zero divisor, as the specification does ([#6436](https://github.com/ethereum/EthLib/pull/6436)).
+  Before, Lean gave a 64-bit quotient by 0 the value 0, so the penalty could be 0 and the step succeed.
+  `applySlashingPenalty` and `applySlashingPenaltyElectra` (`Consensus/Transition/EpochUpdates.lean`) reject a zero `EFFECTIVE_BALANCE_INCREMENT` for a due penalty.
+  `applySlashingPenalty` also rejects a zero active balance, after the check that the numerator fits in 64 bits.
+  The error is `.accessor (.arith .divisionByZero)`, as for the other zero divisors of the transition.
+  Before Electra, `processSlashings` with a zero increment now fails once it reaches a due penalty.
+  From Electra it already failed on a zero increment.
+  The `mainnet` and `minimal` presets give the same results as before.
+  Migration: expect the division-by-zero error where these steps succeeded with a penalty of 0.
+  `applySlashingPenalty_eq_divisionByZero_iff_of_due` and `applySlashingPenaltyElectra_eq_divisionByZero_iff_of_due` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) state when a due penalty gives that error.
+  `processSlashings_eq_of_increment_eq_zero_of_lt_electra` and `processSlashings_eq_error_of_increment_eq_zero_of_electra` (new, same file) give the result of the slashings with a zero increment, before and from Electra.
+  No existing statement changes.
 
-  `processSlashings` supplies an active balance of at least one increment.
-  So there only an increment of 0 divides by zero.
-  The results below need `getTotalActiveBalance` and `slashingsSum` to succeed.
-  They also need the slashings sum times the multiplier of the fork to be below `2^64`.
-  Before Electra, they need the sum `e + floor(V / 2)` below `2^64` too.
-  Here `e` is the current epoch and `V` is `EPOCHS_PER_SLASHINGS_VECTOR`.
-  Before Electra, with an increment of 0, `processSlashings` now fails when a penalty is due.
-  It still keeps the state when no penalty is due.
-  From Electra, it already failed on an increment of 0 before any penalty, even with none due.
-  `processSlashings` gives the same result on the `mainnet` and `minimal` presets.
-  A direct call to `applySlashingPenalty` with an active balance of 0 can change on any preset.
-
-  Migration: expect the division-by-zero error from a due penalty with an increment of 0.
-  For a due penalty, `applySlashingPenalty` also reports it if the numerator fits and `T = 0`,
-  where `T` is the supplied active balance.
-  No existing public theorem changes its statement.
-  Four theorems are new in `Consensus/Proofs/Transition/EpochUpdates.lean`.
-  `applySlashingPenalty_eq_divisionByZero_iff_of_due` states when a due penalty gives that error.
-  The increment is 0, or the active balance is 0 and the numerator fits.
-  `applySlashingPenaltyElectra_eq_divisionByZero_iff_of_due` covers the helper used from Electra.
-  There, a due penalty gives that error exactly when the increment is 0.
-  Both need a successful validator lookup and `e + floor(V / 2)` below `2^64`.
-  `processSlashings_eq_of_increment_eq_zero_of_lt_electra` gives the results before Electra.
-  `processSlashings_eq_error_of_increment_eq_zero_of_electra` gives the error from Electra.
 - In `eth_simulateV1`, `BLOBBASEFEE` reads the block's computed or overridden blob price even when validation is off, as execution-apis requires from `a789e71` ([#6431](https://github.com/ethereum/EthLib/pull/6431)).
   Before, that price was 0 without validation, unless the request set it.
   With validation off, a call with no blob fee cap or a cap of 0 pays no blob fee.
