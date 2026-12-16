@@ -12,7 +12,9 @@ import EthLib.Execution.Proofs.Evm.Machine.Stack
 /-!
 # Proofs: instructions whose errors halt only the current frame
 
-The stack operations and gas charges of these instructions cannot abort the whole execution.
+These are the stack, control flow, memory, return, log and transient storage instructions.
+
+With a lawful meter, none of them aborts the whole execution.
 -/
 
 @[expose] public section
@@ -96,7 +98,7 @@ local macro "no_abort" : tactic =>
 
 variable {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
 
-/-- With a lawful meter, a stack instruction cannot abort the execution. -/
+/-- With a lawful meter, an instruction that touches only the stack, or KECCAK256, cannot abort. -/
 theorem errorsMeet_stackOnlyStep
     (hstep : stackOnlyStep fork op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by
@@ -116,7 +118,7 @@ theorem errorsMeet_controlFlowStep
   cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hstep <;>
     subst hstep <;> simp only [stopStep, jumpStep, jumpiStep, readFrame, jumpdestStep] <;> no_abort
 
-/-- With a lawful meter, a memory or input data instruction cannot abort the execution. -/
+/-- With a lawful meter, an instruction that moves bytes through memory or a buffer cannot abort. -/
 theorem errorsMeet_memoryDataStep
     (hstep : memoryDataStep op = some run) (evm : Evm fork Meter) :
     ErrorsMeet (·.aborts = false) (run evm) := by

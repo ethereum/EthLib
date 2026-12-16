@@ -73,7 +73,7 @@ private theorem Fine.mapError_state {α : Type} (x : Except State.StateError α)
   | error e' => rw [hx] at he; cases he; trivial
   | ok a => rw [hx] at he; cases he
 
-/-- An error that halts only one frame is harmless. -/
+/-- A result whose errors halt only one frame is fine. -/
 private theorem Fine.of_noAbort {α : Type} {r : Except EvmError α}
     (h : Base.ErrorsMeet (·.aborts = false) r) : Fine r := by
   intro e he

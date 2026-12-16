@@ -10,8 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the instructions of the stack, control flow, memory, return, log and transient storage tables never abort the run, with any lawful meter ([#6447](https://github.com/ethereum/EthLib/pull/6447)).
-  `errorsMeet_stackOnlyStep`, `errorsMeet_controlFlowStep`, `errorsMeet_memoryDataStep`, `errorsMeet_returnOpStep`, `errorsMeet_logOpStep` and `errorsMeet_transientStorageStep` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) state it, from the same fact for a pop, a push, the pops of log topics, a check of gas and each charge of gas (new, same file).
-  `processCreateMessage_eq_error_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) shows that a creation fails exactly when its message fails from the prepared state, since a failed deposit of code fails no creation.
+  `errorsMeet_stackOnlyStep`, `errorsMeet_controlFlowStep`, `errorsMeet_memoryDataStep`, `errorsMeet_returnOpStep`, `errorsMeet_logOpStep` and `errorsMeet_transientStorageStep` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) state it.
+  They follow from the same fact for a pop, a push, the pops of log topics, a check of gas and each charge of gas (new, same file).
+  `processCreateMessage_eq_error_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) shows that a creation fails exactly when its message fails from the prepared state, since the deposit of code never fails.
+  Private copies of these facts in three proof files of calls are removed.
   No existing statement changes.
 
 - In Lean, the program logic has rules for a frame that halts on a stack too short for its opcode, at every fork ([#6440](https://github.com/ethereum/EthLib/pull/6440)).

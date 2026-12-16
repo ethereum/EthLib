@@ -368,7 +368,9 @@ theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
 
 /-- A creation fails exactly when its message fails, from the prepared state, with that error.
 
-A failed deposit of code records its error in the frame, so it fails no creation. -/
+The deposit of code never fails: a failed deposit records its error in the frame.
+
+The write of the code always succeeds. -/
 theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError} :
