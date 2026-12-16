@@ -92,7 +92,6 @@ local macro "no_abort" : tactic =>
     | exact ErrorsMeet.throw rfl
     | exact ErrorsMeet.error rfl
     | refine ErrorsMeet.bind ?_ fun _ _ => ?_
-    | refine ErrorsMeet.map _ ?_
     | split))
 
 variable {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
