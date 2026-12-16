@@ -26,7 +26,7 @@ They also hold the consensus exports that need the block hash of an execution he
 
 Gossip validation and the publish endpoints need it too, and sit in `Exports.LeanVM`.
 
-That module checks leanXMSS signatures with leanVM, so it is not imported here.
+That module also imports lean-sphincs, so it belongs to the separate library `LeanVMExports`.
 
 They are compiled by the `Exports` Lake library.
 

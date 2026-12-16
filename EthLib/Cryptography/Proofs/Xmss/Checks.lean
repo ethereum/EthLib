@@ -121,18 +121,24 @@ The signatures of each statement are one for each key, in order, that the checks
 The checks then accept the proof for the statements.
 
 The assumption is on the prover, not on the checks: it says the prover is complete. -/
-def XMSSProver.ProveCompleteOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+def XMSSProver.ProveCompleteWith (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
+    (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool)
+    (prover : XMSSProver) : Prop :=
   ∀ statements signatures, statements ≠ #[] → (∀ statement ∈ statements, statement.pubkeys ≠ #[]) →
     List.Forall₂ (fun statement signed => List.Forall₂
-        (fun pubkey signature => checks.verify pubkey statement.message signature = true)
+        (fun pubkey signature => verify pubkey statement.message signature = true)
         statement.pubkeys.toList signed.toList) statements.toList signatures.toList →
-      checks.verifyAggregates statements (prover.proveAggregates statements signatures) = true
+      verifyAggregates statements (prover.proveAggregates statements signatures) = true
+
+/-- The prover proves the signatures that the selected checks accept. -/
+def XMSSProver.ProveCompleteOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+  prover.ProveCompleteWith checks.verify checks.verifyAggregates
 
 /-- The assumption has content: every prover fails it against checks that reject every proof.
 
 The checks accept every signature, so one statement with one key and its signature is enough. -/
 theorem XMSSProver.not_proveCompleteOn_rejectProofs (prover : XMSSProver) :
-    ¬prover.ProveCompleteOn ⟨fun _ _ _ => true, fun _ _ => false⟩ :=
+    ¬prover.ProveCompleteOn ⟨.acceptAll, fun _ _ => false⟩ :=
   fun proves => Bool.false_ne_true (proves #[⟨#[default], default⟩] #[#[default]] (by simp)
     (by simp) (.cons (.cons rfl .nil) .nil))
 
@@ -145,10 +151,15 @@ The checks then accept the merged proof for the statements of the parts, one aft
 The statements of the parts keep their order and repeats, and they hold the union of the claims.
 
 There is at least one part, since a STARK cannot prove an empty set of claims. -/
-def XMSSProver.MergeSoundOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+def XMSSProver.MergeSoundWith (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool)
+    (prover : XMSSProver) : Prop :=
   ∀ parts : Array (Array XMSSAggregateStatement × ByteArray), parts ≠ #[] →
-    (∀ part ∈ parts, checks.verifyAggregates part.1 part.2 = true) →
-      checks.verifyAggregates (parts.flatMap (·.1)) (prover.mergeProofs (parts.map (·.2))) = true
+    (∀ part ∈ parts, verifyAggregates part.1 part.2 = true) →
+      verifyAggregates (parts.flatMap (·.1)) (prover.mergeProofs (parts.map (·.2))) = true
+
+/-- The prover merges the proofs that the selected checks accept. -/
+def XMSSProver.MergeSoundOn (checks : XMSSChecks) (prover : XMSSProver) : Prop :=
+  prover.MergeSoundWith checks.verifyAggregates
 
 /-- The assumption has content: every prover fails it against checks of one statement per proof.
 
@@ -156,7 +167,7 @@ The checks accept a proof exactly when it is for one statement, and reject every
 
 Two parts each hold the one statement, and the merge must prove both. -/
 theorem XMSSProver.not_mergeSoundOn_oneStatement (prover : XMSSProver) :
-    ¬prover.MergeSoundOn ⟨fun _ _ _ => false, fun statements _ => statements.size == 1⟩ := by
+    ¬prover.MergeSoundOn ⟨.rejectAll, fun statements _ => statements.size == 1⟩ := by
   intro merges
   -- Each part is one statement with one key, and an empty proof.
   let part : Array XMSSAggregateStatement × ByteArray := (#[⟨#[default], default⟩], .empty)

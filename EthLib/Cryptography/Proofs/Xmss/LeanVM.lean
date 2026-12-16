@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Proofs.HashSignatures
-public import EthLib.Cryptography.Exports.LeanXmss
+public import EthLib.Cryptography.Xmss.Checks
 import LeanXmss.Codec
 public import Mathlib.Logic.Function.Defs
 
@@ -10,15 +10,7 @@ public import Mathlib.Logic.Function.Defs
 
 A key, a message and a signature here hold the same bytes as leanVM's values.
 
-`Exports.LeanXmss` defines these values and the checks, which the consensus bindings pass.
-
-leanVM's scheme reads the fields of a key and of a signature from those bytes.
-
-leanVM's proofs of its codecs then place each field at its offset in leanXMSS's layout.
-
-The signature check with leanVM's verification runs leanVM's verification on the bytes.
-
-leanVM gives no check of proof bytes yet, so the check of proofs stays an argument.
+leanVM's proofs of its codecs place each field at its offset in leanXMSS's layout.
 -/
 
 @[expose] public section
@@ -251,15 +243,15 @@ end Layout
 
 /-! ## The checks with leanVM's verification -/
 
-/-- The signature check with leanVM's verification is leanVM's verification of the same bytes. -/
+/-- The leanXMSS check runs leanVM on the same bytes for any check of aggregate proofs. -/
 theorem XMSSChecks.leanVM_verify
     (verifyAggregates : Array XMSSAggregateStatement → ByteArray → Bool) (key : XMSSPubkey)
     (message : Bytes36) (signature : XMSSSignature) :
     (XMSSChecks.leanVM verifyAggregates).verify key message signature =
       EthLib.Cryptography.HashSignatures.Xmss.verify key.toLeanVM (xmssMessageOf message)
         signature.toLeanVM := by
-  -- Unfold the checks only: reducing the verification itself would evaluate the scheme.
-  simp only [XMSSChecks.leanVM]
+  simp only [XMSSChecks.leanVM, XMSSChecks.verify, EthLib.Cryptography.Xmss.verify,
+    EthLib.Cryptography.HashSignatures.Xmss.verify]
 
 /-- A key signed a message under leanVM's leanXMSS: some signature of it verifies. -/
 def LeanXmssSigned (key : XMSSPubkey) (message : Bytes36) : Prop :=

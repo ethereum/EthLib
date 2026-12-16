@@ -78,7 +78,7 @@ The bindings must then reject that block.
 
 The source proves no signature with a STARK.
 Its tests use a stand-in, `tests/core/pyspec/eth_consensus_specs/utils/stark.py`: a proof is the signature of each key of each statement, end to end.
-The default checks of the bindings accept every STARK proof, since leanVM gives no verifier of the bytes of a proof.
+The aggregate check of the bindings accepts every STARK proof without verifying its bytes.
 So the test runs the operation, block, fork choice and gossip cases with that stand-in in place of the check of proofs, through the exports of `bindings/python/tests/consensus/pyspec_stark.py`.
 The stand-in is no STARK, and no function of the package uses it.
 Its exports are in a module of the extension that only a build with `ETHLIB_TEST_EXPORTS=1` holds, as in CI; no release wheel holds it.

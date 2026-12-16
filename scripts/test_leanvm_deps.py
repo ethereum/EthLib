@@ -1,4 +1,4 @@
-"""Unit tests for the walk that lists the outside modules of the exports importing leanVM."""
+"""Test the walk that lists the outside modules of LeanVMExports."""
 
 import json
 import tempfile
@@ -34,17 +34,18 @@ class OutsideModulesTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_the_walk(self) -> None:
+        verifier = "EthLib.Cryptography.Xmss.Verify"
         ilean(
             self.ethlib,
             LEANVM_ROOT,
-            [("EthLib.Spec", False), ("EthLib.Meta", True), ("Statement.Sig", False)],
+            [(verifier, False), ("EthLib.Meta", True), ("Fields.Word", False)],
         )
-        # An EthLib module that the root reaches: its own outside import counts too.
-        ilean(self.ethlib, "EthLib.Spec", [("Init", False), ("Fields.Word", False)])
+        # The root reaches the leanXMSS scheme through the specification.
+        ilean(self.ethlib, verifier, [("Init", False), ("Statement.LeanXmss", False)])
         # A meta import of EthLib is not followed, so its outside import does not count.
         ilean(self.ethlib, "EthLib.Meta", [("Fields.Unused", False)])
         # A meta import outside EthLib is followed; the toolchain is left out.
-        ilean(self.statement, "Statement.Sig", [("Fields.Tactic", True), ("Lean.Elab", False)])
+        ilean(self.statement, "Statement.LeanXmss", [("Fields.Tactic", True), ("Lean.Elab", False)])
         ilean(self.fields, "Fields.Word", [])
         ilean(self.fields, "Fields.Tactic", [("Lake.Util", True)])
         self.assertEqual(
@@ -52,7 +53,7 @@ class OutsideModulesTests(unittest.TestCase):
             [
                 ("Fields.Tactic", self.fields.resolve()),
                 ("Fields.Word", self.fields.resolve()),
-                ("Statement.Sig", self.statement.resolve()),
+                ("Statement.LeanXmss", self.statement.resolve()),
             ],
         )
 
@@ -74,7 +75,8 @@ class OutsideModulesTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             outside_modules(self.root)
         self.assertEqual(
-            str(raised.exception), f"{path}: unsupported or mismatched Lean import metadata"
+            str(raised.exception),
+            f"{path.resolve()}: unsupported or mismatched Lean import metadata",
         )
 
 

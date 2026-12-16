@@ -83,7 +83,7 @@ jobs:
           bash scripts/install_elan.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      # The library and the library `Exports` import no module of Mathlib or of the other packages.
+      # The specification and `Exports` need only the toolchain and leanVM's statement package.
       # So this step only loads the workspace, and clones the packages when their cache missed.
       - name: fetch the dependencies
         run: lake env true
@@ -95,8 +95,8 @@ jobs:
       - name: exports
         run: bash scripts/build_timing_report.sh run exports_build "$BUILD_TIMING_RESULTS" -- lake build --wfail Exports
 
-      # The exports that import leanVM can reach part of Mathlib through leanVM's packages.
-      # So this step fetches only the part of the Mathlib cache that they reach.
+      # The leanSPHINCS export reaches Mathlib through lean-sphincs.
+      # Fetch only the part of the Mathlib cache that the two signature schemes reach.
       # An empty list means that they reach no module of Mathlib, so the step fetches nothing.
       # With no module, `lake exe cache get` would fetch the whole cache.
       # The step `no Mathlib module built from source` still fails if Lake builds one.
@@ -104,7 +104,7 @@ jobs:
         shell: bash
         run: |
           listed=$(uv run --no-project --python 3.12 python scripts/mathlib_cache.py modules \
-            EthLib/Cryptography/Exports/LeanXmss.lean EthLib/Execution/Exports/LeanSphincs.lean)
+            EthLib/Cryptography/Xmss/Verify.lean EthLib/Execution/Exports/LeanSphincs.lean)
           if [ -z "$listed" ]; then
             echo "scripts/mathlib_cache.py listed no module, so no Mathlib cache is fetched"
             exit 0
@@ -135,17 +135,19 @@ jobs:
       - name: no Mathlib module built from source
         run: >-
           uv run --no-project --python 3.12 python scripts/mathlib_cache.py check-log
+          "$BUILD_TIMING_LOG_DIR/library_build.log"
+          "$BUILD_TIMING_LOG_DIR/exports_build.log"
           "$BUILD_TIMING_LOG_DIR/leanvm_build.log"
 
       # The archive holds the objects of the other packages that the leanVM exports reach.
-      # They depend only on the toolchain, the manifest, the exports and the scripts that lists them.
+      # The key covers the toolchain, the manifest, both verifiers and the scripts.
       - name: restore the archive of leanVM's packages
         id: leanvm-deps
         if: inputs.clean_build != true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/lib/libEthLib_LeanVMDeps.a
-          key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
+          key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Xmss/Verify.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       # Lake compiles each object from the C file of its module, which the caches above hold.
       - name: archive of leanVM's packages
@@ -160,7 +162,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lake/build/lib/libEthLib_LeanVMDeps.a
-          key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Exports/LeanXmss.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
+          key: ethlib-leanvm-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'EthLib/Cryptography/Xmss/Verify.lean', 'EthLib/Execution/Exports/LeanSphincs.lean', 'scripts/leanvm_deps.py', 'scripts/mathlib_cache.py') }}
 
       # Check every generated binding file, the C constructor tags among them, before the extension builds.
       - name: binding contract
@@ -687,7 +689,7 @@ jobs:
           uv run --no-project --python 3.12 python scripts/run_build_checks.py "${args[@]}"
 
       # A separate package that requires EthLib, as a downstream project does, must still build.
-      # EthLib is built above, so this elaborates one small file, in a few seconds.
+      # One consumer also precompiles its imports, including the leanXMSS scheme.
       # It runs after the parallel checks, since it shares the root's build directory.
       # The package has no manifest, so Lake resolves it from the root's; Mathlib's update hook
       # would then fetch its cache, which the packages built above make unneeded.
@@ -696,7 +698,9 @@ jobs:
         working-directory: tests/downstream
         env:
           MATHLIB_NO_CACHE_ON_UPDATE: "1"
-        run: lake build --wfail
+        run: |
+          lake build --wfail
+          bash ../../scripts/test_shared_rule.sh
 
       - name: every proof shard passed
         if: ${{ always() && needs.proofs.result != 'success' }}

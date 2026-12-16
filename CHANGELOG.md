@@ -5407,6 +5407,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the specification now defines the check of one leanXMSS signature with leanVM's verifier, which a caller selects with `.leanVM` ([#6463](https://github.com/ethereum/EthLib/pull/6463)).
+  `SignatureChecks.bls` still rejects every leanXMSS signature.
+  Replace `import EthLib.Cryptography.Exports.LeanXmss` with `import EthLib.Cryptography.Xmss.Checks`.
+  Use `EthLib.Cryptography.Xmss.verify` to check one signature or `XMSSChecks.leanVM checkProofs` to supply a check of aggregate proofs as well.
+  Calls to `checks.verify` still work.
+  The `verify` field is gone, so a structure literal must select `signatures := .leanVM`, `.rejectAll` or `.acceptAll`.
+  So a theorem about the checks no longer covers an abstract or ideal signature check.
+  `SignatureChecks.verifyAt_of_leanVM` (new) proves that from PQ the selected verifier checks the signing root followed by four zero bytes.
+  `SignatureChecks.verifyAt_of_rejectAll` now needs only the rule for signatures to be `.rejectAll`, whatever the check of aggregate proofs.
+  In proofs, pass `checks` to `XMSSChecks.claimSet`, `XMSSChecks.claimSet_verifyAggregates_empty`, `XMSSProver.claimSet_mergeSoundOn` and `XMSSProver.claimSet_proveCompleteOn`, in place of a signature check.
+  For an arbitrary signature check, use the new `verifyClaimSet`, `verifyClaimSet_empty`, `XMSSProver.claimSet_mergeSoundWith` and `XMSSProver.claimSet_proveCompleteWith`, stated with the new `XMSSProver.ProveCompleteWith` and `XMSSProver.MergeSoundWith`.
+  The test helper `pyspecStarkStandIn` now checks the signatures with leanVM and takes only the statements and proof bytes.
+  To keep your own rule for Lake's `shared` target, set [`disableStatementShared`](BUILDING.md#module-boundaries) to `"1"` on the EthLib dependency.
+
 - In Lean, the pre-active row of the PQ entry record charges one deposit cap less ([#6382](https://github.com/ethereum/EthLib/pull/6382)).
   It charged the cap for each epoch from that of the split state through `high + 1`, but the stake grows only at the epochs after it.
   `preActiveStake_add_fundingCarry_le_of_run` (new, `Consensus/Proofs/AccountablePq/PqEntryPreActive.lean`) bounds the growth along any run that starts from Electra, after the Altair fork epoch, and ends before PQ.

@@ -27,27 +27,25 @@ open EthLib.Consensus.Exports
 
 The signatures follow the statements in order, and the keys of each statement in order.
 
-It accepts a proof when the check accepts each signature, and no byte is left after the last.
+It accepts when leanVM verifies each signature and no byte is left after the last.
 
 It hides nothing, and proves only what the signatures prove. -/
-def pyspecStarkStandIn (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)
-    (statements : Array XMSSAggregateStatement) (proof : ByteArray) : Bool := Id.run do
+def pyspecStarkStandIn (statements : Array XMSSAggregateStatement) (proof : ByteArray) :
+    Bool := Id.run do
   let mut offset := 0
   for statement in statements do
     for key in statement.pubkeys do
       -- Each signature takes the same number of bytes.
       let bytes := proof.extract offset (offset + XMSS_SIGNATURE_SIZE.toNat)
       if size : bytes.data.size = XMSS_SIGNATURE_SIZE.toNat then
-        unless verify key statement.message ⟨bytes.data, size⟩ do return false
+        unless Cryptography.Xmss.verify key statement.message ⟨bytes.data, size⟩ do return false
       else return false
       offset := offset + XMSS_SIGNATURE_SIZE.toNat
   return offset == proof.size
 
 /-- The checks of the bindings, with the stand-in of the vectors for STARK proofs. -/
 def pyspecStarkChecks : SignatureChecks :=
-  let xmss := SignatureChecks.leanVM.xmss
-  { SignatureChecks.leanVM with
-    xmss := { xmss with verifyAggregates := pyspecStarkStandIn xmss.verify } }
+  { SignatureChecks.leanVM with xmss := .leanVM pyspecStarkStandIn }
 
 /-- For the tests of the vectors: the state after a block operation, with the STARK stand-in.
 

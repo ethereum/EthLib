@@ -1,4 +1,4 @@
-"""Archive the objects of other packages that the exports importing leanVM reach."""
+"""Archive the objects of other packages that the LeanVMExports root reaches."""
 
 import argparse
 import json

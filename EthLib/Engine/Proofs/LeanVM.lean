@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.SignatureChecks
 public import EthLib.Cryptography.Proofs.Xmss.LeanVM
 public import EthLib.Engine.Exports.LeanVM
 
@@ -12,7 +13,9 @@ Before PQ they check a signature as the BLS checks do.
 
 From PQ they check a signature with leanVM's leanXMSS verification of the same bytes.
 
-They accept every STARK proof, so no export checks the bytes of a proof that is not empty.
+Their aggregate check accepts every STARK proof.
+
+The PQ vectors use a separate check.
 -/
 
 @[expose] public section
@@ -48,13 +51,11 @@ theorem SignatureChecks.leanVM_verifyAt_of_pq_le {fork : Fork} (since : .pq ≤ 
     SignatureChecks.leanVM.verifyAt blsKey xmssKey signingRoot bls xmss =
       Cryptography.HashSignatures.Xmss.verify xmssKey.toLeanVM
         (xmssMessageOf (padToMessage signingRoot))
-        (xmss since).toLeanVM := by
-  have before : ¬fork < .pq := Nat.not_lt.mpr since
-  simp only [SignatureChecks.verifyAt, before, dite_false]
-  exact XMSSChecks.leanVM_verify _ _ _ _
+        (xmss since).toLeanVM :=
+  SignatureChecks.verifyAt_of_leanVM (checks := .leanVM) rfl since blsKey xmssKey signingRoot bls
+    xmss
 
-/-- The checks of the bindings accept every STARK proof, since leanVM gives no check of its bytes.
--/
+/-- The aggregate check of the bindings accepts every STARK proof. -/
 theorem SignatureChecks.leanVM_verifyAggregates (statements : Array XMSSAggregateStatement)
     (proof : ByteArray) : SignatureChecks.leanVM.xmss.verifyAggregates statements proof = true :=
   rfl

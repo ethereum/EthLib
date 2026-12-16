@@ -15,14 +15,14 @@ from setuptools.command.build_ext import build_ext
 REPO_ROOT = Path(__file__).parent.resolve()
 BINDINGS = REPO_ROOT / "bindings" / "python"
 LAKE_IR = REPO_ROOT / ".lake" / "build" / "ir"
-# The root of the exports that import leanVM, a Lake library of their own.
+# The root of the separate Lake library of exports that reach lean-sphincs.
 LEANVM_ROOT = "EthLib.Engine.Exports.LeanVM"
 # The second root of that library: the exports with the STARK stand-in of the PQ vectors.
 # Only an extension built for the tests links it, with the module of `test_exports.c`.
 LEANVM_TEST_ROOT = "EthLib.Engine.Exports.PyspecStark"
-# The exports that import leanVM's package, where the walk of the Mathlib modules starts.
+# The modules that import the signature schemes, where the walk of Mathlib modules starts.
 LEANVM_SOURCES = (
-    "EthLib/Cryptography/Exports/LeanXmss.lean",
+    "EthLib/Cryptography/Xmss/Verify.lean",
     "EthLib/Execution/Exports/LeanSphincs.lean",
 )
 # The objects of the other packages that the root reaches, which `scripts/leanvm_deps.py` archives.
@@ -200,7 +200,7 @@ class LakeThenBuild(build_ext):
         if _should_run_lake():
             # Lake clones the packages, whose imports the list of Mathlib modules follows.
             subprocess.check_call(["lake", "env", "true"], cwd=str(REPO_ROOT))
-            # The exports that import leanVM need the Mathlib modules that leanVM reaches.
+            # The leanSPHINCS export needs the Mathlib modules that lean-sphincs reaches.
             listed = subprocess.check_output(
                 [sys.executable, "scripts/mathlib_cache.py", "modules", *LEANVM_SOURCES],
                 cwd=str(REPO_ROOT),

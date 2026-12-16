@@ -121,14 +121,24 @@ theorem SignatureChecks.verifyAt_of_pq_le (checks : SignatureChecks) {fork : For
   have notBefore : ¬fork < .pq := Nat.not_lt.mpr later
   simp [SignatureChecks.verifyAt, notBefore]
 
-/-- From PQ, checks whose leanXMSS checks reject everything reject every signature. -/
+/-- From PQ, leanVM verifies the root followed by four zero bytes, for any aggregate check. -/
+theorem SignatureChecks.verifyAt_of_leanVM {checks : SignatureChecks}
+    (enabled : checks.xmss.signatures = .leanVM) {fork : Fork} (later : .pq ≤ fork)
+    (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
+    (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
+    checks.verifyAt blsKey xmssKey signingRoot bls xmss =
+      LeanXmss.verifyWithKeccak xmssKey.toLeanVM
+        ⟨signingRoot ++ (Vector.replicate 4 0 : Vector UInt8 4)⟩ (xmss later).toLeanVM := by
+  simp only [checks.verifyAt_of_pq_le later, XMSSChecks.verify, enabled, Cryptography.Xmss.verify,
+    xmssMessageOf, padToMessage]
+
+/-- From PQ, checks whose rule for leanXMSS signatures rejects them reject every signature. -/
 theorem SignatureChecks.verifyAt_of_rejectAll {checks : SignatureChecks}
-    (rejects : checks.xmss = .rejectAll) {fork : Fork} (later : .pq ≤ fork)
+    (rejects : checks.xmss.signatures = .rejectAll) {fork : Fork} (later : .pq ≤ fork)
     (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
     (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
     checks.verifyAt blsKey xmssKey signingRoot bls xmss = false := by
-  rw [checks.verifyAt_of_pq_le later, rejects]
-  rfl
+  simp only [checks.verifyAt_of_pq_le later, XMSSChecks.verify, rejects]
 
 /-- From PQ, the checks of the BLS scheme reject every signature. -/
 theorem SignatureChecks.bls_verifyAt_of_pq_le {fork : Fork} (later : .pq ≤ fork)
