@@ -351,16 +351,10 @@ private theorem PendingFacts.of_advanceSlotsAcross
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     ∀ {count : Nat} {forked reached : ForkedBeaconState preset},
       PendingFacts forked.state → advanceSlotsAcross config checks count forked = .ok reached →
-        PendingFacts reached.state
-  | 0, forked, reached, facts, computed => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ facts
-  | count + 1, forked, reached, facts, computed => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
+        PendingFacts reached.state := fun facts computed =>
+  invariant_of_advanceSlotsAcross (PendingFacts ·.state) (fun facts nextOk => by
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp nextOk
-    exact PendingFacts.of_advanceSlotsAcross apart
-      ((facts.of_advanceSlot apart advancedOk).of_processUpgrades upgraded) rest
+    exact (facts.of_advanceSlot apart advancedOk).of_processUpgrades upgraded) facts computed
 
 /-- A block keeps the facts on the pending attestations, on a state at the slot of the block.
 
@@ -407,8 +401,7 @@ theorem stateTransitionAcross_pending {forked : ForkedBeaconState preset}
       JustifiedEarly after := by
   -- The state advances to the slot of the block, with the upgrades on the way.
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, advancedOk⟩ := slotsOk
+  obtain ⟨_, advancedOk⟩ := processSlotsAcross_ok_iff.mp slotsOk
   obtain ⟨wellFormed', resolved', voted', early'⟩ : PendingFacts advanced :=
     PendingFacts.of_advanceSlotsAcross apart ⟨wellFormed, resolved, voted, early⟩ advancedOk
   obtain ⟨run, rfl⟩ := applySignedBlock_steps applied

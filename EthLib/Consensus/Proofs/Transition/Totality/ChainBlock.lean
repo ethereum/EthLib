@@ -660,8 +660,7 @@ theorem stateTransitionAcross_advanced {fork : Fork} {engine : ExecutionEngine p
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
   obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
   have blockOk := run.processedOk
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, later, advancedOk⟩ := slotsOk
+  obtain ⟨later, advancedOk⟩ := processSlotsAcross_ok_iff.mp slotsOk
   have laterNat := UInt64.lt_iff_toNat_lt.mp later
   refine ⟨advanced, laterNat, advancedOk, ?_, blockOk⟩
   have := advanceSlotsAcross_slot _ advancedOk

@@ -515,11 +515,7 @@ theorem ChainHolds.processSlotsAcross_exists_ok
   obtain ⟨after, afterOk, afterHolds⟩ := advanceSlotsAcross_chain conditions fits
     (slot.toNat - forked.state.slot.toNat) holds (by rwa [Nat.add_sub_cancel' ahead.le])
     signers draws sized limit
-  refine ⟨after, ?_, afterHolds⟩
-  have ensured : ensure (forked.state.slot < slot)
-      (TransitionError.slotNotAfter slot forked.state.slot) = .ok () := ensure_ok_iff.mpr later
-  simp only [processSlotsAcross, ensured, bind, Except.bind]
-  exact afterOk
+  exact ⟨after, processSlotsAcross_ok_iff.mpr ⟨later, afterOk⟩, afterHolds⟩
 
 /-- After a chain of bounded blocks, every slot advance within its epochs succeeds.
 

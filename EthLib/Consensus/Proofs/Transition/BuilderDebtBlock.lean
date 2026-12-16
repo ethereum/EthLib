@@ -527,15 +527,9 @@ theorem ForkedBuilderDebtCovered.advanceSlotsAcross
     (positive : preset.PaymentQuorumPositive) :
     ∀ {count : Nat} {forked after : ForkedBeaconState preset}, ForkedBuilderDebtCovered forked →
       Consensus.advanceSlotsAcross config checks count forked = .ok after →
-      ForkedBuilderDebtCovered after
-  | 0, _, _, holds, computed => by
-    simp only [Consensus.advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ holds
-  | _ + 1, _, _, holds, computed => by
-    simp only [Consensus.advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨_, nextOk, rest⟩ := computed
-    exact ForkedBuilderDebtCovered.advanceSlotsAcross positive
-      (holds.advanceSlotAcross positive nextOk) rest
+      ForkedBuilderDebtCovered after := fun holds computed =>
+  invariant_of_advanceSlotsAcross ForkedBuilderDebtCovered
+    (fun holds ok => holds.advanceSlotAcross positive ok) holds computed
 
 /-- With a positive quorum, a run of slots keeps each builder's debt covered, across forks.
 
@@ -546,10 +540,9 @@ theorem ForkedBuilderDebtCovered.processSlotsAcross (positive : preset.PaymentQu
     {forked after : ForkedBeaconState preset} {slot : Slot}
     (holds : ForkedBuilderDebtCovered forked)
     (computed : Consensus.processSlotsAcross config checks forked slot = .ok after) :
-    ForkedBuilderDebtCovered after := by
-  simp only [Consensus.processSlotsAcross, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  exact ForkedBuilderDebtCovered.advanceSlotsAcross positive holds computed
+    ForkedBuilderDebtCovered after :=
+  ForkedBuilderDebtCovered.advanceSlotsAcross positive holds
+    (processSlotsAcross_ok_iff.mp computed).2
 
 /-- From Gloas, each valid block keeps each builder's debt covered, from a state of any fork.
 

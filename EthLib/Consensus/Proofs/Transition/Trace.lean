@@ -525,16 +525,10 @@ theorem run_of_processSlots {fork : Fork} {state after : BeaconState preset fork
 Unlike the slots of one fork, they may cross an upgrade. -/
 theorem run_of_advanceSlotsAcross :
     ∀ (count : Nat) {x y : ForkedBeaconState preset},
-      advanceSlotsAcross config checks count x = .ok y → Nonempty (Run config checks x y)
-  | 0, x, y, computed => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨.nil⟩
-  | count + 1, x, y, computed => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨middle, middleOk, rest⟩ := computed
-    obtain ⟨tail⟩ := run_of_advanceSlotsAcross count rest
-    exact ⟨(Run.nil.snoc (.slot middleOk)).append tail⟩
+      advanceSlotsAcross config checks count x = .ok y → Nonempty (Run config checks x y) :=
+  fun _ => relation_of_advanceSlotsAcross (fun x y => Nonempty (Run config checks x y))
+    (fun _ => ⟨.nil⟩) (fun ⟨head⟩ ⟨tail⟩ => ⟨head.append tail⟩)
+    (fun ok => ⟨Run.nil.snoc (.slot ok)⟩)
 
 /-- The slots up to a block and the block, when its slot is before the next fork.
 
