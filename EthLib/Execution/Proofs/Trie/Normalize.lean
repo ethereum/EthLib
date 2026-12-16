@@ -200,30 +200,20 @@ private theorem patricialize_extension_length
       min length (commonPrefixLength (first.1.drop level) (key.drop level)))
       (first.1.drop level).length = p at h
   split at h
-  · simp only [Bind.bind, Except.bind] at h
-    cases haux : patricialize hash (first :: second :: tail) (level + p) with
-    | error =>
-      rw [haux] at h
-      cases h
-    | ok child =>
-      cases hencode : encodeInternalNode hash child with
-      | error =>
-        simp only [haux, pure, Except.pure] at h
-        rw [hencode] at h
-        cases h
-      | ok encoded =>
-        simp only [haux, hencode, pure, Except.pure] at h
-        injection h with hsome
-        have hfields := Option.some.inj hsome
-        injection hfields with hprefix hsubnode
-        have hrun : p ≤ (first.1.drop level).length := by
-          rw [← hp]
-          exact foldl_min_le _ _ _
-        have hlength := congrArg List.length hprefix
-        simp only [List.length_take] at hlength
-        rw [Nat.min_eq_left hrun] at hlength
-        refine ⟨p, rfl, ?_⟩
-        exact hlength
+  · obtain ⟨child, _, h⟩ := bind_ok_iff.mp h
+    obtain ⟨encoded, _, h⟩ := bind_ok_iff.mp h
+    simp only [pure, Except.pure] at h
+    injection h with hsome
+    have hfields := Option.some.inj hsome
+    injection hfields with hprefix hsubnode
+    have hrun : p ≤ (first.1.drop level).length := by
+      rw [← hp]
+      exact foldl_min_le _ _ _
+    have hlength := congrArg List.length hprefix
+    simp only [List.length_take] at hlength
+    rw [Nat.min_eq_left hrun] at hlength
+    refine ⟨p, rfl, ?_⟩
+    exact hlength
   · simp only [Bind.bind, Except.bind, pure, Except.pure] at h
     split at h <;> cases h
 
@@ -243,20 +233,9 @@ theorem patricialize_branch_run_zero
       min length (commonPrefixLength (first.1.drop level) (key.drop level)))
       (first.1.drop level).length = p at h
   split at h
-  · simp only [Bind.bind, Except.bind] at h
-    cases haux : patricialize hash (first :: second :: tail) (level + p) with
-    | error =>
-      rw [haux] at h
-      cases h
-    | ok child =>
-      cases hencode : encodeInternalNode hash child with
-      | error =>
-        simp only [haux, pure, Except.pure] at h
-        rw [hencode] at h
-        cases h
-      | ok encoded =>
-        simp only [haux, hencode, pure, Except.pure] at h
-        cases h
+  · obtain ⟨child, _, h⟩ := bind_ok_iff.mp h
+    obtain ⟨encoded, _, h⟩ := bind_ok_iff.mp h
+    cases h
   · omega
 
 /-- One occupied slot gives the branch view property when the other child maps are empty. -/
@@ -1394,9 +1373,7 @@ theorem normalize_patricialize (hash : ByteArray → Hash32) (nodes : List (Hash
         | nil =>
           have hbuild := herr
           change patricialize hash [] (level + 1) = .error err at hbuild
-          have hnil : patricialize hash [] (level + 1) = .ok none := by
-            exact patricialize_nil hash _
-          rw [hnil] at hbuild
+          rw [patricialize_nil hash (level + 1)] at hbuild
           cases hbuild
         | cons first tail =>
           cases tail with
@@ -1411,9 +1388,7 @@ theorem normalize_patricialize (hash : ByteArray → Hash32) (nodes : List (Hash
               cases hbuild
             · simp [sub, hget] at hbuild
               change patricialize hash [] (level + 1) = .error err at hbuild
-              have hnil : patricialize hash [] (level + 1) = .ok none := by
-                exact patricialize_nil hash _
-              rw [hnil] at hbuild
+              rw [patricialize_nil hash (level + 1)] at hbuild
               cases hbuild
           | cons second tail =>
             simp only [patricializeStep_cons_cons] at hparentStep
@@ -1432,9 +1407,7 @@ theorem normalize_patricialize (hash : ByteArray → Hash32) (nodes : List (Hash
                   have hsub := hsubempty i hne
                   have herr' := herr
                   rw [hsub] at herr'
-                  have hnil : patricialize hash [] (level + 1) = .ok none := by
-                    exact patricialize_nil hash _
-                  rw [hnil] at herr'
+                  rw [patricialize_nil hash (level + 1)] at herr'
                   cases herr'
               subst i
               rw [hsuball] at herr
@@ -1453,9 +1426,7 @@ theorem normalize_patricialize (hash : ByteArray → Hash32) (nodes : List (Hash
                 · exact herrBind
                 · intro j hj hji
                   refine ⟨.bytes .empty, ?_⟩
-                  have hnil : patricialize hash [] (level + 1) = .ok none := by
-                    exact patricialize_nil hash _
-                  rw [hsubempty j hji, hnil]
+                  rw [hsubempty j hji, patricialize_nil]
                   rfl
               have hmapEq : mapError = err := by
                 exact (Except.error.inj (hmapError.symm.trans hmap)).symm
