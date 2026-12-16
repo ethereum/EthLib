@@ -620,11 +620,23 @@ cases = ["Constantinople/**"]
 generator = "aleth testeth"
 
 [[directories."tests/execution/legacytests"]]
-cases = ["Cancun/BlockchainTests/InvalidBlocks/**", "Cancun/BlockchainTests/TransitionTests/bcBerlinToLondon/**"]
+cases = [
+    "Cancun/BlockchainTests/InvalidBlocks/**",
+    "Cancun/BlockchainTests/TransitionTests/bcBerlinToLondon/**",
+    "Cancun/BlockchainTests/TransitionTests/bcMergeToShanghai/shanghaiBeforeTransition.json",
+]
 generator = "evmone-t8n under retesteth"
 
 [[directories."tests/execution/legacytests"]]
-cases = ["Cancun/BlockchainTests/TransitionTests/bcHomesteadToDao/**"]
+cases = [
+    "Cancun/BlockchainTests/GeneralStateTests/Cancun/stEIP4844-blobtransactions/createBlobhashTx.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Pyspecs/cancun/eip4788_beacon_root/no_beacon_root_contract_at_transition.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Pyspecs/cancun/eip4844_blobs/blob_type_tx_pre_fork.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Pyspecs/cancun/eip7516_blobgasfee/blobbasefee_during_fork.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Shanghai/stEIP3855-push0/push0Gas.json",
+    "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/codeCopyZero_Paris.json",
+    "Cancun/BlockchainTests/TransitionTests/bcHomesteadToDao/**",
+]
 generator = "go-ethereum evm under retesteth"
 
 [[directories."tests/execution/ethereum_tests"]]

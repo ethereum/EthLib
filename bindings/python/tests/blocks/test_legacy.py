@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-import re
 
 import pytest
 
@@ -11,6 +10,7 @@ import json_values
 import rlp_items
 from ethlib.serialization import rlp
 from parity import catalogue, harness, legacy
+from raising import raises
 
 VENDORED = archives.REPO / "tests" / "execution" / "legacytests"
 CASES = harness.runnable(catalogue.legacy_cases(VENDORED))
@@ -72,7 +72,7 @@ def test_ommer_forks_refuse_a_fork_at_a_later_time() -> None:
     message = (
         "ParisToShanghaiAtTime15k activates shapella at time 15000, expected a block or time 0"
     )
-    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+    with raises(ValueError, message):
         legacy.chain_forks("ParisToShanghaiAtTime15k")
 
 
