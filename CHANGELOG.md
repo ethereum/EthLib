@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the upgrade to Fulu fills the proposer lookahead with the proposers that the Electra state draws, in order ([#6416](https://github.com/ethereum/EthLib/pull/6416)).
+  `initializeProposerLookahead_eq_ok_iff` (new, `Consensus/Proofs/Proposers.lean`) characterizes the initial lookahead, and `initializeProposerLookahead_getElem?` (new, same file) gives each of its entries.
+  `getBeaconProposerIndices_eq_of_eq_of_fork` (new, `Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`) shows that two forks on the same side of Electra and of Gloas draw the same proposers from the same validators and RANDAO mixes.
+  `upgradeToFulu_proposerLookahead` (new, `Consensus/Proofs/Transition/ProposerLookahead.lean`) shows that the upgrade stores the initial lookahead of the Electra state.
+  `Run.getBeaconProposerIndex_of_upgradeToFulu` (new, same file) shows that the last state of a run that leaves Electra computes the proposer that the Electra state draws for its slot, when the initial lookahead covers that slot.
+  No existing statement changes.
+
 - In Lean, the table of earliest inclusions behind the rewards before Altair skips signers outside the registry by a separate case ([#6389](https://github.com/ethereum/EthLib/pull/6389)).
   The three definitions that build and read the table change, but not their results.
   `earliestInclusions_eq` (new, `Consensus/Proofs/Transition/RewardDeltas.lean`) gives the whole table of votes that determine those rewards.

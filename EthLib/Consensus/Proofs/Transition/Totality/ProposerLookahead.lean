@@ -178,6 +178,20 @@ private theorem proposerCandidates_eq_of_eq {fork' : Fork}
     proposerCandidates other active = proposerCandidates state active := by
   simp only [proposerCandidates, gloas, validators]
 
+/-- The proposers of an epoch depend only on the validators and RANDAO mixes, across two forks.
+
+The two forks must be on the same side of Electra, and on the same side of Gloas. -/
+theorem getBeaconProposerIndices_eq_of_eq_of_fork {fork' : Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'} (epoch : Epoch)
+    (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork)
+    (gloas : .glamsterdam ≤ fork' ↔ .glamsterdam ≤ fork) :
+    getBeaconProposerIndices other epoch = getBeaconProposerIndices state epoch := by
+  simp only [getBeaconProposerIndices, getActiveValidatorIndicesChecked, validators,
+    getSeed_eq_of_eq mixes, computeProposerIndices, proposerCandidates_eq_of_eq validators gloas,
+    computeSlotProposer_eq_of_eq validators electra gloas]
+
 /-- The draws of the proposers still end on a state with the same validators and mixes.
 
 The two forks must be on the same side of Electra, and on the same side of Gloas. -/
