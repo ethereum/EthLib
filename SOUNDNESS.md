@@ -9201,18 +9201,20 @@ A revert has the message `"execution reverted"`, the only text that the source g
 A halt that is not a revert has code 801 for a lack of gas, 4 for an invalid opcode, and `-32000` otherwise.
 The error groups of the source define these codes, but no text assigns them to `eth_call`.
 
-`eth_estimateGas` and `eth_createAccessList` run the same call as `eth_call`, with the same choices (`Execution/Rpc/Estimate.lean`).
+`eth_estimateGas` and `eth_createAccessList` use the call of `eth_call` (`Execution/Rpc/Estimate.lean`).
 Their block parameter is `latest` by default, as for `eth_call`.
 Of the three methods, the source states that default only for `eth_call`.
 
-The source asks `eth_estimateGas` only for "an estimate of how much gas is necessary to allow the transaction to complete".
 EthLib answers a gas limit with which the call completes, which means that the call prepares and its message neither reverts nor halts (`Completes`).
-The method fails exactly when `eth_call` fails, with the same error, and this includes the revert of code 3 (`estimateGas_eq_error_iff`).
-Otherwise it runs a binary search below the gas limit of the request, or below the default one.
-The estimate has no cap from EIP-7825.
-When the request names a fee, the sender must hold the fee of its whole gas limit.
+When EIP-7825 is active and EIP-8037 is not, the estimate is capped at `2^24` (`estimateGas_le_cap`).
+The cap and the condition on the revert are rules of the source.
+EthLib bounds the search by a lower block limit or a lower requested limit to meet those rules.
+The estimate and `eth_call` at the search bound fail with the same error (`estimateGas_eq_error_iff`).
+This includes a revert of code 3.
+Otherwise it runs a binary search up to that limit, or the uncapped request or default limit at other forks.
+When the request names a fee, the sender must hold the fee of the highest limit after capping.
 
-The answer completes and is at most the gas limit of the request, or the default one (`estimateGas_completes`, `Proofs/Rpc/Estimate.lean`).
+The answer completes and is at most the gas limit that the estimate prepares (`estimateGas_completes`, `Proofs/Rpc/Estimate.lean`).
 It is the least positive limit that completes when the limits that complete form an interval (`estimateGas_least`).
 Code that reads the gas left can break that hypothesis, and the answer may then not be the least.
 Even without the hypothesis, the call does not complete with one gas less, unless the answer is at most 1 (`estimateGas_pred_not_completes`).

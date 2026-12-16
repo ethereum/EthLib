@@ -1065,6 +1065,110 @@ def test_pending_header() -> None:
     assert _call("eth_getHeaderByNumber", ["pending"]) is None
 
 
+def test_estimate_gas_capped_at_osaka() -> None:
+    """The estimator caps gas only where EIP-7825 is active without EIP-8037."""
+    cap = 2**24
+    # The initcode returns no code, and reverts if GAS returns less than the threshold.
+    # Creation and its 14 bytes cost 53,214 before execution, and GAS consumes 2.
+    at_cap = f"0x5a62{cap - 53216:06x}11600a57005b5f5ffd"
+    above_cap = f"0x5a62{cap - 53215:06x}11600a57005b5f5ffd"
+    osaka = "0x30"
+    prague = "0x2f"
+    amsterdam = "0x39"
+    estimate = "eth_estimateGas"
+    requests = [
+        request_text(estimate, [{"input": at_cap}, osaka]),
+        request_text(estimate, [{"input": at_cap, "gas": hex(2 * cap)}, osaka]),
+        request_text(estimate, [{"input": above_cap}, osaka]),
+        request_text(estimate, [{"input": at_cap, "gas": hex(cap - 1)}, osaka]),
+        request_text(estimate, [{"input": above_cap}, prague]),
+        request_text("eth_call", [{"input": above_cap, "gas": hex(cap + 1)}, osaka]),
+        request_text(estimate, [{"input": above_cap}, amsterdam]),
+    ]
+    answers = answers_of(requests)
+    assert [answers[req]["result"] for req in (requests[0], requests[1])] == [hex(cap)] * 2
+    for req in requests[2:4]:
+        assert _error_of(answers[req])["error"] == {
+            "code": 3,
+            "message": "execution reverted",
+            "data": "0x",
+        }
+    assert answers[requests[4]]["result"] == hex(cap + 1)
+    assert answers[requests[5]]["result"] == "0x"
+    assert int(answers[requests[6]]["result"], 16) > cap
+
+
+def test_estimate_gas_respects_the_lower_block_limit() -> None:
+    """A Fusaka header below the transaction cap bounds the estimator."""
+    header_limit = 15_000_000
+    state = rlp.encode([])
+    genesis = (
+        "fusaka",
+        blocks.genesis_block(
+            "fusaka",
+            state,
+            timestamp=100,
+            coinbase=bytes(20),
+            difficulty=0,
+            gas_limit=header_limit,
+            extra_data=b"",
+            mix_hash=bytes(32),
+            nonce=bytes(8),
+        ),
+    )
+    chain = ReplayChain(
+        config={
+            "chainId": 1,
+            "depositContractAddress": "0x" + "12" * 20,
+            "activations": [["fusaka", "block", 0]],
+        },
+        state=state,
+        blocks=(genesis,),
+        forkchoice=(block_hash(genesis), bytes(32), bytes(32)),
+        network_id=1,
+    )
+    # Creation and the 14 bytes of initcode cost 53,214 before GAS, which costs 2.
+    at_limit = f"0x5a62{header_limit - 53216:06x}11600a57005b5f5ffd"
+    above_limit = f"0x5a62{header_limit - 53215:06x}11600a57005b5f5ffd"
+    maximum = hex(2**24)
+    header = _answer_of(chain, request_text("eth_getBlockByNumber", ["latest", False]))
+    assert header["result"]["gasLimit"] == hex(header_limit)
+    at = _answer_of(
+        chain, request_text("eth_estimateGas", [{"input": at_limit, "gas": maximum}, "latest"])
+    )
+    above = _answer_of(
+        chain, request_text("eth_estimateGas", [{"input": above_limit, "gas": maximum}, "latest"])
+    )
+    assert at["result"] == hex(header_limit)
+    assert "result" not in above
+    assert above["error"] == {"code": 3, "message": "execution reverted", "data": "0x"}
+
+
+def test_estimate_gas_caps_the_balance_check() -> None:
+    """The sender pays for the capped gas limit, not the requested excess."""
+    osaka = "0x30"
+    cap = 2**24
+    sender = "0x0c2c51a0990aee1d73c1228de158688341557508"
+    recipient = "0xbb" + "00" * 19
+    balance_request = request_text("eth_getBalance", [sender, osaka])
+    block_request = request_text("eth_getBlockByNumber", [osaka, False])
+    chain = replay_chain()
+    balance_text, block_text = chain.serve([balance_request, block_request])
+    assert balance_text is not None and block_text is not None
+    balance = int(json.loads(balance_text)["result"], 16)
+    price = int(json.loads(block_text)["result"]["baseFeePerGas"], 16)
+    tx = {
+        "from": sender,
+        "to": recipient,
+        "gas": hex(2 * cap),
+        "gasPrice": hex(price),
+        "value": hex(balance - cap * price),
+    }
+    (estimate_text,) = chain.serve([request_text("eth_estimateGas", [tx, osaka])])
+    assert estimate_text is not None
+    assert json.loads(estimate_text)["result"] == "0x5208"
+
+
 # Each request of `eth_estimateGas` in the fixtures that has a result.
 ESTIMATED: Final = [
     pytest.param(exchange.request, id=f"{path.stem}-{exchange.response['id']}")

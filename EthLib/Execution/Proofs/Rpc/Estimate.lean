@@ -6,17 +6,13 @@ import EthLib.Execution.Proofs.Rpc.Call
 /-!
 # Proofs: `eth_estimateGas` and `eth_createAccessList`
 
-The estimate is a gas limit with which the call completes.
+The estimate is least when the successful limits form an interval.
 
-The method fails exactly when `eth_call` fails, with the same error.
+The access list reports what the call read or wrote.
 
-It is the least positive such limit when the limits that complete form an interval.
+Its gas and error match the call with that list.
 
-The result of `eth_createAccessList` lists what the call read or wrote.
-
-Its gas used and its error are those of the call with that list.
-
-Both methods ignore the type of the request, as `eth_call` does.
+Both methods ignore the type of the request.
 -/
 
 public section
@@ -102,12 +98,16 @@ theorem completes_iff {g : Nat} :
 
 It is the answer of the search from 0 to that limit. -/
 private theorem estimateGas_ok {g : Nat} (h : v.estimateGas tx p c = .ok g) :
-    ∃ s, v.prepareCall tx p c = .ok s ∧ v.Completes tx p c s.transaction.gas.toNat ∧
-      g = v.searchGas tx p c 0 s.transaction.gas.toNat := by
+    ∃ gas s, v.estimateRequestGas tx.gas p c = .ok gas ∧
+      v.prepareCall { tx with gas } p c = .ok s ∧ v.Completes tx p c s.transaction.gas.toNat ∧
+        g = v.searchGas tx p c 0 s.transaction.gas.toNat := by
   unfold estimateGas at h
-  rcases hs : v.prepareCall tx p c with e | s
-  · simp [hs, bind, Except.bind] at h
-  simp only [hs, bind, Except.bind] at h
+  rcases hg : v.estimateRequestGas tx.gas p c with e | gas
+  · simp [hg, bind, Except.bind] at h
+  simp only [hg, bind, Except.bind] at h
+  rcases hs : v.prepareCall { tx with gas } p c with e | s
+  · simp [hs] at h
+  simp only [hs] at h
   rcases hr : v.runCall { tx with gas := some s.transaction.gas.toNat } p c with e | ⟨s', o⟩
   · simp [hr] at h
   simp only [hr] at h
@@ -118,15 +118,26 @@ private theorem estimateGas_ok {g : Nat} (h : v.estimateGas tx p c = .ok g) :
   have hdone : o.error = none := by
     unfold callAnswer at ha
     split at ha <;> simp_all
-  exact ⟨s, rfl, ⟨s', o, hr, hdone⟩, rfl⟩
+  exact ⟨gas, s, rfl, hs, ⟨s', o, hr, hdone⟩, rfl⟩
 
 /-- The estimate is a gas limit with which the call completes.
 
-It is at most the gas limit of the call that the request prepares. -/
+It is at most the gas limit of the call that the capped request prepares. -/
 theorem estimateGas_completes {g : Nat} (h : v.estimateGas tx p c = .ok g) :
-    v.Completes tx p c g ∧ ∃ s, v.prepareCall tx p c = .ok s ∧ g ≤ s.transaction.gas.toNat := by
-  obtain ⟨s, hs, hdone, rfl⟩ := estimateGas_ok h
-  exact ⟨searchGas_completes hdone, s, hs, searchGas_le _ _⟩
+    v.Completes tx p c g ∧ ∃ gas s, v.estimateRequestGas tx.gas p c = .ok gas ∧
+      v.prepareCall { tx with gas } p c = .ok s ∧ g ≤ s.transaction.gas.toNat := by
+  obtain ⟨gas, s, hg, hs, hdone, rfl⟩ := estimateGas_ok h
+  exact ⟨searchGas_completes hdone, gas, s, hg, hs, searchGas_le _ _⟩
+
+/-- Once EIP-7825 is active and before EIP-8037, the estimate is bounded by the cap. -/
+theorem estimateGas_le_cap {r : BlockRecord} {g : Nat}
+    (hr : v.resolve p = .ok (some r)) (hf : .fusaka ≤ r.fork ∧ r.fork < .glamsterdam)
+    (h : v.estimateGas tx p c = .ok g) : g ≤ Execution.Evm.GasCosts.TX_MAX_GAS_LIMIT := by
+  obtain ⟨-, gas, s, hg, hs, hle⟩ := estimateGas_completes h
+  simp [estimateRequestGas, ofBlock, hr, hf, bind, Except.bind] at hg
+  subst gas
+  rw [prepareCall_gas_of_some hs rfl] at hle
+  exact Nat.le_trans hle (Nat.min_le_left _ _)
 
 /-- The estimate is at most each positive gas limit with which the call completes.
 
@@ -138,18 +149,21 @@ theorem estimateGas_least
       v.Completes tx p c b)
     {g g' : Nat} (h : v.estimateGas tx p c = .ok g) (hpos : 0 < g')
     (hc : v.Completes tx p c g') : g ≤ g' := by
-  obtain ⟨s, -, hdone, rfl⟩ := estimateGas_ok h
+  obtain ⟨-, s, -, -, hdone, rfl⟩ := estimateGas_ok h
   exact searchGas_least hconv hdone hpos hc
 
-/-- `eth_estimateGas` fails exactly when `eth_call` fails, and with the same error. -/
-theorem estimateGas_eq_error_iff {e : Serialization.JsonRpc.RpcError} :
-    v.estimateGas tx p c = .error e ↔ v.ethCall tx p c = .error e := by
+/-- The estimate and the call at its gas search bound fail with the same error. -/
+theorem estimateGas_eq_error_iff {gas : Option Nat} {e : Serialization.JsonRpc.RpcError}
+    (hg : v.estimateRequestGas tx.gas p c = .ok gas) :
+    v.estimateGas tx p c = .error e ↔ v.ethCall { tx with gas } p c = .error e := by
   unfold estimateGas ethCall
-  rcases hs : v.prepareCall tx p c with e' | s
+  simp only [hg, bind, Except.bind]
+  rcases hs : v.prepareCall { tx with gas } p c with e' | s
   · simp [hs, runCall, bind, Except.bind]
-  simp only [bind, Except.bind]
-  rw [runCall_gas_self hs]
-  rcases v.runCall tx p c with e' | ⟨s', o⟩
+  dsimp only
+  rw [show v.runCall { tx with gas := some s.transaction.gas.toNat } p c =
+      v.runCall { tx with gas } p c from runCall_gas_self hs]
+  rcases v.runCall { tx with gas } p c with e' | ⟨s', o⟩
   · simp
   simp only
   rcases callAnswer o with e' | out <;> simp [pure, Except.pure]
@@ -183,7 +197,7 @@ theorem searchGas_pred_not_completes {lo hi : Nat} (hlt : lo < hi)
 That holds unless the estimate is at most 1. -/
 theorem estimateGas_pred_not_completes {g : Nat} (h : v.estimateGas tx p c = .ok g) :
     g ≤ 1 ∨ ¬ v.Completes tx p c (g - 1) := by
-  obtain ⟨s, -, -, rfl⟩ := estimateGas_ok h
+  obtain ⟨-, s, -, -, -, rfl⟩ := estimateGas_ok h
   rcases Nat.eq_zero_or_pos s.transaction.gas.toNat with h0 | hpos
   · left
     rw [h0, searchGas]
@@ -245,11 +259,13 @@ termination_by hi - lo
 /-- `eth_estimateGas` ignores the type of the request: any type gives the answer of no type. -/
 theorem estimateGas_type (type : Option UInt8) :
     v.estimateGas { tx with type } p c = v.estimateGas tx p c := by
-  have hprepare : v.prepareCall { tx with type } p c = v.prepareCall tx p c := rfl
+  have hprepare (gas : Option Nat) :
+      v.prepareCall { tx with type, gas } p c = v.prepareCall { tx with gas } p c := rfl
   have hrun : ∀ g, v.runCall { { tx with type } with gas := some g } p c =
       v.runCall { tx with gas := some g } p c := fun _ => rfl
   unfold estimateGas
-  simp only [hprepare, hrun, searchGas_type]
+  cases v.estimateRequestGas tx.gas p c <;>
+    simp only [bind, Except.bind, hprepare, hrun, searchGas_type]
 
 /-- `eth_createAccessList` ignores the type of the request: any type gives the answer of no type.
 -/
