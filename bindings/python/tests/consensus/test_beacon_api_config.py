@@ -1,6 +1,7 @@
-"""The Beacon API answers on the configuration and the genesis, against consensus-specs files."""
+"""The Beacon API answers on the configuration and the genesis, against pinned files."""
 
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -8,6 +9,7 @@ from ethlib import consensus
 from json_values import as_str
 from raising import raises
 
+from .test_fork_digest import HOODI, SEPOLIA
 from .test_parameters import FORKS, NOT_IN_CONFIG, NOT_IN_PRESET, PRESETS, _load
 
 # The version and epoch names of each fork from Altair, in the order of the schedule.
@@ -54,9 +56,17 @@ def test_spec_map_follows_replacements() -> None:
     assert spec["ALTAIR_FORK_EPOCH"] == "7"
 
 
-@pytest.mark.parametrize("name", PRESETS)
-def test_fork_schedule_is_the_configuration(name: str) -> None:
-    config = _load(f"configs/{name}.yaml")
+# Each configuration file, then mainnet with the pinned configuration of each of two testnets.
+SCHEDULES = [
+    *(pytest.param(name, None, id=name) for name in PRESETS),
+    pytest.param("mainnet", SEPOLIA, id="mainnet-sepolia"),
+    pytest.param("mainnet", HOODI, id="mainnet-hoodi"),
+]
+
+
+@pytest.mark.parametrize(("name", "replacements"), SCHEDULES)
+def test_fork_schedule_is_the_configuration(name: str, replacements: dict[str, Any] | None) -> None:
+    config = {**_load(f"configs/{name}.yaml"), **(replacements or {})}
     genesis = as_str(config, "GENESIS_FORK_VERSION").lower()
     expected = [{"previous_version": genesis, "current_version": genesis, "epoch": "0"}]
     for fork in SCHEDULED:
@@ -64,10 +74,10 @@ def test_fork_schedule_is_the_configuration(name: str) -> None:
             {
                 "previous_version": expected[-1]["current_version"],
                 "current_version": as_str(config, f"{fork}_FORK_VERSION").lower(),
-                "epoch": config[f"{fork}_FORK_EPOCH"],
+                "epoch": str(config[f"{fork}_FORK_EPOCH"]),
             }
         )
-    assert consensus.api_fork_schedule(name) == expected
+    assert consensus.api_fork_schedule(name, replacements) == expected
 
 
 def test_fork_schedule_deneb_entry() -> None:
@@ -82,17 +92,6 @@ def test_fork_schedule_deneb_entry() -> None:
 def test_fork_schedule_follows_replacements() -> None:
     schedule = consensus.api_fork_schedule("mainnet", {"GLOAS_FORK_EPOCH": 500000})
     assert schedule[7]["epoch"] == "500000"
-
-
-def test_fork_schedule_uses_the_same_replaced_version_on_both_sides() -> None:
-    """A replaced version is the end of one entry and the start of the next."""
-    replacements = {"GLOAS_FORK_VERSION": "0x1234abcd"}
-    expected = consensus.api_fork_schedule("mainnet")
-    gloas = 1 + SCHEDULED.index("GLOAS")
-    expected[gloas]["current_version"] = "0x1234abcd"
-    expected[gloas + 1]["previous_version"] = "0x1234abcd"
-    assert consensus.api_fork_schedule("mainnet", replacements) == expected
-    assert consensus.api_spec("mainnet", replacements)["GLOAS_FORK_VERSION"] == "0x1234abcd"
 
 
 @pytest.mark.parametrize("name", PRESETS)
