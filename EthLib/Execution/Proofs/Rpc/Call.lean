@@ -653,22 +653,33 @@ theorem prepareCall_blobFeeWithoutHashes {v : ChainView} {tx : GenericTransactio
     v.prepareCall tx p c = .error (callRuleError "maxFeePerBlobGas: no blobVersionedHashes") := by
   simp [prepareCall, prepareCallIn, ofBlock, hr, hfork, hfee, h, ensure, bind, Except.bind]
 
+/-- A prepared call uses the gas of the request, or that of the node or the block. -/
+private theorem prepareCallIn_gas {tx : GenericTransaction} {ce : CallEnvironment}
+    {state : EthLib.Execution.State.State} {c : CallChoices} {s : CallSetup}
+    (h : prepareCallIn tx ce state c = .ok s) :
+    s.transaction.gas.toNat = tx.gas.getD (c.gasLimit.getD
+      (if tx.namesFee then ce.env else { ce.env with baseFeePerGas := fun _ => 0 }).gasLimit) := by
+  unfold prepareCallIn at h
+  simp only [bind, Except.bind] at h
+  repeat' (split at h)
+  all_goals simp only [pure, Except.pure, reduceCtorEq, Except.ok.injEq] at h
+  all_goals subst h
+  all_goals exact gas_of_toTransaction_eq_ok (by assumption)
+
+/-- A prepared call uses its explicit gas limit. -/
+theorem prepareCall_gas_of_some {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
+    {c : CallChoices} {s : CallSetup} {g : Nat} (h : v.prepareCall tx p c = .ok s)
+    (hg : tx.gas = some g) : s.transaction.gas.toNat = g := by
+  obtain ⟨_, _, hb⟩ := ofBlock_eq_ok.mp h
+  simpa [hg] using prepareCallIn_gas hb
+
 /-- The request with the gas limit of its prepared call prepares the same call. -/
 theorem prepareCall_gas_self {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
     {c : CallChoices} {s : CallSetup} (h : v.prepareCall tx p c = .ok s) :
     v.prepareCall { tx with gas := some s.transaction.gas.toNat } p c = .ok s := by
   obtain ⟨r, hr, hb⟩ := ofBlock_eq_ok.mp h
   refine ofBlock_eq_ok.mpr ⟨r, hr, ?_⟩
-  have hg : s.transaction.gas.toNat = tx.gas.getD (c.gasLimit.getD
-      (if tx.namesFee then (c.environment v r).env
-        else { (c.environment v r).env with baseFeePerGas := fun _ => 0 }).gasLimit) := by
-    unfold prepareCallIn at hb
-    simp only [bind, Except.bind] at hb
-    repeat' (split at hb)
-    all_goals simp only [pure, Except.pure, reduceCtorEq, Except.ok.injEq] at hb
-    all_goals subst hb
-    all_goals exact gas_of_toTransaction_eq_ok (by assumption)
-  rw [hg]
+  rw [prepareCallIn_gas hb]
   exact hb
 
 /-- The request with the gas limit of its prepared call runs the same call. -/

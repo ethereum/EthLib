@@ -4711,6 +4711,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- The execution RPC caps `eth_estimateGas` at `2^24` at a block where EIP-7825 is active and EIP-8037 is not, as execution-apis requires from `074c220` ([#6432](https://github.com/ethereum/EthLib/pull/6432)).
+  There, a request with a gas above `2^24` runs at `2^24`, and a request without gas runs at the lower of `2^24` and the block gas limit.
+  The sender then pays for that lower limit, and a revert at `2^24` gives code 3.
+  Other blocks and `eth_call` keep their answers.
+  `ChainView.estimateRequestGas` (new, `Execution/Rpc/Estimate.lean`) gives the gas limit that the estimate requests.
+  `estimateGas_completes` now names the call prepared with that gas limit, in place of the call of the request.
+  `estimateGas_eq_error_iff` now takes that gas limit, and compares with `eth_call` at it.
+  `estimateGas_eq_error_iff_of_uncapped` (new, `Execution/Proofs/Rpc/Estimate.lean`) keeps the former statement at a block without the cap.
+  `estimateGas_le_cap`, `estimateGas_gas_above_cap` and `estimateGas_eq_error_iff_at_cap` (new, same file) state the three rules of the source.
+  `prepareCall_gas_of_some` (new, `Execution/Proofs/Rpc/Call.lean`) states that a prepared call keeps the gas of its request.
+
 - The execution RPC answers an `eth_getStorageValues` request whose lists of keys are all empty with code `-32602`, where it answered an empty list for each address ([#6423](https://github.com/ethereum/EthLib/pull/6423)).
   Since commit `aef8a15`, the text of the method in execution-apis requires this error, as for an empty object.
   A request with an empty list beside a list that has a key keeps its answer, with an empty list for that address.
