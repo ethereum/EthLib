@@ -4114,6 +4114,7 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
 - With a lawful choice, a fanout topic within that lifetime stays after the heartbeat (`heartbeat_fanout_filled`).
   The resulting fanout has at least `D` entries, or contains every eligible peer.
   An eligible peer announces the topic, and is neither explicit nor below the publish threshold.
+  An explicit peer that the fanout already holds counts towards `D`.
 - With a lawful choice, every peer in the fanout of a topic after the heartbeat announces that topic (`heartbeat_fanout_topicPeers`).
 
 The theorems in `Networking/Proofs/Gossip/Membership.lean` cover joining, leaving and publishing.
