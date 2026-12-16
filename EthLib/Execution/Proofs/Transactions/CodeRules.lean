@@ -193,37 +193,9 @@ theorem codeWrites_foldl_destroy :
 /-- The deletions at the end of a transaction keep the written codes. -/
 theorem codeWrites_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') :
-    state'.codeWrites = state.codeWrites := by
-  have fold : ∀ (l : List Address) (init final : TransactionState),
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      final.codeWrites = init.codeWrites := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final h
-      cases h
-      rfl
-    | cons address rest ih =>
-      intro init final h
-      obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-      refine (ih mid final h).trans ?_
-      split at hmid
-      · dsimp only [TransactionState.clearAccountPreservingBalance] at hmid
-        have hw := codeWrites_modifyState hmid
-        exact hw
-      · cases hmid
-        rfl
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  refine Eq.trans ?_ (fold _ _ _ hdeleted)
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · rfl
-  · exact codeWrites_foldl_destroy _ _
+    state'.codeWrites = state.codeWrites :=
+  deleteAccounts_invariant (fun s => s.codeWrites = state.codeWrites) h rfl
+    (fun _ _ _ _ hs hc => (codeWrites_modifyState hc).trans hs) (fun _ _ _ hs => hs)
 
 /-- A run of a transaction keeps the rules from the state of its block. -/
 private theorem keepsCodeRules_runTransaction [LawfulGasMeter Meter]

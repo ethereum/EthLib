@@ -249,10 +249,7 @@ private theorem foldlM_deleteAccount {fork : Fork} :
 theorem supply_deleteAccounts_eq {state state' : State.TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') :
     state'.supply + deletedBalances fork state output = state.supply := by
-  unfold deleteAccounts at h
-  obtain ⟨mid, hm, h⟩ := bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hm
+  obtain ⟨mid, hm, rfl⟩ := deleteAccounts_steps h
   have distinct : output.accountsToDelete.toList.Nodup :=
     (Std.ExtTreeSet.distinct_toList).imp fun hne same => hne (by simp [same])
   rw [State.TransactionState.supply_destroyTouchedEmptyAccounts]

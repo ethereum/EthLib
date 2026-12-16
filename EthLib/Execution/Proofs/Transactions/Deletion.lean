@@ -223,6 +223,53 @@ theorem createdAccounts_settleGas {env : BlockEnvironment fork}
   · split <;> rfl
   · exact credit hpay
 
+/-- The deletions remove each account to delete, then the touched empty accounts.
+
+From Glamsterdam, the removal of an account to delete keeps its balance.
+
+The touched empty accounts go only from Spurious Dragon. -/
+theorem deleteAccounts_steps {state state' : State.TransactionState}
+    {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
+    ∃ cleared, output.accountsToDelete.toList.foldlM (fun state address =>
+        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
+        else pure (state.destroyAccount address)) state = .ok cleared ∧
+      state' = cleared.destroyTouchedEmptyAccounts fork output.touchedAccounts.toList := by
+  unfold deleteAccounts at h
+  obtain ⟨cleared, hcleared, h⟩ := bind_ok_iff.mp h
+  cases h
+  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hcleared
+  exact ⟨cleared, hcleared, rfl⟩
+
+/-- A property holds after the deletions if it holds before and each of their steps keeps it.
+
+A step clears or destroys an account to delete, or destroys a touched account that is empty. -/
+theorem deleteAccounts_invariant (P : State.TransactionState → Prop)
+    {state state' : State.TransactionState} {output : CallOutput}
+    (h : deleteAccounts fork state output = .ok state') (initial : P state)
+    (clear : ∀ (s : State.TransactionState) address s', address ∈ output.accountsToDelete →
+      P s → s.clearAccountPreservingBalance fork address = .ok s' → P s')
+    (destroy : ∀ (s : State.TransactionState) address,
+      address ∈ output.accountsToDelete ∨
+        (address ∈ output.touchedAccounts ∧ s.accountExistsAndIsEmpty address) →
+      P s → P (s.destroyAccount address)) :
+    P state' := by
+  obtain ⟨cleared, hcleared, rfl⟩ := deleteAccounts_steps h
+  have held : P cleared := by
+    refine foldlM_ok_invariant_of_mem P ?_ initial hcleared
+    intro s address s' hmem hs step
+    have marked := Std.ExtTreeSet.mem_toList.mp hmem
+    split at step
+    · exact clear s address s' marked hs step
+    · cases step
+      exact destroy s address (.inl marked) hs
+  unfold State.TransactionState.destroyTouchedEmptyAccounts
+  split
+  · exact held
+  · refine List.foldlRecOn (motive := P) _ _ held fun s hs address hmem => ?_
+    split
+    · next empty => exact destroy s address (.inr ⟨Std.ExtTreeSet.mem_toList.mp hmem, empty⟩) hs
+    · exact hs
+
 /-- The deletions at the end of a transaction first clear its accounts to delete.
 
 That clearing changes no address outside the accounts to delete.
@@ -252,10 +299,7 @@ theorem deleteAccounts_eq_ok {state state' : State.TransactionState} {output : C
         · cases hmid
           exact State.TransactionState.sameOutside_destroyAccount _ _
       exact (first.trans (ih mid final h)).mono (by simp)
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
+  obtain ⟨deleted, hdeleted, rfl⟩ := deleteAccounts_steps h
   exact ⟨deleted, fold _ _ _ hdeleted, rfl⟩
 
 /-- The deletions at the end of a transaction change no address outside two sets.
@@ -490,19 +534,6 @@ private theorem destroyTouchedEmptyAccounts_reads (state : State.TransactionStat
   · have hlt : fork < .spuriousDragon := Nat.lt_of_not_le hfork
     simp [hfork, State.TransactionState.destroyTouchedEmptyAccounts, hlt]
 
-/-- The deletions clear each account to delete, then delete the touched empty accounts. -/
-private theorem deleteAccounts_steps {state state' : State.TransactionState}
-    {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
-    ∃ cleared, output.accountsToDelete.toList.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) state = .ok cleared ∧
-      state' = cleared.destroyTouchedEmptyAccounts fork output.touchedAccounts.toList := by
-  unfold deleteAccounts at h
-  obtain ⟨cleared, hcleared, h⟩ := bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hcleared
-  exact ⟨cleared, hcleared, rfl⟩
-
 /-- The accounts to delete of an output are distinct. -/
 private theorem nodup_accountsToDelete (output : CallOutput) :
     output.accountsToDelete.toList.Nodup :=
@@ -594,21 +625,10 @@ theorem parent_deleteAccounts {state state' : State.TransactionState} {output : 
 /-- The deletions at the end of a transaction keep the created accounts. -/
 theorem createdAccounts_deleteAccounts {state state' : State.TransactionState}
     {output : CallOutput} (h : deleteAccounts fork state output = .ok state') :
-    state'.createdAccounts = state.createdAccounts := by
-  obtain ⟨cleared, hcleared, rfl⟩ := deleteAccounts_steps h
-  have touched : ∀ (touched : List Address) (s : State.TransactionState),
-      (s.destroyTouchedEmptyAccounts fork touched).createdAccounts = s.createdAccounts := by
-    intro touched s
-    unfold State.TransactionState.destroyTouchedEmptyAccounts
-    split
-    · rfl
-    · induction touched generalizing s with
-      | nil => rfl
-      | cons address rest ih =>
-        rw [List.foldl_cons, ih]
-        split <;> rfl
-  rw [touched]
-  exact (foldlM_clear_reads _ (nodup_accountsToDelete output) _ _ hcleared).2.2.2.2
+    state'.createdAccounts = state.createdAccounts :=
+  deleteAccounts_invariant (fun s => s.createdAccounts = state.createdAccounts) h rfl
+    (fun _ _ _ _ hs hc => (State.TransactionState.createdAccounts_modifyState hc).trans hs)
+    (fun _ _ _ hs => hs)
 
 /-- The deletions at the end of a transaction keep every word of transient storage. -/
 theorem getTransientStorage_deleteAccounts {state state' : State.TransactionState}

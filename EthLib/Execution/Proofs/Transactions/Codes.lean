@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
+import EthLib.Execution.Proofs.Transactions.Deletion
 
 /-!
 # Proofs: a transaction keeps the code of each account available
@@ -189,52 +190,14 @@ private theorem allCodes_settleGas {env : BlockEnvironment fork}
     · exact vmid
   · exact allCodes_creditEther vmid h2
 
-/-- The deletion of empty touched accounts keeps every code. -/
-private theorem allCodes_foldl_destroy :
-    ∀ (touched : List Address) {tx : TransactionState}, AllCodes tx →
-      AllCodes (touched.foldl (fun tx address =>
-        if tx.accountExistsAndIsEmpty address then tx.destroyAccount address else tx) tx)
-  | [], _, available => available
-  | address :: rest, tx, available => by
-    refine allCodes_foldl_destroy rest ?_
-    dsimp only
-    split
-    · exact available.destroyAccount address
-    · exact available
-
 /-- The deletions at the end of a transaction keep every code, since they leave the empty code. -/
 private theorem allCodes_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (available : AllCodes state) (h : deleteAccounts fork state output = .ok state') :
-    AllCodes state' := by
-  have fold : ∀ (l : List Address) (init final : TransactionState), AllCodes init →
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      AllCodes final := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final hinit h
-      cases h
-      exact hinit
-    | cons address rest ih =>
-      intro init final hinit h
-      obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-      refine ih mid final ?_ h
-      split at hmid
-      · exact ⟨hasCodes_clearAccountPreservingBalance hmid hinit.1,
-          hasPreCodes_modifyState hmid (hasPreCodes_destroyStorage address hinit.2)⟩
-      · cases hmid
-        exact hinit.destroyAccount address
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  have vdel := fold _ _ _ available hdeleted
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact vdel
-  · exact allCodes_foldl_destroy _ vdel
+    AllCodes state' :=
+  deleteAccounts_invariant AllCodes h available
+    (fun _ address _ _ hs hc => ⟨hasCodes_clearAccountPreservingBalance hc hs.1,
+      hasPreCodes_modifyState hc (hasPreCodes_destroyStorage address hs.2)⟩)
+    (fun _ address _ hs => hs.destroyAccount address)
 
 /-- A run of a transaction keeps every code, when its block holds every code. -/
 private theorem allCodes_runTransaction [LawfulGasMeter Meter] {env : BlockEnvironment fork}

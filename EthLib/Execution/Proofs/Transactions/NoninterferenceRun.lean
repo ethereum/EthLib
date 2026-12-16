@@ -87,36 +87,11 @@ theorem readsLe_destroyTouchedEmptyAccounts (tx : TransactionState)
 
 /-- The deletions at the end of a transaction keep every read. -/
 theorem readsLe_deleteAccounts {tx tx' : TransactionState} {output : CallOutput}
-    (h : deleteAccounts fork tx output = .ok tx') : tx.ReadsLe tx' := by
-  have step : ∀ (init mid : TransactionState) (address : Address),
-      (if fork ≥ .glamsterdam then init.clearAccountPreservingBalance fork address
-        else pure (init.destroyAccount address)) = .ok mid → init.ReadsLe mid := by
-    intro init mid address hmid
-    split at hmid
-    · unfold TransactionState.clearAccountPreservingBalance at hmid
-      exact TransactionState.ReadsLe.trans (readsLe_destroyStorage init address)
-        (readsLe_modifyState hmid)
-    · cases hmid
-      exact readsLe_destroyAccount _ _
-  have fold : ∀ (l : List Address) (init final : TransactionState),
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final → init.ReadsLe final := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final h
-      cases h
-      exact .refl _
-    | cons address rest ih =>
-      intro init final h
-      obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-      exact (step init mid address hmid).trans (ih mid final h)
-  unfold deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  exact (fold _ _ _ hdeleted).trans (readsLe_destroyTouchedEmptyAccounts _ _)
+    (h : deleteAccounts fork tx output = .ok tx') : tx.ReadsLe tx' :=
+  deleteAccounts_invariant tx.ReadsLe h (.refl _)
+    (fun s address _ _ hs hc =>
+      (hs.trans (readsLe_destroyStorage s address)).trans (readsLe_modifyState hc))
+    (fun s address _ hs => hs.trans (readsLe_destroyAccount s address))
 
 end Reads
 
@@ -337,19 +312,9 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
     exact htarget
   obtain ⟨bought', hbought', hagreeB⟩ := buyGas_agrees hfresh hs hbought
   -- The message reads no state, so both runs build the same one.
-  have hrecipient : ∀ to, ({ message with
-      reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } : Message fork).target =
-        some to → to = ({ message with
-          reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } :
-            Message fork).currentTarget := by
-    intro to hto
-    obtain ⟨hmt, hmc⟩ := target_transactionMessage hmessage
-    dsimp only at hto ⊢
-    rw [hmc]
-    rw [hmt] at hto
-    unfold messageTarget at htarget
-    rw [hto] at htarget
-    exact (Except.ok.inj htarget)
+  let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+  have hrecipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
+    recipient_of_transactionMessage (message := message) htarget hmessage
   have ⟨hparent, hcreated⟩ := parent_buyGas hbought
   obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
     (by rw [hparent]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin

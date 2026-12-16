@@ -172,50 +172,12 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
     {output : Transactions.CallOutput}
     (h : Transactions.deleteAccounts fork state output = .ok state') :
     KeepsCodeOrigin state state' := by
-  have touched : ∀ (l : List Address) (tx : TransactionState),
-      KeepsCodeOrigin tx (l.foldl (fun tx address =>
-        if tx.accountExistsAndIsEmpty address then tx.destroyAccount address else tx) tx) := by
-    intro l
-    induction l with
-    | nil => exact fun tx => .refl tx
-    | cons address rest ih =>
-      intro tx
-      refine KeepsCodeOrigin.trans ?_ (ih _)
-      dsimp only
-      split
-      · exact keepsCodeOrigin_destroyAccount _ _
-      · exact .refl _
-  have fold : ∀ (l : List Address) (init final : TransactionState),
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      KeepsCodeOrigin init final := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final h
-      cases h
-      exact .refl _
-    | cons address rest ih =>
-      intro init final h
-      obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-      refine KeepsCodeOrigin.trans ?_ (ih mid final h)
-      split at hmid
-      · -- The wipe of the storage keeps every account, and the clear empties the code.
-        have hwipe : KeepsCodeOrigin init (init.destroyStorage address) :=
-          ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
-        exact hwipe.trans (.modifyState (fun _ hupd => by cases hupd; exact .inl rfl) hmid)
-      · cases hmid
-        exact keepsCodeOrigin_destroyAccount _ _
-  unfold Transactions.deleteAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  refine (fold _ _ _ hdeleted).trans ?_
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact .refl _
-  · exact touched _ _
+  refine ⟨Transactions.parent_deleteAccounts h, ?_, fun address => ?_⟩
+  · rw [Transactions.codeWrites_deleteAccounts h]
+    exact fun _ hmem => hmem
+  · unfold TransactionState.getAccount
+    rw [Transactions.getAccountOptional_deleteAccounts h address]
+    split <;> split <;> first | exact .inl rfl | exact .inr (.inr rfl)
 
 /-- A run of a transaction keeps the origin of the code hashes of its block. -/
 private theorem keepsCodeOrigin_runTransaction {Meter : Type} [GasMeter Meter]

@@ -278,18 +278,9 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
     have hsub := freshSlots_buyGas hBought
     rwa [TransactionState.freshSlots_ofBlock, Finset.subset_empty] at hsub
   -- A call of a transaction runs at its recipient.
-  have hrecipient : ∀ t, ({ message with reservoir := (allocateGas fork tx
-      included.intrinsicGas).reservoir } : Message fork).target = some t →
-      t = ({ message with reservoir := (allocateGas fork tx
-        included.intrinsicGas).reservoir } : Message fork).currentTarget := by
-    intro t ht
-    obtain ⟨hto, hcur⟩ := target_transactionMessage hMessage
-    dsimp only at ht ⊢
-    rw [hto] at ht
-    rw [hcur]
-    unfold messageTarget at hTarget
-    rw [ht] at hTarget
-    exact Except.ok.inj hTarget
+  let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+  have hrecipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
+    recipient_of_transactionMessage (message := message) hTarget hMessage
   have hnonneg := processMessageCall_stateGasUsed_nonneg hGlam hfresh hrecipient
     hOutput
   -- The run leaves at most what it is given, the gas limit less the intrinsic gas.
