@@ -219,9 +219,7 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨fun message state substate meter held hn hosts address => call message state substate
       meter held hn (fun hs => settledLe_startState message state _ (hosts hs)) address,
       fun message state substate meter held hn address h => ?_⟩
-    rw [processCreateMessage_unfold] at h
-    rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · exact absurd hp prepareCreation_ne_error
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     -- A creation runs at its new address, which has an account once the creation starts.
     have ready : Hosts fork message (startState fork message prepared) := fun _ => by
       rcases startState_cases message prepared with ⟨hlt, hs⟩ | ⟨hge, hs⟩ <;> rw [hs]
@@ -235,21 +233,7 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
       -- Its nonce is at least 1 from Spurious Dragon, so it still has an account.
       · exact settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation hprep
           (Nat.le_trans (by decide) hge)))
-    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
-    · exact call message prepared substate meter held hn ready address hm
-    split at h
-    split at h
-    · rename_i hdep
-      cases h
-      unfold depositCode at hdep
-      dsimp only at hdep
-      repeat' split at hdep
-      all_goals first
-        | (cases hdep; done)
-        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
-           · exact mapError_ne_of_isOk (State.TransactionState.setCode_isOk _ _ _ _) _ hs
-           · cases hs)
-    · cases h
+    exact call message prepared substate meter held hn ready address hm
 
 /-- A call whose code runs only at a settled address never fails for no account.
 

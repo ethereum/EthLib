@@ -364,6 +364,39 @@ theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
     nofun
   · nofun
 
+/-! ## The errors of a creation -/
+
+/-- A creation fails exactly when its message fails, from the prepared state, with that error.
+
+The deposit of code never fails: a failed deposit still returns the frame.
+
+The write of the code always succeeds. -/
+theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError} :
+    processCreateMessage fork message state substate meter held = .error e ↔
+      ∃ prepared, prepareCreation fork state message.currentTarget = .ok prepared ∧
+        processMessage fork message prepared substate meter held = .error e := by
+  constructor
+  · intro h
+    rw [processCreateMessage_unfold] at h
+    rcases bind_eq_error h with hp | ⟨prepared, hprep, h⟩
+    · exact absurd hp prepareCreation_ne_error
+    rcases bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
+    · exact ⟨prepared, hprep, hm⟩
+    dsimp only at h
+    split at h
+    · rename_i hdep
+      obtain ⟨_, hset⟩ := TransactionState.setCode_isOk fork evm.state evm.message.currentTarget
+        evm.output
+      simp only [depositCode, hset] at hdep
+      repeat' split at hdep
+      all_goals cases hdep
+    · cases h
+  · rintro ⟨prepared, hprep, hm⟩
+    rw [processCreateMessage_unfold, hprep]
+    simp only [bind, Except.bind, hm]
+
 /-! ## Errors that abort the run -/
 
 /-- An error of the state aborts the run. -/
@@ -416,24 +449,8 @@ theorem aborts_of_process_eq_error [LawfulGasMeter Meter] (n : Nat) :
               | (rename_i hrun; cases hdo; exact aborts_of_runFrame_eq_error runner hrun)
       · cases h
     refine ⟨call, fun state substate meter held e h => ?_⟩
-    rw [processCreateMessage_unfold] at h
-    rcases bind_eq_error h with hp | ⟨prepared, -, h⟩
-    · exact absurd hp prepareCreation_ne_error
-    · rcases bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
-      · exact call _ _ _ _ _ hm
-      · split at h
-        split at h
-        · rename_i hdep
-          cases h
-          unfold depositCode at hdep
-          dsimp only at hdep
-          repeat' split at hdep
-          all_goals first
-            | (cases hdep; done)
-            | (rcases bind_eq_error hdep with hm | ⟨_, -, hdep⟩
-               · exact aborts_of_mapError_state hm
-               · cases hdep)
-        · cases h
+    obtain ⟨_, -, hm⟩ := processCreateMessage_eq_error_iff.mp h
+    exact call _ _ _ _ _ hm
 
 /-! ## The deposit of code -/
 

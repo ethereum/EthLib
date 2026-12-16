@@ -37,6 +37,7 @@ public import EthLib.Execution.Proofs.Evm.Logic
 public import EthLib.Execution.Proofs.Evm.MemorySize
 public import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
 public import EthLib.Execution.Proofs.Evm.Instructions.Static
+public import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # `EthLib.Execution.Proofs.Evm`
