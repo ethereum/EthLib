@@ -430,7 +430,9 @@ structure SignatureChecks where
 
 /-- The checks of the BLS signature scheme, which the transition runs on a real chain before PQ.
 
-They reject every leanXMSS signature and proof, so a chain at PQ needs the leanVM check. -/
+They reject every leanXMSS signature and proof.
+
+A chain at PQ needs leanVM's signature check and a check of aggregate proofs. -/
 def SignatureChecks.bls : SignatureChecks where
   verify := Cryptography.Bls.Signatures.verify
   fastAggregateVerify := Cryptography.Bls.Signatures.fastAggregateVerify

@@ -5,7 +5,7 @@ public import EthLib.Cryptography.Xmss.Verify
 /-!
 # `Xmss.Checks`
 
-leanVM checks individual signatures.
+The checks select a rule for one signature: leanVM's verifier, or a constant answer.
 
 The caller supplies the check of STARK proofs and the prover.
 

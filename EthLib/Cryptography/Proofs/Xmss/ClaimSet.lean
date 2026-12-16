@@ -75,9 +75,9 @@ decreasing_by
 
 /-! ## The model -/
 
-/-- The claim-set checks over a check of one signature.
+/-- The claim-set check of a proof, over a check of one signature.
 
-They accept a proof for statements when its entries hold exactly the claims of the statements.
+It accepts a proof for statements when its entries hold exactly the claims of the statements.
 
 Each entry must also carry a signature of its claim that the check of one signature accepts. -/
 def verifyClaimSet (verify : XMSSPubkey → Bytes36 → XMSSSignature → Bool)

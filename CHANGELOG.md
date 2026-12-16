@@ -5413,10 +5413,11 @@ Not yet released.
   Use `EthLib.Cryptography.Xmss.verify` to check one signature or `XMSSChecks.leanVM checkProofs` to supply a check of aggregate proofs as well.
   Calls to `checks.verify` still work.
   The `verify` field is gone, so a structure literal must select `signatures := .leanVM`, `.rejectAll` or `.acceptAll`.
+  So a theorem about the checks no longer covers an abstract or ideal signature check.
   `SignatureChecks.verifyAt_of_leanVM` (new) proves that from PQ the selected verifier checks the signing root followed by four zero bytes.
-  `SignatureChecks.acceptAll_verifyAt` (new) proves that the checks for placeholder signatures accept every signature at every fork.
-  In proofs, pass `checks` to `XMSSChecks.claimSet`, `XMSSChecks.claimSet_verifyAggregates_empty`, `claimSet_mergeSoundOn` and `claimSet_proveCompleteOn`, in place of a signature check.
-  For an arbitrary signature check, use `verifyClaimSet`, `verifyClaimSet_empty`, `claimSet_mergeSoundWith` and `claimSet_proveCompleteWith`, stated with the new `XMSSProver.ProveCompleteWith` and `MergeSoundWith`.
+  `SignatureChecks.verifyAt_of_rejectAll` now needs only the rule for signatures to be `.rejectAll`, whatever the check of aggregate proofs.
+  In proofs, pass `checks` to `XMSSChecks.claimSet`, `XMSSChecks.claimSet_verifyAggregates_empty`, `XMSSProver.claimSet_mergeSoundOn` and `XMSSProver.claimSet_proveCompleteOn`, in place of a signature check.
+  For an arbitrary signature check, use the new `verifyClaimSet`, `verifyClaimSet_empty`, `XMSSProver.claimSet_mergeSoundWith` and `XMSSProver.claimSet_proveCompleteWith`, stated with the new `XMSSProver.ProveCompleteWith` and `XMSSProver.MergeSoundWith`.
   The test helper `pyspecStarkStandIn` now checks the signatures with leanVM and takes only the statements and proof bytes.
   To keep your own rule for Lake's `shared` target, set [`disableStatementShared`](BUILDING.md#module-boundaries) to `"1"` on the EthLib dependency.
 

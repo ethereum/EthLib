@@ -132,22 +132,13 @@ theorem SignatureChecks.verifyAt_of_leanVM {checks : SignatureChecks}
   simp only [checks.verifyAt_of_pq_le later, XMSSChecks.verify, enabled, Cryptography.Xmss.verify,
     xmssMessageOf, padToMessage]
 
-/-- The checks for placeholder signatures accept every signature at every fork. -/
-theorem SignatureChecks.acceptAll_verifyAt {fork : Fork}
-    (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
-    (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
-    SignatureChecks.acceptAll.verifyAt blsKey xmssKey signingRoot bls xmss = true := by
-  unfold SignatureChecks.verifyAt
-  split <;> rfl
-
-/-- From PQ, checks whose leanXMSS checks reject everything reject every signature. -/
+/-- From PQ, checks whose rule for leanXMSS signatures rejects them reject every signature. -/
 theorem SignatureChecks.verifyAt_of_rejectAll {checks : SignatureChecks}
-    (rejects : checks.xmss = .rejectAll) {fork : Fork} (later : .pq ≤ fork)
+    (rejects : checks.xmss.signatures = .rejectAll) {fork : Fork} (later : .pq ≤ fork)
     (blsKey : Cryptography.Bls.BLSPubkey) (xmssKey : XMSSPubkey) (signingRoot : Root)
     (bls : Until .pq fork Cryptography.Bls.BLSSignature) (xmss : Since .pq fork XMSSSignature) :
     checks.verifyAt blsKey xmssKey signingRoot bls xmss = false := by
-  rw [checks.verifyAt_of_pq_le later, rejects]
-  rfl
+  simp only [checks.verifyAt_of_pq_le later, XMSSChecks.verify, rejects]
 
 /-- From PQ, the checks of the BLS scheme reject every signature. -/
 theorem SignatureChecks.bls_verifyAt_of_pq_le {fork : Fork} (later : .pq ≤ fork)
