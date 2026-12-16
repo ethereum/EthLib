@@ -4711,6 +4711,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- The execution RPC answers an `eth_getStorageValues` request whose lists of keys are all empty with code `-32602`, where it answered an empty list for each address ([#6423](https://github.com/ethereum/EthLib/pull/6423)).
+  Since commit `aef8a15`, the text of the method in execution-apis requires this error, as for an empty object.
+  A request with an empty list beside a list that has a key keeps its answer, with an empty list for that address.
 - The execution RPC rejects an `eth_simulateV1` request whose `blockStateCalls` is empty, as the schema requires from execution-apis `51b7d24` ([#6424](https://github.com/ethereum/EthLib/pull/6424)).
   The code is `-32602`, as the fixture of that commit expects.
   Before, it returned an empty result.

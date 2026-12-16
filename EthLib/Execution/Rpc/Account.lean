@@ -12,9 +12,9 @@ Each query reads the state after the block that its block parameter names, the l
 
 The parameter, when present, must not be null: null is an invalid parameter, -32602.
 
-Source: [`state.yaml`][state], at commit `1ca0818` of execution-apis: the methods and their schemas.
+Source: [`state.yaml`][state], at commit `aef8a15` of execution-apis: the methods and their schemas.
 
-[state]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml
+[state]: https://github.com/ethereum/execution-apis/blob/aef8a1523f0386797f912700ba692fe34abcbe83/src/eth/state.yaml
 -/
 
 @[expose] public section
@@ -72,6 +72,7 @@ def storageRequests (j : Json) : Read (List (Address × List Bytes32)) := do
   -- EthLib's choice: a name written twice in the same case is one member, the last.
   --
   -- RFC 8259 §4 leaves an object with a repeated name open.
+  --
   -- EthLib reads each member name as an address, since the method asks for accounts.
   --
   -- The schema: the keys of a member are an array, so null keys are invalid.
@@ -83,7 +84,7 @@ def storageRequests (j : Json) : Read (List (Address × List Bytes32)) := do
   --
   -- The answer has one member for each address.
   unless (Base.firstRepeated (requests.map (·.1))).isNone do reject "requests: an address twice"
-  -- A request with no keys is invalid, code -32602.
+  -- The method: a request with no keys is invalid, code -32602.
   --
   -- An empty list for one address is allowed if another list has a key.
   if requests.all (·.2.isEmpty) then reject "requests: empty request"
