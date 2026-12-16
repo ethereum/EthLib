@@ -277,6 +277,15 @@ theorem numberOfItem_toItem {f : Fork} (h : Header f) :
   simp [numberOfItem, toItem_eq, NUMBER_FIELD, Item.toItems, Item.field,
     LawfulCodec.ofItem_toItem, Except.mapError, bind, Except.bind]
 
+/-- A list of at most 8 items holds no number: the error gives its length and Frontier's 15. -/
+theorem numberOfItem_short {items : List Item}
+    -- The list stops before `H_i`, the ninth field.
+    (hLen : items.length ≤ NUMBER_FIELD) :
+    -- Every header has at least the 15 fields of Frontier, so the error reports that count.
+    numberOfItem (.list items) = .error (.wrongFieldCount (fieldCount .frontier) items.length) := by
+  -- No item sits at the index of `H_i`.
+  simp [numberOfItem, Item.toItems, List.getElem?_eq_none hLen, bind, Except.bind]
+
 /-- A header reads back with the fork of its number, when that is its own fork. -/
 theorem ofItemAtNumber_toItem (forkOf : Nat → Fork) (ommer : (f : Fork) × Header f)
     (hFork : ommer.1 = forkOf ommer.2.number) :
