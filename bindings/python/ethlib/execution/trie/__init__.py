@@ -44,7 +44,7 @@ def witness_update(
 ) -> bytes:
     """The root after writes to a trie, as a set of witness nodes shows."""
     # An empty value removes a key, and the nodes may occur in any order.
-    # The update recurses on the native stack once per branch level of each path.
+    # The update recurses on the native stack once per branch or extension of each path.
     # A secured path has at most 64 nibbles.
     # On a Mac, an update of an unsecured path ran at 4,096 branch levels and aborted at 16,384.
     return _native.trie_witness_update(

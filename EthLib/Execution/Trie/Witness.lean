@@ -8,7 +8,9 @@ public import Std.Data.TreeMap.Basic
 
 Read and update a trie from a set of node preimages.
 
-Source: EIP-8025, "Optional Execution Proofs", section `ExecutionWitness`.
+Source: EIP-8025, "Optional Execution Proofs", section "Stateless input and output".
+
+The witness is the `state` list of its `ExecutionWitness` container.
 -/
 
 @[expose] public section
@@ -23,15 +25,15 @@ inductive WitnessError where
   | proof (error : ProofError)
   | rlp (error : RlpError)
 
-/-- The stable code of the error that a witness check reports. -/
+/-- The stable code of a witness error; an RLP error reports `TrieError.rlp`. -/
 def WitnessError.code : WitnessError → UInt32
   | .proof error => error.code
-  | .rlp error => error.code
+  | .rlp error => (TrieError.rlp error).code
 
-/-- The form of a witness error keeps the code of the underlying error. -/
+/-- The form of a witness error names the proof error, or `TrieError.rlp` for an RLP error. -/
 def WitnessError.reprPrec : WitnessError → Nat → Std.Format
   | .proof error, _ => repr error
-  | .rlp error, _ => repr error
+  | .rlp error, _ => repr (TrieError.rlp error)
 
 instance : Repr WitnessError := ⟨WitnessError.reprPrec⟩
 
@@ -200,7 +202,7 @@ def rebuildBranchWith (hash : ByteArray → Hash32) (resolve : WitnessLookup)
     return some child
   normalizeWith hash resolve newChildren newValue
 
-/-- Build an empty or singleton subtree directly from the surviving entries. -/
+/-- Build the subtree from the surviving entries when the old subtree is empty or one leaf. -/
 def rebuildSmall (hash : ByteArray → Hash32) (old writes : List (List Nibble × ByteArray)) :
     Except WitnessError (Option Child) :=
   ((patricialize hash (liveEntries old writes) 0).map (·.map Child.node)).mapError .rlp

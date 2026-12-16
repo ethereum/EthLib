@@ -15,7 +15,7 @@ The C exports of the trie root, proof verification, witness reads and updates.
 
 They also expose the hex-prefix encoding.
 
-Both hash with Keccak-256.
+The root, proof and witness exports hash with Keccak-256.
 
 The Engine exports check an answer of `eth_getProof`, whose fields are JSON.
 
@@ -76,7 +76,7 @@ instance : ExportError ProofError where
 
 /-- A witness error comes back with the code and message of its underlying error. -/
 instance : ExportError WitnessError where
-  -- A witness error keeps the code of the proof or RLP error it contains.
+  -- A witness error keeps the code of its proof error, or reports `TrieError.rlp`.
   code := WitnessError.code
   message := oneLine
 

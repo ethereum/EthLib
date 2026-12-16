@@ -12,9 +12,10 @@ Not yet released.
 - In Python, `ethlib.execution.trie` gains `witness_get` and `witness_update` for the `state` list of an EIP-8025 execution witness.
   Given a root and node encodings in any order, `witness_get` returns the value of a key as bytes.
   Python returns `None` for both an absent key and a matching leaf with an empty value.
-  A trie built by `trie.root` has no empty values, so `None` means absence for that root unless there is a hash collision.
+  A trie built by `trie.root` has no empty values, so `None` means absence for that root, read with the same `secured` flag, unless there is a hash collision.
   `witness_update` returns the root after a list of writes, where the last write to each key wins and an empty value deletes it.
-  Both raise `TrieError` with the code of the specific `ProofError` or `RlpError` constructor if the witness check fails.
+  Both raise `TrieError` with the code of the specific `ProofError` constructor if the witness check fails.
+  `witness_update` raises `TrieError.rlp` (2) when a new node does not encode, as `trie.root` does.
   For example, a bad compact path gives `hexPrefix` (104), while a node of the wrong shape gives `invalidNode` (105).
 
 - In Lean, `witnessGet_sound` and `witnessGet_complete` (new, `Execution/Proofs/Trie/Witness.lean`) relate a read from a witness to the value at the key's path.

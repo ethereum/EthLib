@@ -132,7 +132,7 @@ private theorem filter_finRange_eq_singleton {n : Nat} (i : Fin n) :
   rw [List.filter_eq, (List.nodup_finRange n).count_of_mem (List.mem_finRange i)]
   rfl
 
-/-- A vector map fails at a known entry when every earlier entry succeeds. -/
+/-- A vector map fails at a known entry when every other entry succeeds. -/
 theorem mapMVector_error_of_mem {α β ε : Type} (f : α → Except ε β)
     {xs : List α} {i : α} {err : ε} (hi : i ∈ xs) (herror : f i = .error err)
     (hok : ∀ j ∈ xs, j ≠ i → ∃ value, f j = .ok value) :

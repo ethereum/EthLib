@@ -3410,9 +3410,9 @@ If two encodings have the same hash, the index keeps the first one in `readSet`.
 `lookupIndexed_witnessIndex` proves that the index and the list search give the same result for every reference.
 For the empty trie root, `readSet` puts `0x80` first, so the witness can omit it.
 
-The read and update walks recurse once per branch level along a path.
+The read and update walks recurse once per node along a path, each branch and each extension.
 A secured path has at most 64 nibbles.
-An unsecured path can have enough branch levels to exhaust the native stack during an update.
+An unsecured path can have enough levels to exhaust the native stack during an update.
 On a Mac, an update ran at 4,096 branch levels and aborted at 16,384.
 The read succeeded at both depths.
 The depth at which the stack runs out depends on the platform and the stack size.
@@ -3450,15 +3450,15 @@ In Python, `ethlib.execution.trie.witness_get` returns the value as bytes and `w
 Both use Keccak-256.
 The read export (`Execution/Exports/Trie.lean`) returns empty bytes for both `none` and a matching leaf with an empty value.
 Python maps both to `None`.
-For a trie built by `trie.root`, `None` means absence under the soundness hypotheses above unless a search returns a collision.
+For a trie built by `trie.root` and read with the same `secured` flag, `None` means absence under the soundness hypotheses above unless a search returns a collision.
 The trie holds no empty value by `size_ne_zero_of_mem_setPairs`.
 
 Both functions raise `TrieError` on a witness error.
 A root of the wrong length has code 0.
 The code of a proof error identifies the `ProofError` constructor, even when the error comes from decoding RLP.
 For example, truncated node data gives `rlp` (103) and a bad compact path gives `hexPrefix` (104).
-An RLP error from encoding a new node keeps its own `RlpError` code, such as `payloadTooLong` (1).
-The [binding contract](bindings/contract/contract.json) lists the codes of both types.
+An update whose new node does not encode raises `TrieError.rlp` (2), as `trie.root` does for that node.
+The [binding contract](bindings/contract/contract.json) lists the `ProofError` codes for the read, and the `TrieError` and `ProofError` codes for the update.
 
 `verifyAccountRange_complete` and `verifyStorageRanges_complete` (`Execution/Proofs/Network/SnapRangeComplete.lean`) prove that honest snap answers from secured tries pass their checks, or `findCrossCollision` returns a Keccak-256 collision among proof nodes.
 The keys are listed by increasing hash, and the proof contains the proofs of the start and the last entry.
