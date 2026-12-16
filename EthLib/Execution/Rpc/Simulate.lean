@@ -171,13 +171,19 @@ def blockStateCall (j : Json) : Read BlockStateCall := do
     stateOverrides := ← ((fs.lookup "stateOverrides").mapM stateOverrides).map (·.getD [])
     calls := ← ((fs.lookup "calls").mapM (array "calls" genericTransaction)).map (·.getD []) }
 
-/-- The first parameter of the method, with each flag `false` when absent. -/
+/-- The first parameter of the method, with each flag `false` when absent.
+
+The block list is nonempty, as [the schema][block-list] requires.
+
+[block-list]: https://github.com/ethereum/execution-apis/blob/51b7d2472fbca00f6076f72ee532cc0579dd04f2/src/schemas/execute.yaml#L29-L34
+-/
 def simulatePayload (j : Json) : Read SimulatePayload := do
   let fs ← fields "payload" j
   let flag (name : String) : Read Bool := ((fs.lookup name).mapM (bool name)).map (·.getD false)
+  let blocks ← array "blockStateCalls" blockStateCall (← field "payload" fs "blockStateCalls")
+  if blocks.isEmpty then reject "blockStateCalls: empty array"
   return {
-    blockStateCalls := ← array "blockStateCalls" blockStateCall (← field "payload" fs
-      "blockStateCalls")
+    blockStateCalls := blocks
     traceTransfers := ← flag "traceTransfers"
     validation := ← flag "validation"
     returnFullTransactions := ← flag "returnFullTransactions" }
