@@ -466,29 +466,6 @@ private theorem _root_.EthLib.Execution.Evm.RebuildEnd.clearAccountPreservingBal
       · exact .inl rfl
       · exact hmid other hmem
 
-/-- The deletions of a list of accounts keep what the end needs.
-
-Each account in the list had no nonce or code in the block. -/
-private theorem foldlM_delete_rebuildEnd {block : BlockState} {l : List Address}
-    (hblock : ∀ address ∈ l, ¬HasNonceOrCode (TransactionState.ofBlock block) address) :
-    ∀ {l' : List Address} {init final : TransactionState}, l' ⊆ l →
-      l'.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      RebuildEnd block init → RebuildEnd block final
-  | [], _, _, _, h, valid => by
-    cases h
-    exact valid
-  | address :: rest, _, _, hsub, h, valid => by
-    obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-    have hplain := hblock address (hsub List.mem_cons_self)
-    have vmid : RebuildEnd block mid := by
-      split at hmid
-      · exact valid.clearAccountPreservingBalance hplain hmid
-      · cases hmid
-        exact valid.destroyAccount hplain
-    exact foldlM_delete_rebuildEnd hblock (fun x hx => hsub (List.mem_cons_of_mem _ hx)) h vmid
-
 /-- Deleting the accounts of a transaction keeps what its end needs.
 
 Each account to delete must be one that the transaction created, as it is from Dencun.
@@ -509,25 +486,18 @@ theorem deleteAccounts_rebuildEnd {block : BlockState}
     --
     -- It also keeps every account with nonce 0 off delegations.
     RebuildEnd block state' := by
-  obtain ⟨deleted, hdeleted, rfl⟩ := deleteAccounts_steps h
+  refine deleteAccounts_invariant (RebuildEnd block) h valid.toRebuildEnd ?_ ?_
   -- Each account to delete was created in the transaction.
   --
   -- So it had no nonce or code in the block.
-  have hblock : ∀ address ∈ output.accountsToDelete.toList,
-      ¬HasNonceOrCode (TransactionState.ofBlock block) address :=
-    fun address hmem => valid.created address (hcreated address (Std.ExtTreeSet.mem_toList.mp hmem))
-  have vdel := foldlM_delete_rebuildEnd hblock (List.Subset.refl _) hdeleted valid.toRebuildEnd
-  have hnil : output.touchedAccounts.toList = [] := by
-    cases hl : output.touchedAccounts.toList with
-    | nil => rfl
-    | cons x rest =>
-      have hx : x ∈ output.touchedAccounts.toList := by rw [hl]; exact List.mem_cons_self
-      exact absurd (Std.ExtTreeSet.mem_toList.mp hx) (htouched x)
-  rw [hnil]
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact vdel
-  · exact vdel
+  · intro _ address _ marked kept hclear
+    exact kept.clearAccountPreservingBalance
+      (valid.created address (hcreated address marked)) hclear
+  · intro _ address mem kept
+    rcases mem with marked | touched
+    · exact kept.destroyAccount (valid.created address (hcreated address marked))
+    -- No account is touched.
+    · exact absurd touched.1 (htouched address)
 
 /-! ## The transaction -/
 

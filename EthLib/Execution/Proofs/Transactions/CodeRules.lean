@@ -195,7 +195,7 @@ theorem codeWrites_deleteAccounts {state state' : TransactionState} {output : Ca
     (h : deleteAccounts fork state output = .ok state') :
     state'.codeWrites = state.codeWrites :=
   deleteAccounts_invariant (fun s => s.codeWrites = state.codeWrites) h rfl
-    (fun _ _ _ hs hc => (codeWrites_modifyState hc).trans hs) (fun _ _ hs => hs)
+    (fun _ _ _ _ hs hc => (codeWrites_modifyState hc).trans hs) (fun _ _ _ hs => hs)
 
 /-- A run of a transaction keeps the rules from the state of its block. -/
 private theorem keepsCodeRules_runTransaction [LawfulGasMeter Meter]

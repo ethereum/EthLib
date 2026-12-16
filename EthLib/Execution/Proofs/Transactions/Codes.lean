@@ -195,9 +195,9 @@ private theorem allCodes_deleteAccounts {state state' : TransactionState} {outpu
     (available : AllCodes state) (h : deleteAccounts fork state output = .ok state') :
     AllCodes state' :=
   deleteAccounts_invariant AllCodes h available
-    (fun _ address _ hs hc => ⟨hasCodes_clearAccountPreservingBalance hc hs.1,
+    (fun _ address _ _ hs hc => ⟨hasCodes_clearAccountPreservingBalance hc hs.1,
       hasPreCodes_modifyState hc (hasPreCodes_destroyStorage address hs.2)⟩)
-    (fun _ address hs => hs.destroyAccount address)
+    (fun _ address _ hs => hs.destroyAccount address)
 
 /-- A run of a transaction keeps every code, when its block holds every code. -/
 private theorem allCodes_runTransaction [LawfulGasMeter Meter] {env : BlockEnvironment fork}

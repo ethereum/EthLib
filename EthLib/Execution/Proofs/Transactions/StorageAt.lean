@@ -147,8 +147,8 @@ theorem keptOrWiped_settleGas {env : BlockEnvironment fork} {state settled : Sta
 theorem keptOrWiped_deleteAccounts {state state' : State.TransactionState} {output : CallOutput}
     (h : deleteAccounts fork state output = .ok state') : KeptOrWiped address state state' :=
   deleteAccounts_invariant (KeptOrWiped address state) h
-    (.refl _ _) (fun _ _ _ hs hc => hs.trans (keptOrWiped_clearAccountPreservingBalance hc))
-    (fun _ other hs => hs.trans (keptOrWiped_destroyAccount other))
+    (.refl _ _) (fun _ _ _ _ hs hc => hs.trans (keptOrWiped_clearAccountPreservingBalance hc))
+    (fun _ other _ hs => hs.trans (keptOrWiped_destroyAccount other))
 
 /-- The purchase of gas keeps the storage of `address`, or wipes an empty account.
 
