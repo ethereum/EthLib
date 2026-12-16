@@ -2,13 +2,16 @@
 
 import hashlib
 import io
+import os
 import re
+import stat
 import tarfile
 import tempfile
 import unittest
 import urllib.error
 import zipfile
 from pathlib import Path
+from typing import IO
 from unittest import mock
 
 import fetch_archives as fetch
@@ -47,6 +50,23 @@ def zip_file(members: dict[str, bytes], links: dict[str, str] | None = None) -> 
             info.external_attr = 0o120777 << 16
             zipped.writestr(info, target)
     return buffer.getvalue()
+
+
+class StopHalfway:
+    """A text file whose writes keep half of their text and then fail."""
+
+    def __init__(self, stream: IO[str]) -> None:
+        self.stream = stream
+
+    def __enter__(self) -> "StopHalfway":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.stream.close()
+
+    def write(self, text: str) -> int:
+        self.stream.write(text[: len(text) // 2])
+        raise OSError("write interrupted")
 
 
 class Fetch(unittest.TestCase):
@@ -130,6 +150,66 @@ class Fetch(unittest.TestCase):
         ):
             fetch.download(archive, self.cache)
         self.assertEqual(list(self.cache.glob("*.part")), [])
+
+    def stop_index_write(self, index: Path):
+        """Make each write of the index, or of a file beside it named after it, stop halfway."""
+        open_path = Path.open
+
+        def open_index(path: Path, mode: str = "r", *args, **kwargs):
+            stream = open_path(path, mode, *args, **kwargs)
+            beside = path.parent == index.parent and path.name.startswith(index.name)
+            return StopHalfway(stream) if beside and "r" not in mode else stream
+
+        return mock.patch.object(Path, "open", autospec=True, side_effect=open_index)
+
+    def test_a_listing_write_that_stops_leaves_no_listing(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        fetch.download(archive, self.cache)
+        listing = self.cache / f"{archive.sha256}.members.json"
+        before = set(self.cache.iterdir())
+
+        with (
+            self.stop_index_write(listing),
+            self.assertRaisesRegex(OSError, r"\Awrite interrupted\Z"),
+        ):
+            fetch.members(archive, self.cache)
+
+        self.assertFalse(listing.exists())
+        self.assertEqual(set(self.cache.iterdir()), before)
+        self.assertEqual(fetch.members(archive, self.cache), sorted(p[2:] for p in MEMBERS))
+
+    def test_a_record_write_that_stops_keeps_the_previous_record(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        target = fetch.unpack(archive, self.cache, ["fixtures/a"])
+        record = target / fetch.UNPACKED
+        before = record.read_bytes()
+
+        with (
+            self.stop_index_write(record),
+            self.assertRaisesRegex(OSError, r"\Awrite interrupted\Z"),
+        ):
+            fetch.unpack(archive, self.cache, ["fixtures/b"])
+
+        self.assertEqual(record.read_bytes(), before)
+        self.assertEqual(set(target.iterdir()), {record, target / "fixtures"})
+        fetch.unpack(archive, self.cache, ["fixtures/b"])
+        self.assertEqual(fetch._read_names(record), ["fixtures/a", "fixtures/b"])
+
+    def test_new_index_uses_umask_and_existing_record_keeps_its_mode(self):
+        archive = self.archive(tar_gz(MEMBERS))
+        listing = self.cache / f"{archive.sha256}.members.json"
+        previous_umask = os.umask(0o027)
+        try:
+            fetch.members(archive, self.cache)
+            target = fetch.unpack(archive, self.cache, ["fixtures/a"])
+            record = target / fetch.UNPACKED
+            self.assertEqual(stat.S_IMODE(listing.stat().st_mode), 0o640)
+            self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o640)
+            record.chmod(0o660)
+            fetch.unpack(archive, self.cache, ["fixtures/b"])
+            self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o660)
+        finally:
+            os.umask(previous_umask)
 
     def test_a_listing_that_is_not_a_list_of_strings_is_an_error(self):
         archive = self.archive(tar_gz(MEMBERS))
