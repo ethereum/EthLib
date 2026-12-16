@@ -196,13 +196,41 @@ class SetupRuntimeTests(unittest.TestCase):
             self.assertFalse(should_run())
 
     def test_only_the_test_flag_links_the_test_exports(self) -> None:
-        with_tests = self.namespace["_with_test_exports"]
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertFalse(with_tests())
-        with patch.dict(os.environ, {"ETHLIB_TEST_EXPORTS": "0"}, clear=True):
-            self.assertFalse(with_tests())
-        with patch.dict(os.environ, {"ETHLIB_TEST_EXPORTS": "1"}, clear=True):
-            self.assertTrue(with_tests())
+        # Exercise the setup call with the same extension builder as the link tests.
+        tree = ast.parse((ROOT / "setup.py").read_text(encoding="utf-8"))
+        calls: list[ast.stmt] = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id == "setup"
+        ]
+        self.assertEqual(len(calls), 1)
+        configure = compile(ast.Module(body=calls, type_ignores=[]), "setup.py", "exec")
+
+        def settings(env: dict[str, str]) -> dict[str, Any]:
+            result: dict[str, Any] = {}
+            namespace = self.namespace | {"setup": result.update, "find_packages": lambda **_: []}
+            with patch.dict(os.environ, env, clear=True):
+                exec(configure, namespace)
+            return result
+
+        release = settings({})
+        disabled = settings({"ETHLIB_TEST_EXPORTS": "0"})
+        enabled = settings({"ETHLIB_TEST_EXPORTS": "1"})
+        # A wheel build can reuse the other mode's binary and stubs if the directories coincide.
+        for config in (release, disabled):
+            self.assertNotEqual(
+                config["options"]["build"]["build_base"], enabled["options"]["build"]["build_base"]
+            )
+        for config, tests in ((release, False), (disabled, False), (enabled, True)):
+            (ext,) = config["ext_modules"]
+            self.assertEqual("bindings/python/test_exports.c" in ext.sources, tests)
+            self.assertEqual(("ETHLIB_TEST_EXPORTS", "1") in ext.define_macros, tests)
+            excluded = config["exclude_package_data"].get("ethlib.cryptography", [])
+            self.assertEqual("_test_exports.pyi" in excluded, not tests)
+            self.assertNotIn("_native.pyi", excluded)
 
     def test_parallel_compile_dispatches_every_source_object(self) -> None:
         compiled: list[tuple[str, str]] = []
