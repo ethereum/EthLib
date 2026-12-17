@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean and Python, the signed data of ERC-191 and the personal digest that `eth_sign` signs ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- In Lean and Python, the signed data of ERC-191 and the personal digest that `eth_sign` signs ([#6554](https://github.com/ethereum/EthLib/pull/6554)).
   `signedData`, `intendedValidatorData`, `personalMessage` and `personalDigest` (new, `Execution/Transactions/SignedData.lean`) give the signed data of any version, of version `0x00` and of version `0x45`, and the Keccak-256 hash of the last.
   `decode_signedData` (new, `Execution/Proofs/Transactions/SignedData.lean`) shows that signed data never decodes as one RLP item, and gives the error of the decoder.
   `hashItems_eq_keccak256_signedData_collision` and `hashTypedItems_eq_keccak256_signedData_collision` (new, same file) show that a signing hash of a transaction equal to the hash of signed data names a Keccak-256 collision, for a legacy list and for any type other than `0x19`.
