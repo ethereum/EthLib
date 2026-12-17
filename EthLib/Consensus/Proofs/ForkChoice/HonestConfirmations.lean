@@ -93,22 +93,30 @@ abbrev honestConfirming : Protocol ValidatorIndex (Message preset fork)
 
 variable {config checks sources genesisTimeMs anchorState anchorBlock assignment}
 
-/-- A move of an honest validator keeps the store of the rule and the slot of its last run.
-
-Or it runs the rule, at the start of a slot later than the last one, and records that slot.
-
-A run has a store of the fork choice that is up to date, with its clock in that slot.
-
-The run is then one fast confirmation, whose confirmed block another proof splits into four cases.
--/
+/-- A move of an honest validator keeps the rule's store and last slot, or runs the rule. -/
 theorem ConfirmingMoves.fcr_eq_or {time : ℕ} {view : Set (Message preset fork)}
     {s after : ConfirmingState preset fork}
+    -- The validator moves from `s` to `after`, at the time `time` and with the view `view`.
     (moved : ConfirmingMoves config checks sources genesisTimeMs time view s after) :
-    after.fcr = s.fcr ∧ after.lastSlot = s.lastSlot ∨ ∃ slot,
-      IsSlotStart config genesisTimeMs slot time ∧ (∀ last, s.lastSlot = some last → last < slot) ∧
-      s.store.genesisTimeMs = genesisTimeMs ∧ UpToDate config checks sources time view s.store ∧
-      s.store.getCurrentSlot config = .ok slot ∧ after.store = s.store ∧
+    -- The move keeps the store of the rule.
+    after.fcr = s.fcr ∧
+      -- The move keeps the slot of the last run.
+      after.lastSlot = s.lastSlot ∨
+      -- Or the move runs the rule, and the time is the start of a slot `slot`.
+      ∃ slot, IsSlotStart config genesisTimeMs slot time ∧
+      -- That slot is later than the slot of the last run, if any.
+      (∀ last, s.lastSlot = some last → last < slot) ∧
+      -- The store of the fork choice has the time of genesis of the protocol.
+      s.store.genesisTimeMs = genesisTimeMs ∧
+      -- That store is up to date with the view.
+      UpToDate config checks sources time view s.store ∧
+      -- The clock of that store is in the slot.
+      s.store.getCurrentSlot config = .ok slot ∧
+      -- The move keeps the store of the fork choice.
+      after.store = s.store ∧
+      -- The new store of the rule comes from one fast confirmation, on some optimistic store.
       (∃ optimistic, s.store.onFastConfirmation config optimistic s.fcr = .ok after.fcr) ∧
+      -- The move records the slot as the slot of the last run.
       after.lastSlot = some slot := by
   cases moved with
   | handles _ => exact .inl ⟨rfl, rfl⟩
@@ -326,16 +334,23 @@ private theorem getForkchoiceStore_unrealizedJustification
   subst hashed
   simp [Store.unrealizedJustification, justifications, pure, Except.pure]
 
-/-- Before Gloas, the rule runs on a store that holds only an anchor block at slot zero.
-
-The store of the rule starts from the finalized checkpoint of the store, the anchor. -/
+/-- Before Gloas, the rule runs on a store that holds only an anchor block at slot zero. -/
 theorem onFastConfirmation_anchor {store : Store preset fork}
+    -- The rule reads any optimistic store.
     (optimistic : OptimisticStore preset fork)
+    -- The store is the one built from the anchor state and the anchor block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
-    (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
+    -- The anchor state is at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The anchor block is at slot zero.
+    (blockZero : anchorBlock.slot = 0)
+    -- The fork is before Gloas.
     (before : fork < .glamsterdam)
+    -- The parent root of the anchor block is not its own root.
     (parent : ∀ root, SszType.hashTreeRoot anchorBlock = .ok root → anchorBlock.parentRoot ≠ root)
+    -- A slot lasts at least one millisecond.
     (slots : 0 < config.SLOT_DURATION_MS) :
+    -- The rule succeeds from the store of the rule at the finalized checkpoint, the anchor.
     ∃ fcr,
       store.onFastConfirmation config optimistic (getFastConfirmationStore store) = .ok fcr := by
   obtain ⟨anchorRoot, blockRooted, blocks, states⟩ := getForkchoiceStore_maps anchored
@@ -491,8 +506,13 @@ private theorem VoteAt.transfer
       genesisTimeMs) J} {v : ValidatorIndex} {slot : Slot} {committeeIndex : CommitteeIndex}
     {time n m : ℕ} {attestation : Attestation preset fork}
     {indexed : IndexedAttestation preset fork}
+    -- The `n`-th event of `e` is a vote of `v`, as its duty asks.
     (vote : VoteAt e v slot committeeIndex time n attestation indexed)
-    (world : e'.world m = e.world n) (event : e'.events m = e.events n) :
+    -- The world at the `m`-th event of `e'` is the world at the `n`-th event of `e`.
+    (world : e'.world m = e.world n)
+    -- The `m`-th event of `e'` is the `n`-th event of `e`.
+    (event : e'.events m = e.events n) :
+    -- The `m`-th event of `e'` is the same vote.
     VoteAt e' v slot committeeIndex time m attestation indexed := by
   obtain ⟨sends, atTime, genesis, upToDate, honestData, reads, alone⟩ := vote
   refine ⟨event.trans sends, ?_, ?_, ?_, ?_, ?_, alone⟩ <;> rw [world] <;> assumption

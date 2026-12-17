@@ -198,13 +198,15 @@ theorem updateCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
   split <;> dsimp only <;> split <;> simp_all
 
 /-- Replacing the unrealized checkpoints is the store with each one taken when its epoch is greater.
-
-Every other field of the store stays. -/
+-/
 theorem updateUnrealizedCheckpoints_eq (s : Store preset fork) (j f : Checkpoint) :
+    -- The result is the store `s` with only its two unrealized checkpoints set.
     s.updateUnrealizedCheckpoints j f = { s with
+      -- The unrealized justified checkpoint becomes `j` when the epoch of `j` is greater.
       unrealizedJustifiedCheckpoint :=
         if s.unrealizedJustifiedCheckpoint.epoch < j.epoch then j
         else s.unrealizedJustifiedCheckpoint
+      -- The unrealized finalized checkpoint becomes `f` when the epoch of `f` is greater.
       unrealizedFinalizedCheckpoint :=
         if s.unrealizedFinalizedCheckpoint.epoch < f.epoch then f
         else s.unrealizedFinalizedCheckpoint } := by
@@ -365,19 +367,24 @@ theorem computePulledUpTip_frame {root : Root} {after : Store preset fork}
       ⟨by simp, by simp⟩, state, counted, origin.1, origin.2, _, .inl rfl, ?_⟩
     simp [SameCheckpoints, updateUnrealizedCheckpoints_eq]
 
-/-- A tick within a slot sets the clock to its time, keeps the blocks and lowers no epoch.
-
-Its four checkpoints are those of the store, or those with the unrealized checkpoints realized.
-
-It keeps the unrealized justifications. -/
+/-- A tick within a slot sets the clock to its time, keeps the blocks and lowers no epoch. -/
 theorem onTickPerSlot_frame {timeMs : UInt64} {after : Store preset fork}
+    -- The tick to the time `timeMs` succeeds with the store `after`.
     (ticked : store.onTickPerSlot config timeMs = .ok after) :
-    after.timeMs = timeMs ∧ after.genesisTimeMs = store.genesisTimeMs ∧
+    -- The clock is at the time of the tick.
+    after.timeMs = timeMs ∧
+      -- The time of genesis stays.
+      after.genesisTimeMs = store.genesisTimeMs ∧
+      -- The justified and the finalized checkpoints each stay or move to a greater epoch.
       store.CheckpointsAdvance after ∧
+      -- The blocks and the states after them stay.
       after.blocks = store.blocks ∧ after.blockStates = store.blockStates ∧
+      -- Some store `moved` is the store, or the store with its unrealized checkpoints realized.
       ∃ moved : Store preset fork, (moved = store ∨ moved = store.updateCheckpoints
           store.unrealizedJustifiedCheckpoint store.unrealizedFinalizedCheckpoint) ∧
+        -- The four checkpoints after the tick are those of `moved`.
         SameCheckpoints moved after ∧
+        -- The unrealized justifications of the blocks stay.
         after.unrealizedJustifications = store.unrealizedJustifications := by
   unfold onTickPerSlot at ticked
   simp only [bind_ok_iff] at ticked
@@ -657,18 +664,21 @@ theorem nodup_addEquivocators {slashing : AttesterSlashing preset fork}
   · simpa [found] using held
   · simpa [found, List.nodup_append] using ⟨held, fun a mem same => found (same ▸ mem)⟩
 
-/-- An attester slashing passes exactly when its votes are slashable together and both are valid.
-
-Each attestation is checked in the state of the justified block.
-
-The store then adds the validators in both attestations to the equivocators. -/
+/-- An attester slashing passes exactly when its votes are slashable together and both are valid. -/
 theorem onAttesterSlashing_eq_ok_iff {checks : SignatureChecks}
+    -- The slashing and the store that the handler returns.
     {slashing : AttesterSlashing preset fork} {after : Store preset fork} :
+    -- The handler accepts the slashing with the store `after` exactly when the parts below hold.
     store.onAttesterSlashing config checks slashing = .ok after ↔
+      -- The data of the two attestations are slashable together.
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true ∧
+      -- The store holds the state after the justified block.
       (∃ state, store.blockState store.justifiedCheckpoint.root = .ok state ∧
+        -- In that state, the first attestation is valid.
         isValidIndexedAttestation config checks state slashing.attestation1 = .ok true ∧
+        -- In that state, the second attestation is valid.
         isValidIndexedAttestation config checks state slashing.attestation2 = .ok true) ∧
+      -- The store then adds the validators in both attestations to the equivocators.
       after = store.addEquivocators slashing := by
   unfold onAttesterSlashing validateOnAttesterSlashing
   cases slashable : isSlashableAttestationData slashing.attestation1.data
@@ -716,14 +726,21 @@ theorem recordBlockTimeliness_frame {root : Root} {after : Store preset fork}
     exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- From Gloas a recorded block also gets whether it came before the payload committee's deadline.
-
-That holds when the clock is in the block's slot, before the deadline of those votes. -/
+-/
 theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
+    -- Recording the timeliness of the block at `root` succeeds with the store `after`.
     (recorded : store.recordBlockTimeliness config root = .ok after) :
+    -- The store holds the block at `root`.
     ∃ block current time deadline, store.blocks[root]? = some block ∧
-      store.getCurrentSlot config = .ok current ∧ store.getTimeIntoSlotMs config = .ok time ∧
+      -- The current slot is `current`.
+      store.getCurrentSlot config = .ok current ∧
+      -- The time into that slot is `time`.
+      store.getTimeIntoSlotMs config = .ok time ∧
+      -- The payload attestations are due at `deadline` into the slot.
       getPayloadAttestationDueMs config = .ok deadline ∧
+      -- The block's entry says whether its slot is `current` and `time` is less than `deadline`.
       (after.ptcTimeliness gloas)[root]? =
         some (decide (current = block.slot ∧ time < deadline)) := by
   unfold recordBlockTimeliness at recorded
@@ -874,18 +891,20 @@ theorem validateParentPayload_ok_iff {block : BeaconBlock preset fork}
       simp [gloas, Store.block, found, verified, full, bind, Except.bind, pure, Except.pure,
         throw, throwThe, MonadExceptOf.throw]
 
-/-- A new block that passes the checks has a known parent, and its data is available.
-
-From Gloas the payload of its parent passed its check.
-
-Its state is the one that the state transition computes from the parent's. -/
+/-- A new block that passes the checks has a known parent, and its data is available. -/
 theorem validateOnBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the state after it.
     {blockRoot : Root} {state : BeaconState preset fork}
+    -- The checks of the block pass and give the state `state`.
     (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state) :
+    -- The store holds the state `pre` after the parent.
     ∃ pre, store.blockStates[signed.message.parentRoot]? = some pre ∧
+      -- The check of the parent's payload passes, which checks something only from Gloas.
       store.validateParentPayload signed.message = .ok () ∧
+      -- The data of the block is available.
       validateDataAvailability config sources signed.message blockRoot = .ok () ∧
+      -- The state transition from `pre` with the block gives `state`.
       stateTransition config checks sources.engine pre signed true = .ok state := by
   unfold validateOnBlock at valid
   dsimp only at valid
@@ -923,17 +942,21 @@ theorem validateOnBlock_ok {checks : SignatureChecks} {sources : BlockSources pr
     subst same
     exact ⟨available, mapError_ok_iff.mp transition⟩
 
-/-- A block that passes the checks is not from the future, and is after the finalized slot.
-
-The checkpoint block of its parent at the finalized epoch is the finalized block. -/
+/-- A block that passes the checks is not from the future, and is after the finalized slot. -/
 theorem validateOnBlock_checks {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the state after it.
     {blockRoot : Root} {state : BeaconState preset fork}
+    -- The checks of the block pass and give the state `state`.
     (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state) :
+    -- The slot of the block is at most the current slot.
     (∃ current, store.getCurrentSlot config = .ok current ∧ signed.message.slot ≤ current) ∧
+      -- The finalized epoch starts at a slot `finalizedSlot`.
       (∃ finalizedSlot,
         computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot ∧
+          -- That slot is less than the slot of the block.
           finalizedSlot < signed.message.slot) ∧
+      -- The checkpoint block of the parent's chain at the finalized epoch is the finalized block.
       store.getCheckpointBlock signed.message.parentRoot store.finalizedCheckpoint.epoch =
         .ok store.finalizedCheckpoint.root := by
   unfold validateOnBlock at valid
@@ -973,14 +996,19 @@ theorem validateDataAvailability_of_lt {sources : BlockSources preset fork}
   have later : ¬ .glamsterdam ≤ fork := fun gloas => early (Nat.le_trans (by decide) gloas)
   simp [validateDataAvailability, early, later, pure, Except.pure]
 
-/-- At Deneb and Electra, the check passes exactly when the node holds the blobs and proofs.
-
-The proofs must also show that the blobs match the commitments of the block. -/
+/-- At Deneb and Electra, the check passes exactly when the node holds the blobs and proofs. -/
 theorem validateDataAvailability_ok {sources : BlockSources preset fork}
+    -- The block and its root.
     {block : BeaconBlock preset fork} {blockRoot : Root}
-    (deneb : .dencun ≤ fork) (before : fork < .fusaka) :
+    -- The fork is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- The fork is before Fulu.
+    (before : fork < .fusaka) :
+    -- The check of the data of the block passes exactly when the parts below hold.
     validateDataAvailability config sources block blockRoot = .ok () ↔
+      -- The source gives the blobs and the proofs of the block.
       ∃ blobs proofs, sources.blobsAndProofs blockRoot = some (blobs, proofs) ∧
+        -- The proofs show that the blobs match the commitments of the block.
         Cryptography.Kzg.verifyBlobKzgProofBatch sources.setup blobs
           ((block.body.blobKzgCommitments ⟨deneb, Nat.lt_trans before (by decide)⟩).data.map
             (·.bytes)) (proofs.map (·.bytes)) = .ok true := by
@@ -1043,21 +1071,25 @@ theorem columnsValid_iff {setup : Cryptography.Kzg.TrustedSetup} {root : Root}
         verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments = true := by
   simp only [columnsValid, Array.all_eq_true', Bool.and_eq_true, and_assoc]
 
-/-- The sampled columns are available exactly when the source returns all of them, each valid.
-
-A block with no blob needs no sampled column.
-
-A returned column at a sampled index must belong to the block, be valid, and have matching proofs.
--/
+/-- The sampled columns are available exactly when the source returns all of them, each valid. -/
 theorem sampledColumnsAvailable_ok_iff {sources : BlockSources preset fork} {root : Root}
+    -- The commitments of the blobs and the indices of the sampled columns.
     {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex} :
+    -- The sampled check passes exactly when the parts below hold.
     sampledColumnsAvailable config sources root commitments sampled = .ok true ↔
+      -- The source returns columns for the block.
       ∃ sidecars, sources.columns root = some sidecars ∧
+        -- A block with no blob needs no sampled column.
         (commitments.data.size = 0 ∨
+          -- Otherwise each sampled index has a returned column.
           ∀ column ∈ sampled, ∃ sidecar ∈ sidecars, sidecar.index = column) ∧
+        -- Each returned column at a sampled index passes the three checks below.
         ∀ sidecar ∈ sidecars, sidecar.index ∈ sampled →
+          -- The column belongs to the block.
           isDataColumnSidecarOfBlock preset sidecar root = true ∧
+          -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+            -- The proofs of its cells match the commitments.
             verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
               true := by
   unfold sampledColumnsAvailable
@@ -1107,34 +1139,46 @@ theorem sampledColumnsAvailable_ok_of_subset {sources : BlockSources preset fork
   · exact covered.imp_right fun covers column member => covers column (subset member)
   · exact fun sidecar member chosen => valid sidecar member (subset chosen)
 
-/-- A block with blobs whose sampled check passes has every sampled column, each valid.
-
-Each sampled column is among the columns that the source returns. -/
+/-- A block with blobs whose sampled check passes has every sampled column, each valid. -/
 theorem sampledColumnsAvailable_sampled {sources : BlockSources preset fork} {root : Root}
+    -- The commitments of the blobs and the indices of the sampled columns.
     {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex}
+    -- The block has at least one blob.
     (blobs : commitments.data.size ≠ 0)
+    -- The sampled check passes.
     (available : sampledColumnsAvailable config sources root commitments sampled = .ok true) :
-    ∃ sidecars, sources.columns root = some sidecars ∧ ∀ column ∈ sampled,
-      ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+    -- The source returns columns for the block.
+    ∃ sidecars, sources.columns root = some sidecars ∧
+      -- Each sampled index has a returned column that passes the three checks below.
+      ∀ column ∈ sampled, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        -- The column belongs to the block.
         isDataColumnSidecarOfBlock preset sidecar root = true ∧
+        -- The column has a valid shape.
         verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+          -- The proofs of its cells match the commitments.
           verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) = true := by
   obtain ⟨sidecars, found, covered, valid⟩ := sampledColumnsAvailable_ok_iff.mp available
   refine ⟨sidecars, found, fun column sampledColumn => ?_⟩
   obtain ⟨sidecar, mem, same⟩ := covered.resolve_left blobs column sampledColumn
   exact ⟨sidecar, mem, same, valid sidecar mem (same ▸ sampledColumn)⟩
 
-/-- A block with no blob needs no sampled column: the check passes when the source answers.
-
-Each returned column at a sampled index must still be valid. -/
+/-- A block with no blob needs no sampled column: the check passes when the source answers. -/
 theorem sampledColumnsAvailable_of_no_blobs {sources : BlockSources preset fork} {root : Root}
+    -- The commitments of the blobs and the indices of the sampled columns.
     {commitments : BlobKZGCommitments preset fork} {sampled : List DataAvailability.ColumnIndex}
+    -- The block has no blob.
     (noBlobs : commitments.data.size = 0) :
+    -- The sampled check passes exactly when the parts below hold.
     sampledColumnsAvailable config sources root commitments sampled = .ok true ↔
+      -- The source returns columns for the block.
       ∃ sidecars, sources.columns root = some sidecars ∧
+        -- Each returned column at a sampled index still passes the three checks below.
         ∀ sidecar ∈ sidecars, sidecar.index ∈ sampled →
+          -- The column belongs to the block.
           isDataColumnSidecarOfBlock preset sidecar root = true ∧
+          -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+            -- The proofs of its cells match the commitments.
             verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
               true := by
   rw [sampledColumnsAvailable_ok_iff]
@@ -1191,53 +1235,73 @@ theorem sampledColumnsAvailable_of_indices {sources : BlockSources preset fork} 
       exact List.mem_map.mpr ⟨sidecar, Array.mem_toList_iff.mpr mem, rfl⟩
     simp only [kept, all, Bool.or_true, ite_true]
 
-/-- A node whose sampling of a block with blobs passes gets every column that it custodies.
-
-Its sampled list must include its sampling columns, and each custody column is valid.
-
-The searches of the custody groups and of the sampled groups may run with different fuel. -/
+/-- A node whose sampling of a block with blobs passes gets every column that it custodies. -/
 theorem custodyColumns_available_of_sampled {sources : BlockSources preset fork} {root : Root}
+    -- The commitments of the blobs of the block.
     {commitments : BlobKZGCommitments preset fork}
+    -- The node, its custody group count, and the fuel of the two searches of groups.
     {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel fuel' : Nat}
+    -- The custody columns, the sampling columns and the indices of the sampled columns.
     {custody sampling sampled : List DataAvailability.ColumnIndex}
+    -- The custody columns of the node are `custody`, found with the fuel `fuel`.
     (custodied : DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
       .ok custody)
+    -- The sampling columns of the node are `sampling`, found with the fuel `fuel'`.
     (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
       .ok sampling)
+    -- Each sampling column is among the sampled indices.
     (covers : ∀ column ∈ sampling, column ∈ sampled)
+    -- The block has at least one blob.
     (blobs : commitments.data.size ≠ 0)
+    -- The sampled check passes.
     (available :
       sampledColumnsAvailable config sources root commitments sampled = .ok true) :
-    ∃ sidecars, sources.columns root = some sidecars ∧ ∀ column ∈ custody,
-      ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+    -- The source returns columns for the block.
+    ∃ sidecars, sources.columns root = some sidecars ∧
+      -- Each custody column has a returned column that passes the three checks below.
+      ∀ column ∈ custody, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        -- The column belongs to the block.
         isDataColumnSidecarOfBlock preset sidecar root = true ∧
+        -- The column has a valid shape.
         verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+          -- The proofs of its cells match the commitments.
           verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) = true := by
   refine sampledColumnsAvailable_sampled blobs (sampledColumnsAvailable_ok_of_subset ?_ available)
   exact fun column member => covers column
     (DataAvailability.custodyColumns_subset_samplingColumns custodied computed column member)
 
-/-- Suppose the minimum sample count is below the number of custody groups, and the block has blobs.
-
-The fuel that finds the sampling columns suffices to find the custody columns.
-
-A passing check that covers the sampling columns gives a valid sidecar per custody column. -/
+/-- A passing check that covers the sampling columns gives a valid column per custody column. -/
 theorem exists_custodyColumns_available_of_sampled {sources : BlockSources preset fork}
+    -- The root of the block and the commitments of its blobs.
     {root : Root} {commitments : BlobKZGCommitments preset fork}
+    -- The node, its custody group count, and the fuel of the search of groups.
     {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel : Nat}
+    -- The sampling columns and the indices of the sampled columns.
     {sampling sampled : List DataAvailability.ColumnIndex}
+    -- The sample count per slot is less than the number of custody groups.
     (fewer : config.SAMPLES_PER_SLOT < config.NUMBER_OF_CUSTODY_GROUPS)
+    -- The sampling columns of the node are `sampling`, found with the fuel `fuel`.
     (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel =
       .ok sampling)
+    -- Each sampling column is among the sampled indices.
     (covers : ∀ column ∈ sampling, column ∈ sampled)
+    -- The block has at least one blob.
     (blobs : commitments.data.size ≠ 0)
+    -- The sampled check passes.
     (available :
       sampledColumnsAvailable config sources root commitments sampled = .ok true) :
+    -- The same fuel finds the custody columns `custody` of the node.
     ∃ custody, DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
-      .ok custody ∧ ∃ sidecars, sources.columns root = some sidecars ∧ ∀ column ∈ custody,
-        ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+      .ok custody ∧
+      -- The source returns columns for the block.
+      ∃ sidecars, sources.columns root = some sidecars ∧
+        -- Each custody column has a returned column that passes the three checks below.
+        ∀ column ∈ custody, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+          -- The column belongs to the block.
           isDataColumnSidecarOfBlock preset sidecar root = true ∧
+          -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar (fun _ => commitments) = true ∧
+            -- The proofs of its cells match the commitments.
             verifyDataColumnSidecarKzgProofs sources.setup sidecar (fun _ => commitments) =
               true := by
   obtain ⟨custody, custodied⟩ :=
@@ -1262,40 +1326,51 @@ theorem isSampledPayloadDataAvailable_eq {sources : BlockSources preset fork} {r
   rfl
 
 /-- At Fulu, when the node samples exactly the indices of the returned columns, it checks them all.
-
-The result then ignores the list: the source must answer, and each returned column be valid. -/
+-/
 theorem isDataAvailable_of_indices {sources : BlockSources preset fork}
+    -- The block, its root, and a proof that the fork is from Deneb and before Gloas.
     {block : BeaconBlock preset fork} {root : Root} {range : .dencun ≤ fork ∧ fork < .glamsterdam}
+    -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
+    -- The sampled indices are those of the returned columns, in their order.
     (indices : ∀ sidecars, sources.columns root = some sidecars →
       sources.sampled root = sidecars.toList.map (·.index)) :
+    -- The check of the data then ignores the list of sampled indices.
     isDataAvailable config sources block root range = (do
+      -- The source must answer, or the columns are unavailable.
       let some sidecars := sources.columns root | throw (.columnsUnavailable root)
+      -- The result is whether each returned column is valid.
       pure (columnsValid config sources.setup root sidecars fun _ =>
         block.body.blobKzgCommitments ⟨Nat.le_trans (by decide) fulu, range.2⟩)) := by
   unfold isDataAvailable
   simp only [fulu, dite_true, isSampledDataAvailable_eq]
   exact sampledColumnsAvailable_of_indices indices
 
-/-- At Fulu, the check passes exactly when the source returns every sampled column, each valid.
-
-A block with no blob needs no sampled column.
-
-Each returned column at a sampled index must carry the header of the block and a branch to the body.
-
-It must also have a valid shape, and the proofs of its cells must match its commitments. -/
+/-- At Fulu, the check passes exactly when the source returns every sampled column, each valid. -/
 theorem validateDataAvailability_ok_of_fulu {sources : BlockSources preset fork}
+    -- The block and its root.
     {block : BeaconBlock preset fork} {blockRoot : Root}
-    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam) :
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) :
+    -- The check of the data of the block passes exactly when the parts below hold.
     validateDataAvailability config sources block blockRoot = .ok () ↔
+      -- The source returns columns for the block.
       ∃ sidecars, sources.columns blockRoot = some sidecars ∧
+        -- A block with no blob needs no sampled column.
         ((block.body.blobKzgCommitments ⟨Nat.le_trans (by decide) fulu, before⟩).data.size = 0 ∨
+          -- Otherwise each sampled index has a returned column.
           ∀ column ∈ sources.sampled blockRoot, ∃ sidecar ∈ sidecars, sidecar.index = column) ∧
+        -- Each returned column at a sampled index passes the three checks below.
         ∀ sidecar ∈ sidecars, sidecar.index ∈ sources.sampled blockRoot →
+          -- The column carries the header of the block and a branch to the body.
           isDataColumnSidecarOfBlock preset sidecar blockRoot = true ∧
+          -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar
               (fun _ => block.body.blobKzgCommitments
                 ⟨Nat.le_trans (by decide) fulu, before⟩) = true ∧
+            -- The proofs of its cells match its commitments.
             verifyDataColumnSidecarKzgProofs sources.setup sidecar
               (fun _ => block.body.blobKzgCommitments
                 ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
@@ -1308,13 +1383,23 @@ theorem validateDataAvailability_ok_of_fulu {sources : BlockSources preset fork}
 
 /-- At Fulu, a block with blobs whose source lacks a sampled column has unavailable columns. -/
 theorem validateDataAvailability_of_missing {sources : BlockSources preset fork}
+    -- The block and its root.
     {block : BeaconBlock preset fork} {blockRoot : Root}
+    -- The returned columns and a column index.
     {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
-    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The block has at least one blob.
     (blobs : (block.body.blobKzgCommitments ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    -- The source returns the columns `sidecars` for the block.
     (found : sources.columns blockRoot = some sidecars)
+    -- The node samples the index `column`.
     (sampledColumn : column ∈ sources.sampled blockRoot)
+    -- No returned column has the index `column`.
     (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
+    -- The check of the data fails: the columns of the block are unavailable.
     validateDataAvailability config sources block blockRoot =
       .error (.columnsUnavailable blockRoot) := by
   have deneb : .dencun ≤ fork := Nat.le_trans (by decide) fulu
@@ -1325,14 +1410,18 @@ theorem validateDataAvailability_of_missing {sources : BlockSources preset fork}
   rfl
 
 /-- From Gloas, when the node samples exactly the indices of the returned columns, it checks each.
-
-The result then ignores the list: the source must answer, and each returned column be valid. -/
+-/
 theorem validatePayloadData_of_indices {sources : BlockSources preset fork} {root : Root}
+    -- The bid of the payload.
     {bid : ExecutionPayloadBid preset fork}
+    -- The sampled indices are those of the returned columns, in their order.
     (indices : ∀ sidecars, sources.columns root = some sidecars →
       sources.sampled root = sidecars.toList.map (·.index)) :
+    -- The check of the data then ignores the list of sampled indices.
     validatePayloadData config sources root bid = (do
+      -- The source must answer, or the columns are unavailable.
       let some sidecars := sources.columns root | throw (.columnsUnavailable root)
+      -- Each returned column must be valid against the commitments of the bid.
       unless columnsValid config sources.setup root sidecars (fun _ => bid.blobKzgCommitments) do
         throw (.invalidColumns root)) := by
   unfold validatePayloadData
@@ -1340,19 +1429,25 @@ theorem validatePayloadData_of_indices {sources : BlockSources preset fork} {roo
   cases sources.columns root <;> rfl
 
 /-- From Gloas the data of a payload is available exactly when the source gives the sampled columns.
-
-It need not return them when the bid commits to no blob.
-
-Each returned column at a sampled index must be valid against the commitments of the bid. -/
+-/
 theorem validatePayloadData_ok_iff {sources : BlockSources preset fork} {root : Root}
+    -- The bid of the payload.
     {bid : ExecutionPayloadBid preset fork} :
+    -- The check of the data of the payload passes exactly when the parts below hold.
     validatePayloadData config sources root bid = .ok () ↔
+      -- The source returns columns for the block.
       ∃ sidecars, sources.columns root = some sidecars ∧
+        -- A bid that commits to no blob needs no sampled column.
         (bid.blobKzgCommitments.data.size = 0 ∨
+          -- Otherwise each sampled index has a returned column.
           ∀ column ∈ sources.sampled root, ∃ sidecar ∈ sidecars, sidecar.index = column) ∧
+        -- Each returned column at a sampled index passes the three checks below.
         ∀ sidecar ∈ sidecars, sidecar.index ∈ sources.sampled root →
+          -- The check that the column belongs to the block passes; from Gloas it always passes.
           isDataColumnSidecarOfBlock preset sidecar root = true ∧
+          -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar (fun _ => bid.blobKzgCommitments) = true ∧
+            -- The proofs of its cells match the commitments of the bid.
             verifyDataColumnSidecarKzgProofs sources.setup sidecar
               (fun _ => bid.blobKzgCommitments) = true := by
   unfold validatePayloadData
@@ -1361,12 +1456,19 @@ theorem validatePayloadData_ok_iff {sources : BlockSources preset fork} {root : 
 
 /-- From Gloas, a bid with blobs whose source lacks a sampled column has unavailable columns. -/
 theorem validatePayloadData_of_missing {sources : BlockSources preset fork} {root : Root}
+    -- The bid of the payload.
     {bid : ExecutionPayloadBid preset fork}
+    -- The returned columns and a column index.
     {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
+    -- The bid commits to at least one blob.
     (blobs : bid.blobKzgCommitments.data.size ≠ 0)
+    -- The source returns the columns `sidecars` for the block.
     (found : sources.columns root = some sidecars)
+    -- The node samples the index `column`.
     (sampledColumn : column ∈ sources.sampled root)
+    -- No returned column has the index `column`.
     (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
+    -- The check of the data fails: the columns of the block are unavailable.
     validatePayloadData config sources root bid = .error (.columnsUnavailable root) := by
   unfold validatePayloadData
   rw [isSampledPayloadDataAvailable_eq, sampledColumnsAvailable_of_missing blobs found
@@ -1412,12 +1514,21 @@ theorem validateMergeBlock_ok {powBlock : Hash32 → Option PowBlock}
 
 /-- At Bellatrix, a new block with the first payload of its chain passed the merge check. -/
 theorem validateOnBlock_merge {checks : SignatureChecks} {sources : BlockSources preset fork}
+    -- The signed block and its root.
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
-    {state pre : BeaconState preset fork} (bellatrix : fork = .bellatrix)
+    -- The state after the block and the state after its parent.
+    {state pre : BeaconState preset fork}
+    -- The fork is Bellatrix.
+    (bellatrix : fork = .bellatrix)
+    -- The fork is from Bellatrix and before Gloas.
     (range : .bellatrix ≤ fork ∧ fork < .glamsterdam)
+    -- The store holds the state `pre` after the parent.
     (found : store.blockStates[signed.message.parentRoot]? = some pre)
+    -- In `pre`, the block carries the first payload of the chain.
     (merge : isMergeTransitionBlock pre signed.message.body range = true)
+    -- The checks of the block pass and give the state `state`.
     (valid : store.validateOnBlock config checks sources signed blockRoot = .ok state) :
+    -- The merge check of the block passes.
     validateMergeBlock config sources.powBlock signed.message range = .ok () := by
   unfold validateOnBlock at valid
   dsimp only at valid
@@ -1440,24 +1551,36 @@ theorem validateOnBlock_merge {checks : SignatureChecks} {sources : BlockSources
   obtain ⟨_, _, _, _, _, checked, _⟩ := valid
   exact checked
 
-/-- Block validation transfers to the same parent state when the receiver passes local checks.
-
-Data availability, the transition and the merge check use the shared sources. -/
+/-- Block validation transfers to the same parent state when the receiver passes local checks. -/
 theorem validateOnBlock_of_parent_state {checks : SignatureChecks}
+    -- The sources that both stores share, and the store of the receiver.
     {sources : BlockSources preset fork} {receiver : Store preset fork}
+    -- The signed block and its root.
     {signed : SignedBeaconBlock preset fork} {root : Root}
+    -- The state after the block and the state after its parent.
     {state pre : BeaconState preset fork}
+    -- The checks of the block pass in the store and give the state `state`.
     (valid : store.validateOnBlock config checks sources signed root = .ok state)
+    -- The store holds the state `pre` after the parent.
     (parent : store.blockStates[signed.message.parentRoot]? = some pre)
+    -- The receiver holds the same state `pre` after the parent.
     (otherParent : receiver.blockStates[signed.message.parentRoot]? = some pre)
+    -- In the receiver, the check of the parent's payload passes.
     (payload : receiver.validateParentPayload signed.message = .ok ())
+    -- The current slot of the receiver and the start slot of its finalized epoch.
     {current finalizedSlot : Slot}
+    -- The current slot of the receiver is `current`.
     (clock : receiver.getCurrentSlot config = .ok current)
+    -- The slot of the block is at most `current`.
     (notFuture : signed.message.slot ≤ current)
+    -- The finalized epoch of the receiver starts at the slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset receiver.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- That slot is less than the slot of the block.
     (above : finalizedSlot < signed.message.slot)
+    -- In the receiver, the parent's checkpoint block at the finalized epoch is the finalized block.
     (ancestor : receiver.getCheckpointBlock signed.message.parentRoot
       receiver.finalizedCheckpoint.epoch = .ok receiver.finalizedCheckpoint.root) :
+    -- The checks of the block pass in the receiver too, with the same state `state`.
     receiver.validateOnBlock config checks sources signed root = .ok state := by
   obtain ⟨p, pFound, _, available, transition⟩ := validateOnBlock_ok valid
   have same : p = pre := Option.some.inj (pFound.symm.trans parent)
@@ -1638,16 +1761,22 @@ theorem parentState : ∃ pre, store.blockStates[signed.message.parentRoot]? = s
 
 end AddBlockRun
 
-/-- A new block enters the store with the state after it, and no epoch falls.
-
-That state is the one the state transition computes from the state after the parent. -/
+/-- A new block enters the store with the state after it, and no epoch falls. -/
 theorem addBlock_ok {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the store after it.
     {blockRoot : Root} {after : Store preset fork}
+    -- Adding the block at `blockRoot` succeeds with the store `after`.
     (added : store.addBlock config checks sources signed blockRoot = .ok after) :
-    store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some signed.message ∧
+    -- The justified and the finalized checkpoints each stay or move to a greater epoch.
+    store.CheckpointsAdvance after ∧
+      -- The store holds the block at its root.
+      after.blocks[blockRoot]? = some signed.message ∧
+      -- The store held the state `pre` after the parent.
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+        -- The state transition from `pre` with the block gives `state`.
         stateTransition config checks sources.engine pre signed true = .ok state ∧
+        -- The store holds `state` as the state after the block.
         after.blockStates[blockRoot]? = some state := by
   obtain ⟨run⟩ := addBlock_run added
   obtain ⟨pre, found, transition⟩ := run.parentState
@@ -1662,33 +1791,48 @@ theorem onBlock_known {checks : SignatureChecks} {sources : BlockSources preset 
     store.onBlock config checks sources signed = .ok store := by
   simp [onBlock, root, known, bind, Except.bind, Except.mapError, pure, Except.pure]
 
-/-- A new block enters the store with the state after it, and no epoch falls.
-
-That state is the one the state transition computes from the state after the parent. -/
+/-- A new block enters the store with the state after it, and no epoch falls. -/
 theorem onBlock_new {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the store after it.
     {blockRoot : Root} {after : Store preset fork}
+    -- The root of the block is `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The handler accepts the block with the store `after`.
     (added : store.onBlock config checks sources signed = .ok after) :
-    store.CheckpointsAdvance after ∧ after.blocks[blockRoot]? = some signed.message ∧
+    -- The justified and the finalized checkpoints each stay or move to a greater epoch.
+    store.CheckpointsAdvance after ∧
+      -- The store holds the block at its root.
+      after.blocks[blockRoot]? = some signed.message ∧
+      -- The store held the state `pre` after the parent.
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+        -- The state transition from `pre` with the block gives `state`.
         stateTransition config checks sources.engine pre signed true = .ok state ∧
+        -- The store holds `state` as the state after the block.
         after.blockStates[blockRoot]? = some state := by
   exact addBlock_ok (onBlock_addBlock root new added)
 
 /-- A new block enters the store at its root, with the state that the transition computes for it.
-
-No other block and no other state changes. -/
+-/
 theorem onBlock_insert {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the store after it.
     {blockRoot : Root} {after : Store preset fork}
+    -- The root of the block is `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The handler accepts the block with the store `after`.
     (added : store.onBlock config checks sources signed = .ok after) :
+    -- The blocks gain the block at its root, and no other block changes.
     after.blocks = store.blocks.insert blockRoot signed.message ∧
+      -- The store held the state `pre` after the parent.
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
+        -- The state transition from `pre` with the block gives `state`.
         stateTransition config checks sources.engine pre signed true = .ok state ∧
+        -- The states gain `state` at the root of the block, and no other state changes.
         after.blockStates = store.blockStates.insert blockRoot state := by
   obtain ⟨run⟩ := onBlock_run root new added
   obtain ⟨pre, found, transition⟩ := run.parentState
@@ -1708,43 +1852,60 @@ theorem onBlock_validateParentPayload {checks : SignatureChecks}
   exact (validateOnBlock_ok run.validOk).choose_spec.2.1
 
 /-- A new block that the handler accepts is not from the future, and is after the finalized slot.
-
-The checkpoint block of its parent at the finalized epoch is the finalized block. -/
+-/
 theorem onBlock_checks {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the store after it.
     {blockRoot : Root} {after : Store preset fork}
+    -- The root of the block is `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The handler accepts the block with the store `after`.
     (added : store.onBlock config checks sources signed = .ok after) :
+    -- The slot of the block is at most the current slot.
     (∃ current, store.getCurrentSlot config = .ok current ∧ signed.message.slot ≤ current) ∧
+      -- The finalized epoch starts at a slot `finalizedSlot`.
       (∃ finalizedSlot,
         computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot ∧
+          -- That slot is less than the slot of the block.
           finalizedSlot < signed.message.slot) ∧
+      -- The checkpoint block of the parent's chain at the finalized epoch is the finalized block.
       store.getCheckpointBlock signed.message.parentRoot store.finalizedCheckpoint.epoch =
         .ok store.finalizedCheckpoint.root := by
   obtain ⟨run⟩ := onBlock_run root new added
   exact validateOnBlock_checks run.validOk
 
 /-- At Fulu, a new block with blobs that the handler accepts has every sampled column, each valid.
-
-Each sampled column is among the columns that the source returns for the block.
-
-Each of those columns belongs to the block, has a valid shape, and its proofs match. -/
+-/
 theorem onBlock_sampled {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : SignedBeaconBlock preset fork}
+    -- The root of the block and the store after it.
     {blockRoot : Root} {after : Store preset fork}
-    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The root of the block is `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block has at least one blob.
     (blobs : (signed.message.body.blobKzgCommitments
       ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    -- The handler accepts the block with the store `after`.
     (added : store.onBlock config checks sources signed = .ok after) :
+    -- The source returns columns for the block.
     ∃ sidecars, sources.columns blockRoot = some sidecars ∧
+      -- Each sampled index has a returned column that passes the three checks below.
       ∀ column ∈ sources.sampled blockRoot, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        -- The column carries the header of the block and a branch to the body.
         isDataColumnSidecarOfBlock preset sidecar blockRoot = true ∧
+        -- The column has a valid shape.
         verifyDataColumnSidecar preset config sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true ∧
+          -- The proofs of its cells match the commitments of the block.
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
@@ -1759,16 +1920,30 @@ theorem onBlock_sampled {checks : SignatureChecks} {sources : BlockSources prese
 
 /-- At Fulu, the handler rejects a new block with blobs when the source lacks a sampled column. -/
 theorem onBlock_of_missing {checks : SignatureChecks} {sources : BlockSources preset fork}
+    -- The signed block and its root.
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+    -- The returned columns and a column index.
     {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
-    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The root of the block is `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block has at least one blob.
     (blobs : (signed.message.body.blobKzgCommitments
       ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    -- The source returns the columns `sidecars` for the block.
     (found : sources.columns blockRoot = some sidecars)
+    -- The node samples the index `column`.
     (sampledColumn : column ∈ sources.sampled blockRoot)
-    (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) (after : Store preset fork) :
+    -- No returned column has the index `column`.
+    (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column)
+    -- Any store.
+    (after : Store preset fork) :
+    -- The handler does not accept the block with the store `after`.
     store.onBlock config checks sources signed ≠ .ok after := by
   intro added
   obtain ⟨returned, returnedFound, all⟩ := onBlock_sampled fulu before root new blobs added
@@ -1778,30 +1953,46 @@ theorem onBlock_of_missing {checks : SignatureChecks} {sources : BlockSources pr
   exact missing sidecar mem same
 
 /-- At Fulu, a node that samples at least its sampling columns gets each column that it custodies.
-
-This holds for a new block with blobs that the handler accepts, and each of those columns is valid.
 -/
 theorem onBlock_custody {checks : SignatureChecks} {sources : BlockSources preset fork}
+    -- The signed block, its root and the store after it.
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {after : Store preset fork}
+    -- The node, its custody group count, and the fuel of the two searches of groups.
     {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel fuel' : Nat}
+    -- The custody columns and the sampling columns.
     {custody sampling : List DataAvailability.ColumnIndex}
-    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The root of the block is `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block has at least one blob.
     (blobs : (signed.message.body.blobKzgCommitments
       ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    -- The custody columns of the node are `custody`, found with the fuel `fuel`.
     (custodied : DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
       .ok custody)
+    -- The sampling columns of the node are `sampling`, found with the fuel `fuel'`.
     (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
       .ok sampling)
+    -- Each sampling column is among the indices that the node samples for the block.
     (covers : ∀ column ∈ sampling, column ∈ sources.sampled blockRoot)
+    -- The handler accepts the block with the store `after`.
     (added : store.onBlock config checks sources signed = .ok after) :
+    -- The source returns columns for the block.
     ∃ sidecars, sources.columns blockRoot = some sidecars ∧
+      -- Each custody column has a returned column that passes the three checks below.
       ∀ column ∈ custody, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        -- The column carries the header of the block and a branch to the body.
         isDataColumnSidecarOfBlock preset sidecar blockRoot = true ∧
+        -- The column has a valid shape.
         verifyDataColumnSidecar preset config sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true ∧
+          -- The proofs of its cells match the commitments of the block.
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
@@ -1966,20 +2157,35 @@ private theorem ite_throw_ok {ε : Type} {c : Prop} [Decidable c] {e : ε} :
 
 /-- The checks that an attestation passes give the facts on its vote, target and slot. -/
 private theorem validateOnAttestation_facts {attestation : Attestation preset fork}
+    -- The voted block, a checkpoint root, the slot after the attestation and the current slot.
     {voted : BeaconBlock preset fork} {checkpoint : Root} {due current : Slot}
+    -- The target epoch is the epoch of the slot of the attestation.
     (epoch : ¬ attestation.data.target.epoch ≠ computeEpochAtSlot preset attestation.data.slot)
+    -- The store holds the voted block `voted`.
     (votedOk : store.block attestation.data.beaconBlockRoot = .ok voted)
+    -- The slot of the attestation is not less than the slot of `voted`.
     (notFuture : ¬ attestation.data.slot < voted.slot)
+    -- The checkpoint block of the chain of the vote at the target epoch is `checkpoint`.
     (checkpointOk : store.getCheckpointBlock attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok checkpoint)
+    -- The target root is `checkpoint`.
     (same : ¬ attestation.data.target.root ≠ checkpoint)
+    -- The slot after the attestation is `due`, with no overflow.
     (dueOk : (addChecked attestation.data.slot 1).mapError ForkChoiceError.arith = .ok due)
-    (currentOk : store.getCurrentSlot config = .ok current) (notLate : ¬ current < due) :
+    -- The current slot is `current`.
+    (currentOk : store.getCurrentSlot config = .ok current)
+    -- The current slot is not less than `due`.
+    (notLate : ¬ current < due) :
+    -- The store holds the voted block.
     (∃ block, store.blocks[attestation.data.beaconBlockRoot]? = some block ∧
+      -- Its slot is at most the slot of the attestation.
       block.slot ≤ attestation.data.slot) ∧
+    -- The target epoch is the epoch of the slot of the attestation.
     attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
+    -- The target root is the checkpoint block of the chain of the vote at the target epoch.
     store.getCheckpointBlock attestation.data.beaconBlockRoot attestation.data.target.epoch =
       .ok attestation.data.target.root ∧
+    -- The slot of the attestation is less than the current slot.
     ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current := by
   refine ⟨⟨voted, block_ok_iff.mp votedOk, UInt64.not_lt.mp notFuture⟩, Classical.not_not.mp epoch,
     by rw [checkpointOk, Classical.not_not.mp same], current, currentOk, ?_⟩
@@ -1989,20 +2195,20 @@ private theorem validateOnAttestation_facts {attestation : Attestation preset fo
   simp only [UInt64.toNat_one] at dueNat
   omega
 
-/-- An attestation that passes its checks votes for a known block.
-
-Its slot is the slot of that block or later.
-
-Its target is in the epoch of its slot, with the checkpoint block of the chain of its vote as root.
-
-The current slot is after its slot. -/
+/-- An attestation that passes its checks votes for a known block. -/
 theorem validateOnAttestation_ok {attestation : Attestation preset fork} {isFromBlock : Bool}
+    -- The checks of the attestation pass.
     (valid : store.validateOnAttestation config attestation isFromBlock = .ok ()) :
+    -- The store holds the voted block.
     (∃ block, store.blocks[attestation.data.beaconBlockRoot]? = some block ∧
+      -- Its slot is at most the slot of the attestation.
       block.slot ≤ attestation.data.slot) ∧
+    -- The target epoch is the epoch of the slot of the attestation.
     attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
+    -- The target root is the checkpoint block of the chain of the vote at the target epoch.
     store.getCheckpointBlock attestation.data.beaconBlockRoot attestation.data.target.epoch =
       .ok attestation.data.target.root ∧
+    -- The slot of the attestation is less than the current slot.
     ∃ current, store.getCurrentSlot config = .ok current ∧ attestation.data.slot < current := by
   unfold validateOnAttestation at valid
   cases isFromBlock <;> by_cases gloas : Fork.glamsterdam ≤ fork <;>
@@ -2092,18 +2298,20 @@ theorem onAttestation_committees {checks : SignatureChecks}
         simp_all [Except.mapError]
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at attested
 
-/-- After an attestation, each of its voters that does not equivocate has a recent vote.
-
-That vote is at the rank of the attestation's vote or later.
-
-Its rank is the target epoch before Gloas, and the slot of the attestation from Gloas. -/
+/-- After an attestation, each of its voters that does not equivocate has a recent vote. -/
 theorem onAttestation_voted {checks : SignatureChecks} {attestation : Attestation preset fork}
+    -- Whether the attestation comes from a block, and the store after it.
     {isFromBlock : Bool} {after : Store preset fork}
+    -- The handler accepts the attestation with the store `after`.
     (attested : store.onAttestation config checks attestation isFromBlock = .ok after) :
+    -- The store after holds the state `targetState` of the target checkpoint.
     ∃ targetState indexed, after.checkpointStates[attestation.data.target]? = some targetState ∧
+      -- In that state, the indexed form of the attestation is `indexed`.
       getIndexedAttestation targetState attestation = .ok indexed ∧
+      -- Each attester of `indexed` that does not equivocate has a latest vote `m`.
       ∀ i ∈ indexed.attestingIndices.data.toList, i ∉ after.equivocatingIndices →
         ∃ m, after.latestMessages[i]? = some m ∧
+          -- The rank of `m` is at least that of the vote of the attestation.
           (LatestMessage.ofAttestation attestation).rank ≤ m.rank := by
   unfold onAttestation at attested
   simp only [bind_ok_iff] at attested
@@ -2174,25 +2382,33 @@ theorem onPayloadAttestationMessage_from_block {checks checks' : SignatureChecks
       store.onPayloadAttestationMessage config checks' gloas message true := by
   simp [onPayloadAttestationMessage]
 
-/-- An accepted vote of the payload committee for the slot of its block sets its votes.
-
-The validator holds at least one position in the committee of that slot.
-
-At each of its positions, the store then holds both values of the vote for that block. -/
+/-- An accepted vote of the payload committee for the slot of its block sets its votes. -/
 theorem onPayloadAttestationMessage_votes {checks : SignatureChecks}
+    -- A proof that the fork is Gloas or later, the vote, and whether it comes from a block.
     {gloas : .glamsterdam ≤ fork} {message : PayloadAttestationMessage} {isFromBlock : Bool}
+    -- The state after the voted block, and the store after the vote.
     {state : BeaconState preset fork} {after : Store preset fork}
+    -- The store holds the state `state` after the voted block.
     (found : store.blockStates[message.data.beaconBlockRoot]? = some state)
+    -- The vote is for the slot of that state.
     (same : message.data.slot = state.slot)
+    -- The handler accepts the vote with the store `after`.
     (accepted : store.onPayloadAttestationMessage config checks gloas message isFromBlock =
       .ok after) :
+    -- The committee of the slot, read in `state`, is `ptc`.
     ∃ ptc timeliness availability, getPtc config state gloas message.data.slot = .ok ptc ∧
+      -- The validator holds at least one position in that committee.
       ptcPositions ptc message.validatorIndex ≠ [] ∧
+      -- The timeliness votes on the voted block are `timeliness`.
       (after.payloadTimelinessVote gloas)[message.data.beaconBlockRoot]? = some timeliness ∧
+      -- The data availability votes on the voted block are `availability`.
       (after.payloadDataAvailabilityVote gloas)[message.data.beaconBlockRoot]? =
         some availability ∧
+      -- At each position of the validator, the store holds both values of the vote.
       ∀ position ∈ ptcPositions ptc message.validatorIndex,
+        -- The timeliness vote is whether the payload is present.
         timeliness[position] = some message.data.payloadPresent ∧
+        -- The availability vote is whether the blob data is available.
         availability[position] = some message.data.blobDataAvailable := by
   unfold onPayloadAttestationMessage at accepted
   rw [bind_ok_iff] at accepted
@@ -2253,17 +2469,20 @@ theorem onExecutionPayloadEnvelope_ok {checks : SignatureChecks}
   cases checked
   exact ⟨state, blockState_ok_iff.mp found, data, verified, rfl⟩
 
-/-- With every check passed, the handler keeps the envelope.
-
-With the theorem above, this makes acceptance an equivalence. -/
+/-- With every check passed, the handler keeps the envelope: the converse of the theorem above. -/
 theorem onExecutionPayloadEnvelope_of_ok {checks : SignatureChecks}
+    -- The sources, a proof that the fork is Gloas or later, the envelope and a state.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    -- The store holds `state` after the block that the envelope names.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    -- The data of the payload is available against the bid in `state`.
     (data : validatePayloadData config sources signed.message.beaconBlockRoot
       (state.latestExecutionPayloadBid gloas) = .ok ())
+    -- The envelope passes its checks against `state`.
     (verified : verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed =
       .ok ()) :
+    -- The handler accepts the envelope and keeps it at the root of its block, with no other change.
     store.onExecutionPayloadEnvelope config checks sources gloas signed =
       .ok { store with payloads := fun _ =>
         (store.payloads gloas).insert signed.message.beaconBlockRoot signed.message } := by
@@ -2282,31 +2501,44 @@ theorem onExecutionPayloadEnvelope_of_unknown {checks : SignatureChecks}
 
 /-- With the state held, an error of the data check is the handler's error. -/
 theorem onExecutionPayloadEnvelope_of_data_error {checks : SignatureChecks}
+    -- The sources, a proof that the fork is Gloas or later, the envelope and a state.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    -- An error of the fork choice.
     {e : ForkChoiceError}
+    -- The store holds `state` after the block that the envelope names.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    -- The check of the data of the payload against the bid in `state` fails with `e`.
     (data : validatePayloadData config sources signed.message.beaconBlockRoot
       (state.latestExecutionPayloadBid gloas) = .error e) :
+    -- The handler fails with the same error `e`.
     store.onExecutionPayloadEnvelope config checks sources gloas signed = .error e := by
   simp [onExecutionPayloadEnvelope, blockState_ok_iff.mpr found, data, bind, Except.bind]
 
-/-- From Gloas, an accepted envelope whose bid has blobs has every sampled column.
-
-Each of them is among the columns that the source returns, each valid against the bid. -/
+/-- From Gloas, an accepted envelope whose bid has blobs has every sampled column, each valid. -/
 theorem onExecutionPayloadEnvelope_sampled {checks : SignatureChecks}
+    -- The sources, a proof that the fork is Gloas or later, the envelope and a state.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    -- The store after the envelope.
     {after : Store preset fork}
+    -- The store holds `state` after the block that the envelope names.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    -- The bid in `state` commits to at least one blob.
     (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
+    -- The handler accepts the envelope with the store `after`.
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
+    -- The source returns columns for the block.
     ∃ sidecars, sources.columns signed.message.beaconBlockRoot = some sidecars ∧
+      -- Each sampled index has a returned column that passes the three checks below.
       ∀ column ∈ sources.sampled signed.message.beaconBlockRoot,
         ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+          -- The check that the column belongs to the block passes; from Gloas it always passes.
           isDataColumnSidecarOfBlock preset sidecar signed.message.beaconBlockRoot = true ∧
+          -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar
               (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true ∧
+            -- The proofs of its cells match the commitments of the bid.
             verifyDataColumnSidecarKzgProofs sources.setup sidecar
               (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true := by
   obtain ⟨held, heldFound, data, -⟩ := onExecutionPayloadEnvelope_ok accepted
@@ -2316,45 +2548,65 @@ theorem onExecutionPayloadEnvelope_sampled {checks : SignatureChecks}
   unfold validatePayloadData at data
   exact sampledColumnsAvailable_sampled blobs (unless_ok_iff.mp data)
 
-/-- From Gloas, an envelope whose bid has blobs fails without a sampled column.
-
-The error is that the columns of the block are unavailable. -/
+/-- From Gloas, an envelope whose bid has blobs fails without a sampled column. -/
 theorem onExecutionPayloadEnvelope_of_missing {checks : SignatureChecks}
+    -- The sources, a proof that the fork is Gloas or later, the envelope and a state.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    -- The returned columns and a column index.
     {sidecars : Array (DataColumnSidecar preset fork)} {column : DataAvailability.ColumnIndex}
+    -- The store holds `state` after the block that the envelope names.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    -- The bid in `state` commits to at least one blob.
     (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
+    -- The source returns the columns `sidecars` for the block.
     (returned : sources.columns signed.message.beaconBlockRoot = some sidecars)
+    -- The node samples the index `column`.
     (sampledColumn : column ∈ sources.sampled signed.message.beaconBlockRoot)
+    -- No returned column has the index `column`.
     (missing : ∀ sidecar ∈ sidecars, sidecar.index ≠ column) :
+    -- The handler fails: the columns of the block are unavailable.
     store.onExecutionPayloadEnvelope config checks sources gloas signed =
       .error (.columnsUnavailable signed.message.beaconBlockRoot) :=
   onExecutionPayloadEnvelope_of_data_error found
     (validatePayloadData_of_missing blobs returned sampledColumn missing)
 
 /-- From Gloas, a node that samples at least its sampling columns gets each column it custodies.
-
-This holds for an accepted envelope whose bid has blobs, each column valid. -/
+-/
 theorem onExecutionPayloadEnvelope_custody {checks : SignatureChecks}
+    -- The sources, a proof that the fork is Gloas or later, the envelope and a state.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    -- The store after the envelope.
     {after : Store preset fork}
+    -- The node, its custody group count, and the fuel of the two searches of groups.
     {nodeId : DataAvailability.NodeID} {custodyGroupCount : UInt64} {fuel fuel' : Nat}
+    -- The custody columns and the sampling columns.
     {custody sampling : List DataAvailability.ColumnIndex}
+    -- The store holds `state` after the block that the envelope names.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    -- The bid in `state` commits to at least one blob.
     (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
+    -- The custody columns of the node are `custody`, found with the fuel `fuel`.
     (custodied : DataAvailability.getCustodyColumns config preset nodeId custodyGroupCount fuel =
       .ok custody)
+    -- The sampling columns of the node are `sampling`, found with the fuel `fuel'`.
     (computed : DataAvailability.getSamplingColumns config preset nodeId custodyGroupCount fuel' =
       .ok sampling)
+    -- Each sampling column is among the indices that the node samples for the block.
     (covers : ∀ column ∈ sampling, column ∈ sources.sampled signed.message.beaconBlockRoot)
+    -- The handler accepts the envelope with the store `after`.
     (accepted : store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after) :
+    -- The source returns columns for the block.
     ∃ sidecars, sources.columns signed.message.beaconBlockRoot = some sidecars ∧
+      -- Each custody column has a returned column that passes the three checks below.
       ∀ column ∈ custody, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        -- The check that the column belongs to the block passes; from Gloas it always passes.
         isDataColumnSidecarOfBlock preset sidecar signed.message.beaconBlockRoot = true ∧
+        -- The column has a valid shape.
         verifyDataColumnSidecar preset config sidecar
             (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true ∧
+          -- The proofs of its cells match the commitments of the bid.
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true := by
   obtain ⟨sidecars, columnsFound, all⟩ :=
@@ -2364,14 +2616,20 @@ theorem onExecutionPayloadEnvelope_custody {checks : SignatureChecks}
 
 /-- With the state and the data, an envelope that fails its checks is a transition error. -/
 theorem onExecutionPayloadEnvelope_of_invalid {checks : SignatureChecks}
+    -- The sources, a proof that the fork is Gloas or later, the envelope and a state.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    -- An error of the state transition.
     {e : TransitionError}
+    -- The store holds `state` after the block that the envelope names.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    -- The data of the payload is available against the bid in `state`.
     (data : validatePayloadData config sources signed.message.beaconBlockRoot
       (state.latestExecutionPayloadBid gloas) = .ok ())
+    -- The checks of the envelope against `state` fail with `e`.
     (invalid : verifyExecutionPayloadEnvelope config checks sources.engine state gloas signed =
       .error e) :
+    -- The handler fails with `e` as a transition error.
     store.onExecutionPayloadEnvelope config checks sources gloas signed =
       .error (.transition e) := by
   simp [onExecutionPayloadEnvelope, blockState_ok_iff.mpr found, data, invalid, Except.mapError,

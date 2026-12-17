@@ -36,30 +36,27 @@ namespace Store
 
 variable {config : Config} {store : Store preset fork}
 
-/-- The estimate of the votes for the current target, in full.
-
-The target and the pulled-up state of the head must be computed.
-
-So must the active validators of that state that are not slashed.
-
-For each of them with a latest vote and not an equivocator, the checkpoint of its vote is computed.
-
-The estimate is the sum of the balances of those whose checkpoint is the target.
-
-That sum must fit in 64 bits. -/
+/-- The estimate of the votes for the current target, in full. -/
 theorem getCurrentTargetScore_eq_ok_iff {head : Root} {score : Gwei} :
+    -- The estimate of the votes for the current target of `head` is `score`.
     store.getCurrentTargetScore config head = .ok score ↔
+      -- Exactly then, a target, a state and a list `counted` of validator indices exist.
       ∃ (target : Checkpoint) (state : BeaconState preset fork) (counted : List ValidatorIndex),
+        -- The current target in the chain of `head` is computed as `target`.
         store.getCurrentTarget config head = .ok target ∧
+        -- The pulled-up state of `head` is computed as `state`.
         store.getPulledUpHeadState config head = .ok state ∧
+        -- The active validators of its current epoch that are not slashed there are `counted`.
         (getActiveValidatorIndices state (getCurrentEpoch state)).filterM
           (fun index => return !(← validatorAt state index).slashed) =
             (Except.ok counted : Except ForkChoiceError (List ValidatorIndex)) ∧
+        -- Each counted non-equivocator with a latest vote has the checkpoint of its vote computed.
         (∀ index ∈ counted, ∀ message, store.latestMessages[index]? = some message →
           index ∉ store.equivocatingIndices →
             ∃ checkpoint,
               store.getCheckpointForBlock message.root (getLatestMessageEpoch preset message) =
                 .ok checkpoint) ∧
+        -- The 64-bit `score` sums the balances of the counted non-equivocators voting for `target`.
         score.toNat = (counted.map fun index =>
           match store.latestMessages[index]? with
           | none => 0
