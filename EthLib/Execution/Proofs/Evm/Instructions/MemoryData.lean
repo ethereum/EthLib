@@ -101,12 +101,17 @@ theorem loadWord_append_zeros (data : ByteArray) (start size k : Nat) :
 
 /-- RETURNDATACOPY that pays fails exactly when its range ends past the return data. -/
 theorem returndatacopyStep_eq_error_iff {evm : Evm fork Meter} {start offset size : U256}
-    {rest : List U256} {gas : Meter} (h : evm.stack.val = start :: offset :: size :: rest)
+    {rest : List U256} {gas : Meter}
+    -- The stack holds the start, the offset and the size of the copy, on top of `rest`.
+    (h : evm.stack.val = start :: offset :: size :: rest)
+    -- The frame pays the base price, the price per word and the growth of memory, and keeps `gas`.
     (paid : GasMeter.charge evm.gas
       (OPCODE_RETURNDATACOPY_BASE + OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost) = .ok gas) :
+    -- The step fails with an out-of-bounds read of the return data, under the next condition.
     returndatacopyStep evm =
       .error (.outOfBoundsRead offset.toNat size.toNat evm.returnData.size) ↔
+      -- This holds exactly when the size of the return data is less than the offset plus the size.
       evm.returnData.size < offset.toNat + size.toNat := by
   have hstack : evm.stack = ⟨start :: offset :: size :: rest, h ▸ evm.stack.property⟩ :=
     Subtype.ext h
@@ -269,17 +274,20 @@ theorem byteAtOrZero_mcopyStep {evm after : Evm fork Meter} {destination source 
         hmem]
     · exact hmem i
 
-/-- A copy to memory sets each byte of its range to the byte of the source from the offset.
-
-CALLDATACOPY and CODECOPY run this copy. -/
+/-- A copy to memory, as CALLDATACOPY and CODECOPY run, sets each byte of its range. -/
 theorem byteAtOrZero_copyToMemory {base : Nat} {data : ByteArray} {evm after : Evm fork Meter}
     {start offset size : U256} {rest : List U256}
-    -- The second hypothesis asks that memory start at a size that is a multiple of 32.
-    (hstack : evm.stack.val = start :: offset :: size :: rest) (hmod : evm.memory.size % 32 = 0)
+    -- The stack holds the start, the offset and the size of the copy, on top of `rest`.
+    (hstack : evm.stack.val = start :: offset :: size :: rest)
+    -- Memory starts at a size that is a multiple of 32.
+    (hmod : evm.memory.size % 32 = 0)
+    -- The copy succeeds with the frame `after`.
     (h : copyToMemory base data evm = .ok after) (i : Nat) :
+    -- Byte `i` of memory after the copy is given by the two cases below.
     byteAtOrZero after.memory i =
+      -- The first case is that byte `i` lies in the `size` bytes from `start`.
       if start.toNat ≤ i ∧ i < start.toNat + size.toNat then
-        -- Past the end of the source, the byte is zero.
+        -- It is the byte of the source as far from the offset, or zero past the end of the source.
         byteAtOrZero data (offset.toNat + (i - start.toNat))
       -- The copy keeps every other byte.
       else byteAtOrZero evm.memory i := by
@@ -476,19 +484,22 @@ theorem calldataloadStep_cons {evm : Evm fork Meter} {start : U256} {rest : List
   rcases hc : GasMeter.charge evm.gas OPCODE_CALLDATALOAD with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, room]
 
-/-- With one counter of gas, CALLDATALOAD runs out of gas or replaces its offset with a word.
-
-That word is the 32 bytes of call data from the offset.
-
-On success it charges the opcode cost and advances the program counter. -/
+/-- With one counter of gas, CALLDATALOAD runs out of gas or replaces its offset with a word. -/
 theorem calldataloadStep_cons_nat {evm : Evm fork Nat} {start : U256} {rest : List U256}
+    -- The stack holds the offset on top of `rest`.
     (h : evm.stack.val = start :: rest) :
+    -- CALLDATALOAD runs as below.
     calldataloadStep evm =
+      -- With less gas than the price of the opcode, it runs out of gas.
       if evm.gas < OPCODE_CALLDATALOAD then .error .outOfGas
+      -- Otherwise it succeeds with the frame below.
       else .ok { evm with
+        -- The offset is replaced by the word of the 32 bytes of call data from the offset.
         stack := ⟨loadWord evm.message.data start.toNat 32 :: rest,
           length_cons_le (dropped := [start]) h (by simp)⟩
+        -- It charges the price of the opcode.
         gas := evm.gas - OPCODE_CALLDATALOAD
+        -- The program counter moves to the next opcode.
         pc := evm.pc + 1 } := by
   rw [calldataloadStep_cons h]
   by_cases short : evm.gas < OPCODE_CALLDATALOAD <;>
@@ -496,19 +507,29 @@ theorem calldataloadStep_cons_nat {evm : Evm fork Nat} {start : U256} {rest : Li
 
 /-! ## The size of memory -/
 
-/-- MLOAD on an offset: pay and grow memory, then put the word of memory at the offset in its place.
-
-The word is read after memory has grown. -/
+/-- MLOAD on an offset: pay, grow memory, then replace the offset with the word of memory there. -/
 theorem mloadStep_cons {evm : Evm fork Meter} {start : U256} {rest : List U256}
+    -- The stack holds the offset on top of `rest`.
     (h : evm.stack.val = start :: rest) :
+    -- MLOAD runs as below.
     mloadStep evm =
+      -- `growth` is the growth of memory that covers the 32 bytes from the offset.
       let growth := extendMemory evm.memory.size [(start, 32)]
+      -- `memory` is the grown memory.
       let memory := memoryExtend evm.memory growth.expandBy
+      -- The step charges its base price and the growth, and on success gives the frame below.
       (GasMeter.charge evm.gas (OPCODE_MLOAD_BASE + growth.cost)).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The offset is replaced by the word read at the offset from grown memory.
           stack := ⟨loadWord (memoryReadBytes memory start.toNat 32) 0 32 :: rest,
             length_cons_le (dropped := [start]) h (by simp)⟩,
-          gas, memory, pc := evm.pc + 1 } := by
+          -- The gas left is what remains after the charge.
+          gas,
+          -- Memory is the grown memory.
+          memory,
+          -- The program counter moves to the next opcode.
+          pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨start :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by
     have := length_cons_le (x := start) (dropped := [start]) h (by simp)
@@ -520,45 +541,61 @@ theorem mloadStep_cons {evm : Evm fork Meter} {start : U256} {rest : List U256}
       (OPCODE_MLOAD_BASE + (extendMemory evm.memory.size [(start, 32#256)]).cost) with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, room]
 
-/-- MSTORE on an offset and a value: pay and grow memory, then write the value there.
-
-The write is made after memory has grown, and the value is its 32 bytes. -/
+/-- MSTORE on an offset and a value: pay and grow memory, then write the value there. -/
 theorem mstoreStep_cons {evm : Evm fork Meter} {start value : U256} {rest : List U256}
+    -- The stack holds the offset, then the value, on top of `rest`.
     (h : evm.stack.val = start :: value :: rest) :
+    -- MSTORE runs as below.
     mstoreStep evm =
+      -- `growth` is the growth of memory that covers the 32 bytes from the offset.
       let growth := extendMemory evm.memory.size [(start, 32)]
+      -- `memory` is the grown memory.
       let memory := memoryExtend evm.memory growth.expandBy
+      -- The step charges its base price and the growth, and on success gives the frame below.
       (GasMeter.charge evm.gas (OPCODE_MSTORE_BASE + growth.cost)).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
           -- The operands leave the stack.
           stack := ⟨rest, by
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons] at this
             omega⟩,
-          gas, memory := memoryWrite memory start.toNat (wordBytes value), pc := evm.pc + 1 } := by
+          -- The gas left is what remains after the charge.
+          gas,
+          -- The 32 bytes of the value, big-endian, are written at the offset of grown memory.
+          memory := memoryWrite memory start.toNat (wordBytes value),
+          -- The program counter moves to the next opcode.
+          pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨start :: value :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   simp only [mstoreStep, popWord, chargeGasAndMemory, chargeGas, advance, hstack, Stack.pop]
   rcases hc : GasMeter.charge evm.gas
       (OPCODE_MSTORE_BASE + (extendMemory evm.memory.size [(start, 32#256)]).cost) with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map]
 
-/-- MSTORE8 on an offset and a value: pay and grow memory, then write the lowest byte.
-
-The write is made after memory has grown. -/
+/-- MSTORE8 on an offset and a value: pay and grow memory, then write the lowest byte. -/
 theorem mstore8Step_cons {evm : Evm fork Meter} {start value : U256} {rest : List U256}
+    -- The stack holds the offset, then the value, on top of `rest`.
     (h : evm.stack.val = start :: value :: rest) :
+    -- MSTORE8 runs as below.
     mstore8Step evm =
+      -- `growth` is the growth of memory that covers the byte at the offset.
       let growth := extendMemory evm.memory.size [(start, 1)]
+      -- `memory` is the grown memory.
       let memory := memoryExtend evm.memory growth.expandBy
+      -- The step charges its base price and the growth, and on success gives the frame below.
       (GasMeter.charge evm.gas (OPCODE_MSTORE8_BASE + growth.cost)).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
           -- The operands leave the stack.
           stack := ⟨rest, by
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons] at this
             omega⟩,
+          -- The gas left is what remains after the charge.
           gas,
+          -- The lowest byte of the value is written at the offset of grown memory.
           memory := memoryWrite memory start.toNat ⟨#[UInt8.ofNat value.toNat]⟩,
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨start :: value :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   simp only [mstore8Step, popWord, chargeGasAndMemory, chargeGas, advance, hstack, Stack.pop]
@@ -566,31 +603,35 @@ theorem mstore8Step_cons {evm : Evm fork Meter} {start value : U256} {rest : Lis
       (OPCODE_MSTORE8_BASE + (extendMemory evm.memory.size [(start, 1#256)]).cost) with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map]
 
-/-- MCOPY on a destination, a source and a length: pay and grow memory to hold both ranges.
-
-Then write the bytes of the source range at the destination.
-
-The source range is read in full from the grown memory before the write.
-
-So overlapping ranges copy the old bytes. -/
+/-- MCOPY pays and grows memory, then copies the source range to the destination. -/
 theorem mcopyStep_cons {evm : Evm fork Meter} {destination source length : U256}
-    {rest : List U256} (h : evm.stack.val = destination :: source :: length :: rest) :
+    {rest : List U256}
+    -- The stack holds the destination, the source and the length, on top of `rest`.
+    (h : evm.stack.val = destination :: source :: length :: rest) :
+    -- MCOPY runs as below.
     mcopyStep evm =
+      -- `growth` is the growth of memory that covers both the source and the destination ranges.
       let growth := extendMemory evm.memory.size [(source, length), (destination, length)]
+      -- `memory` is the grown memory.
       let memory := memoryExtend evm.memory growth.expandBy
       -- The step pays its price, a price for each word copied and the growth of memory.
       (GasMeter.charge evm.gas
           (OPCODE_MCOPY_BASE + OPCODE_COPY_PER_WORD * wordCount length.toNat + growth.cost)).map
         fun gas =>
+          -- Every other field of the frame stays.
           { evm with
             -- The operands leave the stack.
             stack := ⟨rest, by
               have := evm.stack.property
               rw [h, List.length_cons, List.length_cons, List.length_cons] at this
               omega⟩,
+            -- The gas left is what remains after the charge.
             gas,
+            -- Grown memory takes, at the destination, the bytes below.
             memory := memoryWrite memory destination.toNat
+              -- The source range is read in full from grown memory before the write.
               (memoryReadBytes memory source.toNat length.toNat),
+            -- The program counter moves to the next opcode.
             pc := evm.pc + 1 } := by
   have hstack : evm.stack =
       ⟨destination :: source :: length :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
@@ -601,29 +642,34 @@ theorem mcopyStep_cons {evm : Evm fork Meter} {destination source length : U256}
       with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map]
 
-/-- A copy of a source to memory on a start, an offset and a size: pay and grow memory.
-
-It pays its base, 3 gas a word and the growth, then writes the bytes of the source from the offset.
-
-The source reads as zeros past its end.
-
-The write is made after memory has grown. -/
+/-- A copy of a source to memory on a start, an offset and a size: pay, grow memory, write. -/
 theorem copyToMemory_cons {base : Nat} {data : ByteArray} {evm : Evm fork Meter}
     {start offset size : U256} {rest : List U256}
+    -- The stack holds the start, the offset and the size of the copy, on top of `rest`.
     (h : evm.stack.val = start :: offset :: size :: rest) :
+    -- The copy runs as below.
     copyToMemory base data evm =
+      -- `growth` is the growth of memory that covers the `size` bytes from the start.
       let growth := extendMemory evm.memory.size [(start, size)]
+      -- `memory` is the grown memory.
       let memory := memoryExtend evm.memory growth.expandBy
+      -- It charges its base, 3 gas a word and the growth, and on success gives the frame below.
       (GasMeter.charge evm.gas
           (base + OPCODE_COPY_PER_WORD * wordCount size.toNat + growth.cost)).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The operands leave the stack.
           stack := ⟨rest, by
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons, List.length_cons] at this
             omega⟩,
+          -- The gas left is what remains after the charge.
           gas,
+          -- Grown memory takes, at the start, the `size` bytes of the source from the offset.
           memory := memoryWrite memory start.toNat
+            -- The source reads as zeros past its end.
             ⟨(bufferRead data offset.toNat size.toNat).toArray⟩,
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack =
       ⟨start :: offset :: size :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
@@ -634,27 +680,35 @@ theorem copyToMemory_cons {base : Nat} {data : ByteArray} {evm : Evm fork Meter}
         (extendMemory evm.memory.size [(start, size)]).cost) with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map]
 
-/-- RETURNDATACOPY on a start, an offset and a size whose range fits in the return data.
-
-It pays 3, 3 gas a word and the growth of memory, then writes those bytes of the return data.
-
-The write is made after memory has grown. -/
+/-- RETURNDATACOPY on a range that fits in the return data: pay, grow memory, write the bytes. -/
 theorem returndatacopyStep_cons {evm : Evm fork Meter} {start offset size : U256}
-    {rest : List U256} (h : evm.stack.val = start :: offset :: size :: rest)
+    {rest : List U256}
+    -- The stack holds the start, the offset and the size of the copy, on top of `rest`.
+    (h : evm.stack.val = start :: offset :: size :: rest)
+    -- The offset plus the size is at most the size of the return data.
     (fit : offset.toNat + size.toNat ≤ evm.returnData.size) :
+    -- RETURNDATACOPY runs as below.
     returndatacopyStep evm =
+      -- `growth` is the growth of memory that covers the `size` bytes from the start.
       let growth := extendMemory evm.memory.size [(start, size)]
+      -- `memory` is the grown memory.
       let memory := memoryExtend evm.memory growth.expandBy
+      -- It charges 3, 3 gas a word and the growth, and on success gives the frame below.
       (GasMeter.charge evm.gas (OPCODE_RETURNDATACOPY_BASE +
           OPCODE_RETURNDATACOPY_PER_WORD * wordCount size.toNat + growth.cost)).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The operands leave the stack.
           stack := ⟨rest, by
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons, List.length_cons] at this
             omega⟩,
+          -- The gas left is what remains after the charge.
           gas,
+          -- Grown memory takes, at the start, the `size` bytes of the return data from the offset.
           memory := memoryWrite memory start.toNat
             (memoryReadBytes evm.returnData offset.toNat size.toNat),
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack =
       ⟨start :: offset :: size :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
@@ -857,27 +911,35 @@ theorem extendMemory_copyToMemory {base : Nat} {data : ByteArray}
       · simp only [ByteArray.size_append, ByteArray.size_extract]
         omega
 
-/-- KECCAK256 of a copied range, on the memory the copy left, hashes the zero-padded source window.
-
-It pays only its price, keeps memory and moves to the next byte.
-
-Use the message data for CALLDATACOPY and the executing code for CODECOPY. -/
-theorem keccak256Step_of_copyToMemory {base : Nat} {data : ByteArray}
+/-- KECCAK256 on the memory a copy left hashes the zero-padded source window of the copy. -/
+theorem keccak256Step_of_copyToMemory
+    -- The source is the message data for CALLDATACOPY or the executing code for CODECOPY.
+    {base : Nat} {data : ByteArray}
     {evm copied hashInput : Evm fork Meter} {start offset size : U256}
     {copyRest hashRest : List U256}
+    -- Before the copy, the stack holds its start, offset and size, on top of `copyRest`.
     (copyStack : evm.stack.val = start :: offset :: size :: copyRest)
     -- Memory must start at a size that is a multiple of 32, as every frame keeps it.
     (hmod : evm.memory.size % 32 = 0)
+    -- The copy succeeds with the frame `copied`.
     (copiedOk : copyToMemory base data evm = .ok copied)
     -- The words below the start and the size may differ from those below the copy.
     (hashStack : hashInput.stack.val = start :: size :: hashRest)
+    -- The frame of KECCAK256 has the memory the copy left.
     (sameMemory : hashInput.memory = copied.memory) :
+    -- KECCAK256 runs as below.
     keccak256Step hashInput =
+      -- It charges only its price, with no growth of memory, and on success gives the frame below.
       (GasMeter.charge hashInput.gas (keccak256Cost size)).map fun gas =>
+        -- Memory and every field not listed stay.
         { hashInput with
+          -- The start and the size are replaced by the hash of the zero-padded source window.
           stack := ⟨keccak (bufferBytes data offset.toNat size.toNat) :: hashRest,
             length_cons_le (dropped := [start, size]) hashStack (by simp)⟩,
-          gas, pc := hashInput.pc + 1 } := by
+          -- The gas left is what remains after the charge.
+          gas,
+          -- The program counter moves to the next opcode.
+          pc := hashInput.pc + 1 } := by
   have noGrowth := extendMemory_copyToMemory copyStack copiedOk
   have read := memoryReadBytes_copyToMemory copyStack hmod copiedOk
   rw [← sameMemory] at noGrowth read

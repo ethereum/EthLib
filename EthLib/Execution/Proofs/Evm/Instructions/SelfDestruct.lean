@@ -168,21 +168,31 @@ theorem selfdestructStep_eq_error_of_gasLeft_lt (evm : Evm fork Meter) (word : U
   simp [selfdestructStep, dynamic, pop, bind, Except.bind, checkGas, late, short, throw,
     throwThe, MonadExceptOf.throw]
 
-/-- Once the gas check has passed, a failed charge halts the frame that read the beneficiary.
-
-The charge is of the execution gas, then of the state gas, and its error must not abort the run. -/
+/-- Once the gas check has passed, a failed charge halts the frame that read the beneficiary. -/
 theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Meter)
-    (word : U256) (rest : Stack) (stack : evm.stack.val = word :: rest.val)
-    (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true)) {e : EvmError}
+    (word : U256) (rest : Stack)
+    -- The stack holds the word of the beneficiary on top of `rest`.
+    (stack : evm.stack.val = word :: rest.val)
+    -- From Glamsterdam, the frame is not static.
+    (allowed : ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic = true))
+    {e : EvmError}
+    -- The error `e` does not abort the run.
     (aborts : e.aborts = false) :
+    -- `beneficiary` is the address in the low 160 bits of the word.
     let beneficiary := toAddressMasked word
+    -- `access` is whether the beneficiary was cold, with the popped frame that accesses it.
     let access := accessAddress { evm with stack := rest } beneficiary
+    -- `readFrame` is that frame after it records the read of the beneficiary.
     let readFrame := recordAccountRead access.2 beneficiary
+    -- `creates` is whether the beneficiary gets a new account.
     let creates := selfdestructCreatesAccount fork readFrame.state
       readFrame.message.currentTarget beneficiary
+    -- The gas check at the price without a new account passes.
     checkGas access.2 (selfdestructCost fork access.1 false) = .ok () →
+    -- The charge of the execution gas, then of the state gas, fails with `e`.
     (chargeGas readFrame (selfdestructCost fork access.1 creates) >>= fun charged =>
       chargeStateGas charged (selfdestructStateGas fork creates)) = .error e →
+    -- The step halts `readFrame` with the error `e`.
     selfdestructStep fork evm = .ok (exceptionalHalt readFrame e) := by
   intro beneficiary access readFrame creates checked failed
   have pop : popWord evm = .ok (word, { evm with stack := rest }) := popWord_of_cons stack
@@ -199,22 +209,23 @@ theorem selfdestructStep_eq_exceptionalHalt_of_charge_error (evm : Evm fork Mete
 /-- A successful transfer of SELFDESTRUCT takes one of three paths. -/
 theorem selfdestructTransfer_eq_ok {state after : TransactionState}
     {originator beneficiary : Address}
+    -- The transfer succeeds with the state `after`.
     (h : selfdestructTransfer fork state originator beneficiary = .ok after) :
-    -- From Cancun, the balance of the originator moves to the beneficiary.
+    -- From Dencun, the balance of the originator moves to the beneficiary, giving `moved`.
     (fork ≥ .dencun ∧ ∃ moved,
         state.moveEther fork originator beneficiary (state.getAccount originator).balance =
           .ok moved ∧
-        -- Before Glamsterdam, an originator created in the transaction then has a balance of 0.
+        -- The first case is a fork before Glamsterdam and an originator created in the transaction.
         ((fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧
+            -- The originator then has a balance of 0 in the result.
             moved.setAccountBalance fork originator 0 = .ok after ∨
           -- Otherwise, the result is the state after the move.
           ¬(fork < .glamsterdam ∧ originator ∈ moved.createdAccounts) ∧ after = moved)) ∨
-      -- Before Cancun, the beneficiary gains the balance of the originator.
-      --
-      -- Then the balance of the originator is set to 0.
+      -- Before Dencun, the beneficiary gains the balance of the originator, giving `credited`.
       (¬fork ≥ .dencun ∧ ∃ credited,
         state.createEther fork beneficiary (state.getAccount originator).balance =
           .ok credited ∧
+        -- Then the balance of the originator is set to 0.
         credited.setAccountBalance fork originator 0 = .ok after) := by
   unfold selfdestructTransfer at h
   dsimp only at h
@@ -227,24 +238,30 @@ theorem selfdestructTransfer_eq_ok {state after : TransactionState}
   · obtain ⟨credited, hcredit, h⟩ := Base.bind_ok_iff.mp h
     exact .inr ⟨‹_›, credited, hcredit, h⟩
 
-/-- The account at each address after a successful transfer of SELFDESTRUCT, at every fork.
-
-Only the balances of the originator and the beneficiary change; the read omits storage. -/
+/-- The account at each address after a successful transfer of SELFDESTRUCT, at every fork. -/
 theorem getAccount_selfdestructTransfer {state after : TransactionState}
     {originator beneficiary : Address}
-    (h : selfdestructTransfer fork state originator beneficiary = .ok after) (address : Address) :
+    -- The transfer succeeds with the state `after`.
+    (h : selfdestructTransfer fork state originator beneficiary = .ok after)
+    (address : Address) :
+    -- The account at `address` after the transfer, read without storage, is as follows.
     after.getAccount address =
+      -- The first case is the originator.
       if address = originator then
+        -- Its account keeps every field but its balance.
         { state.getAccount originator with
           -- The originator keeps its balance only as its own beneficiary, if it burns nothing.
           balance :=
-            -- It burns it before Cancun, and before Glamsterdam if the transaction created it.
+            -- The first condition is that the originator is its own beneficiary.
             if originator = beneficiary ∧
+                -- It burns it before Dencun, and before Glamsterdam if the transaction created it.
                 ¬(fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ state.createdAccounts)) then
               (state.getAccount originator).balance
+            -- Otherwise its balance is 0.
             else 0 }
       -- Another beneficiary gains the balance of the originator.
       else if address = beneficiary then
+        -- Its account keeps every other field.
         { state.getAccount beneficiary with
           balance :=
             (state.getAccount beneficiary).balance + (state.getAccount originator).balance }
@@ -337,16 +354,19 @@ theorem selfdestructTransfer_of_glamsterdam (h : fork ≥ .glamsterdam) (state :
   simp only [selfdestructTransfer, dencun, this, false_and, ↓reduceIte, bind_pure]
 
 /-- From Glamsterdam, SELFDESTRUCT keeps the sum of the balances of the originator and beneficiary.
-
-When they are one account, its balance is counted once for each name.
-
-Every other balance is unchanged, so no ether is gone. -/
-theorem selfdestructTransfer_balance_of_glamsterdam (h : fork ≥ .glamsterdam)
+-/
+theorem selfdestructTransfer_balance_of_glamsterdam
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
     {state after : TransactionState} {originator beneficiary : Address}
+    -- The transfer succeeds with the state `after`.
     (ht : selfdestructTransfer fork state originator beneficiary = .ok after) :
+    -- The balances of the originator and the beneficiary sum to the same total as before.
     (after.getAccount originator).balance.toNat + (after.getAccount beneficiary).balance.toNat =
+        -- When they are one account, its balance is counted once for each name.
         (state.getAccount originator).balance.toNat +
           (state.getAccount beneficiary).balance.toNat ∧
+      -- Every other account is unchanged, so no ether is gone.
       ∀ other, other ≠ originator → other ≠ beneficiary →
         after.getAccount other = state.getAccount other := by
   rw [selfdestructTransfer_of_glamsterdam h] at ht
@@ -363,20 +383,20 @@ theorem getAccount_selfdestructTransfer_self_of_glamsterdam (h : fork ≥ .glams
   exact (TransactionState.moveEther_self ht).1
 
 omit [GasMeter Meter] in
-/-- From Glamsterdam, the end of SELFDESTRUCT keeps the sum of two balances.
-
-They are the balances of the current account and the beneficiary.
-
-When they are one account, its balance is counted once for each name.
-
-Every other account is unchanged. -/
-theorem finishSelfdestruct_balance_of_glamsterdam (h : fork ≥ .glamsterdam)
+/-- From Glamsterdam, the end of SELFDESTRUCT keeps the sum of two balances. -/
+theorem finishSelfdestruct_balance_of_glamsterdam
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
     {beneficiary : Address} {refund : Nat} {evm after : Evm fork Meter}
+    -- The end of SELFDESTRUCT succeeds with the frame `after`.
     (hf : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    -- The balances of the current account and the beneficiary sum to the same total as before.
     (after.state.getAccount evm.message.currentTarget).balance.toNat +
         (after.state.getAccount beneficiary).balance.toNat =
+      -- When they are one account, its balance is counted once for each name.
       (evm.state.getAccount evm.message.currentTarget).balance.toNat +
         (evm.state.getAccount beneficiary).balance.toNat ∧
+      -- Every other account is unchanged.
       ∀ other, other ≠ evm.message.currentTarget → other ≠ beneficiary →
         after.state.getAccount other = evm.state.getAccount other := by
   obtain ⟨run, rfl⟩ := finishSelfdestruct_steps hf
@@ -418,24 +438,21 @@ theorem selfdestructStateGas_eq_zero (h : fork < .glamsterdam ∨ createsAccount
 /-- From Tangerine Whistle to Glamsterdam, a new beneficiary adds the price of a new account.
 
 That price is what a CALL pays for the account that it creates. -/
-theorem selfdestructCost_selfdestructCreatesAccount (hlt : fork < .glamsterdam) (cold : Bool)
-    (state : TransactionState) (originator beneficiary : Address) :
+theorem selfdestructCost_selfdestructCreatesAccount
+    -- The fork is before Glamsterdam.
+    (hlt : fork < .glamsterdam)
+    -- Whether the access is cold, the state, the originator and the beneficiary.
+    (cold : Bool) (state : TransactionState) (originator beneficiary : Address) :
+    -- The price with the flag of a new account for the beneficiary is the following sum.
     selfdestructCost fork cold (selfdestructCreatesAccount fork state originator beneficiary) =
+      -- The first term is the price without a new account.
       selfdestructCost fork cold false +
-        -- Before Tangerine Whistle, SELFDESTRUCT has no base price.
-        --
-        -- It then charges nothing for the account.
+        -- Before Tangerine Whistle, there is no base price and no charge for the account.
         if (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE = 0 then 0
-        -- That CALL sends the balance of the current account to the beneficiary.
-        --
-        -- EIP-150, Specification, charges 25000 for the new account, similar to CALLs.
-        --
-        -- From Spurious Dragon, EIP-161, Specification (b), narrows that charge.
-        --
-        -- It is then paid only for ether sent to a dead account.
-        --
-        -- The rule is the same for CALL and SELFDESTRUCT.
-        else callNewAccountCost fork state beneficiary (state.getAccount originator).balance := by
+        -- Otherwise it pays what a CALL of the balance to the beneficiary pays for a new account.
+        else callNewAccountCost fork state beneficiary
+          -- That is 25000 by EIP-150, and from Spurious Dragon only for ether to a dead account.
+          (state.getAccount originator).balance := by
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
   unfold selfdestructCost selfdestructCreatesAccount callNewAccountCost
   -- Split on the forks of EIP-150 and EIP-161, and on the facts that both prices read.
@@ -496,24 +513,25 @@ theorem accountReads_selfdestructTransfer {tx tx' : State.TransactionState}
     simp [Std.ExtTreeSet.mem_insert, or_left_comm]
 
 /-- The transfer of SELFDESTRUCT can read the written keys of the originator and the beneficiary.
-
-From Paris, the transfer reads the written keys of an account that it leaves empty.
-
-That holds even when the account is empty only for a moment. -/
+-/
 theorem getElem?_storageReads_selfdestructTransfer {tx tx' : State.TransactionState}
     {originator beneficiary : Address}
-    (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') (address : Address) :
+    -- The transfer succeeds with the state `tx'`.
+    (h : selfdestructTransfer fork tx originator beneficiary = .ok tx')
+    (address : Address) :
+    -- The storage reads at `address` after the transfer are as follows.
     tx'.storageReads[address]? =
+      -- The first case holds from Paris, for an account that the transfer leaves empty.
       if fork ≥ .paris ∧
           -- From Paris, an originator whose nonce and code are empty has its written keys read.
           ((address = originator ∧
+              -- That holds even when the account is empty only for a moment.
               { tx.getAccount originator with balance := 0 } = State.EMPTY_ACCOUNT) ∨
             -- From Paris, a beneficiary that the transfer leaves empty has its written keys read.
             (address = beneficiary ∧ tx'.getAccount beneficiary = State.EMPTY_ACCOUNT)) then
+        -- The reads are then those that a wipe of its storage gives, with its written keys.
         (tx.destroyStorage address).storageReads[address]?
-      -- Every other address keeps its storage reads.
-      --
-      -- Before Paris, every address keeps them.
+      -- Every other address keeps its storage reads, and before Paris every address keeps them.
       else tx.storageReads[address]? := by
   unfold selfdestructTransfer at h
   dsimp only at h
@@ -643,23 +661,26 @@ theorem getElem?_storageReads_selfdestructTransfer {tx tx' : State.TransactionSt
         · simp [hp, ha, hab]
     · simp [hp]
 
-/-- The transfer of SELFDESTRUCT adds the originator and the beneficiary to the account reads.
-
-From Paris, it reads the written keys of an originator whose nonce and code are empty.
-
-So it does for a beneficiary that it leaves empty.
-
-Every other address keeps its storage reads, and before Paris every address keeps them. -/
+/-- The reads that the transfer of SELFDESTRUCT records, for accounts and for storage. -/
 theorem reads_selfdestructTransfer {tx tx' : State.TransactionState}
     {originator beneficiary : Address}
+    -- The transfer succeeds with the state `tx'`.
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
+    -- The originator and the beneficiary join the account reads.
     tx'.accountReads = (tx.accountReads.insert originator).insert beneficiary ∧
+      -- The storage reads at each address are as follows.
       ∀ address, tx'.storageReads[address]? =
+        -- The first case holds from Paris, for an account that the transfer leaves empty.
         if fork ≥ .paris ∧
+            -- From Paris, it reads the written keys of an originator with empty nonce and code.
             ((address = originator ∧
+                -- That holds even when the account is empty only for a moment.
                 { tx.getAccount originator with balance := 0 } = State.EMPTY_ACCOUNT) ∨
+              -- So it does for a beneficiary that it leaves empty.
               (address = beneficiary ∧ tx'.getAccount beneficiary = State.EMPTY_ACCOUNT)) then
+          -- The reads are then those that a wipe of its storage gives, with its written keys.
           (tx.destroyStorage address).storageReads[address]?
+        -- Every other address keeps its storage reads, and before Paris every address keeps them.
         else tx.storageReads[address]? :=
   ⟨accountReads_selfdestructTransfer h, getElem?_storageReads_selfdestructTransfer h⟩
 

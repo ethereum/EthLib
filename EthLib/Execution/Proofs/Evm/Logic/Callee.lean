@@ -24,23 +24,22 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
-/-- A message with no value and no precompile ends as the run of its code from its frame ends.
-
-The frame that ends the message is the stopped frame of that run, rolled back on a failure.
-
-The frame starts with any lawful meter `meter` that holds at most the gas of the message.
-
-A run that fails makes the message fail with the same error. -/
+/-- A message with no value and no precompile ends as the run of its code from its frame ends. -/
 theorem processMessage_map_val {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    -- The message, the state and the substate it starts from, and any lawful meter `meter`.
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
-    {held : GasMeter.gasHeld meter ≤ message.gas} {result : Except EvmError (Evm fork Meter)}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The result of the run of the frame: a stopped frame or an error.
+    {result : Except EvmError (Evm fork Meter)}
+    -- The message moves no value.
     (noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0))
+    -- The code address of the message is no precompile.
     (noPrecompile : precompileAddress fork message = none)
+    -- From the start frame, its target touched before Paris, the run with `meter` gives `result`.
     (ran : runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
       (startFrame message (startState fork message state) substate meter) held = result) :
-    -- The runner touches the target before Paris, moves no value, and runs the code.
-    --
-    -- It rolls back a failure.
+    -- The message ends as the run: its stopped frame rolled back on a failure, or the same error.
     (processMessage fork message state substate meter held).map Subtype.val =
       result.map (rollbackOnError state) := by
   rw [← ran, processMessage, processMessageWith.eq_def]
@@ -50,19 +49,24 @@ theorem processMessage_map_val {Meter : Type} [GasMeter Meter] [LawfulGasMeter M
   rw [Functor.map_map, Functor.map_map]
   rfl
 
-/-- A message with value and no precompile ends as the run of its code from its frame ends.
-
-The value moves from the caller to the target first, and the frame starts from that state.
-
-The frame starts with any lawful meter `meter` that holds at most the gas of the message. -/
+/-- A message with value and no precompile ends as the run of its code from its frame ends. -/
 theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    -- The message, the state it starts from, the state after the move, and the substate.
     {message : Message fork} {state movedState : TransactionState} {substate : Substate}
-    {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- Any lawful meter `meter` for the frame.
+    {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The result of the run of the frame: a stopped frame or an error.
     {result : Except EvmError (Evm fork Meter)}
+    -- The message moves a value that is not 0.
     (transfers : message.shouldTransferValue = true ∧ message.value ≠ 0)
+    -- First the value moves from the caller to the target, in the start state, giving `movedState`.
     (moved : (startState fork message state).moveEther fork message.caller message.currentTarget
       message.value = .ok movedState)
+    -- The code address of the message is no precompile.
     (noPrecompile : precompileAddress fork message = none)
+    -- The code runs from that state, with the logs of the move and with `meter`, to `result`.
     (ran : runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
       (startFrame message movedState
         { substate with
@@ -71,6 +75,7 @@ theorem processMessage_map_val_value {Meter : Type} [GasMeter Meter] [LawfulGasM
           simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
             message.currentTarget message.value message.isCallCode }
         meter) held = result) :
+    -- The message ends as the run: its stopped frame rolled back on a failure, or the same error.
     (processMessage fork message state substate meter held).map Subtype.val =
       result.map (rollbackOnError state) := by
   rw [← ran, processMessage, processMessageWith.eq_def]
@@ -96,18 +101,22 @@ theorem moveEther_of_processMessage_eq_ok {message : Message fork} {state : Tran
     rw [processMessage_unfold] at h
     simp [Except.map, transfers, hv, bind, Except.bind, Except.mapError, hmove] at h
 
-/-- A message with no value and no precompile runs its code to a stopped frame of a specification.
-
-The specification holds from the frame that the message starts, and sends no message.
-
-The frame that ends the message is that stopped frame, rolled back on a failure. -/
+/-- A message with no value or precompile runs its code to a stopped frame of a specification. -/
 theorem processMessage_of_spec {message : Message fork} {state : TransactionState}
-    {substate : Substate} {P Q : Evm fork Nat → Prop} (h : Spec fork P Q)
+    -- The substate it starts from, and a precondition and a postcondition of frames.
+    {substate : Substate} {P Q : Evm fork Nat → Prop}
+    -- Each frame of `P` runs to a stopped frame of `Q`, and the run sends no message.
+    (h : Spec fork P Q)
+    -- The message moves no value.
     (noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0))
+    -- The code address of the message is no precompile.
     (noPrecompile : precompileAddress fork message = none)
+    -- `P` holds of the frame that the message starts, with a new meter.
     (start : P (startFrame message (startState fork message state) substate
       (GasMeter.start message.gas message.reservoir))) :
+    -- Some stopped frame `stopped` meets `Q`.
     ∃ stopped, Q stopped ∧
+      -- The frame that ends the message is that stopped frame, rolled back on a failure.
       (processMessage fork message state substate).map Subtype.val =
         .ok (rollbackOnError state stopped) := by
   obtain ⟨stopped, ran, hq⟩ := h.runFrame (bound := message.gas)
@@ -146,14 +155,23 @@ theorem runFrame_startFrame_empty {message : Message fork} {state : TransactionS
 
 /-- A message with value to no code ends with no error, in the state that the move gives. -/
 theorem processMessage_empty_value {message : Message fork} {state movedState : TransactionState}
+    -- The substate it starts from, and the frame that ends the message.
     {substate : Substate} {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The message has no code.
     (hcode : message.code = .empty)
+    -- The message moves a value that is not 0.
     (transfers : message.shouldTransferValue = true ∧ message.value ≠ 0)
+    -- The value moves from the caller to the target, in the start state, giving `movedState`.
     (moved : (startState fork message state).moveEther fork message.caller message.currentTarget
       message.value = .ok movedState)
+    -- The code address of the message is no precompile.
     (noPrecompile : precompileAddress fork message = none)
+    -- The message ends with the frame `ended`.
     (h : processMessage fork message state substate = .ok ended) :
-    ended.val.error = none ∧ ended.val.state = movedState := by
+    -- That frame has no error.
+    ended.val.error = none ∧
+      -- Its state is the state after the move.
+      ended.val.state = movedState := by
   obtain ⟨stopped, ran, herr, hst⟩ := runFrame_startFrame_empty (fork := fork) (state := movedState)
     (substate := { substate with
       logs := pushTransferLog fork substate.logs message.caller message.currentTarget
@@ -235,16 +253,14 @@ theorem Meets.upToGas {code : ByteArray} {G : Message fork → TransactionState 
     Meets (RunsAsUpToGas code G Q) runChild :=
   ⟨fun caller message lt child ran => (h.ok caller message lt child ran).upToGas, h.aborts⟩
 
-/-- The runner of the interpreter meets the assumption of a specification of the code of a callee.
-
-The callee may send messages: its specification is a triple under an assumption `A`.
-
-A run of the callee that aborts makes the runner fail, and the assumption asks nothing of it. -/
+/-- The runner of the interpreter meets the assumption of a specification of the callee code. -/
 theorem meets_of_specUnder {code : ByteArray}
+    -- The condition on a message and its start, and the postcondition of its stopped frame.
     {G : Message fork → TransactionState → Substate → Prop}
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
+    -- The assumption on the frames that end the messages that the callee may send.
     {A : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The specification holds of every message with that code and `G`, from the frame it starts.
+    -- A triple under `A` holds of every message with that code and `G`, from the frame it starts.
     (hspec : ∀ message state substate, message.code = code → G message state substate →
       SpecUnder fork A
         -- The frame starts from the state of the caller, which before Paris has its target touched.
@@ -252,7 +268,10 @@ theorem meets_of_specUnder {code : ByteArray}
           .empty)
         (Q message state substate))
     -- The runner of the interpreter must meet `A` for every bound on the gas of messages.
-    (meets : ∀ bound, Meets A (processRunner fork bound)) (bound : Nat) :
+    (meets : ∀ bound, Meets A (processRunner fork bound))
+    -- The bound on the gas of messages.
+    (bound : Nat) :
+    -- The runner meets the assumption on calls of that code, and fails only with errors that abort.
     Meets (RunsAs code G Q) (processRunner fork bound) := by
   refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile hg => ?_,
     (meets_process fork bound).aborts⟩
@@ -268,16 +287,19 @@ theorem meets_of_specUnder {code : ByteArray}
     rw [ran] at h
     cases h
 
-/-- The runner of the interpreter meets the assumption of a specification with no message.
-
-The callee then sends no message itself. -/
-theorem meets_of_spec {code : ByteArray} {G : Message fork → TransactionState → Substate → Prop}
+/-- The runner of the interpreter meets the assumption of a specification with no message. -/
+theorem meets_of_spec {code : ByteArray}
+    -- The condition on a message and its start, and the postcondition of its stopped frame.
+    {G : Message fork → TransactionState → Substate → Prop}
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
+    -- A specification that sends no message holds of each message with that code and `G`.
     (hspec : ∀ message state substate, message.code = code → G message state substate →
       Spec fork
         (At code message 0 [] .empty message.gas (startState fork message state) substate .empty)
         (Q message state substate))
+    -- The bound on the gas of messages.
     (bound : Nat) :
+    -- The runner meets the assumption on calls of that code.
     Meets (RunsAs code G Q) (processRunner fork bound) :=
   meets_of_specUnder (A := fun _ _ _ => True)
     (fun message state substate hcode hg =>

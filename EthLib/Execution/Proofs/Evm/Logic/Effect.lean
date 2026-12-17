@@ -68,25 +68,30 @@ def RunsAll {ι : Type} (code : ι → ByteArray)
 
 So a code may call another of the family, or itself, or a code that calls it back. -/
 theorem meets_runsAll {ι : Type} {code : ι → ByteArray}
+    -- The condition of each code of the family.
     {G : ι → Message fork → TransactionState → Substate → Prop}
+    -- The postcondition of each code of the family.
     {Q : ι → Message fork → TransactionState → Substate → Evm fork Nat → Prop}
+    -- An assumption on the frames that end messages.
     {B : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- The runner of the interpreter must meet `B` for every bound on the gas of messages.
     (hB : ∀ bound, Meets B (processRunner fork bound))
-    -- Each specification holds of every message with its code and `G`, from the frame it starts.
+    -- Each specification holds of every message with its code, from the frame it starts.
     (hspec : ∀ i message state substate entry entrySubstate, message.code = code i →
-      -- That frame starts after the move of the value of the message, if it has one.
-      G i message state substate → Entered fork message state substate entry entrySubstate →
-      -- It is a triple under the assumption that the whole family runs as specified, with `B`.
-      --
-      -- A callee may call its caller again, before it ends.
-      --
-      -- Then the code of the caller runs again, and its own specification says what that run does.
+      -- The condition of the code holds of the message, `state` and `substate`.
+      G i message state substate →
+      -- The message starts from `entry`, after the move of its value if it has one.
+      Entered fork message state substate entry entrySubstate →
+      -- A triple holds under the assumption that the whole family runs as specified, with `B`.
       SpecUnder fork (fun caller message child => RunsAll code G Q caller message child ∧
           B caller message child)
+        -- Its precondition is the start of the code, with an empty stack, memory and return data.
         (At (code i) message 0 [] .empty message.gas entry entrySubstate .empty)
+        -- Its postcondition is the one of the code.
         (Q i message state substate))
+    -- A bound on the gas of messages.
     (bound : Nat) :
+    -- Under that bound, the runner meets both the specifications of the family and `B`.
     Meets (fun caller message child => RunsAll code G Q caller message child ∧
       B caller message child) (processRunner fork bound) := by
   -- The proof is an induction on that bound, since each message has less gas than the bound.
@@ -203,17 +208,20 @@ def Effects (change : Change) (caller child : Evm fork Nat) : Prop :=
 
 /-- A callee whose stopped frame agrees with its caller's state outside a change has its effect. -/
 theorem effects_rollbackOnError {change : Change} {caller stopped : Evm fork Nat}
+    -- The stopped frame agrees with the caller outside the slots and addresses of the change.
     (hagree : Agrees change.touched change.moved change.remade caller.state
       caller.substate.accessedStorageKeys stopped.state stopped.substate.accessedStorageKeys)
-    -- On success, the stopped frame gives the facts, the balances and the accounts of the change.
+    -- On success, the stopped frame gives the facts of slots of the change.
     (hholds : stopped.error = none →
       ∀ fact ∈ change.after, fact.Holds stopped.state stopped.substate)
+    -- On success, the stopped frame gives the balances of the change.
     (hfunds : stopped.error = none →
       ∀ fund ∈ change.funds, (stopped.state.getAccount fund.1).balance = fund.2)
+    -- On success, the stopped frame gives the facts of accounts of the change.
     (haccounts : stopped.error = none → ∀ fact ∈ change.accounts, fact.Holds stopped.state)
-    -- The stopped frame then holds the refund of the change.
+    -- On success, the refund counter of the stopped frame is the refund of the change.
     (hrefund : stopped.error = none → stopped.substate.refundCounter = change.gain) :
-    -- The frame that ends the message is the stopped frame, rolled back on a failure.
+    -- The stopped frame, rolled back on a failure, has the effect of the change on the caller.
     Effects change caller (rollbackOnError caller.state stopped) := by
   unfold Effects
   cases herr : stopped.error with
@@ -249,12 +257,21 @@ theorem effects_rollbackOnError {change : Change} {caller stopped : Evm fork Nat
 
 /-- A change of one account that keeps it alive changes only that account, and every code stays. -/
 theorem agrees_modifyState {tx tx' : TransactionState} {address : Address}
+    -- The change of the account, and the account that it gives.
     {f : State.Account → Except State.StateError State.Account} {account : State.Account}
+    -- The accessed keys of storage, the same before and after.
     (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
+    -- The change gives `account` from the account at `address` in `tx`.
     (hf : f (tx.getAccount address) = .ok account)
+    -- The new account is not empty: its nonce is not 0, or it has a code, or its balance is not 0.
     (hlive : ¬(account.nonce = 0 ∧ account.codeHash = State.EMPTY_CODE_HASH ∧ account.balance = 0))
+    -- The change of the account at `address` in `tx` gives the state `tx'`.
     (h : tx.modifyState fork address f = .ok tx') :
-    Agrees [] [] [address] tx keys tx' keys ∧ tx'.getAccountOptional address = some account ∧
+    -- The state `tx'` agrees with `tx` outside the account at `address`, with the same keys.
+    Agrees [] [] [address] tx keys tx' keys ∧
+      -- The account at `address` in `tx'` is `account`.
+      tx'.getAccountOptional address = some account ∧
+      -- Every code stays, under each hash.
       ∀ hash, tx'.getCode hash = tx.getCode hash := by
   obtain ⟨account', hf', rfl⟩ := TransactionState.modifyState_eq_ok_iff.mp h
   rw [hf, Except.ok.injEq] at hf'
@@ -276,18 +293,26 @@ theorem agrees_modifyState {tx tx' : TransactionState} {address : Address}
       rfl,
     rfl⟩, TransactionState.getAccountOptional_setAccount_self .., fun _ => rfl⟩
 
-/-- A change of one account that keeps it alive, its nonce and its code changes only that account.
-
-The account exists before the change. -/
+/-- A change that keeps an account alive, with its nonce and its code, changes only that account. -/
 private theorem agrees_modifyState_shape {tx tx' : TransactionState} {address : Address}
+    -- The change of the account, and the account that it gives.
     {f : State.Account → Except State.StateError State.Account} {account : State.Account}
+    -- The accessed keys of storage, the same before and after.
     (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
+    -- The change gives `account` from the account at `address` in `tx`.
     (hf : f (tx.getAccount address) = .ok account)
+    -- The account at `address` exists in `tx`.
     (hex : (tx.getAccountOptional address).isSome = true)
+    -- The new account has the nonce and the code hash of the old one.
     (hshape : nonceAndCode account = nonceAndCode (tx.getAccount address))
+    -- The new account is not empty: its nonce is not 0, or it has a code, or its balance is not 0.
     (hlive : ¬(account.nonce = 0 ∧ account.codeHash = State.EMPTY_CODE_HASH ∧ account.balance = 0))
+    -- The change of the account at `address` in `tx` gives the state `tx'`.
     (h : tx.modifyState fork address f = .ok tx') :
-    Agrees [] [address] [] tx keys tx' keys ∧ tx'.getAccount address = account := by
+    -- The state `tx'` agrees with `tx` but for the balance of `address`, with the same keys.
+    Agrees [] [address] [] tx keys tx' keys ∧
+      -- The account at `address` in `tx'` is `account`.
+      tx'.getAccount address = account := by
   obtain ⟨h1, hself, hcode⟩ := agrees_modifyState keys hf hlive h
   obtain ⟨old, hold⟩ := Option.isSome_iff_exists.mp hex
   have hget : tx.getAccount address = old := by simp [TransactionState.getAccount, hold]
@@ -306,20 +331,22 @@ private theorem agrees_modifyState_shape {tx tx' : TransactionState} {address : 
       exact hcode _
     · exact h1.code other (by simpa using ho)
 
-/-- A move of a value that is not 0 between two accounts changes only their balances.
-
-The sender and the recipient differ.
-
-The two accounts exist, and the sender has a nonce or a code, so that neither ends empty.
-
-Every word of storage, every slot that is warm, every other account and every code stays. -/
+/-- A move of a value that is not 0 between two accounts changes only their balances. -/
 theorem agrees_moveEther {state moved : TransactionState} {sender recipient : Address}
+    -- The amount, and the accessed keys of storage, the same before and after.
     {amount : U256} (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
-    (h : state.moveEther fork sender recipient amount = .ok moved) (hne : sender ≠ recipient)
+    -- The move of `amount` from `sender` to `recipient` in `state` gives the state `moved`.
+    (h : state.moveEther fork sender recipient amount = .ok moved)
+    -- The sender and the recipient differ.
+    (hne : sender ≠ recipient)
+    -- The amount is not 0.
     (hamount : amount ≠ 0)
+    -- The sender has a nonce that is not 0 or a code that is not empty.
     (hsender : (state.getAccount sender).nonce ≠ 0 ∨
       (state.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH)
+    -- The account of the recipient exists in `state`.
     (hrecipient : (state.getAccountOptional recipient).isSome = true) :
+    -- Every word, warm slot, code and other account stays, and so do the two nonces and codes.
     Agrees [] [sender, recipient] [] state keys moved keys := by
   unfold TransactionState.moveEther at h
   rcases TransactionState.modifyState_debit fork state sender amount with
@@ -497,43 +524,71 @@ private theorem extendMemory_call {memory data : ByteArray}
 
 It also keeps the agreement with its base. -/
 private theorem stored_recordAccountRead {evm caller : Evm fork Nat} {address : Address}
+    -- The frame `evm` holds the facts of the slots.
     (hslots : ∀ fact ∈ slots, fact.Holds evm.state evm.substate)
+    -- Outside the slots of the facts, `evm` agrees with the base state and the base keys.
     (hagree : Agrees (slots.map SlotFact.slot) [] [] base accessed evm.state
       evm.substate.accessedStorageKeys)
+    -- The state of `caller` is that of `evm` after reads of `address` and the current account.
     (hcs : caller.state =
       (evm.state.recordAccountRead address).recordAccountRead message.currentTarget)
+    -- The substate of `caller` is that of `evm`, with `address` among the accessed addresses.
     (hcss : caller.substate = { evm.substate with
       accessedAddresses := evm.substate.accessedAddresses.insert address }) :
+    -- The frame `caller` holds the facts of the slots.
     (∀ fact ∈ slots, fact.Holds caller.state caller.substate) ∧
+      -- Outside the slots of the facts, `caller` agrees with the base state and the base keys.
       Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
         caller.substate.accessedStorageKeys := by
   rw [hcs, hcss]
   exact ⟨hslots, ⟨hagree.storage, hagree.warm, hagree.original, hagree.account, hagree.shape,
     hagree.code, hagree.parent⟩⟩
 
-/-- The frame after a call, from the frame that the call resumes with the effect of its callee.
-
-The callee left `child`, and the call wrote its output into the output range, within memory. -/
+/-- The frame after a call, from the frame that the call resumes with the effect of its callee. -/
 private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : List U256}
+    -- The output range, the value, the gas asked, the output on success and the failed outputs.
     {outputStart outputSize value asked : U256} {returned : ByteArray}
+    -- The extra price, the access, the change and whether the callee surely ends with no error.
     {failed : ByteArray → Prop} {extra : Nat} {cold : Bool} {change : Change} {sure : Bool}
-    (hsize : evm.memory.size = size) (hmod : size % 32 = 0)
-    (hall : HoldsAll evm.memory facts) (hrefund : evm.substate.refundCounter = refund)
+    -- The memory of `evm` has the size `size`.
+    (hsize : evm.memory.size = size)
+    -- The size is a multiple of 32.
+    (hmod : size % 32 = 0)
+    -- The memory of `evm` holds the facts.
+    (hall : HoldsAll evm.memory facts)
+    -- The refund counter of `evm` is `refund`.
+    (hrefund : evm.substate.refundCounter = refund)
+    -- The output range lies within memory.
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
+    -- The frame `caller` holds the facts of the slots.
     (hslots : ∀ fact ∈ slots, fact.Holds caller.state caller.substate)
+    -- Outside the slots of the facts, `caller` agrees with the base state and the base keys.
     (hagree : Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
       caller.substate.accessedStorageKeys)
+    -- The frame `caller` has the refund counter of `evm`.
     (hcss : caller.substate.refundCounter = evm.substate.refundCounter)
+    -- The callee left `child`, with at most the gas that the call passes on.
     (hle : child.gas ≤ callGas fork value asked gas extra cold)
-    (heff : Effects change caller child) (hsure : sure = true → child.error = none)
+    -- The frame `child` has the effect of the change, as `caller` takes it in.
+    (heff : Effects change caller child)
+    -- When `sure` is true, `child` ends with no error.
+    (hsure : sure = true → child.error = none)
+    -- When `child` ends with no error, its output is `returned`.
     (hout : child.error = none → child.output = returned)
+    -- When `child` ends with an error, `failed` holds of its output.
     (hfail : child.error ≠ none → failed child.output)
+    -- The frame `final` is at `pc + 1`, with 1 pushed on success and 0 on a failure.
     (hat : At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
+      -- Its memory is that of `evm`, with the start of the output of `child` in the output range.
       (memoryWrite evm.memory outputStart.toNat
         (child.output.extract 0 (min outputSize.toNat child.output.size)))
+      -- Its gas is the gas less the price of the call, plus the gas that `child` left.
       (gas - callCost fork value asked gas extra cold + child.gas)
+      -- Its state and substate are those of `caller` once it takes in `child`.
       (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+      -- Its return data is the output of `child`.
       child.output final) :
+    -- The frame `final` is a frame after the call, with the facts, the refund and the base.
     AfterCall code message pc rest size facts outputStart outputSize returned failed gas value
       asked extra slots refund base accessed change sure final := by
   have hfit : outputStart.toNat +
@@ -595,52 +650,67 @@ private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : 
       · rw [heff.refund, hok, hcss]
         simp [hrefund]
 
-/-- From Berlin, a call that sends no value of its own from a frame of slots.
-
-The callee has an effect on storage.
-
-The frame then ends as a frame after the call, which pushes 1 on success and 0 on a failure. -/
-theorem callKind_stored (hfork : .berlin ≤ fork) {kind : CallKind}
+/-- From Berlin, a call that sends no value of its own from a frame of slots. -/
+theorem callKind_stored
+    -- The fork is Berlin or later, and the call has the kind `kind`.
+    (hfork : .berlin ≤ fork) {kind : CallKind}
+    -- The byte, its opcode, and the assumption on the frames that end messages.
     {byte : UInt8} {op : Op} {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- The operands of the call, and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- The input, the output on success, the code of `to`, the failed outputs and the change.
     {data returned calleeCode : ByteArray} {failed : ByteArray → Prop} {change : Change}
+    -- Whether the assumption says that the callee ends with no error.
     {sure : Bool}
-    (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    -- The byte at `pc` runs the call of the kind `kind`, which sends a message.
-    (decoded : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
+    -- The counter `pc` lies within the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at `pc`.
+    (hbyte : code[pc] = byte)
+    -- At the fork, the byte is the opcode `op`.
+    (decoded : Op.ofByte fork byte = some op)
+    -- The opcode has no instruction that gives the next frame.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- The opcode runs the call of the kind `kind`, which sends a message.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
-    -- The input range holds the bytes `data` of a fact of memory.
-    (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
+    -- The input range starts at a fact of memory, with the bytes `data`.
+    (hinput : (inputStart.toNat, data) ∈ facts)
+    -- The input range has the size of `data`.
+    (hlen : data.size = inputSize.toNat)
     -- The output range lies within memory.
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
     -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    -- The depth of the frame must leave room for one more frame.
+    -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The frame needs the gas of a call to a cold address.
+    -- The gas is at least the base price of a call to a cold address.
     (hgas : callBaseCost fork true ≤ gas)
-    -- Each frame that ends such a message from the frame has the effect.
-    --
-    -- That is the assumption `callee`.
+    -- The assumption `callee` says what each frame that ends such a message from the frame does.
     (heffect : ∀ caller msg child cold, callee caller msg child →
+      -- The message is the one that the call sends, with the gas that the call passes on.
       CallMessage kind message (toAddressMasked to) calleeCode data
         (callGas fork 0 asked gas 0 cold) msg →
+      -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
+      -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
       Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
         caller.substate.accessedStorageKeys →
-      -- When `sure` is true, the assumption says that such a frame ends with no error.
-      Effects change caller child ∧ (sure = true → child.error = none) ∧
-        -- It also says that such a frame outputs `returned` when it ends with no error.
+      -- Then the frame that ends the message has the effect of the change on the caller.
+      Effects change caller child ∧
+        -- When `sure` is true, that frame ends with no error.
+        (sure = true → child.error = none) ∧
+        -- When that frame ends with no error, its output is `returned`.
         (child.error = none → child.output = returned) ∧
-        -- It also says that `failed` holds of the output of such a frame that ends with an error.
+        -- When that frame ends with an error, `failed` holds of its output.
         (child.error ≠ none → failed child.output)) :
+    -- A triple holds under the assumption `callee`.
     HoareUnder fork callee
-      -- CALL and CALLCODE with no value, STATICCALL and DELEGATECALL send no value of their own.
+      -- The precondition is a frame of slots at `pc`, with a value of 0 for CALL and CALLCODE.
       (Stored code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
           inputStart :: inputSize :: outputStart :: outputSize :: rest)) size facts gas
         slots refund base accessed returnData)
+      -- The postcondition is a frame after the call, which pushes 1 on success and 0 on a failure.
       (AfterCall code message pc rest size facts outputStart outputSize returned failed gas 0
         asked 0 slots refund base accessed change sure) := by
   intro bound runChild meets evm ⟨⟨hat, hsize, hmod, hall⟩, hslots, hrefund, hagree⟩ within
@@ -672,70 +742,122 @@ theorem callKind_stored (hfork : .berlin ≤ fork) {kind : CallKind}
       (by rw [hcss]) (le_of_le_of_eq hle hmg) heff hsure hout hfail hat'
   · exact ⟨final, hreach, .inr aborted⟩
 
-/-- From Berlin, CALL with no value from a frame that knows slots.
-
-The callee runs the code of `to` on `to`, from the current account.
-
-The rest is as for every call that sends no value of its own. -/
-theorem call_stored (hfork : .berlin ≤ fork)
+/-- From Berlin, CALL with no value from a frame that knows slots. -/
+theorem call_stored
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- The operands of the call, and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- The input, the output on success, the code of `to`, the failed outputs and the change.
     {data returned calleeCode : ByteArray} {failed : ByteArray → Prop} {change : Change}
+    -- Whether the assumption says that the callee ends with no error.
     {sure : Bool}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf1)
-    (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
+    -- The counter `pc` lies within the code.
+    (hlt : pc < code.size)
+    -- The code holds CALL at `pc`.
+    (hbyte : code[pc] = 0xf1)
+    -- The input range starts at a fact of memory, with the bytes `data`.
+    (hinput : (inputStart.toNat, data) ∈ facts)
+    -- The input range has the size of `data`.
+    (hlen : data.size = inputSize.toNat)
+    -- The output range lies within memory.
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
+    -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
+    -- The depth of the message plus one is at most the depth limit.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The gas is at least the base price of a call to a cold address.
+    (hgas : callBaseCost fork true ≤ gas)
+    -- The assumption `callee` says what each frame that ends such a message from the frame does.
     (heffect : ∀ caller msg child cold, callee caller msg child →
+      -- The message of CALL runs the code of `to` on `to`, from the current account.
       CallMessage .call message (toAddressMasked to) calleeCode data
         (callGas fork 0 asked gas 0 cold) msg →
+      -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
+      -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
       Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
         caller.substate.accessedStorageKeys →
-      Effects change caller child ∧ (sure = true → child.error = none) ∧
+      -- Then the frame that ends the message has the effect of the change on the caller.
+      Effects change caller child ∧
+        -- When `sure` is true, that frame ends with no error.
+        (sure = true → child.error = none) ∧
+        -- When that frame ends with no error, its output is `returned`.
         (child.error = none → child.output = returned) ∧
+        -- When that frame ends with an error, `failed` holds of its output.
         (child.error ≠ none → failed child.output)) :
+    -- A triple holds under the assumption `callee`.
     HoareUnder fork callee
+      -- The precondition is a frame of slots at `pc`, with the operands of the call, of value 0.
       (Stored code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size
         facts gas slots refund base accessed returnData)
+      -- The postcondition is a frame after the call, which pushes 1 on success and 0 on a failure.
       (AfterCall code message pc rest size facts outputStart outputSize returned failed gas 0
         asked 0 slots refund base accessed change sure) :=
   callKind_stored (kind := .call) hfork hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
     messageInstruction_call hinput hlen houtput hcode hdel hdepth hgas heffect
 
-/-- From Berlin, STATICCALL from a frame that knows slots.
-
-The callee runs the code of `to` on `to`, from the current account, and its message is static.
-
-The rest is as for every call that sends no value of its own. -/
-theorem staticcall_stored (hfork : .berlin ≤ fork)
+/-- From Berlin, STATICCALL from a frame that knows slots. -/
+theorem staticcall_stored
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- The operands of the call, and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- The input, the output on success, the code of `to`, the failed outputs and the change.
     {data returned calleeCode : ByteArray} {failed : ByteArray → Prop} {change : Change}
+    -- Whether the assumption says that the callee ends with no error.
     {sure : Bool}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xfa)
-    (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
+    -- The counter `pc` lies within the code.
+    (hlt : pc < code.size)
+    -- The code holds STATICCALL at `pc`.
+    (hbyte : code[pc] = 0xfa)
+    -- The input range starts at a fact of memory, with the bytes `data`.
+    (hinput : (inputStart.toNat, data) ∈ facts)
+    -- The input range has the size of `data`.
+    (hlen : data.size = inputSize.toNat)
+    -- The output range lies within memory.
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
+    -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
+    -- The depth of the message plus one is at most the depth limit.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The gas is at least the base price of a call to a cold address.
+    (hgas : callBaseCost fork true ≤ gas)
+    -- The assumption `callee` says what each frame that ends such a message from the frame does.
     (heffect : ∀ caller msg child cold, callee caller msg child →
+      -- The message of STATICCALL is static and runs the code of `to` on `to`.
       CallMessage .staticcall message (toAddressMasked to) calleeCode data
         (callGas fork 0 asked gas 0 cold) msg →
+      -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
+      -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
       Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
         caller.substate.accessedStorageKeys →
-      Effects change caller child ∧ (sure = true → child.error = none) ∧
+      -- Then the frame that ends the message has the effect of the change on the caller.
+      Effects change caller child ∧
+        -- When `sure` is true, that frame ends with no error.
+        (sure = true → child.error = none) ∧
+        -- When that frame ends with no error, its output is `returned`.
         (child.error = none → child.output = returned) ∧
+        -- When that frame ends with an error, `failed` holds of its output.
         (child.error ≠ none → failed child.output)) :
+    -- A triple holds under the assumption `callee`.
     HoareUnder fork callee
+      -- The precondition is a frame of slots at `pc`, with the operands of the call.
       (Stored code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size facts gas
         slots refund base accessed returnData)
+      -- The postcondition is a frame after the call, which pushes 1 on success and 0 on a failure.
       (AfterCall code message pc rest size facts outputStart outputSize returned failed gas 0
         asked 0 slots refund base accessed change sure) :=
   callKind_stored (kind := .staticcall) hfork hlt hbyte
@@ -743,37 +865,61 @@ theorem staticcall_stored (hfork : .berlin ≤ fork)
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork)) hinput hlen houtput hcode hdel
     hdepth hgas heffect
 
-/-- From Berlin, DELEGATECALL from a frame that knows slots.
-
-The callee runs the code of `to` on the current account.
-
-It keeps the sender and the value of the current message.
-
-The rest is as for every call that sends no value of its own. -/
-theorem delegatecall_stored (hfork : .berlin ≤ fork)
+/-- From Berlin, DELEGATECALL from a frame that knows slots. -/
+theorem delegatecall_stored
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- The operands of the call, and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- The input, the output on success, the code of `to`, the failed outputs and the change.
     {data returned calleeCode : ByteArray} {failed : ByteArray → Prop} {change : Change}
+    -- Whether the assumption says that the callee ends with no error.
     {sure : Bool}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf4)
-    (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
+    -- The counter `pc` lies within the code.
+    (hlt : pc < code.size)
+    -- The code holds DELEGATECALL at `pc`.
+    (hbyte : code[pc] = 0xf4)
+    -- The input range starts at a fact of memory, with the bytes `data`.
+    (hinput : (inputStart.toNat, data) ∈ facts)
+    -- The input range has the size of `data`.
+    (hlen : data.size = inputSize.toNat)
+    -- The output range lies within memory.
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
+    -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
+    -- The depth of the message plus one is at most the depth limit.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The gas is at least the base price of a call to a cold address.
+    (hgas : callBaseCost fork true ≤ gas)
+    -- The assumption `callee` says what each frame that ends such a message from the frame does.
     (heffect : ∀ caller msg child cold, callee caller msg child →
+      -- DELEGATECALL runs the code of `to` on the current account, keeping the sender and value.
       CallMessage .delegatecall message (toAddressMasked to) calleeCode data
         (callGas fork 0 asked gas 0 cold) msg →
+      -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
+      -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
       Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
         caller.substate.accessedStorageKeys →
-      Effects change caller child ∧ (sure = true → child.error = none) ∧
+      -- Then the frame that ends the message has the effect of the change on the caller.
+      Effects change caller child ∧
+        -- When `sure` is true, that frame ends with no error.
+        (sure = true → child.error = none) ∧
+        -- When that frame ends with no error, its output is `returned`.
         (child.error = none → child.output = returned) ∧
+        -- When that frame ends with an error, `failed` holds of its output.
         (child.error ≠ none → failed child.output)) :
+    -- A triple holds under the assumption `callee`.
     HoareUnder fork callee
+      -- The precondition is a frame of slots at `pc`, with the operands of the call.
       (Stored code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size facts gas
         slots refund base accessed returnData)
+      -- The postcondition is a frame after the call, which pushes 1 on success and 0 on a failure.
       (AfterCall code message pc rest size facts outputStart outputSize returned failed gas 0
         asked 0 slots refund base accessed change sure) :=
   callKind_stored (kind := .delegatecall) hfork hlt hbyte
@@ -781,35 +927,61 @@ theorem delegatecall_stored (hfork : .berlin ≤ fork)
     (messageInstruction_delegatecall (Nat.le_trans (by decide) hfork)) hinput hlen houtput hcode
     hdel hdepth hgas heffect
 
-/-- From Berlin, CALLCODE with no value from a frame that knows slots.
-
-The callee runs the code of `to` on the current account, from the current account.
-
-The rest is as for every call that sends no value of its own. -/
-theorem callcode_stored (hfork : .berlin ≤ fork)
+/-- From Berlin, CALLCODE with no value from a frame that knows slots. -/
+theorem callcode_stored
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- The operands of the call, and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- The input, the output on success, the code of `to`, the failed outputs and the change.
     {data returned calleeCode : ByteArray} {failed : ByteArray → Prop} {change : Change}
+    -- Whether the assumption says that the callee ends with no error.
     {sure : Bool}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
-    (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
+    -- The counter `pc` lies within the code.
+    (hlt : pc < code.size)
+    -- The code holds CALLCODE at `pc`.
+    (hbyte : code[pc] = 0xf2)
+    -- The input range starts at a fact of memory, with the bytes `data`.
+    (hinput : (inputStart.toNat, data) ∈ facts)
+    -- The input range has the size of `data`.
+    (hlen : data.size = inputSize.toNat)
+    -- The output range lies within memory.
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
+    -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hgas : callBaseCost fork true ≤ gas)
+    -- The depth of the message plus one is at most the depth limit.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The gas is at least the base price of a call to a cold address.
+    (hgas : callBaseCost fork true ≤ gas)
+    -- The assumption `callee` says what each frame that ends such a message from the frame does.
     (heffect : ∀ caller msg child cold, callee caller msg child →
+      -- The message of CALLCODE runs the code of `to` on and from the current account.
       CallMessage .callcode message (toAddressMasked to) calleeCode data
         (callGas fork 0 asked gas 0 cold) msg →
+      -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
+      -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
       Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
         caller.substate.accessedStorageKeys →
-      Effects change caller child ∧ (sure = true → child.error = none) ∧
+      -- Then the frame that ends the message has the effect of the change on the caller.
+      Effects change caller child ∧
+        -- When `sure` is true, that frame ends with no error.
+        (sure = true → child.error = none) ∧
+        -- When that frame ends with no error, its output is `returned`.
         (child.error = none → child.output = returned) ∧
+        -- When that frame ends with an error, `failed` holds of its output.
         (child.error ≠ none → failed child.output)) :
+    -- A triple holds under the assumption `callee`.
     HoareUnder fork callee
+      -- The precondition is a frame of slots at `pc`, with the operands of the call, of value 0.
       (Stored code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size
         facts gas slots refund base accessed returnData)
+      -- The postcondition is a frame after the call, which pushes 1 on success and 0 on a failure.
       (AfterCall code message pc rest size facts outputStart outputSize returned failed gas 0
         asked 0 slots refund base accessed change sure) :=
   callKind_stored (kind := .callcode) hfork hlt hbyte
@@ -830,55 +1002,69 @@ def ValueMessage (message : Message fork) (to : Address) (code data : ByteArray)
     msg.value = value ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
     msg.isStatic = false
 
-/-- From Berlin, CALL with a value `v`, not 0, from a frame that knows slots.
-
-The callee has an effect on storage and on balances.
-
-The frame then ends as a frame after the call, which pushes 1 on success and 0 on a failure. -/
-theorem callValue_stored (hfork : .berlin ≤ fork)
+/-- From Berlin, CALL with a value `v`, not 0, from a frame that knows slots. -/
+theorem callValue_stored
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- The operands of the call, and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- The input, the output on success, the code of `to`, the failed outputs and the change.
     {data returned calleeCode : ByteArray} {failed : ByteArray → Prop} {change : Change}
+    -- Whether the assumption says that the callee ends with no error.
     {sure : Bool}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf1) (hv : v ≠ 0)
-    -- The frame may change the state, and its account holds at least `v` in the base state.
+    -- The counter `pc` lies within the code.
+    (hlt : pc < code.size)
+    -- The code holds CALL at `pc`.
+    (hbyte : code[pc] = 0xf1)
+    -- The value `v` is not 0.
+    (hv : v ≠ 0)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The current account holds at least `v` in the base state.
     (hbal : v ≤ (base.getAccount message.currentTarget).balance)
-    -- The input range holds the bytes `data` of a fact of memory.
-    (hinput : (inputStart.toNat, data) ∈ facts) (hlen : data.size = inputSize.toNat)
+    -- The input range starts at a fact of memory, with the bytes `data`.
+    (hinput : (inputStart.toNat, data) ∈ facts)
+    -- The input range has the size of `data`.
+    (hlen : data.size = inputSize.toNat)
     -- The output range lies within memory.
     (houtput : outputStart.toNat + outputSize.toNat ≤ size)
     -- The callee runs the code of `to`, which the base state holds.
     (hcode : base.getCode (base.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The frame needs the price of a cold access and of the value.
-    --
-    -- It also needs the price of a new account when the callee is dead in the base state.
+    -- The gas is at least the price of a cold access, of `v`, and of a new account if `to` is dead.
     (hgas : callBaseCost fork true +
       (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) ≤ gas)
-    -- Each frame that ends such a message from the frame has the effect.
-    --
-    -- That is the assumption `callee`.
+    -- The assumption `callee` says what each frame that ends such a message from the frame does.
     (heffect : ∀ caller msg child cold, callee caller msg child →
+      -- The message of CALL carries and moves `v`, with the gas that the call passes on.
       ValueMessage message (toAddressMasked to) calleeCode data v
         (callGas fork v asked gas
           (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) cold) msg →
+      -- The caller holds the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
+      -- Outside the slots of the facts, the caller agrees with the base state and the base keys.
       Agrees (slots.map SlotFact.slot) [] [] base accessed caller.state
         caller.substate.accessedStorageKeys →
-      -- When `sure` is true, the assumption says that such a frame ends with no error.
-      Effects change caller child ∧ (sure = true → child.error = none) ∧
-        -- It also says that such a frame outputs `returned` when it ends with no error.
+      -- Then the frame that ends the message has the effect of the change on the caller.
+      Effects change caller child ∧
+        -- When `sure` is true, that frame ends with no error.
+        (sure = true → child.error = none) ∧
+        -- When that frame ends with no error, its output is `returned`.
         (child.error = none → child.output = returned) ∧
-        -- It also says that `failed` holds of the output of such a frame that ends with an error.
+        -- When that frame ends with an error, `failed` holds of its output.
         (child.error ≠ none → failed child.output)) :
+    -- A triple holds under the assumption `callee`.
     HoareUnder fork callee
+      -- The precondition is a frame of slots at `pc`, with the operands of the call, of value `v`.
       (Stored code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size
         facts gas slots refund base accessed returnData)
-      -- The frame gets back at most the gas that it passed on, with the stipend.
+      -- The frame after the call pushes 1 or 0, and gets back at most the gas passed and stipend.
       (AfterCall code message pc rest size facts outputStart outputSize returned failed gas v asked
         (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) slots refund
         base accessed change sure) := by

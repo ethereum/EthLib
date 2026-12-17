@@ -65,19 +65,30 @@ def RunsAsMeter (code : ByteArray) (G : Message fork → TransactionState → Su
       child = rollbackOnError caller.state (withStateGas stopped meter)
 
 /-- A frame that ends a covering message as a specification says ends the message under one counter.
-
-It does so up to gas, seen under one counter with its gas capped.
-
-`G` must carry from a message to a covering one. -/
-theorem RunsAsMeter.lowerMeter {code : ByteArray}
+-/
+theorem RunsAsMeter.lowerMeter
+    -- The code of the callee.
+    {code : ByteArray}
+    -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
+    -- The specification: what holds of a stopped frame of such a message.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
+    -- `G` must carry from a message to a covering one.
     (gCovers : ∀ message message' state substate, MessageCovers message message' →
       G message state substate → G message' state substate)
+    -- The frames and the messages under one counter, then under the state gas meter.
     {caller : Evm fork Nat} {caller' : Evm fork StateGasMeter} {message message' : Message fork}
-    {child : Evm fork StateGasMeter} (follows : FollowsMeter caller caller')
-    (covers : MessageCovers message message') (fits : message'.gas < 2 ^ 256)
+    -- The frame that ends the message under the state gas meter.
+    {child : Evm fork StateGasMeter}
+    -- The calling frame under the meter follows the one under one counter.
+    (follows : FollowsMeter caller caller')
+    -- The message under the meter covers the one under one counter.
+    (covers : MessageCovers message message')
+    -- The gas of the covering message fits a word.
+    (fits : message'.gas < 2 ^ 256)
+    -- The frame `child` ends the covering message as the specification says, under the meter.
     (h : RunsAsMeter code G Q caller' message' child) :
+    -- Seen under one counter with its gas capped, it ends the message so, up to gas.
     RunsAsUpToGas code G Q caller message (lowerMeter child message) := by
   intro hcode htarget noValue noPrecompile hg
   obtain ⟨meter, -, rfl⟩ := follows
@@ -103,25 +114,28 @@ theorem RunsAsMeter.lowerMeter {code : ByteArray}
     simp only [Logic.lowerMeter]
     omega
 
-/-- The runner of the state gas meter meets the assumption of a specification of a callee code.
-
-The specification is a triple under one counter, over checked code.
-
-It holds under an assumption `A` on the messages of the callee.
-
-Its stopped frames have no error, or a revert. -/
-theorem meets_runsAsMeter {code : ByteArray}
+/-- The runner of the state gas meter meets the assumption of a specification of a callee code. -/
+theorem meets_runsAsMeter
+    -- The code of the callee.
+    {code : ByteArray}
+    -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
+    -- The specification: what holds of a stopped frame of such a message.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
+    -- The assumption under one counter on the messages that the callee code sends.
     {A : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- The assumption on those messages under the state gas meter.
     {AH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- The callee code is checked code.
     (supported : SupportedCode code = true)
     -- The specification holds of every message with that code and `G`, from the frame it starts.
     (hspec : ∀ message state substate, message.code = code → G message state substate →
+      -- It is a triple under one counter, under the assumption `A`.
       SpecUnder fork A
         (At code message 0 [] .empty message.gas (startState fork message state) substate
           .empty)
         (Q message state substate))
+    -- Its stopped frames have no error, or a revert.
     (ends : ∀ message state substate stopped, Q message state substate stopped →
       Carried stopped.error)
     -- A frame that ends a covering message of the callee meets `A`, seen under one counter.
@@ -130,7 +144,9 @@ theorem meets_runsAsMeter {code : ByteArray}
       A caller message (lowerMeter child message))
     -- The runner of the state gas meter must meet `AH` for every bound on the gas of messages.
     (meets : ∀ bound, Meets AH (processRunner (Meter := StateGasMeter) fork bound))
+    -- The bound on the gas of messages.
     (bound : Nat) :
+    -- That runner meets the assumption that a call runs as the specification says.
     Meets (RunsAsMeter code G Q) (processRunner (Meter := StateGasMeter) fork bound) := by
   refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile hg fits => ?_,
     (meets_process fork bound).aborts⟩
@@ -156,25 +172,30 @@ theorem meets_runsAsMeter {code : ByteArray}
     rw [ran] at h
     cases h
 
-/-- A triple under the assumption of a callee specification, over checked code, carries further.
-
-It holds under the state gas meter, under the assumption of that specification there.
-
-Its frames of the postcondition must have no error, or a revert.
-
-`G` must carry from a message to a covering one. -/
-theorem HoareUnder.runsAsMeter {code : ByteArray}
+/-- A triple under the assumption of a callee specification, over checked code, carries further. -/
+theorem HoareUnder.runsAsMeter
+    -- The code of the callee.
+    {code : ByteArray}
+    -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
+    -- The specification: what holds of a stopped frame of such a message.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
-    {P R : Evm fork Nat → Prop} (h : HoareUnder fork (RunsAsUpToGas code G Q) P R)
+    -- The precondition and the postcondition under one counter.
+    {P R : Evm fork Nat → Prop}
+    -- The triple holds under one counter, under the specification of the callee up to gas.
+    (h : HoareUnder fork (RunsAsUpToGas code G Q) P R)
     -- Each frame of the precondition has checked code, its flags, an opcode position and no error.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
       low.validJumpDestinations = validJumpDestinations low.code ∧
       (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none)
+    -- Each frame of the postcondition has no error, or a revert.
     (ends : ∀ low, R low → Carried low.error)
+    -- `G` must carry from a message to a covering one.
     (gCovers : ∀ message message' state substate, MessageCovers message message' →
       G message state substate → G message' state substate) :
+    -- Under the state gas meter and that specification there, it holds from covered frames of `P`.
     HoareUnder (Meter := StateGasMeter) fork (RunsAsMeter code G Q) (Covered P)
+      -- It reaches a frame that covers a frame of `R`.
       fun high => ∃ low, R low ∧ MeterCovers low high :=
   HoareUnder.meterCovers h ready ends fun _ _ _ _ _ follows covers fits h =>
     h.lowerMeter gCovers follows covers fits
@@ -198,33 +219,53 @@ private theorem followsMeter_of_byte {low : Evm fork Nat} {high : Evm fork State
   exact notGas
 
 /-- From Berlin, STATICCALL to no code and no precompile returns no data, under the state gas meter.
-
-The code passes the check of the state gas meter, and the call is at an opcode position. -/
-theorem staticcall_noCode_meter (hfork : .berlin ≤ fork)
+-/
+theorem staticcall_noCode_meter
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    {cold : Bool} (hlt : pc < code.size) (hbyte : code[pc] = 0xfa)
+    -- Whether the access to `to` is cold.
+    {cold : Bool}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at the program counter is STATICCALL.
+    (hbyte : code[pc] = 0xfa)
+    -- The account at `to` holds no code.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok .empty)
+    -- The transaction maps `to` to no precompile of the fork.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The gas covers the access and the growth of memory for both ranges.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    (supported : SupportedCode code = true) (boundary : pc ∈ opcodePositions code) :
+    -- The code passes the check of the state gas meter.
+    (supported : SupportedCode code = true)
+    -- The call is at an opcode position.
+    (boundary : pc ∈ opcodePositions code) :
+    -- Under the state gas meter, a call to no code is assumed to end with no error and no output.
     HoareUnder (Meter := StateGasMeter) fork NoCodeSucceeds
+      -- The frame covers a frame of the call under one counter.
       (Covered (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData))
       -- Under one counter, the caller pushes 1, and its return data is empty.
       (Covered fun after => ∃ childGas state' substate', At code message (pc + 1) (1 :: rest)
+        -- Memory grows for both ranges, and the output range keeps its bytes.
         (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
+        -- The caller pays the call and memory, and gets back the gas `childGas`.
         (gas - ((messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
           (callBaseCost fork cold)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
           childGas)
+        -- The state and substate after the call are left open.
         state' substate' .empty after) := by
   refine (HoareUnder.meterCovers (staticcall_noCode hfork hlt hbyte hcode hpre hdepth hcold hgas)
     (fun _ hat => hat.ready supported (.inr boundary))
@@ -234,20 +275,30 @@ theorem staticcall_noCode_meter (hfork : .berlin ≤ fork)
   exact ⟨low, ⟨childGas, state', substate', hat⟩,
     followsMeter_of_byte hlt hbyte (by decide) hat covers, covers.1⟩
 
-/-- From Berlin, RETURNDATASIZE after STATICCALL to no code pushes 0, under the state gas meter.
-
-So a check that the call returned 32 bytes fails closed.
-
-The code passes the check of the state gas meter, and the call is at an opcode position. -/
-theorem staticcall_noCode_returndatasize_meter (hfork : .berlin ≤ fork)
+/-- From Berlin, RETURNDATASIZE after STATICCALL to no code pushes 0, under the state gas meter. -/
+theorem staticcall_noCode_returndatasize_meter
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    {cold : Bool} (hlt : pc + 1 < code.size) (hbyte : code[pc] = 0xfa)
+    -- Whether the access to `to` is cold.
+    {cold : Bool}
+    -- The code holds the byte after the program counter too.
+    (hlt : pc + 1 < code.size)
+    -- The byte at the program counter is STATICCALL.
+    (hbyte : code[pc] = 0xfa)
+    -- The byte after it is RETURNDATASIZE.
     (hbyteNext : code[pc + 1] = 0x3d)
+    -- The account at `to` holds no code.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok .empty)
+    -- The transaction maps `to` to no precompile of the fork.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The gas covers the access and the growth of memory for both ranges.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
@@ -256,14 +307,23 @@ theorem staticcall_noCode_returndatasize_meter (hfork : .berlin ≤ fork)
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
       (callBaseCost fork cold)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost))
+    -- The stack has room for the word of RETURNDATASIZE.
     (hstack : rest.length + 1 < STACK_LIMIT)
-    (supported : SupportedCode code = true) (boundary : pc ∈ opcodePositions code) :
+    -- The code passes the check of the state gas meter.
+    (supported : SupportedCode code = true)
+    -- The call is at an opcode position.
+    (boundary : pc ∈ opcodePositions code) :
+    -- Under the state gas meter, a call to no code is assumed to end with no error and no output.
     HoareUnder (Meter := StateGasMeter) fork NoCodeSucceeds
+      -- The frame covers a frame of the call under one counter.
       (Covered (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData))
       -- Under one counter, the frame compares 32 with 0, and the check fails.
+      --
+      -- So a check that the call returned 32 bytes fails closed.
       (Covered fun after => ∃ memory' gas' state' substate', At code message (pc + 2)
+        -- The stack holds 0 above 1, and the return data is empty.
         (0 :: 1 :: rest) memory' gas' state' substate' .empty after) := by
   refine (HoareUnder.meterCovers (staticcall_noCode_returndatasize hfork hlt hbyte hbyteNext hcode
     hpre hdepth hcold hgas hgasNext hstack)
@@ -276,32 +336,38 @@ theorem staticcall_noCode_returndatasize_meter (hfork : .berlin ≤ fork)
 
 /-! ## A callee that returns a word -/
 
-/-- From Berlin, STATICCALL then RETURNDATASIZE, to a callee whose specification returns a word.
-
-The callee code has a specification under one counter.
-
-Its stopped frames have no error, and the 32 bytes of `word` as output.
-
-So the call pushes 1 and RETURNDATASIZE pushes 32.
-
-The output range and the return data hold `word`.
-
-The callee is no precompile and, from Pectra, no delegation.
-
-The output range has 32 bytes, and memory has a size that is a multiple of 32. -/
-theorem staticcall_returnsWord (hfork : .berlin ≤ fork) {calleeCode : ByteArray}
+/-- From Berlin, STATICCALL then RETURNDATASIZE, to a callee whose specification returns a word. -/
+theorem staticcall_returnsWord
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The code of the callee.
+    {calleeCode : ByteArray}
+    -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
+    -- The specification of the callee code, and the word that it returns.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop} {word : U256}
+    -- The gas asked for, the address, the input range, the output start and the rest of the stack.
     {asked to inputStart inputSize outputStart : U256} {rest : List U256}
-    {cold : Bool} (hlt : pc + 1 < code.size) (hbyte : code[pc] = 0xfa)
+    -- Whether the access to `to` is cold.
+    {cold : Bool}
+    -- The code holds the byte after the program counter too.
+    (hlt : pc + 1 < code.size)
+    -- The byte at the program counter is STATICCALL.
+    (hbyte : code[pc] = 0xfa)
+    -- The byte after it is RETURNDATASIZE.
     (hbyteNext : code[pc + 1] = 0x3d)
+    -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The transaction maps `to` to no precompile of the fork, so the callee is no precompile.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    -- The output range has 32 bytes.
+    -- The gas covers the access and the growth of memory, with an output range of 32 bytes.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost ≤ gas)
     -- The gas left after the call covers RETURNDATASIZE, before the callee gives any back.
@@ -309,10 +375,14 @@ theorem staticcall_returnsWord (hfork : .berlin ≤ fork) {calleeCode : ByteArra
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
       (callBaseCost fork cold)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost))
-    (hstack : rest.length + 1 < STACK_LIMIT) (hmod : memory.size % 32 = 0)
+    -- The stack has room for the word of RETURNDATASIZE.
+    (hstack : rest.length + 1 < STACK_LIMIT)
+    -- The size of memory is a multiple of 32.
+    (hmod : memory.size % 32 = 0)
     -- `G` holds of a static message from the current account to `to`, with the input as data.
     (hG : ∀ msg state' substate', msg.caller = message.currentTarget →
       msg.currentTarget = toAddressMasked to → msg.isStatic = true →
+      -- The message is one level deeper, and gets the gas that the call passes on.
       msg.depth = message.depth + 1 →
       msg.gas = (messageCallGas fork 0 asked.toNat gas
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
@@ -334,12 +404,16 @@ theorem staticcall_returnsWord (hfork : .berlin ≤ fork) {calleeCode : ByteArra
     -- Each stopped frame of the specification has no error, and the 32 bytes of `word` as output.
     (hQ : ∀ msg state' substate' stopped, Q msg state' substate' stopped →
       stopped.error = none ∧ stopped.output = wordBytes word) :
+    -- The callee runs as the specification of its code under one counter says, up to gas.
     HoareUnder fork (RunsAsUpToGas calleeCode G Q)
+      -- The stack holds the operands of the call, with an output range of 32 bytes.
       (At code message pc (asked :: to :: inputStart :: inputSize :: outputStart :: 32 :: rest)
         memory gas state substate returnData)
       -- The stack holds 32 and 1, and the output range holds `word`.
       fun after => ∃ childGas state' substate', At code message (pc + 2)
+        -- The call pushed 1, and RETURNDATASIZE pushed 32.
         (32 :: 1 :: rest)
+        -- Memory grows for both ranges, and the output range takes the bytes of `word`.
         (memoryWrite (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
           outputStart.toNat (wordBytes word))
@@ -349,7 +423,9 @@ theorem staticcall_returnsWord (hfork : .berlin ≤ fork) {calleeCode : ByteArra
           (callBaseCost fork cold)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost) +
           childGas - 2)
+        -- The state and substate are left open, and the return data is the bytes of `word`.
         state' substate' (wordBytes word) after ∧
+        -- Memory covers the output range, and that range reads as the bytes of `word`.
         Holds (memoryWrite (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
           outputStart.toNat (wordBytes word)) outputStart.toNat (wordBytes word) := by
@@ -425,25 +501,38 @@ theorem staticcall_returnsWord (hfork : .berlin ≤ fork) {calleeCode : ByteArra
   intro after h
   exact ⟨g, st, ss, by simpa [size_wordBytes] using h, holds_extend_write fit⟩
 
-/-- From Berlin, the rule of a callee that returns a word, under the state gas meter.
-
-The code of the frame passes the check of the state gas meter.
-
-The callee runs as its specification says, under that meter (`RunsAsMeter`).
-
-`G` must carry from a message to a covering one. -/
-theorem staticcall_returnsWord_meter (hfork : .berlin ≤ fork) {calleeCode : ByteArray}
+/-- From Berlin, the rule of a callee that returns a word, under the state gas meter. -/
+theorem staticcall_returnsWord_meter
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The code of the callee.
+    {calleeCode : ByteArray}
+    -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
+    -- The specification of the callee code, and the word that it returns.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop} {word : U256}
+    -- The gas asked for, the address, the input range, the output start and the rest of the stack.
     {asked to inputStart inputSize outputStart : U256} {rest : List U256}
-    {cold : Bool} (hlt : pc + 1 < code.size) (hbyte : code[pc] = 0xfa)
+    -- Whether the access to `to` is cold.
+    {cold : Bool}
+    -- The code holds the byte after the program counter too.
+    (hlt : pc + 1 < code.size)
+    -- The byte at the program counter is STATICCALL.
+    (hbyte : code[pc] = 0xfa)
+    -- The byte after it is RETURNDATASIZE.
     (hbyteNext : code[pc + 1] = 0x3d)
+    -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The transaction maps `to` to no precompile of the fork, so the callee is no precompile.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The gas covers the access and the growth of memory, with an output range of 32 bytes.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost ≤ gas)
     -- The gas left after the call covers RETURNDATASIZE, before the callee gives any back.
@@ -451,9 +540,14 @@ theorem staticcall_returnsWord_meter (hfork : .berlin ≤ fork) {calleeCode : By
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
       (callBaseCost fork cold)).cost +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost))
-    (hstack : rest.length + 1 < STACK_LIMIT) (hmod : memory.size % 32 = 0)
+    -- The stack has room for the word of RETURNDATASIZE.
+    (hstack : rest.length + 1 < STACK_LIMIT)
+    -- The size of memory is a multiple of 32.
+    (hmod : memory.size % 32 = 0)
+    -- `G` holds of a static message from the current account to `to`, with the input as data.
     (hG : ∀ msg state' substate', msg.caller = message.currentTarget →
       msg.currentTarget = toAddressMasked to → msg.isStatic = true →
+      -- The message is one level deeper, and gets the gas that the call passes on.
       msg.depth = message.depth + 1 →
       msg.gas = (messageCallGas fork 0 asked.toNat gas
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
@@ -472,18 +566,27 @@ theorem staticcall_returnsWord_meter (hfork : .berlin ≤ fork) {calleeCode : By
         accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } :
           Substate).child →
       G msg state' substate')
+    -- Each stopped frame of the specification has no error, and the 32 bytes of `word` as output.
     (hQ : ∀ msg state' substate' stopped, Q msg state' substate' stopped →
       stopped.error = none ∧ stopped.output = wordBytes word)
+    -- `G` must carry from a message to a covering one.
     (gCovers : ∀ message message' state substate, MessageCovers message message' →
       G message state substate → G message' state substate)
-    (supported : SupportedCode code = true) (boundary : pc ∈ opcodePositions code) :
+    -- The code of the frame passes the check of the state gas meter.
+    (supported : SupportedCode code = true)
+    -- The call is at an opcode position.
+    (boundary : pc ∈ opcodePositions code) :
+    -- Under the state gas meter, the callee is assumed to run as its specification says.
     HoareUnder (Meter := StateGasMeter) fork (RunsAsMeter calleeCode G Q)
+      -- The frame covers a frame of the call under one counter.
       (Covered (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: 32 :: rest)
         memory gas state substate returnData))
       -- Under one counter, the stack holds 32 and 1, and the output range holds `word`.
       (Covered fun after => ∃ childGas state' substate', At code message (pc + 2)
+        -- The call pushed 1, and RETURNDATASIZE pushed 32.
         (32 :: 1 :: rest)
+        -- Memory grows for both ranges, and the output range takes the bytes of `word`.
         (memoryWrite (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
           outputStart.toNat (wordBytes word))
@@ -493,7 +596,9 @@ theorem staticcall_returnsWord_meter (hfork : .berlin ≤ fork) {calleeCode : By
           (callBaseCost fork cold)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost) +
           childGas - 2)
+        -- The state and substate are left open, and the return data is the bytes of `word`.
         state' substate' (wordBytes word) after ∧
+        -- Memory covers the output range, and that range reads as the bytes of `word`.
         Holds (memoryWrite (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
           outputStart.toNat (wordBytes word)) outputStart.toNat (wordBytes word)) := by

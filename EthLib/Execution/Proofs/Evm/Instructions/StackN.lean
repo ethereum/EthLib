@@ -298,21 +298,27 @@ theorem exchangeStep_of_charge_eq_error {evm : Evm fork Meter} {e : EvmError}
     (hc : GasMeter.charge evm.gas OPCODE_EXCHANGE = .error e) : exchangeStep evm = .error e := by
   simp [exchangeStep, chargeGas, hc, bind, Except.bind]
 
-/-- After DUPN pays its gas, it fails in exactly three cases, which it checks in this order.
-
-Its immediate byte encodes no depth, and the error is an invalid parameter.
-
-Or the byte encodes a depth `n`, and the stack has fewer than `n` items, so it underflows.
-
-Or the stack has at least `n` items but is full, so the push overflows it. -/
+/-- After DUPN pays its gas, it fails in exactly three cases, which it checks in this order. -/
 theorem dupnStep_eq_error_iff {evm : Evm fork Meter} {g : Meter} {e : EvmError}
+    -- The frame pays the 3 gas of DUPN and keeps `g`.
     (hc : GasMeter.charge evm.gas OPCODE_DUPN = .ok g) :
+    -- DUPN fails with `e` exactly in one of the three cases below.
     dupnStep evm = .error e ↔
+      -- In the first case, its immediate byte encodes no depth.
       (decodeSingle (immediateByte evm.code evm.pc) = none ∧
+        -- The error is then an invalid parameter.
         e = .invalidParameter (immediateByte evm.code evm.pc)) ∨
+      -- Otherwise the byte encodes a depth `n`, and one of the two other cases holds.
       ∃ n, decodeSingle (immediateByte evm.code evm.pc) = some n ∧
-        ((evm.stack.val.length < n ∧ e = .stackUnderflow) ∨
-          (n ≤ evm.stack.val.length ∧ evm.stack.val.length = STACK_LIMIT ∧
+        -- In the second case, the stack has fewer than `n` items.
+        ((evm.stack.val.length < n ∧
+            -- The error is then a stack underflow.
+            e = .stackUnderflow) ∨
+          -- In the third case, the stack has at least `n` items.
+          (n ≤ evm.stack.val.length ∧
+            -- The stack is full.
+            evm.stack.val.length = STACK_LIMIT ∧
+            -- The error is then a stack overflow, as the push does not fit.
             e = .stackOverflow)) := by
   simp only [dupnStep, chargeGas, hc, bind, Except.bind, pure, Except.pure]
   cases hd : decodeSingle (immediateByte evm.code evm.pc) with

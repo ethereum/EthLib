@@ -137,11 +137,15 @@ variable [LawfulGasMeter Meter] {address : Address}
 A message at `address` must start from a state that has read `address`.
 
 That holds at every fork, whether or not the message ends with an error. -/
-theorem readRel_processMessage_induction (address : Address) (n : Nat) :
+theorem readRel_processMessage_induction
+    -- The address whose storage is followed, and the gas of the message.
+    (address : Address) (n : Nat) :
+    -- Every successful call with gas `n` meets the relation of what a message keeps at `address`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
         ReadRel address message state substate meter ended.val) ∧
+    -- Every successful creation with gas `n` meets it too.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →

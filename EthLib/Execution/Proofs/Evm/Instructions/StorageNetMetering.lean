@@ -99,18 +99,24 @@ theorem sstore_write_net (h : fork ≥ .glamsterdam) (original : U256)
     original writes
   simpa using this
 
-/-- From Istanbul, the clear refunds of a transaction's writes to one slot net to at most one.
-
-They net to one refund when a nonzero slot ends at zero, and to nothing otherwise.
-
-A write that clears the slot adds the refund, and a write that sets it again takes it back. -/
-theorem sstore_clear_net (h : fork ≥ .istanbul) (original : U256) (writes : List (U256 × Bool)) :
+/-- From Istanbul, the clear refunds of a transaction's writes to one slot net to at most one. -/
+theorem sstore_clear_net
+    -- The fork is Istanbul or later.
+    (h : fork ≥ .istanbul)
+    -- The original value, and the writes, each a pair of a new value and a cold flag.
+    (original : U256) (writes : List (U256 × Bool)) :
+    -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, _) =>
+        -- The case of the write comes from the original, current and new values.
         let case := sstoreCase fork original current new
+        -- A write that clears the slot adds the refund of a clear.
         (if case.clears then ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0) -
+          -- A write that sets the cleared slot again takes that refund back.
           if case.unclears then ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0).sum =
+      -- The sum is one refund of a clear when a nonzero original value ends at zero.
       if original ≠ 0 ∧ (writes.map Prod.fst).getLastD original = 0 then
         ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
+      -- Otherwise the sum is zero.
       else 0 := by
   generalize ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) = R
   have := sum_steps_telescope (fun x => if original ≠ 0 ∧ x = 0 then R else 0)
@@ -124,18 +130,23 @@ theorem sstore_clear_net (h : fork ≥ .istanbul) (original : U256) (writes : Li
     original writes
   simpa using this
 
-/-- From Glamsterdam, the charges and refunds of a transaction's writes to one slot net out.
-
-Beyond the accesses, they pay the write price once if the last value is not the original.
-
-They give back one refund to clear a slot if a nonzero slot ends at zero.
-
-Each write is a pair: the new value, and whether its access is cold. -/
-theorem sstore_net (h : fork ≥ .glamsterdam) (original : U256) (writes : List (U256 × Bool)) :
+/-- From Glamsterdam, the charges and refunds of a transaction's writes to one slot net out. -/
+theorem sstore_net
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
+    -- The original value of the slot.
+    (original : U256)
+    -- Each write is a pair: the new value, and whether its access is cold.
+    (writes : List (U256 × Bool)) :
+    -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, cold) =>
+        -- Each write adds its price less that of its access to the slot.
         (sstoreCost fork original current new cold : Int) - sloadCost fork cold -
+          -- Each write subtracts the change of the refund counter that it makes.
           sstoreRefund fork original current new).sum =
+      -- The sum has the write price once if the last value is not the original.
       (if (writes.map Prod.fst).getLastD original ≠ original then (STORAGE_WRITE : Int) else 0) -
+        -- It gives back one refund of a clear if a nonzero original value ends at zero.
         if original ≠ 0 ∧ (writes.map Prod.fst).getLastD original = 0 then
           ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
         else 0 := by
@@ -157,25 +168,31 @@ theorem sstore_net (h : fork ≥ .glamsterdam) (original : U256) (writes : List 
     original writes
   simpa using this
 
-/-- From Istanbul to BPO5, the charges and refunds of a transaction's writes to one slot net out.
-
-Beyond a read each, and a surcharge for each cold access, they pay at most one price.
-
-It is the price to set or reset the slot, less a read, if the last value is not the original.
-
-They give back one refund to clear a slot if a nonzero slot ends at zero. -/
-theorem sstore_net_of_lt_glamsterdam (h : fork ≥ .istanbul) (hlt : fork < .glamsterdam)
+/-- From Istanbul to BPO5, the charges and refunds of a transaction's writes to one slot net out. -/
+theorem sstore_net_of_lt_glamsterdam
+    -- The fork is Istanbul or later.
+    (h : fork ≥ .istanbul)
+    -- The fork is before Glamsterdam.
+    (hlt : fork < .glamsterdam)
+    -- The original value of the slot.
     (original : U256)
     -- Each write is a pair: the new value, and whether its access is cold.
     (writes : List (U256 × Bool)) :
+    -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, cold) =>
+        -- Each write adds its price.
         (sstoreCost fork original current new cold : Int) -
+          -- Each write subtracts the cold surcharge if its access is cold, and a read.
           (if cold then (COLD_STORAGE_ACCESS : Int) else 0) - sstoreReadCost fork -
+          -- Each write subtracts the change of the refund counter that it makes.
           sstoreRefund fork original current new).sum =
+      -- The sum has one price if the last value is not the original.
       (if (writes.map Prod.fst).getLastD original ≠ original then
+          -- That price is a set from an original zero, else a reset, less a read.
           (if original = 0 then (STORAGE_SET : Int) else sstoreResetCost fork) -
             sstoreReadCost fork
         else 0) -
+        -- It gives back one refund of a clear if a nonzero original value ends at zero.
         if original ≠ 0 ∧ (writes.map Prod.fst).getLastD original = 0 then
           ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
         else 0 := by
@@ -198,18 +215,24 @@ theorem sstore_net_of_lt_glamsterdam (h : fork ≥ .istanbul) (hlt : fork < .gla
     original writes
   simpa using this
 
-/-- From Glamsterdam, the state gas of a transaction's writes to one slot nets to at most one slot.
-
-Net of the refills, it is the state gas of a new slot when a zero slot ends nonzero, else zero.
-
-A write that fills a zero slot charges it, and a write that clears that slot again refills it. -/
-theorem sstore_state_net (h : fork ≥ .glamsterdam) (original : U256)
+/-- From Glamsterdam, the state gas of a transaction's writes to a slot nets to at most one slot. -/
+theorem sstore_state_net
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
+    -- The original value of the slot.
+    (original : U256)
+    -- Each write is a pair: the new value, and whether its access is cold.
     (writes : List (U256 × Bool)) :
+    -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, _) =>
+        -- A write that fills a zero slot adds the state gas of a new slot.
         (sstoreStateGas fork original current new : Int) -
+          -- A write that clears that slot again subtracts the state gas it refills.
           sstoreStateRefill fork original current new).sum =
+      -- The sum is the state gas of a new slot when a zero original value ends nonzero.
       if original = 0 ∧ (writes.map Prod.fst).getLastD original ≠ 0 then
         (STORAGE_SET_STATE_GAS : Int)
+      -- Otherwise the sum is zero.
       else 0 := by
   have := sum_steps_telescope
     (fun x => if original = 0 ∧ x ≠ 0 then (STORAGE_SET_STATE_GAS : Int) else 0)

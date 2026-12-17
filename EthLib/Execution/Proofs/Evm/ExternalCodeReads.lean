@@ -104,16 +104,21 @@ theorem extcodesizeStep_paid (h : fork ≥ .glamsterdam) {evm after : Evm fork S
 
 /-- From Glamsterdam, EXTCODECOPY halts out of gas before its read when it cannot pay its price.
 
-The price is the access to the address, a warm access more, the copy and the growth of memory.
-
 The step gives no frame, so the run halts the frame as it was before the step, with its reads. -/
-theorem extcodecopyStep_of_gasLeft_lt (h : fork ≥ .glamsterdam) {evm : Evm fork StateGasMeter}
+theorem extcodecopyStep_of_gasLeft_lt
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
+    -- The frame, the four operands and the rest of the stack.
+    {evm : Evm fork StateGasMeter}
     {word start offset size : U256} {rest : List U256}
+    -- The stack holds the address, the memory start, the code offset and the size.
     (hs : evm.stack.val = word :: start :: offset :: size :: rest)
+    -- The gas left is less than the access, a warm access more, the copy and the memory growth.
     (low : evm.gas.gasLeft < accountAccessCost fork
       (decide (toAddressMasked word ∉ evm.substate.accessedAddresses)) + WARM_ACCESS +
         OPCODE_COPY_PER_WORD * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost) :
+    -- The step fails out of gas.
     extcodecopyStep evm = .error .outOfGas := by
   have hb : fork ≥ .berlin := Nat.le_trans (by decide) h
   obtain ⟨s1, s2, s3, stack, p1, p2, p3, p4⟩ : ∃ s1 s2 s3 stack,
@@ -134,20 +139,27 @@ theorem extcodecopyStep_of_gasLeft_lt (h : fork ≥ .glamsterdam) {evm : Evm for
   simp only [extcodecopyStep, popWord, p1, p2, p3, p4, bind, Except.bind, pure, Except.pure,
     chargeGasAndMemory, hc]
 
-/-- From Glamsterdam, EXTCODECOPY that completes has paid its price.
-
-The price is the access to the address, a warm access more, the copy and the growth of memory.
-
-It takes that price from the gas left, and adds the address to the account reads. -/
-theorem extcodecopyStep_paid (h : fork ≥ .glamsterdam) {evm after : Evm fork StateGasMeter}
+/-- From Glamsterdam, EXTCODECOPY that completes has paid its price. -/
+theorem extcodecopyStep_paid
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
+    -- The frame before and after the step, the four operands and the rest of the stack.
+    {evm after : Evm fork StateGasMeter}
     {word start offset size : U256} {rest : List U256}
+    -- The stack holds the address, the memory start, the code offset and the size.
     (hs : evm.stack.val = word :: start :: offset :: size :: rest)
+    -- The step completes with the frame `after`.
     (ok : extcodecopyStep evm = .ok after) :
+    -- The price is the access to the address, a warm access more, the copy and the memory growth.
     let price := accountAccessCost fork
       (decide (toAddressMasked word ∉ evm.substate.accessedAddresses)) + WARM_ACCESS +
         OPCODE_COPY_PER_WORD * wordCount size.toNat +
         (extendMemory evm.memory.size [(start, size)]).cost
-    price ≤ evm.gas.gasLeft ∧ after.gas.gasLeft = evm.gas.gasLeft - price ∧
+    -- The price is at most the gas left.
+    price ≤ evm.gas.gasLeft ∧
+      -- The step takes the price from the gas left.
+      after.gas.gasLeft = evm.gas.gasLeft - price ∧
+      -- The step adds the address to the account reads.
       toAddressMasked word ∈ after.state.accountReads := by
   have hb : fork ≥ .berlin := Nat.le_trans (by decide) h
   refine ⟨?_, ?_, ?_⟩

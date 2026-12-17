@@ -61,20 +61,23 @@ def SentVia (message : Message fork) (S : TransactionState) (to : Address)
     msg.depth = message.depth + 1 ∧ msg.isStatic = message.isStatic ∧
     msg.blockEnv = message.blockEnv ∧ msg.txEnv = message.txEnv
 
-/-- The message of a CALL with no value along a route is a call to its address.
-
-The state `state` before the call holds the code of the address, and the route goes from it.
-
-So the message is sent via that state, from the frame that the call leaves. -/
+/-- The message of a CALL with no value along a route is a call to its address. -/
 theorem CallSends.sentVia {message : Message fork} {memory : ByteArray} {gas : Nat}
+    -- The state and the substate before the call.
     {state : TransactionState} {substate : Substate}
+    -- The operands of the call.
     {asked to inputStart inputSize outputStart outputSize : EthLib.Base.U256}
+    -- The code of the callee, its route, the frame that the call leaves, and the message.
     {calleeCode : ByteArray} {route : Route} {caller : Evm fork Nat} {msg : Message fork}
+    -- The state `state` holds the code `calleeCode` at the address that `to` names.
     (hcode : state.getCode (state.getAccount (EthLib.Base.toAddressMasked to)).codeHash =
       .ok calleeCode)
+    -- In the state `state`, the route of that code is `route`.
     (hroute : Routes fork state calleeCode route)
+    -- From `state`, the CALL sends `msg` along the route and leaves the frame `caller`.
     (h : CallSends .call message memory gas state substate asked to inputStart inputSize
       outputStart outputSize calleeCode route caller msg) :
+    -- The message `msg` is sent via `state` to that address, from the frame `caller`.
     SentVia message state (EthLib.Base.toAddressMasked to) caller msg := by
   obtain ⟨hstate, -, -, -, m1, m2, m3, m4, m5, m6, -, m7, m8, m9, m10, m11, m12⟩ := h
   refine ⟨calleeCode, route, hcode, hroute, ?_, by simpa using m1, by simpa using m2,
