@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, e2store encoding and decoding respect joined record lists ([#6495](https://github.com/ethereum/EthLib/pull/6495)).
+  `encode_append` (new, `Serialization/Proofs/E2store.lean`) states that the encoding of two lists one after the other is their two encodings joined, or the error of the first record that is too long.
+  `decode_append` (new, same file) states that two byte strings that decode, joined, decode to their two record lists in order.
+  `decodeFile_append` (new, same file) states the same for two e2store files, as when two files are concatenated.
 - In Lean, a payload attestation that gossip accepts names a member of the payload timeliness committee of its slot ([#6494](https://github.com/ethereum/EthLib/pull/6494)).
   Its block is at that slot, and the committee is read in the state after that block.
   The signature checks accept the vote's signature by that member, under the committee's domain at the epoch of the slot.
