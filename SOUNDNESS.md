@@ -700,6 +700,14 @@ It compares the two points through `G2.toPoint`, and both points are valid.
 The left one is valid by `simpleSwu_isoMapG2_valid`, and the right one, the isogeny as written at the point of the map as written, by `Affine.simpleSwu_isoMapG2_valid` (both in `Proofs/Bls/Isogeny.lean`).
 No theorem shows that the model's map is a group homomorphism, or that its degree is 3.
 
+`discreteTVDist_fpFromBytesL` (`Proofs/Bls/HashToFieldUniform.lean`) proves that a coordinate that the hash to the field reads from 64 uniform bytes is at statistical distance `b (p - b) / (p 2^512)` from uniform, with `b = 2^512 mod p`, and `discreteTVDist_fpFromBytesL_lt` that this is below `2^-134`.
+RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharper bound holds only for this `p`.
+The hash to the field is the expansion of the message followed by `elementsFromUniform`, which reads `count` elements from the expanded bytes (`hashToFieldFp2_eq_map`).
+`discreteTVDist_elementsZMod_le` bounds by `count 2^-133` the distance from uniform of those elements, read from uniform bytes.
+`discreteTVDist_sampleUniformPreimage_elementsZMod_le` bounds the same way the sampler that RFC 9380 §10.5 sketches: it picks uniform bytes that read as `count` uniform elements.
+These bounds are one step toward the indifferentiability of the hash to G2 (#6534).
+No theorem yet bounds the distribution of its output, so the BLS bounds still model the whole hash to G2 as the oracle (A4).
+
 `sign_ok` and `popProve_ok` (`Proofs/Bls/Signatures.lean`) prove that BLS signing never fails.
 `exists_aggregate_eq_error_iff` proves that aggregation fails exactly on an empty list, or on a signature that does not decode.
 An honest signature, an honest proof of possession and an aggregate of honest signatures verify (`verify_sign`, `popVerify_popProve`, `aggregateVerify_aggregate`, `Proofs/Bls/SignaturesCorrect.lean`).
@@ -13019,6 +13027,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/Kzg/`
 - `EthLib/Cryptography/Proofs/LazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/Merkle/`
+- `EthLib/Cryptography/Proofs/ModReduction.lean`
 - `EthLib/Cryptography/Proofs/OneCallPermutation.lean`
 - `EthLib/Cryptography/Proofs/ProgrammedPermutation.lean`
 - `EthLib/Cryptography/Proofs/ProjectionInLaw.lean`

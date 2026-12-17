@@ -34,6 +34,7 @@ public import EthLib.Cryptography.Proofs.Bls.SimpleSwuModel
 public import EthLib.Cryptography.Proofs.Bls.ExpandMessage
 public import EthLib.Cryptography.Proofs.Bls.Isogeny
 public import EthLib.Cryptography.Proofs.Bls.HashToCurveValidity
+public import EthLib.Cryptography.Proofs.Bls.HashToFieldUniform
 public import EthLib.Cryptography.Proofs.Bls.TwistFrobenius
 public import EthLib.Cryptography.Proofs.Bls.CofactorAlgebra
 public import EthLib.Cryptography.Proofs.Bls.CofactorCardinality

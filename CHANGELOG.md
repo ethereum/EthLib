@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a coordinate that the hash to the field reads from 64 uniform bytes is within `2^-134` of uniform ([#6552](https://github.com/ethereum/EthLib/pull/6552)).
+  `count` elements of `Fp2`, read from uniform bytes, are within `count 2^-133` of uniform.
+  `discreteTVDist_natCast_uniform` (new, `Cryptography/Proofs/ModReduction.lean`) gives the exact distance `b (p - b) / (p N)` from uniform of a uniform integer below `N` reduced mod `p`, with `b = N mod p`.
+  `Fp.modulus_lt_two_pow_381` (new, `Cryptography/Proofs/Bls/FpZMod.lean`) bounds the modulus of BLS12-381.
+  `elementsFromUniform` (new, `Cryptography/Bls/HashToCurve.lean`) holds steps 3 to 9 of the hash to the field, which read `count` elements from the expanded bytes; `hashToFieldFp2` calls it, with no change in behaviour, and `hashToFieldFp2_eq_map` (new, `Cryptography/Proofs/Bls/HashToFieldUniform.lean`) states the split.
+  `elementsZMod` (new, `Cryptography/Proofs/Bls/HashToFieldUniform.lean`) is that reading in `ZMod p`, and `elementsZMod_surjective` (new) shows that every `count` elements are read from some bytes.
+  `discreteTVDist_fpFromBytesL` and `discreteTVDist_fpFromBytesL_lt` (new, same file) give the exact distance `b (p - b) / (p 2^512)` of one coordinate, with `b = 2^512 mod p`, and bound it below `2^-134`.
+  `discreteTVDist_elementsZMod_le` and `discreteTVDist_sampleUniformPreimage_elementsZMod_le` (new, same file) bound by `count 2^-133` the elements and the sampler of uniform bytes that read as `count` uniform elements, which RFC 9380 §10.5 sketches.
 - In Lean, the code of the builder exit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
   `Execution/Proofs/Blocks/SystemCall/BuilderExits.lean` (new) holds its 458 bytes of code, built from the reference implementation that the EIP cites.
   `spec_getFee` gives the fee, which counts the requests of the block so far above the target of 2, or the revert.

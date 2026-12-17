@@ -179,6 +179,12 @@ private theorem prime_1577840034435499799441841969827008812391692690505465275275
         | norm_num)
     (by decide) (by decide)
 
+/-- The BLS12-381 base field modulus is below `2^381`. -/
+theorem modulus_lt_two_pow_381 : modulus < 2 ^ 381 := by
+  -- Writing `2^381` as `(2^127)^3` keeps each power below the evaluation threshold of `decide`.
+  rw [show 381 = 127 * 3 from rfl, pow_mul]
+  decide
+
 /-- The BLS12-381 base field modulus is prime, by a Lucas certificate chain (Pratt tree).
 
 Every prime factor of `p - 1` beyond `norm_num` range carries its own certificate above.
