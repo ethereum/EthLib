@@ -144,6 +144,43 @@ def serve(
     return _native.rpc_serve(view, list(pruned_access_lists), requests)
 
 
+@dataclass(frozen=True, slots=True)
+class FilterStep:
+    """A step of a node that keeps filters: its chain, the pool arrivals in order, its requests."""
+
+    blocks: Sequence[ChainBlock]
+    forkchoice: tuple[bytes, bytes, bytes]
+    arrivals: Sequence[bytes]
+    requests: Sequence[str]
+
+
+def serve_filters(
+    config: dict[str, Any],
+    state: bytes,
+    network_id: int,
+    steps: Sequence[FilterStep],
+    *,
+    check_seal: bool = True,
+) -> list[list[str | None]]:
+    """
+    Answer the requests of each step from a node that keeps filters, as serve does for one chain.
+
+    The filters start empty, and each request sees those that the requests before it left.
+    Each step builds its chain from config, state and its blocks, as serve does.
+    The arrivals of a step must extend those of the step before it.
+    """
+    return _native.rpc_serve_filters(
+        [
+            (
+                (config, state, list(step.blocks), step.forkchoice, network_id, check_seal),
+                list(step.arrivals),
+                list(step.requests),
+            )
+            for step in steps
+        ]
+    )
+
+
 def encode_block_access_list(value: object) -> bytes:
     """
     Encode a block access-list JSON value as its EIP-7928 RLP bytes.
@@ -176,6 +213,7 @@ __all__ = [
     "ChainBlock",
     "ErrorCode",
     "ErrorGroup",
+    "FilterStep",
     "NumberSchema",
     "RpcError",
     "Schema",
@@ -185,4 +223,5 @@ __all__ = [
     "pruned_history_unavailable",
     "read_param",
     "serve",
+    "serve_filters",
 ]

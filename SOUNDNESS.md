@@ -9196,6 +9196,43 @@ The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and
 A topic position reads from `null`, one topic or an array of topics (`filterTopic_eq_ok_iff`).
 The addresses read from `null`, one address or an array of addresses, each in either case (`filterAddress_eq_ok_iff`).
 
+The node also keeps the filters of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/filter.yaml) between calls (`Execution/Rpc/FilterChanges.lean`).
+A poll of a log filter compares the chain view of its last poll with the current one, and reports their difference.
+A block left the chain when it was canonical in the old view and its hash is not canonical in the new one (`ChainView.mem_leftBlocks`).
+Only blocks at or above the lowest block of the new view count, since the blocks below are pruned there.
+A block entered the chain when it left with the views swapped.
+The poll reports the selected logs of the blocks that left, with `removed: true`, then those of the blocks that entered.
+[`subscribe.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/subscribe.yaml) gives that flag to a subscription; applying it to a poll is EthLib's reading.
+
+Each reported removed log is a selected log of a block that left and that the filter reads (`Filter.changes_removed_sound`).
+Each added log is one of a block that entered (`Filter.changes_added_sound`).
+Every such log is reported, whenever the poll answers (`Filter.changes_removed_complete`, `Filter.changes_added_complete`).
+Between a view and itself a poll reports nothing (`Filter.changes_self`).
+When each old canonical block at or above the new lowest block is still canonical, no log is removed (`ChainView.leftBlocks_eq_nil_iff`, `Filter.changes_not_removed`).
+A block that entered and left between two polls is in neither list, so a poll reports no log of it (`ChainView.mem_leftBlocks`, with the views swapped for the blocks that entered).
+
+A pending-transaction filter reads the arrivals of the pool, an input: the hashes of the transactions that entered it, in order.
+A caller must only append to them.
+A poll returns the arrivals since the last one, even a transaction that left the pool before the poll.
+An install returns an identifier that named no filter before, and names the new filter after (`FilterTable.find_install_eq_none`, `FilterTable.find_install`).
+Every request or batch keeps the identifiers fresh from the empty table on (`FilterTable.fresh_empty`, `FilterTable.install_fresh`, `FilterTable.dispatch_fresh`, `FilterTable.answer_fresh`, `FilterTable.serve_fresh`).
+A method that installs a filter returns the next identifier and raises it (`FilterTable.dispatch_install_ok`), and no request or batch lowers it (`FilterTable.poll_next`, `FilterTable.dispatch_next_le`, `FilterTable.answer_next_le`, `FilterTable.serve_next_le`).
+So an identifier, once given, is never given again.
+A notification runs as a request does and only gets no response, as section 4.1 of JSON-RPC 2.0 says, so a notification can install or remove a filter.
+An answer in a state keeps any property that each of its requests keeps (`ChainView.answerJsonWith_preserves`, `ChainView.serveWith_preserves`).
+A filter method that fails changes no filter (`FilterTable.dispatch_eq_of_error`).
+A second poll at the view and arrivals of the first reports nothing (`FilterTable.poll_poll`).
+An uninstalled identifier fails a poll (`FilterTable.find_uninstall`, `FilterTable.poll_uninstall`), and an uninstall leaves the other filters (`FilterTable.find_uninstall_of_ne`).
+
+The source leaves open the order of removed logs, the blocks that a polled filter reads, the checks at install, expiry, and the error of an unknown identifier.
+EthLib reports removed logs in chain order.
+A polled range reads the blocks within its bounds that are numbers or `earliest`, the lowest block (`Filter.reads_range_iff`, `Filter.pollBound_tag`).
+Any other tag, or an omitted bound, leaves its side open, and a hash filter reads its own block.
+The install reads only the JSON, so the errors of a range come from `eth_getFilterLogs`, which answers as `eth_getLogs`.
+A poll checks no range: when both bounds are fixed and the first is above the last, the range reads no block, so its polls report nothing.
+A filter never expires, and an unknown identifier gets `-32001` "Resource not found".
+An identifier is read as a `uint`, so a form that is not one, such as `0x00`, gets `-32602`.
+
 The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
 A request of `eth_getStorageValues` with no storage key gets code -32602, as the [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L61-L66) at commit `074c220` requires.
@@ -12767,12 +12804,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 582 operations and 27 size constants.
-The Python extension calls 582 of the operations and 27 of the constants.
+Lean exports 583 operations and 27 size constants.
+The Python extension calls 583 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12262 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1486), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (887), `x25519.c` (21).
+12277 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (360), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1487), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (97), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (888), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

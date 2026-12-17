@@ -439,7 +439,7 @@ def callResultError (e : Evm.EvmError) (output : ByteArray) : RpcError :=
 /-- The result of a call as JSON, from its result, its gas used and its logs. -/
 def callResultJson (result : TransactionResult) (gasUsed : Nat) (logs : List LogInfo) : Json :=
   -- The gas before the refund is the `maxUsedGas` of the source.
-  let common := [("logs", listJson logInfoJson logs), ("gasUsed", quantityJson gasUsed),
+  let common := [("logs", listJson (logInfoJson false) logs), ("gasUsed", quantityJson gasUsed),
     ("maxUsedGas", quantityJson result.gasBeforeRefund)]
   -- The status follows the error, at every fork.
   match result.error with

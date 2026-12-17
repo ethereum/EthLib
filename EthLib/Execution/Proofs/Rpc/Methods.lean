@@ -8,6 +8,8 @@ public import EthLib.Execution.Proofs.Rpc.Request
 
 A notification gets no response, as section 4.1 of JSON-RPC 2.0 requires.
 
+An answer that keeps a property of its state keeps it over a request or a batch.
+
 An object whose parameters are neither an array nor an object gets an invalid request error.
 
 A request of a method that the view does not serve gets the error of a method not found.
@@ -29,7 +31,9 @@ open EthLib.Serialization.JsonRpc (optionJson RpcError)
 /-- A notification gets no response. -/
 theorem answerJson_notification (v : ChainView) {j : Json} (h : isNotification j = true) :
     v.answerJson j = none := by
-  simp [answerJson, h]
+  unfold answerJson answerJsonWith
+  simp only [h, ↓reduceIte]
+  split <;> rfl
 
 /-- An object whose parameters are neither an array nor an object gets an invalid request error. -/
 theorem answerJson_of_unstructured_params (v : ChainView) {kvs : Std.TreeMap.Raw String Json}
@@ -42,7 +46,7 @@ theorem answerJson_of_unstructured_params (v : ChainView) {kvs : Std.TreeMap.Raw
     cases params <;> simp_all [isNotification]
   -- The reader of requests takes only parameters that are missing or an array.
   cases hr : request (.obj kvs) with
-  | error reason => exact ⟨reason, by simp [answerJson, hn, hr]⟩
+  | error reason => exact ⟨reason, by simp [answerJson, answerJsonWith, hn, hr]; rfl⟩
   | ok r =>
     obtain ⟨_, he, -, -, -, -, hparams⟩ := request_eq_ok_iff.mp hr
     cases he
@@ -108,4 +112,45 @@ theorem dispatchMethod_simulate_rejected (v : ChainView) {s : Json} {rest : List
     v.dispatchMethod "eth_simulateV1" (s :: rest) = .error (RpcError.invalidParams reason) := by
   simp [dispatchMethod, readParam, h, Except.mapError, bind, Except.bind]
 
+/-- An answer of requests in a state that keeps a property keeps it over one JSON value. -/
+theorem answerJsonWith_preserves {σ : Type} {P : σ → Prop}
+    {answer : Request → StateM σ Response} (h : ∀ r s, P s → P ((answer r).run s).2) (j : Json)
+    {s : σ} (hs : P s) :
+    P ((answerJsonWith answer j).run s).2 := by
+  unfold answerJsonWith
+  split
+  · split
+    · exact h _ s hs
+    · exact hs
+  · split
+    · exact hs
+    · exact h _ s hs
+
+/-- A step in a state that keeps a property keeps it over a list. -/
+private theorem filterMapM_preserves {σ α β : Type} {P : σ → Prop} {f : α → StateM σ (Option β)}
+    (h : ∀ a s, P s → P ((f a).run s).2) (l : List α) {s : σ} (hs : P s) :
+    P ((l.filterMapM f).run s).2 := by
+  induction l generalizing s with
+  | nil => exact hs
+  | cons a l ih =>
+    simp only [List.filterMapM_cons, StateT.run_bind]
+    have h1 := h a s hs
+    generalize StateT.run (f a) s = p at h1 ⊢
+    obtain ⟨o, s1⟩ := p
+    cases o with
+    | none => exact ih h1
+    | some b => exact ih h1
+
+/-- An answer in a state that keeps a property keeps it over a request or a batch. -/
+theorem serveWith_preserves {σ : Type} {P : σ → Prop} {answer : Request → StateM σ Response}
+    (h : ∀ r s, P s → P ((answer r).run s).2) (request : Except String Json) {s : σ}
+    (hs : P s) :
+    P ((serveWith answer request).run s).2 := by
+  unfold serveWith
+  split
+  · exact hs
+  · split
+    · exact hs
+    · exact filterMapM_preserves (answerJsonWith_preserves h) _ hs
+  · exact answerJsonWith_preserves h _ hs
 end EthLib.Execution.Rpc.ChainView
