@@ -9,6 +9,7 @@ public import EthLib.Execution.Rpc.Errors
 public import EthLib.Execution.Rpc.Methods
 public import EthLib.Execution.Rpc.FilterChanges
 public import EthLib.Execution.Rpc.TxPool
+public import EthLib.Execution.Rpc.Subscribe
 public import EthLib.Execution.Rpc.Simulate
 public import EthLib.Execution.Exports.Transition
 
@@ -369,6 +370,64 @@ def serveFiltersExport (args : PyValue) : Result PyValue :=
   -- The errors of a chain are those of the stateless export.
   pyExport serveFiltersOf args
 
+/-- The pool transactions of texts of signed transaction objects, read at a view.
+
+Each needs a sender and a hash, which are found once, when it is read. -/
+def poolOf (view : ChainView) (texts : List String) : Result (List PoolTransaction) :=
+  -- The pool is the choice of the node, so no transaction is checked against the state.
+  texts.mapM fun text => toResult (some "pool") <|
+    (Base.Json.ofText text >>= transactionOfJson >>= view.poolTransaction).mapError readerRejection
+
+/-- The notifications and the responses of a node with subscriptions at each step, as text.
+
+Each step builds its chain view, and gives its pool arrivals and the texts of its requests. -/
+def serveSubscriptionsOf (steps : List (ViewInputs × List String × List String)) :
+    Result (List (List String × List (Option String))) := do
+  -- The table starts empty, and the first step has no view before it, so it notifies nothing.
+  let init : SubscriptionTable ×
+      Option (ChainView × List PoolTransaction × List String) ×
+      List (List String × List (Option String)) := ({}, none, [])
+  let (_, _, out) ← steps.foldlM (init := init)
+    fun (table, before, out) (inputs, arrivals, texts) => do
+      let view ← viewOf inputs
+      -- The arrivals of a step must extend those of the step before it.
+      if let some (_, _, oldTexts) := before then
+        unless oldTexts.isPrefixOf arrivals do
+          toResult (some "pool") (.error (readerRejection
+            "the arrivals do not extend those of the step before") : Except RpcError Unit)
+      let texts' := arrivals
+      -- The export refuses an arrival with no sender or no hash, even when nothing reads it.
+      --
+      -- Each step reads every arrival again, at the view of that step.
+      let arrivals ← poolOf view arrivals
+      -- The subscriptions that the table holds notify the changes since the step before.
+      let (oldView, oldArrivals, _) := before.getD (view, arrivals, texts')
+      let notes ← toResult (some "notifications")
+        (table.notifications oldView view oldArrivals arrivals)
+      -- Then the requests run in order, each on the table that the one before it left.
+      let (table, answers) := texts.foldl (init := (table, ([] : List (Option String))))
+        fun (table, answers) text =>
+          let (response, table) := table.serve view (Base.Json.ofText text)
+          (table, answers ++ [response.map Base.Json.toText])
+      return (table, some (view, arrivals, texts'), out ++ [(notes.map Base.Json.toText, answers)])
+  return out
+
+/-- Answer requests from a node with subscriptions, over a sequence of chains and pool arrivals.
+
+Each step is a chain as the stateless export takes it, the pool arrivals, and its requests. -/
+@[export eth_rpc_serve_subscriptions]
+def serveSubscriptionsExport (args : PyValue) : Result PyValue :=
+  -- A pool transaction is the text of a signed transaction object.
+  --
+  -- One that does not read, or has no sender or no hash, has code 32602: invalid parameters.
+  --
+  -- The arrivals of a step must extend those of the step before it, or the step has code 32602.
+  --
+  -- Each step returns the notifications since the step before, then each response or none.
+  --
+  -- The errors of a chain are those of the stateless export.
+  pyExport serveSubscriptionsOf args
+
 /-- Encode a JSON access list with the same reader and RLP codec as the query methods. -/
 def encodeBlockAccessListOf (value : PyValue) : Result ByteArray := do
   let reading := if containsBytes value then reject "block access list: not a JSON value"
@@ -418,11 +477,8 @@ Each transaction of the pool is the text of a signed transaction object. -/
 def servePoolOf (args : ViewInputs × List String × List String) :
     Result (List (Option String)) := do
   let view ← viewOf args.1
-  -- The pool is the choice of the node, so no transaction is checked against the state.
-  --
-  -- Each one needs a sender and a hash, which are found once for every request.
-  let pool ← args.2.1.mapM fun text => toResult (some "pool") <|
-    (Base.Json.ofText text >>= transactionOfJson >>= view.poolTransaction).mapError readerRejection
+  -- The sender and the hash of each transaction are found once, for all the requests.
+  let pool ← poolOf view args.2.1
   -- Each text is read by the total reader of RFC 8259, and a notification gets none.
   return args.2.2.map fun text => (view.servePool pool (Base.Json.ofText text)).map Base.Json.toText
 

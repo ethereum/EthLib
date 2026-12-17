@@ -1784,6 +1784,9 @@
 #define DOC_rpc_serve_testing \
   "Answer requests from the chain that the arguments build, with the testing methods."
 
+#define DOC_rpc_serve_subscriptions \
+  "Answer requests from a node with subscriptions, over a sequence of chains and pool arrivals."
+
 #define DOC_rpc_encode_block_access_list \
   "Encode a block access-list JSON value as its EIP-7928 RLP bytes."
 
