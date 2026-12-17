@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two gossip topic errors with one code come from one constructor ([#6483](https://github.com/ethereum/EthLib/pull/6483)).
+  `TopicError.code_injective` (new, `Networking/Proofs/Gossip/Topic.lean`) states it, as its payload, RPC and subnet siblings do.
+  No existing statement changes.
+
 - In Lean, the instructions of the stack, control flow, memory, return, log and transient storage tables never abort the run, with any lawful meter ([#6447](https://github.com/ethereum/EthLib/pull/6447)).
   `errorsMeet_stackOnlyStep`, `errorsMeet_controlFlowStep`, `errorsMeet_memoryDataStep`, `errorsMeet_returnOpStep`, `errorsMeet_logOpStep` and `errorsMeet_transientStorageStep` (new, `Execution/Proofs/Evm/Instructions/Errors.lean`) state it.
   They follow from the same fact for a pop, a push, the pops of log topics, a check of gas and each charge of gas (new, same file).
