@@ -26,6 +26,7 @@ Not yet released.
   From Berlin, the new address joins the accessed addresses of EIP-2929.
   After both rules the return data is empty.
   `createStep_skip` and `createStep_collision` (new, same file) give their steps.
+  No existing statement changes.
 
 - In Lean and Python, EthLib reads and writes the two text forms of a peer ID: the legacy base58btc multihash and the CID in multibase ([#6565](https://github.com/ethereum/EthLib/pull/6565), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
   `BaseX.Alphabet`, `BaseX.BaseXError`, `BaseX.digitsOnto`, `BaseX.digits`, `BaseX.value`, `BaseX.encodeList` and `BaseX.decodeList` (new, `Networking/Encoding/BaseX.lean`) write a byte string as one number in any radix after one zero digit for each leading zero byte, with one step per digit.
@@ -56,6 +57,7 @@ Not yet released.
   `isOnCurve_of_decodePublicKey` and `isOnCurve_of_decodePeerId` (new, same file) state that a decoded key is a point of the curve other than infinity.
   `peerIdText_of_multihashOfText` and `eq_peerIdText_of_decodePeerIdText` (new, same file) state that a legacy text is the legacy text of the multihash it names, so the legacy text of a key is unique.
   `peer_id_text`, `peer_id_cid_text`, `multihash_of_peer_id_text` and `decode_peer_id_text` (new, `ethlib.networking.libp2p.identity`) call them from Python, through `libp2p_peer_id_text`, `libp2p_peer_id_cid_text`, `libp2p_multihash_of_peer_id_text` and `libp2p_decode_peer_id_text` (new) of the extension.
+  No existing statement changes.
 
 - In Lean, the code of the builder deposit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella, and in the system call of a block from Glamsterdam ([#6577](https://github.com/ethereum/EthLib/pull/6577), fixes [#6504](https://github.com/ethereum/EthLib/issues/6504)).
   `Execution/Proofs/Blocks/SystemCall/BuilderDeposits.lean` (new) holds its 628 bytes of code, built from the reference implementation that the EIP cites.
