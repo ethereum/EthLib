@@ -105,6 +105,10 @@ theorem toPoint_clearCofactor_eq_hEff {P : G2} (hP : G2.Valid P) :
   have hm : G2.toPoint P ∈ effKernel := by rw [effKernel_eq_top]; trivial
   exact (mem_effKernel_iff _).mp hm
 
+/-- **The cofactor clearing is the multiplication by `h_eff` on every point of the twist.** -/
+theorem cofactorHom_apply (P : G2.curve.toAffine.Point) : cofactorHom P = H_EFF_G2 • P :=
+  (mem_effKernel_iff P).mp (effKernel_eq_top ▸ trivial)
+
 /-- Every output of the hash to `G2` is `h_eff` times a valid point of the twist. -/
 theorem hashToG2_eq_hEff_smul {msg dst : ByteArray} {P : G2} (h : hashToG2 msg dst = .ok P) :
     ∃ Q : G2, G2.Valid Q ∧ G2.toPoint P = H_EFF_G2 • G2.toPoint Q := by
