@@ -1,11 +1,12 @@
 """Era1, e2hs and ere files, which hold the execution blocks of the chain."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import E2hsError, Era1Error, EreError
+from ethlib.errors import E2hsError, Era1Error, EreError, HeaderProofError
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -147,6 +148,57 @@ def ere_file_name(network: str, data: bytes) -> str:
     return _native.ere_file_name(network, data)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HistoryRoots:
+    """The roots that a header proof ends at, which the verifier trusts."""
+
+    # The root of each epoch of the accumulator before the Merge.
+    epoch_roots: Sequence[bytes]
+    # The historical roots of the beacon state, one per period before Capella.
+    historical_roots: Sequence[bytes]
+    # The block summary root of each historical summary of the beacon state, from Capella.
+    block_summary_roots: Sequence[bytes]
+
+
+def frozen_accumulator_root(epochs: Sequence[bytes]) -> bytes:
+    """The root of the frozen accumulator whose closed epochs have the given roots."""
+    return _native.history_frozen_accumulator_root(list(epochs))
+
+
+def verify_header_proof(
+    network: str, roots: HistoryRoots, header: bytes, proof_type: int, proof: bytes
+) -> None:
+    """Check a typed proof of a header, as ere writes it; a rejected one raises HeaderProofError."""
+    _native.history_verify_header_proof(
+        network,
+        list(roots.epoch_roots),
+        list(roots.historical_roots),
+        list(roots.block_summary_roots),
+        header,
+        proof_type,
+        proof,
+    )
+
+
+def verify_e2hs_proof(network: str, roots: HistoryRoots, header: bytes, proof: bytes) -> None:
+    """Check the proof of a header of an e2hs file; a rejected one raises HeaderProofError."""
+    _native.history_verify_e2hs_proof(
+        network,
+        list(roots.epoch_roots),
+        list(roots.historical_roots),
+        list(roots.block_summary_roots),
+        header,
+        proof,
+    )
+
+
+def check_epoch_root(
+    epoch_roots: Sequence[bytes], starting_number: int, accumulator: bytes
+) -> None:
+    """Check the accumulator of a file against the trusted root of its epoch."""
+    _native.history_check_epoch_root(list(epoch_roots), starting_number, accumulator)
+
+
 __all__ = [
     "E2hsBlock",
     "E2hsError",
@@ -158,9 +210,15 @@ __all__ = [
     "EreError",
     "EreFile",
     "EreProof",
+    "HeaderProofError",
+    "HistoryRoots",
+    "check_epoch_root",
     "decode_e2hs",
     "decode_era1",
     "decode_ere",
     "e2hs_file_name",
     "ere_file_name",
+    "frozen_accumulator_root",
+    "verify_e2hs_proof",
+    "verify_header_proof",
 ]

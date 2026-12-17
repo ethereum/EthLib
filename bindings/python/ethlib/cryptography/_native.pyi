@@ -1825,6 +1825,22 @@ def ere_file_name(network: str, data: bytes, /) -> str:
     """The name of an ere file on the network `network`, or the fault of the file."""
     ...
 
+def history_frozen_accumulator_root(epochs: list[bytes] | tuple[bytes, ...], /) -> bytes:
+    """The root of the frozen accumulator whose closed epochs have the given roots."""
+    ...
+
+def history_verify_header_proof(network: str, epoch_roots: list[bytes] | tuple[bytes, ...], historical_roots: list[bytes] | tuple[bytes, ...], block_summary_roots: list[bytes] | tuple[bytes, ...], header: bytes, proof_type: int, proof: bytes, /) -> None:
+    """Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain."""
+    ...
+
+def history_verify_e2hs_proof(network: str, epoch_roots: list[bytes] | tuple[bytes, ...], historical_roots: list[bytes] | tuple[bytes, ...], block_summary_roots: list[bytes] | tuple[bytes, ...], header: bytes, proof: bytes, /) -> None:
+    """Whether the proof of a header of an e2hs file ties it to the chain."""
+    ...
+
+def history_check_epoch_root(epoch_roots: list[bytes] | tuple[bytes, ...], starting_number: int, accumulator: bytes, /) -> None:
+    """Whether the accumulator root of a file is the trusted root of its epoch."""
+    ...
+
 def era_decode(name: str, config: dict[str, Any] | None, data: bytes, /) -> tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, list[tuple[int, bytes]]]]]:
     """The name of the file and its groups, as plain values."""
     ...

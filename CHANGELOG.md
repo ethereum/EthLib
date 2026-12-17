@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the header proofs of history files are decoded and checked against the roots that a verifier trusts.
+  `verifyHeaderProof` (new, `Execution/History/HeaderProof.lean`) checks the five typed proofs of ere files, and `verifyEreBlock` the proof of an ere block.
+  `verifyE2hsProof` checks the proof of an e2hs header, in the form of the [Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header) that the e2hs document pins.
+  `checkEpochRoot` checks the accumulator of an era1 or ere file against the epoch roots of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643), and `frozenAccumulatorRoot` gives the root that EIP-7643 fixes.
+  `verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (new, `Execution/Proofs/History/HeaderProof.lean`) state that two accepted proofs of one place open one block hash, or a search names a SHA-256 collision.
+  `decodeEra1_checkEpochRoot` states that an accepted era1 file that passes the epoch check holds the blocks of the trusted root.
+  `headerTimestamp` (new, `Execution/Network/Blocks.lean`) reads the timestamp of a header.
+  In Python, `frozen_accumulator_root`, `verify_header_proof`, `verify_e2hs_proof` and `check_epoch_root` (`ethlib.execution.history`) expose them, and raise `HeaderProofError`.
 - In Lean, a coordinate that the hash to the field reads from 64 uniform bytes is within `2^-134` of uniform ([#6552](https://github.com/ethereum/EthLib/pull/6552)).
   `count` elements of `Fp2`, read from uniform bytes, are within `count 2^-133` of uniform.
   `discreteTVDist_natCast_uniform` (new, `Cryptography/Proofs/ModReduction.lean`) gives the exact distance `b (p - b) / (p N)` from uniform of a uniform integer below `N` reduced mod `p`, with `b = N mod p`.

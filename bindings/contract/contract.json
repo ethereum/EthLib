@@ -15238,6 +15238,113 @@
    "error_class": "EreError",
    "docstring":
    "The name of an ere file on the network `network`, or the fault of the file.\n\nIt gives the era, the short hash of the last block and the profile of the parts it holds."},
+  {"summary":
+   "The root of the frozen accumulator whose closed epochs have the given roots.",
+   "signature": "(epochs: list[bytes] | tuple[bytes, ...]) -> bytes",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.Exports.frozenAccumulatorRootOf",
+   "method": "history_frozen_accumulator_root",
+   "errors":
+   [{"type": "EthLib.Execution.History.HeaderProofError",
+     "codes":
+     [{"constructor": "rlp", "code": 1},
+      {"constructor": "noFork", "code": 2},
+      {"constructor": "proofType", "code": 3},
+      {"constructor": "unsupported", "code": 4},
+      {"constructor": "noProof", "code": 5},
+      {"constructor": "genesis", "code": 6},
+      {"constructor": "ssz", "code": 7},
+      {"constructor": "branchLength", "code": 8},
+      {"constructor": "noRoot", "code": 9},
+      {"constructor": "accumulatorBranch", "code": 10},
+      {"constructor": "executionBranch", "code": 11},
+      {"constructor": "beaconBranch", "code": 12},
+      {"constructor": "startingNumber", "code": 13},
+      {"constructor": "accumulator", "code": 14}]}],
+   "error_class": "HeaderProofError",
+   "docstring":
+   "The root of the frozen accumulator whose closed epochs have the given roots.\n\nA list over 2048 roots fails as the SSZ error of a header proof."},
+  {"summary":
+   "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain.",
+   "signature":
+   "(network: str, epoch_roots: list[bytes] | tuple[bytes, ...], historical_roots: list[bytes] | tuple[bytes, ...], block_summary_roots: list[bytes] | tuple[bytes, ...], header: bytes, proof_type: int, proof: bytes) -> None",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.verifyHeaderProof",
+   "method": "history_verify_header_proof",
+   "errors":
+   [{"type": "EthLib.Execution.History.HeaderProofError",
+     "codes":
+     [{"constructor": "rlp", "code": 1},
+      {"constructor": "noFork", "code": 2},
+      {"constructor": "proofType", "code": 3},
+      {"constructor": "unsupported", "code": 4},
+      {"constructor": "noProof", "code": 5},
+      {"constructor": "genesis", "code": 6},
+      {"constructor": "ssz", "code": 7},
+      {"constructor": "branchLength", "code": 8},
+      {"constructor": "noRoot", "code": 9},
+      {"constructor": "accumulatorBranch", "code": 10},
+      {"constructor": "executionBranch", "code": 11},
+      {"constructor": "beaconBranch", "code": 12},
+      {"constructor": "startingNumber", "code": 13},
+      {"constructor": "accumulator", "code": 14}]}],
+   "error_class": "HeaderProofError",
+   "docstring":
+   "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain.\n\nThe type must be the one of the fork of the header."},
+  {"summary":
+   "Whether the proof of a header of an e2hs file ties it to the chain.",
+   "signature":
+   "(network: str, epoch_roots: list[bytes] | tuple[bytes, ...], historical_roots: list[bytes] | tuple[bytes, ...], block_summary_roots: list[bytes] | tuple[bytes, ...], header: bytes, proof: bytes) -> None",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.verifyE2hsProof",
+   "method": "history_verify_e2hs_proof",
+   "errors":
+   [{"type": "EthLib.Execution.History.HeaderProofError",
+     "codes":
+     [{"constructor": "rlp", "code": 1},
+      {"constructor": "noFork", "code": 2},
+      {"constructor": "proofType", "code": 3},
+      {"constructor": "unsupported", "code": 4},
+      {"constructor": "noProof", "code": 5},
+      {"constructor": "genesis", "code": 6},
+      {"constructor": "ssz", "code": 7},
+      {"constructor": "branchLength", "code": 8},
+      {"constructor": "noRoot", "code": 9},
+      {"constructor": "accumulatorBranch", "code": 10},
+      {"constructor": "executionBranch", "code": 11},
+      {"constructor": "beaconBranch", "code": 12},
+      {"constructor": "startingNumber", "code": 13},
+      {"constructor": "accumulator", "code": 14}]}],
+   "error_class": "HeaderProofError",
+   "docstring":
+   "Whether the proof of a header of an e2hs file ties it to the chain.\n\nThe proof is the object of the fork of the header, in the Portal text that e2hs pins."},
+  {"summary":
+   "Whether the accumulator root of a file is the trusted root of its epoch.",
+   "signature":
+   "(epoch_roots: list[bytes] | tuple[bytes, ...], starting_number: int, accumulator: bytes) -> None",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.checkEpochRoot",
+   "method": "history_check_epoch_root",
+   "errors":
+   [{"type": "EthLib.Execution.History.HeaderProofError",
+     "codes":
+     [{"constructor": "rlp", "code": 1},
+      {"constructor": "noFork", "code": 2},
+      {"constructor": "proofType", "code": 3},
+      {"constructor": "unsupported", "code": 4},
+      {"constructor": "noProof", "code": 5},
+      {"constructor": "genesis", "code": 6},
+      {"constructor": "ssz", "code": 7},
+      {"constructor": "branchLength", "code": 8},
+      {"constructor": "noRoot", "code": 9},
+      {"constructor": "accumulatorBranch", "code": 10},
+      {"constructor": "executionBranch", "code": 11},
+      {"constructor": "beaconBranch", "code": 12},
+      {"constructor": "startingNumber", "code": 13},
+      {"constructor": "accumulator", "code": 14}]}],
+   "error_class": "HeaderProofError",
+   "docstring":
+   "Whether the accumulator root of a file is the trusted root of its epoch.\n\nThe file starts at the block `startingNumber`, as era1 files and ere files before the Merge do.\n\nThe epoch of the Merge holds only the blocks before it, as the accumulator does."},
   {"summary": "The name of the file and its groups, as plain values.",
    "signature":
    "(name: str, config: dict[str, Any] | None, data: bytes) -> tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, list[tuple[int, bytes]]]]]",

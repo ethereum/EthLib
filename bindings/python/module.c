@@ -91,6 +91,7 @@ PyObject* ETH_WIRE_ERROR;
 PyObject* SNAP_ERROR;
 PyObject* ERA1_ERROR;
 PyObject* ERE_ERROR;
+PyObject* HEADER_PROOF_ERROR;
 PyObject* E2HS_ERROR;
 PyObject* ERA_ERROR;
 PyObject* TRANSACTION_ERROR;
@@ -1132,6 +1133,10 @@ static PyMethodDef methods[] = {
   {"e2hs_file_name", py_e2hs_file_name, METH_VARARGS, DOC_e2hs_file_name},
   {"ere_decode", py_ere_decode, METH_VARARGS, DOC_ere_decode},
   {"ere_file_name", py_ere_file_name, METH_VARARGS, DOC_ere_file_name},
+  {"history_frozen_accumulator_root", py_history_frozen_accumulator_root, METH_VARARGS, DOC_history_frozen_accumulator_root},
+  {"history_verify_header_proof", py_history_verify_header_proof, METH_VARARGS, DOC_history_verify_header_proof},
+  {"history_verify_e2hs_proof", py_history_verify_e2hs_proof, METH_VARARGS, DOC_history_verify_e2hs_proof},
+  {"history_check_epoch_root", py_history_check_epoch_root, METH_VARARGS, DOC_history_check_epoch_root},
   {"era_decode", py_era_decode, METH_VARARGS, DOC_era_decode},
   {"snappy_decompress", py_snappy_decompress, METH_VARARGS, DOC_snappy_decompress},
   {"snappy_compress", py_snappy_compress, METH_VARARGS, DOC_snappy_compress},
@@ -1370,6 +1375,7 @@ PyInit__native(void) {
     SNAP_ERROR = PyObject_GetAttrString(errors, "SnapError");
     ERA1_ERROR = PyObject_GetAttrString(errors, "Era1Error");
     ERE_ERROR = PyObject_GetAttrString(errors, "EreError");
+    HEADER_PROOF_ERROR = PyObject_GetAttrString(errors, "HeaderProofError");
     E2HS_ERROR = PyObject_GetAttrString(errors, "E2hsError");
     ERA_ERROR = PyObject_GetAttrString(errors, "EraError");
     TRANSACTION_ERROR = PyObject_GetAttrString(errors, "TransactionError");

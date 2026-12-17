@@ -1328,6 +1328,18 @@
 #define DOC_ere_file_name \
   "The name of an ere file on the network `network`, or the fault of the file."
 
+#define DOC_history_frozen_accumulator_root \
+  "The root of the frozen accumulator whose closed epochs have the given roots."
+
+#define DOC_history_verify_header_proof \
+  "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain."
+
+#define DOC_history_verify_e2hs_proof \
+  "Whether the proof of a header of an e2hs file ties it to the chain."
+
+#define DOC_history_check_epoch_root \
+  "Whether the accumulator root of a file is the trusted root of its epoch."
+
 #define DOC_era_decode \
   "The name of the file and its groups, as plain values."
 
