@@ -51,7 +51,9 @@ private theorem readAlloc_ok {accounts : Std.TreeMap.Raw String Json} {state : S
       simp only [Except.mapError, Except.ok.injEq] at h
       rw [h]
 
-/-- The state of an allocation holds the account, storage and code that each of its keys reads. -/
+/-- The state of an allocation holds the account and storage of each key, and a code under its hash.
+
+That code has the code hash of the key. -/
 theorem readAlloc_accounts {accounts : Std.TreeMap.Raw String Json} {state : State.State}
     (h : readAlloc (.obj accounts) = .ok state) (key : String) (account : Json)
     (hmem : (key, account) ∈ accounts.toList) :

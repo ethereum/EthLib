@@ -82,8 +82,14 @@ def readNat (field : String) : Json → Except Error Nat
     -- A JSON number counts only when it is a natural number.
     --
     -- Its value is the mantissa over `10^exponent`, so `1.0` and `1e3` count.
-    if 0 ≤ n.mantissa ∧ n.mantissa.toNat % 10 ^ n.exponent = 0 then
-      pure (n.mantissa.toNat / 10 ^ n.exponent)
+    --
+    -- A mantissa that `10^exponent` divides is 0 or at least `2^exponent`.
+    --
+    -- So a check of its bit length refuses a large exponent before any power is built.
+    if n.mantissa < 0 then throw (.invalid field "not a natural number")
+    else if n.mantissa = 0 then pure 0
+    else if n.mantissa.toNat.log2 < n.exponent then throw (.invalid field "not a natural number")
+    else if n.mantissa.toNat % 10 ^ n.exponent = 0 then pure (n.mantissa.toNat / 10 ^ n.exponent)
     else throw (.invalid field "not a natural number")
   | _ => throw (.invalid field "not a number")
 
