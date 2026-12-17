@@ -91,8 +91,7 @@ theorem readPreamble_map_fst_take (bs : List UInt8) :
     rw [List.take_take, Nat.min_eq_left (Nat.le_succ _)]
   simp only [readPreamble, window]
   split
-  · rename_i inside
-    -- The varint ends inside the window, so the first six bytes hold all of it.
+  · -- The varint ends inside the window, so the first six bytes hold all of it.
     have last : (bs.take preambleMaxLength).findIdx (·.toNat < Encoding.Varint.continuation) + 1 ≤
         preambleMaxLength + 1 := by
       have := List.length_take_le preambleMaxLength bs
@@ -106,7 +105,7 @@ theorem readPreamble_map_fst_take (bs : List UInt8) :
       omega
     simp only [sixth]
 
-/-- The length that the first bytes of a block declare is the length that its preamble declares.
+/-- The length read from the first six bytes of a block is the length its preamble declares.
 
 The two agree on every input, errors included. -/
 theorem declaredLength_eq_readPreamble (bs : ByteArray) :

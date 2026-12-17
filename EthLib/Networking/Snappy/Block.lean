@@ -113,11 +113,9 @@ It gives the length or the error that the preamble of the whole block gives.
 
 It decompresses nothing. -/
 def declaredLength (bs : ByteArray) : Except SnappyError Nat :=
-  -- Five bytes hold any preamble (§1).
+  -- Five bytes hold the preamble of any allowed length (§1).
   --
-  -- One more byte tells a preamble that runs past them from one that the input cuts short.
-  --
-  -- §1 names neither failure, so telling them apart is EthLib's choice, as for the whole block.
+  -- One more byte lets the preamble reader tell its two failures apart.
   (readPreamble (bs.extract 0 (preambleMaxLength + 1)).toList).map (·.1)
 
 /-- Copy the given number of bytes from `offset` back onto the end of the output (§2.2).

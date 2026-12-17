@@ -5131,13 +5131,14 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `Snappy.declaredLength` (`Networking/Snappy/Block.lean`) gives the error of the whole preamble: five bytes with the continuation bit, then a sixth byte, give `preambleTooLong`, as decompression does ([#6588](https://github.com/ethereum/EthLib/pull/6588)).
+- In Lean, `Snappy.declaredLength` (`Networking/Snappy/Block.lean`) now gives the error of the whole preamble, as decompression does ([#6588](https://github.com/ethereum/EthLib/pull/6588)).
+  Five bytes with the continuation bit, then a sixth byte, give `preambleTooLong`.
   Before, it read only the first five bytes, so it could not see the sixth byte and gave `preambleTruncated`.
   It now reads at most six bytes.
   The pinned Snappy format says in §1 that five bytes suffice for any allowed length, and it names neither failure.
   The limit of five bytes and the two errors are EthLib's choice.
-  `declaredLength_eq_readPreamble` (new, `Networking/Proofs/Snappy/Block.lean`) states that it gives the length or the error of `readPreamble` on the whole block.
-  It rests on `readPreamble_map_fst_take` (new, same file), the same fact for the first six bytes of a list.
+  `declaredLength_eq_readPreamble` (new, `Networking/Proofs/Snappy/Block.lean`) states that `declaredLength` gives the length or the error that `readPreamble` gives on the whole block.
+  It rests on `readPreamble_map_fst_take` (new, same file): `readPreamble` gives the same length or error on the first six bytes of a list as on the whole list.
   `toList_extract` (new, `Base/Proofs/ByteList.lean`) reads a slice of a byte array as a slice of its list.
   No C export calls it, and the gossip message ID and payload decoder treat each of its errors alike, so the bindings do not change.
   Migration: a Lean caller that matches the error of `declaredLength` reads `preambleTooLong` for such a preamble.
