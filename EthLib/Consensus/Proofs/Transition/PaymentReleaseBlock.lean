@@ -247,7 +247,7 @@ theorem processBlock_paymentRelease (positive : preset.PaymentQuorumPositive)
   rw [headedSlot]
   exact release.past slot member
 
-/-- From Gloas, a block whose bid builds on its parent's payload releases its parent's payment. -/
+/-- From Gloas, a block whose bid builds on the latest bid releases the parent payment, if open. -/
 theorem processBlock_paymentRelease_of_full
     -- The preset needs a positive payment quorum and at least two slots in an epoch.
     (positive : preset.PaymentQuorumPositive)

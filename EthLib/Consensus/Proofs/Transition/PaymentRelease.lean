@@ -110,9 +110,7 @@ structure PaymentRelease (state after : BeaconState preset fork) (gloas : .glams
   -- The slot of the state does not go back.
   forward : state.slot ≤ after.slot
 
-/-- Two releases between the same two states queue the same withdrawals.
-
-So the withdrawals that a release queues are fixed by its two states. -/
+/-- Two releases between the same two states queue the same withdrawals. -/
 theorem PaymentRelease.map_eq {gloas : .glamsterdam ≤ fork} {released other : List Slot}
     (one : PaymentRelease state after gloas released)
     (two : PaymentRelease state after gloas other) :

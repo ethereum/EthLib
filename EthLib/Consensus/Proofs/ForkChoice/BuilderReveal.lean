@@ -7,7 +7,7 @@ import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 /-!
 # Proofs: builder reveal safety
 
-The honest proposer of the next slot builds on a payload that its payload committee saw on time.
+An honest proposer whose head goes through a block builds on its payload when seen on time.
 
 [EIP-7732] states builder reveal safety under "Fork choice"; this is the step of an honest proposer.
 
@@ -27,7 +27,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- The honest proposer of the next slot builds on the full block of a timely, available payload. -/
+/-- An honest proposer whose head is above a block with a timely payload builds on its full node. -/
 theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
     -- The honest stores start from the anchor store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -41,7 +41,7 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v next time n signed)
     -- The parent root of the anchor names no block of the proposer's store.
     (unknown : ((e.world n).state v).blocks[anchorBlock.parentRoot]? = none)
-    -- From Gloas, the proposer's store holds a block of the slot before `next` at `root`.
+    -- From Gloas, the proposer's store holds a block at `root`.
     {gloas : .glamsterdam ≤ fork} {root : Root} {block : BeaconBlock preset fork}
     (found : ((e.world n).state v).blocks[root]? = some block)
     -- That block is of the slot just before `next`.
@@ -61,7 +61,7 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
     (tree : ((e.world n).state v).getFilteredNodeTree config = .ok nodes)
     -- Its full node is among the viable nodes.
     (fullIn : ⟨root, .full⟩ ∈ nodes)
-    -- The head of that store goes through the block, so the head is a node of the block.
+    -- The head of that store goes through the block; under the duty, this is the first part below.
     (through : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isAncestor head ⟨root, .pending⟩ = .ok true) :
     -- The proposed block has the block as its parent.

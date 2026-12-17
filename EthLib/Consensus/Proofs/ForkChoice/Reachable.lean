@@ -892,9 +892,7 @@ section OnBlock
 variable {config : Config} {checks : SignatureChecks} {store : Store preset fork}
   {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
 
-/-- A new block that the block handler accepts passes the block step of the transition.
-
-That step runs on the state of its parent, advanced to the slot of the block. -/
+/-- A new block that the handler accepts passes the block step, on its advanced parent state. -/
 theorem processBlock_of_onBlock {after : Store preset fork}
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     -- The handler accepts a block that the store holds, whatever its body.
@@ -910,9 +908,7 @@ theorem processBlock_of_onBlock {after : Store preset fork}
   obtain ⟨run, -⟩ := stateTransition_steps transition
   exact ⟨pre, run.advanced, _, found, run.advancedOk, run.advanced_slot, run.block.processedOk⟩
 
-/-- A new block that the handler accepts comes after its parent block.
-
-The state that the store keeps for the parent comes at or after the slot of the parent block. -/
+/-- A new block that the handler accepts comes after its parent block. -/
 theorem parentSlot_of_onBlock {after : Store preset fork} {orphanParent : Root}
     -- The store is linked: each kept state is at or after the block of its root.
     (linked : store.Linked orphanParent)
