@@ -5069,7 +5069,11 @@ Its BlockIndex gives the offset of the header record of each block.
 The [BlockIndex text](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6632.md) counts each offset from the start of the index record, and the e2hs document garbles the sentence on it.
 The published mainnet files count each offset from the start of the file instead: in era 0, the offsets are 8, 754 and 1587, the positions of the first header records.
 
-EthLib's choice, until the text settles: an offset counts from the start of the file, as in the published files ([e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37)).
+A change to count from the start of the file, [e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37), was closed without a merge.
+[e2store-format-specs#38](https://github.com/eth-clients/e2store-format-specs/pull/38), merged, deprecates the e2hs format in favour of ere.
+[e2store-format-specs#39](https://github.com/eth-clients/e2store-format-specs/pull/39), still open, removes the e2hs documents.
+
+EthLib's choice: an offset counts from the start of the file, because the published files count so.
 `decodeE2hs_offset` (`Execution/Proofs/History/E2hs.lean`) states that each offset of an accepted file finds the header record of its block.
 A reader that follows the BlockIndex text looks for each header at the wrong position in every published file.
 
@@ -5132,6 +5136,55 @@ On a network that starts with proof of stake, block 0 has no proof.
 There `verifyEreProof` rejects it with an error that asks for a check of the genesis block instead, as the ere document requires.
 `verifyE2hsProof` does the same; the e2hs document is silent, and EthLib applies the ere rule.
 The trusted roots after the Merge come from a beacon state; EthLib reads them as plain lists and does not check them.
+
+### Writing history files
+
+`encodeEra1`, `encodeE2hs` and `encodeEre` (`Execution/History`) write the records of a file in the order that the reader asks, then its index.
+They compress each part anew with the Snappy framing of EthLib, so a file written again need not have the bytes of the file it was read from.
+Read back, the file has the same contents but for the offsets of the index.
+The writers ignore the offsets, and compute them from the records that they write (`era1Offsets`, `e2hsOffsets` and `ereOffsets`, same files).
+For era1 and ere, they count from the index record, as the reader counts them.
+For e2hs, they count from the start of the file, as the published files and the reader count them, and not as the BlockIndex text does ([The block index of an e2hs file](#the-block-index-of-an-e2hs-file)).
+The ere writer also ignores the list of the parts, which it finds from the blocks as the reader finds it from the records.
+It ignores the difficulty of each block too, which the reader takes from the header.
+`encodeEre_components_difficulty` (`Execution/Proofs/History/EreWrite.lean`) states both: the bytes do not change with the list of the parts or with the difficulties.
+The proof of block 0 of an ere file that starts at block 0, which the reader keeps unread, is written back as it was read.
+The e2hs format is deprecated in favour of ere ([e2store-format-specs#38](https://github.com/eth-clients/e2store-format-specs/pull/38)), so its writer is meant to write existing archives again.
+
+The writers copy the accumulator, and the reader checks it against the root of the blocks.
+The era1 document says that the Accumulator is computed from the header records of the blocks, and the ere document computes the AccumulatorRoot only from the blocks before the Merge.
+In Python, `era1_accumulator_root` and `ere_accumulator_root` (`ethlib.execution.history`) compute these roots from the blocks, with `accumulatorRoot` and `preMergeRoot` of the readers.
+The ere root takes the difficulty of each block from its header, as the reader does.
+In the epoch of the Merge, the blocks after the Merge carry the final total difficulty, and the root leaves them out.
+EthLib keeps the copy in the writers, so that a file read and written again keeps its accumulator, and the round trips below need no computation of it.
+
+The writers check none of the rules of the reader on the contents.
+So they write contents that the reader rejects, such as:
+
+- a first number that is not a multiple of 8192, for e2hs and ere;
+- other than 8192 blocks for e2hs, more than 8192 for era1 and ere, or no block for ere;
+- ere blocks that do not all hold the same parts;
+- total difficulties that break the rules of their presence, or that do not add up;
+- an ere accumulator without total difficulties, or an accumulator that is not the root of the blocks;
+- block numbers that do not follow the first number, or a broken chain of parent hashes.
+
+A producer of a file should read the written bytes back with the reader.
+
+`encodeEra1_ok_iff` (`Execution/Proofs/History/Era1Write.lean`) states when the era1 writer succeeds: when the first number is below `2^64` and every record has fewer than `2^32` bytes.
+The e2hs and ere writers return an error for a first number of `2^64` or more, which the 8 bytes of the index cannot hold, and for a record of `2^32` bytes or more.
+The e2hs writer also returns one for a header or a proof over its SSZ limit, and the ere writer for a proof object that RLP cannot hold.
+The exports reject a first number of `2^64` or more with code 0, before the writers.
+The era1 and ere exports also reject a total difficulty of `2^256` or more, and the ere export a proof type outside 0 to 4.
+The three exports reject another record whose type is a record type of their document, since the file would not read back with it.
+The ere export rejects a proof without a type except at block 0 of a file that starts at block 0, and a proof with a type there, since neither reads back.
+
+`decodeEra1_encodeEra1`, `decodeE2hs_encodeE2hs` and `decodeEre_encodeEre` (`Execution/Proofs/History`) show that when contents that the reader accepted are written again, the bytes read back with the same contents and the offsets of the writer.
+They assume that the written file has fewer than `2^63` bytes, so that each offset fits in 8 signed bytes.
+They say nothing of contents that no file was read from: EthLib states no rule that makes such contents read back.
+
+That the reader accepts a file means that the file is consistent with itself: its index, its parts, its chain of parent hashes, its total difficulties and its accumulator agree.
+It does not mean that the file holds the canonical history of mainnet.
+Only the checks against trusted roots tie a file to mainnet: of its accumulator against the root of its epoch, or of the header proofs of its blocks ([The header proofs of history files](#the-header-proofs-of-history-files)).
 
 ### Weak subjectivity
 
@@ -13173,12 +13226,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 595 operations and 27 size constants.
-The Python extension calls 595 of the operations and 27 of the constants.
+Lean exports 600 operations and 27 size constants.
+The Python extension calls 600 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12442 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1503), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (123), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (901), `x25519.c` (21).
+12497 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1508), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (123), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (906), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

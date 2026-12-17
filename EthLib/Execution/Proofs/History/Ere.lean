@@ -84,6 +84,30 @@ theorem readDynamicIndex_size {data : ByteArray} {index : DynamicIndex}
   · rw [List.length_map, List.length_range]
     exact Decidable.of_not_not hs
 
+/-- An index that reads has its first number and count below `2^64`, and each offset in range. -/
+theorem readDynamicIndex_bounds {data : ByteArray} {index : DynamicIndex}
+    (h : readDynamicIndex data = .ok index) :
+    index.start < 2 ^ 64 ∧ index.offsets.length < 2 ^ 64 ∧
+      ∀ r ∈ index.offsets, ∀ o ∈ r, -2 ^ 63 ≤ o ∧ o < 2 ^ 63 := by
+  unfold readDynamicIndex at h
+  split at h
+  · cases h
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  have hn := E2store.readUint_eight_lt data (data.size - 8)
+  have h0 := E2store.readUint_eight_lt data 0
+  generalize Ssz.readUint data (data.size - 16) 8 = c at h
+  generalize Ssz.readUint data (data.size - 8) 8 = n at hn h
+  obtain rfl := Except.ok.inj h
+  refine ⟨by simpa using h0, by rw [List.length_map, List.length_range]; simpa using hn,
+    fun r hr o ho => ?_⟩
+  obtain ⟨i, -, rfl⟩ := List.mem_map.mp hr
+  obtain ⟨k, -, rfl⟩ := List.mem_map.mp ho
+  exact E2store.readInt64_bounds data _
+
 /-! ### The records and the blocks -/
 
 /-- A run and the records after it are the records. -/
@@ -105,8 +129,25 @@ private theorem takeRun_type {type : UInt16} {rs : List E2store.Record} {r : E2s
       · exact ih h
     · simp at h
 
+/-- A run of records, then records of other types, is that run and those records. -/
+theorem takeRun_run {type : UInt16} {run rest : List E2store.Record}
+    (hrun : ∀ r ∈ run, r.type = type) (hrest : ∀ r ∈ rest, r.type ≠ type) :
+    takeRun type (run ++ rest) = (run, rest) := by
+  induction run with
+  | nil =>
+    cases rest with
+    | nil => rfl
+    | cons r rs => simp [takeRun, hrest r (by simp)]
+  | cons r rs ih =>
+    have ih' := ih fun x hx => hrun x (by simp [hx])
+    have hr := hrun r (by simp)
+    simp only [takeRun, List.cons_append, List.takeWhile_cons, List.dropWhile_cons, hr,
+      beq_self_eq_true, ↓reduceIte] at ih' ⊢
+    obtain ⟨h1, h2⟩ := Prod.mk.inj ih'
+    rw [h1, h2]
+
 /-- A part with a record per block, or none, has an entry per block. -/
-private theorem partOf_length {run : List E2store.Record} {count : Nat}
+theorem partOf_length {run : List E2store.Record} {count : Nat}
     (h : run = [] ∨ run.length = count) : (partOf run count).length = count := by
   unfold partOf
   rcases h with rfl | h
@@ -114,7 +155,7 @@ private theorem partOf_length {run : List E2store.Record} {count : Nat}
   · split <;> simp_all
 
 /-- Each entry of a part is a record exactly when the file holds that part. -/
-private theorem partOf_isSome {run : List E2store.Record} {count i : Nat}
+theorem partOf_isSome {run : List E2store.Record} {count i : Nat}
     (hi : i < (partOf run count).length) : ((partOf run count)[i]).isSome = !run.isEmpty := by
   unfold partOf at hi ⊢
   split <;> simp_all
@@ -132,19 +173,26 @@ private theorem option_mapM_isSome {α β : Type} {f : α → Except EreError β
     subst h
     rfl
 
-/-- A block read alone has the parts of its records, the header decompressed from its record.
-
-Its header decodes to one RLP item, with the number of its place, its difficulty and its parent. -/
-private theorem readEreBlock_spec {start i : Nat} {records : BlockRecords}
+/-- A block read alone has the parts of its records, the header decompressed from its record. -/
+theorem readEreBlock_spec {start i : Nat} {records : BlockRecords}
     {block : EreBlock} {parent : Base.Hash32}
+    -- The records read as a block, with the parent hash in its header.
     (h : readEreBlock start i records = .ok (block, parent)) :
+    -- The header record decompresses to the header.
     Networking.Snappy.decodeFrames records.1.data = .ok block.header ∧
+      -- The block has receipts exactly when there is a receipts record.
       block.receipts.isSome = records.2.2.1.isSome ∧
+      -- The block has a total difficulty exactly when there is a record of it.
       block.totalDifficulty.isSome = records.2.2.2.1.isSome ∧
+      -- The block has a proof exactly when there is a proof record.
       block.proof.isSome = records.2.2.2.2.isSome ∧
+      -- The header decodes to one RLP item.
       ∃ item, Rlp.decode block.header = .ok item ∧
+        -- Its number is the number of its place.
         Execution.Network.headerNumber item = .ok (start + i) ∧
+        -- Its difficulty is the difficulty of the block.
         Execution.Network.headerDifficulty item = .ok block.difficulty ∧
+        -- Its parent hash is the one read.
         Execution.Network.headerParent item = .ok parent := by
   obtain ⟨hr, b, r, t, p⟩ := records
   unfold readEreBlock decompressPart ereRlpItem at h
@@ -167,23 +215,24 @@ private theorem option_mapM_some {α β : Type} {f : α → Except EreError β} 
     simp only [Option.mapM, hf, Functor.map, Except.map, Except.ok.injEq] at h
     exact ⟨b, h.symm, rfl⟩
 
-/-- A block read alone has the parts that its records read to.
-
-The body decompresses from its record, and so do the receipts if any.
-
-The total difficulty, if any, is the 32 bytes of its record, little-endian.
-
-The proof of block number 0 is the data of its record, unread; any other proof is read. -/
-private theorem readEreBlock_parts {start i : Nat} {records : BlockRecords}
+/-- A block read alone has the parts that its records read to. -/
+theorem readEreBlock_parts {start i : Nat} {records : BlockRecords}
     {block : EreBlock} {parent : Base.Hash32}
+    -- The records read as a block, with the parent hash in its header.
     (h : readEreBlock start i records = .ok (block, parent)) :
+    -- The body record decompresses to the body.
     Networking.Snappy.decodeFrames records.2.1.data = .ok block.body ∧
+      -- A receipts record decompresses to the receipts of the block.
       (∀ rr, records.2.2.1 = some rr → ∃ rc, block.receipts = some rc ∧
         Networking.Snappy.decodeFrames rr.data = .ok rc) ∧
+      -- A record of the total difficulty holds it on 32 bytes, little-endian.
       (∀ tt, records.2.2.2.1 = some tt → ∃ td, ereBytes32Of tt = .ok td ∧
         block.totalDifficulty = some (BitVec.ofNat 256 (Base.ByteOrder.ofLE td))) ∧
+      -- A proof record gives the proof of the block.
       (∀ pp, records.2.2.2.2 = some pp → ∃ proof, block.proof = some proof ∧
+        -- For block number 0, the proof is the data of its record, unread.
         (start + i = 0 → proof = .genesis pp.data) ∧
+        -- For any other block, the proof is read from its record.
         (start + i ≠ 0 → readProof i pp = .ok proof)) := by
   obtain ⟨hr, b, r, t, p⟩ := records
   unfold readEreBlock decompressPart ereRlpItem at h
@@ -210,20 +259,25 @@ private theorem readEreBlock_parts {start i : Nat} {records : BlockRecords}
         exact (Except.ok.inj h2).symm
       · rwa [ite_eq_right hz] at h2
 
-/-- Reading blocks reads the first block, checks it against the block before, then reads on.
-
-A first block numbered from 0 with no block before has its difficulty as total difficulty. -/
-private theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
+/-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
+theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
     {r : BlockRecords} {rest : List BlockRecords} {blocks : List EreBlock}
+    -- The blocks read from the first records and the rest after them.
     (h : readEreBlocks start i before (r :: rest) = .ok blocks) :
+    -- The first records read as block `i`, with the parent hash in its header.
     ∃ block parent bs, readEreBlock start i r = .ok (block, parent) ∧
+      -- The parent hash is the hash of the block before.
       (∀ hash tdBefore, before = some (hash, tdBefore) → parent = hash ∧
+        -- Where both have one, the total difficulty adds this difficulty to the one before.
         ∀ tb v, tdBefore = some tb → block.totalDifficulty = some v →
           v.toNat = tb + block.difficulty) ∧
+      -- A first block numbered 0 with no block before has its difficulty as total difficulty.
       (before = none → start = 0 →
         ∀ v, block.totalDifficulty = some v → v.toNat = block.difficulty) ∧
+      -- The rest read as the blocks after it, with its hash and total difficulty before them.
       readEreBlocks start (i + 1) (some (Cryptography.Hash.Keccak.keccak256 block.header,
         block.totalDifficulty.map (·.toNat))) rest = .ok bs ∧
+      -- The blocks are that block, then those.
       blocks = block :: bs := by
   rw [readEreBlocks] at h
   rcases hr : readEreBlock start i r with e | ⟨block, parent⟩
@@ -241,16 +295,20 @@ private theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32
       subst_vars
       grind
 
-/-- Reading blocks gives one block per tuple, whose header decompresses from its record.
-
-Each block has the receipts, the total difficulty and the proof exactly when its tuple does. -/
-private theorem readEreBlocks_spec {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
+/-- Reading blocks gives one block per tuple, whose header decompresses from its record. -/
+theorem readEreBlocks_spec {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
     {ts : List BlockRecords} {blocks : List EreBlock}
+    -- The tuples of records read as the blocks.
     (h : readEreBlocks start i before ts = .ok blocks) :
+    -- There is one block per tuple.
     blocks.length = ts.length ∧ ∀ k (hk : k < blocks.length) (hk' : k < ts.length),
+      -- The header record of each tuple decompresses to the header of its block.
       Networking.Snappy.decodeFrames (ts[k]).1.data = .ok blocks[k].header ∧
+        -- The block has receipts exactly when its tuple has a receipts record.
         blocks[k].receipts.isSome = (ts[k]).2.2.1.isSome ∧
+        -- The block has a total difficulty exactly when its tuple has a record of it.
         blocks[k].totalDifficulty.isSome = (ts[k]).2.2.2.1.isSome ∧
+        -- The block has a proof exactly when its tuple has a proof record.
         blocks[k].proof.isSome = (ts[k]).2.2.2.2.isSome := by
   induction ts generalizing i before blocks with
   | nil =>
@@ -268,7 +326,7 @@ private theorem readEreBlocks_spec {start i : Nat} {before : Option (Base.Hash32
     | succ k => exact hk k (by simpa using hk1) (by simpa using hk2)
 
 /-- Reading blocks reads each block alone, at its place. -/
-private theorem readEreBlocks_each {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
+theorem readEreBlocks_each {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
     {ts : List BlockRecords} {blocks : List EreBlock}
     (h : readEreBlocks start i before ts = .ok blocks) :
     ∀ k (hk : k < blocks.length) (hk' : k < ts.length),
@@ -462,7 +520,7 @@ private theorem parts_records {headers bodies receipts tds proofs : List E2store
     fun h => partOf_getElem h _⟩
 
 /-- Each type of a part is the header, the body, or a part that the file holds. -/
-private theorem mem_componentTypes {r t p : Bool} {ty : UInt16}
+theorem mem_componentTypes {r t p : Bool} {ty : UInt16}
     (h : ty ∈ componentTypes r t p) :
     ty = COMPRESSED_HEADER ∨ ty = COMPRESSED_BODY ∨ (ty = COMPRESSED_SLIM_RECEIPTS ∧ r) ∨
       (ty = TOTAL_DIFFICULTY ∧ t) ∨ (ty = PROOF ∧ p) := by
@@ -1045,5 +1103,27 @@ theorem decodeEre_accumulator {bytes : ByteArray} {ere : Ere} (h : decodeEre byt
   refine ⟨fun block hb => ?_, hroot⟩
   rw [hsome block hb]
   simpa using hne
+
+/-- The blocks of an accepted file are read, as a chain, from some records each. -/
+theorem decodeEre_readBlocks {bytes : ByteArray} {ere : Ere} (h : decodeEre bytes = .ok ere) :
+    ∃ parts : List BlockRecords,
+      readEreBlocks ere.startingNumber 0 none parts = .ok ere.blocks := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    hstart, -, hrb, -⟩ := decodeEre_facts h
+  exact ⟨_, hstart ▸ hrb⟩
+
+/-- In an accepted file, no block of nonzero difficulty follows a block of zero difficulty. -/
+theorem decodeEre_checkMerge {bytes : ByteArray} {ere : Ere} (h : decodeEre bytes = .ok ere) :
+    checkMerge 0 false ere.blocks = .ok () := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, hcm, -⟩ := decodeEre_facts h
+  exact hcm
+
+/-- The first number of an accepted file is below `2^64`, as the index holds it in 8 bytes. -/
+theorem decodeEre_startingNumber_lt {bytes : ByteArray} {ere : Ere}
+    (h : decodeEre bytes = .ok ere) : ere.startingNumber < 2 ^ 64 := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hri, -, -, -,
+    -, hstart, -⟩ := decodeEre_facts h
+  exact hstart ▸ (readDynamicIndex_bounds hri).1
 
 end EthLib.Execution.History

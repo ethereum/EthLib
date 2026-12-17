@@ -321,15 +321,15 @@ class SnapError(EthLibError, ValueError):
 
 
 class Era1Error(EthLibError, ValueError):
-    """An era1 file was rejected, with the code of its fault, or 0 for a bad argument."""
+    """An era1 file was rejected or not written, with its fault's code, or 0 for a bad argument."""
 
 
 class E2hsError(EthLibError, ValueError):
-    """An e2hs file was rejected, with the code of its fault, or 0 for a bad argument."""
+    """An e2hs file was rejected or not written, with its fault's code, or 0 for a bad argument."""
 
 
 class EreError(EthLibError, ValueError):
-    """An ere file was rejected, with the code of its fault, or 0 for a bad argument."""
+    """An ere file was rejected or not written, with its fault's code, or 0 for a bad argument."""
 
 
 class HeaderProofError(EthLibError, ValueError):

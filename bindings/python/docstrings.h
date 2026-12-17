@@ -1322,11 +1322,20 @@
 #define DOC_era1_decode \
   "The contents of an era1 file, as plain values."
 
+#define DOC_era1_encode \
+  "The bytes of an era1 file with the given contents, or why they make no file."
+
+#define DOC_era1_accumulator_root \
+  "The accumulator root of the blocks of an era1 file, or why they give none."
+
 #define DOC_e2hs_decode \
   "The contents of an e2hs file, as plain values."
 
 #define DOC_e2hs_file_name \
   "The name of an e2hs file on a network, or the fault of the file."
+
+#define DOC_e2hs_encode \
+  "The bytes of an e2hs file with the given contents, or why they make no file."
 
 #define DOC_ere_decode \
   "The contents of an ere file, as plain values."
@@ -1351,6 +1360,12 @@
 
 #define DOC_history_check_epoch_root \
   "Whether the accumulator root of a file is the trusted root of its epoch."
+
+#define DOC_ere_encode \
+  "The bytes of an ere file with the given contents, or why they make no file."
+
+#define DOC_ere_accumulator_root \
+  "The accumulator root of the blocks of an ere file, or why they give none."
 
 #define DOC_era_decode \
   "The name of the file and its groups, as plain values."

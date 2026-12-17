@@ -234,4 +234,54 @@ def e2hsFileName (network : String) (e2hs : E2hs) : String :=
   -- `<config-name>-<era-number>-<short-hash>.e2hs`.
   s!"{network}-{E2store.eraDigits era}-{short}.e2hs"
 
+/-! ### The writer -/
+
+/-- The records of the block `i`: its header with its proof, its body and its receipts.
+
+Each is in Snappy framing, and the header with its proof is written as its SSZ. -/
+def e2hsBlockRecords (i : Nat) (block : E2hsBlock) : Except E2hsError (List Record) := do
+  let frames := Networking.Snappy.encodeFrames
+  -- The header and its proof must fit the limits of their SSZ lists.
+  if h : block.header.data.size ≤ MAX_HEADER_LENGTH then
+    if p : block.proof.data.size ≤ MAX_HEADER_PROOF_LENGTH then
+      let withProof : HeaderWithProof := ⟨⟨block.header.data, h⟩, ⟨block.proof.data, p⟩⟩
+      let withProof ← (Ssz.SszType.encode withProof).mapError (.ssz i)
+      -- `block-tuple := CompressedHeaderWithProof | CompressedBody | CompressedReceipts`.
+      return [⟨COMPRESSED_HEADER_WITH_PROOF, frames withProof⟩,
+        ⟨COMPRESSED_BODY, frames block.body⟩, ⟨COMPRESSED_RECEIPTS, frames block.receipts⟩]
+    else throw (.ssz i (.overLimit MAX_HEADER_PROOF_LENGTH block.proof.size))
+  else throw (.ssz i (.overLimit MAX_HEADER_LENGTH block.header.size))
+
+/-- The records of the blocks from the block `i` on, three per block. -/
+def e2hsBlocksRecords : Nat → List E2hsBlock → Except E2hsError (List (List Record))
+  | _, [] => .ok []
+  | i, block :: rest => return (← e2hsBlockRecords i block) :: (← e2hsBlocksRecords (i + 1) rest)
+
+/-- The offsets of the index of an e2hs file, for the records that the writer makes of its blocks.
+
+Each counts from the start of the file to the header record of its block, as the reader counts. -/
+def e2hsOffsets (groups : List (List Record)) : List Int :=
+  -- The header of a block starts its three records, after the 8 bytes of the Version record.
+  (E2store.groupStarts 8 groups).map fun (start : Nat) => (start : Int)
+
+/-- The bytes of an e2hs file, with the index of its blocks.
+
+The e2hs format is deprecated in favour of ere, so the writer is meant for existing archives.
+
+It compresses each part anew, so it computes the offsets of the index from the new records.
+
+It returns an error for a first number of `2^64` or more, which the index cannot hold.
+
+It also returns one for a header or a proof over its SSZ limit or a record of `2^32` bytes or more.
+-/
+def encodeE2hs (e2hs : E2hs) : Except E2hsError ByteArray := do
+  -- The index holds the first number in 8 bytes.
+  unless e2hs.startingNumber < 2 ^ 64 do throw (.e2store (.startTooLarge e2hs.startingNumber))
+  -- A file is the Version record, three records per block, the other records, and the index.
+  let groups ← e2hsBlocksRecords 0 e2hs.blocks
+  let front := (⟨E2store.VERSION, .empty⟩ :: groups.flatten) ++ e2hs.others
+  -- `block-index := starting-number | index | index | index ... | count`.
+  let index := E2store.encodeIndex ⟨e2hs.startingNumber, e2hsOffsets groups⟩
+  (E2store.encode (front ++ [⟨BLOCK_INDEX, index⟩])).mapError .e2store
+
 end EthLib.Execution.History
