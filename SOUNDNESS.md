@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1454 | 88 |
-| altair | 1473 | 89 |
-| bellatrix | 1482 | 89 |
-| shapella | 1492 | 89 |
-| dencun | 1505 | 89 |
-| pectra | 1530 | 89 |
-| fusaka | 1537 | 89 |
-| glamsterdam | 1655 | 94 |
-| hegota | 1639 | 93 |
+| phase0 | 1456 | 88 |
+| altair | 1475 | 89 |
+| bellatrix | 1484 | 89 |
+| shapella | 1494 | 89 |
+| dencun | 1507 | 89 |
+| pectra | 1532 | 89 |
+| fusaka | 1539 | 89 |
+| glamsterdam | 1657 | 94 |
+| hegota | 1641 | 93 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -4807,22 +4807,29 @@ No published config reaches that bound: mainnet gives 768, 1152 and 16384.
 
 ### The verdict of the status handshake
 
-The networking specification of the consensus layer, Phase 0, says that a node SHOULD disconnect after the status handshake in two cases.
+The [Phase 0 networking text, Status](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/p2p-interface.md#status) says that a node SHOULD disconnect after the status handshake in two cases.
 The fork digest of the peer is not the local one, or the finalized checkpoint of the peer is not in the local chain at its epoch.
 `statusVerdict` (`Consensus/ReqResp/Handshake.lean`) gives the verdict, with the fork choice store as the local chain.
+
 The source does not say which chain is the local one, nor what a node does when it cannot tell.
 EthLib reads the local chain as the chain of the local finalized block, which the head of the fork choice descends from.
 It keeps a peer whose finalized epoch is after the local one, since the local finalized chain does not reach that epoch yet.
-It keeps a peer whose checkpoint block it does not hold, as after a checkpoint sync, since the source asks to disconnect only when the node knows the chains are disjoint.
-A store that lacks its own finalized block is malformed, and the verdict fails on it.
+It keeps a peer whose epoch is older than the first block that it holds of its own chain, as after a checkpoint sync.
+The example of the source disconnects because the node knows that the chains are disjoint, and such a node does not know it.
 At the genesis epoch, a peer sends the zero root, as the source notes, and EthLib keeps it.
-`statusVerdict_eq_otherFinalized_iff` (`Consensus/Proofs/ReqResp/Handshake.lean`) shows that a disconnect for another finalized block happens exactly when the local chain holds another block at that epoch, and names it.
-`statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` state the two other cases that keep a peer.
+A store that lacks its own finalized block, or whose walk fails otherwise, is malformed, and the verdict fails on it.
+
+`statusVerdict_eq_otherFinalized_iff` (`Consensus/Proofs/ReqResp/Handshake.lean`) shows when a disconnect for another finalized block happens, and that it names the local block.
+It happens exactly when the peer is on the same fork, its epoch is not after the local finalized epoch, it does not send the zero root at genesis, and the local chain holds another block at that epoch.
+`statusVerdict_of_finalizedEpoch_lt`, `statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` state the three cases above that keep a peer.
 `statusVerdict_of_own` shows that a peer that sends the local digest and the local finalized checkpoint is kept, when the local finalized block is at or before the start of its epoch.
-The local fork digest comes from the epoch of the wall clock, so two nodes whose clocks disagree at a fork boundary disconnect, as the source requires.
-EthLib does not compare a peer's later finalized block with the local chain, as the source does not.
-A node that holds that block on a branch which conflicts with its own finalized block keeps the peer, and the sync rule then requests blocks that the fork choice rejects.
-`shouldSyncFrom` reads the rule that the side with the lower finalized epoch, or the lower head slot at equal epochs, requests blocks from a kept peer; `shouldSyncFrom_asymm` shows that at most one side syncs from the other.
+
+The local fork digest comes from the epoch of the wall clock, so two nodes whose clocks disagree at a fork boundary disconnect, as the source recommends.
+Since a later finalized epoch is not compared, a node that holds such a block on a branch which conflicts with its own finalized block keeps the peer.
+The sync rule then requests blocks that the fork choice rejects.
+
+`shouldSyncFrom` reads the rule that the side with the lower finalized epoch, or the lower head slot at equal epochs, requests blocks from a kept peer.
+`shouldSyncFrom_asymm` shows that at most one side syncs from the other.
 
 ### Serving blocks by range, and backfill
 

@@ -1565,9 +1565,10 @@ def status_verdict(
     config: dict[str, Any] | None = None,
     verify: bool = True,
 ) -> tuple[Literal["keep", "other_fork", "other_finalized"], bytes | None]:
-    """What a node does with the status of a peer: keep, other_fork or other_finalized."""
+    """What a node does with the status of a peer: keep, other_fork, other_finalized, or raise."""
     # The store is built from the steps of a fork choice case, with its own config if it has one.
     # A disconnect for another finalized block comes with the root of the local block.
+    # The verdict reads no field that Status v2 adds, so a peer passes its five v1 fields.
     return _native.consensus_status_verdict(
         name, fork, anchor_state, anchor_block, list(steps), verify, config, local_digest, *peer
     )

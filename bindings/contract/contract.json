@@ -4850,7 +4850,7 @@
   {"summary":
    "The verdict on the status of a peer, against the store after the steps of a fork choice case.",
    "signature":
-   "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, local_digest: bytes, fork_digest: bytes, finalized_root: bytes, finalized_epoch: int, head_root: bytes, head_slot: int) -> tuple[str, bytes | None]",
+   "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, local_digest: bytes, fork_digest: bytes, finalized_root: bytes, finalized_epoch: int, head_root: bytes, head_slot: int) -> tuple[Literal['keep', 'other_fork', 'other_finalized'], bytes | None]",
    "sequence_reader": "list_or_tuple",
    "operation": "EthLib.Consensus.Exports.statusVerdictOf",
    "method": "consensus_status_verdict",

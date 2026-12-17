@@ -2,7 +2,7 @@
 # Do not edit.
 
 from collections.abc import Sequence
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from ethlib.networking.noise._types import CipherState, Completion, HandshakeState, Identity, Libp2pState, Remote
 from ethlib.consensus._types import ApiAnswer, ApiQuery, ApiRead, CheckpointRead, DepositSubtree, DepositTree, DepositTreeSnapshot, Eth1Data, FastConfirmationRead, ForkChoiceStep, GossipOutcome, HeadRead, KnownUpdate, LeafRead, StepRead, StoreRead, SyncHeader, UpdateType
@@ -805,7 +805,7 @@ def consensus_api_fork_choice(name: str, fork: str, anchor_state: bytes, anchor_
     """The JSON response of the fork choice endpoint, as a `dict`."""
     ...
 
-def consensus_status_verdict(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, local_digest: bytes, fork_digest: bytes, finalized_root: bytes, finalized_epoch: int, head_root: bytes, head_slot: int, /) -> tuple[str, bytes | None]:
+def consensus_status_verdict(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, local_digest: bytes, fork_digest: bytes, finalized_root: bytes, finalized_epoch: int, head_root: bytes, head_slot: int, /) -> tuple[Literal['keep', 'other_fork', 'other_finalized'], bytes | None]:
     """The verdict on the status of a peer, against the store after the steps of a fork choice case."""
     ...
 

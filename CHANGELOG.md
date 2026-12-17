@@ -104,9 +104,12 @@ Not yet released.
   `executionBlockHashGindex_eq_of_lt` and the field lemmas under it (`Consensus/Proofs/LightClient/Containers.lean`) now hold from the Merge, not only from Capella, and `BeaconBlock.getGeneralizedIndex_body` (new, `Consensus/Proofs/Containers/Block.lean`) reads a node of the body from the block.
   In Python, `frozen_accumulator_root`, `check_mainnet_epoch_roots`, `verify_header_proof`, `verify_ere_proof`, `verify_e2hs_proof` and `check_epoch_root` (`ethlib.execution.history`) expose them, and raise `HeaderProofError`.
 
-- In Lean, the verdict of the status handshake of the consensus layer: keep the peer, or disconnect for another fork or another finalized block ([#6551](https://github.com/ethereum/EthLib/pull/6551)).
+- In Lean, EthLib gives the verdict of the status handshake of the consensus layer: keep the peer, or disconnect for another fork or another finalized block ([#6551](https://github.com/ethereum/EthLib/pull/6551)).
   `statusVerdict` and `shouldSyncFrom` (new, `Consensus/ReqResp/Handshake.lean`) read the two disconnect conditions and the sync rule of the Phase 0 networking text.
-  `statusVerdict_eq_otherFinalized_iff`, `statusVerdict_of_unknownBlock`, `statusVerdict_of_genesis`, `statusVerdict_of_own` and `shouldSyncFrom_asymm` (new, `Consensus/Proofs/ReqResp/Handshake.lean`) state when a node disconnects and what it names, that a peer with the local status is kept, and that at most one side syncs.
+  `statusVerdict_eq_otherFinalized_iff` (new, `Consensus/Proofs/ReqResp/Handshake.lean`) states when a node disconnects for another finalized block, and which block it names.
+  `statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` (new, same file) state two cases that keep a peer.
+  `statusVerdict_of_own` (new, same file) keeps a peer with the local checkpoint when the local finalized block is at or before the start of its epoch.
+  `shouldSyncFrom_asymm` (new, same file) shows that at most one side syncs.
   In Python, `status_verdict` (`ethlib.consensus`) gives the verdict against the store of a fork choice case.
   No existing statement changes.
 

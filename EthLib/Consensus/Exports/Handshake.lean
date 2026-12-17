@@ -37,13 +37,9 @@ def statusVerdictOf (args : StoreCaseArgs (Option PyValue × ForkDigest × Statu
     | .otherFork => ("other_fork", none)
     | .otherFinalized root => ("other_finalized", some root)
 
-/-- The verdict on the status of a peer, against the store after the steps of a fork choice case.
+/-- The verdict on the status of a peer: the arguments of a fork choice case come first.
 
-The first arguments build the store as a fork choice case does.
-
-Then come replacements of the configuration or None, the local fork digest, and the status.
-
-The status of the peer is its five fields, in the order of the container.
+Then come replacements of the configuration or None, the local fork digest, and the status fields.
 
 An argument of the wrong shape has code 0. -/
 @[export eth_consensus_status_verdict]

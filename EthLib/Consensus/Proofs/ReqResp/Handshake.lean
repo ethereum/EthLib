@@ -26,7 +26,7 @@ theorem statusVerdict_of_forkDigest_ne (other : peer.forkDigest ≠ localDigest)
     statusVerdict localDigest store peer = .ok .otherFork := by
   simp [statusVerdict, other, pure, Except.pure]
 
-/-- A peer whose finalized epoch is after the local one is kept, on the same fork. -/
+/-- A peer on the same fork whose finalized epoch is after the local one is kept. -/
 theorem statusVerdict_of_finalizedEpoch_lt (same : peer.forkDigest = localDigest)
     (later : store.finalizedCheckpoint.epoch < peer.finalizedEpoch) :
     statusVerdict localDigest store peer = .ok .keep := by
@@ -55,7 +55,7 @@ theorem statusVerdict_of_getCheckpointBlock {root : Root} (same : peer.forkDiges
   simp only [statusVerdict, same, ne_eq, not_true_eq_false, ↓reduceIte, notLt, notGenesis, walk]
   split <;> rfl
 
-/-- A peer is kept when the walk of the local chain stops at a block that the store lacks.
+/-- A peer on the same fork is kept when the walk of the local chain stops at a missing block.
 
 That block is not the local finalized block, as after a checkpoint sync. -/
 theorem statusVerdict_of_unknownBlock {missing : Root} (same : peer.forkDigest = localDigest)
@@ -69,12 +69,11 @@ theorem statusVerdict_of_unknownBlock {missing : Root} (same : peer.forkDigest =
     simpa [UInt64.not_lt] using notLater
   simp [statusVerdict, same, notLt, notGenesis, walk, older, pure, Except.pure]
 
-/-- A disconnect for another finalized block holds exactly when the local chain has that block.
+/-- A disconnect for another finalized block names the local block at the peer's epoch.
 
-The peer is on the same fork, its epoch is not after the local finalized epoch, and it does not
-send the genesis zero root.
+It happens exactly when the peer is on the same fork and its epoch is not after the local one.
 
-The local chain holds another block than the peer's at that epoch. -/
+The peer does not send the zero root at genesis, and the local block is not the peer's. -/
 theorem statusVerdict_eq_otherFinalized_iff {root : Root} :
     statusVerdict localDigest store peer = .ok (.otherFinalized root) ↔
       peer.forkDigest = localDigest ∧ peer.finalizedEpoch ≤ store.finalizedCheckpoint.epoch ∧
