@@ -12,7 +12,9 @@ A block burns its base fee for each unit of gas it uses, out of the supply befor
 
 The base fee rises only after a block above its target, so it is at most what that supply pays.
 
-From Glamsterdam, a refund of at most a fifth leaves the supply paying for four fifths of that gas.
+It stays below `2^64` when its own does and that supply is small for the target.
+
+From Glamsterdam the burn covers 4/5 of the header's gas, so a second form uses 5/4 of the supply.
 
 It stays below `2^256` when its own does: before a rise, a sender pays it from a balance in a word.
 
@@ -33,6 +35,16 @@ open EthLib.Execution.Fees.BaseFee
 open EthLib.Execution.State (State)
 open EthLib.Execution.Transactions (Transaction)
 
+/-- A block that passes the transition uses at most its gas limit. -/
+private theorem gasUsed_le_gasLimit_of_stateTransition {chain : BlockChain} {fork : Fork}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    (h : stateTransition chain block checkSeal = .ok post) :
+    block.header.gasUsed ≤ block.header.gasLimit := by
+  obtain ⟨run, -⟩ := stateTransition_steps h
+  obtain ⟨_, _, _, hHead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
+  obtain ⟨-, -, -, used, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hHead
+  exact used
+
 /-- A block burns its gas used at its base fee out of the supply before it and what it creates.
 
 It also uses at most its gas limit.
@@ -52,33 +64,28 @@ private theorem paid_of_stateTransition {chain : BlockChain} {fork : Fork}
     simp only [headerBurnedWei, Transactions.baseFeeOf, hLondon, ↓reduceDIte, blockEnvironment]
     exact Nat.le_add_right _ _
   -- A block that passes its checks uses at most its gas limit.
-  obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨parent, -, hParent, hhead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
-  obtain ⟨-, -, -, used, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hhead
-  refine ⟨used, ?_⟩
+  refine ⟨gasUsed_le_gasLimit_of_stateTransition h, ?_⟩
   rw [Nat.mul_comm]
   omega
 
-/-- From Glamsterdam, a block burns its base fee for at least four fifths of its gas used.
+/-- From London, a block burns its base fee for at least four fifths of its gas used.
 
 That burn comes out of the supply before it and what it creates.
 
 It also uses at most its gas limit.
 
 The block passes the transition. -/
-private theorem paid_of_stateTransition_of_glamsterdam {chain : BlockChain} {fork : Fork}
+private theorem paid_five_fourths_of_stateTransition {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (hLondon : .london ≤ fork) (hFork : .glamsterdam ≤ fork)
+    (hLondon : .london ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
     block.header.gasUsed ≤ block.header.gasLimit ∧
       4 * (block.header.baseFeePerGas hLondon * block.header.gasUsed) ≤
         5 * (chain.state.supply + createdWei block) := by
   obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
   -- The block uses at most its gas limit.
+  refine ⟨gasUsed_le_gasLimit_of_stateTransition h, ?_⟩
   obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨parent, -, hParent, hhead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
-  obtain ⟨-, -, -, used, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hhead
-  refine ⟨used, ?_⟩
   obtain ⟨hashes', hHashes', hOutput', -⟩ := runBody_eq_ok.mp run.bodyOk
   cases Except.ok.inj (hHashes'.symm.trans hHashes)
   -- The transition ran the same body, so its output checks hold of the same output.
@@ -86,7 +93,7 @@ private theorem paid_of_stateTransition_of_glamsterdam {chain : BlockChain} {for
   rw [Except.ok.inj (hOutput'.symm.trans hOutput)] at hChecks
   -- The gas used of the header is the larger count of the body.
   obtain ⟨bodyRun, rfl⟩ := applyBody_steps hOutput
-  have hBound := applyTransactions_gas_le_cumulativeGasUsed hFork bodyRun.txsOk
+  have hBound := applyTransactions_gas_le_cumulativeGasUsed bodyRun.txsOk
   have hUsed : block.header.gasUsed = bodyRun.result.gas.gasUsed :=
     (of_outputChecks hChecks).1.symm
   -- The burn counts the gas used after the refunds at the base fee.
@@ -182,39 +189,39 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_64 {chain : BlockChain} {fork
   let ⟨used, paid⟩ := paid_of_stateTransition hLondon hFork h
   calculateBaseFeePerGas_lt_two_pow_64 used paid fee small
 
-/-- From Glamsterdam, a block passes on at most its own base fee, or what the supply pays.
+/-- From London, a block passes on at most its own base fee, or what the supply pays.
 
 What the supply pays is the fee after a full block at `(5 S / 4) / (t + 1)`.
 
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target.
 
 The block passes the transition. -/
-theorem stateTransition_expectedBaseFee_le_of_glamsterdam {chain : BlockChain} {fork : Fork}
+theorem stateTransition_expectedBaseFee_le_five_fourths {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (hLondon : .london ≤ fork) (hFork : .glamsterdam ≤ fork)
+    (hLondon : .london ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
     expectedBaseFee hLondon block.header ≤
       max (block.header.baseFeePerGas hLondon)
         (calculateBaseFeePerGas block.header.gasLimit block.header.gasLimit
           (5 * (chain.state.supply + createdWei block) / 4 /
             (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1))) :=
-  let ⟨used, paid⟩ := paid_of_stateTransition_of_glamsterdam hLondon hFork h
+  let ⟨used, paid⟩ := paid_five_fourths_of_stateTransition hLondon h
   calculateBaseFeePerGas_le_of_mul_le used (by omega)
 
-/-- From Glamsterdam, the base fee that a block passes on is below `2^64` while the supply is small.
+/-- From London, the base fee that a block passes on is below `2^64` while the supply is small.
 
-Its own base fee is below `2^64`, and five quarters of `S`, over the target plus one, below `2^63`.
+Its own base fee is below `2^64`, and five fourths of `S`, over the target plus one, below `2^63`.
 
 The block passes the transition. -/
-theorem stateTransition_expectedBaseFee_lt_two_pow_64_of_glamsterdam {chain : BlockChain}
+theorem stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths {chain : BlockChain}
     {fork : Fork} {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (hLondon : .london ≤ fork) (hFork : .glamsterdam ≤ fork)
+    (hLondon : .london ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post)
     (fee : block.header.baseFeePerGas hLondon < 2 ^ 64)
     (small : 5 * (chain.state.supply + createdWei block) / 4 /
       (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1) < 2 ^ 63) :
     expectedBaseFee hLondon block.header < 2 ^ 64 :=
-  let ⟨used, paid⟩ := paid_of_stateTransition_of_glamsterdam hLondon hFork h
+  let ⟨used, paid⟩ := paid_five_fourths_of_stateTransition hLondon h
   calculateBaseFeePerGas_lt_two_pow_64 used (by omega) fee small
 
 /-- From London, the base fee that a block passes on is below `2^256` when its own is.
@@ -227,9 +234,7 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_256 {chain : BlockChain} {for
     expectedBaseFee hLondon block.header < 2 ^ 256 := by
   unfold expectedBaseFee
   -- The block uses at most its gas limit.
-  obtain ⟨run, -⟩ := stateTransition_steps h
-  obtain ⟨_, _, _, hHead⟩ := checkBlock_checkHeaderWithoutSeal run.checksOk
-  obtain ⟨-, -, -, used, -⟩ := checkHeaderWithoutSeal_eq_ok_iff.mp hHead
+  have used := gasUsed_le_gasLimit_of_stateTransition h
   rcases Nat.lt_or_ge (block.header.gasLimit / ELASTICITY_MULTIPLIER) block.header.gasUsed with
     above | atMost
   · -- A block above its target uses gas, so it holds a transaction.
