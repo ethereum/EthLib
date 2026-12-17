@@ -96,13 +96,21 @@ theorem zero_mem_digestEpochs : (0 : Epoch) ∈ config.digestEpochs := by
 
 /-- The first epoch of each consensus fork from Altair to Heze is in the list. -/
 theorem forkEpochs_mem_digestEpochs :
+    -- The first epoch of Altair is in the list.
     config.ALTAIR_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Bellatrix is in the list.
       config.BELLATRIX_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Capella is in the list.
       config.CAPELLA_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Deneb is in the list.
       config.DENEB_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Electra is in the list.
       config.ELECTRA_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Fulu is in the list.
       config.FULU_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Gloas is in the list.
       config.GLOAS_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Heze is in the list.
       config.HEZE_FORK_EPOCH ∈ config.digestEpochs := by
   simp [digestEpochs_spec.1]
 

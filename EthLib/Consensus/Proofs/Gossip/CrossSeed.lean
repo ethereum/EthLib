@@ -52,16 +52,22 @@ theorem Seen.containsDataColumnSidecar_of_same (seen : Seen)
   · simp only [sameDataColumnSidecarKey, gloas, dite_false, beq_iff_eq] at same
     simp only [Seen.containsDataColumnSidecar, gloas, dite_false, same]
 
-/-- After the import, the seen keys hold the key of a sidecar exactly in two cases.
-
-They held it before, or a built sidecar has the same key. -/
+/-- After the import, the seen keys hold the key of a sidecar exactly in two cases. -/
 theorem containsDataColumnSidecar_importBuilt {subscribed : List SubnetID} {seen seen' : Seen}
+    -- The sidecars that the node built.
     {sidecars : List (DataColumnSidecar preset fork)}
+    -- The sidecars that the import publishes, each with its subnet.
     {published : List (SubnetID × DataColumnSidecar preset fork)}
+    -- The import of the built sidecars succeeds, and the seen keys become `seen'`.
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
+    -- Any column sidecar.
     (sidecar : DataColumnSidecar preset fork) :
-    seen'.containsDataColumnSidecar sidecar = true ↔ seen.containsDataColumnSidecar sidecar = true ∨
+    -- After the import the key of `sidecar` is seen exactly when one of two cases holds.
+    seen'.containsDataColumnSidecar sidecar = true ↔
+      -- The key was seen before the import.
+      seen.containsDataColumnSidecar sidecar = true ∨
+      -- Or a built sidecar has the same key.
       ∃ built ∈ sidecars, sameDataColumnSidecarKey built sidecar = true := by
   induction sidecars generalizing seen published with
   | nil =>
@@ -115,18 +121,27 @@ private theorem eq_of_computeSubnetForDataColumnSidecar {column : UInt64} {subne
   · simp only [pure, Except.pure, Except.ok.injEq] at computed
     exact computed.symm
 
-/-- A published sidecar is a new built sidecar on a subnet that the node subscribes to.
-
-Its subnet is that of its column. -/
+/-- A published sidecar is a new built sidecar on a subnet that the node subscribes to. -/
 theorem mem_importBuilt_published {subscribed : List SubnetID} {seen seen' : Seen}
+    -- The sidecars that the node built.
     {sidecars : List (DataColumnSidecar preset fork)}
+    -- The sidecars that the import publishes, each with its subnet.
     {published : List (SubnetID × DataColumnSidecar preset fork)}
+    -- The import of the built sidecars succeeds, and the seen keys become `seen'`.
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
+    -- A subnet and a sidecar.
     {subnet : SubnetID} {sidecar : DataColumnSidecar preset fork}
+    -- The import publishes `sidecar` on `subnet`.
     (member : (subnet, sidecar) ∈ published) :
-    sidecar ∈ sidecars ∧ seen.containsDataColumnSidecar sidecar = false ∧
-      subnet = sidecar.index % config.DATA_COLUMN_SIDECAR_SUBNET_COUNT ∧ subnet ∈ subscribed := by
+    -- The node built the sidecar.
+    sidecar ∈ sidecars ∧
+      -- Its key was not seen before the import.
+      seen.containsDataColumnSidecar sidecar = false ∧
+      -- The subnet is its column modulo the number of column subnets.
+      subnet = sidecar.index % config.DATA_COLUMN_SIDECAR_SUBNET_COUNT ∧
+      -- The node subscribes to the subnet.
+      subnet ∈ subscribed := by
   induction sidecars generalizing seen seen' published with
   | nil =>
     simp only [importBuiltDataColumnSidecars, Except.ok.injEq, Prod.mk.injEq] at computed
@@ -162,19 +177,26 @@ theorem mem_importBuilt_published {subscribed : List SubnetID} {seen seen' : See
             · exact fromRest inPair
           · exact fromRest member
 
-/-- A node publishes a built sidecar on a subnet that it subscribes to, when its key is new.
-
-Its key is new when it was not seen and no sidecar built before it has the same key. -/
+/-- A node publishes a built sidecar on a subnet that it subscribes to, when its key is new. -/
 theorem mem_importBuilt_published_of_new {subscribed : List SubnetID} {seen seen' : Seen}
+    -- The sidecars that the node built, and the parts before and after one of them.
     {sidecars before after : List (DataColumnSidecar preset fork)}
+    -- The sidecars that the import publishes, each with its subnet.
     {published : List (SubnetID × DataColumnSidecar preset fork)}
+    -- A built sidecar.
     {sidecar : DataColumnSidecar preset fork}
+    -- The import of the built sidecars succeeds, and the seen keys become `seen'`.
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
+    -- The built sidecars are `before`, then `sidecar`, then `after`.
     (split : sidecars = before ++ sidecar :: after)
+    -- The key of the sidecar was not seen before the import.
     (unseen : seen.containsDataColumnSidecar sidecar = false)
+    -- No sidecar built before it has the same key.
     (first : ∀ earlier ∈ before, sameDataColumnSidecarKey earlier sidecar = false)
+    -- The column of the sidecar modulo the number of column subnets is a subscribed subnet.
     (subscribedTo : sidecar.index % config.DATA_COLUMN_SIDECAR_SUBNET_COUNT ∈ subscribed) :
+    -- The import publishes the sidecar on that subnet.
     (sidecar.index % config.DATA_COLUMN_SIDECAR_SUBNET_COUNT, sidecar) ∈ published := by
   subst split
   induction before generalizing seen seen' published with
@@ -266,18 +288,27 @@ theorem importBuilt_exists_ok {subscribed : List SubnetID} (seen : Seen)
       simp only [bind, Except.bind, subnetOk, next]
       exact ⟨_, rfl⟩
 
-/-- At Fulu, after the import, gossip ignores any sidecar with the key of a built one.
-
-The key is the slot, the proposer and the column, so an equivocating sidecar is ignored too. -/
+/-- At Fulu, after the import, gossip ignores any sidecar with the key of a built one. -/
 theorem validateDataColumnSidecar_importBuilt {subscribed : List SubnetID} {seen seen' : Seen}
+    -- The sidecars that the node built.
     {sidecars : List (DataColumnSidecar preset fork)}
+    -- The sidecars that the import publishes, each with its subnet.
     {published : List (SubnetID × DataColumnSidecar preset fork)}
+    -- The import of the built sidecars succeeds, and the seen keys become `seen'`.
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
+    -- The signature checks, the trusted setup and the store of the gossip check.
     {checks : SignatureChecks} {setup : Cryptography.Kzg.TrustedSetup} {store : Store preset fork}
-    {columns : .fusaka ≤ fork ∧ fork < .glamsterdam} {built sidecar : DataColumnSidecar preset fork}
-    {currentTimeMs subnetId : UInt64} (member : built ∈ sidecars)
+    -- The fork is Fulu or later, and before Gloas.
+    {columns : .fusaka ≤ fork ∧ fork < .glamsterdam}
+    -- A built sidecar, the sidecar that gossip receives, the clock and the subnet.
+    {built sidecar : DataColumnSidecar preset fork}
+    {currentTimeMs subnetId : UInt64}
+    -- The node built `built`.
+    (member : built ∈ sidecars)
+    -- Both have the same slot, proposer and column, so `sidecar` may equivocate.
     (same : sameDataColumnSidecarKey built sidecar = true) :
+    -- The gossip check with the seen keys after the import ignores `sidecar` as already seen.
     validateDataColumnSidecar config checks setup seen' store columns sidecar currentTimeMs
         subnetId =
       .ok (.ignore "already seen sidecar from this proposer for this slot and index") := by
@@ -287,19 +318,27 @@ theorem validateDataColumnSidecar_importBuilt {subscribed : List SubnetID} {seen
   simp only [Seen.containsDataColumnSidecar, notGloas, dite_false, List.contains_iff_mem] at held
   exact validateDataColumnSidecar_of_seen held
 
-/-- From Gloas, after the import, gossip ignores any sidecar with the key of a built one.
-
-The key is the block root and the column, so another sidecar of that block and column is ignored.
--/
+/-- From Gloas, after the import, gossip ignores any sidecar with the key of a built one. -/
 theorem validateGloasDataColumnSidecar_importBuilt {subscribed : List SubnetID}
+    -- The seen keys before and after the import, and the sidecars that the node built.
     {seen seen' : Seen} {sidecars : List (DataColumnSidecar preset fork)}
+    -- The sidecars that the import publishes, each with its subnet.
     {published : List (SubnetID × DataColumnSidecar preset fork)}
+    -- The import of the built sidecars succeeds, and the seen keys become `seen'`.
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
+    -- The trusted setup and the store of the gossip check.
     {setup : Cryptography.Kzg.TrustedSetup} {store : Store preset fork}
-    {gloas : .glamsterdam ≤ fork} {built sidecar : DataColumnSidecar preset fork}
-    {currentTimeMs subnetId : UInt64} (member : built ∈ sidecars)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- A built sidecar, the sidecar that gossip receives, the clock and the subnet.
+    {built sidecar : DataColumnSidecar preset fork}
+    {currentTimeMs subnetId : UInt64}
+    -- The node built `built`.
+    (member : built ∈ sidecars)
+    -- Both are sidecars of the same block root and column, though they may differ otherwise.
     (same : sameDataColumnSidecarKey built sidecar = true) :
+    -- The gossip check with the seen keys after the import ignores `sidecar` as already seen.
     validateGloasDataColumnSidecar config setup seen' store gloas sidecar currentTimeMs subnetId =
       .ok (.ignore "already seen sidecar for this block root and index") := by
   have held := (containsDataColumnSidecar_importBuilt computed sidecar).mpr

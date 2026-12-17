@@ -89,17 +89,22 @@ theorem Handles.latestMessages_rank {config : Config} {checks : SignatureChecks}
 
 The network model freezes non-honest local states.
 
-This does not describe arbitrary Byzantine updates to a local state.
-
-The store at a later event holds a vote of that validator, at the same rank or later. -/
+This does not describe arbitrary Byzantine updates to a local state. -/
 theorem Execution.latestMessages_rank {ν κ : Type*} [DecidableEq ν] {config : Config}
     {checks : SignatureChecks} {sources : BlockSources preset fork}
+    -- The statements that each message signs, and the messages that each node may send.
     {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    -- An execution of the fork choice with honest nodes `J`, and a node `u`.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J) {u : ν}
+    -- Event `k` is at or after event `n`.
     {n k : ℕ} (le : n ≤ k) {j : ValidatorIndex} {old : LatestMessage fork}
+    -- The store of `u` at event `n` holds the latest vote `old` of the validator `j`.
     (found : ((e.world n).state u).latestMessages[j]? = some old) :
-    ∃ m, ((e.world k).state u).latestMessages[j]? = some m ∧ old.rank ≤ m.rank := by
+    -- The store of `u` at event `k` holds a latest vote `m` of the validator `j`.
+    ∃ m, ((e.world k).state u).latestMessages[j]? = some m ∧
+      -- Its rank is at least the rank of `old`.
+      old.rank ≤ m.rank := by
   induction k, le using Nat.le_induction with
   | base => exact ⟨old, found, UInt64.le_refl _⟩
   | succ k _ ih =>

@@ -86,32 +86,43 @@ theorem indicesInRange_eq_true {attestation : IndexedAttestation preset fork} :
         index.toNat < state.validators.data.size := by
   simp only [indicesInRange, List.all_eq_true, decide_eq_true_eq]
 
-/-- The outcome in the cheapest order is its chain of checks, in order.
-
-This holds once the head state and the validity of both attestations are computed. -/
+/-- The outcome in the cheapest order is its chain of checks, in order. -/
 theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 : Bool}
+    -- The state after the head is computed, and it is `state`.
     (head : store.headState config = .ok state)
+    -- The validity of the first attestation in `state` is computed, and it is `valid1`.
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
+    -- The validity of the second attestation in `state` is computed, and it is `valid2`.
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
+    -- The cheapest order raises no error, and its outcome is the chain below.
     validateAttesterSlashingCheapFirst config checks seen store slashing =
+      -- IGNORE unless a validator that both name is not yet among those of seen slashings.
       .ok ((ignoreUnless ((slashableIndices slashing).any
           (!seen.attesterSlashingIndices.contains ·))
           "all attester slashing indices already seen").andThen fun _ =>
+        -- REJECT unless the two data are slashable together: a double vote or a surround vote.
         (rejectUnless (isSlashableAttestationData slashing.attestation1.data
           slashing.attestation2.data) "attestation data is not slashable").andThen fun _ =>
+        -- REJECT unless each index of the first attestation names a validator of `state`.
         (rejectUnless (indicesInRange state slashing.attestation1)
           "validator index out of range in indexed attestation 1").andThen fun _ =>
+        -- REJECT unless each index of the second attestation names a validator of `state`.
         (rejectUnless (indicesInRange state slashing.attestation2)
           "validator index out of range in indexed attestation 2").andThen fun _ =>
+        -- REJECT unless the indices of the first attestation are nonempty and strictly increasing.
         (rejectUnless (indicesWellShaped slashing.attestation1)
           "invalid attesting indices in indexed attestation 1").andThen fun _ =>
+        -- REJECT unless the indices of the second attestation are nonempty and strictly increasing.
         (rejectUnless (indicesWellShaped slashing.attestation2)
           "invalid attesting indices in indexed attestation 2").andThen fun _ =>
+        -- REJECT unless a validator that both name is slashable at the current epoch of `state`.
         (rejectUnless ((slashableIndices slashing).any (isSlashableIndex state))
           "no slashable validators in intersection").andThen fun _ =>
+        -- REJECT unless the first attestation is valid.
         (rejectUnless valid1 "invalid indexed attestation 1").andThen fun _ =>
+        -- REJECT unless the second attestation is valid.
         rejectUnless valid2 "invalid indexed attestation 2") := by
   unfold validateAttesterSlashingCheapFirst
   simp only [head, attestation1, attestation2, bind, Except.bind, pure, Except.pure,

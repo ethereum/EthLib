@@ -35,20 +35,21 @@ section Finality
 
 variable {update : LightClientFinalityUpdate preset fork}
 
-/-- Every node accepts a finality update exactly when both of its checks pass.
-
-Each update forwarded before finalizes an earlier slot, or the same slot without a supermajority.
-
-At that same slot, a supermajority signed the new update.
-
-The sync committee messages of the signature slot are also due by the clock. -/
+/-- Every node accepts a finality update exactly when both of its checks pass. -/
 theorem validateFinalityUpdate_eq_accept :
+    -- The checks of every node accept the update exactly when two facts hold.
     forwarded.validateFinalityUpdate config genesisTimeMs update currentTimeMs = .ok .accept ↔
+      -- For each finality update forwarded before, one of two cases holds.
       (∀ prior ∈ forwarded.finalityUpdates,
+        -- It finalizes an earlier slot than the new update.
         prior.finalizedHeader.beacon.slot < update.finalizedHeader.beacon.slot ∨
+          -- Or it finalizes the same slot.
           (prior.finalizedHeader.beacon.slot = update.finalizedHeader.beacon.slot ∧
+            -- A supermajority signed the new update.
             update.syncAggregate.hasSupermajority = true ∧
+            -- No supermajority signed the earlier one.
             prior.syncAggregate.hasSupermajority = false)) ∧
+      -- The sync committee messages of the signature slot are due by the clock.
       isSyncMessageDue config preset genesisTimeMs update.signatureSlot currentTimeMs =
         .ok true := by
   have newer : forwarded.finalityUpdates.all update.isNewerThan = true ↔
@@ -81,19 +82,21 @@ theorem validateFinalityUpdateAtFullNode_eq_accept
     cases first <;> by_cases same : latest.map createLightClientFinalityUpdate = some update <;>
       simp [same, ignoreUnless, ValidationResult.andThen, bind, Except.bind, pure, Except.pure]
 
-/-- A light client accepts a finality update exactly when the common checks pass on it.
-
-Its store must also process the update at the slot of the clock.
-
-The store after it must have a newer finalized header. -/
+/-- A light client accepts a finality update exactly when the common checks pass on it. -/
 theorem validateFinalityUpdateAtLightClient_eq_accept :
+    -- The checks of a light client accept the update exactly when these facts hold.
     forwarded.validateFinalityUpdateAtLightClient config genesisTimeMs checks store
         genesisValidatorsRoot update currentTimeMs = .ok .accept ↔
+      -- The checks of every node accept the update.
       forwarded.validateFinalityUpdate config genesisTimeMs update currentTimeMs = .ok .accept ∧
+        -- Some slot `currentSlot` and store `next` meet the facts below.
         ∃ currentSlot next,
+          -- The clock is at slot `currentSlot`.
           computeSlotAtTimeMs config genesisTimeMs currentTimeMs = .ok currentSlot ∧
+          -- The store processes the update at that slot, and becomes `next`.
           processLightClientFinalityUpdate config checks store update currentSlot
             genesisValidatorsRoot = .ok next ∧
+          -- The finalized header of `next` has a later slot than that of the store.
           store.finalizedHeader.beacon.slot < next.finalizedHeader.beacon.slot := by
   unfold validateFinalityUpdateAtLightClient
   cases forwarded.validateFinalityUpdate config genesisTimeMs update currentTimeMs with
@@ -114,16 +117,19 @@ theorem validateFinalityUpdateAtLightClient_eq_accept :
           simp [processed, ignoreUnless, bind, Except.bind, ValidationResult.andThenM, pure,
             Except.pure]
 
-/-- A light client rejects a finality update that its store refuses.
-
-That check comes after the common checks and the slot of the clock. -/
+/-- A light client rejects a finality update that its store refuses. -/
 theorem validateFinalityUpdateAtLightClient_of_error {currentSlot : Slot}
+    -- The error of the store.
     {error : LightClientError}
+    -- The checks of every node accept the update.
     (common : forwarded.validateFinalityUpdate config genesisTimeMs update currentTimeMs =
       .ok .accept)
+    -- The clock is at slot `currentSlot`.
     (clock : computeSlotAtTimeMs config genesisTimeMs currentTimeMs = .ok currentSlot)
+    -- After those checks, the store refuses the update at that slot.
     (refused : processLightClientFinalityUpdate config checks store update currentSlot
       genesisValidatorsRoot = .error error) :
+    -- The light client rejects the update as invalid.
     forwarded.validateFinalityUpdateAtLightClient config genesisTimeMs checks store
         genesisValidatorsRoot update currentTimeMs =
       .ok (.reject "finality update is invalid") := by
@@ -190,21 +196,24 @@ theorem validateOptimisticUpdateAtFullNode_eq_accept
     cases first <;> by_cases same : latest.map createLightClientOptimisticUpdate = some update <;>
       simp [same, ignoreUnless, ValidationResult.andThen, bind, Except.bind, pure, Except.pure]
 
-/-- A light client accepts an optimistic update exactly when the common checks pass on it.
-
-Its store must also process the update at the slot of the clock.
-
-The update must repeat the latest forwarded finality update, or advance the optimistic header. -/
+/-- A light client accepts an optimistic update exactly when the common checks pass on it. -/
 theorem validateOptimisticUpdateAtLightClient_eq_accept :
+    -- The checks of a light client accept the update exactly when these facts hold.
     forwarded.validateOptimisticUpdateAtLightClient config genesisTimeMs checks store
         genesisValidatorsRoot update currentTimeMs = .ok .accept ↔
+      -- The checks of every node accept the update.
       forwarded.validateOptimisticUpdate config genesisTimeMs update currentTimeMs =
           .ok .accept ∧
+        -- Some slot `currentSlot` and store `next` meet the facts below.
         ∃ currentSlot next,
+          -- The clock is at slot `currentSlot`.
           computeSlotAtTimeMs config genesisTimeMs currentTimeMs = .ok currentSlot ∧
+          -- The store processes the update at that slot, and becomes `next`.
           processLightClientOptimisticUpdate config checks store update currentSlot
             genesisValidatorsRoot = .ok next ∧
+          -- The update is the optimistic part of the latest forwarded finality update.
           (forwarded.finalityUpdates.head?.map (·.toOptimisticUpdate) = some update ∨
+            -- Or the optimistic header of `next` has a later slot than that of the store.
             store.optimisticHeader.beacon.slot < next.optimisticHeader.beacon.slot) := by
   unfold validateOptimisticUpdateAtLightClient
   cases forwarded.validateOptimisticUpdate config genesisTimeMs update currentTimeMs with
@@ -225,16 +234,19 @@ theorem validateOptimisticUpdateAtLightClient_eq_accept :
           simp [processed, ignoreUnless, bind, Except.bind, ValidationResult.andThenM, pure,
             Except.pure, Classical.or_iff_not_imp_left]
 
-/-- A light client rejects an optimistic update that its store refuses.
-
-That check comes after the common checks and the slot of the clock. -/
+/-- A light client rejects an optimistic update that its store refuses. -/
 theorem validateOptimisticUpdateAtLightClient_of_error {currentSlot : Slot}
+    -- The error of the store.
     {error : LightClientError}
+    -- The checks of every node accept the update.
     (common : forwarded.validateOptimisticUpdate config genesisTimeMs update currentTimeMs =
       .ok .accept)
+    -- The clock is at slot `currentSlot`.
     (clock : computeSlotAtTimeMs config genesisTimeMs currentTimeMs = .ok currentSlot)
+    -- After those checks, the store refuses the update at that slot.
     (refused : processLightClientOptimisticUpdate config checks store update currentSlot
       genesisValidatorsRoot = .error error) :
+    -- The light client rejects the update as invalid.
     forwarded.validateOptimisticUpdateAtLightClient config genesisTimeMs checks store
         genesisValidatorsRoot update currentTimeMs =
       .ok (.reject "optimistic update is invalid") := by

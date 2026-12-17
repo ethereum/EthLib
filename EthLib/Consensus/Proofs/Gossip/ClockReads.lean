@@ -89,24 +89,25 @@ namespace Store
 
 variable {config : Config} {store : Store preset fork}
 
-/-- Whether the clock is in a range of slots, from slot `s` to `r` slots after it.
-
-A slot that starts after the clock plus the disparity `d` is out of the range.
-
-Otherwise slot `s + r + 1` must fit in 64 bits, and so must its start time `e`.
-
-Then `e + d` must fit in 64 bits.
-
-The clock is then in the range when it is at most `e + d`. -/
+/-- The check of a range of slots returns an answer exactly when each of its steps succeeds. -/
 theorem isWithinSlotRange_eq_ok_iff {slot : Slot} {slotRange currentTimeMs : UInt64}
+    -- The answer of the check.
     {within : Bool} :
+    -- The range check returns `within` exactly in one of two cases.
     store.isWithinSlotRange config slot slotRange currentTimeMs = .ok within ↔
-      (store.isFutureSlot config slot currentTimeMs = .ok true ∧ within = false) ∨
+      -- The slot starts after the clock plus the maximum clock disparity, and the answer is false.
+      (store.isFutureSlot config slot currentTimeMs = .ok true ∧
+        within = false) ∨
+      -- Or the future check returns false, so the slot does not start after that time.
       (store.isFutureSlot config slot currentTimeMs = .ok false ∧
+        -- Slot `slot + slotRange + 1` fits in 64 bits.
         slot.toNat + slotRange.toNat + 1 < 2 ^ 64 ∧
+        -- That slot has a start time `stop`.
         ∃ stop,
           computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) = .ok stop ∧
+          -- The sum of `stop` and the disparity fits in 64 bits.
           stop.toNat + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY.toNat < 2 ^ 64 ∧
+          -- The answer is whether the clock is at most `stop` plus the disparity.
           within = decide (currentTimeMs ≤ stop + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY)) := by
   unfold isWithinSlotRange
   rcases store.isFutureSlot config slot currentTimeMs with error | _ | _
@@ -128,23 +129,33 @@ theorem isWithinSlotRange_eq_ok_iff {slot : Slot} {slotRange currentTimeMs : UIn
       simpa using fits
   · simp [bind, Except.bind, pure, Except.pure, eq_comm]
 
-/-- The range check fails with the first error of its steps, in order.
-
-They are the future check, slot `s + r + 1`, its start time, and that time plus the disparity. -/
+/-- The range check fails with the first error of its steps, in order. -/
 theorem isWithinSlotRange_eq_error_iff {slot : Slot} {slotRange currentTimeMs : UInt64}
+    -- The error of the check.
     {error : ForkChoiceError} :
+    -- The range check fails with `error` exactly in one of these cases.
     store.isWithinSlotRange config slot slotRange currentTimeMs = .error error ↔
+      -- The future check fails with `error`.
       store.isFutureSlot config slot currentTimeMs = .error error ∨
+      -- Or the future check returns false, and a later step fails.
       (store.isFutureSlot config slot currentTimeMs = .ok false ∧
-        ((2 ^ 64 ≤ slot.toNat + slotRange.toNat + 1 ∧ error = .arith .overflow) ∨
+        -- Slot `slot + slotRange + 1` does not fit in 64 bits, and the error is an overflow.
+        ((2 ^ 64 ≤ slot.toNat + slotRange.toNat + 1 ∧
+            error = .arith .overflow) ∨
+          -- Or that slot fits in 64 bits, and a later step fails.
           (slot.toNat + slotRange.toNat + 1 < 2 ^ 64 ∧
+            -- Its start time fails with a fault, and the error carries that fault.
             ((∃ fault,
                 computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) =
-                  .error fault ∧ error = .arith fault) ∨
+                  .error fault ∧
+                error = .arith fault) ∨
+              -- Or that slot has a start time `stop`.
               ∃ stop,
                 computeTimeAtSlotMs config store.genesisTimeMs (slot + slotRange + 1) =
                   .ok stop ∧
+                -- The sum of `stop` and the maximum clock disparity does not fit in 64 bits.
                 2 ^ 64 ≤ stop.toNat + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY.toNat ∧
+                -- The error is an overflow.
                 error = .arith .overflow)))) := by
   unfold isWithinSlotRange
   rcases store.isFutureSlot config slot currentTimeMs with fault | _ | _
@@ -193,18 +204,24 @@ theorem isPastSlot_eq_ok_iff {slot : Slot} {currentTimeMs : UInt64} {past : Bool
       exact ⟨start, time, _, ⟨fits, rfl⟩, rfl⟩
   · simp [bind, Except.bind, pure, Except.pure, eq_comm]
 
-/-- The past-slot check fails with the first error of its steps, in order.
-
-They are the future check, the start time of the slot, and its sum with the disparity. -/
+/-- The past-slot check fails with the first error of its steps, in order. -/
 theorem isPastSlot_eq_error_iff {slot : Slot} {currentTimeMs : UInt64}
+    -- The error of the check.
     {error : ForkChoiceError} :
+    -- The past-slot check fails with `error` exactly in one of these cases.
     store.isPastSlot config slot currentTimeMs = .error error ↔
+      -- The future check fails with `error`.
       store.isFutureSlot config slot currentTimeMs = .error error ∨
+      -- Or the future check returns false, and a later step fails.
       (store.isFutureSlot config slot currentTimeMs = .ok false ∧
+        -- The start time of the slot fails with a fault, and the error carries that fault.
         ((∃ fault, computeTimeAtSlotMs config store.genesisTimeMs slot = .error fault ∧
             error = .arith fault) ∨
+          -- Or the slot has a start time `start`.
           ∃ start, computeTimeAtSlotMs config store.genesisTimeMs slot = .ok start ∧
+            -- The sum of `start` and the maximum clock disparity does not fit in 64 bits.
             2 ^ 64 ≤ start.toNat + config.MAXIMUM_GOSSIP_CLOCK_DISPARITY.toNat ∧
+            -- The error is an overflow.
             error = .arith .overflow)) := by
   unfold isPastSlot
   rcases store.isFutureSlot config slot currentTimeMs with fault | _ | _
@@ -285,18 +302,22 @@ theorem isCurrentOrPreviousEpoch_eq_ok_iff {epoch : Epoch} {currentTimeMs : UInt
   · rintro ⟨fits, current, previous, first, second, rfl⟩
     exact ⟨current, first, _, ⟨fits, rfl⟩, previous, second, rfl⟩
 
-/-- The two-epoch check fails with the first error of its steps, in order.
-
-They are the check of epoch `e`, the sum `e + 1`, and the check of epoch `e + 1`.
-
-So an error of the second check wins even when the clock is in epoch `e`. -/
+/-- The two-epoch check fails with the first error of its steps, in order. -/
 theorem isCurrentOrPreviousEpoch_eq_error_iff {epoch : Epoch} {currentTimeMs : UInt64}
+    -- The error of the check.
     {error : ForkChoiceError} :
+    -- The two-epoch check fails with `error` exactly in one of these cases.
     store.isCurrentOrPreviousEpoch config epoch currentTimeMs = .error error ↔
+      -- The check of epoch `epoch` fails with `error`.
       store.isWithinEpoch config epoch currentTimeMs = .error error ∨
+        -- Or that check returns an answer `current`, even true, and a later step fails.
         ∃ current, store.isWithinEpoch config epoch currentTimeMs = .ok current ∧
-          ((2 ^ 64 ≤ epoch.toNat + 1 ∧ error = .arith .overflow) ∨
+          -- The sum `epoch + 1` does not fit in 64 bits, and the error is an overflow.
+          ((2 ^ 64 ≤ epoch.toNat + 1 ∧
+              error = .arith .overflow) ∨
+            -- Or `epoch + 1` fits in 64 bits.
             (epoch.toNat + 1 < 2 ^ 64 ∧
+              -- The check of epoch `epoch + 1` fails with `error`.
               store.isWithinEpoch config (epoch + 1) currentTimeMs = .error error)) := by
   simp only [isCurrentOrPreviousEpoch, bind_eq_error_iff, mapError_eq_error_iff, mapError_ok_iff,
     addChecked_ok_iff_eq, Uint64.addChecked_error_iff, UInt64.toNat_one, pure, Except.pure,
