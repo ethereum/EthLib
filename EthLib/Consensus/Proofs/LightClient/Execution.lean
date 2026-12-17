@@ -111,17 +111,20 @@ theorem BeaconBlockBody.nodeRoot_executionBlockHash (capella : .shapella ≤ for
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- From Capella to the forks before Gloas, a valid header proves its execution root.
-
-This holds for a slot from Capella.
-
-The branch climbs from that root, at node 25, to the body root of the beacon header. -/
+/-- From Capella to the forks before Gloas, a valid header proves its execution root. -/
 theorem isValidLightClientHeader_executionBranch {config : Config}
-    (capella : .shapella ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot) :
+    -- The header has the execution root `leaf`.
     ∃ leaf, getLcExecutionRoot config header = .ok leaf ∧
+      -- The branch climbs from that root, at node 25, to the body root of the beacon header.
       isValidMerkleBranch leaf (header.executionBranch capella).toList
         (Nat.log2 EXECUTION_PAYLOAD_GINDEX)
         (EXECUTION_PAYLOAD_GINDEX % 2 ^ Nat.log2 EXECUTION_PAYLOAD_GINDEX)
@@ -154,65 +157,90 @@ theorem isValidLightClientHeader_executionBranch {config : Config}
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- From Capella to the forks before Gloas, a valid header opens node 25 of its body.
-
-Take any value whose root is the body root of the beacon header, at a slot from Capella.
-
-Its node 25 is the execution root of the header.
-
-Otherwise the search over the two climbs names a SHA-256 collision. -/
+/-- From Capella to the forks before Gloas, a valid header opens node 25 of its body. -/
 theorem isValidLightClientHeader_executionRoot_value {config : Config}
-    (capella : .shapella ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- A value of an SSZ type.
     {α : Type} [SszType α] [LawfulSszType α] (value : α)
-    (rooted : SszType.hashTreeRoot value = .ok header.beacon.bodyRoot) {node : Bytes32}
+    -- Its root is the body root of the beacon header.
+    (rooted : SszType.hashTreeRoot value = .ok header.beacon.bodyRoot)
+    -- Node 25 of that value is `node`.
+    {node : Bytes32}
     (read : nodeRoot (SszType.desc α) (SszType.toValue value) EXECUTION_PAYLOAD_GINDEX =
       .ok ⟨node.toArray⟩) :
+    -- The header has the execution root `leaf`.
     ∃ leaf, getLcExecutionRoot config header = .ok leaf ∧
-      (leaf = node ∨ ∃ honest a b, computeMerkleProof value EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+      -- That root is the node.
+      (leaf = node ∨
+        -- Or the full node builds a branch `honest` for the value at node 25.
+        ∃ honest a b, computeMerkleProof value EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨node.toArray⟩
             (((header.executionBranch capella).toList.drop
               ((header.executionBranch capella).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   obtain ⟨leaf, root, climbs⟩ := isValidLightClientHeader_executionBranch capella beforeGloas valid
     started
   exact ⟨leaf, root, isValidNormalizedMerkleBranch_value (by decide)
     (isValidNormalizedMerkleBranch_of_isValidMerkleBranch (by decide) climbs) value rooted read⟩
 
-/-- A valid header from Capella to Fulu carries the root of the payload of its block.
-
-Take a body of a fork from Capella to Fulu whose root is the body root of the beacon header.
-
-At a slot from Capella, the execution root of the header is the root of the payload of the body.
-
-Otherwise the search over the two climbs names a SHA-256 collision. -/
+/-- A valid header from Capella to Fulu carries the root of the payload of its block. -/
 theorem isValidLightClientHeader_executionPayload {config : Config}
-    (capella : .shapella ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    -- A body of a fork from Capella and before Gloas.
+    {bodyFork : Fork}
+    (bodyCapella : .shapella ≤ bodyFork)
+    (bodyBefore : bodyFork < .glamsterdam)
     (body : BeaconBlockBody preset bodyFork)
+    -- The body has the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot) :
+    -- The header has the execution root `leaf`.
     ∃ leaf payloadRoot, getLcExecutionRoot config header = .ok leaf ∧
+      -- The payload of the body has the root `payloadRoot`.
       SszType.hashTreeRoot
         (body.executionPayload ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩) =
           .ok payloadRoot ∧
-      (leaf = payloadRoot ∨ ∃ honest a b,
+      -- The execution root is the root of the payload.
+      (leaf = payloadRoot ∨
+        -- Or the full node builds a branch `honest` for the body at node 25.
+        ∃ honest a b,
         computeMerkleProof body EXECUTION_PAYLOAD_GINDEX = .ok honest ∧
+        -- The search over the last four nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_PAYLOAD_GINDEX 0 ⟨leaf.toArray⟩ ⟨payloadRoot.toArray⟩
             (((header.executionBranch capella).toList.drop
               ((header.executionBranch capella).toList.length -
                 Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_PAYLOAD_GINDEX)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   obtain ⟨payloadRoot, payloadRooted⟩ := SszType.hashTreeRoot_total
     (ExecutionPayload.sized_of_lt bodyBefore
@@ -516,14 +544,18 @@ theorem ExecutionPayloadHeader.eq_upgrade_toCapella (deneb : .dencun ≤ fork)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- From Deneb to Fulu, a valid header of a slot before Deneb is the upgrade of its Capella header.
-
-The check requires both blob gas fields to be zero there. -/
+/-- From Deneb to Fulu, a valid header of a slot before Deneb is its Capella header upgraded. -/
 theorem isValidLightClientHeader_eq_upgrade_toCapella {config : Config}
-    (deneb : .dencun ≤ fork) (beforeGloas : fork < .glamsterdam)
+    -- The fork of the header is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- The fork of the header is before Gloas.
+    (beforeGloas : fork < .glamsterdam)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is before the Deneb fork epoch.
     (early : computeEpochAtSlot preset header.beacon.slot < config.DENEB_FORK_EPOCH) :
+    -- The execution header is its Capella form upgraded.
     header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ =
       ((header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩).toCapella
         (Nat.le_trans (by decide) deneb)).upgrade fork :=
@@ -858,19 +890,21 @@ theorem two_le_executionBlockHashGindexAtSlot (config : Config) (slot : Slot) :
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- From Gloas, a valid header proves its block hash by the index of the fork of its slot.
-
-The index is that of Gloas from Gloas, else that of Deneb from Deneb, else that of Capella.
-
-The slot must be at least at one of these forks. -/
-theorem isValidLightClientHeader_blockHashBranch {config : Config} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, a valid header proves its block hash by the index of the fork of its slot. -/
+theorem isValidLightClientHeader_blockHashBranch {config : Config}
+    -- The fork of the header is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot is from the Gloas, the Deneb or the Capella fork epoch on.
     (reached : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot ∨
       config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot ∨
       config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot) :
+    -- The branch proves the block hash against the body root of the beacon header.
     isValidNormalizedMerkleBranch (header.executionBlockHash gloas)
       (header.executionBranch (Nat.le_trans (by decide) gloas)).toList
+      -- The index is that of Gloas from Gloas, else of Deneb from Deneb, else of Capella.
       (executionBlockHashGindexAtSlot (preset := preset) config header.beacon.slot)
       header.beacon.bodyRoot = .ok true := by
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
@@ -882,23 +916,27 @@ theorem isValidLightClientHeader_blockHashBranch {config : Config} (gloas : .gla
     | (split at valid <;> simp_all)
     | (exfalso; simp_all)
 
-/-- From Gloas, a valid header of a block from Gloas carries the parent block hash of its bid.
-
-Take a body from Gloas whose root is the body root of the beacon header, at a slot from Gloas.
-
-The block hash of the header is the parent block hash of the bid of the body.
-
-Otherwise the search over the two climbs names a SHA-256 collision. -/
-theorem isValidLightClientHeader_parentBlockHash {config : Config} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, a valid header of a block from Gloas carries the parent block hash of its bid. -/
+theorem isValidLightClientHeader_parentBlockHash {config : Config}
+    -- The fork of the header is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is from the Gloas fork epoch on.
     (gloasSlot : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    {bodyFork : Fork} (bodyGloas : .glamsterdam ≤ bodyFork)
+    -- A body of a fork from Gloas.
+    {bodyFork : Fork}
+    (bodyGloas : .glamsterdam ≤ bodyFork)
     (body : BeaconBlockBody preset bodyFork)
+    -- The body has the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot) :
+    -- The block hash of the header is the parent block hash of the bid of the body.
     header.executionBlockHash gloas =
         (body.signedExecutionPayloadBid bodyGloas).message.parentBlockHash ∨
+      -- Or the full node builds a branch `honest` for the body at the index of the block hash.
       ∃ honest a b, computeMerkleProof body EXECUTION_BLOCK_HASH_GINDEX_GLOAS = .ok honest ∧
+        -- The search over the last 11 nodes of the two branches names `a` and `b`.
         findBranchCollision EXECUTION_BLOCK_HASH_GINDEX_GLOAS 0
             ⟨(header.executionBlockHash gloas).toArray⟩
             ⟨(body.signedExecutionPayloadBid bodyGloas).message.parentBlockHash.toArray⟩
@@ -907,35 +945,46 @@ theorem isValidLightClientHeader_parentBlockHash {config : Config} (gloas : .gla
                 Nat.log2 EXECUTION_BLOCK_HASH_GINDEX_GLOAS)).map fun node => ⟨node.toArray⟩)
             ((honest.drop (honest.length - Nat.log2 EXECUTION_BLOCK_HASH_GINDEX_GLOAS)).map
               fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   have climbs := isValidLightClientHeader_blockHashBranch gloas valid (.inl gloasSlot)
   simp only [executionBlockHashGindexAtSlot, gloasSlot, ↓reduceIte] at climbs
   exact isValidNormalizedMerkleBranch_value (by decide) climbs body rooted
     (BeaconBlockBody.nodeRoot_parentBlockHash bodyGloas body (SszType.sized_of_hashTreeRoot rooted))
 
-/-- From Gloas, a valid header of a block from Capella to Fulu carries the hash of its payload.
-
-Take a body from Capella to Fulu, from Deneb exactly when the slot is, whose root is the body root.
-
-The block hash of the header is the block hash of the payload of the body.
-
-Otherwise the search over the two climbs names a SHA-256 collision. -/
+/-- From Gloas, a valid header of a block from Capella to Fulu carries the hash of its payload. -/
 theorem isValidLightClientHeader_executionBlockHash {config : Config}
+    -- The fork of the header is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is before the Gloas fork epoch.
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    {bodyFork : Fork} (bodyCapella : .shapella ≤ bodyFork) (bodyBefore : bodyFork < .glamsterdam)
+    -- A body of a fork from Capella and before Gloas.
+    {bodyFork : Fork}
+    (bodyCapella : .shapella ≤ bodyFork)
+    (bodyBefore : bodyFork < .glamsterdam)
+    -- The body is from Deneb exactly when the slot is from the Deneb fork epoch on.
     (layout : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot ↔
       .dencun ≤ bodyFork)
+    -- A body of that fork.
     (body : BeaconBlockBody preset bodyFork)
+    -- The body has the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot) :
+    -- The block hash of the header is the block hash of the payload of the body.
     header.executionBlockHash gloas =
         (body.executionPayload ⟨Nat.le_trans (by decide) bodyCapella, bodyBefore⟩).blockHash ∨
+      -- Or the full node builds a branch `honest` for the body at the index of the block hash.
       ∃ honest a b, computeMerkleProof body
           (if .dencun ≤ bodyFork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
             else EXECUTION_BLOCK_HASH_GINDEX) = .ok honest ∧
+        -- The search over the last 9 nodes from Deneb, else 8, of the branches names `a` and `b`.
         findBranchCollision
             (if .dencun ≤ bodyFork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
               else EXECUTION_BLOCK_HASH_GINDEX) 0
@@ -949,7 +998,11 @@ theorem isValidLightClientHeader_executionBlockHash {config : Config}
             ((honest.drop (honest.length - Nat.log2
               (if .dencun ≤ bodyFork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
                 else EXECUTION_BLOCK_HASH_GINDEX))).map fun node => ⟨node.toArray⟩) = some (a, b) ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- They are messages of 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- They differ.
+        a ≠ b ∧
+        -- They have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   have climbs := isValidLightClientHeader_blockHashBranch gloas valid (.inr (.inr started))
   have notGloas : ¬ config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot :=
@@ -1002,21 +1055,23 @@ theorem rebuildLcExecutionRoot_eq {empty : Bool} {blockHash : Hash32} {branch : 
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- From Gloas, the execution root of a header is rebuilt for a slot before Gloas.
-
-The slot must be from Capella or from Deneb, since the configuration does not order these forks.
-
-The rebuilt execution header is that of Deneb for a slot from Deneb, and of Capella otherwise. -/
-theorem getLcExecutionRoot_rebuild {config : Config} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, the execution root of a header is rebuilt for a slot before Gloas. -/
+theorem getLcExecutionRoot_rebuild {config : Config}
+    -- The fork of the header is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {header : LightClientHeader preset fork}
+    -- The slot of the header is before the Gloas fork epoch.
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The slot is from the Capella or from the Deneb fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot ∨
       config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot) :
+    -- The execution root is rebuilt from the block hash and the branch of the header.
     getLcExecutionRoot config header =
       rebuildLcExecutionRoot (preset := preset)
         (sameSszValue header (LightClientHeader.empty preset fork))
         (header.executionBlockHash gloas)
         (header.executionBranch (Nat.le_trans (by decide) gloas)).toList
+        -- The rebuilt header is that of Deneb for a slot from Deneb, and of Capella otherwise.
         (if config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot then .dencun
           else .shapella) := by
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) gloas
@@ -1044,18 +1099,22 @@ private theorem executionBranch_length_of_gloas (gloas : .glamsterdam ≤ fork)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- From Gloas, the rebuilt execution root of a valid header climbs to its body root from node 25.
-
-The header is not the empty one, and its slot is from Capella and before Gloas.
-
-The climb is by the last four nodes of the branch. -/
-private theorem getLcExecutionRoot_climbs {config : Config} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, the rebuilt execution root of a valid header climbs to its body root. -/
+private theorem getLcExecutionRoot_climbs {config : Config}
+    -- The fork of the header is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {header : LightClientHeader preset fork}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- The slot of the header is before the Gloas fork epoch.
     (earlier : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The slot of the header is from the Capella fork epoch on.
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
+    -- The header is not the empty one.
     (full : sameSszValue header (LightClientHeader.empty preset fork) = false) :
+    -- The header has the execution root `leaf`.
     ∃ leaf, getLcExecutionRoot config header = .ok leaf ∧
+      -- The last four nodes of the branch climb from that root, at node 25, to the body root.
       isValidNormalizedMerkleBranch leaf
         ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.drop
           ((header.executionBranch (Nat.le_trans (by decide) gloas)).toList.length -
@@ -1274,16 +1333,18 @@ theorem validateLightClientUpdate_attestedHeader_valid {config : Config}
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in
-/-- The finalized header of an accepted update that proves finality is valid.
-
-This holds for a header other than the empty one. -/
+/-- The finalized header of an accepted update that proves finality is valid, unless empty. -/
 theorem validateLightClientUpdate_finalizedHeader_valid {config : Config}
     {checks : SignatureChecks} {store : LightClientStore preset fork}
     {update : LightClientUpdate preset fork} {currentSlot : Slot} {genesisValidatorsRoot : Root}
+    -- The store accepts the update at the current slot.
     (accepted : validateLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok ())
+    -- The update proves finality.
     (finality : update.isFinalityUpdate = true)
+    -- Its finalized header is not the empty one.
     (notEmpty : sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false) :
+    -- That header is valid.
     isValidLightClientHeader config update.finalizedHeader = .ok true := by
   have checked := (validateLightClientUpdate_proves accepted).2.1
   unfold validateFinality at checked

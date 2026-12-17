@@ -53,18 +53,32 @@ theorem BuilderConfigSetting.resolve_empty (client : ClientBuilderConfig) :
   rfl
 
 /-- Every term of a successful resolution, from the configuration set and that of the client. -/
-theorem BuilderConfigSetting.resolve_eq_ok {client : ClientBuilderConfig}
+theorem BuilderConfigSetting.resolve_eq_ok
+    -- The configuration of the client, a configuration set, and a resolved configuration.
+    {client : ClientBuilderConfig}
     {config : BuilderConfigSetting} {resolved : ResolvedBuilderConfig}
+    -- The configuration set resolves, against that of the client, to `resolved`.
     (h : config.resolve client = .ok resolved) :
+    -- The minimum bid is the one set, or else the one of the client.
     resolved.minBid = config.minBid.getD client.minBid ∧
+      -- The boost factor is the one set, or else the one of the client.
       resolved.builderBoostFactor = config.builderBoostFactor.getD client.builderBoostFactor ∧
+      -- There are as many resolved builders as builders set, or else as builders of the client.
       resolved.builders.length = (config.builders.getD client.builders).length ∧
+      -- Each builder, paired in order with its resolved entry, gives these terms.
       ∀ entry out, (entry, out) ∈ (config.builders.getD client.builders).zip resolved.builders →
-        out.url = entry.url ∧ entry.resolvedAuthData = .ok out.authData ∧
+        -- The URL stays.
+        out.url = entry.url ∧
+          -- The data is the one of the entry, or else the default data of its URL.
+          entry.resolvedAuthData = .ok out.authData ∧
+          -- The builder keys are those of the entry, or else none, a list that accepts any builder.
           out.terms.builderPubkeys = entry.builderPubkeys.getD [] ∧
+          -- The maximum payment is the one of the entry, or else the one of the client.
           out.terms.maxExecutionPayment =
             entry.maxExecutionPayment.getD client.maxExecutionPayment ∧
+          -- The minimum bid is the one of the entry, then the one set, then the one of the client.
           out.terms.minBid = (entry.minBid <|> config.minBid).getD client.minBid ∧
+          -- The boost factor is the one of the entry, then the one set, then the one of the client.
           out.terms.builderBoostFactor =
             (entry.builderBoostFactor <|> config.builderBoostFactor).getD
               client.builderBoostFactor := by
@@ -196,17 +210,23 @@ theorem builderConfigCalls_get {config : ClientConfig} {state : KeyState} {pubke
       (builderConfigGet config (builderConfigSetting.get config state pubkey), state) :=
   SettingCalls.handle_get_of_isManaged managed
 
-/-- A set of a configuration that reads and that the rules allow answers HTTP 202.
-
-A get then answers that configuration resolved, with HTTP 200.
-
-The set replaces the stored configuration in full. -/
-theorem builderConfigCalls_get_of_set {config : ClientConfig} {state : KeyState}
+/-- A set of an allowed configuration answers HTTP 202, and a get then answers it resolved. -/
+theorem builderConfigCalls_get_of_set
+    -- The configuration of the client, the state of the keys, a key and two request bodies.
+    {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {body other : Json} {value : BuilderConfigSetting}
-    {resolved : ResolvedBuilderConfig} (managed : state.isManaged pubkey = true)
-    (read : readBuilderConfigSetting body = .ok value) (allowed : value.refusal = none)
+    {resolved : ResolvedBuilderConfig}
+    -- The client manages the key.
+    (managed : state.isManaged pubkey = true)
+    -- The body of the set reads as the configuration `value`.
+    (read : readBuilderConfigSetting body = .ok value)
+    -- The rules allow `value` to be set.
+    (allowed : value.refusal = none)
+    -- Against the defaults of the client, `value` resolves to `resolved`.
     (resolves : value.resolve config.defaultBuilderConfig = .ok resolved) :
+    -- The set answers HTTP 202 with no data.
     (builderConfigCalls.handle config state "POST" pubkey body).1 = ⟨202, .null⟩ ∧
+      -- A get then answers `resolved` with HTTP 200.
       (builderConfigCalls.handle config (builderConfigCalls.handle config state "POST" pubkey
         body).2 "GET" pubkey other).1 = dataResponse (resolvedBuilderConfigJson resolved) := by
   refine ⟨by simp [SettingCalls.handle, builderConfigCalls, managed, read, allowed], ?_⟩
@@ -244,17 +264,20 @@ theorem builderConfigGet_toSetting (config : ClientConfig) (resolved : ResolvedB
       dataResponse (resolvedBuilderConfigJson resolved) := by
   simp [builderConfigGet, ResolvedBuilderConfig.resolve_toSetting]
 
-/-- A set of a resolved configuration, then a get, answers that configuration again.
-
-It must be within the bounds of the schema, and its entries must differ in URL or data.
-
-So the data of a get, set again, is answered again whenever it meets those conditions. -/
-theorem builderConfigCalls_get_of_set_resolved {config : ClientConfig} {state : KeyState}
+/-- A set of a resolved configuration, then a get, answers that configuration again. -/
+theorem builderConfigCalls_get_of_set_resolved
+    -- The configuration of the client, the state of the keys, a key, a body and a configuration.
+    {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {other : Json} {resolved : ResolvedBuilderConfig}
+    -- The client manages the key.
     (managed : state.isManaged pubkey = true)
+    -- The configuration has at most as many builders as the schema allows.
     (few : resolved.builders.length ≤ MAX_BUILDER_ENTRIES)
+    -- Each builder is within the bounds of the schema.
     (bounded : ∀ entry ∈ resolved.builders, entry.WithinBounds)
+    -- No two builders share both their URL and their data.
     (distinct : (resolved.builders.map fun entry => (entry.url, entry.authData)).Nodup) :
+    -- A set of the configuration, then a get, answers that configuration with HTTP 200.
     (builderConfigCalls.handle config
         (builderConfigCalls.handle config state "POST" pubkey
           (resolvedBuilderConfigJson resolved)).2

@@ -155,17 +155,20 @@ private theorem isValidNormalizedMerkleBranch_of_verify {leaf root : Bytes32}
     length, Nat.sub_self, List.take_zero, List.drop_zero]
   exact ⟨by simp, verified⟩
 
-/-- A container root from field roots that are untyped roots is the untyped root.
-
-The roots of the fields must be those of their untyped values, one for each field type. -/
+/-- A container root from field roots that are untyped roots is the untyped root. -/
 private theorem hashTreeRoot_of_fieldRoots {σ β : Type} [SszFields β] {names : List String}
+    -- A value of a container type, made of its fields and built back from them.
     {fields : σ → β} {build : β → σ} (value : σ)
+    -- The roots of the fields are those of their untyped values.
     (rootsAre : SszFields.roots (fields value) =
       ((SszFields.descs β).zip (SszFields.toValues (fields value))).mapM
         fun field => Serialization.Ssz.hashTreeRoot field.1 field.2)
+    -- There is one untyped value for each field type.
     (paired : (SszFields.descs β).length = (SszFields.toValues (fields value)).length)
     {root : Bytes32}
+    -- The value has the root `root` as a container.
     (rooted : @SszType.hashTreeRoot σ (SszType.container names fields build) value = .ok root) :
+    -- The untyped container of the untyped fields has that root too.
     Serialization.Ssz.hashTreeRoot (.container names (SszFields.descs β))
       (.seq (SszFields.toValues (fields value))) = .ok ⟨root.toArray⟩ := by
   simp only [SszType.hashTreeRoot, Base.bind_ok_iff] at rooted
@@ -210,20 +213,27 @@ private theorem ExecutionPayloadHeader.hashTreeRoot_untyped {payloadFork : Fork}
         bytes, list, word, wide]) rfl
     exact untyped
 
-/-- The proof of a node of a value, then a branch from the value's root, proves the node.
-
-The node is read at an index of the value, and the second branch climbs from its root.
-
-The joined branch passes the normalized check at the joined index, with zeros in front. -/
+/-- The proof of a node of a value, then a branch from the value's root, proves the node. -/
 private theorem computeMerkleProof_append {α : Type} [SszType α] (value : α)
+    -- Three indices and a length, a leaf and two roots, a proof and a branch.
     {inner outer index target : Nat} {leaf root top : Bytes32} {proof rest : List Bytes32}
-    (joined : gindexConcat outer inner = .ok index) (named : 2 ≤ inner) (deep : 2 ≤ index)
+    -- The index `outer`, then the index `inner`, join into `index`.
+    (joined : gindexConcat outer inner = .ok index)
+    -- The index `inner` names a node below the root of the value.
+    (named : 2 ≤ inner)
+    -- The joined index names a node below the top root.
+    (deep : 2 ≤ index)
+    -- The node of the value at `inner` is `leaf`.
     (read : nodeRoot (SszType.desc α) (SszType.toValue value) inner = .ok ⟨leaf.toArray⟩)
+    -- The value has the root `root`.
     (rooted : Serialization.Ssz.hashTreeRoot (SszType.desc α) (SszType.toValue value) =
       .ok ⟨root.toArray⟩)
+    -- The proof of the node at `inner` is `proof`.
     (proved : computeMerkleProof value inner = .ok proof)
+    -- The branch `rest` climbs from that root, at `outer`, to the root `top`.
     (climbs : verifyMerkleProof ⟨root.toArray⟩ (rest.map fun node => ⟨node.toArray⟩) outer
       ⟨top.toArray⟩ = .ok true) :
+    -- The joined branch, with zeros in front, passes the normalized check at `index`.
     isValidNormalizedMerkleBranch leaf (normalizeMerkleBranch (proof ++ rest) target) index top =
       .ok true := by
   obtain ⟨indices, indexed⟩ := getBranchIndices_ok named
@@ -238,19 +248,22 @@ private theorem computeMerkleProof_append {α : Type} [SszType α] (value : α)
   rw [List.map_append]
   exact verifyMerkleProof_append joined verified climbs
 
-/-- The Gloas header of a valid Electra header passes the header check too.
-
-The Electra header is not the empty one, and its slot comes before Gloas.
-
-The configuration activates Capella no later than Deneb. -/
+/-- The Gloas header of a valid Electra header passes the header check too. -/
 theorem LightClientHeader.isValidLightClientHeader_toGloas {config : Config} {post : Fork}
+    -- A fork from Gloas, an Electra header and its upgrade.
     {gloas : .glamsterdam ≤ post} {header : LightClientHeader preset .pectra}
     {upgraded : LightClientHeader preset post}
+    -- The Electra header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- It is not the empty header.
     (notEmpty : sameSszValue header (LightClientHeader.empty preset .pectra) = false)
+    -- The configuration activates Capella no later than Deneb.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH)
+    -- The slot of the header is before the Gloas fork epoch.
     (beforeGloas : computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The header upgrades to the Gloas header `upgraded`.
     (computed : header.toGloas config gloas = .ok upgraded) :
+    -- That header is valid.
     isValidLightClientHeader config upgraded = .ok true := by
   -- The upgrade keeps the beacon header, so both checks read the epoch of one slot.
   have beacon := LightClientHeader.toGloas_beacon computed
@@ -395,18 +408,24 @@ private theorem cast_toList {n m : Nat} (h : n = m) (v : Vector Bytes32 n) :
   subst h
   rfl
 
-/-- The execution root of an upgraded header is the root of the header.
-
-The header is from Capella, and so is its upgrade.
-
-A header of a slot from Deneb is from Deneb, and so is its upgrade. -/
+/-- An upgraded header keeps the execution root of the header. -/
 private theorem root_upgradeFields {config : Config}
-    {pre post : Fork} (capella : .shapella ≤ pre) (postCapella : .shapella ≤ post)
+    {pre post : Fork}
+    -- The fork of the header is Capella or later.
+    (capella : .shapella ≤ pre)
+    -- So is the fork of the upgrade.
+    (postCapella : .shapella ≤ post)
+    -- The fork of the header is before Gloas.
     (before : pre < .glamsterdam)
-    (postBefore : post < .glamsterdam) {header : LightClientHeader preset pre}
+    -- So is the fork of the upgrade.
+    (postBefore : post < .glamsterdam)
+    {header : LightClientHeader preset pre}
+    -- The header is from Deneb, or its slot is before the Deneb fork epoch.
     (denebSlot : .dencun ≤ pre ∨
       computeEpochAtSlot preset header.beacon.slot < config.DENEB_FORK_EPOCH)
+    -- A header from Deneb upgrades to a fork from Deneb.
     (keepsDeneb : .dencun ≤ pre → .dencun ≤ post) :
+    -- The execution root of the upgrade is that of the header.
     getLcExecutionRoot config (header.upgradeFields post before postBefore) =
       getLcExecutionRoot config header := by
   have early : ¬ Fork.glamsterdam ≤ pre := Nat.not_le_of_lt before
@@ -429,27 +448,29 @@ private theorem root_upgradeFields {config : Config}
     simp only [notDeneb, and_false, ↓reduceIte,
       ExecutionPayloadHeader.toCapella_upgrade capella postCapella]
 
-/-- Before Gloas, the header of another fork with the fields of a valid header is valid too.
-
-That fork must be Altair or later.
-
-It must keep the fields of Capella and of Deneb that the header has.
-
-The slot of the header must not belong to a fork whose fields the header lacks.
-
-So a header without the fields of Capella has a slot before Capella.
-
-A header without the fields of Deneb has a slot before Deneb. -/
+/-- Before Gloas, the header of another fork with the fields of a valid header is valid too. -/
 theorem LightClientHeader.isValidLightClientHeader_upgradeFields {config : Config}
-    {pre post : Fork} (postAltair : .altair ≤ post)
+    {pre post : Fork}
+    -- The other fork is Altair or later.
+    (postAltair : .altair ≤ post)
+    -- It keeps the fields of Capella that the header has.
     (keepsCapella : .shapella ≤ pre → .shapella ≤ post)
-    (keepsDeneb : .dencun ≤ pre → .dencun ≤ post) (before : pre < .glamsterdam)
-    (postBefore : post < .glamsterdam) {header : LightClientHeader preset pre}
+    -- It keeps the fields of Deneb that the header has.
+    (keepsDeneb : .dencun ≤ pre → .dencun ≤ post)
+    -- The fork of the header is before Gloas.
+    (before : pre < .glamsterdam)
+    -- So is the other fork.
+    (postBefore : post < .glamsterdam)
+    {header : LightClientHeader preset pre}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- A header without the fields of Capella has a slot before Capella.
     (capellaSlot : .shapella ≤ pre ∨
       computeEpochAtSlot preset header.beacon.slot < config.CAPELLA_FORK_EPOCH)
+    -- A header without the fields of Deneb has a slot before Deneb.
     (denebSlot : .dencun ≤ pre ∨
       computeEpochAtSlot preset header.beacon.slot < config.DENEB_FORK_EPOCH) :
+    -- The header with its fields at the other fork is valid.
     isValidLightClientHeader config (header.upgradeFields post before postBefore) = .ok true := by
   have beacon : (header.upgradeFields post before postBefore).beacon = header.beacon := rfl
   have early : ¬ Fork.glamsterdam ≤ pre := Nat.not_le_of_lt before
@@ -537,26 +558,32 @@ theorem LightClientHeader.isValidLightClientHeader_upgradeFields {config : Confi
     simp [exec, branch, slot, ExecutionPayloadHeader.empty, sameSszValue, pure, Except.pure, bind,
       Except.bind]
 
-/-- From Gloas, the upgrade of a valid header passes the header check too.
-
-The header is not the empty one, and its slot comes before Gloas.
-
-The slot must not belong to a fork whose fields the header lacks, as for an upgrade before Gloas.
-
-The configuration activates Capella no later than Deneb. -/
+/-- From Gloas, the upgrade of a valid header passes the header check too. -/
 theorem LightClientHeader.isValidLightClientHeader_upgrade {config : Config} {pre post : Fork}
-    {later : pre ≤ post} (gloas : .glamsterdam ≤ post) {header : LightClientHeader preset pre}
+    -- The fork of the header is at most the fork of the upgrade.
+    {later : pre ≤ post}
+    -- The fork of the upgrade is Gloas or later.
+    (gloas : .glamsterdam ≤ post)
+    {header : LightClientHeader preset pre}
     {upgraded : LightClientHeader preset post}
+    -- The header is valid.
     (valid : isValidLightClientHeader config header = .ok true)
+    -- Its beacon header is not that of the empty header.
     (notEmpty : header.beacon ≠ (LightClientHeader.empty preset pre).beacon)
+    -- A header without the fields of Capella has a slot before Capella.
     (capellaSlot : .shapella ≤ pre ∨
       computeEpochAtSlot preset header.beacon.slot < config.CAPELLA_FORK_EPOCH)
+    -- A header without the fields of Deneb has a slot before Deneb.
     (denebSlot : .dencun ≤ pre ∨
       computeEpochAtSlot preset header.beacon.slot < config.DENEB_FORK_EPOCH)
+    -- The configuration activates Capella no later than Deneb.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH)
+    -- The header is from Gloas, or its slot is before the Gloas fork epoch.
     (beforeGloas : .glamsterdam ≤ pre ∨
       computeEpochAtSlot preset header.beacon.slot < config.GLOAS_FORK_EPOCH)
+    -- The header upgrades to `upgraded`.
     (computed : header.upgrade config post later = .ok upgraded) :
+    -- That header is valid.
     isValidLightClientHeader config upgraded = .ok true := by
   unfold LightClientHeader.upgrade at computed
   by_cases preGloas : Fork.glamsterdam ≤ pre

@@ -98,16 +98,17 @@ theorem oracleChecks_hashPoint (msg : ByteArray) (keys : Array BLSPubkey) (sig :
   simp only [oracleChecks, decide_true, Bool.true_and, SignatureChecks.bls,
     byteFastAggregateVerify_hashPoint]
 
-/-- With the hash to `G2` of the signing root, the game's check of an update is the real one.
-
-The real one is the light client's check with the checks of the BLS signature scheme. -/
+/-- With the hash to `G2` of the signing root, the game's check of an update is the real one. -/
 theorem validateLightClientUpdate_oracleChecks {config : Config}
     {store : LightClientStore preset fork} {update : LightClientUpdate preset fork}
     {currentSlot : Slot} {genesisValidatorsRoot : Root} {root : Root}
+    -- The update has the signing root `root`.
     (rooted : syncCommitteeSigningRoot config update genesisValidatorsRoot = .ok root) :
+    -- The check of the update with the checks of the game, for that root and its hash to `G2`.
     validateLightClientUpdate config
         (oracleChecks (bytesOfVector root) (hashPoint (bytesOfVector root)))
         store update currentSlot genesisValidatorsRoot =
+      -- It is the check with the checks of the BLS signature scheme.
       validateLightClientUpdate config SignatureChecks.bls store update currentSlot
         genesisValidatorsRoot := by
   unfold validateLightClientUpdate
