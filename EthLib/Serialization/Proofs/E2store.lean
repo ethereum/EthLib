@@ -136,13 +136,15 @@ theorem readHeader_eq_ok {bytes : ByteArray} {offset : Nat} {header : Header}
 
 /-! ### Encoding -/
 
+/-- One encoding step: the record goes onto the output if its data has under `2^32` bytes. -/
+private abbrev encodeStep (out : ByteArray) (record : Record) : Except E2storeError ByteArray :=
+  if record.data.size < 2 ^ 32 then
+    .ok (out ++ encodeHeader record.type record.data.size ++ record.data)
+  else .error (.dataTooLong record.data.size)
+
 /-- The fold of the encoding from any output succeeds when every data fits, and appends. -/
 private theorem foldlM_encode_eq_ok (records : List Record) (out bytes : ByteArray) :
-    records.foldlM (fun out record =>
-        if record.data.size < 2 ^ 32 then
-          (Except.ok (out ++ encodeHeader record.type record.data.size ++ record.data) :
-            Except E2storeError ByteArray)
-        else Except.error (E2storeError.dataTooLong record.data.size)) out = .ok bytes ↔
+    records.foldlM encodeStep out = .ok bytes ↔
       (∀ record ∈ records, record.data.size < 2 ^ 32) ∧
         bytes = out ++ records.foldr (fun record out =>
           encodeHeader record.type record.data.size ++ record.data ++ out) .empty := by
@@ -151,7 +153,7 @@ private theorem foldlM_encode_eq_ok (records : List Record) (out bytes : ByteArr
     rw [List.foldlM_nil, List.foldr_nil, ByteArray.append_empty]
     exact ⟨fun h => by cases h; exact ⟨nofun, rfl⟩, fun ⟨_, h⟩ => by rw [h]; rfl⟩
   | cons r rs ih =>
-    rw [List.foldlM_cons, List.foldr_cons, List.forall_mem_cons]
+    rw [List.foldlM_cons, List.foldr_cons, List.forall_mem_cons, encodeStep]
     by_cases hr : r.data.size < 2 ^ 32
     · rw [ite_eq_left hr]
       refine (ih _).trans ?_
@@ -168,13 +170,7 @@ theorem encode_eq_ok_iff {records : List Record} {bytes : ByteArray} :
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty := by
   rw [encode, foldlM_encode_eq_ok, ByteArray.empty_append]
 
-/-- One step of the encoding: the record goes onto the output, if its data fits. -/
-private abbrev encodeStep (out : ByteArray) (record : Record) : Except E2storeError ByteArray :=
-  if record.data.size < 2 ^ 32 then
-    .ok (out ++ encodeHeader record.type record.data.size ++ record.data)
-  else .error (.dataTooLong record.data.size)
-
-/-- Encoding after an output is encoding from empty, then the output in front. -/
+/-- Encoding onto an output with a prefix puts that prefix in front of the encoding without it. -/
 private theorem foldlM_encodeStep_append (records : List Record) (out start : ByteArray) :
     records.foldlM encodeStep (out ++ start) =
       (records.foldlM encodeStep start).map (out ++ ·) := by
@@ -439,7 +435,7 @@ theorem decodeFile_eq_ok_iff {bytes : ByteArray} {records : List Record} :
         cases h2
         simp_all
 
-/-- Two files, joined, are a file of their two record lists in order. -/
+/-- Two valid files, joined, decode as a file to their two record lists in order. -/
 theorem decodeFile_append {x y : ByteArray} {left right : List Record}
     (hx : decodeFile x = .ok left) (hy : decodeFile y = .ok right) :
     decodeFile (x ++ y) = .ok (left ++ right) := by
