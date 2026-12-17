@@ -215,18 +215,23 @@ theorem evalWithAnswerFn_encodeInternalNodeM (f : QueryImpl HashOracle Id)
   simp only [encodeInternalNode, encodeInternalNodeM, ExceptT.run, exceptT_id_bind,
     exceptT_id_pure]
 
-/-- A step that builds a value beside each node, run against a table, is the step with that table.
-
-The nested calls must run to the nested calls of the plain step. -/
+/-- A step building a value beside each node, run against a table, is the step with that table. -/
 theorem evalWithAnswerFn_composeStepM {β : Type} (f : QueryImpl HashOracle Id) (empty : β)
+    -- The builder of the value beside an extension.
     (extension : List Nibble → Option ByteArray → β → β)
+    -- The builder of the value beside a branch.
     (branch : Vector (Option ByteArray × β) 16 → β)
+    -- The nested calls, which query the oracle.
     {recurse : List (List Nibble × ByteArray) → Nat →
       ExceptT Serialization.Rlp.RlpError (OracleComp HashOracle) (Option InternalNode × β)}
+    -- The nested calls of the plain step.
     {recurse' : List (List Nibble × ByteArray) → Nat →
       ExceptT Serialization.Rlp.RlpError Id (Option InternalNode × β)}
+    -- Each nested call, run against the table, gives the nested call of the plain step.
     (hrecurse : ∀ obj level, evalWithAnswerFn f (recurse obj level).run = (recurse' obj level).run)
+    -- The keys and the level of the node.
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
+    -- The step that queries the oracle, run against the table, gives the plain step.
     evalWithAnswerFn f (composeStepM queryHash empty extension branch recurse obj level).run =
       (composeStepM (fun x => f x) empty extension branch recurse' obj level).run := by
   match obj with
@@ -242,16 +247,19 @@ theorem evalWithAnswerFn_composeStepM {β : Type} (f : QueryImpl HashOracle Id) 
         evalWithAnswerFn_exceptT_pure, evalWithAnswerFn_mapMVector]
       simp only [ExceptT.run, exceptT_id_bind, exceptT_id_pure, mapMVector_run]
 
-/-- One step of the composition, run against a table, is the step with that table as the hash.
-
-The nested calls must run to the nested calls of the plain step. -/
+/-- One step of the composition, run against a table, is the step with that table as the hash. -/
 theorem evalWithAnswerFn_patricializeStepM (f : QueryImpl HashOracle Id)
+    -- The nested calls, which query the oracle.
     {recurse : List (List Nibble × ByteArray) → Nat →
       ExceptT Serialization.Rlp.RlpError (OracleComp HashOracle) (Option InternalNode)}
+    -- The nested calls of the plain step.
     {recurse' : List (List Nibble × ByteArray) → Nat →
       Except Serialization.Rlp.RlpError (Option InternalNode)}
+    -- Each nested call, run against the table, gives the nested call of the plain step.
     (hrecurse : ∀ obj level, evalWithAnswerFn f (recurse obj level).run = recurse' obj level)
+    -- The keys and the level of the node.
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
+    -- The step that queries the oracle, run against the table, gives the plain step.
     evalWithAnswerFn f (patricializeStepM queryHash recurse obj level).run =
       patricializeStep (fun x => f x) recurse' obj level := by
   simp only [patricializeStep, patricializeStepM, evalWithAnswerFn_exceptT_bind,
@@ -390,11 +398,16 @@ theorem mem_witnesses_of_findCollision (hash : ByteArray → Hash32) {first seco
 
 /-- The secured-trie search returns two witnesses of the two tries at the key. -/
 theorem mem_witnesses_of_findSecuredCollision (hash : ByteArray → Hash32)
+    -- The entries of the two secured tries and the key.
     {entries₁ entries₂ : List (ByteArray × ByteArray)} {key : ByteArray}
+    -- The pair that the search returns.
     {pair : ByteArray × ByteArray}
+    -- The secured-trie search returns `pair`.
     (h : findSecuredCollision hash entries₁ entries₂ key = some pair) :
+    -- The first input of the pair is a witness of the two tries at the key.
     pair.1 ∈ witnesses ⟨true, entries₁⟩ ⟨true, entries₂⟩ key
         (getProof hash ⟨true, entries₁⟩ key) (getProof hash ⟨true, entries₂⟩ key) ∧
+      -- The second input of the pair is a witness too.
       pair.2 ∈ witnesses ⟨true, entries₁⟩ ⟨true, entries₂⟩ key
         (getProof hash ⟨true, entries₁⟩ key) (getProof hash ⟨true, entries₂⟩ key) := by
   unfold findSecuredCollision at h
@@ -486,20 +499,15 @@ theorem collision_of_extract {cache : HashOracle.QueryCache} {first second : Tri
 Each win exposes two different queried inputs with one answer, so the birthday bound applies.
 -/
 
-/-- Two tries of one kind, each with distinct keys and one root, that give a key different values.
-
-The probability is at most `Q^2 / N`, where `N` is the number of digests. -/
+/-- Two tries of one kind with one root and distinct keys rarely give a key two values. -/
 theorem prEvent_wins_le [SampleableType Hash32]
     (adversary : OracleComp (unifSpec + HashOracle) (Trie × Trie × ByteArray)) {Q : Nat}
-    -- `Q` bounds the oracle calls of the whole experiment, repeats included.
-    --
-    -- It counts every query of the experiment, the adversary's and the extraction's.
-    --
-    -- The extraction makes many of them, since each proof level rebuilds its subtree.
+    -- `Q` bounds every hash query of the experiment, repeats included, but not private sampling.
     (hQ : IsQueryBoundP (experiment adversary) (fun t => t.isRight = true) Q) :
-    -- The oracle cache starts empty, and the adversary's private sampling is not counted.
+    -- From an empty oracle cache, a win has probability at most `Q^2 / N`, for `N` digests.
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment adversary)).run ∅}[Wins z.1] ≤
       Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+  -- The extraction makes many of the queries, since each proof level rebuilds its subtree.
   prEvent_experimentWith_le
     (fun claim : Trie × Trie × ByteArray => extract claim.1 claim.2.1 claim.2.2) Wins
     (fun {_} {claim} {_} hrun hwins => collision_of_extract (first := claim.1)

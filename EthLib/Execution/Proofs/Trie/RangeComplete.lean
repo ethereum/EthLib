@@ -221,28 +221,37 @@ private theorem length_lt_of_patricialize_branch {hash : ByteArray → Hash32}
 
 /-! ## The induction along the check -/
 
-/-- The check accepts the honest range below one subtree of the trie.
-
-The check then shows whether the trie holds a key after the range below the subtree. -/
-private theorem checkSubtree_honest (hash : ByteArray → Hash32) {honest proof : List ByteArray}
-    -- Each honest node is in the proof, and no other node of the proof shares its hash.
+/-- The check accepts the honest range below one subtree of the trie. -/
+private theorem checkSubtree_honest
+    -- The hash, the honest nodes and the sent proof nodes.
+    (hash : ByteArray → Hash32) {honest proof : List ByteArray}
+    -- Each honest node is in the proof.
     (hhonest : ∀ y ∈ honest, y ∈ proof)
+    -- A node of the proof with the hash of an honest node is that node.
     (hcoll : ∀ y ∈ honest, ∀ x ∈ proof, hash x = hash y → x = y)
+    -- The entries of the trie as full paths with values, and the two ends of the range.
     {trie : List (List Nibble × ByteArray)} {left : List Nibble} {right : Option (List Nibble)}
+    -- Every path of the trie has the length of the first end.
     (hlength : ∀ entry ∈ trie, entry.1.length = left.length)
+    -- The last end, if any, has the length of the first end.
     (hrightLength : ∀ last, right = some last → last.length = left.length)
+    -- The first end is at most the last end, if any.
     (hleft : ∀ last, right = some last → left ≤ last)
+    -- No two entries of the trie have one path.
     (hnodup : (trie.map Prod.fst).Nodup) :
+    -- The budget, the reference and path of a call, and the node of the trie there.
     (fuel : Nat) → {reference : Item} → {pre : List Nibble} → {node : Option InternalNode} →
-      left.length + 1 < fuel + pre.length → pre.length ≤ left.length + 1 →
+      -- One more than the length of the first end is less than the budget plus the length of `pre`.
+      left.length + 1 < fuel + pre.length →
+      -- The path `pre` is at most one nibble longer than the first end.
+      pre.length ≤ left.length + 1 →
+      -- The entries of the trie whose paths start with `pre` compose the node `node` there.
       patricialize hash (trie.filter fun entry => pre.isPrefixOf entry.1) pre.length = .ok node →
-      -- The reference holds the node of the trie there, as its parent holds it.
-      --
-      -- At the root, it may hold it by hash instead.
+      -- The reference holds the node as its parent does, or at the root by an honest node's hash.
       (encodeInternalNode hash node = .ok reference ∨ (pre = [] ∧ ∃ encoded,
         encode (unencoded node) = .ok encoded ∧ encoded ∈ honest ∧
         reference = .bytes ⟨(hash encoded).toArray⟩)) →
-      -- On the path of an end, the honest nodes hold what the proof of that end holds below.
+      -- On the path of an end, the node held by hash and the proof below it are honest nodes.
       (∀ path, (path = left ∨ right = some path) → pre.isPrefixOf path = true →
         (∀ encoded, encode (unencoded node) = .ok encoded → 32 ≤ encoded.size →
           encoded ∈ honest) ∧
@@ -253,6 +262,7 @@ private theorem checkSubtree_honest (hash : ByteArray → Hash32) {honest proof 
       checkSubtree hash (proof.map fun encoded => (hash encoded, encoded)) left right fuel
           reference pre
           ((trie.filter fun entry => pre.isPrefixOf entry.1).filter (inRange left right)) =
+        -- The check passes and shows whether the subtree holds a key above the last end.
         .ok ((trie.filter fun entry => pre.isPrefixOf entry.1).any fun entry =>
           right.any fun last => decide (last < entry.1))
   | 0, _, pre, _, hfuel, hpre, _, _, _ => by omega
@@ -553,28 +563,37 @@ private theorem filter_take_eq {α : Type} (key : α → List Nibble) {l : List 
 
 /-! ## The check from the root -/
 
-/-- The check accepts the honest range from the root, when honest nodes hold the proof of each end.
-
-The entries are the keys of the trie in the range.
-
-Each honest node is in the proof, and no other node of the proof shares its hash. -/
-private theorem checkSubtree_root (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
-    {root' : Hash32} {honest proof : List ByteArray} (hhonest : ∀ y ∈ honest, y ∈ proof)
-    (hcoll : ∀ y ∈ honest, ∀ x ∈ proof, hash x = hash y → x = y) (start : Hash32)
+/-- The check accepts the honest range from the root, when honest nodes hold each end's proof. -/
+private theorem checkSubtree_root
+    -- The hash, the entries of the trie, its root, the honest nodes and the sent proof nodes.
+    (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
+    {root' : Hash32} {honest proof : List ByteArray}
+    -- Each honest node is in the proof.
+    (hhonest : ∀ y ∈ honest, y ∈ proof)
+    -- A node of the proof with the hash of an honest node is that node.
+    (hcoll : ∀ y ∈ honest, ∀ x ∈ proof, hash x = hash y → x = y)
+    -- The starting key, and the last end of the range, if any.
+    (start : Hash32)
     {right : Option (List Nibble)}
+    -- The plain trie of the entries has the root `root'`.
     (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    -- The paths of the keys are in strictly increasing order.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
+    -- The path of the starting key is at most the last end, if any.
     (hleft : ∀ last, right = some last → bytesToNibbleList ⟨start.toArray⟩ ≤ last)
+    -- Each end is the path of a 32-byte key whose proof in the trie has only honest nodes.
     (hproofs : ∀ path, (path = bytesToNibbleList ⟨start.toArray⟩ ∨ right = some path) →
       ∃ key : Hash32, path = bytesToNibbleList ⟨key.toArray⟩ ∧ ∃ single,
         getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
           ⟨key.toArray⟩ = .ok single ∧ ∀ x ∈ single, x ∈ honest) :
+    -- The check from the root runs on the keys of the trie in the range.
     checkSubtree hash (proof.map fun encoded => (hash encoded, encoded))
         (bytesToNibbleList ⟨start.toArray⟩) right
         ((bytesToNibbleList ⟨start.toArray⟩).length + 2) (.bytes ⟨root'.toArray⟩) []
         ((data.map fun entry => (bytesToNibbleList ⟨entry.1.toArray⟩, entry.2)).filter
           (inRange (bytesToNibbleList ⟨start.toArray⟩) right)) =
+      -- It passes and shows whether the trie holds a key above the last end.
       .ok ((data.map fun entry => (bytesToNibbleList ⟨entry.1.toArray⟩, entry.2)).any
         fun entry => right.any fun last => decide (last < entry.1)) := by
   generalize hleftPath : bytesToNibbleList ⟨start.toArray⟩ = left at hleft hproofs ⊢
@@ -640,35 +659,38 @@ private theorem checkSubtree_root (hash : ByteArray → Hash32) {data : List (Ha
   rw [hfilter] at ih
   exact ih
 
-/-- Completeness of a range: the first keys of the trie from the start pass the range check.
-
-Otherwise a node of the proof shares its hash with a different honest node. -/
-theorem verifyRange_complete (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
+/-- Completeness of a range: the first keys of the trie from the start pass the range check. -/
+theorem verifyRange_complete
+    -- The hash, the trie, its root, the start, a count, the last key sent and three node lists.
+    (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
     {root' : Hash32} (start : Hash32) (count : Nat) {last : Hash32 × ByteArray}
     {first second proof : List ByteArray}
-    -- The keys of the trie are 32-byte hashes, listed in increasing order.
-    --
-    -- Any trie of distinct keys can be listed so, with the same root.
+    -- The plain trie of the entries, whose keys are 32-byte hashes, has the root `root'`.
     (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    -- The keys are strictly increasing, as any trie of distinct keys can be listed with one root.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
+    -- The last of the first `count` keys at or after the start is `last`.
     (hlast : ((data.filter fun entry => bytesToNibbleList ⟨start.toArray⟩ ≤
       bytesToNibbleList ⟨entry.1.toArray⟩).take count).getLast? = some last)
-    -- The proof holds the proof of the start and the proof of the last key, in any order.
+    -- The proof of the start in the trie is `first`.
     (hfirst : getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
       ⟨start.toArray⟩ = .ok first)
+    -- The proof of the last key in the trie is `second`.
     (hsecond : getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
-      ⟨last.1.toArray⟩ = .ok second) (hproof : ∀ x ∈ first ++ second, x ∈ proof) :
+      ⟨last.1.toArray⟩ = .ok second)
+    -- The sent proof holds every node of the two proofs, in any order, and maybe other nodes.
+    (hproof : ∀ x ∈ first ++ second, x ∈ proof) :
+    -- The range check runs on the first `count` keys at or after the start, with the sent proof.
     verifyRange hash root' start
         ((data.filter fun entry => bytesToNibbleList ⟨start.toArray⟩ ≤
           bytesToNibbleList ⟨entry.1.toArray⟩).take count) proof =
         -- The check shows a key after the range exactly when the trie holds one.
         .ok (data.any fun entry =>
           bytesToNibbleList ⟨last.1.toArray⟩ < bytesToNibbleList ⟨entry.1.toArray⟩) ∨
-      -- Otherwise a node of the proof shares its hash with a different honest node.
-      --
-      -- The search returns the two.
+      -- Otherwise the search returns a node of the proof and a different honest node.
       ∃ pair, findCrossCollision hash (first ++ second) proof = some pair ∧
+        -- The two nodes have one hash.
         IsCollision hash pair := by
   cases hfind : findCrossCollision hash (first ++ second) proof with
   | some pair => exact .inr ⟨pair, rfl, findCrossCollision_valid hash hfind⟩
@@ -736,28 +758,30 @@ theorem verifyRange_complete (hash : ByteArray → Hash32) {data : List (Hash32 
     rw [h, List.any_map]
     rfl
 
-/-- Completeness of an empty range: with no key from the start on, the proof of the start passes.
-
-Otherwise a node of the proof shares its hash with a different honest node. -/
-theorem verifyRange_complete_nil (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
+/-- Completeness of an empty range: with no key from the start on, the proof of the start passes. -/
+theorem verifyRange_complete_nil
+    -- The hash, the trie, its root, the starting key, the proof of the start and the sent proof.
+    (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
     {root' : Hash32} (start : Hash32) {first proof : List ByteArray}
+    -- The plain trie of the entries has the root `root'`.
     (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    -- The paths of the keys are in strictly increasing order.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
-    -- A peer must send at least one key when the trie holds one from the start on.
-    --
-    -- So an empty answer is honest only when the trie holds no key from the start on.
+    -- The trie holds no key from the start on, the only case where a peer may send no key.
     (hnone : ∀ entry ∈ data,
       bytesToNibbleList ⟨entry.1.toArray⟩ < bytesToNibbleList ⟨start.toArray⟩)
-    -- The proof holds the proof of the start, and may hold other nodes too.
+    -- The proof of the start in the trie is `first`.
     (hfirst : getProof hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
-      ⟨start.toArray⟩ = .ok first) (hproof : ∀ x ∈ first, x ∈ proof) :
-    -- The check then shows no key after the range.
+      ⟨start.toArray⟩ = .ok first)
+    -- The sent proof holds every node of that proof, and maybe other nodes.
+    (hproof : ∀ x ∈ first, x ∈ proof) :
+    -- The range check with no entry passes and shows no key after the range.
     verifyRange hash root' start [] proof = .ok false ∨
-      -- Otherwise a node of the proof shares its hash with a different honest node.
-      --
-      -- The search returns the two.
-      ∃ pair, findCrossCollision hash first proof = some pair ∧ IsCollision hash pair := by
+      -- Otherwise the search returns a node of the proof and a different honest node.
+      ∃ pair, findCrossCollision hash first proof = some pair ∧
+        -- The two nodes have one hash.
+        IsCollision hash pair := by
   cases hfind : findCrossCollision hash first proof with
   | some pair => exact .inr ⟨pair, rfl, findCrossCollision_valid hash hfind⟩
   | none =>
@@ -781,18 +805,20 @@ theorem verifyRange_complete_nil (hash : ByteArray → Hash32) {data : List (Has
     rw [hempty, List.any_eq_false.mpr (by simp)] at h
     simpa using h
 
-/-- Completeness of a whole trie: its keys in increasing order pass the check with no proof.
-
-Every key must lie at or after the start.
-
-The check then shows no key after them. -/
-theorem verifyRange_whole (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
+/-- Completeness of a whole trie: its keys in increasing order pass the check with no proof. -/
+theorem verifyRange_whole
+    -- The hash, the entries of the trie, its root and the starting key.
+    (hash : ByteArray → Hash32) {data : List (Hash32 × ByteArray)}
     {root' : Hash32} (start : Hash32)
+    -- The plain trie of the entries has the root `root'`.
     (hroot : root hash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩ = .ok root')
+    -- The paths of the keys are in strictly increasing order.
     (hsorted : strictlyIncreasing
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
+    -- Every key lies at or after the starting key.
     (hstart : ∀ entry ∈ data,
       bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨entry.1.toArray⟩) :
+    -- The range check of all the keys with no proof passes and shows no key after them.
     verifyRange hash root' start data [] = .ok false := by
   have hfull : ∀ entry ∈ data, entry.2.size ≠ 0 := by
     intro entry hmem hsize
