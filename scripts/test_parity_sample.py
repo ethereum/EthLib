@@ -127,7 +127,14 @@ class Reached(unittest.TestCase):
         self.assertEqual(self.reached(*changed), sorted(changed))
 
     def test_a_pytest_configuration_runs(self):
-        self.assertEqual(self.reached("pytest.ini"), ["pytest.ini"])
+        for path in ("pytest.ini", "pytest.toml", ".pytest.toml"):
+            with self.subTest(path=path):
+                self.assertEqual(self.reached(path), [path])
+
+    def test_other_toml_files_do_not_run(self):
+        self.assertEqual(
+            self.reached("settings.toml", "other/pytest.toml", "other/.pytest.toml"), []
+        )
 
     def test_a_conftest_outside_the_import_path_is_read(self):
         with repository({**LEAN, **PYTHON, "conftest.py": "from pathlib import Path\n"}) as root:

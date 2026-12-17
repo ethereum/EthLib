@@ -45,7 +45,7 @@ FIXED = frozenset(
     }
 )
 # The files that configure pytest instead of pyproject.toml when one of them exists.
-PYTEST_CONFIGS = frozenset({"pytest.ini", "tox.ini", "setup.cfg"})
+PYTEST_CONFIGS = frozenset({".pytest.toml", "pytest.ini", "pytest.toml", "tox.ini", "setup.cfg"})
 # The C sources of the extension module, which is built from all of them.
 EXTENSION = PurePosixPath("bindings/python")
 EXTENSION_SUFFIXES = (".c", ".h")
