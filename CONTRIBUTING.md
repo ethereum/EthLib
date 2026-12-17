@@ -410,6 +410,36 @@ def encodeLayerSignature {layer : Layer} (sig : LayerSignature layer) : ByteArra
     ++ packDigests sig.path
 ```
 
+#### Statement comments
+
+A long theorem statement is hard to read, on the site as in the source.
+So a statement of eight lines or more has a `--` comment above each hypothesis and each part of its conclusion.
+
+- Each comment is one line, and it says in words what the line below it states.
+- A part of the conclusion that holds several facts is split, one fact per line.
+- A group of plain binders, such as the variables of the stack, can share one comment.
+- The doc comment then stays one line: it says what the theorem states as a whole.
+
+The layout check flags a long statement that the branch changes and that holds no comment.
+
+```lean
+/-- The step of CALLCODE with more value than the current account holds sends no message. -/
+theorem callStep_callcode_value_low
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    ...
+    -- The current account holds less than the value, and the frame may be static.
+    (hbal : (evm.state.getAccount evm.message.currentTarget).balance < v)
+    ...
+    -- The step succeeds and the frame goes on with a state `after`.
+    ∃ after, callStep .callcode evm = .ok (.next after) ∧
+      -- The counter moves to the next instruction.
+      after.pc = evm.pc + 1 ∧
+      -- The seven operands are replaced by 0, since no message is sent.
+      after.stack.val = 0 :: rest ∧
+      ...
+```
+
 In each changed Lean file, the writing check flags a long header or doc comment, as [Writing](#writing) describes.
 
 ### Markdown files
@@ -673,7 +703,7 @@ Lines that your branch does not change are not checked.
 A Lean file that git does not track yet counts as changed on every line.
 
 With `--all` in place of `--base`, the check reads every line of every Lean file that git tracks.
-`--rule wrap` runs only the check of wrapped sentences; the other rules are `length` and `touching`.
+`--rule wrap` runs only the check of wrapped sentences; the other rules are `length`, `statement` and `touching`.
 CI also runs `--all --rule wrap`, so no Lean file in the tree may hold a wrapped sentence.
 
 These commands use uv and Python 3.12, with only the standard library.
