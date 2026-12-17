@@ -107,7 +107,7 @@ The [reference test helper](https://github.com/ethereum/consensus-specs/blob/ba6
 The generator reuses this leaf to speed up tests.
 A validator must never sign two different messages at the same leaf.
 
-On Python 3.11 and later, the test signs the first header again at leaf 1023 instead of leaf 1.
+On Python 3.11 and later, `bindings/python/tests/consensus/test_pq_vectors.py` signs the first header again at leaf 1023 instead of leaf 1.
 It uses py-lean-pq 0.23.0 and the generator's [test key for proposer 63](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/tests/core/pyspec/eth_consensus_specs/test/helpers/keys.py#L15-L26).
 The [key helper](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/tests/core/pyspec/eth_consensus_specs/utils/xmss.py#L14-L72) writes 64 as a 32-byte big-endian seed and limits this test key to its first 1,024 leaves.
 Either signature gives the same post state.

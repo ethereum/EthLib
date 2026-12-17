@@ -747,7 +747,7 @@ def test_stand_in_reads_every_byte_of_a_proof(edit: Callable[[bytes], bytes]) ->
     assert error.value.code == 16
 
 
-@pytest.mark.skipif(sys.version_info < (3, 11), reason="leanVM requires Python 3.11 or later")
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="py-lean-pq requires Python 3.11 or later")
 def test_proposer_slashing_checks_the_leaf_in_the_signature() -> None:
     """The same header verifies at another leaf only with a signature made there."""
     import py_lean_pq
