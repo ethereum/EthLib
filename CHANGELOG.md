@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the weight of a builder payment grows along a run only by validators that vote at the slot of its block for that block ([#6543](https://github.com/ethereum/EthLib/pull/6543)).
+  `Run.slotPaymentWeight_le` (new, `Consensus/Proofs/PaymentWeight.lean`) bounds the growth by the effective balances of some validators with a same-slot vote for that block (at slot 0, any vote), each read before a block that carries its vote.
+  `paymentAt_processParentExecutionPayload` and `builderFrame_processSyncAggregate` are now public, and `recordPaymentWeight_sameSlot` is now one public lemma in `Consensus/Proofs/Transition/Operations.lean`.
+  No existing statement changes.
+
 - In Lean and Python, the consensus configurations of Sepolia and Hoodi ([#6522](https://github.com/ethereum/EthLib/pull/6522)).
   `Config.sepolia` and `Config.hoodi` (new, `Consensus/Config.lean`) hold each value that the configuration file of the network sets, except the six that it derives from others.
   They also leave out the two message domains.

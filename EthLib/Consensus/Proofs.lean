@@ -115,6 +115,7 @@ public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Networks
 public import EthLib.Consensus.Proofs.Participation
 public import EthLib.Consensus.Proofs.PayloadTimeliness
+public import EthLib.Consensus.Proofs.PaymentWeight
 public import EthLib.Consensus.Proofs.PlausibleLiveness
 public import EthLib.Consensus.Proofs.PlausibleLivenessLeak
 public import EthLib.Consensus.Proofs.PlausibleLivenessSteps

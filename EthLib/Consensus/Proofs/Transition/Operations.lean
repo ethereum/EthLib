@@ -2548,4 +2548,20 @@ theorem processOperations_no_deposit (fulu : .fusaka ≤ fork) {body : BeaconBlo
   obtain ⟨_, sized, _⟩ := rest
   simpa using sized
 
+/-- From Gloas, a successful weighing of a payment reads the same-slot check without error. -/
+theorem recordPaymentWeight_sameSlot {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {data : AttestationData} {current : Bool}
+    {before updated : EpochParticipation preset fork} {attesters : List ValidatorIndex}
+    {after : BeaconState preset fork}
+    (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after) :
+    ∃ same, isAttestationSameSlot state data = .ok same := by
+  unfold recordPaymentWeight at computed
+  dsimp only at computed
+  split at computed
+  rotate_left
+  · cases computed
+  simp only [bind_ok_iff, liftAccessor_ok] at computed
+  obtain ⟨same, sameOk, -⟩ := computed
+  exact ⟨same, sameOk⟩
+
 end EthLib.Consensus
