@@ -2528,10 +2528,10 @@ The creation then sends no message, pushes 0, and keeps the gas left after its p
 `Logic.createKindCollision` is the rule for a creation at an address with code or a nonce, at every fork from Berlin, with the one-counter meter.
 It sends no message and pushes 0, by EIP-684, and the gas of the message is burned.
 The nonce of the current account grows, and the new address is accessed.
-Such an address is alive, so from Glamsterdam the creation pays no state gas for it either.
-As in the model, storage at that address alone causes no collision.
+From Glamsterdam, the creation pays no state gas for it, since such an address is alive.
+Storage at that address alone causes no collision, since no fork activates EIP-7610.
 After both rules the return data is empty.
-Both ask that the frame be not static, and from Shanghai that the init code fit the limit of EIP-3860.
+Both ask that the frame not be static, and from Shanghai that the init code fit the limit of EIP-3860.
 `Logic.createStep_skip` and `Logic.createStep_collision` give their steps.
 `Logic.resumeCreate_eq` proves that the creator pushes the new address, or 0 when the frame that ends the creation has an error.
 After a creation with no error the return data is empty, and otherwise it is the output of that frame.

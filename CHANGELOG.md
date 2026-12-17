@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, with the one-counter gas meter, the program logic gives the rules for CREATE and CREATE2 when they send no message.
+- In Lean, with the one-counter gas meter, the program logic gives the rules for CREATE and CREATE2 when they send no message ([#6574](https://github.com/ethereum/EthLib/pull/6574)).
   `createKindSkip` (new, `Execution/Proofs/Evm/Logic/Create.lean`) is the rule at every fork when the balance, the nonce or the depth stops the creation.
   The current account holds less than the value, its nonce is `2^64 - 1`, or the depth of the frame is at least 1024.
   The creation then pushes 0 and keeps the gas left after its price.

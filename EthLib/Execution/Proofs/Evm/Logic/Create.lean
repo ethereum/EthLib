@@ -12,9 +12,9 @@ The rules hold with one counter of gas, at the forks that each one names.
 
 The rules of a creation that sends its message hold from Berlin to the fork before Glamsterdam.
 
-Out of scope: a creation in a static frame, and the deposit.
+Out of scope: a creation in a static frame, a collision before Berlin, and the deposit.
 
-Sources: EIP-150, EIP-684, EIP-1014, EIP-2681, EIP-2929 and EIP-3860.
+Sources: EIP-150, EIP-684, EIP-1014, EIP-2681, EIP-2929, EIP-3860 and EIP-8037.
 -/
 
 @[expose] public section
@@ -25,6 +25,12 @@ open EthLib.Base (Address Fork U256)
 open GasCosts
 
 variable {fork : Fork}
+
+/-- From Tangerine Whistle, a creation passes on no more than the gas left, by EIP-150. -/
+private theorem not_lt_createMessageGas (htw : .tangerineWhistle ≤ fork) (gas : Nat) :
+    ¬gas < createMessageGas fork gas := by
+  simp only [createMessageGas, htw, ite_true, maxMessageCallGas]
+  omega
 
 /-- The step of CREATE, or of CREATE2 with the salt `salt`, sends a message that runs init code. -/
 theorem createStep_child (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam) {create2 : Bool}
@@ -101,21 +107,11 @@ theorem createStep_child (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam
       msg.data = .empty ∧ msg.value = value ∧ msg.depth = evm.message.depth + 1 ∧
       msg.isStatic = false := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
-  have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
-  have hmg : ∀ g, ¬g < createMessageGas fork g := by
-    intro g
-    simp only [createMessageGas, htw, ite_true, maxMessageCallGas]
-    omega
+  have hmg := not_lt_createMessageGas (Nat.le_trans (by decide) hfork : .tangerineWhistle ≤ fork)
   have hgd : ∀ (tx : State.TransactionState) (x y : Address),
       (tx.recordAccountRead x).accountDeployable y = tx.accountDeployable y := fun _ _ _ => rfl
-  have hread : (memoryReadBytes (memoryExtend evm.memory
-      (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat).size ≤
-      size.toNat := by
-    unfold memoryReadBytes
-    split
-    · simp
-    · simp only [ByteArray.size_extract]
-      omega
+  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
+    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hgas hread ⊢
@@ -173,7 +169,7 @@ theorem createStep_skip {create2 : Bool}
       -- Memory grows to cover the init code.
       after.memory = memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy ∧
-      -- It pays the creation and memory, and keeps the rest of its gas.
+      -- It pays the price, the hash, the init code and memory, and keeps the rest of its gas.
       after.gas = evm.gas - (createBaseCost fork +
           (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
@@ -188,14 +184,8 @@ theorem createStep_skip {create2 : Bool}
       after.state = evm.state.recordAccountRead evm.message.currentTarget ∧
       -- The substate stays, so no address joins the accessed addresses.
       after.substate = evm.substate := by
-  have hread : (memoryReadBytes (memoryExtend evm.memory
-      (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat).size ≤
-      size.toNat := by
-    unfold memoryReadBytes
-    split
-    · simp
-    · simp only [ByteArray.size_extract]
-      omega
+  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
+    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
   simp only at hst hstatic hskip hgas hread ⊢
@@ -231,7 +221,7 @@ theorem createStep_collision
     (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
     -- The current account holds the value.
     (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
-    -- Its nonce is below the greatest, `2^64 - 1`.
+    -- Its nonce is not `2^64 - 1`.
     (hnonce : (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE)
     -- The depth of the frame leaves room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -242,7 +232,7 @@ theorem createStep_collision
       (memoryReadBytes (memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat) =
         .ok address)
-    -- The address holds code or a nonce; as in the model, storage alone is no collision.
+    -- The address holds code or a nonce; storage alone is no collision, as no fork has EIP-7610.
     (hclash : evm.state.accountDeployable address = false)
     -- The frame has the gas for the price, the hash of CREATE2, the init code and memory.
     (hgas : createBaseCost fork +
@@ -262,7 +252,7 @@ theorem createStep_collision
       -- Memory grows to cover the init code.
       after.memory = memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy ∧
-      -- It pays the creation and memory, then the gas of the message, which is burned.
+      -- It pays the price, the hash, the init code and memory, then the burned message gas.
       after.gas = evm.gas - (createBaseCost fork +
           (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
@@ -283,21 +273,11 @@ theorem createStep_collision
       -- The new address joins the accessed addresses of EIP-2929.
       after.substate = { evm.substate with
         accessedAddresses := evm.substate.accessedAddresses.insert address } := by
-  have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
-  have hmg : ∀ g, ¬g < createMessageGas fork g := by
-    intro g
-    simp only [createMessageGas, htw, ite_true, maxMessageCallGas]
-    omega
+  have hmg := not_lt_createMessageGas (Nat.le_trans (by decide) hfork : .tangerineWhistle ≤ fork)
   have hgd : ∀ (tx : State.TransactionState) (x y : Address),
       (tx.recordAccountRead x).accountDeployable y = tx.accountDeployable y := fun _ _ _ => rfl
-  have hread : (memoryReadBytes (memoryExtend evm.memory
-      (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat).size ≤
-      size.toNat := by
-    unfold memoryReadBytes
-    split
-    · simp
-    · simp only [ByteArray.size_extract]
-      omega
+  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
+    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hclash hgas hread ⊢
@@ -653,7 +633,7 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
       (At code message (pc + 1) (0 :: rest)
         -- Memory grows to cover the init code.
         (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
-        -- It pays the creation and memory, and keeps the rest of its gas.
+        -- It pays the price, the hash, the init code and memory, and keeps the rest of its gas.
         (gas - (createBaseCost fork +
             (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
             (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
@@ -695,7 +675,7 @@ theorem createKindCollision
     (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
-    -- Its nonce is below the greatest, `2^64 - 1`.
+    -- Its nonce is not `2^64 - 1`.
     (hnonce : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -704,7 +684,7 @@ theorem createKindCollision
       (if create2 then some salt else none)
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
-    -- The address holds code or a nonce; as in the model, storage alone is no collision.
+    -- The address holds code or a nonce; storage alone is no collision, as no fork has EIP-7610.
     (hclash : state.accountDeployable address = false)
     -- The frame has the gas for the price, the hash of CREATE2, the init code and memory.
     (hgas : createBaseCost fork +
@@ -723,7 +703,7 @@ theorem createKindCollision
         At code message (pc + 1) (0 :: rest)
           -- Memory grows to cover the init code.
           (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
-          -- It pays the creation and memory, then the gas of the message, which is burned.
+          -- It pays the price, the hash, the init code and memory, then the burned message gas.
           (gas - (createBaseCost fork +
               (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
