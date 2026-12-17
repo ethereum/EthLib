@@ -68,7 +68,7 @@ def frozenAccumulatorRoot (epochs : Array Bytes32) : Except Ssz.Err Bytes32 :=
 /-- The proof of a header before the Merge: its hash under the root of its epoch. -/
 abbrev BlockProofHistoricalHashesAccumulator := Vector Bytes32 15
 
-/-- The proof of a header from the Merge to Capella, through a beacon block. -/
+/-- The proof of a header from the Merge until Capella, through a beacon block. -/
 structure BlockProofHistoricalRoots where
   /-- The branch from the root of the beacon block to its historical root. -/
   beaconBlockProof : Vector Bytes32 14
@@ -122,7 +122,9 @@ instance : Ssz.SszType E2hsBlockProofHistoricalSummaries :=
 
 /-! ## Where each proof climbs -/
 
-/-- The slots of one period of historical roots and summaries, 8192 on every network. -/
+/-- The slots of one period of historical roots and summaries, 8192 in the mainnet preset.
+
+The proof objects have that number of leaves under each root. -/
 def SLOTS_PER_HISTORICAL_ROOT : Nat := 8192
 
 /-- The depth of the hash of a header in the tree of its epoch record. -/
@@ -141,21 +143,25 @@ def HISTORICAL_ROOTS_PROOF_DEPTH : Nat := 14
 /-- The depth of a beacon block root under its block summary root. -/
 def HISTORICAL_SUMMARIES_PROOF_DEPTH : Nat := 13
 
-/-- The generalized index of the block hash in a beacon block, from the Merge to Capella.
+/-- The generalized index of the block hash in a beacon block, from the Merge until Deneb.
 
 The body is node 12 of a block of five fields, the payload its field 9 of 16 nodes.
 
 The block hash is field 12 of the 16 nodes of the payload: `(12 * 16 + 9) * 16 + 12`. -/
 def EXECUTION_PROOF_GINDEX : Nat := 3228
 
-/-- The generalized index of the block hash in a beacon block, from Deneb to Gloas.
+/-- The generalized index of the block hash in a beacon block, from Deneb until Gloas.
 
 The payload of Deneb has 17 fields, so 32 nodes: `(12 * 16 + 9) * 32 + 12`. -/
 def EXECUTION_PROOF_GINDEX_DENEB : Nat := 6444
 
 /-- The generalized index of the parent block hash of the bid, in a beacon block from Gloas.
 
-It is node 2856 of the body, at depth 11, below node 12: `12 * 2^11 + (2856 - 2^11)`. -/
+The body and the bid are progressive containers (EIP-7688), so the body puts the bid at node 357.
+
+Its message is node 714, and the parent block hash, first field of the message, node 2856.
+
+That node is at depth 11 of the body, below node 12: `12 * 2^11 + (2856 - 2^11)`. -/
 def EXECUTION_PROOF_GINDEX_GLOAS : Nat := 25384
 
 /-! ## The trusted roots and the errors -/
@@ -164,7 +170,9 @@ def EXECUTION_PROOF_GINDEX_GLOAS : Nat := 25384
 structure HistoryRoots where
   /-- The root of each epoch of the accumulator before the Merge. -/
   epochRoots : Array Bytes32
-  /-- The historical roots of the beacon state, one per period before Capella. -/
+  /-- The historical roots of the beacon state, one per period before Capella.
+
+  The list must be whole: a summary is found at its period less their count. -/
   historicalRoots : Array Bytes32
   /-- The block summary root of each historical summary of the beacon state, from Capella. -/
   blockSummaryRoots : Array Bytes32
@@ -181,13 +189,17 @@ inductive HeaderProofError where
   | unsupported (expected : ProofType)
   /-- The block holds no proof. -/
   | noProof
-  /-- Block 0 has no proof, so the genesis block of the network must be checked instead. -/
+  /-- Block 0 of a network that starts with proof of stake has no proof.
+
+  So the genesis block of the network must be checked instead. -/
   | genesis
   /-- The SSZ of the proof does not read as its object. -/
   | ssz (e : Ssz.Err)
   /-- The branch in the beacon block holds `actual` nodes, not `expected`. -/
   | branchLength (expected actual : Nat)
-  /-- The trusted roots hold no root at the index `index`. -/
+  /-- The trusted roots hold no root at the index `index`.
+
+  The index is an epoch, a period of historical roots, or a place among the summaries. -/
   | noRoot (index : Nat)
   /-- The hash of the header does not climb to the trusted root of its epoch. -/
   | accumulatorBranch
@@ -199,6 +211,10 @@ inductive HeaderProofError where
   | startingNumber (number : Nat)
   /-- The accumulator `actual` of a file is not `expected`, the trusted root of its epoch. -/
   | accumulator (expected actual : Bytes32)
+  /-- The proof record of block 0 does not read as a typed proof. -/
+  | proofRecord (e : EreError)
+  /-- The epoch roots give the accumulator root `actual`, not `expected`, the one of EIP-7643. -/
+  | accumulatorRoot (expected actual : Bytes32)
   deriving ErrorRepr
 
 /-- The stable code of an error, one per constructor.
@@ -219,6 +235,8 @@ def HeaderProofError.code : HeaderProofError → UInt32
   | .beaconBranch => 12
   | .startingNumber _ => 13
   | .accumulator .. => 14
+  | .proofRecord _ => 15
+  | .accumulatorRoot .. => 16
 
 /-! ## The checks -/
 
@@ -326,7 +344,7 @@ def headerFacts (config : ChainConfig) (header : ByteArray) :
 
 /-- Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain.
 
-The type must be the one of the fork of the header. -/
+The type must be the one of the fork of the header: EthLib's reading of a SHOULD of the source. -/
 def verifyHeaderProof (config : ChainConfig) (roots : HistoryRoots) (header : ByteArray)
     (proofType : ProofType) (object : ByteArray) : Except HeaderProofError Unit := do
   let (blockHash, number, expected) ← headerFacts config header
@@ -340,9 +358,18 @@ def verifyEreBlock (config : ChainConfig) (roots : HistoryRoots) (block : EreBlo
   match block.proof with
   -- A file of the noproofs profile proves nothing.
   | none => throw .noProof
-  -- Block 0 MUST be checked against the genesis block of the network instead.
-  | some (.genesis _) => throw .genesis
   | some (.typed proofType object) => verifyHeaderProof config roots block.header proofType object
+  -- The reader keeps the proof record of block 0 unread, since a file does not name its network.
+  | some (.genesis data) => do
+    let (_, _, expected) ← headerFacts config block.header
+    -- On a network that starts with proof of stake, block 0 cannot be proven.
+    --
+    -- Its genesis block must be checked instead.
+    unless expected = .historicalHashesAccumulator do throw .genesis
+    -- Before the Merge, block 0 is in the accumulator, and its record holds a typed proof.
+    match ← (readProof 0 ⟨PROOF, data⟩).mapError .proofRecord with
+    | .typed proofType object => verifyHeaderProof config roots block.header proofType object
+    | .genesis _ => throw .genesis
 
 /-- Whether a summaries proof, as e2hs writes it, ties the hash to the chain.
 
@@ -364,6 +391,8 @@ The proof is the object of the fork of the header, in the Portal text that e2hs 
 def verifyE2hsProof (config : ChainConfig) (roots : HistoryRoots) (header proof : ByteArray) :
     Except HeaderProofError Unit := do
   let (blockHash, number, expected) ← headerFacts config header
+  -- Block 0 of a network that starts with proof of stake has no proof.
+  if number = 0 ∧ expected ≠ .historicalHashesAccumulator then throw .genesis
   match expected with
   -- Types 0 and 1 read as in ere.
   | .historicalHashesAccumulator | .historicalRoots =>
@@ -388,5 +417,12 @@ def checkEpochRoot (roots : HistoryRoots) (startingNumber : Nat) (accumulator : 
   let some root := roots.epochRoots[epoch]? | throw (.noRoot epoch)
   -- The root of the header records of the file is the root of its epoch.
   unless accumulator = root do throw (.accumulator root accumulator)
+
+/-- Whether the roots of the closed epochs give the root of the mainnet accumulator.
+
+EIP-7643 fixes that root, so these epoch roots can be trusted on mainnet. -/
+def checkMainnetEpochRoots (epochs : Array Bytes32) : Except HeaderProofError Unit := do
+  let root ← (frozenAccumulatorRoot epochs).mapError .ssz
+  unless root = MAINNET_ACCUMULATOR_ROOT do throw (.accumulatorRoot MAINNET_ACCUMULATOR_ROOT root)
 
 end EthLib.Execution.History

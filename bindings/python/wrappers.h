@@ -747,6 +747,7 @@ PyObject* py_e2hs_file_name                               (PyObject* self, PyObj
 PyObject* py_ere_decode                                   (PyObject* self, PyObject* args);
 PyObject* py_ere_file_name                                (PyObject* self, PyObject* args);
 PyObject* py_history_frozen_accumulator_root              (PyObject* self, PyObject* args);
+PyObject* py_history_check_mainnet_epoch_roots            (PyObject* self, PyObject* args);
 PyObject* py_history_verify_header_proof                  (PyObject* self, PyObject* args);
 PyObject* py_history_verify_e2hs_proof                    (PyObject* self, PyObject* args);
 PyObject* py_history_check_epoch_root                     (PyObject* self, PyObject* args);

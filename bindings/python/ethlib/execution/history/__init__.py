@@ -154,7 +154,7 @@ class HistoryRoots:
 
     # The root of each epoch of the accumulator before the Merge.
     epoch_roots: Sequence[bytes]
-    # The historical roots of the beacon state, one per period before Capella.
+    # Every historical root of the beacon state: a summary sits at its period less their count.
     historical_roots: Sequence[bytes]
     # The block summary root of each historical summary of the beacon state, from Capella.
     block_summary_roots: Sequence[bytes]
@@ -163,6 +163,11 @@ class HistoryRoots:
 def frozen_accumulator_root(epochs: Sequence[bytes]) -> bytes:
     """The root of the frozen accumulator whose closed epochs have the given roots."""
     return _native.history_frozen_accumulator_root(list(epochs))
+
+
+def check_mainnet_epoch_roots(epochs: Sequence[bytes]) -> None:
+    """Check that the epoch roots give the mainnet accumulator root of EIP-7643."""
+    _native.history_check_mainnet_epoch_roots(list(epochs))
 
 
 def verify_header_proof(
@@ -213,6 +218,7 @@ __all__ = [
     "HeaderProofError",
     "HistoryRoots",
     "check_epoch_root",
+    "check_mainnet_epoch_roots",
     "decode_e2hs",
     "decode_era1",
     "decode_ere",

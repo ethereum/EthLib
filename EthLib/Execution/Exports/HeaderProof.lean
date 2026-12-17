@@ -43,6 +43,17 @@ An argument of the wrong shape has code 0. -/
 def frozenAccumulatorRootExport (args : PyValue) : Result PyValue :=
   pyExport frozenAccumulatorRootOf args
 
+/-- Check that the roots of the closed epochs give the root of the mainnet accumulator. -/
+def checkMainnetEpochRootsOf (epochs : List Bytes32) : Result Unit :=
+  toResult "epoch roots rejected" (checkMainnetEpochRoots epochs.toArray)
+
+/-- Check that the roots of the closed epochs give the root of the mainnet accumulator.
+
+An argument of the wrong shape has code 0. -/
+@[export eth_history_check_mainnet_epoch_roots]
+def checkMainnetEpochRootsExport (args : PyValue) : Result PyValue :=
+  pyExport checkMainnetEpochRootsOf args
+
 /-- Check a typed proof, as ere writes it, of a header of a named network. -/
 def verifyHeaderProofOf
     (args : String × List Bytes32 × List Bytes32 × List Bytes32 × ByteArray × Nat × ByteArray) :

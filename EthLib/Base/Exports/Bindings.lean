@@ -2276,6 +2276,9 @@ def bindings : List Binding := [
     `EthLib.Execution.History.Exports.frozenAccumulatorRootOf,
     "(epochs: list[bytes]) -> bytes",
     [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_check_mainnet_epoch_roots", `EthLib.Execution.History.checkMainnetEpochRoots,
+    "(epochs: list[bytes]) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
   ⟨"history_verify_header_proof", `EthLib.Execution.History.verifyHeaderProof,
     "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
       "block_summary_roots: list[bytes], header: bytes, proof_type: int, proof: bytes) -> None",

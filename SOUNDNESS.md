@@ -4991,11 +4991,12 @@ Before the Merge, the block hash climbs a branch of 15 nodes to the root of its 
 After it, the block hash climbs to the root of a beacon block, and that root climbs to a historical root, or from Capella to a block summary root.
 From Gloas, the leaf is the parent block hash of the bid of the next beacon block, which only a revealed payload sets.
 `verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
-`verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (`Execution/Proofs/History/HeaderProof.lean`) state that two accepted proofs of one place open one block hash, or a search over the two climbs names a SHA-256 collision.
+`verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (`Execution/Proofs/History/HeaderProof.lean`) state that two accepted climbs of one place open one block hash, or a search over the two climbs names a SHA-256 collision.
+They cover the two climbs that every check runs; no theorem states binding for `verifyHeaderProof` or `verifyE2hsProof` as a whole.
 
 The generalized index of the leaf in a beacon block is a number in EthLib, since the execution layer does not import the beacon containers.
 Each number has its derivation in a comment, from the field positions of the beacon block, its body and its payload or bid.
-No theorem ties those numbers to the beacon containers of EthLib.
+`executionProofGindex_eq` and the two theorems after it (`Engine/Proofs/HeaderProofGindex.lean`) tie each number to the path of the leaf in the beacon block containers, at every preset.
 
 The Portal text computes the index of a historical summary "from the slot" and gives no formula.
 EthLib takes the period of the slot less the number of historical roots, which froze at Capella with one root per period before it.
@@ -5007,8 +5008,13 @@ The later text makes it a vector of 11 nodes for Capella and of 12 for Deneb, wh
 `verifyE2hsProof` follows the text that the e2hs document pins, and asks the list to hold the depth of the fork of the header.
 Whether published e2hs files after Capella use that form is open.
 
-The accumulator is trusted through its root: `frozenAccumulatorRoot` gives the root of a list of epoch roots, and EIP-7643 fixes that of mainnet.
-`checkEpochRoot` compares the accumulator of an era1 or ere file with the trusted root of its epoch, and `decodeEra1_checkEpochRoot` states what it gives for an era1 file.
+The accumulator is trusted through its root: `frozenAccumulatorRoot` gives the root of a list of epoch roots, and `checkMainnetEpochRoots` compares it with the mainnet root that EIP-7643 fixes.
+`checkEpochRoot` compares the accumulator of an era1 or ere file with the trusted root of its epoch.
+
+The ere reader keeps the proof record of block 0 unread, since a file does not name its network.
+`verifyEreBlock` reads it when the configuration puts block 0 before the Merge, where the accumulator covers it.
+On a network that starts with proof of stake, block 0 has no proof.
+There both checks reject it, with an error that asks for a check of the genesis block instead.
 The trusted roots after the Merge come from a beacon state; EthLib reads them as plain lists and does not check them.
 
 ### Weak subjectivity

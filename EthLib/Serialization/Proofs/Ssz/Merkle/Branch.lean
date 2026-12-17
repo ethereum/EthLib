@@ -196,6 +196,17 @@ theorem two_pow_log2_add_mod {gindex : Nat} (named : 1 ≤ gindex) :
   rw [Nat.mod_eq_sub_mod lower, Nat.mod_eq_of_lt (by omega)]
   omega
 
+/-- The search over two climbs from the generalized index `gindex` names a SHA-256 collision.
+
+The two messages it returns differ, have 64 bytes each, and have one hash. -/
+def BranchCollision (gindex : Nat) (leaf other : Vector UInt8 32)
+    (branch otherBranch : List (Vector UInt8 32)) : Prop :=
+  ∃ a b, findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨other.toArray⟩
+      (branch.map fun node => ⟨node.toArray⟩) (otherBranch.map fun node => ⟨node.toArray⟩) =
+      some (a, b) ∧
+    a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+    Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b
+
 /-- Two valid branches at the depth and index of one generalized index open one leaf.
 
 The generalized index is at least two, and the depth is its base-2 logarithm.

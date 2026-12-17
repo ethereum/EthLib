@@ -1331,6 +1331,9 @@
 #define DOC_history_frozen_accumulator_root \
   "The root of the frozen accumulator whose closed epochs have the given roots."
 
+#define DOC_history_check_mainnet_epoch_roots \
+  "Whether the roots of the closed epochs give the root of the mainnet accumulator."
+
 #define DOC_history_verify_header_proof \
   "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain."
 

@@ -1134,6 +1134,7 @@ static PyMethodDef methods[] = {
   {"ere_decode", py_ere_decode, METH_VARARGS, DOC_ere_decode},
   {"ere_file_name", py_ere_file_name, METH_VARARGS, DOC_ere_file_name},
   {"history_frozen_accumulator_root", py_history_frozen_accumulator_root, METH_VARARGS, DOC_history_frozen_accumulator_root},
+  {"history_check_mainnet_epoch_roots", py_history_check_mainnet_epoch_roots, METH_VARARGS, DOC_history_check_mainnet_epoch_roots},
   {"history_verify_header_proof", py_history_verify_header_proof, METH_VARARGS, DOC_history_verify_header_proof},
   {"history_verify_e2hs_proof", py_history_verify_e2hs_proof, METH_VARARGS, DOC_history_verify_e2hs_proof},
   {"history_check_epoch_root", py_history_check_epoch_root, METH_VARARGS, DOC_history_check_epoch_root},

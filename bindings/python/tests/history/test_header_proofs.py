@@ -14,6 +14,7 @@ from ethlib.errors import HeaderProofError
 from ethlib.execution.history import (
     HistoryRoots,
     check_epoch_root,
+    check_mainnet_epoch_roots,
     decode_e2hs,
     decode_era1,
     frozen_accumulator_root,
@@ -104,6 +105,10 @@ def _epoch_error(fault: str) -> str:
     return f"accumulator rejected: EthLib.Execution.History.HeaderProofError.{fault}"
 
 
+def _roots_error(fault: str) -> str:
+    return f"epoch roots rejected: EthLib.Execution.History.HeaderProofError.{fault}"
+
+
 def _flip(data: bytes, at: int) -> bytes:
     return data[:at] + bytes([data[at] ^ 1]) + data[at + 1 :]
 
@@ -116,6 +121,19 @@ def test_epoch_roots_form_the_root_of_eip_7643() -> None:
 
 def test_one_epoch_root_less_changes_the_root() -> None:
     assert frozen_accumulator_root(_epoch_roots()[:-1]).hex() != ACCUMULATOR_ROOT
+
+
+def test_mainnet_check_accepts_the_epoch_roots_of_eip_7643() -> None:
+    check_mainnet_epoch_roots(_epoch_roots())
+
+
+def test_mainnet_check_rejects_a_changed_epoch_root() -> None:
+    epochs = _epoch_roots()
+    epochs[5] = _flip(epochs[5], 0)
+    actual = frozen_accumulator_root(epochs).hex()
+    fault = f"accumulatorRoot (expected := 0x{ACCUMULATOR_ROOT}) (actual := 0x{actual})"
+    with raises(HeaderProofError, _roots_error(fault)):
+        check_mainnet_epoch_roots(epochs)
 
 
 @pytest.mark.parametrize(

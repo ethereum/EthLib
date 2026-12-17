@@ -15260,10 +15260,40 @@
       {"constructor": "executionBranch", "code": 11},
       {"constructor": "beaconBranch", "code": 12},
       {"constructor": "startingNumber", "code": 13},
-      {"constructor": "accumulator", "code": 14}]}],
+      {"constructor": "accumulator", "code": 14},
+      {"constructor": "proofRecord", "code": 15},
+      {"constructor": "accumulatorRoot", "code": 16}]}],
    "error_class": "HeaderProofError",
    "docstring":
    "The root of the frozen accumulator whose closed epochs have the given roots.\n\nA list over 2048 roots fails as the SSZ error of a header proof."},
+  {"summary":
+   "Whether the roots of the closed epochs give the root of the mainnet accumulator.",
+   "signature": "(epochs: list[bytes] | tuple[bytes, ...]) -> None",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.checkMainnetEpochRoots",
+   "method": "history_check_mainnet_epoch_roots",
+   "errors":
+   [{"type": "EthLib.Execution.History.HeaderProofError",
+     "codes":
+     [{"constructor": "rlp", "code": 1},
+      {"constructor": "noFork", "code": 2},
+      {"constructor": "proofType", "code": 3},
+      {"constructor": "unsupported", "code": 4},
+      {"constructor": "noProof", "code": 5},
+      {"constructor": "genesis", "code": 6},
+      {"constructor": "ssz", "code": 7},
+      {"constructor": "branchLength", "code": 8},
+      {"constructor": "noRoot", "code": 9},
+      {"constructor": "accumulatorBranch", "code": 10},
+      {"constructor": "executionBranch", "code": 11},
+      {"constructor": "beaconBranch", "code": 12},
+      {"constructor": "startingNumber", "code": 13},
+      {"constructor": "accumulator", "code": 14},
+      {"constructor": "proofRecord", "code": 15},
+      {"constructor": "accumulatorRoot", "code": 16}]}],
+   "error_class": "HeaderProofError",
+   "docstring":
+   "Whether the roots of the closed epochs give the root of the mainnet accumulator.\n\nEIP-7643 fixes that root, so these epoch roots can be trusted on mainnet."},
   {"summary":
    "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain.",
    "signature":
@@ -15287,10 +15317,12 @@
       {"constructor": "executionBranch", "code": 11},
       {"constructor": "beaconBranch", "code": 12},
       {"constructor": "startingNumber", "code": 13},
-      {"constructor": "accumulator", "code": 14}]}],
+      {"constructor": "accumulator", "code": 14},
+      {"constructor": "proofRecord", "code": 15},
+      {"constructor": "accumulatorRoot", "code": 16}]}],
    "error_class": "HeaderProofError",
    "docstring":
-   "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain.\n\nThe type must be the one of the fork of the header."},
+   "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain.\n\nThe type must be the one of the fork of the header: EthLib's reading of a SHOULD of the source."},
   {"summary":
    "Whether the proof of a header of an e2hs file ties it to the chain.",
    "signature":
@@ -15314,7 +15346,9 @@
       {"constructor": "executionBranch", "code": 11},
       {"constructor": "beaconBranch", "code": 12},
       {"constructor": "startingNumber", "code": 13},
-      {"constructor": "accumulator", "code": 14}]}],
+      {"constructor": "accumulator", "code": 14},
+      {"constructor": "proofRecord", "code": 15},
+      {"constructor": "accumulatorRoot", "code": 16}]}],
    "error_class": "HeaderProofError",
    "docstring":
    "Whether the proof of a header of an e2hs file ties it to the chain.\n\nThe proof is the object of the fork of the header, in the Portal text that e2hs pins."},
@@ -15341,7 +15375,9 @@
       {"constructor": "executionBranch", "code": 11},
       {"constructor": "beaconBranch", "code": 12},
       {"constructor": "startingNumber", "code": 13},
-      {"constructor": "accumulator", "code": 14}]}],
+      {"constructor": "accumulator", "code": 14},
+      {"constructor": "proofRecord", "code": 15},
+      {"constructor": "accumulatorRoot", "code": 16}]}],
    "error_class": "HeaderProofError",
    "docstring":
    "Whether the accumulator root of a file is the trusted root of its epoch.\n\nThe file starts at the block `startingNumber`, as era1 files and ere files before the Merge do.\n\nThe epoch of the Merge holds only the blocks before it, as the accumulator does."},

@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Execution.History.HeaderProof
-public import EthLib.Execution.Proofs.History.Era1
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Branch
 public import EthLib.Serialization.Proofs.Ssz.Merkle.MultiproofPositions
 import EthLib.Base.Proofs.CodeInjective
@@ -13,7 +12,7 @@ A proof that passes opens one block hash at its place.
 
 Two that open different hashes there name a SHA-256 collision, which a search returns.
 
-An era1 file that passes the epoch check holds the blocks of the trusted epoch root.
+The epoch check and the mainnet check pass exactly when their roots agree.
 -/
 
 @[expose] public section
@@ -28,17 +27,6 @@ open EthLib.Serialization.Ssz
 theorem HeaderProofError.code_injective (e₁ e₂ : HeaderProofError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective HeaderProofError.code
-
-/-- The search over two climbs from the generalized index `gindex` names a SHA-256 collision.
-
-The two messages it returns differ, have 64 bytes each, and have one hash. -/
-def BranchCollision (gindex : Nat) (leaf other : Bytes32) (branch otherBranch : List Bytes32) :
-    Prop :=
-  ∃ a b, findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨other.toArray⟩
-      (branch.map fun node => ⟨node.toArray⟩) (otherBranch.map fun node => ⟨node.toArray⟩) =
-      some (a, b) ∧
-    a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
-    Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b
 
 /-- The accumulator check passes exactly when the epoch of the block has a trusted root.
 
@@ -180,15 +168,17 @@ theorem checkEpochRoot_eq_ok_iff {roots : HistoryRoots} {startingNumber : Nat}
       · simp [start, hroot, same, Ne.symm same, throw, throwThe, MonadExceptOf.throw]
   · simp [start, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
-/-- An accepted era1 file that passes the epoch check holds the blocks of the trusted root.
-
-The list of the hash and total difficulty of each block has the root of its epoch. -/
-theorem decodeEra1_checkEpochRoot {roots : HistoryRoots} {bytes : ByteArray} {era1 : Era1}
-    (decoded : decodeEra1 bytes = .ok era1)
-    (checked : checkEpochRoot roots era1.startingNumber era1.accumulator = .ok ()) :
-    ∃ root, roots.epochRoots[era1.startingNumber / MAX_ERA1_BLOCKS]? = some root ∧
-      accumulatorRoot era1.blocks = .ok root := by
-  obtain ⟨-, root⟩ := checkEpochRoot_eq_ok_iff.mp checked
-  exact ⟨era1.accumulator, root, decodeEra1_accumulator decoded⟩
+/-- The mainnet check passes exactly when the epoch roots give the root of EIP-7643. -/
+theorem checkMainnetEpochRoots_eq_ok_iff {epochs : Array Bytes32} :
+    checkMainnetEpochRoots epochs = .ok () ↔
+      frozenAccumulatorRoot epochs = .ok MAINNET_ACCUMULATOR_ROOT := by
+  unfold checkMainnetEpochRoots
+  cases hroot : frozenAccumulatorRoot epochs with
+  | error e => simp [Except.mapError, bind, Except.bind]
+  | ok root =>
+    by_cases same : root = MAINNET_ACCUMULATOR_ROOT
+    · subst same
+      simp [Except.mapError, bind, Except.bind, pure, Except.pure]
+    · simp [Except.mapError, bind, Except.bind, same, throw, throwThe, MonadExceptOf.throw]
 
 end EthLib.Execution.History

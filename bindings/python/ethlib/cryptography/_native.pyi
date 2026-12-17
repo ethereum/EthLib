@@ -1829,6 +1829,10 @@ def history_frozen_accumulator_root(epochs: list[bytes] | tuple[bytes, ...], /) 
     """The root of the frozen accumulator whose closed epochs have the given roots."""
     ...
 
+def history_check_mainnet_epoch_roots(epochs: list[bytes] | tuple[bytes, ...], /) -> None:
+    """Whether the roots of the closed epochs give the root of the mainnet accumulator."""
+    ...
+
 def history_verify_header_proof(network: str, epoch_roots: list[bytes] | tuple[bytes, ...], historical_roots: list[bytes] | tuple[bytes, ...], block_summary_roots: list[bytes] | tuple[bytes, ...], header: bytes, proof_type: int, proof: bytes, /) -> None:
     """Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain."""
     ...
