@@ -5084,6 +5084,7 @@ Not yet released.
   In Python, `RouterState` gains `peer_extensions`, so the state after `receive_rpc` lists each peer whose first RPC arrived, graylisted or not, and an event can be the bare string `"extensions_after_first"`.
   `disconnect` (new, `ethlib.networking.gossip.router`) runs the disconnection of a peer through the export `gossip_disconnect` (new), which `disconnectOf` (new, `Networking/Exports/Gossip.lean`) implements.
   Migration: handle the new event, expect the new field in a state that `receive_rpc` returns, and replace a use of `receiveRpc_graylist` that needs the state unchanged by its new form.
+
 - In Lean, era1, e2hs and ere files can be written, and when contents that the reader accepted are written again, the bytes read back with the same contents and the offsets of the writer, if the written file has fewer than `2^63` bytes ([#6558](https://github.com/ethereum/EthLib/pull/6558)).
   `encodeEra1`, `encodeE2hs` and `encodeEre` (new, `Execution/History`) write the records and the index; `encodeEre` finds the parts that a file holds from its blocks.
   They copy the accumulator and check none of the rules of the reader, so a producer should read the written bytes back.
