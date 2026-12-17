@@ -290,7 +290,8 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
       -- Its state reads as the state it starts from.
       (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) :=
-  CONSOLIDATION_REQUEST.spec_getFee feePathCode_CODE rfl hfork hcaller hsize hbound hfits (by omega)
+  CONSOLIDATION_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound
+    hfits (by omega)
 
 /-! ## A call that adds a request -/
 
@@ -323,7 +324,8 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
       else Answer state none evm := by
   have hscale := one_le_storageGasScale fork
-  refine CONSOLIDATION_REQUEST.spec_pay feePathCode_CODE rfl hfork hcaller hsize hfits (by omega)
+  refine CONSOLIDATION_REQUEST.spec_pay feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hfits
+    (by omega)
     fun _ g ss hg hlogs => Spec.consequence (addPathCode_CODE.spec_add
       (S := state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) hfork
       hstatic hacc hsize (by omega)) (fun _ h => h) ?_

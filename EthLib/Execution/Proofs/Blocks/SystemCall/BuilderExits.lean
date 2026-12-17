@@ -113,7 +113,12 @@ def BUILDER_EXIT : RequestContract where
   size_ne_zero := by simp [CODE, NatCode.size_ofNat]
   supported := supportedCode_CODE
   delegatedAddress_eq_none := delegatedAddress_CODE
+  fee := fee TARGET_EXIT_REQUESTS_PER_BLOCK
   after := afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK
+
+/-- The fee of the contract counts the requests of the block, as EIP-8282 says. -/
+private theorem fee_BUILDER_EXIT (read : U256 → U256) :
+    BUILDER_EXIT.fee read = fee TARGET_EXIT_REQUESTS_PER_BLOCK read := rfl
 
 /-! ## The blocks of the code -/
 
@@ -267,7 +272,7 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
   {substate : Substate} {returnData : ByteArray}
 
 /-- A call from another address passes the caller check for 21 gas, and goes on from byte 26. -/
-theorem user_start {Q : Evm fork Nat → Prop} (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+private theorem user_start {Q : Evm fork Nat → Prop} (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     (hgas : 21 ≤ gas)
     (next : Spec fork (At CODE message 26 [] .empty (gas - 21) state substate returnData) Q) :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) Q := by
@@ -293,12 +298,13 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
         m)
     -- The frame has at least 100,000 gas, and 100 more for each of these steps.
     (hgas : 100000 + 100 * m ≤ gas) :
+    -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the fee as a word or reverts with no output, as the code of the EIP does.
       --
       -- Its state reads as the state it starts from.
-      (Answer state (getFeeResult TARGET_EXIT_REQUESTS_PER_BLOCK
-        (storageOf state message.currentTarget) message.data message.value)) := by
+      (Answer state (BUILDER_EXIT.getFeeResult (storageOf state message.currentTarget)
+        message.data message.value)) := by
   refine user_start hcaller (by omega) ?_
   have h := builderFeeCode_CODE.spec_getFee (message := message) (state := state)
     (substate := substate) (returnData := returnData) (gas := gas - 21) hfork hsize hbound hfits
@@ -328,8 +334,7 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
       -- When the value pays the fee, the frame adds the request of the caller and the key.
-      if pays TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget)
-          message.value then
+      if BUILDER_EXIT.pays (storageOf state message.currentTarget) message.value then
         -- It stores the request words at the tail of the queue, and logs the caller and the key.
         Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
           (logData message.caller message.data) state substate evm
@@ -340,7 +345,7 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
   rw [show (26 : Nat) = 0 + 26 from rfl]
   refine builderFeeCode_CODE.spec_input hfork hsize hfits (m := m) (by omega)
     (fun hinh evm h => ?_) fun hinh g ss hg hlogs => ?_
-  · simp only [pays, fee, hinh, ite_true]
+  · simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT, fee, hinh, ite_true]
     exact h
   · rw [Nat.zero_add]
     have hF : Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
@@ -349,11 +354,11 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
       obtain ⟨h1, h2, -, -⟩ := hfits hinh
       rw [Fees.BlobBaseFee.fakeExponential_eq_partialSum h1]
       exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) h2
-    have hpays : pays TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget)
-        message.value = decide (Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
+    have hpays : BUILDER_EXIT.pays (storageOf state message.currentTarget) message.value =
+        decide (Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
           (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
           REQUEST_FEE_UPDATE_FRACTION (by decide) ≤ message.value.toNat) := by
-      simp only [pays, fee, hinh, ite_false]
+      simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT, fee, hinh, ite_false]
     rw [hpays]
     generalize Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
       (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
@@ -413,8 +418,7 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
     Spec (Meter := StateGasMeter) fork
       (Covered (At CODE message 0 [] .empty gas state substate returnData))
       (Covered fun evm =>
-        if pays TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget)
-            message.value then
+        if BUILDER_EXIT.pays (storageOf state message.currentTarget) message.value then
           Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
             (logData message.caller message.data) state substate evm
         else Answer state none evm) :=
@@ -424,7 +428,7 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
 /-! ## The system call -/
 
 /-- The three words of a record of 68 bytes, after the bytes `pre`, give the record in memory. -/
-theorem holds_record {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
+private theorem holds_record {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
     (hpre : Holds M 0 pre) (hoff : pre.size = off)
     -- The first word holds the address in its first 20 bytes.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
@@ -690,7 +694,7 @@ theorem systemCall_dequeue {env : BlockEnvironment fork} {block : State.BlockSta
     (hcode : codeAt block BUILDER_EXIT_CONTRACT_ADDRESS = .ok CODE)
     -- The counters of its storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf (.ofBlock block) BUILDER_EXIT_CONTRACT_ADDRESS))
-    -- The data has fewer than `2^256` bytes; a block calls with no data.
+    -- The data has fewer than `2^256` bytes.
     (hdata : data.size < 2 ^ 256) :
     -- The call succeeds and returns the records of at most 16 requests.
     ∃ out, systemCall env block BUILDER_EXIT_CONTRACT_ADDRESS data = .ok out ∧

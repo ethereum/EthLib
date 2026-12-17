@@ -11,7 +11,7 @@ They differ from it in two rules.
 
 The fee of a call counts the requests of the block so far above the target.
 
-A system call with input sets the inhibitor, and one with no input clears it.
+A system call with input sets the inhibitor; one with no input clears a set inhibitor.
 
 The lemmas here also run the bytes that the codes of both contracts share, at any offset.
 
@@ -44,22 +44,9 @@ def fee (target : Nat) (read : U256 → U256) : Option Nat :=
   else some (fakeExponential MIN_REQUEST_FEE (effectiveExcess target read)
     REQUEST_FEE_UPDATE_FRACTION (by decide))
 
-/-- What a call with the input `input` and the value `value` gets, when it adds no request.
-
-With no input and no value, it gets the fee as a word, or none while the inhibitor holds. -/
-def getFeeResult (target : Nat) (read : U256 → U256) (input : ByteArray) (value : U256) :
-    Option U256 :=
-  if input.size = 0 ∧ value = 0 then (fee target read).map (BitVec.ofNat 256) else none
-
-/-- A call with the value `value` pays the fee: the fee is defined and at most the value. -/
-def pays (target : Nat) (read : U256 → U256) (value : U256) : Bool :=
-  match fee target read with
-  | some f => decide (f ≤ value.toNat)
-  | none => false
-
 /-- The excess after the system call with the input `input`, for a target of `target`.
 
-An input sets the inhibitor, and no input clears it.
+An input sets the inhibitor, and no input clears a set inhibitor.
 
 Otherwise the excess is that of EIP-7002. -/
 def nextExcess (target : Nat) (input : ByteArray) (read : U256 → U256) : U256 :=
@@ -338,7 +325,7 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
       -- The frame returns the fee as a word or reverts with no output.
       --
       -- Its state reads as the state it starts from.
-      (Answer state (getFeeResult target (storageOf state message.currentTarget) message.data
+      (Answer state (feeResult (fee target (storageOf state message.currentTarget)) message.data
         message.value)) := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hsz := hc.size_lt
@@ -350,7 +337,7 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
       Nat.mod_eq_of_lt (by omega : size < 2 ^ 256)] at this
     omega
   refine hc.spec_fee hfork hfits (by omega) (fun hinh evm h => ?_) (fun hinh g ss hg _ => ?_)
-  · simp only [getFeeResult, fee, hinh, ite_true, Option.map_none, ite_self]
+  · simp only [feeResult, fee, hinh, ite_true, Option.map_none, ite_self]
     exact h
   · have hread : ∀ result (evm : Evm fork Nat),
         Answer (readTwo state message.currentTarget) result evm → Answer state result evm :=
@@ -374,12 +361,12 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
           (by fee_code) (by fee_code) (by fee_code) (by fee_code) ?_) (fun _ h => h)
           fun evm h => ?_
         · omega
-        · simp only [getFeeResult, fee, hinh, ite_false, h0, hv, and_self, ite_true,
+        · simp only [feeResult, fee, hinh, ite_false, h0, hv, and_self, ite_true,
             Option.map_some]
           exact hread _ _ h
       · refine Spec.consequence (hc.jumpi_revert hfork (hl 151 (by decide)) (by fee_code) hv
           (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
-        simp only [getFeeResult, hv, and_false, ite_false]
+        simp only [feeResult, hv, and_false, ite_false]
         exact hread _ _ h
     · have hnz : BitVec.ofNat 256 message.data.size ≠ 0 := by
         intro e
@@ -388,7 +375,7 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
         exact h0 this
       refine Spec.consequence (hc.jumpi_revert hfork (hl 146 (by decide)) (by fee_code) hnz
         (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
-      simp only [getFeeResult, h0, false_and, ite_false]
+      simp only [feeResult, h0, false_and, ite_false]
       exact hread _ _ h
 
 /-- A call from another address with `size` bytes of input reaches byte `o + 158` with the fee. -/

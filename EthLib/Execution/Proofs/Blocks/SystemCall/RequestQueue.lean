@@ -47,6 +47,18 @@ def getFee (factor fraction : Nat) (hfraction : 0 < fraction) (excess : U256) : 
   -- The fraction is positive, as the EIP divides by it.
   else some (fakeExponential factor excess.toNat fraction hfraction)
 
+/-- What a call with the input `input` and the value `value` gets, when it adds no request.
+
+With no input and no value, it gets the fee `fee` as a word, or none while the inhibitor holds. -/
+def feeResult (fee : Option Nat) (input : ByteArray) (value : U256) : Option U256 :=
+  if input.size = 0 ∧ value = 0 then fee.map (BitVec.ofNat 256) else none
+
+/-- A call with the value `value` pays the fee `fee`: the fee is defined and at most the value. -/
+def paysFee (fee : Option Nat) (value : U256) : Bool :=
+  match fee with
+  | some f => decide (f ≤ value.toNat)
+  | none => false
+
 /-- The loop of the fee stops within `m` steps, and computes on words with no overflow.
 
 The loop of the code fixes the factor at 1. -/
@@ -281,7 +293,7 @@ def FEE_LOOP_NUMBER : Nat :=
 
 /-- A code runs the loop of the fee from byte `o + 69` to byte `o + 112`.
 
-Both contracts hold it at `o = 0`.
+The EIP-7002 and EIP-7251 contracts hold it at `o = 0`, and the builder exit contract at 22.
 
 Its bytes there are those of the loop, but for two jump destinations, which move by `o`. -/
 structure FeeLoopCode (code : ByteArray) (o : Nat) : Prop where
@@ -865,6 +877,10 @@ structure RequestContract where
   delegatedAddress_eq_none : delegatedAddress code = none
   /-- The divisor of the excess is positive, so the fee never divides by 0. -/
   feeFraction_pos : 0 < feeFraction := by decide
+  /-- The fee to add a request with the storage `read`, or none while the inhibitor holds.
+
+  By default, it is the fee of EIP-7002, from the stored excess alone. -/
+  fee : (U256 → U256) → Option Nat := fun read => getFee minFee feeFraction feeFraction_pos (read 0)
   /-- The storage after the system call with an input, from the storage before it.
 
   By default, the call takes the requests whatever its input. -/
@@ -883,21 +899,17 @@ theorem requestContract? : c.entry.requestContract? = some (c.type, c.entry.addr
 theorem addedAt : Precompiles.addedAt c.entry.address.toU256.toNat = none :=
   SystemContract.addedAt_of_mem_SYSTEM_CONTRACTS c.mem
 
-/-- The fee to add a request with the storage `read`, or none while the inhibitor holds. -/
-def fee (read : U256 → U256) : Option Nat :=
-  getFee c.minFee c.feeFraction c.feeFraction_pos (read 0)
+/-- The fee of the contract is that of EIP-7002, from the stored excess alone. -/
+def FeeOfExcess : Prop :=
+  ∀ read, c.fee read = getFee c.minFee c.feeFraction c.feeFraction_pos (read 0)
 
-/-- What a call with the input `input` and the value `value` gets, when it adds no request.
-
-With no input and no value, it gets the fee as a word, or none while the inhibitor holds. -/
+/-- What a call with the input `input` and the value `value` gets, when it adds no request. -/
 def getFeeResult (read : U256 → U256) (input : ByteArray) (value : U256) : Option U256 :=
-  if input.size = 0 ∧ value = 0 then (c.fee read).map (BitVec.ofNat 256) else none
+  feeResult (c.fee read) input value
 
-/-- A call with the value `value` pays the fee: the fee is defined and at most the value. -/
+/-- A call with the value `value` pays the fee of the contract. -/
 def pays (read : U256 → U256) (value : U256) : Bool :=
-  match c.fee read with
-  | some f => decide (f ≤ value.toNat)
-  | none => false
+  paysFee (c.fee read) value
 
 /-- The code takes requests from its queue in each system frame with at least `budget` gas. -/
 def Dequeues (fork : Fork) (budget : Nat) : Prop :=

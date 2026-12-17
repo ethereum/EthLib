@@ -5,7 +5,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
 /-!
 # Proofs: the start of the system call of a request contract
 
-The codes of EIP-7002 and EIP-7251 start their system call with the same 23 bytes, at two offsets.
+The codes of EIP-7002, EIP-7251 and EIP-8282 start their system call with the same 23 bytes.
 
 Those bytes read the tail and the head of the queue, and take at most the maximum of requests.
 
