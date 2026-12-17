@@ -251,16 +251,22 @@ theorem latestBlockHeader_slot_lt_of_processBlockHeader {gloas : .glamsterdam �
   rw [← inputs.slot, ← inputs.latestBlockHeader, ← same]
   exact newer
 
-/-- From Gloas, after the parent payload and the header, the builder debt is settled.
-
-The latest block is then at the slot of the state, which is not the first slot. -/
+/-- From Gloas, after the parent payload and the header, the builder debt is settled. -/
 theorem BuilderDebtCovered.headed {gloas : .glamsterdam ≤ fork}
+    -- The block, the state `parented` after its parent payload and `headed` after its header.
     {block : BeaconBlock preset fork} {parented headed : BeaconState preset fork}
+    -- The invariant holds at `state`.
     (holds : BuilderDebtCovered state gloas)
+    -- The parent payload of the block takes `state` to `parented`.
     (parentOk : Consensus.processParentExecutionPayload config checks state gloas block.body =
       .ok parented)
+    -- The header of the block takes `parented` to `headed`.
     (headedOk : processBlockHeader parented block = .ok headed) :
-    BuilderDebtSettled headed gloas ∧ headed.latestBlockHeader.slot = headed.slot ∧
+    -- The form inside a block holds at `headed`.
+    BuilderDebtSettled headed gloas ∧
+      -- The latest block header of `headed` is at its slot.
+      headed.latestBlockHeader.slot = headed.slot ∧
+      -- That slot is not the first slot.
       headed.slot ≠ 0 := by
   have older := latestBlockHeader_slot_lt_of_processBlockHeader parentOk headedOk
   obtain ⟨settled, placed⟩ :=
@@ -273,26 +279,23 @@ theorem BuilderDebtCovered.headed {gloas : .glamsterdam ≤ fork}
   rw [zero] at older
   exact absurd older (by simp)
 
-/-- From Gloas, a block as a whole keeps each builder's debt covered.
-
-The preset needs a positive payment quorum and at least two slots in an epoch.
-
-Each registry must hold at most 2^40 entries after the block. -/
-theorem BuilderDebtCovered.processBlock (positive : preset.PaymentQuorumPositive)
-    -- An epoch must have at least two slots.
-    --
-    -- Then the current epoch is never the far future one.
+/-- From Gloas, a block as a whole keeps each builder's debt covered. -/
+theorem BuilderDebtCovered.processBlock
+    -- The payment quorum of the preset is positive.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots, and the fork is Gloas or later.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+    -- The block is `block`, and each builder's debt is covered at `state`.
     {block : BeaconBlock preset fork} (holds : BuilderDebtCovered state gloas)
-    -- Each registry must hold at most 2^40 entries, so that a withdrawal index names one builder.
-    --
-    -- The state transition does not bound the registries, so the theorems assume both bounds.
-    --
-    -- They assume them after the block or at the end of a chain, since no step shrinks a registry.
+    -- The registry of validators of `after` holds at most 2^40 entries.
     (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders of `after` holds at most 2^40 entries.
     (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- The block takes `state` to `after`.
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    -- Each builder's debt is covered at `after`.
     BuilderDebtCovered after gloas := by
+  -- The transition does not bound the registries, so both bounds of 2^40 entries are assumed.
   obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk,
     withdrawnOk, biddedOk, votedFrame, operatedOk, syncedFrame, grows, size⟩ :=
     processBlock_gloas_steps gloas computed
@@ -300,7 +303,9 @@ theorem BuilderDebtCovered.processBlock (positive : preset.PaymentQuorumPositive
   obtain ⟨settled, placed, started⟩ := holds.headed parentOk headedOk
   -- The withdrawals keep the form inside a block, and the bid restores the invariant.
   have withdrawnInputs := payloadInputs_processWithdrawals withdrawnOk
+  -- No step shrinks a registry, and 2^40 entries make a withdrawal index name one builder.
   have paid := settled.processWithdrawals (Nat.le_trans grows validatorsFit)
+    -- With two slots in an epoch, the current epoch is never the far future one.
     (by rw [size]; exact buildersFit) (getCurrentEpoch_ne_farFuture twoSlots headed) withdrawnOk
   have bidInputs := payloadInputs_processExecutionPayloadBid biddedOk
   have bidSlot : bidded.slot = headed.slot := bidInputs.slot.trans withdrawnInputs.slot
@@ -363,19 +368,23 @@ theorem processSlots_registryGrows {slot : Slot}
   obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   exact advanceSlots_registryGrows advanced
 
-/-- From Gloas, each valid block keeps each builder's debt covered, with the slots before it.
-
-The preset needs a positive payment quorum and at least two slots in an epoch.
-
-Each registry must hold at most 2^40 entries after the block. -/
-theorem BuilderDebtCovered.stateTransition (positive : preset.PaymentQuorumPositive)
+/-- From Gloas, each valid block keeps each builder's debt covered, with the slots before it. -/
+theorem BuilderDebtCovered.stateTransition
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
+    -- The preset has at least two slots in an epoch.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    -- The invariant holds at `state`.
     (holds : BuilderDebtCovered state gloas)
+    -- The registry of validators holds at most 2^40 entries after the block.
     (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries after the block.
     (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- The slots and the block take `state` to `after`.
     (computed : Consensus.stateTransition config checks engine state signed validateResult =
       .ok after) :
+    -- The invariant holds at `after`.
     BuilderDebtCovered after gloas := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   exact (holds.processSlots positive run.advancedOk).processBlock positive twoSlots validatorsFit
@@ -420,20 +429,23 @@ theorem stateTransitions_buildersGrow (gloas : .glamsterdam ≤ fork) {validateR
       (by rw [← builders]; exact processBlock_buildersGrow gloas run.block.processedOk)
       (stateTransitions_buildersGrow gloas restOk)
 
-/-- From Gloas, a chain of valid blocks keeps each builder's debt covered.
-
-The preset needs a positive payment quorum and at least two slots in an epoch.
-
-Each registry must hold at most 2^40 entries at the end of the chain. -/
-theorem BuilderDebtCovered.stateTransitions (positive : preset.PaymentQuorumPositive)
+/-- From Gloas, a chain of valid blocks keeps each builder's debt covered. -/
+theorem BuilderDebtCovered.stateTransitions
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
+    -- The preset has at least two slots in an epoch.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
     {validateResult : Bool} :
     ∀ {blocks : List (SignedBeaconBlock preset fork)} {state after : BeaconState preset fork},
+      -- The invariant holds at `state`.
       BuilderDebtCovered state gloas →
+      -- Each registry holds at most 2^40 entries at the end of the chain.
       after.validators.data.size ≤ 2 ^ 40 → (after.builders gloas).data.size ≤ 2 ^ 40 →
+      -- The blocks, each with the slots before it, take `state` to `after`.
       blocks.foldlM (fun state signed =>
         Consensus.stateTransition config checks engine state signed validateResult) state =
           .ok after →
+      -- The invariant holds at `after`.
       BuilderDebtCovered after gloas
   | [], _, _, holds, _, _, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
@@ -455,20 +467,25 @@ theorem BuilderDebtCovered.stateTransitions (positive : preset.PaymentQuorumPosi
 def ForkedBuilderDebtCovered (forked : ForkedBeaconState preset) : Prop :=
   ∀ gloas : .glamsterdam ≤ forked.fork, BuilderDebtCovered forked.state gloas
 
-/-- An upgrade keeps a property of the states from Gloas that the upgrade to Heze keeps.
-
-The upgrade to Gloas must establish it. -/
+/-- An upgrade keeps a property of the states from Gloas that the upgrade to Heze keeps. -/
 private theorem upgradeNext_fromGloas
+    -- A property of the states from Gloas.
     {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
+    -- The upgrade to Gloas establishes it.
     (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
       upgradeToGloas config checks pre = .ok post → property _ post (by decide))
+    -- The upgrade to Heze keeps it.
     (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .hegota},
       property _ pre (by decide) → upgradeToHeze config pre = .ok post →
         property _ post (by decide))
+    -- A state `pre` of any fork, and a state `post` of a later fork.
     {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    -- The property holds at `pre` if its fork is Gloas or later.
     (holds : ∀ gloas : .glamsterdam ≤ pre.fork, property _ pre.state gloas)
+    -- The next upgrade takes `pre` to `post`.
     (computed : Consensus.upgradeNext config checks pre = .ok post) :
+    -- The property holds at `post` if its fork is Gloas or later.
     ∀ gloas : .glamsterdam ≤ post.val.fork, property _ post.val.state gloas := by
   obtain ⟨fork, state⟩ := pre
   cases fork <;>
@@ -483,19 +500,23 @@ private theorem upgradeNext_fromGloas
         | exact fun _ => toGloas upgraded
         | exact fun _ => toHeze (holds (Nat.le_refl _)) upgraded)
 
-/-- The upgrades due at a slot keep a property of the states from Gloas.
-
-The upgrade to Gloas must establish it, and the upgrade to Heze keep it. -/
+/-- The upgrades due at a slot keep a property of the states from Gloas. -/
 theorem processUpgrades_fromGloas
+    -- A property of the states from Gloas.
     {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
+    -- The upgrade to Gloas establishes it.
     (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
       upgradeToGloas config checks pre = .ok post → property _ post (by decide))
+    -- The upgrade to Heze keeps it.
     (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .hegota},
       property _ pre (by decide) → upgradeToHeze config pre = .ok post →
         property _ post (by decide))
     {forked after : ForkedBeaconState preset}
+    -- The property holds at `forked` if its fork is Gloas or later.
     (holds : ∀ gloas : .glamsterdam ≤ forked.fork, property _ forked.state gloas)
+    -- The upgrades due at the slot of `forked` take it to `after`.
     (computed : Consensus.processUpgrades config checks forked = .ok after) :
+    -- The property holds at `after` if its fork is Gloas or later.
     ∀ gloas : .glamsterdam ≤ after.fork, property _ after.state gloas :=
   processUpgrades_induction
     (property := fun upgraded => ∀ gloas : .glamsterdam ≤ upgraded.fork,
@@ -544,23 +565,26 @@ theorem ForkedBuilderDebtCovered.processSlotsAcross (positive : preset.PaymentQu
   ForkedBuilderDebtCovered.advanceSlotsAcross positive holds
     (processSlotsAcross_ok_iff.mp computed).2
 
-/-- From Gloas, each valid block keeps each builder's debt covered, from a state of any fork.
-
-The upgrades on the way to the slot of the block keep it too.
-
-The preset needs a positive payment quorum and at least two slots in an epoch.
-
-From Gloas, each registry must hold at most 2^40 entries after the block. -/
-theorem ForkedBuilderDebtCovered.stateTransitionAcross (positive : preset.PaymentQuorumPositive)
+/-- From Gloas, each valid block keeps each builder's debt covered, from a state of any fork. -/
+theorem ForkedBuilderDebtCovered.stateTransitionAcross
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
+    -- The preset has at least two slots in an epoch.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {fork : Base.Fork}
     {engine : ExecutionEngine preset fork} {forked : ForkedBeaconState preset}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
-    {after : BeaconState preset fork} (holds : ForkedBuilderDebtCovered forked)
+    {after : BeaconState preset fork}
+    -- The invariant holds at `forked` if its fork is Gloas or later.
+    (holds : ForkedBuilderDebtCovered forked)
+    -- From Gloas, the registry of validators holds at most 2^40 entries after the block.
     (validatorsFit : .glamsterdam ≤ fork → after.validators.data.size ≤ 2 ^ 40)
+    -- From Gloas, the registry of builders holds at most 2^40 entries after the block.
     (buildersFit : ∀ gloas : .glamsterdam ≤ fork, (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- The slots, with the upgrades on the way, and the block take `forked` to `after`.
     (computed :
       Consensus.stateTransitionAcross config checks engine forked signed validateResult =
         .ok after) :
+    -- The invariant holds at `after` if its fork is Gloas or later.
     ForkedBuilderDebtCovered ⟨fork, after⟩ := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
   have advancedHolds := holds.processSlotsAcross positive slotsOk

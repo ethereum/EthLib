@@ -34,20 +34,23 @@ open Base Uint64 Serialization.Ssz Cryptography.Bls
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork}
 
-/-- One slot step runs the caching, then keeps the buffer of block roots and the latest header.
-
-It keeps the genesis time.
-
-From Gloas it also keeps the latest block hash and the latest bid.
-
-It moves to the next slot. -/
+/-- One slot step runs the caching, then keeps what the caching wrote and moves to the next slot. -/
 theorem advanceSlot_cachedRoots
+    -- One slot step takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after) :
-    ∃ cached, processSlot state = .ok cached ∧ after.genesisTime = cached.genesisTime ∧
+    -- The caching of the slot takes `state` to some state `cached`.
+    ∃ cached, processSlot state = .ok cached ∧
+      -- The genesis time of `cached` stays.
+      after.genesisTime = cached.genesisTime ∧
+      -- The buffer of block roots of `cached` stays.
       after.blockRoots = cached.blockRoots ∧
+      -- The latest block header of `cached` stays.
       after.latestBlockHeader = cached.latestBlockHeader ∧
+      -- The latest block hash, a field from Gloas, stays.
       after.latestBlockHash = cached.latestBlockHash ∧
+      -- The latest bid, a field from Gloas, stays.
       after.latestExecutionPayloadBid = cached.latestExecutionPayloadBid ∧
+      -- The slot moves up by one.
       after.slot.toNat = state.slot.toNat + 1 := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   refine ⟨run.cached, run.cachedOk, ?_⟩
@@ -221,18 +224,21 @@ theorem header_unfilled_of_filled {header filled : BeaconBlockHeader} {stateRoot
   · simp only [empty, ↓reduceIte] at equation
     exact absurd (equation ▸ unfilled) empty
 
-/-- The root of the header after a slot is that of the header at the end, or of the header before.
-
-The header before counts only when the slot leaves it unfilled.
-
-Then the state before hashes to zero. -/
+/-- The root of the header after a slot is that of the header at the end, or of the one before. -/
 theorem hashTreeRoot_latestBlockHeader_advanceSlots {count : Nat}
+    -- The states `next` after the first slot and `last` at the end.
     {next last : BeaconState preset fork}
+    -- One slot step takes `state` to `next`.
     (step : advanceSlot config checks state = .ok next)
+    -- Some more slots take `next` to `last`.
     (rest : advanceSlots config checks count next = .ok last) {root : Root}
+    -- The header of `next` hashes to `root`.
     (rooted : hashTreeRoot next.latestBlockHeader = .ok root) :
+    -- The header of `last` hashes to `root`.
     hashTreeRoot last.latestBlockHeader = .ok root ∨
+      -- Or `state` hashes to zero.
       (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
+        -- And the header of `state` hashes to `root`.
         hashTreeRoot state.latestBlockHeader = .ok root) := by
   obtain ⟨stateRoot, hashed, header⟩ := advanceSlot_latestBlockHeader step
   by_cases filled : next.latestBlockHeader.stateRoot = Vector.replicate 32 0
@@ -241,18 +247,24 @@ theorem hashTreeRoot_latestBlockHeader_advanceSlots {count : Nat}
     exact .inr ⟨zero ▸ hashed, rooted⟩
   · exact .inl (by rw [advanceSlots_latestBlockHeader_of_nonzero filled rest]; exact rooted)
 
-/-- A root that some slots make readable was readable before them, or comes from the header.
-
-It is the root of the header at the end.
-
-Or the state before hashes to zero, and it is the root of the header before. -/
+/-- A root that some slots make readable was readable before them, or comes from the header. -/
 theorem getBlockRootAtSlot_advanceSlots :
+    -- Some slots take `state` to `after`.
     ∀ (count : Nat) {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after → ∀ {slot : Slot} {root : Root},
+      -- The state `after` reads `root` as the block root at `slot`.
       getBlockRootAtSlot after slot = .ok root →
-      (slot < state.slot ∧ getBlockRootAtSlot state slot = .ok root) ∨
-        (state.slot ≤ slot ∧ (hashTreeRoot after.latestBlockHeader = .ok root ∨
+      -- The slot is before that of `state`.
+      (slot < state.slot ∧
+        -- The state `state` reads the same root at the slot.
+        getBlockRootAtSlot state slot = .ok root) ∨
+        -- Or the slot is at or after that of `state`.
+        (state.slot ≤ slot ∧
+          -- The header of `after` hashes to `root`.
+          (hashTreeRoot after.latestBlockHeader = .ok root ∨
+          -- Or `state` hashes to zero.
           (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
+            -- The header of `state` hashes to `root`.
             hashTreeRoot state.latestBlockHeader = .ok root)))
   | 0, state, after, computed, slot, root, read => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed

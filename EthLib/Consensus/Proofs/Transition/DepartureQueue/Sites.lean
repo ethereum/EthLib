@@ -64,14 +64,25 @@ private theorem DepartureCoverage.step_charges {x y : ForkedBeaconState preset}
 
 /-- An exit scheduling operation supplies a call with exactly its input and output queues. -/
 private theorem exitQueueCall_of_computed {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {amount : Gwei} {epoch : Epoch}
+    -- The exit queue, for the balance `amount`, takes `s` to `t` and gives the exit `epoch`.
     (ok : computeExitEpochAndUpdateChurn config s electra amount = .ok (t, epoch)) :
+    -- Some call of the balance queue matches the step.
     ∃ call : DepartureQueueCall,
+      -- The call starts from the earliest exit epoch of `s`.
       call.earliest = s.earliestExitEpoch electra ∧
+      -- The call starts from the exit balance to consume of `s`.
       call.available = s.exitBalanceToConsume electra ∧
-      call.amount = amount ∧ call.epoch = epoch ∧
+      -- The call spends `amount`.
+      call.amount = amount ∧
+      -- The call gives the exit `epoch`.
+      call.epoch = epoch ∧
+      -- The balance the call leaves is the exit balance to consume of `t`.
       call.left = t.exitBalanceToConsume electra ∧
+      -- The rate of the call is the exit churn limit of `s`.
       exitChurnLimitAtFork config s = .ok call.rate ∧
+      -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first := by
   -- The result is a pair, so the equation is taken apart by its components.
   obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps ok
@@ -80,14 +91,25 @@ private theorem exitQueueCall_of_computed {fork : Fork} {s t : BeaconState prese
 
 /-- A consolidation scheduling operation supplies its exact balance-queue call. -/
 private theorem consolidationQueueCall_of_computed {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {amount : Gwei} {epoch : Epoch}
+    -- The consolidation queue, for `amount`, takes `s` to `t` and gives the consolidation `epoch`.
     (ok : computeConsolidationEpochAndUpdateChurn config s electra amount = .ok (t, epoch)) :
+    -- Some call of the balance queue matches the step.
     ∃ call : DepartureQueueCall,
+      -- The call starts from the earliest consolidation epoch of `s`.
       call.earliest = s.earliestConsolidationEpoch electra ∧
+      -- The call starts from the consolidation balance to consume of `s`.
       call.available = s.consolidationBalanceToConsume electra ∧
-      call.amount = amount ∧ call.epoch = epoch ∧
+      -- The call spends `amount`.
+      call.amount = amount ∧
+      -- The call gives the consolidation `epoch`.
+      call.epoch = epoch ∧
+      -- The balance the call leaves is the consolidation balance to consume of `t`.
       call.left = t.consolidationBalanceToConsume electra ∧
+      -- The rate of the call is the consolidation churn limit of `s`.
       getConsolidationChurnLimit config s = .ok call.rate ∧
+      -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first := by
   obtain ⟨run, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps ok
   exact ⟨⟨_, _, run.firstEpoch, run.perEpochChurn, amount, run.epoch, run.left, run.placed⟩,
@@ -95,17 +117,31 @@ private theorem consolidationQueueCall_of_computed {fork : Fork} {s t : BeaconSt
 
 /-- An initiated exit spends its old effective balance and retains the assigned queue epoch. -/
 private theorem initiateExit_call {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {index : ValidatorIndex}
+    -- Initiating the exit of the validator at `index` takes `s` to `t`.
     (ok : initiateValidatorExit config s index = .ok t) :
+    -- The state stays, or some validator `v` and some call of the balance queue match the step.
     t = s ∨ ∃ (v : Validator) (call : DepartureQueueCall),
-      getValidator s index = .ok v ∧ v.exitEpoch = FAR_FUTURE_EPOCH ∧
+      -- The validator at `index` of `s` is `v`.
+      getValidator s index = .ok v ∧
+      -- The exit epoch of `v` is unset.
+      v.exitEpoch = FAR_FUTURE_EPOCH ∧
+      -- The call spends the effective balance of `v`.
       call.amount = v.effectiveBalance ∧
+      -- The call starts from the earliest exit epoch of `s`.
       call.earliest = s.earliestExitEpoch electra ∧
+      -- The call starts from the exit balance to consume of `s`.
       call.available = s.exitBalanceToConsume electra ∧
+      -- The call gives the earliest exit epoch of `t`.
       call.epoch = t.earliestExitEpoch electra ∧
+      -- The balance the call leaves is the exit balance to consume of `t`.
       call.left = t.exitBalanceToConsume electra ∧
+      -- The rate of the call is the exit churn limit of `s`.
       exitChurnLimitAtFork config s = .ok call.rate ∧
+      -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
+      -- The validator at `index` of `t` exits at the epoch of the call.
       ∃ next, getValidator t index = .ok next ∧ next.exitEpoch = call.epoch := by
   obtain ⟨v, found, unchanged | ⟨far, queued, epoch, withdrawable, scheduled, _, set⟩⟩ :=
     initiateValidatorExit_ok ok
@@ -137,16 +173,31 @@ private theorem initiateExit_other {fork : Fork} {s t : BeaconState preset fork}
 
 /-- A newly assigned exit identifies the unique registry entry charged by its call. -/
 private theorem initiateExit_charge {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {index other : ValidatorIndex} {old next : Validator}
+    -- Initiating the exit of the validator at `index` takes `s` to `t`.
     (ok : initiateValidatorExit config s index = .ok t)
+    -- The validator at `other` is `old` in `s` and `next` in `t`.
     (before : getValidator s other = .ok old) (after : getValidator t other = .ok next)
+    -- The exit epoch of `old` is unset, and that of `next` is assigned.
     (unset : old.exitEpoch = FAR_FUTURE_EPOCH) (assigned : next.exitEpoch ≠ FAR_FUTURE_EPOCH) :
-    other = index ∧ ∃ call : DepartureQueueCall,
-      call.amount = old.effectiveBalance ∧ call.epoch = next.exitEpoch ∧
+    -- The validator index `other` is `index`.
+    other = index ∧
+      -- Some call of the balance queue matches the step.
+      ∃ call : DepartureQueueCall,
+      -- The call spends the effective balance of `old`.
+      call.amount = old.effectiveBalance ∧
+      -- The call gives the exit epoch of `next`.
+      call.epoch = next.exitEpoch ∧
+      -- The call starts from the earliest exit epoch of `s`.
       call.earliest = s.earliestExitEpoch electra ∧
+      -- The call starts from the exit balance to consume of `s`.
       call.available = s.exitBalanceToConsume electra ∧
+      -- The call gives the earliest exit epoch of `t`.
       call.epoch = t.earliestExitEpoch electra ∧
+      -- The balance the call leaves is the exit balance to consume of `t`.
       call.left = t.exitBalanceToConsume electra ∧
+      -- The rate of the call is the exit churn limit of `s`.
       exitChurnLimitAtFork config s = .ok call.rate := by
   have differentStates : t ≠ s := by
     intro same
@@ -167,23 +218,32 @@ private theorem initiateExit_charge {fork : Fork} {s t : BeaconState preset fork
     subst v later
     exact ⟨rfl, call, amount, epoch.symm, earliest, available, placed, left, rate⟩
 
-/-- Partial withdrawals may spend exit capacity while leaving every validator unchanged.
-
-A request that spends it queues the amount of its call, from the epoch of the call plus the delay.
--/
+/-- Partial withdrawals may spend exit capacity while leaving every validator unchanged. -/
 private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {index : ValidatorIndex} {v : Validator} {amount owed : Gwei}
+    -- The partial withdrawal request of the validator at `index` takes `s` to `t`.
     (ok : requestPartialWithdrawal config s electra index v amount owed = .ok t) :
+    -- The registry stays.
     t.validators = s.validators ∧
+      -- The state stays, or some call of the balance queue matches the step.
       (t = s ∨ ∃ call : DepartureQueueCall,
+        -- The call starts from the earliest exit epoch of `s`.
         call.earliest = s.earliestExitEpoch electra ∧
+        -- The call starts from the exit balance to consume of `s`.
         call.available = s.exitBalanceToConsume electra ∧
+        -- The call gives the earliest exit epoch of `t`.
         call.epoch = t.earliestExitEpoch electra ∧
+        -- The balance the call leaves is the exit balance to consume of `t`.
         call.left = t.exitBalanceToConsume electra ∧
+        -- The rate of the call is the exit churn limit of `s`.
         exitChurnLimitAtFork config s = .ok call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
+        -- The queue of partial withdrawals gains an entry for `index` with the amount of the call.
         ∃ withdrawable : Epoch, (t.pendingPartialWithdrawals electra).data =
             (s.pendingPartialWithdrawals electra).data.push ⟨index, call.amount, withdrawable⟩ ∧
+          -- The entry is withdrawable from the epoch of the call plus the withdrawability delay.
           withdrawable.toNat =
             call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) := by
   simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok] at ok
@@ -209,16 +269,27 @@ private theorem partialWithdrawal_call {fork : Fork} {s t : BeaconState preset f
 
 /-- Scheduling a consolidation spends the source balance before changing its exit epoch. -/
 theorem queueConsolidation_call {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
+    -- Queueing the consolidation of `source` into the target takes `s` to `t`.
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
+    -- Some call of the balance queue matches the step.
     ∃ call : DepartureQueueCall,
+      -- The call spends the effective balance of `source`.
       call.amount = source.effectiveBalance ∧
+      -- The call starts from the earliest consolidation epoch of `s`.
       call.earliest = s.earliestConsolidationEpoch electra ∧
+      -- The call starts from the consolidation balance to consume of `s`.
       call.available = s.consolidationBalanceToConsume electra ∧
+      -- The call gives the earliest consolidation epoch of `t`.
       call.epoch = t.earliestConsolidationEpoch electra ∧
+      -- The balance the call leaves is the consolidation balance to consume of `t`.
       call.left = t.consolidationBalanceToConsume electra ∧
+      -- The rate of the call is the consolidation churn limit of `s`.
       getConsolidationChurnLimit config s = .ok call.rate ∧
+      -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
+      -- The source validator of `t` exits at the epoch of the call.
       ∃ next, getValidator t sourceIndex = .ok next ∧ next.exitEpoch = call.epoch := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
   obtain ⟨call, earliest, available, amount, placed, left, rate, firstOk⟩ :=
@@ -243,18 +314,34 @@ private theorem queueConsolidation_other {fork : Fork} {s t : BeaconState preset
 
 /-- A consolidation charge comes from its unique source and uses that source's old balance. -/
 private theorem queueConsolidation_charge {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later, with validator indices `sourceIndex`, `targetIndex`, `other`.
     (electra : .pectra ≤ fork) {sourceIndex targetIndex other : ValidatorIndex}
     {source old next : Validator}
+    -- The validator at `sourceIndex` of `s` is `source`.
     (sourceFound : getValidator s sourceIndex = .ok source)
+    -- Queueing the consolidation of `source` into the target takes `s` to `t`.
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t)
+    -- The validator at `other` is `old` in `s` and `next` in `t`.
     (before : getValidator s other = .ok old) (after : getValidator t other = .ok next)
+    -- The exit epoch of `old` is unset, and that of `next` is assigned.
     (unset : old.exitEpoch = FAR_FUTURE_EPOCH) (assigned : next.exitEpoch ≠ FAR_FUTURE_EPOCH) :
-    other = sourceIndex ∧ ∃ call : DepartureQueueCall,
-      call.amount = old.effectiveBalance ∧ call.epoch = next.exitEpoch ∧
+    -- The validator index `other` is `sourceIndex`.
+    other = sourceIndex ∧
+      -- Some call of the balance queue matches the step.
+      ∃ call : DepartureQueueCall,
+      -- The call spends the effective balance of `old`.
+      call.amount = old.effectiveBalance ∧
+      -- The call gives the exit epoch of `next`.
+      call.epoch = next.exitEpoch ∧
+      -- The call starts from the earliest consolidation epoch of `s`.
       call.earliest = s.earliestConsolidationEpoch electra ∧
+      -- The call starts from the consolidation balance to consume of `s`.
       call.available = s.consolidationBalanceToConsume electra ∧
+      -- The call gives the earliest consolidation epoch of `t`.
       call.epoch = t.earliestConsolidationEpoch electra ∧
+      -- The balance the call leaves is the consolidation balance to consume of `t`.
       call.left = t.consolidationBalanceToConsume electra ∧
+      -- The rate of the call is the consolidation churn limit of `s`.
       getConsolidationChurnLimit config s = .ok call.rate := by
   have sameIndex : other = sourceIndex := by
     by_contra different
@@ -271,20 +358,34 @@ private theorem queueConsolidation_charge {fork : Fork} {s t : BeaconState prese
   exact ⟨rfl, call, amount, epoch.symm, earliest, available, placed, left, rate⟩
 
 private theorem queueConsolidation_indexedTrace_site {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
+    -- The validator at `sourceIndex` of `s` is `source`.
     (sourceFound : getValidator s sourceIndex = .ok source)
+    -- Queueing the consolidation of `source` into the target takes `s` to `t`.
     (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
+    -- Some indexed call of the balance queue matches the step.
     ∃ called : IndexedDepartureCall preset config,
+      -- The first epoch of the call is past the seed lookahead of the current epoch of `s`.
       (getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ called.call.first.toNat ∧
+      -- The call takes the consolidation queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) [called.call]
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
+      -- The rate of the call is the consolidation churn limit of `s`.
       getConsolidationChurnLimit config s = .ok called.call.rate ∧
+      -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
       computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first ∧
+      -- The call appends no partial withdrawal.
       called.entry = none ∧
+      -- Each validator with an exit newly assigned from `s` to `t` matches the call.
       ∀ other old next, getValidator s other = .ok old → getValidator t other = .ok next →
         old.exitEpoch = FAR_FUTURE_EPOCH → next.exitEpoch ≠ FAR_FUTURE_EPOCH →
-        called.index = some other.toNat ∧ called.call.epoch = next.exitEpoch ∧
+        -- The call is tagged with that validator.
+        called.index = some other.toNat ∧
+          -- The validator exits at the epoch of the call.
+          called.call.epoch = next.exitEpoch ∧
+          -- The effective balance of the validator in `s` is the amount of the call.
           called.call.amount = old.effectiveBalance := by
   obtain ⟨call, amount, earliest, available, placed, left, rate, firstOk, later, read, epoch⟩ :=
     queueConsolidation_call electra ok
@@ -304,18 +405,26 @@ private theorem queueConsolidation_indexedTrace_site {fork : Fork} {s t : Beacon
     subst old next
     exact ⟨rfl, epoch.symm, amount⟩
 
-/-- A partial withdrawal request keeps the registry and makes at most one untagged exit call.
-
-The call reads the state's own exit churn and activation epoch. -/
+/-- A partial withdrawal request keeps the registry and makes at most one untagged exit call. -/
 private theorem partial_exit_site {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {index : ValidatorIndex} {v : Validator} {amount owed : Gwei}
+    -- The partial withdrawal request of the validator at `index` takes `s` to `t`.
     (ok : requestPartialWithdrawal config s electra index v amount owed = .ok t) :
-    t.validators = s.validators ∧ ∃ calls : List (IndexedDepartureCall preset config),
+    -- The registry stays.
+    t.validators = s.validators ∧
+      -- Some list of indexed calls matches the step.
+      ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
       PartialsAppended electra s t calls ∧
+      -- Each call is tagged with no validator.
       ∀ called ∈ calls, called.index = none ∧
+        -- The rate of the call is the exit churn limit of `s`.
         exitChurnLimitAtFork config s = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   obtain ⟨registry, same | ⟨call, earliest, available, placed, left, rate, firstOk,
     withdrawable, appended, delayed⟩⟩ := partialWithdrawal_call electra ok
@@ -332,21 +441,29 @@ private theorem partial_exit_site {fork : Fork} {s t : BeaconState preset fork}
       obtain rfl := List.mem_singleton.mp member
       exact ⟨rfl, rate, firstOk⟩
 
-/-- An exit makes at most one call, tagged with the exiting validator.
-
-The call reads the state's own exit churn and activation epoch. -/
+/-- An exit makes at most one call, tagged with the exiting validator. -/
 private theorem initiate_exit_site {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {index : ValidatorIndex}
+    -- Initiating the exit of the validator at `index` takes `s` to `t`.
     (ok : initiateValidatorExit config s index = .ok t) :
+    -- Some list of indexed calls matches the step.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
       PartialsAppended electra s t calls ∧
+      -- The rate of each call is the exit churn limit of `s`.
       (∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first) ∧
+      -- Each validator with an exit newly assigned from `s` to `t` has a call of the list.
       ∀ other old next, getValidator s other = .ok old → getValidator t other = .ok next →
         old.exitEpoch = FAR_FUTURE_EPOCH → next.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        -- The call is tagged with that validator.
         ∃ called ∈ calls, called.index = some other.toNat ∧
+          -- The call gives its exit epoch and spends its effective balance in `s`.
           called.call.epoch = next.exitEpoch ∧ called.call.amount = old.effectiveBalance := by
   have kept : (t.pendingPartialWithdrawals electra).data =
       (s.pendingPartialWithdrawals electra).data :=
@@ -374,17 +491,26 @@ private theorem initiate_exit_site {fork : Fork} {s t : BeaconState preset fork}
       subst old next
       exact ⟨_, List.mem_singleton_self _, rfl, epoch.symm, amount⟩
 
-/-- A registry entry update makes exit calls only through an ejection.
-
-Each call reads the state's own exit churn and activation epoch. -/
+/-- A registry entry update makes exit calls only through an ejection. -/
 private theorem registry_entry_exit_site {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) {activation : Epoch}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable) {activation : Epoch}
+    -- The update of the registry entry at `index` takes `s` to `t`.
     {index : Nat} (ok : updateRegistryEntryElectra config activation s index = .ok t) :
+    -- Some list of indexed calls matches the step.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
+      PartialsAppended electra s t calls ∧
+      -- The rate of each call is the exit churn limit of `s`.
       ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨validator, found, ok⟩ := ok
@@ -407,18 +533,27 @@ private theorem registry_entry_exit_site {fork : Fork} {s t : BeaconState preset
   · cases ok
     exact ⟨[], .nil _ _, DepartureCoverage.of_data rfl, .of_kept rfl, by simp⟩
 
-/-- A slashing makes the exit calls of its exit, and covers the slashed validator.
-
-Each call reads the state's own exit churn and activation epoch. -/
+/-- A slashing makes the exit calls of its exit, and covers the slashed validator. -/
 private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
     {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
+    -- The slashing of the validator at `index` takes `s` to `t`.
     (ok : slashValidator config s index whistleblower = .ok t) :
+    -- Some list of indexed calls matches the step.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
+      PartialsAppended electra s t calls ∧
+      -- The rate of each call is the exit churn limit of `s`.
       ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
   obtain ⟨calls, trace, appended, sites, covered⟩ := initiate_exit_site electra run.exitedOk
@@ -454,28 +589,57 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
       exact covered other old next before readExited unset assigned
 
 private theorem exit_sites_fold {fork : Fork} {α ε : Type}
+    -- An operation on a state and an item.
     {operation : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- A property of the states that the fold keeps.
     (invariant : BeaconState preset fork → Prop)
+    -- Each successful operation from a state with the property has a list of indexed calls.
     (localTrace : ∀ s item t, operation s item = .ok t → invariant s →
       ∃ calls : List (IndexedDepartureCall preset config),
+        -- The calls take the exit queue of `s` to that of `t`.
         DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
           (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-        DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+        -- The calls cover every newly assigned exit from `s` to `t`.
+        DepartureCoverage s t calls ∧
+        -- The calls append their entries, in order, to the queue of partial withdrawals.
+        PartialsAppended electra s t calls ∧
+        -- The rate of each call is the exit churn limit of `s`.
         ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
+          -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
           computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first)
+    -- Each successful operation keeps each validator at its position, with its assigned epochs.
     (lifecycle : ∀ s item t, operation s item = .ok t → RegistryLifecycle s t)
+    -- Each successful operation from a state with the property meets three more facts.
     (frame : ∀ s item t, operation s item = .ok t → invariant s →
-      SitePrefix s t ∧ t.slot = s.slot ∧ invariant t)
+      -- The registry does not shrink, and the operation keeps activity and effective balances.
+      SitePrefix s t ∧
+        -- The operation keeps the slot.
+        t.slot = s.slot ∧
+        -- The state after the operation has the property.
+        invariant t)
     {items : List α} {s t : BeaconState preset fork}
+    -- The fold of the operation over `items` takes `s` to `t`, and `s` has the property.
     (ok : items.foldlM operation s = .ok t) (initial : invariant s) :
+    -- Some list of indexed calls matches the fold.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
+      PartialsAppended electra s t calls ∧
+      -- Each call reads some state `site`.
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
-        SitePrefix s site ∧ site.slot = s.slot ∧
+        -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+        SitePrefix s site ∧
+        -- The slot of `site` is that of `s`.
+        site.slot = s.slot ∧
+        -- The rate of the call is the exit churn limit of `site`.
         exitChurnLimitAtFork config site = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   induction items generalizing s with
   | nil =>
@@ -524,17 +688,33 @@ private theorem registry_entry_site_frame {fork : Fork} {s t : BeaconState prese
     exact .refl _
 
 private theorem registry_fold_exit_sites {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) {activation : Epoch}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable) {activation : Epoch}
     {indices : List Nat}
+    -- The epoch `activation` is past the seed lookahead of the current epoch of `s`.
     (later : (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < activation.toNat)
+    -- The updates of the registry entries at `indices` take `s` to `t`.
     (ok : indices.foldlM (updateRegistryEntryElectra config activation) s = .ok t) :
+    -- Some list of indexed calls matches the updates.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
+      PartialsAppended electra s t calls ∧
+      -- Each call reads some state `site`.
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
-        SitePrefix s site ∧ site.slot = s.slot ∧
+        -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+        SitePrefix s site ∧
+        -- The slot of `site` is that of `s`.
+        site.slot = s.slot ∧
+        -- The rate of the call is the exit churn limit of `site`.
         exitChurnLimitAtFork config site = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   apply exit_sites_fold electra
     (fun state => (getCurrentEpoch state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat <
@@ -566,13 +746,24 @@ private theorem registry_fold_exit_sites {fork : Fork} {s t : BeaconState preset
     · exact (sameSizes_updateRegistryEntryElectra computed).1.trans_le bound.2
 
 private theorem withdrawal_request_exit_site {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable) {request : WithdrawalRequest}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable) {request : WithdrawalRequest}
+    -- The withdrawal request takes `s` to `t`.
     (ok : processWithdrawalRequest config s electra request = .ok t) :
+    -- Some list of indexed calls matches the step.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
+      PartialsAppended electra s t calls ∧
+      -- The rate of each call is the exit churn limit of `s`.
       ∀ called ∈ calls, exitChurnLimitAtFork config s = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first := by
   rcases withdrawalRequest_cases ok with same | ⟨index, _, _, exited⟩ |
     ⟨index, v, owed, _, withdrawn⟩
@@ -588,16 +779,31 @@ private theorem withdrawal_request_exit_site {fork : Fork} {s t : BeaconState pr
     exact False.elim (assigned (equal ▸ unset))
 
 private theorem withdrawal_fold_exit_sites {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
     {requests : List WithdrawalRequest}
+    -- The withdrawal requests take `s` to `t`.
     (ok : requests.foldlM (processWithdrawalRequest config · electra ·) s = .ok t) :
+    -- Some list of indexed calls matches the requests.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
+      PartialsAppended electra s t calls ∧
+      -- Each call reads some state `site`.
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
-        SitePrefix s site ∧ site.slot = s.slot ∧
+        -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+        SitePrefix s site ∧
+        -- The slot of `site` is that of `s`.
+        site.slot = s.slot ∧
+        -- The rate of the call is the exit churn limit of `site`.
         exitChurnLimitAtFork config site = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   apply exit_sites_fold electra BeaconState.RegistryIndexable
     (fun _ _ _ computed bound => withdrawal_request_exit_site electra bound computed)
@@ -623,17 +829,26 @@ private theorem callsFrom_of_sites {fork : Fork} {s : BeaconState preset fork}
   rw [epoch] at bound
   omega
 
-/-- Calls that read a state with the slot of `s` start no earlier than the epoch of `s`.
-
-Their rates stay within the bound that each of their states keeps. -/
+/-- Calls that read a state with the slot of `s` start no earlier than the epoch of `s`. -/
 private theorem exit_sites_bounds {fork : Fork} {s : BeaconState preset fork}
+    -- The exit churn limit of `s`, when it is computed, is at most `exitCap`.
     (exitCap : Nat) (below : ExitRateBelow config exitCap s)
     {calls : List (IndexedDepartureCall preset config)}
-    (sites : ∀ called ∈ calls, ∃ site : BeaconState preset fork, SitePrefix s site ∧
-      site.slot = s.slot ∧ exitChurnLimitAtFork config site = .ok called.call.rate ∧
+    -- Each call reads some state `site`.
+    (sites : ∀ called ∈ calls, ∃ site : BeaconState preset fork,
+      -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+      SitePrefix s site ∧
+      -- The slot of `site` is that of `s`.
+      site.slot = s.slot ∧
+      -- The rate of the call is the exit churn limit of `site`.
+      exitChurnLimitAtFork config site = .ok called.call.rate ∧
+      -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
       computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first) :
+    -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `s`.
     DepartureCallsFrom ((getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
-      calls ∧ ∀ called ∈ calls,
+      calls ∧
+      -- The rate of every call is at most `exitCap`.
+      ∀ called ∈ calls,
       called.call.rate.toNat ≤ exitCap := by
   refine ⟨callsFrom_of_sites fun called member => ?_, fun called member => ?_⟩
   · obtain ⟨site, _, slot, _, first⟩ := sites called member
@@ -641,23 +856,35 @@ private theorem exit_sites_bounds {fork : Fork} {s : BeaconState preset fork}
   · obtain ⟨_, kept, _, rate, _⟩ := sites called member
     exact ExitRateBelow.of_prefix kept below _ rate
 
-/-- From Electra, an epoch calls the exit queue only in its registry updates.
-
-Each queue trace, coverage and append of those updates is also one of the whole epoch. -/
+/-- From Electra, an epoch calls the exit queue only in its registry updates. -/
 private theorem epoch_registry_cut {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The epoch transition takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t) :
+    -- The registry updates of the epoch take some state `rewarded` to `registered`.
     ∃ rewarded registered, processRegistryUpdates config rewarded = .ok registered ∧
-      rewarded.slot = s.slot ∧ rewarded.validators = s.validators ∧
+      -- The slot of `rewarded` is that of `s`.
+      rewarded.slot = s.slot ∧
+      -- The registry of `rewarded` is that of `s`.
+      rewarded.validators = s.validators ∧
+      -- Each list of calls with these three properties for the updates has them for the epoch.
       ∀ calls : List (IndexedDepartureCall preset config),
+        -- The calls take the exit queue of `rewarded` to that of `registered`.
         DepartureQueueTrace (rewarded.earliestExitEpoch electra)
           (rewarded.exitBalanceToConsume electra) (calls.map (·.call))
           (registered.earliestExitEpoch electra) (registered.exitBalanceToConsume electra) →
+        -- The calls cover every newly assigned exit from `rewarded` to `registered`.
         DepartureCoverage rewarded registered calls →
+        -- The calls append their entries, in order, to the queue of partial withdrawals.
         PartialsAppended electra rewarded registered calls →
+        -- The calls then take the exit queue of `s` to that of `t`.
         DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
           (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-        DepartureCoverage s t calls ∧ PartialsAppended electra s t calls := by
+        -- The list covers every newly assigned exit from `s` to `t`.
+        DepartureCoverage s t calls ∧
+        -- The list appends its entries from `s` to `t` too.
+        PartialsAppended electra s t calls := by
   -- Cut the stage schedule at registry updates, the only stage that calls the exit queue.
   obtain ⟨rewarded, registered, head, entriesOk, tail⟩ := processEpoch_registryCut ok
   -- The stages before registry updates keep the slot, the registry and both queues.
@@ -711,15 +938,27 @@ private theorem epoch_registry_cut {fork : Fork} {s t : BeaconState preset fork}
 
 /-- From Electra, an epoch spends departure capacity only in the registry's exit calls. -/
 private theorem epoch_indexedTrace {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
+    -- The exit churn limit of `s`, when it is computed, is at most `exitCap`.
     (exitCap : Nat) (below : ExitRateBelow config exitCap s)
+    -- The epoch transition takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t) :
+    -- Some list of indexed calls matches the epoch.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `s`.
       DepartureCallsFrom ((getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat) calls ∧
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ (∀ called ∈ calls,
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The rate of every call is at most `exitCap`.
+      (∀ called ∈ calls,
         called.call.rate.toNat ≤ exitCap) ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
       PartialsAppended electra s t calls := by
   obtain ⟨rewarded, registered, entriesOk, slot, same, cut⟩ := epoch_registry_cut electra ok
   obtain ⟨activation, computed, entries⟩ :=
@@ -739,15 +978,27 @@ private theorem epoch_indexedTrace {fork : Fork} {s t : BeaconState preset fork}
 
 /-- Slot caching and increment preserve epoch charge coverage and its pre-update amounts. -/
 private theorem slot_indexedTrace {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
+    -- The exit churn limit of `s`, when it is computed, is at most `exitCap`.
     (exitCap : Nat) (below : ExitRateBelow config exitCap s)
+    -- One slot step takes `s` to `t`.
     (ok : advanceSlot config checks s = .ok t) :
+    -- Some list of indexed calls matches the slot.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `s`.
       DepartureCallsFrom ((getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat) calls ∧
+      -- The calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ (∀ called ∈ calls,
+      -- The calls cover every newly assigned exit from `s` to `t`.
+      DepartureCoverage s t calls ∧
+      -- The rate of every call is at most `exitCap`.
+      (∀ called ∈ calls,
         called.call.rate.toNat ≤ exitCap) ∧
+      -- The calls append their entries, in order, to the queue of partial withdrawals.
       PartialsAppended electra s t calls := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
@@ -814,18 +1065,24 @@ private theorem switchToCompounding_pendingConsolidations {fork : Fork}
   rw [SwitchToCompoundingValidatorRun.result, queued, switched]
   rfl
 
-/-- An ignored request or credential switch records no site.
-
-A request that appends a pending consolidation records its input. -/
+/-- An ignored request or credential switch records no site, and a queued one records its input. -/
 private theorem consolidationRequest_sites_cases {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {request : ConsolidationRequest}
+    -- The consolidation request takes `s` to `t`.
     (ok : processConsolidationRequest config s electra request = .ok t) :
+    -- The request records no site.
     (consolidationRequestSites electra s t = [] ∧
+      -- The request keeps the departure queues and the partial withdrawals.
       departureQueues electra t = departureQueues electra s ∧
+      -- The request assigns no new exit.
       DepartureCoverage (config := config) s t []) ∨
+    -- Or the request records `s` as its one site.
     ∃ sourceIndex source targetIndex,
       consolidationRequestSites electra s t = [⟨fork, s⟩] ∧
+      -- The validator at `sourceIndex` of `s` is `source`.
       getValidator s sourceIndex = .ok source ∧
+      -- Queueing the consolidation of `source` into the target takes `s` to `t`.
       queueConsolidation config s electra sourceIndex source targetIndex = .ok t := by
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ |
     ⟨sourceIndex, source, targetIndex, _, accepted, queued⟩
@@ -898,16 +1155,27 @@ private theorem consolidationRequestsSites_prefix {fork : Fork}
         (effectiveKept_consolidationRequest stepped)).trans kept⟩
 
 private theorem consolidationRequestsSites_indexedTrace_sites {fork : Fork}
-    (electra : .pectra ≤ fork) {s t : BeaconState preset fork} (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork) {s t : BeaconState preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
     {sites : List (ForkedBeaconState preset)} {requests : List ConsolidationRequest}
+    -- The replay of the consolidation requests from `s` gives `t` and the sites `sites`.
     (ok : consolidationRequestsSites config electra s requests = .ok (t, sites))
+    -- The consolidation requests take `s` to `t`.
     (folded : requests.foldlM (processConsolidationRequest config · electra ·) s = .ok t) :
+    -- Some list of indexed calls matches the requests.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls take the consolidation queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) (calls.map (·.call))
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
+      -- The calls cover every newly assigned exit from `s` to `t`.
       DepartureCoverage s t calls ∧
-      ConsolidationCallSites preset config calls sites ∧ ∀ called ∈ calls, called.entry = none := by
+      -- Each call takes its first epoch and its rate from a state of `sites`.
+      ConsolidationCallSites preset config calls sites ∧
+      -- No call appends a partial withdrawal.
+      ∀ called ∈ calls, called.entry = none := by
   induction requests generalizing s sites with
   | nil =>
     cases ok
@@ -974,19 +1242,29 @@ private theorem withdrawalRequests_sitePrefix {fork : Fork} {s t : BeaconState p
       activeStep_processWithdrawalRequest h, effectiveKept_withdrawalRequest h⟩) ok
 
 /-- Each request fold keeps the queues it does not use. -/
-private theorem executionRequests_queueFrames {fork : Fork} (electra : .pectra ≤ fork)
+private theorem executionRequests_queueFrames {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The states `s`, `deposited`, `withdrawn`, `t` and the lists of requests between them.
     {s deposited withdrawn t : BeaconState preset fork}
     {deposits : List DepositRequest} {withdrawals : List WithdrawalRequest}
     {consolidations : List ConsolidationRequest}
+    -- The deposit requests take `s` to `deposited`.
     (depositedOk : deposits.foldlM (processDepositRequest · electra ·) s = .ok deposited)
+    -- The withdrawal requests take `deposited` to `withdrawn`.
     (withdrawnOk : withdrawals.foldlM (processWithdrawalRequest config · electra ·)
       deposited = .ok withdrawn)
+    -- The consolidation requests take `withdrawn` to `t`.
     (consolidatedOk : consolidations.foldlM (processConsolidationRequest config · electra ·)
       withdrawn = .ok t) :
+    -- The deposit requests keep the departure queues and the partial withdrawals.
     departureQueues electra deposited = departureQueues electra s ∧
+      -- Withdrawal requests keep the earliest epoch and the balance to consume of consolidations.
       ((departureQueues electra withdrawn).2.2.1, (departureQueues electra withdrawn).2.2.2.1) =
         ((departureQueues electra deposited).2.2.1, (departureQueues electra deposited).2.2.2.1) ∧
+      -- The consolidation requests keep the earliest exit epoch.
       t.earliestExitEpoch electra = withdrawn.earliestExitEpoch electra ∧
+      -- The consolidation requests keep the exit balance to consume.
       t.exitBalanceToConsume electra = withdrawn.exitBalanceToConsume electra := by
   refine ⟨?_, ?_, ?_⟩
   · exact foldlM_ok_rel (fun a b => departureQueues electra b = departureQueues electra a)
@@ -1007,31 +1285,53 @@ private theorem executionRequests_queueFrames {fork : Fork} (electra : .pectra �
     exact ⟨congrArg Prod.fst kept, congrArg Prod.snd kept⟩
 
 private theorem executionRequests_sites {fork : Fork} (electra : .pectra ≤ fork)
-    {s deposited withdrawn t : BeaconState preset fork} (indexable : s.RegistryIndexable)
+    -- The states `s`, `deposited`, `withdrawn` and `t` around the folds.
+    {s deposited withdrawn t : BeaconState preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
+    -- The lists `deposits`, `withdrawals`, `consolidations` of requests, and the list `sites`.
     {deposits : List DepositRequest} {withdrawals : List WithdrawalRequest}
     {consolidations : List ConsolidationRequest} {sites : List (ForkedBeaconState preset)}
+    -- The deposit requests take `s` to `deposited`.
     (depositedOk : deposits.foldlM (processDepositRequest · electra ·) s = .ok deposited)
+    -- The withdrawal requests take `deposited` to `withdrawn`.
     (withdrawnOk : withdrawals.foldlM (processWithdrawalRequest config · electra ·)
       deposited = .ok withdrawn)
+    -- The consolidation requests take `withdrawn` to `t`.
     (consolidatedOk : consolidations.foldlM (processConsolidationRequest config · electra ·)
       withdrawn = .ok t)
+    -- The replay of the consolidation requests from `withdrawn` gives `t` and `sites`.
     (replayed : consolidationRequestsSites config electra withdrawn consolidations =
       .ok (t, sites)) :
+    -- Some lists of exit calls `exits` and consolidation calls `cons` match the requests.
     ∃ exits cons : List (IndexedDepartureCall preset config),
+      -- The exit calls, then the consolidation calls, cover every new exit from `s` to `t`.
       DepartureCoverage s t (exits ++ cons) ∧
+      -- The exit calls take the exit queue of `deposited` to that of `withdrawn`.
       DepartureQueueTrace (deposited.earliestExitEpoch electra)
         (deposited.exitBalanceToConsume electra) (exits.map (·.call))
         (withdrawn.earliestExitEpoch electra) (withdrawn.exitBalanceToConsume electra) ∧
+      -- The consolidation calls take the consolidation queue of `withdrawn` to that of `t`.
       DepartureQueueTrace (withdrawn.earliestConsolidationEpoch electra)
         (withdrawn.consolidationBalanceToConsume electra) (cons.map (·.call))
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
+      -- The exit calls append their entries, in order, to the queue of partial withdrawals.
       PartialsAppended electra s t exits ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
+      -- Each consolidation call takes its first epoch and its rate from a state of `sites`.
       ConsolidationCallSites preset config cons sites ∧
+      -- Up to `withdrawn`, the registry never shrinks, and activity and effective balances stay.
       SitePrefix s withdrawn ∧
+      -- Each exit call reads a state `site`.
       ∀ called ∈ exits, ∃ site : BeaconState preset fork,
-        SitePrefix s site ∧ site.slot = s.slot ∧
+        -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+        SitePrefix s site ∧
+        -- The slot of `site` is that of `s`.
+        site.slot = s.slot ∧
+        -- The rate of the call is the exit churn limit of `site`.
         exitChurnLimitAtFork config site = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   have depositData : deposited.validators = s.validators :=
     foldlM_ok_invariant (fun t => t.validators = s.validators)
@@ -1257,33 +1557,49 @@ private def blockConsolidationSites {fork : Fork} (config : Config) (checks : Si
   else return []
 
 private theorem blockConsolidationSites_ok {fork : Fork}
+    -- The fork is Electra or later, and before Gloas.
     (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
+    -- The block, the fork before Heze, and the expected count of deposits.
     {block : BeaconBlock preset fork} {before : fork < .hegota} {expected : Nat}
+    -- The states after each stage of the block, up to `last` after the consolidation requests.
     {input proposed slashed attested deposited exited changed requested withdrawn last :
       BeaconState preset fork}
     {sites : List (ForkedBeaconState preset)}
+    -- The input stage takes `s` to `input`.
     (started : OperationsInput config checks engine s block input)
+    -- The state `input` expects `expected` deposits.
     (counted : expectedDepositCount input before = .ok expected)
+    -- The block carries `expected` deposits.
     (count : (block.body.deposits before).data.size = expected)
+    -- The proposer slashings take `input` to `proposed`.
     (proposedOk : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposed)
+    -- The attester slashings take `proposed` to `slashed`.
     (slashedOk : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposed = .ok slashed)
+    -- The attestations take `slashed` to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · s.latestBlockHeader.slot ·) slashed = .ok attested)
+    -- The deposits take `attested` to `deposited`.
     (depositedOk : (block.body.deposits before).data.toList.foldlM
       (processDeposit config checks before) attested = .ok deposited)
+    -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : block.body.voluntaryExits.data.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
+    -- The BLS-to-execution changes take `exited` to `changed`.
     (changedOk : processBlsToExecutionChanges config checks exited block.body = .ok changed)
+    -- The deposit requests take `changed` to `requested`.
     (requestedOk : (block.body.executionRequests ⟨electra, early⟩).deposits.data.toList.foldlM
       (processDepositRequest · electra ·) changed = .ok requested)
+    -- The withdrawal requests take `requested` to `withdrawn`.
     (withdrawnOk : (block.body.executionRequests ⟨electra, early⟩).withdrawals.data.toList.foldlM
       (processWithdrawalRequest config · electra ·) requested = .ok withdrawn)
+    -- The replay of the consolidation requests from `withdrawn` gives `last` and `sites`.
     (replayed : consolidationRequestsSites config electra withdrawn
       (block.body.executionRequests ⟨electra, early⟩).consolidations.data.toList =
         .ok (last, sites)) :
+    -- The consolidation sites of the block are `sites`.
     blockConsolidationSites config checks engine s block = .ok sites := by
   obtain ⟨run, rfl⟩ := started.exists_run
   have startedOk := stateBeforeOperations_eq_result run
@@ -1347,25 +1663,28 @@ private theorem operationsGloas_rel {fork : Fork}
   rw [run.result_eq_changed]
   exact laws.trans proposed (laws.trans slashed (laws.trans attested (laws.trans exited changed)))
 
-/-- The steps of a block from its header to its operations keep the registry.
-
-They move only the partial withdrawals among the departure queues.
-
-From Gloas a block on an empty parent pays no withdrawals.
-
-Otherwise the queue loses the prefix that the withdrawals read after the header. -/
-private theorem blockHead_queues {fork : Fork} (electra : .pectra ≤ fork)
+/-- The steps of a block from its header to its operations keep the registry. -/
+private theorem blockHead_queues {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
     {block : BeaconBlock preset fork}
+    -- The states that the block reaches before its operations.
     (run : StateBeforeOperationsRun config checks engine s block) :
+    -- The steps after the parent payload keep the registry.
     run.result.validators = run.parented.validators ∧
+    -- From Gloas, the parent block is full.
     (((∀ gloas : .glamsterdam ≤ fork, isParentBlockFull run.headed gloas = true) ∧
+        -- The state after the header expects some withdrawals `expected`.
         ∃ expected, getExpectedWithdrawals run.headed (Nat.le_trans (by decide) electra) =
             .ok expected ∧
+          -- The queues are those after the parent payload, less the read partial withdrawals.
           departureQueues electra run.result = departureQueues electra
             (updatePendingPartialWithdrawals run.parented electra
               expected.processedPartialWithdrawalsCount)) ∨
+      -- Or from Gloas the parent block is empty.
       ∃ gloas : .glamsterdam ≤ fork, isParentBlockFull run.headed gloas = false ∧
+        -- The departure queues and the partial withdrawals stay.
         departureQueues electra run.result = departureQueues electra run.parented) := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
   have executedOk := run.executedOk bellatrix
@@ -1445,31 +1764,50 @@ private theorem parentConsolidationSites_prefix {fork : Fork} {gloas : .glamster
   obtain ⟨u, same, kept⟩ := consolidationRequestsSites_prefix replayed site member
   exact ⟨u, same, settledPrefix.trans (deposits.trans (withdrawals.trans kept))⟩
 
-/-- The parent payload records its exit and consolidation calls in queue order.
-
-Its consolidation calls read the sites that the parent payload reaches. -/
-private theorem parentPayload_sites {fork : Fork} (electra : .pectra ≤ fork)
+/-- The parent payload records its exit and consolidation calls in queue order. -/
+private theorem parentPayload_sites {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {s parented : BeaconState preset fork}
+    -- A block body, and each position of the registry of `s` fits a 64-bit validator index.
     {body : BeaconBlockBody preset fork} (indexable : s.RegistryIndexable)
+    -- The parent payload of the body takes `s` to `parented`.
     (ok : processParentExecutionPayload config checks s gloas body = .ok parented) :
+    -- The parent payload reaches the consolidation sites `sites`.
     ∃ sites, parentConsolidationSites config gloas s body = .ok sites ∧
+    -- Some lists of exit calls `exits` and consolidation calls `cons` match the parent payload.
     ∃ exits cons : List (IndexedDepartureCall preset config),
+      -- The exit calls, then the consolidation calls, cover every new exit to `parented`.
       DepartureCoverage s parented (exits ++ cons) ∧
+      -- The exit calls take the exit queue of `s` to that of `parented`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (exits.map (·.call)) (parented.earliestExitEpoch electra)
         (parented.exitBalanceToConsume electra) ∧
+      -- The consolidation calls take the consolidation queue of `s` to that of `parented`.
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) (cons.map (·.call))
         (parented.earliestConsolidationEpoch electra)
         (parented.consolidationBalanceToConsume electra) ∧
+      -- The exit calls append their entries, in order, to the queue of partial withdrawals.
       PartialsAppended electra s parented exits ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
+      -- Each consolidation call takes its first epoch and its rate from a state of `sites`.
       ConsolidationCallSites preset config cons sites ∧
+      -- Each site is a state `source` of the fork.
       (∀ site ∈ sites, ∃ source : BeaconState preset fork, site = ⟨fork, source⟩ ∧
+        -- Up to `source`, the registry never shrinks, and activity and effective balances stay.
         SitePrefix s source) ∧
+      -- Each exit call reads a state `site`.
       ∀ called ∈ exits, ∃ site : BeaconState preset fork,
-        SitePrefix s site ∧ site.slot = s.slot ∧
+        -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+        SitePrefix s site ∧
+        -- The slot of `site` is that of `s`.
+        site.slot = s.slot ∧
+        -- The rate of the call is the exit churn limit of `site`.
         exitChurnLimitAtFork config site = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   rcases processParentExecutionPayload_ok ok with ⟨empty, _, rfl⟩ |
     ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits,
@@ -1603,25 +1941,36 @@ private theorem BlockDepartureSites.consolidationSources {fork : Fork} {electra 
     {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
     {block : BeaconBlock preset fork} {sites : List (ForkedBeaconState preset)}
     {exits consolidations : List (IndexedDepartureCall preset config)}
+    -- The block from `s` to `t` has the sites `sites`, the exit calls and the consolidation calls.
     (witnessed : BlockDepartureSites (checks := checks) electra engine s t block sites exits
       consolidations) :
+    -- Each consolidation call reads a state `site`.
     ∀ called ∈ consolidations, ∃ site : BeaconState preset fork,
-      SitePrefix s site ∧ site.slot = s.slot ∧
+      -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+      SitePrefix s site ∧
+      -- The slot of `site` is that of `s`.
+      site.slot = s.slot ∧
+      -- The rate of the call is the consolidation churn limit of `site`.
       getConsolidationChurnLimit config site = .ok called.call.rate ∧
+      -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
       computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   intro called member
   obtain ⟨site, present, first, rate⟩ := witnessed.consolidationSites called member
   obtain ⟨source, rfl, kept⟩ := witnessed.consolidationPrefixes site present
   exact ⟨source, kept, kept.active.1, rate, first⟩
 
-/-- From Gloas, a block records the calls of its parent payload, then those of its operations.
-
-Its withdrawals read only entries queued before the block: the parent payload queues later ones. -/
-private theorem block_departure_sites_gloas {fork : Fork} (electra : .pectra ≤ fork)
+/-- From Gloas, a block records the calls of its parent payload, then those of its operations. -/
+private theorem block_departure_sites_gloas {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t) :
+    -- The block has some sites, exit calls and consolidation calls.
     ∃ sites exits consolidations,
       BlockDepartureSites (config := config) (checks := checks) electra engine s t block sites
         exits consolidations := by
@@ -1761,11 +2110,17 @@ private theorem block_departure_sites_gloas {fork : Fork} (electra : .pectra ≤
       have prior := parentPrefix.trans headPrefix
       exact ⟨site, prior.trans kept, slot.trans prior.active.1, rate, first⟩
 
-private theorem block_departure_sites_early {fork : Fork} (electra : .pectra ≤ fork)
+private theorem block_departure_sites_early {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam) {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t) :
+    -- The block has some sites, exit calls and consolidation calls.
     ∃ sites exits consolidations,
       BlockDepartureSites (config := config) (checks := checks) electra engine s t block sites
         exits consolidations := by
@@ -1907,34 +2262,53 @@ private theorem block_departure_sites {fork : Fork} (electra : .pectra ≤ fork)
   · exact block_departure_sites_gloas electra gloas indexable ok
   · exact block_departure_sites_early electra (Nat.lt_of_not_le gloas) indexable ok
 
-private theorem block_indexedTrace_sites {fork : Fork} (electra : .pectra ≤ fork)
+private theorem block_indexedTrace_sites {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The block takes `s` to `t`, and `cap` and `exitCap` are two bounds on rates.
     (ok : processBlock config checks engine s block = .ok t) (cap exitCap : Nat)
+    -- The exit churn limit of `s`, when it is computed, is at most `exitCap`.
     (below : ExitRateBelow config exitCap s)
+    -- The consolidation churn limit of each consolidation site of the block is at most `cap`.
     (rates : ∀ sites, blockConsolidationSites config checks engine s block = .ok sites →
       ∀ site ∈ sites, ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- The consolidation sites of the block are some `sites`.
     ∃ sites, blockConsolidationSites config checks engine s block = .ok sites ∧
+    -- Some lists of exit calls and consolidation calls match the block.
     ∃ exits consolidations : List (IndexedDepartureCall preset config),
+      -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `s`.
       DepartureCallsFrom ((getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
         (exits ++ consolidations) ∧
+      -- The exit calls, then the consolidation calls, cover every new exit from `s` to `t`.
       DepartureCoverage s t (exits ++ consolidations) ∧
+      -- The exit calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (exits.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
+      -- The consolidation calls take the consolidation queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) (consolidations.map (·.call))
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
+      -- The rate of every exit call is at most `exitCap`.
       (∀ called ∈ exits,
         called.call.rate.toNat ≤ exitCap) ∧
+      -- The rate of every consolidation call is at most `cap`.
       (∀ called ∈ consolidations, called.call.rate.toNat ≤ cap) ∧
+      -- Each consolidation call takes its first epoch and its rate from a state of `sites`.
       ConsolidationCallSites preset config consolidations sites ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ consolidations, called.entry = none) ∧
+      -- The block reads at most as many partial withdrawals as `s` queues.
       blockPartialsTaken config checks s block ≤ (s.pendingPartialWithdrawals electra).data.size ∧
+      -- The queue of partial withdrawals of `t` is that of `s` without the entries the block reads.
       (t.pendingPartialWithdrawals electra).data.toList =
         (s.pendingPartialWithdrawals electra).data.toList.drop
             (blockPartialsTaken config checks s block) ++
+          -- Then it gains the entries of the exit calls, in order.
           exits.filterMap (·.entry) := by
   obtain ⟨sites, exits, consolidations, witnessed⟩ := block_departure_sites electra indexable ok
   obtain ⟨exitFrom, exitRates⟩ := exit_sites_bounds exitCap below witnessed.exitSources
@@ -2004,15 +2378,22 @@ theorem _root_.EthLib.Consensus.Run.consolidationSites_append
   | snoc two step ih => simp only [Run.append, Run.consolidationSites, ih, List.append_assoc]
 
 /-- A request that grows the pending consolidations records its input state as a site. -/
-private theorem consolidationRequestsSites_mem {fork : Fork} (electra : .pectra ≤ fork)
+private theorem consolidationRequestsSites_mem {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {s mid next last : BeaconState preset fork} {sites : List (ForkedBeaconState preset)}
     {pre rest : List ConsolidationRequest} {request : ConsolidationRequest}
+    -- The replay of the requests `pre`, then `request`, then `rest`, gives `last` and `sites`.
     (ok : consolidationRequestsSites config electra s (pre ++ request :: rest) =
       .ok (last, sites))
+    -- The requests `pre` take `s` to `mid`.
     (reached : pre.foldlM (processConsolidationRequest config · electra ·) s = .ok mid)
+    -- The request `request` takes `mid` to `next`.
     (stepped : processConsolidationRequest config mid electra request = .ok next)
+    -- The request changes the number of pending consolidations.
     (grows : (next.pendingConsolidations electra).data.size ≠
       (mid.pendingConsolidations electra).data.size) :
+    -- The state `mid` is one of the sites.
     (⟨fork, mid⟩ : ForkedBeaconState preset) ∈ sites := by
   induction pre generalizing s sites last with
   | nil =>
@@ -2030,48 +2411,75 @@ private theorem consolidationRequestsSites_mem {fork : Fork} (electra : .pectra 
     simp only [List.foldlM_cons, headOk, bind, Except.bind] at reached
     exact List.mem_append_right _ (ih replayed reached)
 
-/-- Only a consolidation request that sets its source's exit epoch moves the consolidation queue.
-
-Each other block operation keeps the consolidation epoch and balance of the queue. -/
-theorem consolidationQueue_dispatch {fork : Fork} (electra : .pectra ≤ fork)
+/-- Only a consolidation request that sets its source's exit epoch moves the consolidation queue. -/
+theorem consolidationQueue_dispatch {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam) {s t : BeaconState preset fork} :
+    -- The property `Kept` says that `t` has the earliest consolidation epoch of `s`.
     let Kept := t.earliestConsolidationEpoch electra = s.earliestConsolidationEpoch electra ∧
+      -- The property `Kept` also says that `t` has the consolidation balance to consume of `s`.
       t.consolidationBalanceToConsume electra = s.consolidationBalanceToConsume electra
+    -- The input stage of a block keeps the consolidation queue.
     ((∃ (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork),
         OperationsInput config checks engine s block t) → Kept) ∧
+    -- A proposer slashing keeps the consolidation queue.
     ((∃ slashing, processProposerSlashing config checks s slashing = .ok t) → Kept) ∧
+    -- An attester slashing keeps the consolidation queue.
     ((∃ slashing, processAttesterSlashing config checks s slashing = .ok t) → Kept) ∧
+    -- An attestation keeps the consolidation queue.
     ((∃ parentSlot attestation,
         processAttestation config checks s parentSlot attestation = .ok t) → Kept) ∧
+    -- Before Heze, a deposit keeps the consolidation queue.
     ((∃ (before : fork < .hegota) (deposit : Deposit),
         processDeposit config checks before s deposit = .ok t) → Kept) ∧
+    -- A voluntary exit keeps the consolidation queue.
     ((∃ exit, processVoluntaryExit config checks s exit = .ok t) → Kept) ∧
+    -- A change of withdrawal credentials keeps the consolidation queue.
     ((∃ change, processBlsToExecutionChange config checks s change = .ok t) → Kept) ∧
+    -- A deposit request keeps the consolidation queue.
     ((∃ request, processDepositRequest s electra request = .ok t) → Kept) ∧
+    -- A withdrawal request keeps the consolidation queue.
     ((∃ request, processWithdrawalRequest config s electra request = .ok t) → Kept) ∧
+    -- From Altair, a sync aggregate keeps the consolidation queue.
     ((∃ (altair : .altair ≤ fork) (aggregate : SyncAggregate preset),
         processSyncAggregate config checks s altair aggregate = .ok t) → Kept) ∧
-    -- A request returns its state, switches credentials, or sets the exit epoch of its source.
+    -- A consolidation request returns its state.
     (∀ request, processConsolidationRequest config s electra request = .ok t →
-      t = s ∨ (∃ index, switchToCompoundingValidator s electra index = .ok t) ∨
+      t = s ∨
+        -- Or the request switches the credentials of some validator.
+        (∃ index, switchToCompoundingValidator s electra index = .ok t) ∨
+        -- Or the request queues some `source` at `sourceIndex` into `targetIndex`.
         ∃ (sourceIndex targetIndex : ValidatorIndex) (source : Validator),
+          -- The validator at `sourceIndex` of `s` is `source`.
           getValidator s sourceIndex = .ok source ∧
+          -- The consolidation of `source` into `targetIndex` takes `s` to `t`.
           queueConsolidation config s electra sourceIndex source targetIndex = .ok t) ∧
-    -- A credential switch keeps the queue.
+    -- A credential switch keeps the consolidation queue.
     (∀ index, switchToCompoundingValidator s electra index = .ok t → Kept) ∧
-    -- A scheduled source always makes one queue call.
+    -- A queued consolidation makes one call of the consolidation queue.
     (∀ (sourceIndex targetIndex : ValidatorIndex) (source : Validator),
       queueConsolidation config s electra sourceIndex source targetIndex = .ok t →
       ∃ call : DepartureQueueCall,
+        -- The call spends the effective balance of `source`.
         call.amount = source.effectiveBalance ∧
-        -- The call reads its input and churn rate before the request.
+        -- The call starts from the earliest consolidation epoch of `s`.
         call.earliest = s.earliestConsolidationEpoch electra ∧
+        -- The call starts from the consolidation balance to consume of `s`.
         call.available = s.consolidationBalanceToConsume electra ∧
+        -- The call gives the earliest consolidation epoch of `t`.
         call.epoch = t.earliestConsolidationEpoch electra ∧
+        -- The balance the call leaves is the consolidation balance to consume of `t`.
         call.left = t.consolidationBalanceToConsume electra ∧
+        -- The rate of the call is the consolidation churn limit of `s`.
         getConsolidationChurnLimit config s = .ok call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
         computeActivationExitEpoch preset (getCurrentEpoch s) = .ok call.first ∧
-        ∃ next, getValidator t sourceIndex = .ok next ∧ next.exitEpoch = call.epoch) := by
+        -- Some validator `next` is at `sourceIndex` of `t`.
+        ∃ next, getValidator t sourceIndex = .ok next ∧
+          -- The exit epoch of `next` is the epoch of the call.
+          next.exitEpoch = call.epoch) := by
   intro Kept
   -- Each frame below equates the consolidation part of the departure queues.
   have kept (frame : (departureQueues electra t).2.2 = (departureQueues electra s).2.2) :
@@ -2130,45 +2538,66 @@ theorem advanceSlotAcross_consolidationQueue {u v : ForkedBeaconState preset}
   exact ⟨congrArg Prod.fst both, congrArg (fun q => q.2.1) both⟩
 
 /-- A request that grows the pending consolidations runs at a site of its block. -/
-theorem Step.consolidationSites_of_request {fork : Fork} (electra : .pectra ≤ fork)
+theorem Step.consolidationSites_of_request {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam) {s t : BeaconState preset fork}
+    -- A block step from `s` to `t`, with no upgrade due and its result validated.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
+    -- The fork is before Heze, and `expected` counts deposits.
     {before : fork < .hegota} {expected : Nat}
     {input proposed attested voted deposited exited changed requested withdrawn consolidated mid
       next : BeaconState preset fork}
     {pre rest : List ConsolidationRequest} {request : ConsolidationRequest}
+    -- The input stage takes `s` to `input`.
     (inputOk : OperationsInput config checks engine s signed.message input)
+    -- The expected count of deposits at `input` is `expected`.
     (expectedOk : expectedDepositCount input before = .ok expected)
+    -- The body holds `expected` deposits.
     (count : (signed.message.body.deposits before).data.size = expected)
+    -- The proposer slashings take `input` to `proposed`.
     (proposedOk : signed.message.body.proposerSlashings.data.foldlM
       (processProposerSlashing config checks) input = .ok proposed)
+    -- The attester slashings take `proposed` to `attested`.
     (attestedOk : signed.message.body.attesterSlashings.data.foldlM
       (processAttesterSlashing config checks) proposed = .ok attested)
+    -- The attestations take `attested` to `voted`.
     (votedOk : signed.message.body.attestations.data.foldlM
       (processAttestation config checks · s.latestBlockHeader.slot ·) attested = .ok voted)
+    -- The deposits take `voted` to `deposited`.
     (depositedOk : (signed.message.body.deposits before).data.foldlM
       (processDeposit config checks before) voted = .ok deposited)
+    -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : signed.message.body.voluntaryExits.data.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
+    -- The changes of withdrawal credentials take `exited` to `changed`.
     (changedOk : processBlsToExecutionChanges config checks exited signed.message.body =
       .ok changed)
+    -- The deposit requests take `changed` to `requested`.
     (requestedOk : (signed.message.body.executionRequests ⟨electra, early⟩).deposits.data.foldlM
       (processDepositRequest · electra ·) changed = .ok requested)
+    -- The withdrawal requests take `requested` to `withdrawn`.
     (withdrawnOk :
       (signed.message.body.executionRequests ⟨electra, early⟩).withdrawals.data.foldlM
         (processWithdrawalRequest config · electra ·) requested = .ok withdrawn)
-    -- The consolidation requests of the block succeed, and the next premises locate this one.
+    -- The consolidation requests take `withdrawn` to `consolidated`.
     (consolidatedOk :
       (signed.message.body.executionRequests ⟨electra, early⟩).consolidations.data.toList.foldlM
         (processConsolidationRequest config · electra ·) withdrawn = .ok consolidated)
+    -- The consolidation requests are `pre`, then `request`, then `rest`.
     (split : (signed.message.body.executionRequests ⟨electra, early⟩).consolidations.data.toList =
       pre ++ request :: rest)
+    -- The requests `pre` take `withdrawn` to `mid`.
     (reached : pre.foldlM (processConsolidationRequest config · electra ·) withdrawn = .ok mid)
+    -- The request `request` takes `mid` to `next`.
     (stepped : processConsolidationRequest config mid electra request = .ok next)
+    -- The request changes the number of pending consolidations.
     (grows : (next.pendingConsolidations electra).data.size ≠
       (mid.pendingConsolidations electra).data.size) :
+    -- The state `mid` is a consolidation site of the block step.
     (⟨fork, mid⟩ : ForkedBeaconState preset) ∈
       (Step.block (checks := checks) engine signed due ok).consolidationSites := by
   obtain ⟨sites, replayed⟩ := consolidationRequestsSites_result consolidatedOk
@@ -2231,31 +2660,49 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork} (gloas : .glamst
 
 /-- One step's indexed calls trace both departure queues with exit churn at most `exitCap`. -/
 private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
+    -- A step from `x` to `y`, and the fork of `x` is Electra or later.
     (step : Step config checks x y) (electra : .pectra ≤ x.fork)
-    (indexable : x.state.RegistryIndexable) (targetElectra : .pectra ≤ y.fork) (cap exitCap : Nat)
+    -- Each position of the registry of `x` fits a 64-bit validator index.
+    (indexable : x.state.RegistryIndexable)
+    -- The fork of `y` is Electra or later, and `cap` and `exitCap` are two bounds on rates.
+    (targetElectra : .pectra ≤ y.fork) (cap exitCap : Nat)
+    -- The exit churn limit of `x`, when it is computed, is at most `exitCap`.
     (below : ExitRateBelow config exitCap x.state)
+    -- The consolidation churn limit of each consolidation site of the step is at most `cap`.
     (rates : ∀ site ∈ step.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- Some lists of exit calls and consolidation calls match the step.
     ∃ exits consolidations : List (IndexedDepartureCall preset config),
+      -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `x`.
       DepartureCallsFrom ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
         (exits ++ consolidations) ∧
+      -- The exit calls, then the consolidation calls, cover every new exit from `x` to `y`.
       DepartureCoverage x.state y.state (exits ++ consolidations) ∧
+      -- The exit calls take the exit queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestExitEpoch electra)
         (x.state.exitBalanceToConsume electra) (exits.map (·.call))
         (y.state.earliestExitEpoch targetElectra) (y.state.exitBalanceToConsume targetElectra) ∧
+      -- The consolidation calls take the consolidation queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestConsolidationEpoch electra)
         (x.state.consolidationBalanceToConsume electra) (consolidations.map (·.call))
         (y.state.earliestConsolidationEpoch targetElectra)
         (y.state.consolidationBalanceToConsume targetElectra) ∧
+      -- The rate of every exit call is at most `exitCap`.
       (∀ called ∈ exits,
         called.call.rate.toNat ≤ exitCap) ∧
+      -- The rate of every consolidation call is at most `cap`.
       (∀ called ∈ consolidations, called.call.rate.toNat ≤ cap) ∧
+      -- Each consolidation call takes its first epoch and its rate from a site of the step.
       ConsolidationCallSites preset config consolidations step.consolidationSites ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ consolidations, called.entry = none) ∧
+      -- The step reads at most as many partial withdrawals as `x` queues.
       step.partialsTaken ≤ (x.state.pendingPartialWithdrawals electra).data.size ∧
+      -- The queue of partial withdrawals of `y` is that of `x` without the entries the step reads.
       (y.state.pendingPartialWithdrawals targetElectra).data.toList =
         (x.state.pendingPartialWithdrawals electra).data.toList.drop step.partialsTaken ++
+          -- Then it gains the entries of the exit calls, in order.
           exits.filterMap (·.entry) := by
   cases step with
   | slot ok =>
@@ -2306,30 +2753,47 @@ private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
       Option.getD_some] using traced
 
 private theorem step_indexedTrace_sites {x y : ForkedBeaconState preset}
+    -- A step from `x` to `y`, and the fork of `x` is Electra or later.
     (step : Step config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (targetElectra : .pectra ≤ y.fork) (cap : Nat)
+    -- The fork of `y` is before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The fork of `y` is Electra or later, and `cap` bounds the consolidation rates.
+    (targetElectra : .pectra ≤ y.fork) (cap : Nat)
+    -- The consolidation churn limit of each consolidation site of the step is at most `cap`.
     (rates : ∀ site ∈ step.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- Some lists of exit calls and consolidation calls match the step.
     ∃ exits consolidations : List (IndexedDepartureCall preset config),
+      -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `x`.
       DepartureCallsFrom ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
         (exits ++ consolidations) ∧
+      -- The exit calls, then the consolidation calls, cover every new exit from `x` to `y`.
       DepartureCoverage x.state y.state (exits ++ consolidations) ∧
+      -- The exit calls take the exit queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestExitEpoch electra)
         (x.state.exitBalanceToConsume electra) (exits.map (·.call))
         (y.state.earliestExitEpoch targetElectra) (y.state.exitBalanceToConsume targetElectra) ∧
+      -- The consolidation calls take the consolidation queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestConsolidationEpoch electra)
         (x.state.consolidationBalanceToConsume electra) (consolidations.map (·.call))
         (y.state.earliestConsolidationEpoch targetElectra)
         (y.state.consolidationBalanceToConsume targetElectra) ∧
+      -- The rate of every exit call is at most the maximum activation and exit churn.
       (∀ called ∈ exits,
         called.call.rate.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat) ∧
+      -- The rate of every consolidation call is at most `cap`.
       (∀ called ∈ consolidations, called.call.rate.toNat ≤ cap) ∧
+      -- Each consolidation call takes its first epoch and its rate from a site of the step.
       ConsolidationCallSites preset config consolidations step.consolidationSites ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ consolidations, called.entry = none) ∧
+      -- The step reads at most as many partial withdrawals as `x` queues.
       step.partialsTaken ≤ (x.state.pendingPartialWithdrawals electra).data.size ∧
+      -- The queue of partial withdrawals of `y` is that of `x` without the entries the step reads.
       (y.state.pendingPartialWithdrawals targetElectra).data.toList =
         (x.state.pendingPartialWithdrawals electra).data.toList.drop step.partialsTaken ++
+          -- Then it gains the entries of the exit calls, in order.
           exits.filterMap (·.entry) :=
   step_indexedTrace_sites_cap step electra
     (BeaconState.RegistryWithinLimit.indexable
@@ -2339,36 +2803,56 @@ private theorem step_indexedTrace_sites {x y : ForkedBeaconState preset}
 
 /-- A run's indexed calls trace both departure queues with exit churn at most `exitCap`. -/
 private theorem run_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`, and the fork of `x` is Electra or later.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- The fork of `y` is Electra or later, and `cap` and `exitCap` are two bounds on rates.
     (targetElectra : .pectra ≤ y.fork) (cap exitCap : Nat)
+    -- Where each step of the run starts, each registry position fits a 64-bit validator index.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- Where each step of the run starts, the exit churn limit is at most `exitCap`.
     (exitSteps : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ExitRateBelow config exitCap u.state)
+    -- The consolidation churn limit of each consolidation site of the run is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- Some lists of exit calls and consolidation calls match the run.
     ∃ exits consolidations : List (IndexedDepartureCall preset config),
+      -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `x`.
       DepartureCallsFrom ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
         (exits ++ consolidations) ∧
+      -- Each departure charge of the run has a call tagged with its position.
       (∀ charge ∈ tail.departureCharges, ∃ called ∈ exits ++ consolidations,
-        called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
+        called.index = some charge.index ∧
+          -- The call is at the epoch of the charge.
+          called.call.epoch.toNat = charge.epoch ∧
+          -- The call spends the amount of the charge.
           called.call.amount.toNat = charge.amount) ∧
+      -- The exit calls take the exit queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestExitEpoch electra)
         (x.state.exitBalanceToConsume electra) (exits.map (·.call))
         (y.state.earliestExitEpoch targetElectra) (y.state.exitBalanceToConsume targetElectra) ∧
+      -- The consolidation calls take the consolidation queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestConsolidationEpoch electra)
         (x.state.consolidationBalanceToConsume electra) (consolidations.map (·.call))
         (y.state.earliestConsolidationEpoch targetElectra)
         (y.state.consolidationBalanceToConsume targetElectra) ∧
+      -- The rate of every exit call is at most `exitCap`.
       (∀ called ∈ exits,
         called.call.rate.toNat ≤ exitCap) ∧
+      -- The rate of every consolidation call is at most `cap`.
       (∀ called ∈ consolidations, called.call.rate.toNat ≤ cap) ∧
+      -- Each consolidation call takes its first epoch and its rate from a site of the run.
       ConsolidationCallSites preset config consolidations tail.consolidationSites ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ consolidations, called.entry = none) ∧
+      -- The run removes as many partial withdrawals as it reads.
       tail.partialsRemoved.length = tail.partialsTaken ∧
+      -- The removed entries, then the queue of partial withdrawals of `y`, are the queue of `x`.
       tail.partialsRemoved ++ (y.state.pendingPartialWithdrawals targetElectra).data.toList =
         (x.state.pendingPartialWithdrawals electra).data.toList ++
+          -- Then it gains the entries of the exit calls, in order.
           exits.filterMap (·.entry) := by
   induction tail with
   | nil =>
@@ -2446,32 +2930,52 @@ private theorem run_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
         firstQueue, List.append_assoc]
 
 private theorem run_indexedTrace_sites {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`, and the fork of `x` is Electra or later.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (targetElectra : .pectra ≤ y.fork) (cap : Nat)
+    -- The fork of `y` is before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The fork of `y` is Electra or later, and `cap` bounds the consolidation rates.
+    (targetElectra : .pectra ≤ y.fork) (cap : Nat)
+    -- The consolidation churn limit of each consolidation site of the run is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- Some lists of exit calls and consolidation calls match the run.
     ∃ exits consolidations : List (IndexedDepartureCall preset config),
+      -- Every call starts no earlier than the epoch past the seed lookahead of the epoch of `x`.
       DepartureCallsFrom ((getCurrentEpoch x.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat)
         (exits ++ consolidations) ∧
+      -- Each departure charge of the run has a call tagged with its position.
       (∀ charge ∈ tail.departureCharges, ∃ called ∈ exits ++ consolidations,
-        called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
+        called.index = some charge.index ∧
+          -- The call is at the epoch of the charge.
+          called.call.epoch.toNat = charge.epoch ∧
+          -- The call spends the amount of the charge.
           called.call.amount.toNat = charge.amount) ∧
+      -- The exit calls take the exit queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestExitEpoch electra)
         (x.state.exitBalanceToConsume electra) (exits.map (·.call))
         (y.state.earliestExitEpoch targetElectra) (y.state.exitBalanceToConsume targetElectra) ∧
+      -- The consolidation calls take the consolidation queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestConsolidationEpoch electra)
         (x.state.consolidationBalanceToConsume electra) (consolidations.map (·.call))
         (y.state.earliestConsolidationEpoch targetElectra)
         (y.state.consolidationBalanceToConsume targetElectra) ∧
+      -- The rate of every exit call is at most the maximum activation and exit churn.
       (∀ called ∈ exits,
         called.call.rate.toNat ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat) ∧
+      -- The rate of every consolidation call is at most `cap`.
       (∀ called ∈ consolidations, called.call.rate.toNat ≤ cap) ∧
+      -- Each consolidation call takes its first epoch and its rate from a site of the run.
       ConsolidationCallSites preset config consolidations tail.consolidationSites ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ consolidations, called.entry = none) ∧
+      -- The run removes as many partial withdrawals as it reads.
       tail.partialsRemoved.length = tail.partialsTaken ∧
+      -- The removed entries, then the queue of partial withdrawals of `y`, are the queue of `x`.
       tail.partialsRemoved ++ (y.state.pendingPartialWithdrawals targetElectra).data.toList =
         (x.state.pendingPartialWithdrawals electra).data.toList ++
+          -- Then it gains the entries of the exit calls, in order.
           exits.filterMap (·.entry) :=
   run_indexedTrace_sites_cap tail electra targetElectra cap _
     (fun {u _} _ contained =>
@@ -2622,17 +3126,21 @@ theorem consolidationSite_epoch_total_any_fork {x y : ForkedBeaconState preset}
               kept.effective
             exact second.trans first
 
-/-- A consolidation site of a run from Electra lies between Electra and Gloas.
-
-It is no earlier than the run's first epoch.
-
-In that epoch it reads the total active balance of the run's first state. -/
+/-- A consolidation site of a run from Electra lies between Electra and Gloas. -/
 theorem consolidationSite_epoch_total {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`, and the fork of `x` is Electra or later.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- The fork of `y` is before Gloas.
     (early : y.fork < .glamsterdam)
+    -- A consolidation site of the run.
     (site : ForkedBeaconState preset) (member : site ∈ tail.consolidationSites) :
-    .pectra ≤ site.fork ∧ site.fork < .glamsterdam ∧
+    -- The fork of the site is Electra or later.
+    .pectra ≤ site.fork ∧
+      -- The fork of the site is before Gloas.
+      site.fork < .glamsterdam ∧
+      -- The site is no earlier than the first epoch of the run.
       getCurrentEpoch x.state ≤ getCurrentEpoch site.state ∧
+      -- If the site is in that epoch, its total active balance is that of `x`.
       (getCurrentEpoch site.state = getCurrentEpoch x.state →
         getTotalActiveBalance site.state = getTotalActiveBalance x.state) := by
   obtain ⟨siteElectra, siteFork, rest⟩ :=
@@ -2694,29 +3202,52 @@ private theorem exit_site_total_eq {fork : Fork} {s site : BeaconState preset fo
   exact total_active_congr
     (kept.active.2.mono (getCurrentEpoch_le_activityFixedEpoch s)) epoch kept.effective
 
-private theorem block_exit_sites {fork : Fork} (electra : .pectra ≤ fork)
+private theorem block_exit_sites {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam) {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t) :
+    -- Some lists of exit calls `calls` and consolidation calls `cons` match the block.
     ∃ calls cons : List (IndexedDepartureCall preset config),
+      -- The exit calls, then the consolidation calls, cover every new exit from `s` to `t`.
       DepartureCoverage s t (calls ++ cons) ∧
+      -- The exit calls take the exit queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
+      -- The queue of partial withdrawals of `t` is that of `s` without the entries the block reads.
       (t.pendingPartialWithdrawals electra).data.toList =
         (s.pendingPartialWithdrawals electra).data.toList.drop
             (blockPartialsTaken config checks s block) ++
+          -- Then it gains the entries of the exit calls, in order.
           calls.filterMap (·.entry) ∧
+      -- The consolidation calls take the consolidation queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) (cons.map (·.call))
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
+      -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
+      -- Each consolidation call reads a state `site`.
       (∀ called ∈ cons, ∃ site : BeaconState preset fork,
-        SitePrefix s site ∧ site.slot = s.slot ∧
+        -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+        SitePrefix s site ∧
+        -- The slot of `site` is that of `s`.
+        site.slot = s.slot ∧
+        -- The rate of the call is the consolidation churn limit of `site`.
         getConsolidationChurnLimit config site = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first) ∧
+      -- Each exit call reads a state `site`.
       ∀ called ∈ calls, ∃ site : BeaconState preset fork,
-        SitePrefix s site ∧ site.slot = s.slot ∧
+        -- From `s` to `site`, the registry never shrinks, and activity and effective balances stay.
+        SitePrefix s site ∧
+        -- The slot of `site` is that of `s`.
+        site.slot = s.slot ∧
+        -- The rate of the call is the exit churn limit of `site`.
         exitChurnLimitAtFork config site = .ok called.call.rate ∧
+        -- The first epoch of the call is the activation exit epoch of the current epoch of `site`.
         computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first := by
   obtain ⟨_, calls, cons, witnessed⟩ := block_departure_sites electra
     (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) ok

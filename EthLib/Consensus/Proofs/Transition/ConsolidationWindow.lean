@@ -24,17 +24,22 @@ open Base Uint64
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
 
-/-- A pass never lowers the balance of a validator that cannot yet withdraw in its epoch.
-
-So that validator is never a source whose balance moves. -/
+/-- A pass never lowers the balance of a validator that cannot yet withdraw in its epoch. -/
 private theorem passPendingConsolidations_balance_le {nextEpoch : Epoch}
     {list : List PendingConsolidation} :
+    -- The states around the pass, the count `read`, an `index`, its `validator` and `balance`.
     ∀ {state after : BeaconState preset fork} {read : Nat} {index : ValidatorIndex}
       {validator : Validator} {balance : Gwei},
+    -- The pass over the pending consolidations `list` takes `state` to `after`.
     passPendingConsolidations nextEpoch state list = .ok (after, read) →
+    -- The validator at `index` is `validator`, and its balance is `balance`.
     getValidator state index = .ok validator → getBalance state index = .ok balance →
+    -- The validator is not withdrawable by `nextEpoch`.
     nextEpoch < validator.withdrawableEpoch →
-    ∃ later, getBalance after index = .ok later ∧ balance ≤ later := by
+    -- The balance of the validator after the pass is some `later`.
+    ∃ later, getBalance after index = .ok later ∧
+      -- The balance `later` is at least `balance`.
+      balance ≤ later := by
   induction list with
   | nil =>
     intro state after read index validator balance computed _ current _
