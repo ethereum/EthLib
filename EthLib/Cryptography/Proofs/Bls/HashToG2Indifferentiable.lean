@@ -11,7 +11,9 @@ import EthLib.Cryptography.Proofs.Bls.ExpandMessage
 
 After the message expansion, the hash to `G2` of RFC 9380 §8.8.2 composes admissible encodings.
 
-So it is indifferentiable from a random oracle onto the multiples of `g2` ([RFC 9380 §10.1][rfc]).
+If the sum of the two maps is close to uniform, it is indifferentiable from a random oracle.
+
+That oracle takes its values in the multiples of `g2`, as [RFC 9380 §10.1][rfc] asks.
 
 The composition follows [Brier et al., CRYPTO 2010][bcimrt].
 
@@ -68,23 +70,26 @@ theorem hashToG2_eq_encodeG2 {msg dst : ByteArray} {u : Vector UInt8 (2 * 2 * 64
   rw [hP, ← hPt]
   rfl
 
-/-- **The hash to `G2` is indifferentiable from a random oracle onto the multiples of `g2`.**
+/-- **With the expansion as a random oracle, the hash to `G2` is indifferentiable from one.**
 
-A game with `q` calls wins with chances at most `q (2^-132 + 2 ε)` apart in the two worlds. -/
-theorem indifferentiableRo_encodeG2
-    {I : G2.curve.toAffine.Point → ProbComp (Vector (ZMod Fp.modulus × ZMod Fp.modulus) 2)}
-    -- The sum of the two maps is `ε`-admissible, which EthLib does not prove.
-    --
-    -- Farashahi et al. (Math. Comp. 2013, §5.3) bound it only over fields of size 3 mod 4.
-    {ε : ℝ} (h : IsAdmissible mapToCurveSum I ε) :
-    IndifferentiableRo ByteArray encodeG2 (fun q => q * ENNReal.ofReal (2 / 2 ^ 133 + 2 * ε)) := by
+The random oracle it is indifferentiable from takes its values in the multiples of `g2`. -/
+theorem indifferentiableRo_encodeG2 {ε : ℝ}
+    -- The sum of the two maps sends a uniform pair within `ε` of uniform; EthLib does not prove it.
+    (h : discreteTVDist (mapToCurveSum <$> ($ᵗ (Vector (ZMod Fp.modulus × ZMod Fp.modulus) 2)))
+      ($ᵗ G2.curve.toAffine.Point) ≤ ε) :
+    -- For `q` calls: `2^-132` for reading the field elements, `ε` for the maps, 0 for the cofactor.
+    IndifferentiableRo ByteArray encodeG2 (fun q => q * ENNReal.ofReal (2 / 2 ^ 133 + ε)) := by
   -- Reading the two elements: within `2^-132` of uniform, with a uniform preimage as sampler.
   have h₁ := isGenAdmissible_uniformPreimageSampler (elementsZMod_surjective 2)
   have h₁' : IsGenAdmissible (elementsZMod 2) _ (2 / 2 ^ 133) :=
     ⟨h₁.preimage, h₁.close.trans (by exact_mod_cast discreteTVDist_elementsZMod_le 2)⟩
-  -- Then the sum of the two maps, then the cofactor clearing.
-  have h₃ := isGenAdmissible_cofactorOnto.comp (h.isGenAdmissible.comp h₁')
-  have hε : (0 : ℝ) + (2 * ε + 2 / 2 ^ 133) = 2 / 2 ^ 133 + 2 * ε := by ring
+  -- The sum of the two maps, with a uniform preimage as sampler where one exists.
+  have h₂ : IsGenAdmissible mapToCurveSum (preimageSampler mapToCurveSum) ε :=
+    have h₀ := isGenAdmissible_preimageSampler mapToCurveSum
+    ⟨h₀.preimage, h₀.close.trans h⟩
+  -- Then the cofactor clearing.
+  have h₃ := isGenAdmissible_cofactorOnto.comp (h₂.comp h₁')
+  have hε : (0 : ℝ) + (ε + 2 / 2 ^ 133) = 2 / 2 ^ 133 + ε := by ring
   rw [hε] at h₃
   exact h₃.indifferentiableRo
 

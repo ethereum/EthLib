@@ -705,8 +705,8 @@ RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharp
 The hash to the field is the expansion of the message followed by `elementsFromUniform`, which reads `count` elements from the expanded bytes (`hashToFieldFp2_eq_map`).
 `discreteTVDist_elementsZMod_le` bounds by `count 2^-133` the distance from uniform of those elements, read from uniform bytes.
 `discreteTVDist_sampleUniformPreimage_elementsZMod_le` bounds the same way the sampler that RFC 9380 §10.5 sketches: it picks uniform bytes that read as `count` uniform elements.
-`range_cofactorHom` and `isGenAdmissible_cofactorOnto` (`Proofs/Bls/CofactorOnto.lean`) prove that the cofactor clearing maps the twist onto the multiples of `g2`, as a 0-admissible encoding.
-`indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) composes these two steps with the sum of the two maps, which is assumed admissible (A4).
+`range_cofactorHom` and `isGenAdmissible_cofactorOnto` (`Proofs/Bls/CofactorOnto.lean`) prove that the cofactor clearing maps the twist onto the multiples of `g2`, as a 0-generalized admissible encoding.
+`indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) composes these two steps with the sum of the two maps, which is assumed close to uniform (A4).
 It gives the indifferentiability of the hash to G2 after the expansion, and `hashToG2_eq_encodeG2` links it to the hash.
 The BLS bounds model the whole hash to G2 as the oracle (A4), and none is carried through this theorem.
 
@@ -13003,11 +13003,11 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
 - BLS: the hash to G2 under the message tag is a random oracle onto the multiples of `g2`, and the hash under the key tag of the proof-of-possession scheme is an independent random oracle onto the same group.
   The two tags differ, as §3.3.1 of the BLS draft requires.
   [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380), §3, calls its `hash_to_curve` suitable where a random oracle onto the group is needed, and §8.8.2 gives the suite that encoding.
-  `indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) proves that the hash after the expansion is indifferentiable from a random oracle onto the multiples of `g2`, with bound `q (2^-132 + 2 ε)` for `q` calls.
+  `indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) proves that the hash after the expansion is indifferentiable from a random oracle onto the multiples of `g2`, with bound `q (2^-132 + ε)` for `q` calls.
   It rests on two assumptions that EthLib does not prove.
   First, the message expansion under each tag is a random oracle onto 256 bytes, and the two oracles are independent.
-  Second, the sum of the two maps to the curve is an `ε`-admissible encoding onto the twist.
-  Here a sampler need not be efficient, so this asks only that the sum send a uniform pair to within statistical distance `ε` of uniform on the twist.
+  Second, the sum of the two maps to the curve sends a uniform pair to within statistical distance `ε` of uniform on the twist.
+  `isGenAdmissible_preimageSampler` (`Proofs/AdmissibleEncoding.lean`) turns that distance into a generalized admissible encoding with the same bound, with a sampler that need not be efficient.
   [Farashahi et al.](https://doi.org/10.1090/S0025-5718-2012-02606-8), §5.3, bound `ε` for a simplified SWU map only over fields of size 3 modulo 4, not for this map over `Fp2`.
   For a nonempty tag, the expansion returns 256 bytes, and `hashToG2_eq_encodeG2` shows that the hash is the encoding of those bytes.
   Running times are not modelled, and no BLS bound is carried from the oracle to the hash through this theorem.

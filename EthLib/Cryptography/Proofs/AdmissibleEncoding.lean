@@ -183,6 +183,37 @@ theorem isGenAdmissible_uniformPreimageSampler {F : S → R} (hF : Function.Surj
     ← discreteTVDist_bind_sampleUniformPreimage_uniform_eq_discreteTVDist_map F hF]
   exact discreteTVDist.map_le _ _ _
 
+open Classical in
+/-- The sampler that draws a uniform preimage, and fails on a point without one. -/
+noncomputable def preimageSampler (F : S → R) (r : R) : ProbComp (Option S) :=
+  if hr : Nonempty (Preimage F r) then some <$> sampleUniformPreimage F r hr else pure none
+
+/-- **Any encoding with the uniform preimage sampler is generalized admissible.**
+
+Its bound is the distance from uniform of the image of a uniform input. -/
+theorem isGenAdmissible_preimageSampler (F : S → R) :
+    IsGenAdmissible F (preimageSampler F) (discreteTVDist (F <$> ($ᵗ S)) ($ᵗ R)) := by
+  refine ⟨fun r s hs => ?_, ?_⟩
+  -- A uniform preimage of `r` is a preimage of `r`, and a failure returns no element.
+  · unfold preimageSampler at hs
+    split_ifs at hs with hr
+    · rw [support_map] at hs
+      obtain ⟨s', hs', hss'⟩ := hs
+      cases Option.some_injective _ hss'
+      exact mem_support_sampleUniformPreimage F r _ hs'
+    · simp at hs
+  -- A uniform element is a uniform preimage of its own image.
+  have hU : (F <$> ($ᵗ S)) >>= preimageSampler F =ᵈ some <$> ($ᵗ S) := by
+    let : MeasurableSpace S := ⊤
+    have hH : ∀ s, preimageSampler F (F s) =
+        some <$> sampleUniformPreimage F (F s) (preimage_apply_nonempty F s) := fun s =>
+      dite_eq_left (preimage_apply_nonempty F s)
+    simp only [bind_map_left, hH, ← map_bind]
+    exact (EvalDistEq.of_evalDist_eq (bind_sampleUniformPreimage_eq_uniform F)).map some
+  -- The sampler after a uniform point is within the regularity bound of it after the image.
+  exact (discreteTVDist.congr_evalDistEq .rfl hU.symm).trans_le
+    ((discreteTVDist.bind_le _ _ _).trans_eq (discreteTVDist.comm _ _))
+
 /-- **A surjective group homomorphism maps a uniform element to a uniform element.**
 
 Each fiber is a coset of the kernel, so all fibers have one size. -/
