@@ -13,7 +13,7 @@ A prover proves the signatures that it is given, and it merges proofs into a pro
 
 Each assumption has content: some checks fail it.
 
-The message of a root starts with the root, so two roots never share one.
+It also shows that the message of a root starts with the root, so two roots never share one.
 -/
 
 @[expose] public section
@@ -24,7 +24,7 @@ open Base
 
 /-! ## The message of a root -/
 
-/-- Two roots with one message are equal: the message that a signature signs fixes its root. -/
+/-- Two roots with one message are equal: a padded message fixes its root. -/
 theorem padToMessage_injective : Function.Injective padToMessage :=
   fun _ _ same => Vector.append_inj_left same
 

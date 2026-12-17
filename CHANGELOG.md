@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, two signing roots never share the 36-byte message that leanXMSS signs for them ([#6485](https://github.com/ethereum/EthLib/pull/6485)).
-  `padToMessage_injective` (new, `Cryptography/Proofs/Xmss/Checks.lean`) states it, so the message that a signature signs fixes its root.
+  `padToMessage_injective` (new, `Cryptography/Proofs/Xmss/Checks.lean`) states it.
   No existing statement changes.
 
 - In Lean on the PQ branch, a validator can account for leanXMSS leaves that it used before its first duty, such as the leaf of a registration proof of possession ([#6475](https://github.com/ethereum/EthLib/pull/6475), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
