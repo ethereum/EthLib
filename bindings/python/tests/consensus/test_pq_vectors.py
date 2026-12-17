@@ -445,6 +445,14 @@ def test_case_counts() -> None:
     # Each static SSZ suite of each container holds one case.
     for preset, suites in SSZ_STATIC_SUITES.items():
         cases = [case for case in _case_dirs("ssz_static") if _preset(case) == preset]
+        limit_cases = [case for case in cases if _parts(case)[4] == "ssz_limit"]
+        expected_limits = (
+            [("ExecutionRequests", "builder_preregistrations_at_limit")]
+            if preset == "minimal"
+            else []
+        )
+        assert [(_handler(case), case.name) for case in limit_cases] == expected_limits
+        cases = [case for case in cases if _parts(case)[4] != "ssz_limit"]
         containers = {_handler(case) for case in cases}
         assert len(containers) == SSZ_STATIC_CONTAINERS, preset
         pairs = Counter((_handler(case), _parts(case)[4]) for case in cases)

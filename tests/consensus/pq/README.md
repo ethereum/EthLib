@@ -9,7 +9,7 @@ Each directory `<preset>/pq/` holds one subdirectory per runner and handler, as 
 
 ## The minimal preset
 
-The directory `minimal/pq/` holds 1,711 cases.
+The directory `minimal/pq/` holds 1,712 cases.
 
 - `fork/fork/` holds 16 upgrade cases.
   Each one gives a Heze state and the PQ state that the upgrade makes from it.
@@ -46,7 +46,10 @@ The generators also write cases that these vectors leave out:
 
 - the custody cases, which are those of Fulu byte for byte and live in `tests/consensus/networking/`;
 - every static SSZ case after the first of each suite;
-- the static SSZ suite `ssz_limit`, which 10 of the 62 containers have, each case filling one list to its limit.
+- the static SSZ suite `ssz_limit`, which 10 of the 62 containers have, except for
+  `ExecutionRequests/ssz_limit/builder_preregistrations_at_limit`. It fills only the
+  builder preregistration list, to the minimal preset's
+  `MAX_BUILDER_PREREGISTRATION_REQUESTS_PER_PAYLOAD` of four, leaving the other lists empty.
 
 ## The mainnet preset
 
@@ -104,6 +107,15 @@ The mainnet cases come from the tests of the runners above:
 T=tests/core/pyspec/eth_consensus_specs/test
 uv run pytest -n 6 --fork=pq --preset=mainnet --reftests --reftests-output="$OUT" \
   $(ls -d $T/*/{block_processing,epoch_processing,sanity,random,finality,fork,transition,rewards,ssz_static,networking})
+```
+
+To regenerate just the minimal builder preregistration case, run this after
+`make build` with a separate empty `$OUT`:
+
+```bash
+uv run pytest --fork=pq --preset=minimal --reftests --reftests-output="$OUT" \
+  -k ExecutionRequests_builder_preregistrations_at_limit \
+  tests/core/pyspec/eth_consensus_specs/test/phase0/ssz_static/test_ssz_static.py
 ```
 
 Then copy the cases that the two sections above keep, under the same paths.
