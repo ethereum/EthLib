@@ -30,15 +30,19 @@ open Base Cryptography.Bls Serialization.Ssz Serialization.Ssz.SszType
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
-/-- The honest attestation of a committee of a recent slot is the same on two states.
-
-The two states must agree on what the attestations read. -/
+/-- The honest attestation of a committee of a recent slot is the same on two states. -/
 theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
+    -- The two states agree on what the attestations read, and `honest` is a set of validators.
     (kept : AttestationReadsKept state input) {honest : Finset ValidatorIndex}
+    -- The secret key `key` of each validator index, and data `data`.
     {key : ValidatorIndex → Signatures.SecretKey} {data : AttestationData}
+    -- The committee index `committeeIndex`.
     {committeeIndex : CommitteeIndex}
+    -- The epoch of the slot of the data is at least the previous epoch of the first state.
     (low : getPreviousEpoch state ≤ computeEpochAtSlot preset data.slot)
+    -- It is at most the current epoch of the first state.
     (high : computeEpochAtSlot preset data.slot ≤ getCurrentEpoch state) :
+    -- The honest attestation of the committee on the data is the same on both states.
     honestAttestation config input honest key data committeeIndex =
       honestAttestation config state honest key data committeeIndex := by
   -- The committees of the slot of the data are the same on both states.
@@ -54,15 +58,19 @@ theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
     constructAggregateOfSingleAttestations
   simp only [committees, signature]
 
-/-- From Electra, the honest aggregate of a recent slot is the same on two states.
-
-The two states must agree on what the attestations read. -/
+/-- From Electra, the honest aggregate of a recent slot is the same on two states. -/
 theorem honestSlotAggregate_eq_of_kept (electra : .pectra ≤ fork)
+    -- The states `state` and `input` agree on what the attestations read.
     {state input : BeaconState preset fork} (kept : AttestationReadsKept state input)
+    -- The honest set `honest` and the secret key `key` of each validator index.
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
+    -- The data `data`.
     {data : AttestationData}
+    -- The epoch of the slot of the data is at least the previous epoch of the first state.
     (low : getPreviousEpoch state ≤ computeEpochAtSlot preset data.slot)
+    -- It is at most the current epoch of the first state.
     (high : computeEpochAtSlot preset data.slot ≤ getCurrentEpoch state) :
+    -- The honest aggregate of the slot on the data is the same on both states.
     honestSlotAggregate electra config input honest key data =
       honestSlotAggregate electra config state honest key data := by
   -- The count of committees reads only the registry.
@@ -83,22 +91,29 @@ theorem honestSlotAggregate_eq_of_kept (electra : .pectra ≤ fork)
 
 /-! ## The sync aggregate of an honest block -/
 
-/-- The sync reward of one member has a value, when the budget leaves room for it.
-
-The whole increments of the total active balance are at most twice those of the largest cap.
-
-That bound is for each validator of the registry.
-
-So the weighted base reward is at most four ceilings per validator, which fits. -/
+/-- The sync reward of one member has a value, when the budget leaves room for it. -/
 private theorem syncParticipantReward_exists {budget scoreBound : Nat}
+    -- The state `state` is within the budget and the bound on inactivity scores.
     {state : BeaconState preset fork} (holds : WithinBudget budget scoreBound state)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The increment is at most the largest cap of an effective balance.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- An epoch has a slot, and the sync committee has a member.
     (slots : preset.SLOTS_PER_EPOCH ≠ 0) (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
+    -- The registry is not empty.
     (positive : 0 < state.validators.data.size)
+    -- The budget plus 64 base reward bounds per validator fits in 64 bits.
     (fits : budget + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) :
+    -- The reward of a member of the sync committee has a value.
     ∃ reward, syncParticipantReward state = .ok reward := by
+  -- The whole increments of the total active balance are at most twice those of the largest cap.
+  --
+  -- That bound is for each validator of the registry.
+  --
+  -- So the weighted base reward is at most four ceilings per validator, which fits.
   obtain ⟨total, totalOk, low, bounded⟩ := getTotalActiveBalance_exists_ok holds.within
     (by have := holds.effectiveBalanceSum_le; omega)
   obtain ⟨per, perOk, perLe⟩ := getBaseRewardPerIncrement_le increment scaled low
@@ -223,23 +238,26 @@ private theorem validatorIndexOfPubkey_exists {state : BeaconState preset fork}
     have := Array.findIdx?_eq_none_iff.mp missing validator (by simpa using member)
     simp [keyed] at this
 
-/-- From Altair, an empty sync aggregate with the signature of the point at infinity passes.
-
-The state must hold the root of the slot before its own, and the reward must have a value.
-
-Each key of the sync committee must be the key of a validator of the registry.
-
-The registry must be within its limit, with one balance for each validator. -/
+/-- From Altair, an empty sync aggregate with the signature of the point at infinity passes. -/
 private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    -- The configuration `config` and state `state`, and the fork is Altair or later.
     {config : Config} {state : BeaconState preset fork} (altair : .altair ≤ fork)
+    -- The sync aggregate `aggregate`.
     {aggregate : SyncAggregate preset}
+    -- The aggregate sets no bit.
     (none : ∀ bit ∈ aggregate.syncCommitteeBits.bits.toList, bit = false)
+    -- Its signature is the point at infinity.
     (infinity : aggregate.syncCommitteeSignature = Signatures.G2_POINT_AT_INFINITY)
+    -- The state holds the root of the slot before its own.
     (rooted : ∃ root, getBlockRootAtSlot state (Uint64.saturatingSub state.slot 1) = .ok root)
+    -- The reward of a member of the sync committee has a value.
     (rewarded : ∃ reward, syncParticipantReward state = .ok reward)
+    -- Each key of the current sync committee is the key of a validator of the registry.
     (keys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
+    -- The registry is within its limit, with one balance for each validator.
     (within : state.RegistryWithinLimit) (matched : BalancesMatch state) :
+    -- The sync aggregate step with the BLS checks passes.
     ∃ after, processSyncAggregate config .bls state altair aggregate = .ok after := by
   obtain ⟨root, rootOk⟩ := rooted
   obtain ⟨reward, rewardOk⟩ := rewarded
@@ -301,10 +319,14 @@ private theorem processAttestation_shape {checks : SignatureChecks} {parentSlot 
 
 /-- From Altair, the attestation steps change only balances, flags and pending payments. -/
 private theorem foldlM_processAttestation_shape {checks : SignatureChecks} {parentSlot : Slot}
+    -- The state `state`, state `after` and attestations `attestations`.
     {state after : BeaconState preset fork} {attestations : List (Attestation preset fork)}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The attestation steps of the list take the state to `after`.
     (computed : attestations.foldlM (processAttestation config checks · parentSlot ·) state =
       .ok after) :
+    -- The state after is the state before with new balances, flags and pending payments.
     ∃ balances previous current payments, after = { state with
       balances := balances, previousEpochParticipation := previous,
       currentEpochParticipation := current, builderPendingPayments := payments } := by
@@ -319,22 +341,26 @@ private theorem foldlM_processAttestation_shape {checks : SignatureChecks} {pare
   obtain ⟨balances, previous, current, payments, rfl⟩ := processAttestation_shape altair ok
   exact ⟨balances, previous, current, payments, rfl⟩
 
-/-- The operations of an honest block are its attestation and deposit steps.
-
-The block carries the deposits that the state expects, and its other lists are empty.
-
-From Gloas it carries no deposit, so the deposits leave the state after the attestations. -/
+/-- The operations of an honest block are its attestation and deposit steps. -/
 private theorem processOperations_honest
+    -- The proposer state `state`, and the states `input`, `attested` and `deposited`.
     {state input attested deposited : BeaconState preset fork}
+    -- The secret key `key`, block `block` and parent slot `parentSlot`.
     {key : Signatures.SecretKey} {block : BeaconBlock preset fork} {parentSlot : Slot}
+    -- The block is honest, with its lists other than attestations and deposits empty.
     (honestBlock : HonestBlock config state key block)
+    -- Before Heze, the block carries as many deposits as the state before the operations expects.
     (counted : ∀ before : fork < .hegota,
       expectedDepositCount input before = .ok (block.body.deposits before).data.size)
+    -- The attestation steps take the state before the operations to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config .bls · parentSlot ·) input = .ok attested)
+    -- Before Heze, the deposit steps then take `attested` to `deposited`.
     (depositedOk : ∀ before : fork < .hegota, (block.body.deposits before).data.toList.foldlM
       (processDeposit config .bls before) attested = .ok deposited)
+    -- From Gloas the state `deposited` is the state `attested`.
     (sameAtGloas : .glamsterdam ≤ fork → deposited = attested) :
+    -- The operations of the block take the state before them to `deposited`.
     processOperations config .bls input block.body parentSlot = .ok deposited := by
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the lists other than the attestations are empty, and so is each fold over them.
@@ -386,31 +412,37 @@ private theorem processOperations_honest
       Except.pure]
   · rfl
 
-/-- From Altair, the steps of an honest block pass when its attestation steps pass.
-
-The attestation steps run on the state before the operations, which keeps what they read.
-
-There they must pass, and leave a state with some property, such as flags of honest members.
-
-The budget must leave room for the rewards of the proposer, one for each attestation.
-
-From Gloas the block carries no deposit, and at most the largest number of attestations.
-
-The flags that the attestation steps set survive the deposits and the sync aggregate. -/
-private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlockBody preset fork)]
+/-- From Altair, the steps of an honest block pass when its attestation steps pass. -/
+private theorem processBlock_honestBlock_of_attested
+    -- The encoding of a block body is lawful.
+    [LawfulSszType (BeaconBlockBody preset fork)]
+    -- The sync committee is not empty, and `budget` and `scoreBound` are two bounds.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {budget scoreBound : Nat}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The state `state` and proposer secret key `proposerKey`.
     {state : BeaconState preset fork} {proposerKey : Signatures.SecretKey}
+    -- The block `block` and engine `engine`.
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
+    -- The block is that of the proposer of the slot, built with its secret key on the state.
     (honestBlock : HonestBlock config state proposerKey block)
+    -- The registry holds the proposer as a validator `validator`.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
-      validator.pubkey = Signatures.skToPk proposerKey ∧ validator.slashed = false)
+      -- The public key of `validator` is that of the secret key of the proposer.
+      validator.pubkey = Signatures.skToPk proposerKey ∧
+      -- The validator `validator` is not slashed.
+      validator.slashed = false)
+    -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
+    -- Before Heze the votes on the deposit contract leave room for one more in the period.
     (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The voting period on the deposit contract fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- Before Heze each deposit has a Merkle proof, an input, to the deposit root at its index.
     (proven : ∀ (before : fork < .hegota) (position : Nat)
       (inside : position < (block.body.deposits before).data.size), ∃ leaf,
         hashTreeRoot (block.body.deposits before).data[position].data = .ok leaf ∧
@@ -418,46 +450,70 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
           (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
           ((state.eth1DepositIndex before).toNat + position)
           (state.eth1Data before).depositRoot = true)
+    -- Before Heze the registry has room for each deposit.
     (registryRoom : ∀ before : fork < .hegota, state.validators.data.size +
       (block.body.deposits before).data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- From Electra and before Heze, the pending deposits have room for each deposit.
     (pendingRoom : ∀ (electra : .pectra ≤ fork) (before : fork < .hegota),
       (state.pendingDeposits electra).data.size + (block.body.deposits before).data.size ≤
         preset.PENDING_DEPOSITS_LIMIT.toNat)
+    -- From Altair the inactivity scores hold one entry for each validator.
     (scores : InactivityScoresMatch state)
+    -- From Gloas each count of the body fits the 256-bit word mixed into its root.
     (sized : .glamsterdam ≤ fork → SszType.Sized block.body)
+    -- Before Gloas the execution part of the block passes after its header, an assumption.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
+    -- From Gloas the withdrawals pass after the parent payload and the header, an assumption.
     (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
       processParentExecutionPayload config .bls state gloas block.body = .ok parented →
       processBlockHeader parented block = .ok headed → ∃ withdrawn,
         processWithdrawals headed (Nat.le_trans (by decide) gloas)
           (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
+    -- Each key of the current sync committee is the key of a validator of the registry.
     (syncKeys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
+    -- The buffer of block roots reaches the first slot of the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
+    -- The slot of the state plus the length of the buffer fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- One increment is at most the largest effective balance.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- The state is within the budget and the bound on inactivity scores.
     (holds : WithinBudget budget scoreBound state)
+    -- Its lists of flags have one entry for each validator.
     (participation : ParticipationMatches state)
+    -- The budget, a reward share per attestation and 64 reward bounds per validator fit 64 bits.
     (room : budget + block.body.attestations.data.toList.length * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- Before Electra the budget, the shares and the deposit amounts fit in 64 bits.
     (depositRoom : fork < .pectra → ∀ before : fork < .hegota,
       budget + block.body.attestations.data.toList.length * (state.validators.data.size *
         (64 * preset.baseRewardCeiling) / 448) +
           ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
+    -- A property of the state after the attestation steps.
     (marks : BeaconState preset fork → Prop)
+    -- On each state that keeps what they read and names the proposer, the attestation steps pass.
     (attests : ∀ input, AttestationReadsKept state input →
       getBeaconProposerIndex input = .ok block.proposerIndex →
+      -- They leave a state with the property, such as flags of honest members.
       ∃ attested, block.body.attestations.data.toList.foldlM
         (processAttestation config .bls · state.latestBlockHeader.slot ·) input = .ok attested ∧
         marks attested) :
-    ∃ after attested, marks attested ∧ processBlock config .bls engine state block = .ok after ∧
+    -- Some state `attested` has the property.
+    ∃ after attested, marks attested ∧
+      -- The block steps pass with the BLS checks.
+      processBlock config .bls engine state block = .ok after ∧
+      -- Each target flag of `attested` is also a target flag of the state after the block.
       ∀ current position, TargetFlagAt (recentParticipation attested altair current) position →
         TargetFlagAt (recentParticipation after altair current) position := by
+  -- From Gloas the block carries no deposit, and at most the largest number of attestations.
   obtain ⟨proposer, found, pubkey, notSlashed⟩ := owned
   -- The steps before the operations pass, and keep what the attestations and deposits read.
   obtain ⟨input, computed, proposerI, kept, indexI, eth1I, pendingI, scoresI⟩ :=
@@ -625,17 +681,19 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       rw [same.1]
       exact found
 
-/-- The payments of the state before the operations meet each bound that those of the first meet.
-
-No pending payment gains weight in the steps before the operations. -/
+/-- The payments of the state before the operations meet each bound that the first state meets. -/
 private theorem paymentRoom_of_kept {state input : BeaconState preset fork}
+    -- The two states agree on what the attestations read, and `budget` is a bound.
     (kept : AttestationReadsKept state input) {budget : Nat}
+    -- From Gloas, each pending payment of the first state has room for the budget in 64 bits.
     (paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
       ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
         payment.weight.toNat + budget < 2 ^ 64) :
+    -- From Gloas, each pending payment of the second state has that room too.
     ∀ gloas : .glamsterdam ≤ fork,
       ∀ payment ∈ (input.builderPendingPayments gloas).elements.toList,
         payment.weight.toNat + budget < 2 ^ 64 := by
+  -- No pending payment gains weight in the steps before the operations.
   intro gloas payment member
   obtain ⟨position, inside, rfl⟩ := List.getElem_of_mem member
   simp only [Vector.length_toList] at inside
@@ -645,67 +703,41 @@ private theorem paymentRoom_of_kept {state input : BeaconState preset fork}
   simp only [Vector.getElem_toList]
   exact Nat.lt_of_le_of_lt (Nat.add_le_add_right lower _) bound
 
-/-- From Altair, the steps of an honest block with honest attestations pass.
-
-The block is that of the proposer of the slot, built with its key on the state at the slot.
-
-From Gloas the proposer builds its own payload, and the parent payload carries no request.
-
-Each honest member of each committee then holds the timely target flag of its target epoch.
-
-That needs the state to hold the target root for the first slot of that epoch.
-
-It needs these facts:
-
-- The proposer and each validator of the honest set hold the public keys of their secret keys.
-- The proposer must not be slashed, and the state must hold no block at its slot yet.
-- Before Heze the votes on the deposit contract must leave room for one more in the period.
-- The block carries as many deposits as the state expects.
-- Each comes with a Merkle proof to the deposit root of the state, at its index.
-  That proof is an input.
-- The registry, and from Electra the pending deposits, must have room for each deposit.
-- Before Electra the budget must leave room for the amounts after the rewards of the proposer.
-- From Altair the inactivity scores hold one entry for each validator.
-- Before Gloas the execution part of the block must pass after its header, an assumption.
-- From Gloas the body must be sized, so that it has a root.
-  Some of its lists have no limit in their type, so the size is not automatic.
-- From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
-  A parent with no payload skips them, so only a full parent can fail them.
-  Conditions on the state before the block give it, by a proved lemma; some are assumptions.
-- Each key of the current sync committee must be the key of a validator.
-- The attestations are built on the state at the slot, with the checks of the attestation step.
-- From Gloas the index of each vote is its payload vote, below 2.
-  A vote for the block of its own slot cannot see its payload, so its index is 0.
-- The secret keys of the honest members of each committee must not sum to zero.
-- The state must be within a budget, with room for the rewards of the proposer.
-- From Gloas each pending payment of the builders plus the budget must fit in 64 bits.
-  The attesters with no earlier flag in the epoch add their effective balances to a payment.
-- The buffer of block roots must reach the previous epoch, and the slot plus its length must fit.
-- From Gloas that buffer must hold two epochs.
-  The payload vote reads the root of the slot before that of the vote.
-- The voting period on the deposit contract must fit in 64 bits.
-- One increment must be at most the largest effective balance, so that the sync reward fits.
-- The sync committee must not be empty.
-- The mixes must span more than the seed lookahead plus two epochs.
-- The encoding of a block body must be lawful, so that the body has a root.
--/
-theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
+/-- From Altair, the steps of an honest block with honest attestations pass. -/
+theorem processBlock_honestBlock
+    -- The encoding of a block body is lawful.
+    [LawfulSszType (BeaconBlockBody preset fork)]
+    -- The sync committee is not empty, and `budget` and `scoreBound` are two bounds.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {budget scoreBound : Nat}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The state at the slot, an honest set, a secret key per validator index and the block.
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
+    -- The engine `engine`.
     {engine : ExecutionEngine preset fork}
+    -- The block is that of the proposer of the slot, built with its secret key on the state.
     (honestBlock : HonestBlock config state (key block.proposerIndex) block)
+    -- The proposer and each honest validator hold the public keys of their secret keys.
     (registered : ∀ index ∈ insert block.proposerIndex honest, ∃ validator,
-      getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
+      -- The registry holds a validator `validator` at that index.
+      getValidator state index = .ok validator ∧
+        -- The public key of `validator` is that of the secret key of that index.
+        validator.pubkey = Signatures.skToPk (key index))
+    -- The proposer is not slashed.
     (unslashed : ∀ validator, getValidator state block.proposerIndex = .ok validator →
       validator.slashed = false)
+    -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
+    -- Before Heze the votes on the deposit contract leave room for one more in the period.
     (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The voting period on the deposit contract fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- Before Heze each deposit has a Merkle proof, an input, to the deposit root at its index.
     (proven : ∀ (before : fork < .hegota) (position : Nat)
       (inside : position < (block.body.deposits before).data.size), ∃ leaf,
         hashTreeRoot (block.body.deposits before).data[position].data = .ok leaf ∧
@@ -713,68 +745,119 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
           (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
           ((state.eth1DepositIndex before).toNat + position)
           (state.eth1Data before).depositRoot = true)
+    -- Before Heze the registry has room for each deposit.
     (registryRoom : ∀ before : fork < .hegota, state.validators.data.size +
       (block.body.deposits before).data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- From Electra and before Heze, the pending deposits have room for each deposit.
     (pendingRoom : ∀ (electra : .pectra ≤ fork) (before : fork < .hegota),
       (state.pendingDeposits electra).data.size + (block.body.deposits before).data.size ≤
         preset.PENDING_DEPOSITS_LIMIT.toNat)
+    -- From Altair the inactivity scores hold one entry for each validator.
     (scores : InactivityScoresMatch state)
+    -- From Gloas each count of the body fits the 256-bit word mixed into its root.
     (sized : .glamsterdam ≤ fork → SszType.Sized block.body)
+    -- Before Gloas the execution part of the block passes after its header, an assumption.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
+    -- From Gloas the withdrawals pass after the parent payload and the header, an assumption.
     (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
       processParentExecutionPayload config .bls state gloas block.body = .ok parented →
       processBlockHeader parented block = .ok headed → ∃ withdrawn,
         processWithdrawals headed (Nat.le_trans (by decide) gloas)
           (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
+    -- Each key of the current sync committee is the key of a validator of the registry.
     (syncKeys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
+    -- The buffer of block roots reaches the first slot of the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
+    -- From Gloas the buffer of block roots holds two epochs.
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot of the state plus the length of the buffer fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- One increment is at most the largest effective balance.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- The state is within the budget and the bound on inactivity scores.
     (holds : WithinBudget budget scoreBound state)
+    -- Its lists of flags have one entry for each validator.
     (participation : ParticipationMatches state)
+    -- From Gloas each pending payment of the builders plus the budget fits in 64 bits.
     (paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
       ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
         payment.weight.toNat + budget < 2 ^ 64)
+    -- The votes `votes`, each data with a committee index.
     {votes : List (AttestationData × CommitteeIndex)}
+    -- The budget, a reward share per vote and 64 reward bounds per validator fit in 64 bits.
     (room : budget + votes.length * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- Before Electra the budget, the shares and the deposit amounts fit in 64 bits.
     (depositRoom : fork < .pectra → ∀ before : fork < .hegota, budget + votes.length *
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
         ((block.body.deposits before).data.toList.map (·.data.amount.toNat)).sum < 2 ^ 64)
+    -- The target epoch of each vote is the previous or the current epoch.
     (recent : ∀ vote ∈ votes, vote.1.target.epoch = getPreviousEpoch state ∨
       vote.1.target.epoch = getCurrentEpoch state)
+    -- The target epoch of each vote is the epoch of its slot.
     (slotEpoch : ∀ vote ∈ votes, vote.1.target.epoch = computeEpochAtSlot preset vote.1.slot)
+    -- Each vote is of a slot before the slot of the state.
     (past : ∀ vote ∈ votes, vote.1.slot.toNat < state.slot.toNat)
+    -- The least inclusion delay has passed since the slot of each vote.
     (early : ∀ vote ∈ votes,
       vote.1.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
+    -- Before Deneb, the slot of the state is at most one epoch after the slot of each vote.
     (deadline : ∀ vote ∈ votes, fork < .dencun →
       state.slot.toNat ≤ vote.1.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
+    -- The index of each vote follows the rule of its fork.
     (indexed : ∀ vote ∈ votes, if .glamsterdam ≤ fork then
-        vote.1.index < 2 ∧ (isAttestationSameSlot state vote.1 = .ok true → vote.1.index = 0)
+        -- From Gloas the index is below 2.
+        vote.1.index < 2 ∧
+          -- From Gloas a vote at its own slot has index 0.
+          (isAttestationSameSlot state vote.1 = .ok true → vote.1.index = 0)
+        -- Before Gloas the index is 0 from Electra, and the committee index before Electra.
       else vote.1.index = if .pectra ≤ fork then 0 else vote.2)
+    -- The committee index of each vote is below the count of committees of a slot.
     (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot state vote.1.target.epoch)
+    -- The source of each vote is the justified checkpoint of the epoch of its target.
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
+    -- The secret keys of the honest members of each committee do not sum to zero.
     (sum : ∀ vote ∈ votes, ∀ committee,
       getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
         (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0)
+    -- The attestations of the block are, in order, the honest attestations of the votes.
     (built : List.Forall₂ (fun vote attestation =>
       honestAttestation config state honest key vote.1 vote.2 = .ok attestation)
         votes block.body.attestations.data.toList) :
+    -- The block steps pass with the BLS checks.
     ∃ after, processBlock config .bls engine state block = .ok after ∧
+      -- If the state holds the target root of a vote for its first slot, the flags below hold.
       ∀ vote ∈ votes, getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root →
+        -- Each honest member of the committee of the vote holds the target flag of that epoch.
         ∀ committee, getBeaconCommittee state vote.1.slot vote.2 = .ok committee →
           ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after altair
             (vote.1.target.epoch == getCurrentEpoch state)) index.toNat := by
+  -- From Gloas the proposer builds its own payload, and the block carries no parent request.
+  --
+  -- Only a full parent can fail the withdrawals, since an empty one skips them.
+  --
+  -- A proved lemma gives the withdrawals under conditions on the state, some of them assumptions.
+  --
+  -- A vote at its own slot cannot see its payload, which is why its index is 0.
+  --
+  -- Attesters with no earlier flag in the epoch add their effective balances to a payment.
+  --
+  -- The payload vote reads the root of the slot before the vote, hence two epochs of roots.
+  --
+  -- The body needs a lawful encoding and its counts sized to have a root.
+  --
+  -- One increment at most the largest effective balance keeps the sync reward in 64 bits.
   obtain ⟨proposer, found, pubkey⟩ := registered block.proposerIndex (Finset.mem_insert_self _ _)
   have lengths : block.body.attestations.data.toList.length = votes.length :=
     built.length_eq.symm
@@ -870,52 +953,41 @@ theorem processBlock_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
   exact ⟨after, processed, fun vote member rooted committee committeeOk index inside honestIndex =>
     carried _ _ (marked vote member rooted committee committeeOk index inside honestIndex)⟩
 
-/-- From Electra, the steps of an honest block with honest slot aggregates pass.
-
-Each aggregate covers the committees of a slot that have an honest member, built on the state.
-
-The block and the state meet the conditions of an honest block, except those on its attestations.
-
-From Gloas the proposer builds its own payload, and the parent payload carries no request.
-
-Before Gloas the execution part of the block must pass on the state after its header, an assumption.
-
-From Gloas the body must be sized and the withdrawals must pass, as for honest attestations.
-
-Each deposit has a Merkle proof to the deposit root of the state, at its index.
-
-That proof is an input.
-
-The data of each aggregate meet the checks of the attestation step, with committee index zero.
-
-From Gloas that index is the payload vote instead: below 2, and 0 for a vote at its own slot.
-
-From Gloas each pending payment plus the budget fits, and the buffer of roots holds two epochs.
-
-The secret keys of the honest members of the committees of each slot must not sum to zero.
-
-The active validators times the committees of each epoch must fit in 64 bits.
-
-Each honest member of each committee of each slot then holds the timely target flag.
-
-That needs the state to hold the target root for the first slot of the target epoch. -/
-theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlockBody preset fork)]
+/-- From Electra, the steps of an honest block with honest slot aggregates pass. -/
+theorem processBlock_honestBlock_honestSlotAggregate
+    -- The encoding of a block body is lawful.
+    [LawfulSszType (BeaconBlockBody preset fork)]
+    -- The sync committee is not empty, and `budget` and `scoreBound` are two bounds.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {budget scoreBound : Nat}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The state at the slot, an honest set, a secret key per validator index and the block.
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey} {block : BeaconBlock preset fork}
+    -- The engine `engine`.
     {engine : ExecutionEngine preset fork}
+    -- The block is that of the proposer of the slot, built with its secret key on the state.
     (honestBlock : HonestBlock config state (key block.proposerIndex) block)
+    -- The proposer and each honest validator hold the public keys of their secret keys.
     (registered : ∀ index ∈ insert block.proposerIndex honest, ∃ validator,
-      getValidator state index = .ok validator ∧ validator.pubkey = Signatures.skToPk (key index))
+      -- The registry holds a validator `validator` at that index.
+      getValidator state index = .ok validator ∧
+        -- The public key of `validator` is that of the secret key of that index.
+        validator.pubkey = Signatures.skToPk (key index))
+    -- The proposer is not slashed.
     (unslashed : ∀ validator, getValidator state block.proposerIndex = .ok validator →
       validator.slashed = false)
+    -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
+    -- Before Heze the votes on the deposit contract leave room for one more in the period.
     (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The voting period on the deposit contract fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- Before Heze each deposit has a Merkle proof, an input, to the deposit root at its index.
     (proven : ∀ (before : fork < .hegota) (position : Nat)
       (inside : position < (block.body.deposits before).data.size), ∃ leaf,
         hashTreeRoot (block.body.deposits before).data[position].data = .ok leaf ∧
@@ -923,70 +995,120 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
           (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
           ((state.eth1DepositIndex before).toNat + position)
           (state.eth1Data before).depositRoot = true)
+    -- Before Heze the registry has room for each deposit.
     (registryRoom : ∀ before : fork < .hegota, state.validators.data.size +
       (block.body.deposits before).data.size ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
+    -- Before Heze the pending deposits have room for each deposit.
     (pendingRoom : ∀ before : fork < .hegota,
       (state.pendingDeposits electra).data.size + (block.body.deposits before).data.size ≤
         preset.PENDING_DEPOSITS_LIMIT.toNat)
+    -- From Altair the inactivity scores hold one entry for each validator.
     (scores : InactivityScoresMatch state)
+    -- From Gloas each count of the body fits the 256-bit word mixed into its root.
     (sized : .glamsterdam ≤ fork → SszType.Sized block.body)
+    -- Before Gloas the execution part of the block passes after its header, an assumption.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
+    -- From Gloas the withdrawals pass after the parent payload and the header, an assumption.
     (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
       processParentExecutionPayload config .bls state gloas block.body = .ok parented →
       processBlockHeader parented block = .ok headed → ∃ withdrawn,
         processWithdrawals headed (Nat.le_trans (by decide) gloas)
           (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
+    -- Each key of the current sync committee is the key of a validator of the registry.
     (syncKeys : ∀ pubkey ∈
         (state.currentSyncCommittee (Nat.le_trans (by decide) electra)).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
+    -- The buffer of block roots reaches the first slot of the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
+    -- From Gloas the buffer of block roots holds two epochs.
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot of the state plus the length of the buffer fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- One increment is at most the largest effective balance.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- The state is within the budget and the bound on inactivity scores.
     (holds : WithinBudget budget scoreBound state)
+    -- Its lists of flags have one entry for each validator.
     (participation : ParticipationMatches state)
+    -- From Gloas each pending payment of the builders plus the budget fits in 64 bits.
     (paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
       ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
         payment.weight.toNat + budget < 2 ^ 64)
+    -- The data list `datas`.
     {datas : List AttestationData}
+    -- The budget, a share per aggregate and 64 reward bounds per validator fit in 64 bits.
     (room : budget + datas.length * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- The target epoch of each data is the previous or the current epoch.
     (recent : ∀ data ∈ datas, data.target.epoch = getPreviousEpoch state ∨
       data.target.epoch = getCurrentEpoch state)
+    -- The target epoch of each data is the epoch of its slot.
     (slotEpoch : ∀ data ∈ datas, data.target.epoch = computeEpochAtSlot preset data.slot)
+    -- Each data is of a slot before the slot of the state.
     (past : ∀ data ∈ datas, data.slot.toNat < state.slot.toNat)
+    -- The least inclusion delay has passed since the slot of each data.
     (early : ∀ data ∈ datas,
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
+    -- The index of each data follows the rule of its fork.
     (indexed : ∀ data ∈ datas, if .glamsterdam ≤ fork then
-        data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0)
+        -- From Gloas the index is below 2.
+        data.index < 2 ∧
+          -- From Gloas a vote at its own slot has index 0.
+          (isAttestationSameSlot state data = .ok true → data.index = 0)
+        -- Before Gloas the index is 0.
       else data.index = 0)
+    -- The active validators times the committees of each epoch fit in 64 bits.
     (shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
       ((getCommitteeCountPerSlot state data.target.epoch).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The source of each data is the justified checkpoint of the epoch of its target.
     (source : ∀ data ∈ datas, data.source =
       if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
+    -- The secret keys of the honest members of the committees of each slot do not sum to zero.
     (sum : ∀ data ∈ datas, ∀ committees, (List.range
         (getCommitteeCountPerSlot state data.target.epoch).toNat).mapM
       (fun position => getBeaconCommittee state data.slot position.toUInt64) = .ok committees →
         (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
+    -- The attestations of the block are, in order, the honest aggregates of the data.
     (built : List.Forall₂ (fun data attestation =>
       honestSlotAggregate electra config state honest key data = .ok attestation)
         datas block.body.attestations.data.toList) :
+    -- The block steps pass with the BLS checks.
     ∃ after, processBlock config .bls engine state block = .ok after ∧
+      -- If the state holds the target root of a data for its first slot, the flags below hold.
       ∀ data ∈ datas, getBlockRoot state data.target.epoch = .ok data.target.root →
+        -- Take a committee of the slot of the data, at an index below the count per slot.
         ∀ committeeIndex committee,
           committeeIndex < getCommitteeCountPerSlot state data.target.epoch →
           getBeaconCommittee state data.slot committeeIndex = .ok committee →
+            -- Each honest member of that committee then holds the timely target flag.
             ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after
               (Nat.le_trans (by decide) electra) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
+  -- From Gloas the proposer builds its own payload, and the block carries no parent request.
+  --
+  -- Only a full parent can fail the withdrawals, since an empty one skips them.
+  --
+  -- A proved lemma gives the withdrawals under conditions on the state, some of them assumptions.
+  --
+  -- A vote at its own slot cannot see its payload, which is why its index is 0.
+  --
+  -- Attesters with no earlier flag in the epoch add their effective balances to a payment.
+  --
+  -- The payload vote reads the root of the slot before the vote, hence two epochs of roots.
+  --
+  -- The body needs a lawful encoding and its counts sized to have a root.
+  --
+  -- One increment at most the largest effective balance keeps the sync reward in 64 bits.
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   obtain ⟨proposer, found, pubkey⟩ := registered block.proposerIndex (Finset.mem_insert_self _ _)
   have lengths : block.body.attestations.data.toList.length = datas.length :=
@@ -1095,27 +1217,29 @@ theorem processBlock_honestBlock_honestSlotAggregate [LawfulSszType (BeaconBlock
       (marked data member rooted committeeIndex committee below committeeOk index inside
         honestIndex)⟩
 
-/-- A block at the slot of a state that passes its steps also passes them with both checks.
-
-The proposer sets its state root to the root of the state after it, then signs it.
-
-The block then passes the step of a run, which checks the signature and the state root.
-
-The proposer must hold the public key of the secret key that signs.
-
-The encoding of a beacon state must be lawful, so that the state after the block has a root.
-
-From Gloas that state must also be sized. -/
-theorem applySignedBlock_of_processBlock [LawfulSszType (BeaconState preset fork)]
+/-- A block at the slot of a state that passes its steps also passes them with both checks. -/
+theorem applySignedBlock_of_processBlock
+    -- The encoding of a beacon state is lawful.
+    [LawfulSszType (BeaconState preset fork)]
+    -- The state `state`, state `after` and secret key `key`.
     {state after : BeaconState preset fork} {key : Signatures.SecretKey}
+    -- The block `block` and engine `engine`.
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
+    -- The block is at the slot of the state.
     (slot : block.slot = state.slot)
+    -- The registry holds the proposer as a validator `validator`.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
+      -- The public key of `validator` is that of the secret key `key`.
       validator.pubkey = Signatures.skToPk key)
+    -- The block steps with the BLS checks take the state to `after`.
     (processed : processBlock config .bls engine state block = .ok after)
+    -- From Gloas each count of the state after fits the 256-bit word mixed into its root.
     (sized : .glamsterdam ≤ fork → Sized after) :
+    -- The state after has a root.
     ∃ root signature, hashTreeRoot after = .ok root ∧
+      -- The proposer signs the block with that state root.
       getBlockSignature config state { block with stateRoot := root } key = .ok signature ∧
+      -- The signed block passes the step of a run with its signature and state root checked.
       applySignedBlock config .bls engine state ⟨{ block with stateRoot := root }, signature⟩
         true = .ok after := by
   obtain ⟨validator, found, pubkey⟩ := owned

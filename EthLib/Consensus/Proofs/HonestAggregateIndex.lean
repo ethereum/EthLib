@@ -28,43 +28,52 @@ open Base
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- Attestation data built at the slot of an assignment has the epoch of that assignment as target.
-
-The state of the data must be at the slot of the assignment. -/
+/-- Attestation data built at the slot of an assignment targets the epoch of that assignment. -/
 theorem target_epoch_eq_of_getCommitteeAssignment {dutyState state : BeaconState preset fork}
+    -- The epoch `epoch`, validator index `validatorIndex` and committee `committee`.
     {epoch : Epoch} {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex}
+    -- The committee index `index`, slot `slot`, and the head `headRoot` at `headSlot`.
     {index : CommitteeIndex} {slot : Slot} {headRoot : Root} {headSlot : Slot}
+    -- The committee index `committeeIndex`, payload status `payloadStatus` and data `data`.
     {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus} {data : AttestationData}
+    -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
       getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+    -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
+    -- The data is built in that state.
     (made : getAttestationData state headRoot headSlot committeeIndex payloadStatus = .ok data) :
+    -- The target of the data has the epoch of the assignment.
     data.target.epoch = epoch := by
   rw [target_epoch_eq_of_getAttestationData made, (getAttestationData_eq_ok_iff.mp made).2.2.1,
     atSlot, (getCommitteeAssignment_sound assigned).1]
 
-/-- Before Electra, an aggregate on the data of an assignment has its index below the count.
-
-The count is the number of committees of a slot.
-
-The data is built at the slot of the assignment, with the index of the assignment.
-
-The count is that of the state of the assignment, in the target epoch of the aggregate.
-
-Block processing checks the index against this count, read in its own state. -/
+/-- Before Electra, an aggregate on the data of an assignment has its index below the count. -/
 theorem index_lt_of_constructAggregate_getCommitteeAssignment
+    -- The states `dutyState`, `state` and `aggregateState`, and the fork is before Electra.
     {dutyState state aggregateState : BeaconState preset fork} {before : fork < .pectra}
+    -- The epoch `epoch`, validator index `validatorIndex` and committee `committee`.
     {epoch : Epoch} {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex}
+    -- The committee index `index`, slot `slot`, and the head `headRoot` at `headSlot`.
     {index : CommitteeIndex} {slot : Slot} {headRoot : Root} {headSlot : Slot}
+    -- The head payload status `payloadStatus` and data `data`.
     {payloadStatus : PayloadStatus} {data : AttestationData}
+    -- The attestations `attestations` and aggregate `aggregate`.
     {attestations : List (Attestation preset fork)} {aggregate : Attestation preset fork}
+    -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
       getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+    -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
+    -- The data is built in that state, with the committee index of the assignment.
     (made : getAttestationData state headRoot headSlot index payloadStatus = .ok data)
+    -- The aggregate is built on the data from some attestations.
     (built : constructAggregate aggregateState before data attestations = .ok aggregate) :
+    -- The target of the aggregate has the epoch of the assignment.
     aggregate.data.target.epoch = epoch ∧
+      -- Its index is below the count of committees per slot of the assignment state, in that epoch.
       aggregate.data.index < getCommitteeCountPerSlot dutyState aggregate.data.target.epoch := by
+  -- Block processing checks the index against this count, read in its own state.
   obtain ⟨-, below, -⟩ := getCommitteeAssignment_sound assigned
   obtain ⟨-, -, -, -, -, sameData, -⟩ := constructAggregate_spec built
   obtain ⟨indexed, -⟩ := getAttestationData_eq_ok_iff.mp made
@@ -73,30 +82,35 @@ theorem index_lt_of_constructAggregate_getCommitteeAssignment
   rw [sameData, targetEpoch, ← indexed]
   exact ⟨rfl, below⟩
 
-/-- From Electra, an aggregate for the committee of an assignment names indices below the count.
-
-The count is the number of committees of a slot, and the aggregate names one committee.
-
-Its data is built at the slot of the assignment, and its committee index is that of the assignment.
-
-The count is that of the state of the assignment, in the target epoch of the aggregate.
-
-Block processing checks each named index against this count, read in its own state. -/
+/-- From Electra, an aggregate for the committee of an assignment names indices below the count. -/
 theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
+    -- The states `dutyState`, `state` and `aggregateState`, and the fork is Electra or later.
     {dutyState state aggregateState : BeaconState preset fork} (electra : .pectra ≤ fork)
+    -- The epoch `epoch`, validator index `validatorIndex` and committee `committee`.
     {epoch : Epoch} {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex}
+    -- The committee index `index`, slot `slot`, and the head `headRoot` at `headSlot`.
     {index : CommitteeIndex} {slot : Slot} {headRoot : Root} {headSlot : Slot}
+    -- The committee index `committeeIndex`, payload status `payloadStatus` and data `data`.
     {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus} {data : AttestationData}
+    -- The singles `singles` and aggregate `aggregate`.
     {singles : List SingleAttestation} {aggregate : Attestation preset fork}
+    -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
       getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+    -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
+    -- The data is built in that state.
     (made : getAttestationData state headRoot headSlot committeeIndex payloadStatus = .ok data)
+    -- The aggregate is built on the data from single attestations, for the committee `index`.
     (built : constructAggregateOfSingleAttestations aggregateState data index singles =
       .ok aggregate) :
+    -- The target of the aggregate has the epoch of the assignment.
     aggregate.data.target.epoch = epoch ∧
+      -- Each committee index it names is below the count of committees of a slot.
       ∀ named ∈ getCommitteeIndices (aggregate.committeeBits electra),
+        -- The count is that of the state of the assignment, in the target epoch.
         named < getCommitteeCountPerSlot dutyState aggregate.data.target.epoch := by
+  -- Block processing checks each named index against this count, read in its own state.
   obtain ⟨-, below, -⟩ := getCommitteeAssignment_sound assigned
   obtain ⟨-, -, -, -, -, sameData, -⟩ := constructAggregateOfSingleAttestations_spec built
   have targetEpoch := target_epoch_eq_of_getCommitteeAssignment assigned atSlot made
@@ -119,61 +133,77 @@ theorem getCommitteeCountPerSlot_eq_of_chainSteps {config : Config} {checks : Si
   ((activeKept_of_chainSteps toLast).getCommitteeCountPerSlot_eq fixed).trans
     ((activeKept_of_chainSteps toDuty).getCommitteeCountPerSlot_eq fixed).symm
 
-/-- Before Electra, an honest aggregate has its index below the count in a later state of its chain.
-
-The count is the number of committees of a slot, in the target epoch of the aggregate.
-
-Chain steps reach the state of the assignment and that later state from one state.
-
-The target epoch must be at most the current epoch of that state plus `MAX_SEED_LOOKAHEAD`.
--/
+/-- Before Electra, an honest aggregate has its index below the count in a later state. -/
 theorem index_lt_of_constructAggregate_of_chainSteps {config : Config}
+    -- The checks `checks`, and the states `dutyState`, `state` and `aggregateState`.
     {checks : SignatureChecks} {dutyState state aggregateState : BeaconState preset fork}
+    -- The common state `base`, later state `last` and epoch `epoch`, with a fork before Electra.
     {base last : ForkedBeaconState preset} {before : fork < .pectra} {epoch : Epoch}
+    -- The validator index `validatorIndex`, committee `committee` and committee index `index`.
     {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex} {index : CommitteeIndex}
+    -- The slot `slot`, the head `headRoot` at `headSlot`, and its payload status `payloadStatus`.
     {slot : Slot} {headRoot : Root} {headSlot : Slot} {payloadStatus : PayloadStatus}
+    -- The data `data` and attestations `attestations`.
     {data : AttestationData} {attestations : List (Attestation preset fork)}
+    -- The aggregate `aggregate`.
     {aggregate : Attestation preset fork}
+    -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
       getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+    -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
+    -- The data is built in that state, with the committee index of the assignment.
     (made : getAttestationData state headRoot headSlot index payloadStatus = .ok data)
+    -- The aggregate is built on the data from some attestations.
     (built : constructAggregate aggregateState before data attestations = .ok aggregate)
+    -- The epoch is at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
     (fixed : epoch ≤ activityFixedEpoch base.state)
+    -- Chain steps reach the state of the assignment from the common state.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) base ⟨fork, dutyState⟩)
+    -- Chain steps reach the later state from the common state.
     (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
+    -- The index is below the count of committees of a slot of the later state, in the target epoch.
     aggregate.data.index < getCommitteeCountPerSlot last.state aggregate.data.target.epoch := by
   obtain ⟨target, below⟩ :=
     index_lt_of_constructAggregate_getCommitteeAssignment assigned atSlot made built
   rw [target] at below ⊢
   rwa [getCommitteeCountPerSlot_eq_of_chainSteps fixed toDuty toLast]
 
-/-- From Electra, an honest aggregate names indices below the count in a later state of its chain.
-
-The count is the number of committees of a slot, in the target epoch of the aggregate.
-
-Chain steps reach the state of the assignment and that later state from one state.
-
-The target epoch must be at most the current epoch of that state plus `MAX_SEED_LOOKAHEAD`.
--/
+/-- From Electra, an honest aggregate names indices below the count in a later state. -/
 theorem lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations_of_chainSteps
+    -- The configuration `config` and checks `checks`.
     {config : Config} {checks : SignatureChecks}
+    -- The assignment state `dutyState`, state `state` and aggregate state `aggregateState`.
     {dutyState state aggregateState : BeaconState preset fork}
+    -- The common state `base`, the later state `last`, the epoch `epoch`, and a fork from Electra.
     {base last : ForkedBeaconState preset} (electra : .pectra ≤ fork) {epoch : Epoch}
+    -- The validator index `validatorIndex`, committee `committee` and committee index `index`.
     {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex} {index : CommitteeIndex}
+    -- The slot `slot`, the head `headRoot` at `headSlot`, and committee index `committeeIndex`.
     {slot : Slot} {headRoot : Root} {headSlot : Slot} {committeeIndex : CommitteeIndex}
+    -- The head payload status `payloadStatus`, data `data` and singles `singles`.
     {payloadStatus : PayloadStatus} {data : AttestationData} {singles : List SingleAttestation}
+    -- The aggregate `aggregate`.
     {aggregate : Attestation preset fork}
+    -- In the epoch, the validator is assigned to `committee`, of index `index`, at `slot`.
     (assigned :
       getCommitteeAssignment dutyState epoch validatorIndex = .ok (some (committee, index, slot)))
+    -- The state of the data is at the slot of the assignment.
     (atSlot : state.slot = slot)
+    -- The data is built in that state.
     (made : getAttestationData state headRoot headSlot committeeIndex payloadStatus = .ok data)
+    -- The aggregate is built on the data from single attestations, for the committee `index`.
     (built : constructAggregateOfSingleAttestations aggregateState data index singles =
       .ok aggregate)
+    -- The epoch is at most the current epoch of the common state plus `MAX_SEED_LOOKAHEAD`.
     (fixed : epoch ≤ activityFixedEpoch base.state)
+    -- Chain steps reach the state of the assignment from the common state.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) base ⟨fork, dutyState⟩)
+    -- Chain steps reach the later state from the common state.
     (toLast : Relation.ReflTransGen (ChainStep config checks) base last) :
+    -- Each committee index that the aggregate names is below a count of the later state.
     ∀ named ∈ getCommitteeIndices (aggregate.committeeBits electra),
+      -- The count is that of the committees of a slot, in the target epoch of the aggregate.
       named < getCommitteeCountPerSlot last.state aggregate.data.target.epoch := by
   obtain ⟨target, below⟩ := lt_of_mem_getCommitteeIndices_constructAggregateOfSingleAttestations
     electra assigned atSlot made built
