@@ -107,10 +107,10 @@ Not yet released.
 - In Lean, EthLib gives the verdict of the status handshake of the consensus layer: keep the peer, or disconnect for another fork or another finalized block ([#6551](https://github.com/ethereum/EthLib/pull/6551)).
   `statusVerdict` and `shouldSyncFrom` (new, `Consensus/ReqResp/Handshake.lean`) read the two disconnect conditions and the sync rule of the Phase 0 networking text.
   `statusVerdict_eq_otherFinalized_iff` (new, `Consensus/Proofs/ReqResp/Handshake.lean`) states when a node disconnects for another finalized block, and which block it names.
-  `statusVerdict_of_forkDigest_ne` (new, same file) gives the disconnect for another fork, and `statusVerdict_of_getCheckpointBlock` the comparison with the local block.
+  `statusVerdict_eq_otherFork_iff` and `statusVerdict_of_forkDigest_ne` (new, same file) give the disconnect for another fork, and `statusVerdict_of_getCheckpointBlock` the comparison with the local block.
   `statusVerdict_of_finalizedEpoch_lt`, `statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` (new, same file) state the three cases that keep a peer.
   `statusVerdict_of_own` (new, same file) keeps a peer with the local checkpoint when the local finalized block is at or before the start of its epoch.
-  `shouldSyncFrom_asymm` and `shouldSyncFrom_or_iff` (new, same file) show that one side syncs exactly when the statuses differ, and never both.
+  `shouldSyncFrom_asymm` and `shouldSyncFrom_or_iff` (new, same file) show that one side syncs exactly when the statuses differ in finalized epoch or head slot, and never both.
   In Python, `status_verdict` (`ethlib.consensus`) gives the verdict against the store of a fork choice case.
   No existing statement changes.
 

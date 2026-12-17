@@ -26,6 +26,17 @@ theorem statusVerdict_of_forkDigest_ne (other : peer.forkDigest ≠ localDigest)
     statusVerdict localDigest store peer = .ok .otherFork := by
   simp [statusVerdict, other, pure, Except.pure]
 
+/-- The verdict is another fork exactly when the fork digest of the peer is not the local one. -/
+theorem statusVerdict_eq_otherFork_iff :
+    statusVerdict localDigest store peer = .ok .otherFork ↔ peer.forkDigest ≠ localDigest := by
+  constructor
+  · intro verdict same
+    unfold statusVerdict at verdict
+    simp only [same, ne_eq, not_true_eq_false, ↓reduceIte] at verdict
+    split at verdict <;> (try split at verdict) <;> (try split at verdict) <;>
+      (try split at verdict) <;> simp_all [pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  · exact statusVerdict_of_forkDigest_ne
+
 /-- A peer on the same fork whose finalized epoch is after the local one is kept. -/
 theorem statusVerdict_of_finalizedEpoch_lt (same : peer.forkDigest = localDigest)
     (later : store.finalizedCheckpoint.epoch < peer.finalizedEpoch) :
@@ -74,7 +85,9 @@ theorem statusVerdict_of_unknownBlock {missing : Root} (same : peer.forkDigest =
 
 It happens exactly when the peer is on the same fork and its epoch is not after the local one.
 
-The peer does not send the zero root at genesis, and the local block is not the peer's. -/
+The peer does not send the zero root at genesis.
+
+The local chain holds a block at that epoch, and that block is not the peer's. -/
 theorem statusVerdict_eq_otherFinalized_iff {root : Root} :
     statusVerdict localDigest store peer = .ok (.otherFinalized root) ↔
       peer.forkDigest = localDigest ∧ peer.finalizedEpoch ≤ store.finalizedCheckpoint.epoch ∧
