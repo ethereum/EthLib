@@ -40,24 +40,28 @@ noncomputable section
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- A step from a reachable state raises the funding by at most its churn and its credits.
-
-The funding is the funded stake plus the deposit carry.
-
-The churn is that of each epoch the step enters, at most the deposit cap.
-
-The flag of the cap must be set from Gloas on, and the credits are the funding credits.
-
-The withdrawal delay must be at least two epochs. -/
+/-- A step from a reachable state raises the funding by at most its churn and its credits. -/
 theorem funding_step_of_run {g a b : ForkedBeaconState preset}
+    -- A run reaches `a` from `g`.
     (reachable : Run config checks g a)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks a b) (gloas : Bool) (flag : gloas = false → b.fork < .glamsterdam)
+    -- One step goes from `a` to `b`.
+    (step : Step config checks a b)
+    -- The flag of the cap.
+    (gloas : Bool)
+    -- The flag is set when `b` is at Gloas or later.
+    (flag : gloas = false → b.fork < .glamsterdam)
+    -- The withdrawal delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The replay of the step gives the balance events `added`.
     (added : List (BalanceEvent preset)) (addedOk : step.balanceEvents = .ok added) :
+    -- The funded stake plus the deposit carry at `b` is at most that sum at `a`,
     fundedStake b + fundingCarry b ≤ fundedStake a + fundingCarry a +
+      -- plus the deposit cap for each epoch the step enters,
       ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
         Apriori.depositCapFor config gloas +
+      -- plus the funding credits of the events.
       (added.map fundingCredit).sum := by
   have holds := (run_justified_separated reachable genesis).1
   cases step with
@@ -81,22 +85,23 @@ theorem funding_step_of_run {g a b : ForkedBeaconState preset}
           (Step.balanceEvents_block_gloas (Nat.le_of_not_lt before) addedOk)
     simpa only [getCurrentEpoch, slot, Nat.sub_self, Nat.zero_mul, Nat.add_zero] using bound
 
-/-- With a withdrawal delay of at least two epochs, active stake fits the funded window.
-
-The run reaches `x` from genesis, and `y` is a later state at an epoch at most `high + 1`.
-
-The active stake of `y` is at most the funded stake and the deposit carry of `x`.
-
-Each epoch up to `high + 1` adds its deposit cap, and the replay adds its funding credits.
-
-The flag of the cap must be set from Gloas on. -/
+/-- With a withdrawal delay of at least two epochs, active stake fits the funded window. -/
 private theorem active_stake_le_window {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The flag of the cap.
+    (gloas : Bool)
+    -- The flag is set when `y` is at Gloas or later.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    -- The withdrawal delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The current epoch of `y` is at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- Active stake of `y` ≤ funded stake and deposit carry of `x`, caps to `high + 1`, credits.
     Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
       activeStakeWindowWith (config := config) gloas x high events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
@@ -139,11 +144,16 @@ private def registry_block_allowance (s : ForkedBeaconState preset) : Nat :=
   if s.state.latestBlockHeader.slot < s.state.slot then preset.MAX_DEPOSITS.toNat else 0
 
 private theorem registry_run_bound {x y : ForkedBeaconState preset}
+    -- A run goes from `x` to `y`.
     (tail : Run config checks x y) :
+    -- The slot of `y` is at least that of `x`.
     x.state.slot.toNat ≤ y.state.slot.toNat ∧
+      -- The registry of `y`, plus deposits of a block not yet at its slot, is at most that of `x`,
       y.state.validators.data.size + registry_block_allowance y ≤
         x.state.validators.data.size +
+          -- plus the block deposit limit for each slot from `x` to `y`, both included,
           (y.state.slot.toNat + 1 - x.state.slot.toNat) * preset.MAX_DEPOSITS.toNat +
+          -- plus the pending deposit limit for each epoch the run enters.
           ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
             preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
   induction tail with
@@ -294,19 +304,30 @@ private theorem consolidation_rate_le_with {fork : Fork}
     · exact electra
     · exact electra.trans (le_max_left _ _)
 
-/-- Every state inside a run has active stake within the funded window of the whole run.
-
-The window reads the replay of the whole run, and the registry allowance of its epochs. -/
+/-- Every state inside a run has active stake within the funded window of the whole run. -/
 private theorem active_stake_le_window_of_prefix {g x a y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, then a run goes from `x` to `a`,
     (shared : Run config checks g x) (pre : Run config checks x a)
+    -- and a run goes on from `a` to `y`.
     (rest : Run config checks a y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The flag of the cap.
+    (gloas : Bool)
+    -- The flag is set when `y` is at Gloas or later.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- An epoch has at least one slot.
     (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The replay of the whole run from `x` to `y` through `high` gives the events `events`.
     (events : List (BalanceEvent preset))
     (replayed : (pre.append rest).balanceEvents high = .ok events) :
+    -- The active stake of `a` is within the funded window of `x` through `high` with those events.
     Models.stake (effectiveWeight a.state) (activeKeys a.state) ≤
+      -- With a withdrawal delay below two epochs, that window counts the registry allowance.
       activeStakeWindowWith (config := config) gloas x high events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   have flagA : gloas = false → a.fork < .glamsterdam := fun off =>
@@ -472,18 +493,29 @@ private theorem contains_fork_le {x y u w : ForkedBeaconState preset}
   obtain ⟨_, post, _⟩ := tail.contains_split step contained
   exact Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
 
-/-- Where a step of a run starts, the total active balance is within the funded window.
-
-The window reads the replay of the whole run, and its flag must be set from Gloas on. -/
+/-- Where a step of a run starts, the total active balance is within the funded window. -/
 private theorem total_le_window_of_contains {g x y u w : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least one slot.
+    (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The flag of the cap.
+    (gloas : Bool)
+    -- The flag is set when `y` is at Gloas or later.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the whole later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- The later run contains a step from `u` to `w`.
     (step : Step config checks u w) (contained : tail.Contains step)
+    -- The total active balance of `u` is `total`.
     {total : Gwei} (read : getTotalActiveBalance u.state = .ok total) :
+    -- That total is at most the larger of one effective-balance increment and the funded window.
     total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
       (activeStakeWindowWith (config := config) gloas x high events) := by
   have ⟨_, _, _, _, initialized⟩ := genesis
@@ -505,18 +537,29 @@ private theorem total_le_window_of_contains {g x y u w : ForkedBeaconState prese
   rw [active] at bounded
   simpa only [Models.stake, balanceAt] using bounded
 
-/-- Where a step of a run starts, the exit churn is at most the exit churn envelope of the window.
-
-The flag must be set from Gloas on. -/
+/-- Where a step of a run starts, the exit churn is within the exit churn envelope of the window. -/
 private theorem exit_rate_le_window {g x y u w : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least one slot.
+    (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The flag of the cap.
+    (gloas : Bool)
+    -- The flag is set when `y` is at Gloas or later.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- The later run contains a step from `u` to `w`.
     (step : Step config checks u w) (contained : tail.Contains step)
+    -- The exit churn limit of `u` at its fork is `rate`.
     (rate : Gwei) (computed : exitChurnLimitAtFork config u.state = .ok rate) :
+    -- That rate is at most the exit churn envelope of the window of `x` through `high`.
     rate.toNat ≤ exitChurnRateWith (config := config) gloas x high events := by
   obtain ⟨total, read⟩ := exitChurnLimitAtFork_total_any_fork computed
   exact (Apriori.exitChurnLimitAtFork_le_exitChurnFor
@@ -534,22 +577,36 @@ private theorem exitChurnRateWith_le_exitRateWith (gloas : Bool) (x : ForkedBeac
   · exact Nat.le_refl _
   · exact Apriori.exitChurnFor_le_exitCapFor gloas _
 
-/-- The departure window of a run, for a preset with a positive number of slots per epoch.
-
-The flag must be set from Gloas on. -/
+/-- The departure window of a run, for a preset with a positive number of slots per epoch. -/
 private theorem departure_charges_le_funded_window_of_slots {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    (order : x.fork < .pectra → .glamsterdam ≤ y.fork → GloasChurnOrder config) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least one slot.
+    (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The flag of the cap.
+    (gloas : Bool)
+    -- The flag is set when `y` is at Gloas or later.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    -- If `x` is before Electra and `y` at Gloas or later, the Gloas churn quotients are in order.
+    (order : x.fork < .pectra → .glamsterdam ≤ y.fork → GloasChurnOrder config)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The departures of the later run with an exit epoch at most `high + 1` charge at most
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
+      -- the balance left to consume in the queues of `x` that open by `high + 1`,
       queueCarry x high + driftHorizon x high *
+        -- plus, before Electra at `x`, the count churn times the largest balance, for each epoch,
         (if x.fork < .pectra then max 1 (countChurn (config := config) x high) *
           preset.MAX_EFFECTIVE_BALANCE.toNat else 0) +
+      -- plus the exit rate for each epoch where the exit queue is open,
       exitHorizon (config := config) x high * exitRateWith (config := config) gloas x high events +
+      -- plus the consolidation rate of the funded window for each epoch where that queue is open.
       consolidationHorizon (config := config) x high *
         consolidationRateWith (preset := preset) (config := config) gloas
           (activeStakeWindowWith (config := config) gloas x high events) := by
@@ -1090,11 +1147,16 @@ private theorem intervalLoss_flag_mono {a b : ForkedBeaconState preset}
     simp [found, marked]
 
 private theorem intervalLoss_count_carry {a b : ForkedBeaconState preset}
-    (kept : SlashedPersistence a.state b.state) (events : List (BalanceEvent preset))
+    -- Each validator slashed at `a` stays slashed at the same index at `b`.
+    (kept : SlashedPersistence a.state b.state)
+    -- A list of balance events.
+    (events : List (BalanceEvent preset))
+    -- The events that slash a validator are at most 1 if it is slashed at `a`, and 0 otherwise.
     (bound : ∀ i : Nat, (events.countP fun e =>
       !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
         (e.after.state.validators.data[i]?.map (·.slashed)).getD false) ≤
       if (a.state.validators.data[i]?.map (·.slashed)).getD false then 1 else 0) :
+    -- That count is at most 1 if the validator is slashed at `b`, and 0 otherwise.
     ∀ i : Nat, (events.countP fun e =>
       !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
         (e.after.state.validators.data[i]?.map (·.slashed)).getD false) ≤
@@ -1107,12 +1169,18 @@ private theorem intervalLoss_count_carry {a b : ForkedBeaconState preset}
     omega
 
 private theorem intervalLoss_count_record {a b : ForkedBeaconState preset}
-    (kept : SlashedPersistence a.state b.state) (events : List (BalanceEvent preset))
+    -- Each validator slashed at `a` stays slashed at the same index at `b`.
+    (kept : SlashedPersistence a.state b.state)
+    -- A list of balance events.
+    (events : List (BalanceEvent preset))
+    -- The events that slash a validator are at most 1 if it is slashed at `a`, and 0 otherwise.
     (bound : ∀ i : Nat, (events.countP fun e =>
       !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
         (e.after.state.validators.data[i]?.map (·.slashed)).getD false) ≤
       if (a.state.validators.data[i]?.map (·.slashed)).getD false then 1 else 0)
+    -- One more event goes from `a` to `b`.
     (event : BalanceEvent preset) (before : event.before = a) (after : event.after = b) :
+    -- With that event appended, the count is at most 1 if slashed at `b`, and 0 otherwise.
     ∀ i : Nat, ((events ++ [event]).countP fun e =>
       !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
         (e.after.state.validators.data[i]?.map (·.slashed)).getD false) ≤
@@ -1248,11 +1316,17 @@ private def intervalLoss_BlockSites {fork : Fork} (start : BeaconState preset fo
 private theorem intervalLoss_record_event {fork : Fork} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- A property of events.
     {pre post : BalanceReplay preset fork} (P : BalanceEvent preset → Prop)
+    -- Every event already in the replay has the property.
     (prior : ∀ e ∈ pre.2, P e)
+    -- The event from the current state to any output of the action, with its limits, has it.
     (added : ∀ t credit debit, limits pre.1 = .ok (credit, debit) → action pre.1 = .ok t →
       P ⟨source, ⟨fork, pre.1⟩, ⟨fork, t⟩, credit, debit⟩)
-    (ok : recordBalance source limits action pre = .ok post) : ∀ e ∈ post.2, P e := by
+    -- Recording the action gives the replay `post`.
+    (ok : recordBalance source limits action pre = .ok post) :
+    -- Every event of `post` has the property.
+    ∀ e ∈ post.2, P e := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨⟨credit, debit⟩, limited, after, computed, rfl⟩ := ok
   intro e member
@@ -1273,13 +1347,18 @@ private theorem intervalLoss_sites_record {fork : Fork}
     {start : ForkedBeaconState preset} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- The action keeps the registry, the epoch, the slashed flags and the other step facts.
     (preserves : ∀ s t, action s = .ok t → intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩)
     {pre post : BalanceReplay preset fork}
+    -- The replay `pre` has its site facts from `start`.
     (prior : intervalLoss_ReplaySites (config := config) (checks := checks) start pre)
+    -- A slashing event of the action, with its credit limit, is one of the slashing sites.
     (classified : ∀ s t credit debit, limits s = .ok (credit, debit) →
       action s = .ok t → source = .slashings →
         intervalLoss_SlashingSite config checks ⟨fork, s⟩ ⟨fork, t⟩ credit)
+    -- Recording the action gives the replay `post`.
     (ok : recordBalance source limits action pre = .ok post) :
+    -- The replay `post` has its site facts from `start`.
     intervalLoss_ReplaySites (config := config) (checks := checks) start post := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨⟨credit, debit⟩, limited, after, computed, rfl⟩ := ok
@@ -1297,10 +1376,14 @@ private theorem intervalLoss_sites_record {fork : Fork}
 private theorem intervalLoss_sites_carry {fork : Fork}
     {start : ForkedBeaconState preset}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- The action keeps the registry, the epoch, the slashed flags and the other step facts.
     (preserves : ∀ s t, action s = .ok t → intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩)
     {pre post : BalanceReplay preset fork}
+    -- The replay `pre` has its site facts from `start`.
     (prior : intervalLoss_ReplaySites (config := config) (checks := checks) start pre)
+    -- Running the action without recording an event gives the replay `post`.
     (ok : carryBalance action pre = .ok post) :
+    -- The replay `post` has its site facts from `start`.
     intervalLoss_ReplaySites (config := config) (checks := checks) start post := by
   simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨after, computed, rfl⟩ := ok
@@ -1323,11 +1406,15 @@ private theorem intervalLoss_sites_fold {fork : Fork} {α : Type}
 
 private theorem intervalLoss_block_carry {fork : Fork} {start : BeaconState preset fork}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- The action keeps the step facts, the effective balances and the caps.
     (preserves : ∀ s t, action s = .ok t →
       intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩ ∧ intervalLoss_KeepStep s t)
     {pre post : BalanceReplay preset fork}
+    -- The replay `pre` has its block sites from the block start `start`.
     (prior : intervalLoss_BlockSites (config := config) (checks := checks) start pre)
+    -- Running the action without recording an event gives the replay `post`.
     (ok : carryBalance action pre = .ok post) :
+    -- The replay `post` has its block sites from `start`.
     intervalLoss_BlockSites (config := config) (checks := checks) start post := by
   have sites := intervalLoss_sites_carry (fun _ _ ok => (preserves _ _ ok).1) prior.1 ok
   have events := intervalLoss_carry_event _ prior.2.2 ok
@@ -1339,32 +1426,46 @@ private theorem intervalLoss_block_record {fork : Fork} {start : BeaconState pre
     {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- The action keeps the registry, the epoch, the slashed flags and the other step facts.
     (preserves : ∀ s t, action s = .ok t → intervalLoss_SiteStep ⟨fork, s⟩ ⟨fork, t⟩)
+    -- The action keeps the effective balances and lowers no cap.
     (keeps : ∀ s t, action s = .ok t → intervalLoss_KeepStep s t)
+    -- A slashing event of the action, with its credit limit, is one of the slashing sites.
     (classified : ∀ s t credit debit, limits s = .ok (credit, debit) →
       action s = .ok t → source = .slashings →
         intervalLoss_SlashingSite config checks ⟨fork, s⟩ ⟨fork, t⟩ credit)
     {pre post : BalanceReplay preset fork}
+    -- The replay `pre` has its block sites from the block start `start`.
     (prior : intervalLoss_BlockSites (config := config) (checks := checks) start pre)
+    -- Each output of the action on the current state is a site of the event's source:
     (provenance : ∀ t, action pre.1 = .ok t →
+      -- a withdrawal event runs the withdrawals of the block after its header,
       (source = .withdrawals →
         intervalLoss_WithdrawalSite (config := config) (checks := checks) start pre.1 t) ∧
+      -- an excess event runs one consolidation request,
       (source = .excess →
         intervalLoss_ExcessSite (config := config) pre.1 t) ∧
+      -- and the event, with any limits, has the plain facts of an event of a block or an epoch.
       ∀ credit debit, intervalLoss_Plain ⟨source, ⟨fork, pre.1⟩, ⟨fork, t⟩, credit, debit⟩)
+    -- Recording the action gives the replay `post`.
     (ok : recordBalance source limits action pre = .ok post)
+    -- A slashing event keeps the registry size of `start` and runs one slashing operation.
     (sized : source = .slashings → pre.1.validators.data.size = start.validators.data.size ∧
       ∀ t, action pre.1 = .ok t →
         ((∃ sl, processProposerSlashing config checks pre.1 sl = .ok t) ∨
           ∃ sl, processAttesterSlashing config checks pre.1 sl = .ok t) := by
       intro h; cases h)
+    -- The source is neither penalties nor inactivity.
     (free : source ≠ .penalties ∧ source ≠ .inactivity := by decide)
+    -- The source is not the pending consolidations.
     (notPending : source ≠ .consolidations := by decide)
+    -- Withdrawals, excess, penalties, inactivity and fork crossings have a credit limit of 0.
     (zeroCredit : ∀ credit debit, limits pre.1 = .ok (credit, debit) →
       (source = .withdrawals ∨ source = .excess ∨ source = .penalties ∨
         source = .inactivity ∨ source = .crossing) → credit = 0 := by
       intro credit debit limited outside
       rcases outside with h | h | h | h | h <;> cases h) :
+    -- The replay `post` has its block sites from `start`.
     intervalLoss_BlockSites (config := config) (checks := checks) start post := by
   have sites := intervalLoss_sites_record preserves prior.1 classified ok
   have events := intervalLoss_record_event _ prior.2.2
@@ -1460,9 +1561,14 @@ private theorem intervalLoss_LateReplay.record {bound : Nat} {fork : Fork}
     {start : BeaconState preset fork} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
-    {pre post : BalanceReplay preset fork} (prior : intervalLoss_LateReplay bound start pre)
+    {pre post : BalanceReplay preset fork}
+    -- The replay `pre` keeps each withdrawable epoch of `start`, or sets it after `bound`.
+    (prior : intervalLoss_LateReplay bound start pre)
+    -- The action on the current state keeps each withdrawable epoch, or sets it after `bound`.
     (keeps : ∀ t, action pre.1 = .ok t → intervalLoss_Late bound pre.1 t)
+    -- Recording the action gives the replay `post`.
     (ok : recordBalance source limits action pre = .ok post) :
+    -- The replay `post` keeps each withdrawable epoch of `start`, or sets it after `bound`.
     intervalLoss_LateReplay bound start post := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨⟨credit, debit⟩, _, after, computed, rfl⟩ := ok
@@ -1517,10 +1623,15 @@ private theorem intervalLoss_late_deposits {bound : Nat} {fork : Fork}
 /-- The replay of an epoch keeps its sites, one replay stage at a time. -/
 private theorem intervalLoss_sites_epoch {fork : Fork} {s : BeaconState preset fork}
     {post : BalanceReplay preset fork}
+    -- The balance replay of the epoch processing of `s` gives `post`.
     (ok : epochBalanceReplay (config := config) (checks := checks) s = .ok post) :
+    -- The replay has its site facts from `s`.
     intervalLoss_ReplaySites (config := config) (checks := checks) ⟨fork, s⟩ post ∧
+      -- Each event records no withdrawal and no request, and its slashings are delayed.
       (∀ e ∈ post.2, intervalLoss_EpochEvent e) ∧
+      -- From Electra, each withdrawable epoch of `s` stays in the replay, or is set after
       (.pectra ≤ fork → intervalLoss_LateReplay ((getCurrentEpoch s).toNat +
+        -- the current epoch of `s` plus the seed lookahead plus the withdrawal delay.
         preset.MAX_SEED_LOOKAHEAD.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) s
         post) := by
   refine (epochBalanceReplay_trace ok).transport
@@ -2117,15 +2228,24 @@ private theorem intervalLoss_sites_upgradeNext {s : ForkedBeaconState preset}
   simp [getCurrentEpoch, frame.slot]
 
 private theorem intervalLoss_sites_upgrades {s t : ForkedBeaconState preset}
+    -- The fork upgrades due at `s` give `t`.
     (ok : processUpgrades config checks s = .ok t) :
+    -- The balance replay of the upgrades gives some events,
     ∃ events, upgradeBalanceReplay (config := config) (checks := checks) s = .ok events ∧
-      intervalLoss_SiteStep s t ∧ (∀ e ∈ events, intervalLoss_SiteStep s e.before ∧
+      -- the upgrades keep the registry, the epoch, the slashed flags and the other step facts,
+      intervalLoss_SiteStep s t ∧
+      -- and each event keeps those facts from `s` to its start, across it and to `t`,
+      (∀ e ∈ events, intervalLoss_SiteStep s e.before ∧
         intervalLoss_SiteStep e.before e.after ∧ intervalLoss_SiteStep e.after t ∧
+        -- is a fork crossing from Deneb to Electra or later,
         e.source = .crossing ∧ e.before.fork = .dencun ∧ .pectra ≤ e.after.fork ∧
+          -- and has a credit limit of 0.
           e.creditLimit = 0) ∧
+      -- No event slashes a validator.
       (∀ i : Nat, (events.countP fun e =>
         !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
           (e.after.state.validators.data[i]?.map (·.slashed)).getD false) = 0) ∧
+      -- Each slashed flag of `t` is that of `s`, and the same positions are filled.
       ∀ i : Nat, t.state.validators.data[i]?.map (·.slashed) =
         s.state.validators.data[i]?.map (·.slashed) := by
   fun_induction processUpgrades config checks s generalizing t with
@@ -2194,13 +2314,23 @@ private def intervalLoss_EventBetween {config : Config} {checks : SignatureCheck
         config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) x.state e.before.state)
 
 private theorem intervalLoss_sites_between {x y : ForkedBeaconState preset}
-    {e : BalanceEvent preset} (first : intervalLoss_SiteStep x e.before)
+    {e : BalanceEvent preset}
+    -- The step facts hold from `x` to the start of the event,
+    (first : intervalLoss_SiteStep x e.before)
+    -- across the event,
     (middle : intervalLoss_SiteStep e.before e.after)
-    (last : intervalLoss_SiteStep e.after y) (matched : BalancesMatch x.state)
+    -- and from its end to `y`.
+    (last : intervalLoss_SiteStep e.after y)
+    -- The registry and the balances of `x` have one entry for each validator.
+    (matched : BalancesMatch x.state)
+    -- Each validator of `x` may withdraw no earlier than it exits.
     (ordered : ExitsOrdered x.state)
+    -- A slashing event, with its credit limit, is one of the slashing sites.
     (source : e.source = .slashings →
       intervalLoss_SlashingSite config checks e.before e.after e.creditLimit)
+    -- The event is an event of a block that starts at `x`.
     (kind : intervalLoss_BlockEvent (config := config) (checks := checks) x.state e) :
+    -- The event lies between `x` and `y`: its registry, epochs, slashed flags and forks fit.
     intervalLoss_EventBetween (config := config) (checks := checks) x y e := by
   refine ⟨first.lifecycle, middle.lifecycle, last.lifecycle, first.ordered ordered,
     middle.matched (first.matched matched), ?_, ?_, middle.slashed,
@@ -2347,16 +2477,29 @@ private theorem intervalLoss_step_sites {x y : ForkedBeaconState preset}
 
 /-- At every fork, a replay event inherits registry, exit-order, balance and epoch bounds. -/
 theorem replay_event_provenance_any_fork {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- An event of those events.
     (event : BalanceEvent preset) (member : event ∈ events) :
+    -- Each validator of `x` keeps its index and assigned epochs at the start of the event,
     RegistryLifecycle x.state event.before.state ∧
+      -- across the event,
       RegistryLifecycle event.before.state event.after.state ∧
-      RegistryLifecycle event.after.state y.state ∧ ExitsOrdered event.before.state ∧
+      -- and from the end of the event to `y`.
+      RegistryLifecycle event.after.state y.state ∧
+      -- At the start of the event, each validator may withdraw no earlier than it exits.
+      ExitsOrdered event.before.state ∧
+      -- At its end, the registry and the balances have one entry for each validator.
       BalancesMatch event.after.state ∧
+      -- The event starts at an epoch at least that of `x`,
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch event.before.state).toNat ∧
+      -- and at most that of `y`.
       (getCurrentEpoch event.before.state).toNat ≤ (getCurrentEpoch y.state).toNat := by
   have runEpoch {a b : ForkedBeaconState preset} (run : Run config checks a b) :
       (getCurrentEpoch a.state).toNat ≤ (getCurrentEpoch b.state).toNat :=
@@ -2382,44 +2525,80 @@ theorem replay_event_provenance_any_fork {g x y : ForkedBeaconState preset}
 
 /-- Before Heze, a replay event inherits registry, exit-order, balance and epoch bounds. -/
 theorem replay_event_provenance_of_lt_hegota {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (_early : y.fork < .hegota) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `y` is before Heze.
+    (_early : y.fork < .hegota)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- An event of those events.
     (event : BalanceEvent preset) (member : event ∈ events) :
+    -- Each validator of `x` keeps its index and assigned epochs at the start of the event,
     RegistryLifecycle x.state event.before.state ∧
+      -- across the event,
       RegistryLifecycle event.before.state event.after.state ∧
-      RegistryLifecycle event.after.state y.state ∧ ExitsOrdered event.before.state ∧
+      -- and from the end of the event to `y`.
+      RegistryLifecycle event.after.state y.state ∧
+      -- At the start of the event, each validator may withdraw no earlier than it exits.
+      ExitsOrdered event.before.state ∧
+      -- At its end, the registry and the balances have one entry for each validator.
       BalancesMatch event.after.state ∧
+      -- The event starts at an epoch at least that of `x`,
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch event.before.state).toNat ∧
+      -- and at most that of `y`.
       (getCurrentEpoch event.before.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
   replay_event_provenance_any_fork shared tail genesis high endEpoch events replayed event member
 
 /-- Before Gloas, a replay event inherits registry, exit-order, balance and epoch bounds. -/
 theorem replay_event_provenance {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (_early : y.fork < .glamsterdam) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `y` is before Gloas.
+    (_early : y.fork < .glamsterdam)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- An event of those events.
     (event : BalanceEvent preset) (member : event ∈ events) :
+    -- Each validator of `x` keeps its index and assigned epochs at the start of the event,
     RegistryLifecycle x.state event.before.state ∧
+      -- across the event,
       RegistryLifecycle event.before.state event.after.state ∧
-      RegistryLifecycle event.after.state y.state ∧ ExitsOrdered event.before.state ∧
+      -- and from the end of the event to `y`.
+      RegistryLifecycle event.after.state y.state ∧
+      -- At the start of the event, each validator may withdraw no earlier than it exits.
+      ExitsOrdered event.before.state ∧
+      -- At its end, the registry and the balances have one entry for each validator.
       BalancesMatch event.after.state ∧
+      -- The event starts at an epoch at least that of `x`,
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch event.before.state).toNat ∧
+      -- and at most that of `y`.
       (getCurrentEpoch event.before.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
   replay_event_provenance_any_fork shared tail genesis high endEpoch events replayed event member
 
 private theorem intervalLoss_event_slashed {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- An event of those events.
     (event : BalanceEvent preset) (member : event ∈ events) :
+    -- Each validator slashed at the start of the event stays slashed at its end,
     SlashedPersistence event.before.state event.after.state ∧
+      -- and each one slashed at its end stays slashed at `y`.
       SlashedPersistence event.after.state y.state ∧
+      -- A slashing event, with its credit limit, is one of the slashing sites.
       (event.source = .slashings →
         intervalLoss_SlashingSite config checks event.before event.after event.creditLimit) := by
   induction tail generalizing events with
@@ -2509,12 +2688,19 @@ private theorem intervalLoss_upgrade_sources {s : ForkedBeaconState preset}
   | case2 => cases ok; simp
 
 private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
+    -- One step goes from `x` to `y`.
     (step : Step config checks x y)
-    (holds : Invariant x.state) {events : List (BalanceEvent preset)}
-    (replayed : step.balanceEvents = .ok events)
+    -- The state `x` has the properties that each valid block keeps.
+    (holds : Invariant x.state)
+    -- The replay of the step gives the events `events`.
+    {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- An event of those events is a deposit event,
     (e : BalanceEvent preset) (member : e ∈ events) (deposit : e.source = .deposits)
+    -- and it starts at Electra or later.
     (electra : .pectra ≤ e.before.fork) :
+    -- The event raises no balance,
     (∀ i, actualBalanceAt e.after i ≤ actualBalanceAt e.before i) ∨
+      -- or it starts at an epoch before the current epoch of `y`.
       (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat := by
   cases step with
   | @block fork start _ engine signed due ok =>
@@ -2566,13 +2752,21 @@ private theorem intervalLoss_step_deposit_epoch {x y : ForkedBeaconState preset}
       simp_all
 
 private theorem replay_electra_deposit_epoch {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
-    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The current epoch of `y` is at most `high + 1`.
+    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
-    (event : BalanceEvent preset) (member : event ∈ events)
-    (deposit : event.source = .deposits) (electra : .pectra ≤ event.before.fork) :
+    -- An event of those events is a deposit event,
+    (event : BalanceEvent preset) (member : event ∈ events) (deposit : event.source = .deposits)
+    -- and it starts at Electra or later.
+    (electra : .pectra ≤ event.before.fork) :
+    -- The event raises no balance,
     (∀ i, actualBalanceAt event.after i ≤ actualBalanceAt event.before i) ∨
+      -- or it starts at an epoch before the current epoch of `y`.
       (getCurrentEpoch event.before.state).toNat < (getCurrentEpoch y.state).toNat := by
   induction tail generalizing events with
   | nil => cases replayed; simp at member
@@ -2589,18 +2783,22 @@ private theorem replay_electra_deposit_epoch {g x y : ForkedBeaconState preset}
     · exact intervalLoss_step_deposit_epoch step
         (run_justified_separated (shared.append pre) genesis).1 addedOk event added deposit electra
 
-/-- The reference loss as a sum over the active indices of the reference state.
-
-An index whose validator is slashed at the reference or at the later state contributes nothing. -/
+/-- The reference loss as a sum over the active indices of the reference state. -/
 private theorem intervalLoss_reference_indices {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g) :
+    -- The reference loss from `x` to `y` is a sum over the validators active at `x`.
     referenceLoss x y =
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         match x.state.validators.data[i.toNat]? with
+        -- An index with no validator contributes nothing.
         | none => 0
+        -- A validator slashed at `x`, or whose key is slashed at `y`, contributes nothing.
         | some v => if v.slashed = true ∨ ∃ w ∈ y.state.validators.data.toList,
             w.pubkey = v.pubkey ∧ w.slashed = true then 0 else
+          -- Otherwise its weight at `x` less its weight among the recent keys of `y`.
           effectiveWeight x.state v.pubkey -
             Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey).sum := by
   have ⟨_, _, _, _, initialized⟩ := genesis
@@ -2641,11 +2839,18 @@ private theorem effectiveWeight_at {fork : Fork} (s : BeaconState preset fork)
   simp [effectiveAt, found]
 
 private theorem intervalLoss_recent_supported (y : ForkedBeaconState preset)
-    (indexable : y.state.RegistryIndexable) (unique : PubkeysDistinct y.state)
+    -- Each position of the registry of `y` fits a 64-bit validator index.
+    (indexable : y.state.RegistryIndexable)
+    -- No two validators of `y` have the same public key.
+    (unique : PubkeysDistinct y.state)
+    -- The validator at index `i` of `y` is `w`.
     (i : ValidatorIndex) (w : Validator) (found : y.state.validators.data[i.toNat]? = some w)
+    -- It is active at the current or at the previous epoch of `y`.
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true)
+    -- No validator of `y` with its key is slashed.
     (unslashed : ¬ SlashedAt y.state w.pubkey) :
+    -- Its key counts among the recent keys with the effective balance at index `i`.
     Models.supported (recentKeys y.state) (effectiveWeight y.state) w.pubkey =
       effectiveAt y i.toNat := by
   have selected (epoch : Epoch) (active : isActiveValidator w epoch = true) :
@@ -2661,19 +2866,28 @@ private theorem intervalLoss_recent_supported (y : ForkedBeaconState preset)
   exact effectiveWeight_at y.state unique i.toNat w found
 
 private theorem intervalLoss_sum_bound {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- A list of balance events, and a departure charge for each index.
     (events : List (BalanceEvent preset)) (departure : ValidatorIndex → Nat)
+    -- For each validator `v` active at `x` whose key no slashed validator of `y` holds:
     (pointwise : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       ∀ v, x.state.validators.data[i.toNat]? = some v →
       (¬ ∃ w ∈ y.state.validators.data.toList, w.pubkey = v.pubkey ∧ w.slashed = true) →
+      -- `v` is not slashed at `x`,
       v.slashed = false ∧
+      -- and its weight at `x` less its weight among the recent keys of `y` is at most
       effectiveWeight x.state v.pubkey -
           Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
+        -- its departure charge plus its key loss over the events.
         departure i +
           keyLoss x i.toNat events) :
+    -- The reference loss from `x` to `y` is at most the departure charges of the active indices
     referenceLoss x y ≤
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map departure).sum +
+        -- plus the losses of the unslashed keys active at `x`.
         lossCorrection x events := by
   rw [intervalLoss_reference_indices shared genesis]
   unfold lossCorrection
@@ -2799,23 +3013,35 @@ private theorem intervalLoss_scheduled_sum (x : ForkedBeaconState preset)
   rw [List.sum_eq_foldl, List.foldl_map]
 
 private theorem intervalLoss_sum_departures {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from `g`, and a later run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- An epoch bound and a list of balance events.
     (high : Nat) (events : List (BalanceEvent preset))
+    -- For each validator `v` active at `x` whose key no slashed validator of `y` holds:
     (pointwise : ∀ i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state),
       ∀ v, x.state.validators.data[i.toNat]? = some v →
       (¬ ∃ w ∈ y.state.validators.data.toList, w.pubkey = v.pubkey ∧ w.slashed = true) →
+      -- `v` is not slashed at `x`,
       v.slashed = false ∧
+      -- and its weight at `x` less its weight among the recent keys of `y` is at most
       effectiveWeight x.state v.pubkey -
           Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
+        -- its effective balance if `x` already set its exit epoch at most `high + 1`,
         (if v.exitEpoch != FAR_FUTURE_EPOCH && v.exitEpoch.toNat ≤ high + 1 then
           v.effectiveBalance.toNat else 0) +
+        -- plus its first departure charge in the later run, if its epoch is at most `high + 1`,
         (match tail.departureCharges.find? (fun c => c.index == i.toNat) with
         | some c => if c.epoch ≤ high + 1 then c.amount else 0
         | none => 0) +
+        -- plus its key loss over the events.
         keyLoss x i.toNat events) :
+    -- The reference loss is at most the balances active at `x` with an exit set by `high + 1`,
     referenceLoss x y ≤ scheduledExitCarry x high +
+      -- plus the departure charges of the later run with an epoch at most `high + 1`,
       ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum +
+      -- plus the losses of the unslashed keys active at `x`.
       lossCorrection x events := by
   let inherited (i : ValidatorIndex) :=
     (x.state.validators.data[i.toNat]?.map fun v =>
@@ -2841,13 +3067,23 @@ private theorem intervalLoss_sum_departures {g x y : ForkedBeaconState preset}
 
 /-- A key active at a state and in the recent support of a later one is in it in between. -/
 theorem recent_between_of_active {f h j : Fork}
+    -- Three states, and three validators `v`, `w` and `z`.
     (s : BeaconState preset f) (middle : BeaconState preset h) (t : BeaconState preset j)
-    (v w z : Validator) (first : ValidatorLifecycle v w) (last : ValidatorLifecycle w z)
+    (v w z : Validator)
+    -- Each assigned epoch of `v` stays in `w`.
+    (first : ValidatorLifecycle v w)
+    -- Each assigned epoch of `w` stays in `z`.
+    (last : ValidatorLifecycle w z)
+    -- The current epoch of `s` is at most that of the middle state.
     (epochsBefore : (getCurrentEpoch s).toNat ≤ (getCurrentEpoch middle).toNat)
+    -- The current epoch of the middle state is at most that of `t`.
     (epochsAfter : (getCurrentEpoch middle).toNat ≤ (getCurrentEpoch t).toNat)
+    -- The validator `v` is active in the current epoch of `s`.
     (active : isActiveValidator v (getCurrentEpoch s) = true)
+    -- The validator `z` is active in the current or the previous epoch of `t`.
     (recent : isActiveValidator z (getCurrentEpoch t) = true ∨
       isActiveValidator z (getPreviousEpoch t) = true) :
+    -- The validator `w` is active in the current or the previous epoch of the middle state.
     isActiveValidator w (getCurrentEpoch middle) = true ∨
       isActiveValidator w (getPreviousEpoch middle) = true := by
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := by decide
@@ -2870,11 +3106,17 @@ theorem recent_between_of_active {f h j : Fork}
     rcases recent with current | previous <;> omega
 
 private theorem intervalLoss_recent_unassigned {f h : Fork}
+    -- Two states, and two validators `v` and `w`.
     (s : BeaconState preset f) (t : BeaconState preset h) (v w : Validator)
+    -- Each assigned epoch of `v` stays in `w`.
     (life : ValidatorLifecycle v w)
+    -- The current epoch of `s` is at most that of `t`.
     (epochs : (getCurrentEpoch s).toNat ≤ (getCurrentEpoch t).toNat)
+    -- The validator `v` is active in the current epoch of `s`.
     (active : isActiveValidator v (getCurrentEpoch s) = true)
+    -- The validator `w` has no exit epoch assigned.
     (unset : w.exitEpoch = FAR_FUTURE_EPOCH) :
+    -- The validator `w` is active in the current or the previous epoch of `t`.
     isActiveValidator w (getCurrentEpoch t) = true ∨
       isActiveValidator w (getPreviousEpoch t) = true := by
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := by decide
@@ -2888,13 +3130,21 @@ private theorem intervalLoss_recent_unassigned {f h : Fork}
   omega
 
 private theorem intervalLoss_exit_of_not_recent {f h : Fork}
+    -- Two states, and two validators `v` and `w`.
     (s : BeaconState preset f) (t : BeaconState preset h) (v w : Validator)
+    -- Each assigned epoch of `v` stays in `w`.
     (life : ValidatorLifecycle v w)
+    -- The current epoch of `s` is at most that of `t`.
     (epochs : (getCurrentEpoch s).toNat ≤ (getCurrentEpoch t).toNat)
+    -- The validator `v` is active in the current epoch of `s`.
     (active : isActiveValidator v (getCurrentEpoch s) = true)
+    -- The validator `w` is active in neither the current nor the previous epoch of `t`.
     (notRecent : ¬ (isActiveValidator w (getCurrentEpoch t) = true ∨
       isActiveValidator w (getPreviousEpoch t) = true)) :
-    w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ w.exitEpoch.toNat ≤ (getCurrentEpoch t).toNat := by
+    -- The validator `w` has an exit epoch assigned.
+    w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+      -- That exit epoch is at most the current epoch of `t`.
+      w.exitEpoch.toNat ≤ (getCurrentEpoch t).toNat := by
   have assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH := fun unset =>
     notRecent (intervalLoss_recent_unassigned s t v w life epochs active unset)
   refine ⟨assigned, ?_⟩
@@ -2908,16 +3158,26 @@ private theorem intervalLoss_exit_of_not_recent {f h : Fork}
   omega
 
 private theorem intervalLoss_supported_events {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`, and `high` is the last epoch of the interval.
     (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- The validator at index `i` is `v` in `x`.
     (i : Nat) (v z : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator at index `i` is `z` in `y`.
     (located : y.state.validators.data[i]? = some z)
+    -- The validator `v` is active in the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The validator `z` is active in the current or the previous epoch of `y`.
     (recent : isActiveValidator z (getCurrentEpoch y.state) = true ∨
       isActiveValidator z (getPreviousEpoch y.state) = true) :
+    -- Before each event, index `i` holds a validator `w`.
     ∀ event ∈ events, ∃ w, event.before.state.validators.data[i]? = some w ∧
+      -- That validator is active in the current or the previous epoch of that state.
       (isActiveValidator w (getCurrentEpoch event.before.state) = true ∨
         isActiveValidator w (getPreviousEpoch event.before.state) = true) := by
   intro event member
@@ -2953,16 +3213,20 @@ private theorem intervalLoss_delayed_slashing {fork : Fork} {s t : BeaconState p
     simp only [notDue, ↓reduceIte] at balance
     simp [actualBalanceAt, balance]
 
-/-- A slashing debits only the slashed key, by at most its effective balance over the quotient.
-
-Every other key keeps its balance or gains. -/
+/-- A slashing debits only the slashed key, by at most its effective balance over the quotient. -/
 private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState preset fork}
+    -- The slashed index and the optional whistleblower.
     {index : ValidatorIndex} {whistleblower : Option ValidatorIndex}
+    -- Slashing that index takes `s` to `t`.
     (ok : slashValidator config s index whistleblower = .ok t)
+    -- Any index `i` of the registry.
     (i : Nat) :
+    -- The balance at `i` falls by at most the amount below.
     actualBalanceAt ⟨fork, s⟩ i ≤ actualBalanceAt ⟨fork, t⟩ i +
+      -- At the slashed index, the amount is its effective balance over the minimum quotient.
       if index.toNat = i then effectiveAt ⟨fork, s⟩ i /
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+      -- At every other index it is zero: the balance stays or grows.
       else 0 := by
   split
   · rename_i same
@@ -2996,19 +3260,22 @@ private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState prese
     simp only [final, actualBalanceAt, run.balances_result]
   omega
 
-/-- A fold of slashings debits a key only if it slashes that key, by at most its share.
-
-The share is its effective balance at the start over the quotient.
-
-The key must be unslashed at the start and slashed at the end. -/
+/-- A fold of slashings debits a key only if it slashes that key, by at most its share. -/
 private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState preset fork}
+    -- Any validator index `i`.
     (i : ValidatorIndex)
+    -- The indices to slash, and the flag of any slashing before and after the fold.
     (indices : List ValidatorIndex) (flag finalFlag : Bool)
+    -- Slashing each slashable index of the list in turn takes `s` to `t`.
     (ok : indices.foldlM (slashIfSlashable config) (s, flag) = .ok (t, finalFlag)) :
+    -- The balance at `i` falls by at most the amount below.
     actualBalanceAt ⟨fork, s⟩ i.toNat ≤ actualBalanceAt ⟨fork, t⟩ i.toNat +
+      -- If the validator at `i` is unslashed in `s` and slashed in `t`, the amount is its share.
       if slashedFlag s i = .ok false ∧ slashedFlag t i = .ok true then
+        -- The share is its effective balance in `s` over the minimum penalty quotient.
         effectiveAt ⟨fork, s⟩ i.toNat /
           (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+      -- Otherwise it is zero: the balance stays or grows.
       else 0 := by
   induction indices generalizing s flag with
   | nil => cases ok; exact Nat.le_add_right _ _
@@ -3046,13 +3313,18 @@ private theorem slashIfSlashable_balance_le {fork : Fork} {s t : BeaconState pre
 /-- Initial slashings charge only keys that they newly slash. -/
 private theorem intervalLoss_initial_slashing_balance {fork : Fork}
     {s t : BeaconState preset fork}
+    -- A proposer slashing or an attester slashing takes `s` to `t`.
     (site : (∃ sl, processProposerSlashing config checks s sl = .ok t) ∨
       ∃ sl, processAttesterSlashing config checks s sl = .ok t)
+    -- The validator at index `i` is `v` in `s`.
     (i : ValidatorIndex) (v : Validator)
     (found : s.validators.data[i.toNat]? = some v) :
+    -- The balance at `i` falls by at most the amount below.
     actualBalanceAt ⟨fork, s⟩ i.toNat ≤ actualBalanceAt ⟨fork, t⟩ i.toNat +
+      -- If `v` is unslashed and `i` is slashed in `t`: the effective balance over the quotient.
       if v.slashed = false ∧ slashedFlag t i = .ok true then effectiveAt ⟨fork, s⟩ i.toNat /
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+      -- Otherwise it is zero: the balance stays or grows.
       else 0 := by
   rcases site with ⟨_, ok⟩ | ⟨_, ok⟩
   · obtain ⟨run, -⟩ := processProposerSlashing_steps ok
@@ -3088,17 +3360,22 @@ private theorem intervalLoss_SlashingSite.credit {a b : ForkedBeaconState preset
   | proposer ok limits => exact slashingLimits_support (.inl ⟨_, rfl, ok⟩) limits
   | attester ok limits => exact slashingLimits_support (.inr ⟨_, rfl, ok⟩) limits
 
-/-- A slashing site lowers a key only when it slashes that key, unless its delayed penalty is due.
-
-It lowers a key that it slashes by at most its effective balance at its start over the quotient. -/
+/-- A slashing site lowers a key only when it slashes it, unless its delayed penalty is due. -/
 private theorem intervalLoss_SlashingSite.balance_le {a b : ForkedBeaconState preset} {credit : Nat}
+    -- The slashings of an epoch, a proposer slashing or an attester slashing take `a` to `b`.
     (site : intervalLoss_SlashingSite config checks a b credit)
+    -- Each position of the registry of `a` fits a 64-bit validator index.
     (indexable : a.state.RegistryIndexable)
+    -- The validator at index `i` is `v` in `a`.
     (i : ValidatorIndex) (v : Validator) (found : a.state.validators.data[i.toNat]? = some v)
+    -- The delayed slashing penalty of `v` is not due at the current epoch of `a`.
     (notDue : ¬ SlashingPenaltyDue preset (getCurrentEpoch a.state) v) :
+    -- The balance at `i` falls by at most the amount below.
     actualBalanceAt a i.toNat ≤ actualBalanceAt b i.toNat +
+      -- If `v` is unslashed and `i` is slashed in `b`: the effective balance over the quotient.
       if v.slashed = false ∧ slashedFlag b.state i = .ok true then effectiveAt a i.toNat /
         (EthLib.Consensus.parameters preset a.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+      -- Otherwise it is zero: the balance stays or grows.
       else 0 := by
   cases site with
   | delayed ok =>
@@ -3108,16 +3385,20 @@ private theorem intervalLoss_SlashingSite.balance_le {a b : ForkedBeaconState pr
   | proposer ok _ => exact intervalLoss_initial_slashing_balance (.inl ⟨_, ok⟩) i v found
   | attester ok _ => exact intervalLoss_initial_slashing_balance (.inr ⟨_, ok⟩) i v found
 
-/-- A slashing site lowers a key unslashed at its start only if it slashes that key.
-
-It lowers it by at most the effective balance at its start over the slashing quotient. -/
+/-- A slashing site lowers a key unslashed at its start only if it slashes that key. -/
 private theorem intervalLoss_SlashingSite.debit {a b : ForkedBeaconState preset} {credit : Nat}
+    -- The slashings of an epoch, a proposer slashing or an attester slashing take `a` to `b`.
     (site : intervalLoss_SlashingSite config checks a b credit)
+    -- Each position of the registry of `a` fits a 64-bit validator index.
     (indexable : a.state.RegistryIndexable)
+    -- The validator at index `i` is unslashed in `a`.
     (i : ValidatorIndex) (unslashed : slashedFlag a.state i = .ok false) :
+    -- The balance at `i` falls by at most the amount below.
     actualBalanceAt a i.toNat ≤ actualBalanceAt b i.toNat +
+      -- If `i` is slashed in `b`: the effective balance in `a` over the slashing quotient.
       if slashedFlag b.state i = .ok true then effectiveAt a i.toNat /
         (EthLib.Consensus.parameters preset a.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+      -- Otherwise it is zero: the balance stays or grows.
       else 0 := by
   cases found : getValidator a.state i with
   | error _ => simp [slashedFlag, found, Except.map] at unslashed
@@ -3128,13 +3409,18 @@ private theorem intervalLoss_SlashingSite.debit {a b : ForkedBeaconState preset}
 
 /-- Block slashings cannot apply an initial penalty to an already-slashed key. -/
 theorem _root_.EthLib.Consensus.Step.block_balanceEvents_slashed_nondebit {fork : Fork}
+    -- A signed block with no fork upgrade due takes `s` to `t`, with an execution engine.
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
     {ok : applySignedBlock config checks engine s signed true = .ok t}
+    -- The replay of that block step gives the balance events `events`.
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    -- Take each slashing event, and the validator `v` at an index `i` before it.
     ∀ e ∈ events, e.source = .slashings → ∀ (i : ValidatorIndex) (v : Validator),
+      -- Assume `v` is already slashed before the event.
       e.before.state.validators.data[i.toNat]? = some v → v.slashed = true →
+        -- Then the balance at `i` does not fall over the event.
         actualBalanceAt e.before i.toNat ≤ actualBalanceAt e.after i.toNat := by
   have sites := intervalLoss_block_sites replayed
   intro e member source i v found slashed
@@ -3218,29 +3504,38 @@ theorem _root_.EthLib.Consensus.Step.block_balanceEvents_no_penalties {fork : Fo
 
 /-- A slashing site lowers no key that is unslashed at both its ends. -/
 private theorem intervalLoss_SlashingSite.nondebit {a b : ForkedBeaconState preset} {credit : Nat}
+    -- The slashings of an epoch, a proposer slashing or an attester slashing take `a` to `b`.
     (site : intervalLoss_SlashingSite config checks a b credit)
+    -- Each position of the registry of `a` fits a 64-bit validator index.
     (indexable : a.state.RegistryIndexable)
+    -- An index `i` and its validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The validator at `i` is `v` in `a`.
     (before : a.state.validators.data[i.toNat]? = some v)
+    -- The validator at `i` is `w` in `b`.
     (after : b.state.validators.data[i.toNat]? = some w)
+    -- Both `v` and `w` are unslashed.
     (first : v.slashed = false) (last : w.slashed = false) :
+    -- The balance at `i` does not fall.
     actualBalanceAt a i.toNat ≤ actualBalanceAt b i.toNat := by
   simpa [slashedFlag, getValidator, after, last, Except.map] using
     site.debit indexable i (by simp [slashedFlag, getValidator, before, first, Except.map])
 
-/-- The execution part of a block pays the withdrawals that its state expects, or keeps balances.
-
-It keeps them only before Capella, or from Gloas.
-
-This holds at every fork; from Gloas it pays each index that names no builder. -/
+/-- At every fork, the execution part of a block pays the expected withdrawals or keeps balances. -/
 private theorem intervalLoss_execution_balance {fork : Fork} {s t : BeaconState preset fork}
+    -- An execution engine, and the body of a block from Bellatrix on.
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
     {bellatrix : .bellatrix ≤ fork}
+    -- The execution part of the block takes `s` to `t`.
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
+    -- Either the fork is before Capella, or Gloas or later.
     ((fork < .shapella ∨ .glamsterdam ≤ fork) ∧
+        -- Every balance then stays.
         ∀ i, actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, s⟩ i) ∨
+      -- Or the fork is Capella or later, and `s` expects the withdrawals `expected`.
       ∃ (capella : .shapella ≤ fork) (expected : ExpectedWithdrawals),
         getExpectedWithdrawals s capella = .ok expected ∧
+        -- Then each index, before Gloas or not naming a builder, loses what those withdraw.
         ∀ i : ValidatorIndex, (fork < .glamsterdam ∨ isBuilderIndex i = false) →
           actualBalanceAt ⟨fork, t⟩ i.toNat =
             actualBalanceAt ⟨fork, s⟩ i.toNat - withdrawnFrom expected.withdrawals i := by
@@ -3311,26 +3606,28 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_credit_sources
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) :=
   step.balanceEvents_credit_sources_any_fork holds replayed
 
-/-- At every fork, the withdrawals event of a block starts after the header.
-
-From Gloas the payload of the parent runs before the header.
-
-The event pays the expected withdrawals, or keeps the balances before Capella or from Gloas.
-
-From Gloas it pays each index that names no builder. -/
+/-- At every fork, the withdrawals event of a block starts after the header. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_withdrawals_any_fork
+    -- A step takes `x` to `y`, and `x` has the properties that each valid block keeps.
     {x y : ForkedBeaconState preset} (step : Step config checks x y) (holds : Invariant x.state)
+    -- The replay of the step gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
+    -- Each withdrawals event has a block, and starts at a state `s` of the fork of `x`.
     ∀ e ∈ events, e.source = .withdrawals → ∃ (block : BeaconBlock preset x.fork)
       (s : BeaconState preset x.fork), e.before = ⟨x.fork, s⟩ ∧
+      -- Before Gloas, the header of the block takes `x` to `s`.
       ((x.fork < .glamsterdam ∧ processBlockHeader x.state block = .ok s) ∨
+        -- From Gloas, the payload of the parent runs first, and then the header leads to `s`.
         ∃ (gloas : .glamsterdam ≤ x.fork) (parented : BeaconState preset x.fork),
           processParentExecutionPayload config checks x.state gloas block.body = .ok parented ∧
             processBlockHeader parented block = .ok s) ∧
+      -- Either the fork is before Capella or Gloas or later, and every balance stays.
       (((x.fork < .shapella ∨ .glamsterdam ≤ x.fork) ∧
           ∀ i, actualBalanceAt e.after i = actualBalanceAt e.before i) ∨
+        -- Or the fork is Capella or later, and `s` expects the withdrawals `expected`.
         ∃ (capella : .shapella ≤ x.fork) (expected : ExpectedWithdrawals),
           getExpectedWithdrawals s capella = .ok expected ∧
+          -- Then each index, before Gloas or not naming a builder, loses what those withdraw.
           ∀ i : ValidatorIndex, (x.fork < .glamsterdam ∨ isBuilderIndex i = false) →
             actualBalanceAt e.after i.toNat =
               actualBalanceAt e.before i.toNat - withdrawnFrom expected.withdrawals i) := by
@@ -3667,16 +3964,20 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_sites {x y : ForkedBeaconStat
     · exact .inr ⟨capella, expected, found, fun i => paid i (.inl before)⟩
   · exact absurd gloas (Nat.not_le_of_lt before)
 
-/-- A consolidation request leaves a balance, or caps it at the activation balance.
-
-It caps only a key whose cap at the start of the request is at most the activation balance. -/
+/-- A consolidation request leaves a balance, or caps it at the activation balance. -/
 theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaconState preset}
+    -- A step takes `x` to `y`, and `x` has the properties that each valid block keeps.
     (step : Step config checks x y) (holds : Invariant x.state)
+    -- The replay of the step gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- An event of those, of the excess source, and an index `i`.
     (e : BalanceEvent preset) (member : e ∈ events) (source : e.source = .excess) (i : Nat) :
+    -- Either the balance at `i` stays over the event.
     actualBalanceAt e.after i = actualBalanceAt e.before i ∨
+      -- Or it is capped at the minimum activation balance.
       (actualBalanceAt e.after i =
           min (actualBalanceAt e.before i) preset.MIN_ACTIVATION_BALANCE.toNat ∧
+        -- The validator at `i` before the event then has a largest effective balance at most that.
         ∀ v, e.before.state.validators.data[i]? = some v →
           maxEffectiveBalanceAtFork preset e.before.fork v ≤
             preset.MIN_ACTIVATION_BALANCE) := by
@@ -3701,13 +4002,21 @@ theorem _root_.EthLib.Consensus.Step.balanceEvents_excess_cap {x y : ForkedBeaco
 
 /-- At a pending-consolidation event, a key keeps its withdrawable epoch or has it set late. -/
 theorem _root_.EthLib.Consensus.Step.consolidation_withdrawable {x y : ForkedBeaconState preset}
+    -- A step takes `x` to `y`, and `x` has the properties that each valid block keeps.
     (step : Step config checks x y) (holds : Invariant x.state)
+    -- The withdrawal delay is at least one epoch.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The replay of the step gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The event `e` is one of those, of the pending-consolidation source.
     {e : BalanceEvent preset} (member : e ∈ events) (source : e.source = .consolidations)
+    -- The validator at index `i` is `v` in `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v) :
+    -- Before the event, index `i` holds a validator `u`.
     ∃ u : Validator, e.before.state.validators.data[i]? = some u ∧
+      -- Its withdrawable epoch is that of `v`.
       (u.withdrawableEpoch = v.withdrawableEpoch ∨
+        -- Or its withdrawable epoch is past the epoch after the current one of that state.
         (getCurrentEpoch e.before.state).toNat + 1 < u.withdrawableEpoch.toNat) := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, late⟩ :=
     (intervalLoss_step_sites step holds replayed).1 e member
@@ -3716,14 +4025,23 @@ theorem _root_.EthLib.Consensus.Step.consolidation_withdrawable {x y : ForkedBea
   · exact ⟨u, read, .inr (by omega)⟩
 
 private theorem intervalLoss_event_nondebit {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`, and `high` is the last epoch of the interval.
     (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- An index `i` and its validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The validator at `i` is `v` in `x`.
     (found : x.state.validators.data[i.toNat]? = some v)
+    -- The validator at `i` is `w` in `y`, and `w` is unslashed.
     (located : y.state.validators.data[i.toNat]? = some w) (unslashed : w.slashed = false)
+    -- The `event` is one of those, of the slashings source.
     (event : BalanceEvent preset) (member : event ∈ events) (source : event.source = .slashings) :
+    -- The balance at `i` does not fall over the event.
     actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat := by
   obtain ⟨first, during, last, _⟩ := replay_event_provenance_any_fork shared tail genesis
     high endEpoch events replayed event member
@@ -3903,18 +4221,25 @@ private theorem intervalLoss_CapsAfter.sub {i : Nat} {p : ForkedBeaconState pres
     (capped : intervalLoss_CapsAfter i p large) : intervalLoss_CapsAfter i p small :=
   fun e member => capped e (within e member)
 
-/-- The events of a step, split at the state inside it, net the balance changes of a key.
-
-Each withdrawal or consolidation request of the step reads a cap at least the one at its start. -/
+/-- The events of a step, split at the state inside it, net the balance changes of a key. -/
 private theorem intervalLoss_step_split {m n : ForkedBeaconState preset}
+    -- A step takes `m` to `n`, and `m` has the properties that each valid block keeps.
     (step : Step config checks m n) (holds : Invariant m.state)
+    -- The preset orders its effective-balance caps.
     (caps : CapOrder preset) {events : List (BalanceEvent preset)}
+    -- The replay of the step gives the balance events `events`, and `i` is an index.
     (replayed : step.balanceEvents = .ok events) (i : Nat) :
+    -- The balance path of the step is `[m, n]` with `p = m`, or `[m, p, n]`.
     ∃ p first second, (step.balancePath = [m, n] ∧ p = m ∨ step.balancePath = [m, p, n]) ∧
+      -- The events split into a first part and a second part.
       events = first ++ second ∧
+      -- The first part chains the balance at `i` from `m` to `p`, event after event.
       Internal.Linked i (actualBalanceAt m i) (actualBalanceAt p i) first ∧
+      -- The second part chains the balance at `i` from `p` to `n`.
       Internal.Linked i (actualBalanceAt p i) (actualBalanceAt n i) second ∧
+      -- If the path is `[m, p, n]`, the second part holds only fork crossings.
       (step.balancePath = [m, p, n] → ∀ e ∈ second, e.source = .crossing) ∧
+      -- Each withdrawal or consolidation request reads a cap of `i` at least its cap at `m`.
       intervalLoss_CapsAfter i m events := by
   obtain ⟨p, first, second, path, split, nilOne, headOne, lastOne, chainOne, nilTwo, headTwo,
     lastTwo, chainTwo, crossings⟩ := step.balanceChain replayed
@@ -3947,25 +4272,35 @@ private theorem intervalLoss_pair_three {α : Type} {p q a b c : α}
   simp only [List.sublist_cons_iff, List.cons.injEq] at sub
   grind
 
-/-- The events of a run, split at any two states of its balance path in order.
-
-Each part nets the balance change of a key between its ends.
-
-The withdrawals and requests between the two states read caps at least those at the first. -/
+/-- The events of a run, split at any two states of its balance path in order. -/
 private theorem intervalLoss_run_split {g x : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps, `high` is the last epoch of the interval and `i` is an index.
     (caps : CapOrder preset) (high i : Nat) :
+    -- Take a branch from `x` to `y`.
     ∀ {y : ForkedBeaconState preset} (tail : Run config checks x y),
+      -- Assume the current epoch of `y` is at most `high + 1`.
       (getCurrentEpoch y.state).toNat ≤ high + 1 →
+      -- Take the balance events of the branch steps that start by epoch `high + 1`.
       ∀ {events : List (BalanceEvent preset)}, tail.balanceEvents high = .ok events →
+        -- The events chain the balance at `i` from `x` to `y`, event after event.
         Internal.Linked i (actualBalanceAt x i) (actualBalanceAt y i) events ∧
+        -- At each state `p` of the balance path, the events split into two parts.
         (∀ p ∈ tail.balancePath, ∃ a b, events = a ++ b ∧
+          -- The first part chains the balance at `i` from `x` to `p`.
           Internal.Linked i (actualBalanceAt x i) (actualBalanceAt p i) a ∧
+          -- The second part chains it from `p` to `y`.
           Internal.Linked i (actualBalanceAt p i) (actualBalanceAt y i) b ∧
+          -- Each withdrawal or request of the second part reads a cap at least that at `p`.
           intervalLoss_CapsAfter i p b) ∧
+        -- At two states `p` and `q` of the path in order, the events split into three parts.
         ∀ p q, [p, q].Sublist tail.balancePath → ∃ a b c, events = a ++ b ++ c ∧
+          -- The first part chains the balance at `i` from `x` to `p`.
           Internal.Linked i (actualBalanceAt x i) (actualBalanceAt p i) a ∧
+          -- The second part chains it from `p` to `q`.
           Internal.Linked i (actualBalanceAt p i) (actualBalanceAt q i) b ∧
+          -- Each withdrawal or request of the second part reads a cap at least that at `p`.
           intervalLoss_CapsAfter i p b := by
   intro y tail
   induction tail with
@@ -4069,16 +4404,18 @@ private theorem intervalLoss_run_split {g x : ForkedBeaconState preset}
         obtain ⟨a', b', c', split, toP, toQ, capsP⟩ := twos _ _ left
         exact ⟨a', b', c' ++ (first ++ second), by simp [split], toP, toQ, capsP⟩
 
-/-- A key recent at each event and never lowered by a slashing: its credits and debits are exact.
-
-Its escape credit and reference debit are then the balance changes of each event. -/
+/-- A key recent at each event and never lowered by a slashing: its credits and debits are exact. -/
 private theorem intervalLoss_tracked {i : Nat} {events : List (BalanceEvent preset)}
+    -- Before each event, the validator at `i` is active in the current or the previous epoch.
     (supported : ∀ event ∈ events, ∃ v, event.before.state.validators.data[i]? = some v ∧
       (isActiveValidator v (getCurrentEpoch event.before.state) = true ∨
         isActiveValidator v (getPreviousEpoch event.before.state) = true))
+    -- No slashing event lowers the balance at `i`.
     (slashings : ∀ event ∈ events, event.source = .slashings →
       actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
+    -- At each event, the escape credit of `i` is the rise of its balance.
     ∀ e ∈ events, escapeCredit i e = coverageDelta false e.before e.after i ∧
+      -- The reference debit of `i` is the fall of its balance.
       referenceDebit i e = coverageDelta true e.before e.after i := by
   intro e member
   by_cases slashed : e.source = .slashings
@@ -4091,18 +4428,28 @@ private theorem intervalLoss_tracked {i : Nat} {events : List (BalanceEvent pres
     simp [escapeCredit, slashingCredit, coverageDelta, slashed, debit, credit]
 
 private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps and aligns its largest balances; `high` is the last epoch.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset) (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The validator at index `i` is `v` in `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` has an activation epoch assigned.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- Before each event, the validator at `i` is active in the current or the previous epoch.
     (supported : ∀ event ∈ events, ∃ v, event.before.state.validators.data[i]? = some v ∧
       (isActiveValidator v (getCurrentEpoch event.before.state) = true ∨
         isActiveValidator v (getPreviousEpoch event.before.state) = true))
+    -- No slashing event lowers the balance at `i`.
     (slashings : ∀ event ∈ events, event.source = .slashings →
       actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
+    -- The fall of the effective balance at `i` from `x` to `y` is at most the loss charged to it.
     effectiveAt x i - effectiveAt y i ≤ keyLoss x i events := by
   -- The escape drop of the key is its balance drop, so it covers every balance of the path.
   have tracked := intervalLoss_tracked supported slashings
@@ -4201,21 +4548,32 @@ private theorem intervalLoss_effective_loss {g x y : ForkedBeaconState preset}
       simpa [positive] using rounded
 
 private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it through `a`.
     (shared : Run config checks g x) (pre : Run config checks x a)
+    -- The branch goes on from `a` to `y`.
     (post : Run config checks a y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps and aligns its largest balances; `high` is the last epoch.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset) (high : Nat)
+    -- The current epoch of `a` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch a.state).toNat ≤ high + 1)
+    -- The validator at index `i` is `v` in `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` has an activation epoch assigned.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The `events` are those of the whole branch whose steps start by epoch `high + 1`.
     (events : List (BalanceEvent preset))
     (replayed : (pre.append post).balanceEvents high = .ok events)
+    -- Before each event up to `a`, the validator at `i` is active in the current or previous epoch.
     (supported : ∀ prior, pre.balanceEvents high = .ok prior → ∀ event ∈ prior,
       ∃ v, event.before.state.validators.data[i]? = some v ∧
         (isActiveValidator v (getCurrentEpoch event.before.state) = true ∨
           isActiveValidator v (getPreviousEpoch event.before.state) = true))
+    -- No slashing event up to `a` lowers the balance at `i`.
     (slashings : ∀ prior, pre.balanceEvents high = .ok prior → ∀ event ∈ prior,
       event.source = .slashings → actualBalanceAt event.before i ≤ actualBalanceAt event.after i) :
+    -- The fall of the effective balance at `i` from `x` to `a` is at most the loss charged to it.
     effectiveAt x i - effectiveAt a i ≤ keyLoss x i events := by
   obtain ⟨prior, priorOk, initialEvents⟩ := pre.balanceEvents_prefix post high events replayed
   have bounded := intervalLoss_effective_loss shared pre genesis caps aligned high endEpoch
@@ -4224,21 +4582,35 @@ private theorem intervalLoss_effective_loss_prefix {g x a y : ForkedBeaconState 
   exact bounded.trans (keyLoss_le_append x i prior rest)
 
 private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its effective-balance caps.
     (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The last epoch of the interval is `high`, and the current epoch of `y` is at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- An index `i` and its validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The validator at `i` is `v` in `x`.
     (found : x.state.validators.data[i.toNat]? = some v)
+    -- The validator at `i` is `w` in `y`.
     (located : y.state.validators.data[i.toNat]? = some w)
+    -- The validator `v` is active in the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The validator `w` is active in the current or the previous epoch of `y`.
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true)
+    -- No slashing event lowers the balance at `i`.
     (slashings : ∀ event ∈ events, event.source = .slashings →
       actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat)
+    -- No validator of `y` with the public key of `v` is slashed.
     (unslashed : ¬ SlashedAt y.state v.pubkey) :
+    -- Its weight at `x` less its weight among the recent keys of `y` is at most the loss of `i`.
     effectiveWeight x.state v.pubkey -
         Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
       keyLoss x i.toNat events := by
@@ -4263,17 +4635,29 @@ private theorem intervalLoss_retained {g x y : ForkedBeaconState preset}
 
 /-- A key active at `x` and active and unslashed at `y` loses at most its charge, at every fork. -/
 theorem effectiveFall_le_keyLoss_any_fork {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps and aligns its largest balances; `high` is the last epoch.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset) (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- An index `i` and its validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The validator at `i` is `v` in `x`.
     (found : x.state.validators.data[i.toNat]? = some v)
+    -- The validator at `i` is `w` in `y`.
     (located : y.state.validators.data[i.toNat]? = some w)
+    -- The validator `v` is active in the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The validator `w` is active in the current epoch of `y`.
     (activeY : isActiveValidator w (getCurrentEpoch y.state) = true)
+    -- The validator `w` is unslashed.
     (unslashed : w.slashed = false) :
+    -- The fall of the effective balance at `i` from `x` to `y` is at most the loss charged to it.
     effectiveAt x i.toNat - effectiveAt y i.toNat ≤ keyLoss x i.toNat events := by
   -- Every event finds the key active at its start, in its current or previous epoch.
   have supported := intervalLoss_supported_events shared tail genesis high
@@ -4287,32 +4671,55 @@ theorem effectiveFall_le_keyLoss_any_fork {g x y : ForkedBeaconState preset}
 
 /-- Before Gloas, a key active at `x` and active and unslashed at `y` loses at most its charge. -/
 theorem effectiveFall_le_keyLoss {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps and aligns its largest balances.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The fork of `y` is before Gloas, and `high` is the last epoch of the interval.
     (_early : y.fork < .glamsterdam) (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- An index `i` and its validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The validator at `i` is `v` in `x`.
     (found : x.state.validators.data[i.toNat]? = some v)
+    -- The validator at `i` is `w` in `y`.
     (located : y.state.validators.data[i.toNat]? = some w)
+    -- The validator `v` is active in the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The validator `w` is active in the current epoch of `y`.
     (activeY : isActiveValidator w (getCurrentEpoch y.state) = true)
+    -- The validator `w` is unslashed.
     (unslashed : w.slashed = false) :
+    -- The fall of the effective balance at `i` from `x` to `y` is at most the loss charged to it.
     effectiveAt x i.toNat - effectiveAt y i.toNat ≤ keyLoss x i.toNat events :=
   effectiveFall_le_keyLoss_any_fork shared tail genesis caps aligned high endEpoch replayed i v w
     found located active activeY unslashed
 
 private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its effective-balance caps.
     (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The last epoch of the interval is `high`, and the current epoch of `y` is at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- The validator at index `i` is `v` in `x`.
     (i : ValidatorIndex) (v : Validator) (found : x.state.validators.data[i.toNat]? = some v)
+    -- The validator `v` is active in the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The `charge` is a departure charge of the branch.
     (charge : DepartureCharge) (member : charge ∈ tail.departureCharges)
+    -- That charge is for index `i`.
     (index : charge.index = i.toNat)
     -- Up to a state where the key has no exit, no slashing lowers its balance.
     (slashings : ∀ a, ∀ pre : Run config checks x a, ∀ post : Run config checks a y,
@@ -4320,6 +4727,7 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
       w.exitEpoch = FAR_FUTURE_EPOCH → ∀ prior, pre.balanceEvents high = .ok prior →
       ∀ event ∈ prior, event.source = .slashings →
         actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat) :
+    -- The weight of the public key of `v` at `x` is at most the charge plus the loss of `i`.
     effectiveWeight x.state v.pubkey ≤ charge.amount + keyLoss x i.toNat events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   obtain ⟨a, b, pre, step, post, equal, first, last, before, after, unset,
@@ -4354,26 +4762,40 @@ private theorem intervalLoss_departing {g x y : ForkedBeaconState preset}
   omega
 
 private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its effective-balance caps.
     (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The last epoch of the interval is `high`, and the current epoch of `y` is at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- The validator at index `i` is `v` in `x`.
     (i : ValidatorIndex) (v : Validator) (found : x.state.validators.data[i.toNat]? = some v)
+    -- The validator `v` is active in the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- Up to any state of the branch, no slashing lowers the balance at `i`.
     (slashings : ∀ a, ∀ pre : Run config checks x a, ∀ post : Run config checks a y,
       pre.append post = tail → ∀ prior, pre.balanceEvents high = .ok prior →
       ∀ event ∈ prior, event.source = .slashings →
         actualBalanceAt event.before i.toNat ≤ actualBalanceAt event.after i.toNat)
+    -- No validator of `y` with the public key of `v` is slashed.
     (unslashed : ¬ SlashedAt y.state v.pubkey) :
+    -- Its weight at `x`, less its weight among the recent keys of `y`, is at most a sum.
     effectiveWeight x.state v.pubkey -
         Models.supported (recentKeys y.state) (effectiveWeight y.state) v.pubkey ≤
+      -- The first term is the effective balance of `v`, if `v` has an assigned exit by `high + 1`.
       (if v.exitEpoch != FAR_FUTURE_EPOCH && v.exitEpoch.toNat ≤ high + 1 then
         v.effectiveBalance.toNat else 0) +
+      -- The second term is the first departure charge of `i`, if its epoch is at most `high + 1`.
       (match tail.departureCharges.find? (fun c => c.index == i.toNat) with
       | some c => if c.epoch ≤ high + 1 then c.amount else 0
       | none => 0) +
+      -- The third term is the loss charged to index `i`.
       keyLoss x i.toNat events := by
   have ⟨_, _, _, _, initialized⟩ := genesis
   obtain ⟨w, located, life⟩ := tail.registryLifecycle.validators i.toNat v found
@@ -4419,14 +4841,23 @@ private theorem intervalLoss_pointwise {g x y : ForkedBeaconState preset}
       omega
 
 private theorem intervalLoss_departure_bound {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its effective-balance caps.
     (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The last epoch of the interval is `high`, and the current epoch of `y` is at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The reference loss is at most the stake active at `x` and set to exit by epoch `high + 1`.
     referenceLoss x y ≤ scheduledExitCarry x high +
+      -- Add the departure charges of the branch at an epoch at most `high + 1`.
       ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum +
+      -- Add the losses charged to the unslashed validators active at `x`.
       lossCorrection x events := by
   apply intervalLoss_sum_departures shared tail genesis high events
   intro i member v found unslashed
@@ -4522,21 +4953,27 @@ theorem _root_.EthLib.Consensus.Run.departureDrop_le_keyLoss {g x y : ForkedBeac
     omega
   · exact le_rfl
 
-/-- Bound exits and retained-key losses, omitting keys with slashing evidence.
-
-The source envelope can charge a pre-exit deficit as well as the later departure.
-
-The exact reference loss does not count that key twice. -/
+/-- Bound exits and retained-key losses, omitting keys with slashing evidence. -/
 private theorem nonaccountable_losses_over_interval {g x y : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The shared run starts at a genesis state `g`.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameters of the bound and orders its effective-balance caps.
     (parameters : Parameters preset) (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The flag of the Gloas churns is set when `y` is at Gloas or later.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The churns are ordered if `x` is before Electra and `y` from Gloas; `high` is the last epoch.
     (order : x.fork < .pectra → .glamsterdam ≤ y.fork → GloasChurnOrder config) (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The `events` are the balance events of the branch steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The reference loss counts a key once, even with a deficit before its later departure.
     referenceLoss x y ≤
+      -- It is at most the exit window plus the losses, which may both charge such a key.
       exitWindowWith (config := config) gloas x high events + lossCorrection x events := by
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     have slots := parameters.slots
@@ -4559,12 +4996,19 @@ private theorem intervalGain_existing_funding {x y : ForkedBeaconState preset}
   omega
 
 private theorem intervalGain_no_reentry {x y : ForkedBeaconState preset}
+    -- Each validator of `x` stays at its index in `y` with its assigned epochs.
     (kept : RegistryLifecycle x.state y.state) (i : Nat) (v w : Validator)
+    -- The validator at index `i` is `v` in `x`.
     (before : x.state.validators.data[i]? = some v)
+    -- The validator at index `i` is `w` in `y`.
     (after : y.state.validators.data[i]? = some w)
+    -- The validator `v` has an exit epoch assigned.
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- That exit epoch is at most the previous epoch of `y`.
     (exited : v.exitEpoch.toNat ≤ (getPreviousEpoch y.state).toNat) :
+    -- The validator `w` is not active in the current epoch of `y`.
     isActiveValidator w (getCurrentEpoch y.state) = false ∧
+      -- Nor is it active in the previous epoch of `y`.
       isActiveValidator w (getPreviousEpoch y.state) = false := by
   obtain ⟨last, found, lifecycle⟩ := kept.validators i v before
   have same : last = w := Option.some.inj (found.symm.trans after)
@@ -4581,14 +5025,24 @@ private theorem intervalGain_no_reentry {x y : ForkedBeaconState preset}
   simp [isActiveValidator, currentExit, previousExit]
 
 private theorem intervalGain_carry_cases {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A run leads from `x` to `y`.
+    (tail : Run config checks x y)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A registry index and its validators at the two ends.
     (i : Nat) (v w : Validator)
+    -- The validator at index `i` in `x` is `v`.
     (before : x.state.validators.data[i]? = some v)
+    -- The validator at index `i` in `y` is `w`.
     (after : y.state.validators.data[i]? = some w)
+    -- The validator `v` is not active in the current epoch of `x`.
     (inactive : isActiveValidator v (getCurrentEpoch x.state) = false)
+    -- The validator `w` is active in the current or the previous epoch of `y`.
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true) :
+    -- Either `v` is active in the previous epoch of `x`,
     isActiveValidator v (getPreviousEpoch x.state) = true ∨
+      -- or its activation epoch is after the current epoch of `x`.
       getCurrentEpoch x.state < v.activationEpoch := by
   have epochs : (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch y.state).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
@@ -4629,13 +5083,25 @@ private theorem intervalGain_carry_cases {x y : ForkedBeaconState preset}
   omega
 
 private theorem intervalGain_withdrawn_excluded {x y : ForkedBeaconState preset}
-    (kept : RegistryLifecycle x.state y.state) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (ordered : ExitsOrdered x.state) (i : Nat) (v w : Validator)
+    -- Each validator of `x` stays at its index in `y`, with its assigned epochs.
+    (kept : RegistryLifecycle x.state y.state)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- In `x`, no validator exits after its withdrawable epoch.
+    (ordered : ExitsOrdered x.state)
+    -- A registry index and its validators at the two ends.
+    (i : Nat) (v w : Validator)
+    -- The validator at index `i` in `x` is `v`.
     (before : x.state.validators.data[i]? = some v)
+    -- The validator at index `i` in `y` is `w`.
     (after : y.state.validators.data[i]? = some w)
+    -- The withdrawable epoch of `v` is at or before the current epoch of `x`.
     (withdrawn : v.withdrawableEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
+    -- The current epoch of `y` is after that of `x`.
     (later : (getCurrentEpoch x.state).toNat < (getCurrentEpoch y.state).toNat) :
+    -- The validator `w` is not active in the current epoch of `y`,
     isActiveValidator w (getCurrentEpoch y.state) = false ∧
+      -- nor in its previous epoch.
       isActiveValidator w (getPreviousEpoch y.state) = false := by
   have exit := UInt64.le_iff_toNat_le.mp (ordered v (Array.mem_of_getElem? before))
   have assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
@@ -4653,13 +5119,24 @@ private theorem intervalGain_withdrawn_excluded {x y : ForkedBeaconState preset}
   omega
 
 private theorem intervalGain_recent_not_withdrawn {x y : ForkedBeaconState preset}
-    (kept : RegistryLifecycle x.state y.state) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (ordered : ExitsOrdered x.state) (i : Nat) (v w : Validator)
+    -- Each validator of `x` stays at its index in `y`, with its assigned epochs.
+    (kept : RegistryLifecycle x.state y.state)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- In `x`, no validator exits after its withdrawable epoch.
+    (ordered : ExitsOrdered x.state)
+    -- A registry index and its validators at the two ends.
+    (i : Nat) (v w : Validator)
+    -- The validator at index `i` in `x` is `v`.
     (before : x.state.validators.data[i]? = some v)
+    -- The validator at index `i` in `y` is `w`.
     (after : y.state.validators.data[i]? = some w)
+    -- The current epoch of `y` is after that of `x`.
     (later : (getCurrentEpoch x.state).toNat < (getCurrentEpoch y.state).toNat)
+    -- The validator `w` is active in the current or the previous epoch of `y`.
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true) :
+    -- The withdrawable epoch of `v` is after the current epoch of `x`.
     (getCurrentEpoch x.state).toNat < v.withdrawableEpoch.toNat := by
   by_contra withdrawn
   have excluded := intervalGain_withdrawn_excluded kept twoSlots ordered i v w before after
@@ -4669,23 +5146,39 @@ private theorem intervalGain_recent_not_withdrawn {x y : ForkedBeaconState prese
   · simp [excluded.2] at previous
 
 private theorem intervalGain_index_bound {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- An epoch holds at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (i : Nat) (w : Validator) (after : y.state.validators.data[i]? = some w)
+    -- A registry index and its validator in `y`.
+    (i : Nat) (w : Validator)
+    -- The validator at index `i` in `y` is `w`.
+    (after : y.state.validators.data[i]? = some w)
+    -- The validator `w` is active in the current or the previous epoch of `y`.
     (recent : isActiveValidator w (getCurrentEpoch y.state) = true ∨
       isActiveValidator w (getPreviousEpoch y.state) = true) :
+    -- The effective balance at `i` in `y`, less that in `x` if active in the current epoch of `x`,
     effectiveAt y i -
         (if (x.state.validators.data[i]?.map fun v =>
           isActiveValidator v (getCurrentEpoch x.state)).getD false then effectiveAt x i else 0) ≤
+      -- is at most a funding of index `i` in `x`, plus the credits at `i` along the run.
       (match x.state.validators.data[i]? with
+      -- With no validator at `i` in `x`, the funding is zero.
       | none => 0
+      -- With a validator active in the current epoch of `x`,
       | some v => if isActiveValidator v (getCurrentEpoch x.state) then
+          -- the funding is its balance above its effective balance.
           actualBalanceAt x i - effectiveAt x i
+        -- With one active in the previous epoch, or with an activation epoch after the current,
         else if isActiveValidator v (getPreviousEpoch x.state) ||
             getCurrentEpoch x.state < v.activationEpoch then
+          -- the funding is the larger of its effective balance and its balance.
           max (effectiveAt x i) (actualBalanceAt x i)
+        -- Otherwise the funding is zero.
         else 0) + pathCredits i tail.balancePath := by
   -- Admissions spend later credits; existing inactive keys retain their initial funding.
   cases before : x.state.validators.data[i]? with
@@ -4796,9 +5289,13 @@ private def intervalGain_indices (y : ForkedBeaconState preset) : Finset Nat :=
 
 It is an inequality: the slashed recent keys add terms to the index sum but not to the gain. -/
 private theorem intervalGain_reference_sum {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g) :
+    -- The reference gain from `x` to `y` is at most a sum over the indices recent at `y`
     referenceGain x y ≤ ∑ i ∈ intervalGain_indices y,
+      -- of the effective balance in `y`, less that in `x` if active in the current epoch of `x`.
       (effectiveAt y i -
         (if (x.state.validators.data[i]?.map fun v =>
           isActiveValidator v (getCurrentEpoch x.state)).getD false then
@@ -4948,13 +5445,23 @@ private theorem intervalGain_initial_subset (x y : ForkedBeaconState preset)
   simp [intervalGain_initial, absent] at nonzero
 
 private theorem intervalGain_replay_bound {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- An epoch holds at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The reference gain is at most the activation carry at `x`, its active excess balance,
     referenceGain x y ≤ activationCarry x + initialExcess x +
+      -- plus the credits of the events at the indices recent at `y`.
       (events.map fun e => ∑ i ∈ intervalGain_indices y,
         (actualBalanceAt e.after i - actualBalanceAt e.before i)).sum := by
   have gain := intervalGain_path_bound shared tail genesis delay twoSlots
@@ -4978,17 +5485,19 @@ private theorem intervalGain_replay_bound {g x y : ForkedBeaconState preset}
   rw [exchange] at covered
   omega
 
-/-- A balance event credits a set of keys at most the gains of the keys that are not withdrawable.
-
-Each key must be absent from the registry or not yet withdrawable before the event.
-
-For a deposit event from Electra, that sum is its funding credit. -/
-theorem selected_deposit_le (S : Finset Nat) (e : BalanceEvent preset)
+/-- A balance event credits a set of indices at most its credits to the indices not withdrawable. -/
+theorem selected_deposit_le
+    -- A set `S` of registry indices and a balance event `e`.
+    (S : Finset Nat) (e : BalanceEvent preset)
+    -- After the event, the registry and the balances have one entry for each validator.
     (matched : BalancesMatch e.after.state)
+    -- Before the event, each index of `S` is past the registry or not yet withdrawable.
     (selected : ∀ i ∈ S, (e.before.state.validators.data[i]?.map (fun v =>
         decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
           false = false) :
+    -- The credits of the event to the indices of `S`
     (∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i)) ≤
+      -- are at most its credits to indices not withdrawable, an Electra deposit's funding credit.
       ∑ i ∈ Finset.range e.after.state.validators.data.size,
         if (e.before.state.validators.data[i]?.map (fun v =>
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
@@ -5013,12 +5522,21 @@ theorem selected_deposit_le (S : Finset Nat) (e : BalanceEvent preset)
       exact nonzero rfl
 
 private theorem intervalGain_selected_deposit (y : ForkedBeaconState preset)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (e : BalanceEvent preset)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A balance event `e`.
+    (e : BalanceEvent preset)
+    -- Each validator before the event stays at its index in `y`, with its assigned epochs.
     (kept : RegistryLifecycle e.before.state y.state)
+    -- Before the event, no validator exits after its withdrawable epoch.
     (ordered : ExitsOrdered e.before.state)
+    -- The current epoch of `y` is after that before the event.
     (later : (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat)
+    -- After the event, the registry and the balances have one entry for each validator.
     (matched : BalancesMatch e.after.state) :
+    -- The credits of the event to the indices recent at `y`
     (∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)) ≤
+      -- are at most its credits to the indices not withdrawable before it.
       ∑ i ∈ Finset.range e.after.state.validators.data.size,
         if (e.before.state.validators.data[i]?.map (fun v =>
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
@@ -5072,22 +5590,31 @@ private theorem intervalGain_preupgrade_credit (y : ForkedBeaconState preset) (h
   simp only [notElectra, notBefore, ↓reduceIte]
   exact intervalGain_event_credit y e bounded
 
-private theorem intervalGain_crossing_sources (y : ForkedBeaconState preset) (high : Nat)
+private theorem intervalGain_crossing_sources
+    -- A state `y`, the last epoch `high` of the interval and a list of balance events.
+    (y : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset))
+    -- The Electra fork epoch is at most `high + 1`.
     (crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1)
+    -- Each event credits at most its credit limit.
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit)
+    -- The deposit events from Electra credit the indices recent at `y` at most `depositBudget`.
     (depositBudget : Nat)
     (deposits : (events.map fun e =>
       if e.source = .deposits ∧ .pectra ≤ e.before.fork then
         ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
       else 0).sum ≤ depositBudget)
+    -- The consolidation events credit the indices recent at `y` at most `transferBudget`.
     (transferBudget : Nat)
     (transfers : (events.map fun e => if e.source = .consolidations then
       ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
       else 0).sum ≤ transferBudget) :
+    -- The credits of the events to the indices recent at `y`
     (events.map fun e => ∑ i ∈ intervalGain_indices y,
       (actualBalanceAt e.after i - actualBalanceAt e.before i)).sum ≤
+      -- are at most the deposit budget, the residual credits of the events,
       depositBudget + (events.map (residualCredit (config := config) high)).sum +
+        -- and the transfer budget.
         transferBudget := by
   have pointwise : ∀ e ∈ events,
       (∑ i ∈ intervalGain_indices y,
@@ -5117,24 +5644,32 @@ private theorem intervalGain_crossing_sources (y : ForkedBeaconState preset) (hi
   rw [List.sum_map_add, List.sum_map_add] at sum
   omega
 
-/-- From Electra, the pending deposits of a run credit at most its deposit churn window.
-
-The deposit churn of each epoch is at most the activation churn envelope of the funded window.
-
-The flag must be set from Gloas on. -/
+/-- From Electra, the pending deposits of a run credit at most its deposit churn window. -/
 private theorem funding_deposit_le_churnWindow {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch holds at least one slot.
+    (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The flag `gloas` is set when `y` is at Gloas or later.
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The credits of the deposit events from Electra to the indices not withdrawable before them
     (events.map fun e =>
       if e.source = .deposits ∧ .pectra ≤ e.before.fork then
         ∑ i ∈ Finset.range e.after.state.validators.data.size,
           if (e.before.state.validators.data[i]?.map (fun v =>
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch e.before.state).toNat))).getD
             false then 0 else actualBalanceAt e.after i - actualBalanceAt e.before i
+      -- are at most the window, whose activation churn envelope bounds the deposit churn per epoch.
       else 0).sum ≤ depositChurnWindowWith (config := config) gloas x high events :=
   funding_deposit_capacity_rate shared tail genesis high endEpoch events replayed
     (activationRateWith (config := config) gloas x high events)
@@ -5147,23 +5682,40 @@ private theorem funding_deposit_le_churnWindow {g x y : ForkedBeaconState preset
         read)))
 
 private theorem intervalGain_crossing_endpoint {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (gloas : Bool)
-    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- When set, the flag `gloas` gives the windows the deposit churn of Gloas.
+    (gloas : Bool)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- The Electra fork epoch is at most `high + 1`.
     (crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1)
+    -- Each event credits at most its credit limit.
     (bounded : ∀ e ∈ events, e.credits ≤ e.creditLimit)
+    -- The deposit events from Electra credit the indices recent at `y` at most the deposit window.
     (deposits : (events.map fun e =>
       if e.source = .deposits ∧ .pectra ≤ e.before.fork then
         ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
       else 0).sum ≤ depositChurnWindowWith (config := config) gloas x high events)
+    -- The consolidation events credit the indices recent at `y` at most the consolidation charge.
     (transfers : (events.map fun e => if e.source = .consolidations then
       ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
       else 0).sum ≤ consolidationCharge x events) :
+    -- The reference gain from `x` to `y` is at most the activation window,
     referenceGain x y ≤ activationWindowWith (config := config) gloas x high events +
+      -- the active excess balance at `x`, the residual credits of the events,
       initialExcess x + (events.map (residualCredit (config := config) high)).sum +
+      -- and the consolidation charge.
       consolidationCharge x events := by
   have gain := intervalGain_replay_bound shared tail genesis delay twoSlots high endEpoch
     events replayed
@@ -5174,15 +5726,25 @@ private theorem intervalGain_crossing_endpoint {g x y : ForkedBeaconState preset
   omega
 
 private theorem intervalGain_deposit_filter_sum (y : ForkedBeaconState preset)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (events : List (BalanceEvent preset))
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A list of balance events.
+    (events : List (BalanceEvent preset))
+    -- Each deposit event from Electra
     (sites : ∀ e ∈ events, e.source = .deposits → .pectra ≤ e.before.fork →
+      -- raises no balance,
       (∀ i, actualBalanceAt e.after i ≤ actualBalanceAt e.before i) ∨
+      -- or each validator before it stays in `y`, and none exits after its withdrawable epoch,
       (RegistryLifecycle e.before.state y.state ∧ ExitsOrdered e.before.state ∧
+        -- it starts at an epoch before the current epoch of `y`,
         (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat ∧
+        -- and ends with one balance for each validator.
         BalancesMatch e.after.state)) :
+    -- The credits of those events to the indices recent at `y`
     (events.map fun e => if e.source = .deposits ∧ .pectra ≤ e.before.fork then
       ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
       else 0).sum ≤
+    -- are at most their credits to the indices not withdrawable before them.
     (events.map fun e => if e.source = .deposits ∧ .pectra ≤ e.before.fork then
       ∑ i ∈ Finset.range e.after.state.validators.data.size,
         if (e.before.state.validators.data[i]?.map (fun v =>
@@ -5199,21 +5761,39 @@ private theorem intervalGain_deposit_filter_sum (y : ForkedBeaconState preset)
   · exact Nat.le_refl _
 
 private theorem intervalGain_deposit_sites {x y : ForkedBeaconState preset}
+    -- A list of balance events.
     (events : List (BalanceEvent preset))
+    -- For each event,
     (provenance : ∀ e ∈ events,
+      -- each validator of `x` stays in the state before it,
       RegistryLifecycle x.state e.before.state ∧
+      -- each validator before it stays after it,
       RegistryLifecycle e.before.state e.after.state ∧
+      -- and each validator after it stays in `y`.
       RegistryLifecycle e.after.state y.state ∧
-      ExitsOrdered e.before.state ∧ BalancesMatch e.after.state ∧
+      -- Before it, no validator exits after its withdrawable epoch.
+      ExitsOrdered e.before.state ∧
+      -- After it, the registry and the balances have one entry for each validator.
+      BalancesMatch e.after.state ∧
+      -- It starts at an epoch from the current epoch of `x`
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch e.before.state).toNat ∧
+      -- to the current epoch of `y`.
       (getCurrentEpoch e.before.state).toNat ≤ (getCurrentEpoch y.state).toNat)
+    -- Each deposit event from Electra
     (epochs : ∀ e ∈ events, e.source = .deposits → .pectra ≤ e.before.fork →
+      -- raises no balance,
       (∀ i, actualBalanceAt e.after i ≤ actualBalanceAt e.before i) ∨
+      -- or starts at an epoch before the current epoch of `y`.
       (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat) :
+    -- Each deposit event from Electra
     ∀ e ∈ events, e.source = .deposits → .pectra ≤ e.before.fork →
+      -- raises no balance,
       (∀ i, actualBalanceAt e.after i ≤ actualBalanceAt e.before i) ∨
+      -- or each validator before it stays in `y`, and none exits after its withdrawable epoch,
       (RegistryLifecycle e.before.state y.state ∧ ExitsOrdered e.before.state ∧
+        -- it starts at an epoch before the current epoch of `y`,
         (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat ∧
+        -- and ends with one balance for each validator.
         BalancesMatch e.after.state) := by
   intro e member deposit electra
   rcases epochs e member deposit electra with zero | later
@@ -5221,24 +5801,32 @@ private theorem intervalGain_deposit_sites {x y : ForkedBeaconState preset}
   · obtain ⟨_, first, last, ordered, matched, _⟩ := provenance e member
     exact Or.inr ⟨first.trans last, ordered, later, matched⟩
 
-/-- A deposit event of a run credits the keys recent at the run's end at most its funding credit.
-
-A key is recent if it is active in the current epoch of the end state or in the one before.
-
-It holds at every fork. -/
+/-- At every fork, a deposit event of a run credits recent indices at most its funding credit. -/
 theorem _root_.EthLib.Consensus.Run.deposit_credit_le_funding_any_fork
     {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (high : Nat)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- A set `S` of registry indices.
     (S : Finset Nat)
+    -- The validator at each index of `S` is active in the current or the previous epoch of `y`.
     (recent : ∀ i ∈ S, ∃ w, y.state.validators.data[i]? = some w ∧
       (isActiveValidator w (getCurrentEpoch y.state) = true ∨
         isActiveValidator w (getPreviousEpoch y.state) = true)) :
+    -- Each deposit event from Electra
     ∀ e ∈ events, e.source = .deposits → .pectra ≤ e.before.fork →
+      -- credits the indices of `S`
       ∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i) ≤
+        -- at most its funding credit.
         funding_deposit_credit e := by
   intro e member deposit electra
   rcases replay_electra_deposit_epoch shared tail genesis high endEpoch events replayed e
@@ -5255,33 +5843,55 @@ theorem _root_.EthLib.Consensus.Run.deposit_credit_le_funding_any_fork
     exact (Finset.sum_le_sum_of_subset subset).trans
       (selected.trans (le_of_eq (ite_eq_left ⟨deposit, electra⟩).symm))
 
-/-- A deposit event of a run credits the keys recent at the run's end at most its funding credit.
-
-A key is recent if it is active in the current epoch of the end state or in the one before. -/
+/-- A deposit event of a run credits the indices recent at its end at most its funding credit. -/
 theorem _root_.EthLib.Consensus.Run.deposit_credit_le_funding {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (_early : y.fork < .glamsterdam) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (high : Nat)
+    -- The run ends before Gloas.
+    (_early : y.fork < .glamsterdam)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- A set `S` of registry indices.
     (S : Finset Nat)
+    -- The validator at each index of `S` is active in the current or the previous epoch of `y`.
     (recent : ∀ i ∈ S, ∃ w, y.state.validators.data[i]? = some w ∧
       (isActiveValidator w (getCurrentEpoch y.state) = true ∨
         isActiveValidator w (getPreviousEpoch y.state) = true)) :
+    -- Each deposit event from Electra
     ∀ e ∈ events, e.source = .deposits → .pectra ≤ e.before.fork →
+      -- credits the indices of `S`
       ∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i) ≤
+        -- at most its funding credit.
         funding_deposit_credit e :=
   Run.deposit_credit_le_funding_any_fork shared tail genesis twoSlots high endEpoch replayed S
     recent
 
 /-- A pass lowers only a source of its queue, which has exited by the epoch of the pass. -/
 private theorem consolidationPool_lowered_exited {fork : Fork} {s t : BeaconState preset fork}
+    -- From Electra, the pass over the pending consolidations takes `s` to `t`.
     {electra : .pectra ≤ fork} (ok : processPendingConsolidations s electra = .ok t)
+    -- In `s`, the pending sources are distinct and activated, with an exit and then the delay.
     (holds : PendingConsolidationInvariant config s)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {i : Nat}
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The pass lowers the balance at index `i`.
+    {i : Nat}
     (lowered : actualBalanceAt ⟨fork, t⟩ i < actualBalanceAt ⟨fork, s⟩ i) :
-    ∃ v, s.validators.data[i]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+    -- Then `s` holds a validator `v` at index `i`,
+    ∃ v, s.validators.data[i]? = some v ∧
+      -- its exit epoch is assigned,
+      v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+      -- and it is at or before the current epoch of `s`.
       v.exitEpoch.toNat ≤ (getCurrentEpoch s).toNat := by
   obtain ⟨result, passed, balances, -⟩ := processPendingConsolidations_pass ok
   by_contra absent
@@ -5365,23 +5975,31 @@ private theorem consolidationPool_step_invariant {x y : ForkedBeaconState preset
         · cases source
     · exact absurd source (crossed e outer)
 
-/-- A consolidation event of a run is a pass at Electra or later.
-
-With a positive withdrawability delay, its queue keeps its source invariant.
-
-It runs in an epoch before the end of the run, and the registry lives on to that end. -/
+/-- A consolidation event of a run is a pass at Electra or later, before the end of the run. -/
 private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The event `e` is one of them, and its source is the consolidations.
     (e : BalanceEvent preset) (member : e ∈ events) (source : e.source = .consolidations) :
+    -- With a positive withdrawability delay, its queue keeps its source invariant.
     (0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat →
       PendingConsolidationInvariant config e.before.state) ∧
+      -- It runs in an epoch before the current epoch of `y`.
       (getCurrentEpoch e.before.state).toNat < (getCurrentEpoch y.state).toNat ∧
+      -- Each validator before it lives on to `y`, at its index, with its assigned epochs.
       RegistryLifecycle e.before.state y.state ∧
+      -- At a fork from Electra, its two states `a` and `b` share that fork,
       ∃ (fork : Fork) (a b : BeaconState preset fork) (electra : .pectra ≤ fork),
         e.before = ⟨fork, a⟩ ∧ e.after = ⟨fork, b⟩ ∧
+          -- and the pass over the pending consolidations takes `a` to `b`.
           processPendingConsolidations a electra = .ok b := by
   induction tail generalizing events with
   | nil => cases replayed; simp at member
@@ -5412,11 +6030,19 @@ private theorem consolidationPool_event_facts {g x y : ForkedBeaconState preset}
 /-- A consolidation event of a run starts at Electra or later. -/
 theorem _root_.EthLib.Consensus.Run.consolidation_event_electra
     {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (high : Nat)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The event `e` is one of them, and its source is the consolidations.
     (e : BalanceEvent preset) (member : e ∈ events) (source : e.source = .consolidations) :
+    -- The state before `e` is at Electra or later.
     .pectra ≤ e.before.fork := by
   induction tail generalizing events with
   | nil => cases replayed; simp at member
@@ -5443,11 +6069,19 @@ theorem _root_.EthLib.Consensus.Run.consolidation_event_electra
 /-- A run that ends before Electra has no consolidation event. -/
 theorem _root_.EthLib.Consensus.Run.no_consolidation_event_before_electra
     {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (before : y.fork < .pectra) (high : Nat)
+    -- The run ends before Electra.
+    (before : y.fork < .pectra)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- No event has the consolidations as its source.
     ∀ e ∈ events, e.source ≠ .consolidations := by
   intro e member source
   have electra := Run.consolidation_event_electra shared tail genesis high endEpoch replayed e
@@ -5456,34 +6090,39 @@ theorem _root_.EthLib.Consensus.Run.no_consolidation_event_before_electra
     replayed e member
   exact Nat.lt_irrefl _ (Nat.lt_of_le_of_lt (Nat.le_trans electra bounded) before)
 
-/-- The consolidation events of a run credit the keys recent at its end at most the pool.
-
-The pool holds what the sources of those events can pay out.
-
-A key is recent if it is active in the current epoch of the end state or in the one before.
-
-A source that a pass pays out has exited by then, so it is not recent.
-
-It holds at every fork. -/
+/-- At every fork, the consolidation events of a run credit recent indices at most the pool. -/
 theorem _root_.EthLib.Consensus.Run.consolidation_credits_le_pool_any_fork
     {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (high : Nat)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- A set `S` of registry indices.
     (S : Finset Nat)
+    -- The validator at each index of `S` is active in the current or the previous epoch of `y`.
     (recent : ∀ i ∈ S, ∃ w, y.state.validators.data[i]? = some w ∧
       (isActiveValidator w (getCurrentEpoch y.state) = true ∨
         isActiveValidator w (getPreviousEpoch y.state) = true)) :
+    -- The credits of the consolidation events to the indices of `S`
     (events.map fun e => if e.source = .consolidations then
       ∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i) else 0).sum ≤
+      -- are at most the pool, which holds what the sources of those events can pay out.
       consolidationPool x events := by
   refine DirectSafety.consolidation_credits_le_pool_of_conserved x events S (fun i => ?_)
     (tail.consolidation_credits_eq_debits_any_fork high replayed) ?_
   · have conserved := tail.balanceEvents_conserved high endEpoch replayed i
     omega
+  -- A source that a pass pays out has exited by then, so it is not recent.
   intro e member source i inS
   by_contra lowered
   obtain ⟨holds, later, life, fork, a, b, electra, beforeEq, afterEq, ok⟩ :=
@@ -5502,26 +6141,35 @@ theorem _root_.EthLib.Consensus.Run.consolidation_credits_le_pool_any_fork
   · simp [gone.1] at current
   · simp [gone.2] at previous
 
-/-- The consolidation events of a run credit the keys recent at its end at most the pool.
-
-The pool holds what the sources of those events can pay out.
-
-A key is recent if it is active in the current epoch of the end state or in the one before. -/
+/-- The consolidation events of a run credit the indices recent at its end at most the pool. -/
 theorem _root_.EthLib.Consensus.Run.consolidation_credits_le_pool
     {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- An epoch holds at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (_early : y.fork < .glamsterdam) (high : Nat)
+    -- The run ends before Gloas.
+    (_early : y.fork < .glamsterdam)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- A set `S` of registry indices.
     (S : Finset Nat)
+    -- The validator at each index of `S` is active in the current or the previous epoch of `y`.
     (recent : ∀ i ∈ S, ∃ w, y.state.validators.data[i]? = some w ∧
       (isActiveValidator w (getCurrentEpoch y.state) = true ∨
         isActiveValidator w (getPreviousEpoch y.state) = true)) :
+    -- The credits of the consolidation events to the indices of `S`
     (events.map fun e => if e.source = .consolidations then
       ∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i) else 0).sum ≤
+      -- are at most the pool, which holds what the sources of those events can pay out.
       consolidationPool x events :=
   Run.consolidation_credits_le_pool_any_fork shared tail genesis delay twoSlots high endEpoch
     replayed S recent
@@ -5536,16 +6184,31 @@ private theorem intervalGain_events_bounded {g x y : ForkedBeaconState preset}
   exact bounded
 
 private theorem intervalGain_crossing_of_interfaces {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The flag `gloas` is set when `y` is at Gloas or later.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- The Electra fork epoch is at most `high + 1`.
     (crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1) :
+    -- The reference gain from `x` to `y` is at most the activation window,
     referenceGain x y ≤ activationWindowWith (config := config) gloas x high events +
+      -- the active excess balance at `x`, the residual credits of the events,
       initialExcess x + (events.map (residualCredit (config := config) high)).sum +
+      -- and the consolidation charge.
       consolidationCharge x events := by
   have bounded (e) (member : e ∈ events) : e.credits ≤ e.creditLimit :=
     (intervalGain_events_bounded shared tail genesis high events replayed e member).1
@@ -5572,12 +6235,19 @@ private theorem intervalGain_crossing_of_interfaces {g x y : ForkedBeaconState p
         events replayed)
 
 private theorem intervalGain_joining_split {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (newBound carryBound : Nat)
+    -- A run leads from `x` to `y`.
+    (tail : Run config checks x y)
+    -- Two bounds.
+    (newBound carryBound : Nat)
+    -- The keys recent at `y` but not at `x` weigh at most `newBound` at `y`.
     (newKeys : Models.stake (effectiveWeight y.state)
       (recentKeys y.state \ recentKeys x.state) ≤ newBound)
+    -- The keys recent at both but not active at `x` weigh at most `carryBound` at `y`.
     (oldKeys : Models.stake (effectiveWeight y.state)
       ((recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) ≤ carryBound) :
+    -- The keys recent at `y` but not active at `x` weigh at `y`
     Models.stake (effectiveWeight y.state) (recentKeys y.state \ activeKeys x.state) ≤
+      -- at most the sum of the two bounds.
       newBound + carryBound := by
   -- A key recent now and active at the reference was unslashed there, so recent there too.
   have active : ∀ k ∈ recentKeys y.state, k ∈ activeKeys x.state → k ∈ recentKeys x.state := by
@@ -5736,17 +6406,27 @@ private theorem intervalGain_active_event (x : ForkedBeaconState preset)
     Array.getElem?_eq_none_iff.mpr (by omega)
   simp [actualBalanceAt, absent] at nonzero
 
-/-- Before Electra the reference-active gain is charged the initial excess and the credits.
-
-Each deposit is charged per key, up to the room of the key below the cap. -/
+/-- Before Electra the reference-active gain is charged the initial excess and the credits. -/
 private theorem intervalGain_active_residual {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (early : y.fork < .pectra) (high : Nat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The run ends before Electra.
+    (early : y.fork < .pectra)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The Electra fork epoch is after `high + 1`.
     (preFork : high + 1 < config.ELECTRA_FORK_EPOCH.toNat)
+    -- The replay of the later run through `high` gives the balance events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The gain of the keys active at `x` and recent at `y` is at most the residual credits,
     gaining x y ≤ (events.map (residualCredit (config := config) high)).sum +
+      -- plus the deposit headroom, charged per validator up to its room below the cap.
       depositHeadroom (config := config) x high events := by
   have gloas : y.fork < .glamsterdam := Nat.lt_trans early (by decide)
   let indices := getActiveValidatorIndices x.state (getCurrentEpoch x.state)
@@ -5901,17 +6581,27 @@ private theorem intervalGain_boundary_scheduled_carry {g x : ForkedBeaconState p
     · simp only [cohort, Bool.false_eq_true, ↓reduceIte, chosen, Nat.add_zero]
       exact Nat.zero_le _
 
-/-- Before Electra, the new recent keys weigh at most `T` per scheduled validator and per churn.
-
-Here `T` is `MAX_EFFECTIVE_BALANCE`, and the count churn is charged in each epoch of the window. -/
+/-- Before Electra, the new recent keys weigh at most a cap per scheduled or churned validator. -/
 private theorem newRecent_stake_le_countChurn {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- An epoch holds at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (caps : CapOrder preset) (early : y.fork < .pectra) (high : Nat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The run ends before Electra.
+    (early : y.fork < .pectra)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1) :
+    -- The keys recent at `y` but not at `x` weigh at `y` at most
     Models.stake (effectiveWeight y.state) (recentKeys y.state \ recentKeys x.state) ≤
+      -- the cap before Electra per validator set to activate after the current epoch of `x`,
       preset.MAX_EFFECTIVE_BALANCE.toNat * Apriori.scheduledActivationCount x +
+        -- plus that cap per validator of the count churn, in each epoch of the window.
         driftHorizon x high * countChurn (config := config) x high *
           preset.MAX_EFFECTIVE_BALANCE.toNat := by
   have start := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
@@ -5955,22 +6645,36 @@ private theorem newRecent_stake_le_countChurn {g x y : ForkedBeaconState preset}
     exact ((joining_before_electra_split shared tail genesis twoSlots caps early).1.trans
       bound).trans (Nat.le_add_left _ _)
 
-/-- Before Electra, the reference gain fits the activation window, the credits and the headroom.
-
-The scheduled validators among the new recent keys are paid by the activation carry. -/
+/-- Before Electra, the reference gain fits the activation window, the credits and the headroom. -/
 private theorem intervalGain_pre_electra_of_split {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- An epoch holds at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (early : y.fork < .pectra) (high : Nat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before Electra.
+    (early : y.fork < .pectra)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- A list of balance events.
     (events : List (BalanceEvent preset))
+    -- The gain of the keys active at `x` and recent at `y` fits the credits and the headroom.
     (gainBound : gaining x y ≤ (events.map (residualCredit (config := config) high)).sum +
       depositHeadroom (config := config) x high events) :
+    -- The reference gain from `x` to `y` is at most the activation window,
     referenceGain x y ≤ activationWindow (config := config) x high events +
+      -- the residual credits of the events,
       (events.map (residualCredit (config := config) high)).sum +
+      -- and the deposit headroom.
       depositHeadroom (config := config) x high events := by
+  -- The scheduled validators among the new recent keys are paid by the activation carry.
   have before : x.fork < .pectra :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   have joined := intervalGain_joining_split tail _ _
@@ -5982,23 +6686,41 @@ private theorem intervalGain_pre_electra_of_split {g x y : ForkedBeaconState pre
   simp only [before, ↓reduceIte]
   split <;> omega
 
-/-- Funding churn bounds Electra deposits that can contribute to recent voting stake.
-
-Withdrawn-key exceptions do not reactivate an exited validator and contribute no such stake. -/
+/-- The reference gain over an interval fits the activation window and the charges of the run. -/
 private theorem gains_and_activations_over_interval {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and another from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- An epoch holds at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    -- The flag `gloas` is set when `y` is at Gloas or later.
+    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The last epoch `high` of the interval.
+    (high : Nat)
+    -- The current epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the later run through `high` gives the balance events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The reference gain from `x` to `y` is at most
     referenceGain x y ≤
+      -- the activation window,
       activationWindowWith (config := config) gloas x high events +
+        -- the active excess balance at `x` when the interval reaches the Electra fork epoch,
         (if high + 1 < config.ELECTRA_FORK_EPOCH.toNat then 0 else initialExcess x) +
+        -- the residual credits of the events, the consolidation charge,
         (events.map (residualCredit (config := config) high)).sum + consolidationCharge x events +
+        -- and the deposit headroom.
         depositHeadroom (config := config) x high events := by
+  -- Funding churn bounds Electra deposits that can contribute to recent voting stake.
+  --
+  -- Withdrawn-key exceptions do not reactivate an exited validator and contribute no such stake.
   by_cases crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1
   · have notBefore : ¬ high + 1 < config.ELECTRA_FORK_EPOCH.toNat := by omega
     simp only [depositHeadroom, notBefore, ↓reduceIte, Nat.add_zero]
