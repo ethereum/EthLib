@@ -66,6 +66,9 @@ They verify each individual signature at the leaf it names.
 A protocol 6 aggregate proof binds each attester's key to the signed message and omits the leaf index.
 A successful check cannot tell you whether an attester used the permitted leaf.
 
+The [pinned validator guide](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/validator.md#protection-best-practices) leaves the choice of a fresh leaf to the signer.
+The signer must account for earlier uses of the key, including [leaf zero for the registration proof of possession](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#reusing-leaf-0-for-proofs-of-possession).
+
 If the package is missing or uses another protocol, the call raises an exception when it needs an aggregate proof.
 Any other failure of the verifier, except a malformed or rejected proof, also raises.
 This applies to blocks with attestations, attester slashings, gossip validation, pool and publish requests, and fork choice.

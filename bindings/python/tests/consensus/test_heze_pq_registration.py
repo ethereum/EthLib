@@ -1,4 +1,4 @@
-"""The validator PQ registration requests of Heze against the vectors of consensus-specs master."""
+"""Heze validator PQ registration requests against vectors of the consensus-specs pq branch."""
 
 import hashlib
 from pathlib import Path

@@ -187,12 +187,15 @@ def test_unknown_container():
     "container, size",
     [("ValidatorPQRegistrationRequest", 140), ("BuilderPQRegistrationRequest", 104)],
 )
-def test_pq_registration_request_size(container, size):
+@pytest.mark.parametrize("fork", ["hegota", "pq"])
+def test_pq_registration_request_size(fork: str, container: str, size: int) -> None:
     # EIP-8483 gives each request the fixed size of the record of its predeploy contract.
-    _, encoded = consensus.ssz_static("minimal", "hegota", container, bytes(size))
+    _, encoded = consensus.ssz_static("minimal", fork, container, bytes(size))
     assert encoded == bytes(size)
-    with raises(SszError, f"input rejected: EthLib.Serialization.Ssz.Err.scope {size} {size - 1}"):
-        consensus.ssz_static("minimal", "hegota", container, bytes(size - 1))
+    # A record one byte shorter or longer fails to decode.
+    for n in (size - 1, size + 1):
+        with raises(SszError, f"input rejected: EthLib.Serialization.Ssz.Err.scope {size} {n}"):
+            consensus.ssz_static("minimal", fork, container, bytes(n))
 
 
 @pytest.mark.parametrize("container", ["InclusionList", "SignedInclusionList"])

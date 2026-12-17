@@ -26,6 +26,7 @@ from . import (
 )
 from .test_data_column import replacements
 from .test_gossip_validation import gossip_meta
+from .test_operations import header_root, signing_root, u64
 from .test_ssz_static import check_past_limit, is_past_limit
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "pq"
@@ -744,6 +745,45 @@ def test_stand_in_reads_every_byte_of_a_proof(edit: Callable[[bytes], bytes]) ->
     ) as error:
         pyspec_stark.process_operation(*args)
     assert error.value.code == 16
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="py-lean-pq requires Python 3.11 or later")
+def test_proposer_slashing_checks_the_leaf_in_the_signature() -> None:
+    """The same header verifies at another leaf only with a signature made there."""
+    import py_lean_pq
+
+    case = _case("minimal/operations/proposer_slashing/basic")
+    pre = _read(case / "pre.ssz_snappy")
+    slashing = _read(case / "proposer_slashing.ssz_snappy")
+    # Each half is a 112-byte header and its signature.
+    second = len(slashing) // 2
+    header, original = slashing[:112], slashing[112:second]
+    assert original[:4] == b"\x01\x00\x00\x00"
+    # The test keys and their leaf range come from the PQ generator (tests/consensus/pq/README.md).
+    proposer = u64(header, 8)
+    key = py_lean_pq.XmssSecretKey.from_seed_pruned((proposer + 1).to_bytes(32, "big"), 0, 1023)
+    # Slot zero uses the proposer domain of epoch zero.
+    assert u64(header, 0) == 0
+    root = signing_root(pre, header_root(header), domain_type=0, epoch=0)
+    # leanXMSS signs the root padded with zero bytes to 36 bytes.
+    message = root + bytes(4)
+    py_lean_pq.xmss_verify(key.public_key, message, original)
+
+    def process(signature: bytes) -> bytes:
+        operation = header + signature + slashing[second:]
+        return consensus.process_operation("minimal", "pq", "proposer_slashing", pre, operation)
+
+    # Sign the first header at the last leaf of the test key, keeping the second signed header.
+    signed = key.sign(message, 1023)
+    assert signed[:4] == b"\xff\x03\x00\x00"
+    post = _read(case / "post.ssz_snappy")
+    assert process(original) == post
+    assert process(signed) == post
+    # Replacing just the index of the original signature fails.
+    error = f"EthLib.Consensus.TransitionError.invalidHeaderSignature {proposer} 0x{root.hex()}"
+    with raises(consensus.TransitionError, error) as info:
+        process(signed[:4] + original[4:])
+    assert info.value.code == 14
 
 
 # A byte in each field of a leanXMSS signature, as a byte of the signed block.

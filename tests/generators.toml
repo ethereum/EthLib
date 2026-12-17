@@ -895,7 +895,7 @@ computes = "BLS12-381 signatures and points, alt_bn128 points and pairings, secp
 [runtime.oracles.py_lean_pq]
 package = "py-lean-pq"
 version = "0.23.0"
-computes = "validity of the original leanXMSS signatures against the keys and messages sent to the aggregate verifier"
+computes = "validity of the original leanXMSS signatures on the aggregate claims and on a block header, and a second signature on that header at another leaf"
 
 [runtime.oracles.hashlib]
 package = "python"
