@@ -129,16 +129,20 @@ theorem attestationDataIndex_of_glamsterdam_of_eq {slot headSlot : Slot}
     attestationDataIndex fork slot headSlot committeeIndex payloadStatus = .ok 0 := by
   simp [attestationDataIndex, gloas, same]
 
-/-- From Gloas, the index for a head block of an earlier slot is the status of its payload.
-
-It is 0 for an empty payload and 1 for a full one, and a pending status fails. -/
+/-- From Gloas, the index for a head block of an earlier slot is the status of its payload. -/
 theorem attestationDataIndex_of_glamsterdam_of_ne {slot headSlot : Slot}
+    -- The committee index `committeeIndex` and payload status `payloadStatus`, from Gloas.
     {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus} (gloas : .glamsterdam ≤ fork)
+    -- The head block is of another slot than the data.
     (earlier : headSlot ≠ slot) :
+    -- The index of the data follows the status of the payload of the head block.
     attestationDataIndex fork slot headSlot committeeIndex payloadStatus =
       match payloadStatus with
+      -- It is 0 for an empty payload.
       | .empty => .ok 0
+      -- It is 1 for a full payload.
       | .full => .ok 1
+      -- A pending status fails.
       | .pending => .error (.pendingPayloadStatus slot headSlot) := by
   cases payloadStatus <;> simp [attestationDataIndex, gloas, earlier]
 
@@ -170,22 +174,26 @@ theorem eq_zero_of_attestationDataIndex_of_eq {slot headSlot : Slot}
   by_cases gloas : Fork.glamsterdam ≤ fork <;>
     simp [gloas, electra] at indexed <;> exact indexed.symm
 
-/-- The attestation data of an attester, from what it is built of.
-
-Its index and the root of its target are those of their rules.
-
-Its slot is the slot of the state, and it votes for the head block.
-
-Its source is the current justified checkpoint, and its target epoch is the current epoch. -/
+/-- The attestation data of an attester, from what it is built of. -/
 theorem getAttestationData_eq_ok_iff {state : BeaconState preset fork} {headRoot : Root}
+    -- The head slot `headSlot`, committee index `committeeIndex`, payload status `payloadStatus`.
     {headSlot : Slot} {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus}
+    -- The data `data`.
     {data : AttestationData} :
+    -- The attester builds the data exactly when these facts hold.
     getAttestationData state headRoot headSlot committeeIndex payloadStatus = .ok data ↔
+      -- The index of the data is the one that its rule gives.
       attestationDataIndex fork state.slot headSlot committeeIndex payloadStatus =
           .ok data.index ∧
+        -- The root of the target is the root of the block at the epoch boundary.
         getEpochBoundaryBlockRoot state headRoot = .ok data.target.root ∧
-        data.slot = state.slot ∧ data.beaconBlockRoot = headRoot ∧
+        -- The slot of the data is the slot of the state.
+        data.slot = state.slot ∧
+        -- The data votes for the head block.
+        data.beaconBlockRoot = headRoot ∧
+        -- The source is the current justified checkpoint.
         data.source = state.currentJustifiedCheckpoint ∧
+        -- The target epoch is the current epoch.
         data.target.epoch = getCurrentEpoch state := by
   unfold getAttestationData
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq]
@@ -283,18 +291,22 @@ theorem mapM_sign_eq_of_forall₂ {attestations : List (Attestation preset fork)
       .ok (attestations.map (·.signature)) :=
   List.mapM_eq_ok_iff_forall₂.mpr (List.forall₂_map_right_iff.mpr signed.flip)
 
-/-- Honest signatures of attestations on one message aggregate to a signature that verifies.
-
-Each attestation carries the signature of the message by its key, in the order of the keys.
-
-The signatures of the keys must not aggregate to the point at infinity. -/
+/-- Honest signatures of attestations on one message aggregate to a signature that verifies. -/
 theorem fastAggregateVerify_getAggregateSignature
+    -- The attestations `attestations` and secret keys `keys`.
     {attestations : List (Attestation preset fork)} {keys : List Signatures.SecretKey}
+    -- The message `message`.
     {message : ByteArray}
+    -- Each attestation carries the signature of the message by its secret key, in order.
     (signed : List.Forall₂ (fun attestation key =>
       Signatures.sign key message = .ok attestation.signature) attestations keys)
-    (nonempty : keys ≠ []) (apart : Signatures.Apart keys message) :
+    -- There is a secret key.
+    (nonempty : keys ≠ [])
+    -- The signatures of the secret keys do not aggregate to the point at infinity.
+    (apart : Signatures.Apart keys message) :
+    -- The signatures of the attestations aggregate to some signature.
     ∃ signature, getAggregateSignature attestations = .ok (some signature) ∧
+      -- It verifies on the message under the public keys of the secret keys.
       Signatures.fastAggregateVerify (keys.map Signatures.skToPk).toArray message
         signature = true := by
   have keysSigned : List.Forall₂ (fun key signature =>
@@ -343,21 +355,25 @@ theorem getElem_idxOf {committee : Array ValidatorIndex} {validatorIndex : Valid
 
 /-! ## The attestation of a validator -/
 
-/-- Before Electra, the attestation of a validator, from what it is built of.
-
-Its committee holds the validator, and its bits set only the first seat of the validator.
-
-It holds the data, and the signature of the data. -/
+/-- Before Electra, the attestation of a validator, from what it is built of. -/
 theorem constructAttestation_spec {config : Config} {state : BeaconState preset fork}
+    -- The fork is before Electra, with data `data` and validator index `validatorIndex`.
     {before : fork < .pectra} {data : AttestationData} {validatorIndex : ValidatorIndex}
+    -- The secret key `key` and attestation `attestation`.
     {key : Signatures.SecretKey} {attestation : Attestation preset fork}
+    -- The validator builds the attestation on the data.
     (built : constructAttestation config state before data validatorIndex key = .ok attestation) :
+    -- The data names a committee of its slot.
     ∃ committee, getBeaconCommittee state data.slot data.index = .ok committee ∧
+      -- The committee holds the validator.
       committee.idxOf validatorIndex < committee.size ∧
+      -- The bits of the attestation set only the first seat of the validator in the committee.
       attestation.aggregationBits.bits =
         Array.ofFn (fun seat : Fin committee.size =>
           decide (seat.val = committee.idxOf validatorIndex)) ∧
+      -- The attestation holds the data.
       attestation.data = data ∧
+      -- It holds the signature of the data under the secret key.
       getAttestationSignature config state data key = .ok attestation.signature := by
   unfold constructAttestation at built
   obtain ⟨committee, committeeOk, built⟩ := bind_ok_iff.mp built
@@ -398,23 +414,26 @@ theorem getAttestingIndices_constructAttestation {config : Config}
   · rintro rfl
     exact ⟨_, seated, getElem_idxOf seated, by simp [seated]⟩
 
-/-- Before Electra, the attestation of a validator on its attestation data.
-
-The data names the committee of the slot of the state at the index given.
-
-That committee holds the validator.
-
-The attestation shows that validator as its only attester. -/
+/-- Before Electra, the attestation of a validator on its attestation data. -/
 theorem getAttestingIndices_constructAttestation_getAttestationData {config : Config}
+    -- A state, a fork before Electra, and the head block.
     {state : BeaconState preset fork} {before : fork < .pectra} {headRoot : Root}
+    -- The head slot `headSlot`, committee index `committeeIndex`, payload status `payloadStatus`.
     {headSlot : Slot} {committeeIndex : CommitteeIndex} {payloadStatus : PayloadStatus}
+    -- The data `data`, validator index `validatorIndex` and secret key `key`.
     {data : AttestationData} {validatorIndex : ValidatorIndex} {key : Signatures.SecretKey}
+    -- The attestation `attestation`.
     {attestation : Attestation preset fork}
+    -- The data is built in the state, with the committee index given.
     (made : getAttestationData state headRoot headSlot committeeIndex payloadStatus = .ok data)
+    -- The validator builds the attestation on the data.
     (built : constructAttestation config state before data validatorIndex key = .ok attestation) :
+    -- The attestation holds the data.
     attestation.data = data ∧
+      -- The committee of the slot of the state at the index given holds the validator.
       (∃ committee, getBeaconCommittee state state.slot committeeIndex = .ok committee ∧
         validatorIndex ∈ committee) ∧
+      -- The attestation shows that validator as its only attester.
       getAttestingIndices state attestation = .ok [validatorIndex] := by
   obtain ⟨indexed, -, slot, -⟩ := getAttestationData_eq_ok_iff.mp made
   rw [attestationDataIndex_of_lt_pectra before, Except.ok.injEq] at indexed
@@ -424,16 +443,20 @@ theorem getAttestingIndices_constructAttestation_getAttestationData {config : Co
   · rw [← getElem_idxOf seated]
     exact Array.getElem_mem seated
 
-/-- Before Electra, the attesters of an attestation whose bits have the size of its committee.
-
-They are the members of the committee whose bit is set, as a set. -/
+/-- Before Electra, the attesters of an attestation whose bits have the size of its committee. -/
 theorem mem_getAttestingIndices_of_lt_electra {state : BeaconState preset fork}
+    -- The fork is before Electra, and `attestation` is an attestation.
     (before : fork < .pectra) {attestation : Attestation preset fork}
+    -- The committee `committee`.
     {committee : Array ValidatorIndex}
+    -- The data of the attestation names the committee `committee`.
     (committeeOk :
       getBeaconCommittee state attestation.data.slot attestation.data.index = .ok committee)
+    -- The attestation has one bit for each member of the committee.
     (sized : attestation.aggregationBits.bits.size = committee.size) :
+    -- The attestation has some attesters `indices`.
     ∃ indices, getAttestingIndices state attestation = .ok indices ∧
+      -- As a set, they are the members of the committee at a seat whose bit is set.
       ∀ validatorIndex, validatorIndex ∈ indices ↔ ∃ (seat : Nat) (inside : seat < committee.size),
         committee[seat] = validatorIndex ∧
           attestation.aggregationBits.bits.getD seat false = true := by
@@ -446,24 +469,27 @@ theorem mem_getAttestingIndices_of_lt_electra {state : BeaconState preset fork}
 
 /-! ## The aggregate of attestations -/
 
-/-- Before Electra, the aggregate of attestations, from what it is built of.
-
-The attestations with the data are not none, and each has one bit for each member of the committee.
-
-A bit of the aggregate is set when the bit of some attestation with the data is.
-
-It holds the data, and the aggregate of the signatures of those attestations. -/
+/-- Before Electra, the aggregate of attestations, from what it is built of. -/
 theorem constructAggregate_spec {state : BeaconState preset fork} {before : fork < .pectra}
+    -- The data `data` and attestations `attestations`.
     {data : AttestationData} {attestations : List (Attestation preset fork)}
+    -- The aggregate `aggregate`.
     {aggregate : Attestation preset fork}
+    -- The aggregate is built on the data from the attestations.
     (built : constructAggregate state before data attestations = .ok aggregate) :
+    -- The data names a committee of its slot.
     ∃ committee, getBeaconCommittee state data.slot data.index = .ok committee ∧
+      -- Some attestation has the data.
       attestations.filter (·.data = data) ≠ [] ∧
+      -- Each attestation with the data has one bit for each member of the committee.
       (∀ attestation ∈ attestations.filter (·.data = data),
         attestation.aggregationBits.bits.size = committee.size) ∧
+      -- A bit of the aggregate is set when the bit of some attestation with the data is.
       aggregate.aggregationBits.bits = Array.ofFn (fun seat : Fin committee.size =>
         (attestations.filter (·.data = data)).any (·.aggregationBits.bits.getD seat.val false)) ∧
+      -- The aggregate holds the data.
       aggregate.data = data ∧
+      -- It holds the aggregate of the signatures of the attestations with the data.
       getAggregateSignature (attestations.filter (·.data = data)) =
         .ok (some aggregate.signature) := by
   unfold constructAggregate at built
@@ -489,16 +515,20 @@ theorem constructAggregate_spec {state : BeaconState preset fork} {before : fork
   have sized := List.find?_eq_none.mp found attestation member
   simpa using sized
 
-/-- Before Electra, the attesters of an aggregate are those of its attestations with the data.
-
-Each such attestation has attesters, and a validator attests the aggregate when it attests one. -/
+/-- Before Electra, the attesters of an aggregate are those of its attestations with the data. -/
 theorem mem_getAttestingIndices_constructAggregate {state : BeaconState preset fork}
+    -- The fork is before Electra, with data `data`.
     {before : fork < .pectra} {data : AttestationData}
+    -- The attestations `attestations` and aggregate `aggregate`.
     {attestations : List (Attestation preset fork)} {aggregate : Attestation preset fork}
+    -- The aggregate is built on the data from the attestations.
     (built : constructAggregate state before data attestations = .ok aggregate) :
+    -- The aggregate has some attesters `indices`.
     ∃ indices, getAttestingIndices state aggregate = .ok indices ∧
+      -- A validator is one of them exactly when it attests an attestation with the data.
       ∀ validatorIndex, validatorIndex ∈ indices ↔
         ∃ attestation ∈ attestations, attestation.data = data ∧
+          -- That attestation has some attesters, and the validator is one of them.
           ∃ attesters, getAttestingIndices state attestation = .ok attesters ∧
             validatorIndex ∈ attesters := by
   obtain ⟨committee, committeeOk, -, sized, bits, sameData, -⟩ := constructAggregate_spec built
@@ -530,25 +560,25 @@ theorem mem_getAttestingIndices_constructAggregate {state : BeaconState preset f
       Option.getD_some, List.any_eq_true, List.mem_filter, decide_eq_true_eq]
     exact ⟨attestation, ⟨member, same⟩, by simpa using setHere⟩
 
-/-- Before Electra, constructing the aggregate fails exactly when one of three faults occurs.
-
-The committee of the data has no value.
-
-An attestation with the data has bits of another size than that committee.
-
-Aggregating the signatures of the attestations with the data fails, or gives the point at infinity.
-
-When no attestation has the data, the third fault occurs, since an empty list has no aggregate. -/
+/-- Before Electra, constructing the aggregate fails exactly when one of three faults occurs. -/
 theorem exists_constructAggregate_eq_error_iff {state : BeaconState preset fork}
+    -- The fork is before Electra, with data `data`.
     {before : fork < .pectra} {data : AttestationData}
+    -- The attestations `attestations`.
     {attestations : List (Attestation preset fork)} :
+    -- Building the aggregate on the data from the attestations fails exactly in these cases.
     (∃ fault, constructAggregate state before data attestations = .error fault) ↔
+      -- The committee of the data has no value.
       (∃ error, getBeaconCommittee state data.slot data.index = .error error) ∨
+        -- Or the data names a committee, and one of the following holds.
         ∃ committee, getBeaconCommittee state data.slot data.index = .ok committee ∧
+          -- An attestation with the data has bits of another size than the committee.
           ((∃ attestation ∈ attestations.filter (·.data = data),
               attestation.aggregationBits.bits.size ≠ committee.size) ∨
+            -- Aggregating their signatures fails, as it does when no attestation has the data.
             (∃ error, getAggregateSignature (attestations.filter (·.data = data)) =
               .error error) ∨
+            -- Or it gives the point at infinity.
             getAggregateSignature (attestations.filter (·.data = data)) = .ok none) := by
   unfold constructAggregate
   generalize attestations.filter (·.data = data) = same
@@ -646,33 +676,35 @@ theorem getCommitteeIndices_ofFn {count committeeIndex : UInt64} (inside : commi
     · rintro rfl
       simp
 
-/-- From Electra, the aggregate of single attestations, from what it is built of.
-
-The index is below the number of committees of a slot.
-
-The committee holds the attester of each single attestation with the data and the committee index.
-
-A bit of the aggregate is set at each seat whose member is the attester of one of them.
-
-The committee bits mark the index alone, and the aggregate holds the data and their signature. -/
+/-- From Electra, the aggregate of single attestations, from what it is built of. -/
 theorem constructAggregateOfSingleAttestations_spec {state : BeaconState preset fork}
+    -- The data `data`, committee index `committeeIndex` and singles `singles`.
     {data : AttestationData} {committeeIndex : CommitteeIndex} {singles : List SingleAttestation}
+    -- The aggregate `aggregate`.
     {aggregate : Attestation preset fork}
+    -- The aggregate is built on the data and the committee from the single attestations.
     (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
       .ok aggregate) :
+    -- The committee index is below the most committees a slot can have.
     committeeIndex < preset.MAX_COMMITTEES_PER_SLOT ∧
+    -- The index names a committee of the slot of the data.
     ∃ committee, getBeaconCommittee state data.slot committeeIndex = .ok committee ∧
+      -- The committee holds the attester of each single with the data and the committee index.
       (∀ single ∈ singles.filter (fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex),
         single.attesterIndex ∈ committee) ∧
+      -- A bit of the aggregate is set at each seat whose member is the attester of one of them.
       aggregate.aggregationBits.bits = Array.ofFn (fun seat : Fin committee.size =>
         (singles.filter (fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex)).any
             (·.attesterIndex = committee[seat])) ∧
+      -- The aggregate holds the data.
       aggregate.data = data ∧
+      -- Its committee bits mark the committee index alone.
       (∀ electra, aggregate.committeeBits electra =
         ⟨Vector.ofFn fun index : Fin preset.MAX_COMMITTEES_PER_SLOT.toNat =>
           index.val.toUInt64 == committeeIndex⟩) ∧
+      -- Its signature is the aggregate of the signatures of those single attestations.
       Signatures.aggregate ((singles.filter (fun single =>
           single.data = data ∧ single.committeeIndex = committeeIndex)).map
             (·.signature)).toArray =
@@ -717,18 +749,26 @@ theorem getCommitteeIndices_constructAggregateOfSingleAttestations
   rw [committeeBits electra]
   exact getCommitteeIndices_ofFn inside
 
-/-- From Electra, the attesters of the aggregate of single attestations are their attesters.
-
-They are the attesters of the single attestations with the data and the committee index. -/
+/-- From Electra, the attesters of the aggregate of single attestations are their attesters. -/
 theorem mem_getAttestingIndices_constructAggregateOfSingleAttestations
+    -- The state `state`, data `data` and committee index `committeeIndex`.
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
+    -- The singles `singles` and aggregate `aggregate`.
     {singles : List SingleAttestation} {aggregate : Attestation preset fork}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The aggregate is built on the data and the committee from the single attestations.
     (built : constructAggregateOfSingleAttestations state data committeeIndex singles =
       .ok aggregate) :
+    -- The aggregate has some attesters `indices`.
     ∃ indices, getAttestingIndices state aggregate = .ok indices ∧
+      -- A validator is one of them exactly when it attests a single attestation.
       ∀ validatorIndex, validatorIndex ∈ indices ↔
-        ∃ single ∈ singles, single.data = data ∧ single.committeeIndex = committeeIndex ∧
+        -- That single attestation has the data.
+        ∃ single ∈ singles, single.data = data ∧
+          -- It has the committee index.
+          single.committeeIndex = committeeIndex ∧
+          -- Its attester is the validator.
           single.attesterIndex = validatorIndex := by
   obtain ⟨-, committee, committeeOk, seated, bits, sameData, -, -⟩ :=
     constructAggregateOfSingleAttestations_spec built
@@ -768,34 +808,32 @@ theorem mem_getAttestingIndices_constructAggregateOfSingleAttestations
         ↓reduceDIte, Option.getD_some, List.any_eq_true, List.mem_filter, decide_eq_true_eq]
       exact ⟨single, ⟨member, sameSingle, sameIndex⟩, found.symm⟩
 
-/-- Constructing the aggregate of single attestations fails exactly when one of five faults occurs.
-
-The committee index is not below the most committees a slot can have.
-
-The committee has no value.
-
-A single attestation of the committee with the data has an attester outside the committee.
-
-Before Gloas, the committee has more members than the limit of an attestation.
-
-Aggregating the signatures of those single attestations fails, or gives the point at infinity.
-
-When no such single attestation exists, the fifth fault occurs: an empty list has no aggregate. -/
+/-- Building the aggregate of single attestations fails exactly when one of five faults occurs. -/
 theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
+    -- The state `state`, data `data` and committee index `committeeIndex`.
     {state : BeaconState preset fork} {data : AttestationData} {committeeIndex : CommitteeIndex}
+    -- The singles `singles`.
     {singles : List SingleAttestation} :
+    -- Building the aggregate on the data and the committee fails exactly in these cases.
     (∃ fault, constructAggregateOfSingleAttestations state data committeeIndex singles =
       .error fault) ↔
+      -- The committee index is not below the most committees a slot can have.
       preset.MAX_COMMITTEES_PER_SLOT ≤ committeeIndex ∨
+        -- The committee has no value.
         (∃ error, getBeaconCommittee state data.slot committeeIndex = .error error) ∨
+        -- Or the index names a committee, and one of the following holds.
         ∃ committee, getBeaconCommittee state data.slot committeeIndex = .ok committee ∧
+          -- A single attestation of the committee with the data has an attester outside it.
           ((∃ single ∈ singles.filter (fun single =>
               single.data = data ∧ single.committeeIndex = committeeIndex),
               single.attesterIndex ∉ committee) ∨
+            -- The committee has more members than the limit of an attestation at the fork.
             maxAttesters preset fork < committee.size ∨
+            -- Aggregating their signatures fails, as it does when there is no such single.
             (∃ error, Signatures.aggregate ((singles.filter (fun single =>
               single.data = data ∧ single.committeeIndex = committeeIndex)).map
                 (·.signature)).toArray = .error error) ∨
+            -- Or it gives the point at infinity.
             Signatures.aggregate ((singles.filter (fun single =>
               single.data = data ∧ single.committeeIndex = committeeIndex)).map
                 (·.signature)).toArray = .ok Signatures.G2_POINT_AT_INFINITY) := by
@@ -848,24 +886,31 @@ theorem exists_constructAggregateOfSingleAttestations_eq_error_iff
 
 /-! ## Sync committee contributions -/
 
-/-- From Altair, the contribution of a subcommittee, from what it is built of.
-
-Its subcommittee index is below the number of subnets.
-
-It holds the slot of the state and the root.
-
-A bit is set at each seat whose key is that of the validator of a message of that slot and root. -/
+/-- From Altair, the contribution of a subcommittee, from what it is built of. -/
 theorem constructSyncCommitteeContribution_spec {state : BeaconState preset fork}
+    -- The sync committee `committee`, root `blockRoot` and subcommittee index `subcommitteeIndex`.
     {committee : SyncCommittee preset} {blockRoot : Root} {subcommitteeIndex : UInt64}
+    -- The messages `messages` and contribution `contribution`.
     {messages : List SyncCommitteeMessage} {contribution : SyncCommitteeContribution preset}
+    -- The contribution is built from the messages for the root and the subcommittee.
     (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
       messages = .ok contribution) :
+    -- The subcommittee index is below the number of subnets.
     ∃ inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT,
-      contribution.slot = state.slot ∧ contribution.beaconBlockRoot = blockRoot ∧
+      -- The contribution holds the slot of the state.
+      contribution.slot = state.slot ∧
+      -- It holds the root.
+      contribution.beaconBlockRoot = blockRoot ∧
+      -- It holds the subcommittee index.
       contribution.subcommitteeIndex = subcommitteeIndex ∧
+      -- A bit is set at a seat exactly when some message of that slot and root matches it.
       ∀ seat : Fin (syncSubcommitteeSize preset),
         contribution.aggregationBits.bits[seat.val] = true ↔
-        ∃ message ∈ messages, message.slot = state.slot ∧ message.beaconBlockRoot = blockRoot ∧
+        -- The message is of the slot of the state.
+        ∃ message ∈ messages, message.slot = state.slot ∧
+          -- The message is for the root.
+          message.beaconBlockRoot = blockRoot ∧
+          -- The registry holds the validator of the message, with the key at that seat.
           ∃ validator, getValidator state message.validatorIndex = .ok validator ∧
             validator.pubkey = syncSubcommitteeKey committee subcommitteeIndex inRange seat := by
   unfold constructSyncCommitteeContribution at built
