@@ -425,6 +425,69 @@ theorem Execution.not_honestCollision_of_agree {time : ℕ}
   obtain ⟨leftFound, rightFound, different⟩ := Store.findBlockCollision_held found
   exact different (agree a ha b hb i j hi hj r left right leftFound rightFound)
 
+/-- A block that one store from the anchor validated passes the checks of another that agrees. -/
+theorem Execution.validateOnBlock_of_validated {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The sender and the receiver both start from the anchor's store.
+    {v u : ValidatorIndex} (startSender : e.start v = anchor) (startReceiver : e.start u = anchor)
+    {i k : ℕ}
+    -- The two stores agree on the blocks that they both hold.
+    (agree : ∀ (r : Root) (left right : BeaconBlock preset fork),
+      ((e.world i).state v).blocks[r]? = some left →
+      ((e.world k).state u).blocks[r]? = some right → left = right)
+    -- The receiver's clock is no earlier than the sender's.
+    (clockLe : ((e.world i).state v).timeMs ≤ ((e.world k).state u).timeMs)
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {post : BeaconState preset fork}
+    -- The sender's checks on the block pass and give the post-state `post`.
+    (valid : ((e.world i).state v).validateOnBlock config checks sources signed blockRoot =
+      .ok post)
+    -- The receiver holds the parent of the block.
+    (parentHeld :
+      ∃ parent, ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent)
+    -- The receiver passes its payload check on the parent.
+    (payload : ((e.world k).state u).validateParentPayload signed.message = .ok ())
+    {finalizedSlot : Slot}
+    -- The receiver's finalized epoch starts at the slot `finalizedSlot`.
+    (finalizedStart : computeStartSlotAtEpoch preset
+      ((e.world k).state u).finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- That slot is before the slot of the block.
+    (above : finalizedSlot < signed.message.slot)
+    -- The receiver's finalized block is on the parent's chain.
+    (ancestor : ((e.world k).state u).getCheckpointBlock signed.message.parentRoot
+      ((e.world k).state u).finalizedCheckpoint.epoch =
+        .ok ((e.world k).state u).finalizedCheckpoint.root) :
+    -- The receiver's checks on the block pass and give the same post-state.
+    ((e.world k).state u).validateOnBlock config checks sources signed blockRoot = .ok post := by
+  -- The sender read the parent's state from its own store.
+  obtain ⟨pre, preFound, -, -, -⟩ := Store.validateOnBlock_ok valid
+  -- The receiver holds a state for the parent that it holds.
+  obtain ⟨parent, parentFound⟩ := parentHeld
+  obtain ⟨other, otherFound, -⟩ :=
+    Store.Reachable.blockStatesFromParents
+      (e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k) parentFound
+  -- Both stores hold one state for the parent, since they agree on blocks.
+  have states : pre = other :=
+    e.blockStates_eq anchored startSender startReceiver agree preFound otherFound
+  subst states
+  -- Both stores keep the genesis time of the anchor.
+  have ci := e.clock_bounds v i
+  have ck := e.clock_bounds u k
+  rw [startSender] at ci
+  rw [startReceiver] at ck
+  -- The receiver's current slot is no earlier than the block's slot.
+  obtain ⟨current, currentOk, notFuture⟩ := (Store.validateOnBlock_checks valid).1
+  have atTime := mapError_ok_iff.mp currentOk
+  rw [ci.1] at atTime
+  obtain ⟨next, nextOk, increasing⟩ := exists_computeSlotAtTimeMs_of_le clockLe atTime
+  have nextSlot : ((e.world k).state u).getCurrentSlot config = .ok next := by
+    unfold Store.getCurrentSlot
+    rw [ck.1, nextOk]
+    rfl
+  -- The receiver passes the same checks on the same parent state.
+  exact Store.validateOnBlock_of_parent_state valid preFound otherFound payload nextSlot
+    (UInt64.le_trans notFuture increasing) finalizedStart above ancestor
+
 /-- Synchrony and compatible finality deliver a block, when the sender agrees with the receiver.
 
 The sender's store at each event up to its own agrees with the receiver's store on shared roots.
@@ -490,15 +553,6 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
       exact e.blocks_of_le (Nat.zero_le k) initial
     have memN := e.monotone_view v (Nat.le_of_lt before) mem
     have memK := sync.2.2 n k ordered v honest u receiver (.block sb) memN late
-    obtain ⟨pre, preFound, _, _, _⟩ := Store.validateOnBlock_ok valid
-    obtain ⟨other, otherFound, _⟩ :=
-      Store.Reachable.blockStatesFromParents
-        (e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k) pk
-    have states : pre = other := e.blockStates_eq anchored startSender
-      startReceiver (agree i (Nat.le_of_lt before)) preFound (msg ▸ otherFound)
-    have otherPre : ((e.world k).state u).blockStates[sb.message.parentRoot]? = some pre := by
-      rw [states, msg]
-      exact otherFound
     have parentCheck : ((e.world k).state u).validateParentPayload sb.message = .ok () :=
       parentPayload i before sb r post valid ⟨p, msg ▸ pk⟩
     have ci := e.clock_bounds v i
@@ -511,14 +565,6 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     have initialLe := UInt64.le_iff_toNat_le.mp ck.2.1
     have clockLe : ((e.world i).state v).timeMs ≤ ((e.world k).state u).timeMs :=
       UInt64.le_iff_toNat_le.mpr (by omega)
-    obtain ⟨current, currentOk, notFuture⟩ := (Store.validateOnBlock_checks valid).1
-    have atTime := mapError_ok_iff.mp currentOk
-    rw [ci.1] at atTime
-    obtain ⟨next, nextOk, increasing⟩ := exists_computeSlotAtTimeMs_of_le clockLe atTime
-    have nextSlot : ((e.world k).state u).getCurrentSlot config = .ok next := by
-      unfold Store.getCurrentSlot
-      rw [ck.1, nextOk]
-      rfl
     have parentCheckpoint : ((e.world k).state u).getCheckpointBlock sb.message.parentRoot
         ((e.world k).state u).finalizedCheckpoint.epoch =
           .ok ((e.world k).state u).finalizedCheckpoint.root := by
@@ -529,8 +575,10 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
       rw [msg, finalStart]
       simpa [bind, Except.bind, pure, Except.pure, Except.mapError, Functor.map, Except.map,
         ancestorRoot] using rootWalk.symm
-    have validated := Store.validateOnBlock_of_parent_state valid preFound otherPre parentCheck
-      nextSlot (UInt64.le_trans notFuture increasing) finalStart (msg ▸ above) parentCheckpoint
+    -- The receiver passes the checks that the sender passed.
+    have validated := e.validateOnBlock_of_validated anchored startSender startReceiver
+      (agree i (Nat.le_of_lt before)) clockLe valid ⟨p, msg ▸ pk⟩ parentCheck finalStart
+      (msg ▸ above) parentCheckpoint
     obtain ⟨after, added⟩ := admitted v honest u receiver n k bounded sb r post memN
       (msg ▸ bf) late upToDate hash validated
     have fixed := upToDate.2 after (.block memK added)
@@ -618,6 +666,59 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
   -- The receiver already marks verified the root of each envelope of its view that it accepts.
   exact closed _ _ memK acceptedHere
 
+/-- Under synchrony, a receiver passes the parent payload check that an honest sender passed. -/
+theorem Execution.validateParentPayload_of_partiallySynchronous {GST Δ last : ℕ}
+    -- The execution is synchronous from GST on, with delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ) {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The sender and the receiver are honest, and the sender starts from the anchor's store.
+    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
+    -- The receiver starts from the anchor's store too.
+    (startReceiver : e.start u = anchor) {i k : ℕ}
+    -- The receiver's event is `Δ` after the sender's event and GST, and no later than `last`.
+    (late : max (e.world i).time GST + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
+    -- The receiver's store is up to date with its view.
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
+      ((e.world k).state u))
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {post : BeaconState preset fork}
+    -- The sender's checks on the block pass.
+    (valid : ((e.world i).state v).validateOnBlock config checks sources signed blockRoot =
+      .ok post)
+    -- The receiver holds the parent of the block.
+    (parentHeld :
+      ∃ parent, ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent) :
+    -- The receiver passes the payload check on the parent.
+    ((e.world k).state u).validateParentPayload signed.message = .ok () ∨
+      -- Or two honest stores at times no later than `last` collide.
+      HonestCollision (e := e) last := by
+  rcases e.blocksAgree_or_collision last with agree | collision
+  swap
+  · exact .inr collision
+  left
+  obtain ⟨parent, parentFound⟩ := parentHeld
+  by_cases gloas : .glamsterdam ≤ fork
+  swap
+  · exact Store.validateParentPayload_of_lt (Nat.lt_of_not_le gloas)
+  have iBound : (e.world i).time ≤ last := by omega
+  -- A full parent had its payload verified at the sender, so synchrony delivers it.
+  obtain ⟨_, -, senderCheck, -, -⟩ := Store.validateOnBlock_ok valid
+  obtain ⟨sent, sentFound, sentVerified⟩ :=
+    (Store.validateParentPayload_ok_iff gloas).mp senderCheck
+  obtain rfl := agree v honest u receiver i k iBound bounded _ _ _ sentFound parentFound
+  refine (Store.validateParentPayload_ok_iff gloas).mpr ⟨sent, parentFound, fun full => ?_⟩
+  -- The receiver holds the parent's state, as it holds the parent.
+  have reached := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k
+  obtain ⟨parentState, parentStateFound, -⟩ := reached.blockStatesFromParents parentFound
+  rcases e.payloadVerified_of_partiallySynchronous sync gloas anchored honest receiver
+      startSender startReceiver (n := i) late bounded
+      (fun _ _ mem accepted => upToDate.2 _ (.envelope mem accepted) ▸
+        Store.onExecutionPayloadEnvelope_verified accepted) (sentVerified full)
+      ⟨parentState, parentStateFound⟩ with delivered | collision
+  · exact delivered
+  · -- A collision of bounded honest stores contradicts their agreement.
+    exact absurd collision (e.not_honestCollision_of_agree agree)
+
 /-- At every fork, synchrony and compatible finality deliver a block or name a collision.
 
 Admission uses the separate handler-success hypothesis, not synchrony alone.
@@ -658,28 +759,13 @@ theorem Execution.blocks_of_partiallySynchronous {GST Δ last : ℕ}
     startSender startReceiver
     (fun i le => agree v honest u receiver i k (senderBound i le) bounded) late bounded
     upToDate finalizedKnown ?_ found final)
-  intro i before signed blockRoot post valid ⟨parent, parentFound⟩
-  by_cases gloas : .glamsterdam ≤ fork
-  swap
-  · exact Store.validateParentPayload_of_lt (Nat.lt_of_not_le gloas)
+  intro i before signed blockRoot post valid parentHeld
   have iTime : (e.world i).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt before)
-  have iBound : (e.world i).time ≤ last := by omega
-  -- A full parent had its payload verified at the sender, so synchrony delivers it.
-  obtain ⟨_, -, senderCheck, -, -⟩ := Store.validateOnBlock_ok valid
-  obtain ⟨sent, sentFound, sentVerified⟩ :=
-    (Store.validateParentPayload_ok_iff gloas).mp senderCheck
-  obtain rfl := agree v honest u receiver i k iBound bounded _ _ _ sentFound parentFound
-  refine (Store.validateParentPayload_ok_iff gloas).mpr ⟨sent, parentFound, fun full => ?_⟩
-  -- The receiver holds the parent's state, as it holds the parent.
-  have reached := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k
-  obtain ⟨parentState, parentStateFound, -⟩ := reached.blockStatesFromParents parentFound
-  rcases e.payloadVerified_of_partiallySynchronous sync gloas anchored honest receiver
-      startSender startReceiver (n := i) (by omega) bounded
-      (fun _ _ mem accepted => upToDate.2 _ (.envelope mem accepted) ▸
-        Store.onExecutionPayloadEnvelope_verified accepted) (sentVerified full)
-      ⟨parentState, parentStateFound⟩ with delivered | collision
-  · exact delivered
-  · -- A collision of bounded honest stores contradicts their agreement.
-    exact absurd collision (e.not_honestCollision_of_agree agree)
+  -- The parent's payload check passes, as no bounded honest stores collide.
+  rcases e.validateParentPayload_of_partiallySynchronous sync anchored honest receiver
+      startSender startReceiver (i := i) (by omega) bounded upToDate valid parentHeld with
+    checked | collision
+  · exact checked
+  · exact absurd collision (e.not_honestCollision_of_agree agree)
 
 end EthLib.Consensus.Models.Network

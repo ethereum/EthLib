@@ -4951,6 +4951,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, under synchrony, the block checks of an honest receiver pass on a timely honest block, unless the receiver's finalized checkpoint is off the parent's chain or roots collide ([#6555](https://github.com/ethereum/EthLib/pull/6555)).
+  So the head theorems of an honest proposal no longer assume that the receiver's block checks pass; they assume only that the handler finishes a block whose checks pass.
+  `ProposalAt.validateOnBlock_ok_of_synchronous` (new, `Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) shows that an up-to-date receiver, `Δ` after the proposal, holds a block at its root or validates it.
+  Otherwise the finalized epoch of the receiver does not start before the slot, or its finalized block is not the ancestor of the parent at that epoch, as the proposer's store reads the parent's chain, or two honest stores collide.
+  It assumes `BlocksAdmitted`: every block delayed by `Δ` that passes its checks passes the handler.
+  `ProposalAt.onBlock_ok_of_synchronous` (new, same file) concludes acceptance, assuming as well that the handler finishes the block once its checks pass.
+  `getHead_eq_of_synchronous_proposal` and `getHead_root_eq_of_synchronous_proposal_of_gloas` lose the premise `accepted`, take `finalizedKnown`, `admitted` and `admittedBlock`, and add the finalized case and `HonestCollision` to their conclusions.
+  Their dependent-root premise becomes a condition on blocks: the head is the parent, or the head and the parent descend from one held block at or after the dependent slot of the epoch, with the new premise `anchorEarly` that the anchor block is at or before that slot.
+  That premise, and the premise `headed` of `getHead_eq_of_proposal`, `getHead_root_eq_of_proposal_of_gloas`, `boosted_leaf_of_proposal` and `Execution.proposerBoostRoot_of_held`, now hold only at events where the store holds the parent, as the boost rule reads them.
+  `exists_synchronous_receiver_execution` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) takes the premise `finalizedZero`, that the anchor state has finalized nothing after epoch zero, and also gives the held finalized block, `BlocksAdmitted` and the anchor bound at its event, with the dependent-root condition in its ancestry form.
+  `Store.getShufflingDependentRoot_eq_of_isAncestor` (new, same file) shows that a block that descends from a block at or after the dependent slot of an epoch reads the dependent root of that block.
+  `Execution.validateParentPayload_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) passes the parent's payload check of a block that an honest sender validated.
+  `Execution.validateOnBlock_of_validated` (new, same file) passes the checks of a block that one honest store validated at another, which holds its parent, passes the payload check and has its finalized block on the parent's chain; the delivery theorem now uses it too.
+  `Store.FinalizedOnChain` (new, `Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) names the finalized case.
+  `Execution.dependentRoots_of_common` (new, same file) gives the shared dependent root from that condition, with the anchor block at or before the dependent slot.
+  `Store.exists_computeShufflingDependentSlot` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) shows that the dependent slot of the epoch of a slot fits in 64 bits.
+  `ProposalAt.finalizedOnChain` (new, `Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) shows that the proposer's own finalized checkpoint is on the parent's chain, so the finalized case is excluded when the receiver keeps that checkpoint.
 - In Lean, the SSZ roots of the fields of a deposit data leave the random-oracle modules, so that the deposit contract proofs need no random oracle ([#6553](https://github.com/ethereum/EthLib/pull/6553)).
   `hashTreeRootM_bytes32`, `hashTreeRootM_bytes48`, `hashTreeRootAtM_bytes48`, `hashTreeRootM_bytes96` and `hashTreeRootM_uint64` move to `Serialization/Proofs/Ssz/Typed/FieldRoots.lean`, from the namespace `EthLib.Serialization.Ssz.RandomOracle` to `EthLib.Serialization.Ssz`.
   `hashTreeRootM_depositData` moves to `Consensus/Proofs/Containers/DepositData.lean`, in the same namespace.

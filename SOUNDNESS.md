@@ -5735,21 +5735,38 @@ A head equal to the parent meets it whenever the block handler can add the block
 `Store.ForwardReachable.proposerBoostRoot_current` shows that in a store with a forward clock a nonzero boost names a held block of the current slot, since a tick to a new slot drops the boost.
 `Store.ForwardReachable.not_parentRoot_of_current` shows that no held block builds on a block of the current slot, which is the leaf condition of `Store.getHead_eq_of_boost`.
 `Execution.proposerBoostRoot_of_held` follows the store of one validator through an execution: a store that holds a block in its slot, before the attestations are due, boosted it when it took it and keeps the boost for the rest of the slot.
-It assumes that before the store held the block, whenever its clock was in that slot, nothing was boosted and its head shared the dependent root of the parent of the block.
+It assumes that before the store held the block, whenever its clock was in that slot and it held the parent, nothing was boosted and its head shared the dependent root of the parent of the block.
+The boost rule reads that root only when the block handler adds the block, which needs the parent, so the assumption asks nothing at an event where the store lacks the parent.
 `Execution.proposerBoostRoot_eq_zero_of_unique` derives the first part: a store that holds no other block of the slot had no boost in the slot before it held the block.
 `getHead_eq_of_proposal` (`Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) joins the steps above before Gloas.
 Take an honest proposal and an honest receiver that holds the block before the attestations of the slot are due.
 Later in the slot, the head of the receiver is the block, when the votes against it weigh less than the proposer score and the block is viable.
 `getHead_eq_of_synchronous_proposal` replaces the hypothesis that the receiver holds the block itself.
-Under synchrony with delay `Δ`, it assumes instead that the receiver is up to date at an event after `Δ` and before the deadline, and that its block handler accepts the block there.
-It concludes that later in the slot the head of the receiver is the block, or that the receiver holds another block at the root of the block, which is a hash collision.
+Under synchrony with delay `Δ`, it assumes instead that the receiver is up to date at an event after `Δ` and before the deadline.
+`ProposalAt.validateOnBlock_ok_of_synchronous` shows that the checks of the block handler of the receiver then pass, or that one of two cases holds.
+In the first, the finalized epoch of the receiver does not start before the slot of the block, or its finalized block is not the ancestor of the parent at that epoch, read in the store of the proposer.
+The block handler checks that on the store of the receiver, which agrees with the store of the proposer unless roots collide.
+In the second, two honest stores by then hold different blocks at one root (`HonestCollision`).
+Otherwise synchrony delivers the parent to the receiver (`Execution.blocks_of_partiallySynchronous`), with the proposer's parent state and, from Gloas, the parent's payload (`Execution.validateParentPayload_of_partiallySynchronous`).
+The receiver's clock is no earlier than the proposer's.
+The data sources and the execution engine are one value for the whole execution, so the receiver's data availability and state transition give the proposer's verdicts.
+That is an idealization of the model: in PeerDAS each node samples its own columns, at its own time.
+`ProposalAt.onBlock_ok_of_synchronous` adds the rest of the handler, which is assumed to succeed, as `BlocksAdmitted` assumes it for every delayed block.
+The block needs its own admission assumption, since its proposer does not hold it yet.
+The head theorem concludes that later in the slot the head of the receiver is the block, that the finalized case above holds, or that roots collide: two honest stores, or the receiver and the block.
+`ProposalAt.finalizedOnChain` excludes the finalized case when the receiver's finalized checkpoint is the proposer's; no theorem excludes it otherwise.
+That would need every honest head to descend from the finalized block of every honest store, after the delay of delivery.
 `exists_synchronous_receiver_execution` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) shows that its hypotheses on the receiver hold together, under the root facts of the witness of a proposal and a delay shorter than the deadline.
+It also assumes that the anchor state has finalized nothing after epoch zero.
+Its acceptance of the block gives the admission of the block, and it also gives the held finalized block and the admission of delayed blocks up to that event.
+That admission asks nothing there: with one validator, a block that the store held earlier is still held, so its handler leaves the store as it is.
 Its execution has one validator, which takes its own block at the start of the slot, so it does not witness a receiver other than the proposer, nor the hypotheses on the later event.
 The theorem keeps these hypotheses:
 
-- the block handler of the receiver accepts the block at that event, which assumes that the receiver takes the block, since an up-to-date store accepts a block of its view only when it holds a block at its root (no theorem derives it from the acceptance of the proposer);
+- the receiver holds the block of its finalized checkpoint at that event (`Store.Reachable.finalized_known` gives it under conditions on the anchor and the preset, and a nonzero anchor state root);
+- block admission, up to that event, for every delayed block and for the block itself;
 - the receiver holds no other block of the slot at that event, an assumption on the adversary;
-- before it holds the block, in the slot, the head of the receiver shares the dependent root of the parent of the block;
+- at each event of the slot where the receiver holds the parent but not the block, its head is the parent, or its head and the parent descend from one held block at or after the dependent slot of the epoch, and the anchor block is at or before that slot;
 - the root of the block is not 32 zero bytes, the value that means no boost;
 - the attestation deadline lies strictly inside the slot;
 - the store holds the state of the justified checkpoint, the block is viable, and the votes against it weigh less than the proposer score;
@@ -5757,7 +5774,19 @@ The theorem keeps these hypotheses:
 
 The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
 So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.
-No theorem derives the dependent-root hypothesis from the network model, and no theorem yet gives the head of every up-to-date honest store at the attestation deadline.
+The synchronous head theorems state the dependent-root condition of the boost as that condition on blocks.
+`Store.getShufflingDependentRoot_eq_of_isAncestor` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) equates the two reads, and `Execution.dependentRoots_of_common` (`Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) shows they succeed when the anchor block is at or before the dependent slot.
+A block that descends from a block at or after the dependent slot of the epoch has the dependent root of that block, so a head and a parent that descend from one such block share it.
+A shared ancestor below the dependent slot is not enough: the head may descend from another block at or below that slot, with another root.
+Yet two branches that fork below the dependent slot, with no block between the fork and that slot, share the fork as their dependent root; the ancestry misses that case too.
+A parent older than the dependent slot has no ancestor at or after that slot, so the condition covers it only when it is the head, as after an outage when nothing else is held.
+A head that is a child of such a parent after the dependent slot shares its dependent root, yet the condition misses it.
+The condition is sufficient but not necessary, and the lower-level head theorems keep the equal dependent roots as their premise.
+No theorem derives the condition from the network model.
+Nothing bounds the votes against the branch of the parent at the earlier events of the slot, so withheld votes, with a released block, can move the head of the receiver to a branch with another dependent root; the block then gets no boost.
+That is the same kind of fact as the open safety of a confirmed block ([#2056](https://github.com/ethereum/EthLib/issues/2056)).
+No theorem yet gives the head of every up-to-date honest store at the attestation deadline.
+With the dependent-root hypothesis and the others listed above, the head theorems give the head of a store that is up to date between `Δ` after the slot start and the deadline, at every later event of the slot, unless the finalized case or a collision holds.
 From Gloas the boost and the head work on payload-status nodes.
 The steps above hold at every fork, and the boost lemma and the two head theorems have Gloas forms, which cover Heze too.
 `Store.getHead_root_eq_of_boost_of_gloas` (`Consensus/Proofs/ForkChoice/ProposerBoost.lean`) is the boost lemma on those nodes.
