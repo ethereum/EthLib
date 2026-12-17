@@ -222,7 +222,12 @@ def validate_bid(
     *,
     verify: bool = True,
 ) -> str | None:
-    """From Gloas: None when a proposer accepts a bid, the rule refusing it, or ForkChoiceError."""
+    """
+    From Gloas: None when a proposer accepts a bid, the rule refusing it, or ForkChoiceError.
+
+    `verify` covers only the replay, which checks no STARK proof at PQ.
+    The bid signature is checked even with `verify=False`.
+    """
     # The steps of the fork choice case build the proposer's store.
     return _native.consensus_validate_bid(
         name,
@@ -260,6 +265,7 @@ def submit_blinded_block_status(
 def submit_signed_block_status(name: str, fork: str, state: bytes, signed: bytes) -> int:
     """The status of a Gloas Builder API request that submits a full signed block: 202 or 400."""
     # The block is valid when it passes the state transition from the builder's state.
+    # That transition checks the signatures that `state_transition` checks, so no STARK proof.
     # A fork before Gloas raises SszError with code 0.
     return _native.consensus_submit_signed_block_status(name, fork, state, signed)
 
@@ -911,7 +917,12 @@ def process_operation(
     config: dict[str, Any] | None = None,
     execution_valid: bool = True,
 ) -> bytes:
-    """The SSZ bytes of a beacon state after one block operation, or TransitionError."""
+    """
+    The SSZ bytes of a beacon state after one block operation, or TransitionError.
+
+    At PQ, `verify=True` checks leanXMSS signatures but not the STARK proofs of attester slashings.
+    A PQ `attestation` operation carries neither a signature nor a proof, so none is checked.
+    """
     return _native.consensus_process_operation(
         name, fork, handler, pre, operation, config, verify, execution_valid
     )
@@ -957,7 +968,12 @@ def state_transition(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """The SSZ bytes of a beacon state after a signed block, or TransitionError."""
+    """
+    The SSZ bytes of a beacon state after a signed block, or TransitionError.
+
+    At PQ, `verify=True` checks leanXMSS signatures but no STARK proof; `verify=False` checks none.
+    Both check the state root, the VRF reveal and the empty proof of a block without attestations.
+    """
     return _native.consensus_state_transition(name, fork, pre, block, config, verify)
 
 
@@ -971,6 +987,7 @@ def state_transition_across(
     config: dict[str, Any] | None = None,
 ) -> bytes:
     """The SSZ bytes of a state after a block of the same or a later fork, or TransitionError."""
+    # `verify` has the meaning of `state_transition`: at PQ it never covers a STARK proof.
     return _native.consensus_state_transition_across(
         name, fork, pre, block_fork, block, config, verify
     )
@@ -985,6 +1002,7 @@ def state_transitions(
     config: dict[str, Any] | None = None,
 ) -> bytes:
     """The SSZ bytes of a beacon state after signed blocks in order, or TransitionError."""
+    # Each block uses the checks of `state_transition`, which verify no STARK proof at PQ.
     return _native.consensus_state_transitions(name, fork, pre, list(blocks), config, verify)
 
 
@@ -998,6 +1016,7 @@ def state_transitions_across(
     config: dict[str, Any] | None = None,
 ) -> bytes:
     """The SSZ bytes of a state after blocks of the same or later forks, or TransitionError."""
+    # `verify` has the meaning of `state_transition`: at PQ it never covers a STARK proof.
     return _native.consensus_state_transitions_across(
         name, fork, pre, block_forks, list(blocks), config, verify
     )
@@ -1020,6 +1039,7 @@ def fork_choice(
     An admitted block gives its outcome, then those of its attestations and attester slashings.
     A rejected block gives only its rejection, and its carried operations do not run.
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
+    At PQ no STARK proof is verified, and an attestation step carries no signature to check.
     """
     # A step is (kind, data), and its data is one of these:
     # - the tick in seconds
@@ -1913,7 +1933,11 @@ def gossip_validation(
     | None = None,
     finalized: tuple[int, bytes] | None = None,
 ) -> list[tuple[str, str | None]]:
-    """The outcome of each gossip message of a topic, in turn, with the reason of a failure."""
+    """
+    The outcome of each gossip message of a topic, in turn, with the reason of a failure.
+
+    At PQ, `verify=True` checks leanXMSS signatures but no STARK proof of any block or message.
+    """
     # A block after the anchor is (1 if failed, 2 if pending, else 0; payload status; SSZ bytes).
     # Kind 3 gives a block that the store holds already, such as the anchor, for its envelope.
     # From Gloas the SSZ bytes of the signed envelope of its payload may follow, or None for none.
@@ -1957,7 +1981,11 @@ def api_post(
     | None = None,
     finalized: tuple[int, bytes] | None = None,
 ) -> list[tuple[int, list[tuple[int, str]], list[tuple[str, str]]]]:
-    """The status, the failed items and the events of each request to a pool or publish endpoint."""
+    """
+    The status, the failed items and the events of each request to a pool or publish endpoint.
+
+    At PQ, no validation level verifies STARK proofs, even with `verify=True`.
+    """
     # The store is built as for gossip_validation, from the anchor and the later blocks.
     # A request is (time in milliseconds, endpoint name such as "attestations", SSZ items).
     # A request to "blocks" or "execution_payload_envelopes" may add its level; None is gossip.
@@ -2434,7 +2462,11 @@ def compute_new_state_root(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """The 32-byte root of the state after a block, to set as the state root of that block."""
+    """
+    The 32-byte root of the state after a block, to set as the state root of that block.
+
+    `verify` covers the slots before this unsigned block and its operations, never a STARK proof.
+    """
     return _native.consensus_compute_new_state_root(name, fork, state, block, config, verify)
 
 

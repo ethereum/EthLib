@@ -51,6 +51,27 @@ The theorems about a module live under `Proofs/` in its layer, and the C exports
 
 [`SOUNDNESS.md`](SOUNDNESS.md) says what the proofs establish, and what each use of EthLib trusts on top of them.
 
+## PQ signature checks in Python
+
+At the post-quantum (PQ) fork, **the Python bindings do not verify aggregate STARK proofs**.
+[Draft EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs) uses these proofs to show that the attesters signed.
+Verify the proofs separately before relying on a block, a gossip aggregate or an attester slashing.
+
+In `ethlib.consensus`, the default `verify=True` checks individual leanXMSS signatures at PQ.
+For example, `state_transition` checks the proposer's signature, but its [aggregate check](EthLib/Engine/Exports/LeanVM.lean) accepts every proof.
+With `verify=False`, `state_transition` skips individual signature checks too.
+With either setting, the transition still checks the state root and the proposer's VRF reveal, and requires an empty proof for a block without attestations.
+
+Block operations, gossip validation, pool and publish requests, and fork choice also skip STARK verification.
+The same limit applies when `is_optimistic_node` or a Beacon, Builder or Engine API function replays fork choice steps to build a store.
+At PQ, an attestation step of fork choice carries neither a signature nor a proof.
+Check the proof that came with the attestation before passing it as a step.
+The reward calculations in `api_block_rewards` and `api_consensus_block_value` assume an imported block and skip signature checks altogether.
+
+Building with `ETHLIB_TEST_EXPORTS=1` adds separate exports for the [PQ test vectors](tests/consensus/pq/README.md#the-test).
+With verification on, those exports check concatenated leanXMSS signatures in place of a STARK proof.
+The public functions keep the same checks in both builds.
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
