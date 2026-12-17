@@ -7,13 +7,7 @@ public import EthLib.Execution.Rpc.Methods
 
 The filters that a node keeps between calls, and what a poll reports after a reorg.
 
-A poll compares the view of the last poll with the current one, and reports their difference.
-
-The logs of the blocks that left the canonical chain come as removed, then those that entered.
-
-A node that holds the filters answers its other methods from the chain view alone.
-
-The source says the flag of a removed log for a subscription, and EthLib applies it to a poll.
+A poll reports the logs of the blocks that left the chain as removed, then those that entered.
 
 Sources, at commit `074c220` of execution-apis:
 
@@ -39,12 +33,14 @@ namespace ChainView
 A block below the lowest block of the later view is pruned there, not taken off. -/
 def leftBlocks (old new : ChainView) : List BlockRecord :=
   old.canonical.filter fun r =>
-    -- The later view still holds blocks at this height.
+    -- The later view has not pruned this height.
     new.lowest.block.header.number ≤ r.block.header.number &&
     -- No canonical block of the later view has this hash.
     (new.canonicalByHash r.hash).isNone
 
-/-- The canonical blocks of a later view that an earlier view did not have, in order. -/
+/-- The canonical blocks of a later view that were not canonical in an earlier view, in order.
+
+A block below the lowest block of the earlier view does not count. -/
 def enteredBlocks (old new : ChainView) : List BlockRecord :=
   -- The blocks that left, with the two views swapped.
   new.leftBlocks old
@@ -58,10 +54,6 @@ structure LogChange where
   /-- Whether its block left the canonical chain. -/
   removed : Bool
 
-/-- The object of a reported log as JSON. -/
-def logChangeJson (c : LogChange) : Json :=
-  logInfoJson c.removed c.log
-
 namespace Filter
 
 /-- The number that a bound of a polled range fixes at a view, if any.
@@ -71,12 +63,12 @@ A number fixes itself, and `earliest` the lowest block of the view.
 Any other tag, and an omitted bound, moves with the chain, so it leaves its side open. -/
 def pollBound (v : ChainView) : Option BlockParam → Option Nat
   | some (.number n) => some n
-  | some (.tag .earliest) => some v.lowest.block.header.number
+  | some (.tag .earliest) => (v.byTag .earliest).map (·.block.header.number)
   | _ => none
 
 /-- Whether a filter reads a block that enters or leaves the canonical chain, at the current view.
 
-The source says nothing of the blocks of a polled filter, so this is EthLib's choice. -/
+The source does not say which blocks a polled filter covers, so this is EthLib's choice. -/
 def reads (f : Filter) (v : ChainView) (r : BlockRecord) : Bool :=
   match f.blocks with
   -- A hash filter reads the block of its hash only.
@@ -88,17 +80,13 @@ def reads (f : Filter) (v : ChainView) (r : BlockRecord) : Bool :=
 
 /-- The logs that a filter reports between two views: the removed ones, then the added ones.
 
-Each group comes in the order of the blocks, then of the logs in each block.
-
-The source does not order them; EthLib follows the order of the logs of a range.
-
-A block that entered and left between the two views is in neither, so its logs are not reported.
-
-A consumer that undoes the removed logs and applies the added ones still reaches the new chain. -/
+Each group comes in chain order, as the logs of a range do; the source does not order them. -/
 def changes (f : Filter) (old new : ChainView) : Except RpcError (List LogChange) := do
   -- `subscribe.yaml`: the logs of the blocks that left come with `removed: true`.
   --
   -- The source says so of a subscription, and EthLib applies it to a poll too.
+  --
+  -- A block that entered and left between the two views is in neither list.
   let removed ← old.matchingLogs f ((old.leftBlocks new).filter (f.reads new))
   -- The logs of the blocks that entered come as logs of the chain.
   let added ← new.matchingLogs f ((old.enteredBlocks new).filter (f.reads new))
@@ -119,7 +107,9 @@ inductive FilterKind where
 
 The arrivals of a node are the hashes of the transactions that entered its pool, in order.
 
-The node only appends to them, and their contents are its own choice, so they are an input. -/
+They are an input, and a caller must only append to them.
+
+A poll skips the arrivals that it already reported. -/
 structure InstalledFilter where
   /-- What the filter watches. -/
   kind : FilterKind
@@ -133,10 +123,10 @@ def InstalledFilter.report (g : InstalledFilter) (v : ChainView) (arrivals : Lis
     Except RpcError Json :=
   match g.kind with
   -- `filter.yaml`: the logs since the last poll, removed ones included, EthLib's reading.
-  | .logs f => listJson logChangeJson <$> f.changes g.seen v
+  | .logs f => listJson (fun c => logInfoJson c.removed c.log) <$> f.changes g.seen v
   -- `filter.yaml`: the hashes of the blocks since the last poll, those that entered the chain.
   | .blocks => pure (listJson hash32Json ((g.seen.enteredBlocks v).map (·.hash)))
-  -- `filter.yaml`: the hashes of the transactions that arrived since the last poll.
+  -- `filter.yaml`: the hashes of the new transactions since the last poll, read as arrivals.
   --
   -- That includes a transaction that left the pool again before this poll.
   | .transactions => pure (listJson hash32Json (arrivals.drop g.seenArrivals))
@@ -144,29 +134,27 @@ def InstalledFilter.report (g : InstalledFilter) (v : ChainView) (arrivals : Lis
 /-- The filters that a node keeps between calls, by identifier.
 
 A filter stays until it is uninstalled: the source gives no expiry. -/
-structure Filters where
+structure FilterTable where
   /-- The identifier of the next filter. -/
   next : Nat := 0
   /-- The installed filters, with their identifiers. -/
   installed : List (Nat × InstalledFilter) := []
 
-namespace Filters
+namespace FilterTable
 
 /-- The filter of an identifier, if it is installed. -/
-def find (s : Filters) (id : Nat) : Option InstalledFilter :=
+def find (s : FilterTable) (id : Nat) : Option InstalledFilter :=
   s.installed.lookup id
 
-/-- Installs a filter at the current view and arrivals, and returns its identifier.
-
-The install reads only the JSON of a log filter; the errors of its range come with its logs. -/
-def install (s : Filters) (kind : FilterKind) (v : ChainView) (arrivals : List Hash32) :
-    Nat × Filters :=
-  -- The identifier is fresh: it is above every identifier that the node gave.
+/-- Installs a filter at the current view and arrivals, and returns its identifier. -/
+def install (s : FilterTable) (kind : FilterKind) (v : ChainView) (arrivals : List Hash32) :
+    Nat × FilterTable :=
+  -- Above every identifier that the node gave, from the empty table on.
   (s.next,
     { next := s.next + 1, installed := (s.next, ⟨kind, v, arrivals.length⟩) :: s.installed })
 
 /-- Removes a filter, and returns whether it was installed. -/
-def uninstall (s : Filters) (id : Nat) : Bool × Filters :=
+def uninstall (s : FilterTable) (id : Nat) : Bool × FilterTable :=
   ((s.find id).isSome, { s with installed := s.installed.filter (·.1 != id) })
 
 /-- The error of an identifier that names no installed filter.
@@ -178,8 +166,8 @@ def unknownFilter : RpcError :=
 /-- The changes since the last poll of a filter, as `eth_getFilterChanges` returns them.
 
 The filter then records the current view and arrivals. -/
-def changes (s : Filters) (id : Nat) (v : ChainView) (arrivals : List Hash32) :
-    Except RpcError (Json × Filters) := do
+def poll (s : FilterTable) (id : Nat) (v : ChainView) (arrivals : List Hash32) :
+    Except RpcError (Json × FilterTable) := do
   let some g := s.find id | throw unknownFilter
   let result ← g.report v arrivals
   -- The next poll reports what changes after this one.
@@ -190,7 +178,7 @@ def changes (s : Filters) (id : Nat) (v : ChainView) (arrivals : List Hash32) :
 /-- The logs that a log filter selects at the current view, as `eth_getFilterLogs` returns them.
 
 A block or pending-transaction filter has no logs, so its identifier gets the error of no filter. -/
-def logs (s : Filters) (id : Nat) (v : ChainView) : Except RpcError (List LogInfo) :=
+def logs (s : FilterTable) (id : Nat) (v : ChainView) : Except RpcError (List LogInfo) :=
   match s.find id with
   -- EthLib's reading of `filter.yaml`: the logs that `eth_getLogs` returns for the same filter.
   --
@@ -198,51 +186,63 @@ def logs (s : Filters) (id : Nat) (v : ChainView) : Except RpcError (List LogInf
   | some ⟨.logs f, _, _⟩ => v.getLogs f
   | _ => .error unknownFilter
 
-/-- The one parameter of a method, or the error of a missing or extra parameter. -/
-def param (params : List Json) : Except RpcError Json :=
-  ChainView.oneParam params pure
-
 /-- The identifier of a filter, a `uint`, from the one parameter of a method. -/
 def readId (params : List Json) : Except RpcError Nat := do
-  ChainView.readParam (uint "filter identifier") (← param params)
+  ChainView.readParam (uint "filter identifier") (← ChainView.oneParam params pure)
 
 /-- The answer of a filter method, with the filters after it, or none for another method.
 
-The arrivals of the pool of the node are an input, as their contents are the node's own choice.
-
 A method that fails leaves the filters as they were. -/
-def dispatch (s : Filters) (v : ChainView) (arrivals : List Hash32) (method : String)
-    (params : List Json) : Option (Except RpcError Json × Filters) :=
+def dispatch (s : FilterTable) (v : ChainView) (arrivals : List Hash32) (method : String)
+    (params : List Json) : Option (Except RpcError Json × FilterTable) :=
   -- A method that installs a filter returns its identifier.
-  let installing (kind : Except RpcError FilterKind) : Except RpcError Json × Filters :=
+  let installing (kind : Except RpcError FilterKind) : Except RpcError Json × FilterTable :=
     match kind with
     | .ok k => let (id, s') := s.install k v arrivals; (.ok (quantityJson id), s')
     | .error e => (.error e, s)
   match method with
-  | "eth_newFilter" =>
-    some (installing (do FilterKind.logs <$> ChainView.readParam filterOfJson (← param params)))
+  -- `filter.yaml`: install a log filter, and return its identifier.
+  --
+  -- The install reads the JSON only: its range is checked when its logs are asked for.
+  | "eth_newFilter" => some (installing (do
+      FilterKind.logs <$> ChainView.readParam filterOfJson (← ChainView.oneParam params pure)))
+  -- `filter.yaml`: install a block filter, with no parameter.
   | "eth_newBlockFilter" => some (installing (ChainView.noParams params .null *> pure .blocks))
+  -- `filter.yaml`: install a pending-transaction filter, with no parameter.
   | "eth_newPendingTransactionFilter" =>
     some (installing (ChainView.noParams params .null *> pure .transactions))
+  -- `filter.yaml`: remove a filter, and say whether it was installed.
   | "eth_uninstallFilter" => some <|
     match readId params with
     | .ok id => let (found, s') := s.uninstall id; (.ok (.bool found), s')
     | .error e => (.error e, s)
+  -- `filter.yaml`: the changes since the last poll.
   | "eth_getFilterChanges" => some <|
-    match readId params >>= fun id => s.changes id v arrivals with
+    match readId params >>= fun id => s.poll id v arrivals with
     | .ok (result, s') => (.ok result, s')
     | .error e => (.error e, s)
+  -- `filter.yaml`: all the logs of a log filter.
   | "eth_getFilterLogs" =>
     some ((do listJson (logInfoJson false) <$> s.logs (← readId params) v), s)
   | _ => none
 
-/-- The answer of a request to a node that keeps filters, with the filters after it.
+/-- The response of a node that keeps filters to a request, with the filters after it.
 
 A filter method reads and updates the filters; any other method is answered by the chain view. -/
-def answer (s : Filters) (v : ChainView) (arrivals : List Hash32) (method : String)
-    (params : List Json) : Except RpcError Json × Filters :=
-  (s.dispatch v arrivals method params).getD (v.dispatchMethod method params, s)
+def answer (s : FilterTable) (v : ChainView) (arrivals : List Hash32) (r : Request) :
+    Response × FilterTable :=
+  let (outcome, s') :=
+    (s.dispatch v arrivals r.method r.params).getD (v.dispatchMethod r.method r.params, s)
+  ({ id := r.id, outcome }, s')
 
-end Filters
+/-- The response of a node that keeps filters to a request or a batch, with the filters after it.
+
+A batch answers its requests in order, each with the filters that the one before it left. -/
+def serve (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
+    (request : Except String Json) : Option Json × FilterTable :=
+  (ChainView.serveWith (m := StateM FilterTable)
+    (fun r => modifyGet fun (s : FilterTable) => s.answer v arrivals r) request).run s
+
+end FilterTable
 
 end EthLib.Execution.Rpc

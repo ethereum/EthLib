@@ -13,7 +13,7 @@ It reports as added exactly the selected logs of the blocks that entered it.
 
 With no change of the chain there is nothing to report, and with no reorg nothing is removed.
 
-A poll reports each change once, and a poll of an uninstalled filter fails.
+A second poll with no change reports nothing, and a poll of an uninstalled filter fails.
 
 Every answer keeps the identifiers fresh, and a filter method that fails changes no filter.
 -/
@@ -161,14 +161,14 @@ theorem InstalledFilter.report_seen (kind : FilterKind) (v : ChainView)
     simp [InstalledFilter.report, Filter.changes_self, ChainView.enteredBlocks_self, listJson,
       Functor.map, Except.map, pure, Except.pure]
 
-namespace Filters
+namespace FilterTable
 
 /-- Every installed identifier is below the next one, as each install keeps it. -/
-def Fresh (s : Filters) : Prop :=
+def Fresh (s : FilterTable) : Prop :=
   ∀ p ∈ s.installed, p.1 < s.next
 
 /-- An install keeps the identifiers fresh, and the identifier that it returns names no filter. -/
-theorem install_fresh {s : Filters} (hs : s.Fresh) (kind : FilterKind) (v : ChainView)
+theorem install_fresh {s : FilterTable} (hs : s.Fresh) (kind : FilterKind) (v : ChainView)
     (arrivals : List Hash32) :
     (s.install kind v arrivals).2.Fresh ∧ s.find (s.install kind v arrivals).1 = none := by
   refine ⟨fun p hp => ?_, ?_⟩
@@ -181,13 +181,14 @@ theorem install_fresh {s : Filters} (hs : s.Fresh) (kind : FilterKind) (v : Chai
     simpa using Nat.ne_of_gt (hs p hp)
 
 /-- The filter that an install returns is found under its identifier. -/
-theorem find_install (s : Filters) (kind : FilterKind) (v : ChainView) (arrivals : List Hash32) :
+theorem find_install (s : FilterTable) (kind : FilterKind) (v : ChainView)
+    (arrivals : List Hash32) :
     (s.install kind v arrivals).2.find (s.install kind v arrivals).1 =
       some ⟨kind, v, arrivals.length⟩ := by
   simp [find, install]
 
 /-- After an uninstall, the identifier names no filter. -/
-theorem find_uninstall (s : Filters) (id : Nat) : (s.uninstall id).2.find id = none := by
+theorem find_uninstall (s : FilterTable) (id : Nat) : (s.uninstall id).2.find id = none := by
   simp only [find, uninstall]
   rw [List.lookup_eq_none_iff]
   intro p hp
@@ -196,7 +197,7 @@ theorem find_uninstall (s : Filters) (id : Nat) : (s.uninstall id).2.find id = n
   exact fun h => this h.symm
 
 /-- An uninstall leaves the filters of the other identifiers as they were. -/
-theorem find_uninstall_of_ne (s : Filters) {id id' : Nat} (hne : id' ≠ id) :
+theorem find_uninstall_of_ne (s : FilterTable) {id id' : Nat} (hne : id' ≠ id) :
     (s.uninstall id).2.find id' = s.find id' := by
   simp only [find, uninstall]
   induction s.installed with
@@ -212,9 +213,9 @@ theorem find_uninstall_of_ne (s : Filters) {id id' : Nat} (hne : id' ≠ id) :
       split <;> simp_all
 
 /-- A poll of an uninstalled identifier fails with the error of no filter. -/
-theorem changes_uninstall (s : Filters) (id : Nat) (v : ChainView) (arrivals : List Hash32) :
-    (s.uninstall id).2.changes id v arrivals = .error unknownFilter := by
-  simp only [changes, find_uninstall]
+theorem poll_uninstall (s : FilterTable) (id : Nat) (v : ChainView) (arrivals : List Hash32) :
+    (s.uninstall id).2.poll id v arrivals = .error unknownFilter := by
+  simp only [poll, find_uninstall]
   rfl
 
 /-- After a poll, the filter of the identifier holds the view and arrivals of that poll. -/
@@ -234,11 +235,11 @@ private theorem lookup_map_seen (l : List (Nat × InstalledFilter)) (id : Nat) (
     · have : (id == i) = false := by simpa using Ne.symm hi
       simp [List.lookup, hi, this, ih]
 
-/-- A second poll at the same view and arrivals reports nothing: each change is reported once. -/
-theorem changes_changes {s s' : Filters} {id : Nat} {v : ChainView} {arrivals : List Hash32}
-    {result : Lean.Json} (h : s.changes id v arrivals = .ok (result, s')) :
-    Prod.fst <$> s'.changes id v arrivals = .ok (Lean.Json.arr #[]) := by
-  unfold changes at h
+/-- A second poll at the view and arrivals of the first reports nothing. -/
+theorem poll_poll {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
+    {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) :
+    Prod.fst <$> s'.poll id v arrivals = .ok (Lean.Json.arr #[]) := by
+  unfold poll at h
   cases hf : s.find id with
   | none =>
     simp only [hf] at h
@@ -254,24 +255,24 @@ theorem changes_changes {s s' : Filters} {id : Nat} {v : ChainView} {arrivals : 
       simp only [find] at hf
       simp [hf]
     have hr := InstalledFilter.report_seen g.kind v arrivals
-    unfold changes
+    unfold poll
     rw [hfind]
     simp only [hr, bind, Except.bind, pure, Except.pure]
     rfl
 
 /-- The empty table is fresh. -/
-theorem fresh_empty : ({} : Filters).Fresh := by
+theorem fresh_empty : ({} : FilterTable).Fresh := by
   simp [Fresh]
 
 /-- An uninstall keeps the identifiers fresh. -/
-theorem uninstall_fresh {s : Filters} (hs : s.Fresh) (id : Nat) : (s.uninstall id).2.Fresh :=
+theorem uninstall_fresh {s : FilterTable} (hs : s.Fresh) (id : Nat) : (s.uninstall id).2.Fresh :=
   fun p hp => hs p (List.mem_filter.mp hp).1
 
 /-- A poll keeps the identifiers fresh. -/
-theorem changes_fresh {s s' : Filters} (hs : s.Fresh) {id : Nat} {v : ChainView}
+theorem poll_fresh {s s' : FilterTable} (hs : s.Fresh) {id : Nat} {v : ChainView}
     {arrivals : List Hash32} {result : Lean.Json}
-    (h : s.changes id v arrivals = .ok (result, s')) : s'.Fresh := by
-  unfold changes at h
+    (h : s.poll id v arrivals = .ok (result, s')) : s'.Fresh := by
+  unfold poll at h
   cases hf : s.find id with
   | none =>
     simp only [hf] at h
@@ -286,46 +287,56 @@ theorem changes_fresh {s s' : Filters} (hs : s.Fresh) {id : Nat} {v : ChainView}
     obtain ⟨i, g⟩ := q
     by_cases hi : i = id <;> simpa [hi] using this
 
-/-- A filter method keeps the identifiers fresh, so every install returns a fresh identifier.
-
-A method that fails leaves the filters as they were. -/
-theorem dispatch_fresh {s s' : Filters} (hs : s.Fresh) {v : ChainView} {arrivals : List Hash32}
-    {method : String} {params : List Lean.Json} {r : Except RpcError Lean.Json}
-    (h : s.dispatch v arrivals method params = some (r, s')) :
-    s'.Fresh ∧ ∀ e, r = .error e → s' = s := by
+/-- A filter method keeps the identifiers fresh, so every later install returns a fresh one. -/
+theorem dispatch_fresh {s s' : FilterTable} (hs : s.Fresh) {v : ChainView}
+    {arrivals : List Hash32} {method : String} {params : List Lean.Json}
+    {r : Except RpcError Lean.Json} (h : s.dispatch v arrivals method params = some (r, s')) :
+    s'.Fresh := by
   unfold dispatch at h
   split at h <;> simp only [Option.some.injEq, reduceCtorEq] at h
   -- The three installs: a fresh identifier on success, the same filters on an error.
   case h_1 | h_2 | h_3 =>
     split at h <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    · exact ⟨(install_fresh hs _ v arrivals).1, fun _ he => by cases he⟩
-    · exact ⟨hs, fun _ _ => rfl⟩
+    · exact (install_fresh hs _ v arrivals).1
+    · exact hs
   -- The uninstall.
   case h_4 =>
     split at h <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    · exact ⟨uninstall_fresh hs _, fun _ he => by cases he⟩
-    · exact ⟨hs, fun _ _ => rfl⟩
+    · exact uninstall_fresh hs _
+    · exact hs
   -- The poll.
   case h_5 =>
     split at h <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
     · rename_i hc
       obtain ⟨id, -, hc⟩ := bind_ok_iff.mp hc
-      exact ⟨changes_fresh hs hc, fun _ he => by cases he⟩
-    · exact ⟨hs, fun _ _ => rfl⟩
+      exact poll_fresh hs hc
+    · exact hs
   -- The logs of a filter read the filters only.
   case h_6 =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    exact ⟨hs, fun _ _ => rfl⟩
+    exact hs
+
+/-- A filter method that fails leaves the filters as they were. -/
+theorem dispatch_eq_of_error {s s' : FilterTable} {v : ChainView} {arrivals : List Hash32}
+    {method : String} {params : List Lean.Json} {e : RpcError}
+    (h : s.dispatch v arrivals method params = some (.error e, s')) : s' = s := by
+  unfold dispatch at h
+  split at h <;> simp only [Option.some.injEq, reduceCtorEq] at h
+  case h_1 | h_2 | h_3 | h_4 | h_5 =>
+    split at h <;> obtain ⟨he, rfl⟩ := Prod.mk.inj h
+    · cases he
+    · rfl
+  case h_6 =>
+    exact (Prod.mk.inj h).2.symm
 
 /-- Every answer of a node that keeps filters keeps their identifiers fresh. -/
-theorem answer_fresh {s : Filters} (hs : s.Fresh) (v : ChainView) (arrivals : List Hash32)
-    (method : String) (params : List Lean.Json) :
-    (s.answer v arrivals method params).2.Fresh := by
+theorem answer_fresh {s : FilterTable} (hs : s.Fresh) (v : ChainView) (arrivals : List Hash32)
+    (r : Request) : (s.answer v arrivals r).2.Fresh := by
   unfold answer
-  cases hd : s.dispatch v arrivals method params with
+  cases hd : s.dispatch v arrivals r.method r.params with
   | none => exact hs
-  | some p => exact (dispatch_fresh hs hd).1
+  | some p => exact dispatch_fresh hs hd
 
-end Filters
+end FilterTable
 
 end EthLib.Execution.Rpc

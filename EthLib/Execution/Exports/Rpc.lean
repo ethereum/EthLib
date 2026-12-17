@@ -7,6 +7,7 @@ public import EthLib.Cryptography.Exports.Kzg
 public import EthLib.Execution.Rpc.BlockParam
 public import EthLib.Execution.Rpc.Errors
 public import EthLib.Execution.Rpc.Methods
+public import EthLib.Execution.Rpc.FilterChanges
 public import EthLib.Execution.Rpc.Simulate
 public import EthLib.Execution.Exports.Transition
 
@@ -336,6 +337,37 @@ Any other bad input has code 0. -/
 @[export eth_rpc_serve]
 def serveExport (args : PyValue) : Result PyValue :=
   pyExport serveOf args
+
+/-- The responses of a node that keeps filters, to the requests of each step, as text.
+
+Each step builds its chain view, and gives the arrivals and the texts of its requests. -/
+def serveFiltersOf (steps : List (ViewInputs × List Hash32 × List String)) :
+    Result (List (List (Option String))) := do
+  -- The filters start empty, and each request reads those that the one before it left.
+  let (_, out) ← steps.foldlM (init := (({} : FilterTable), ([] : List (List (Option String)))))
+    fun (table, out) (inputs, arrivals, texts) => do
+      let view ← viewOf inputs
+      let (table, answers) := texts.foldl (init := (table, ([] : List (Option String))))
+        fun (table, answers) text =>
+          let (response, table) := table.serve view arrivals (Base.Json.ofText text)
+          (table, answers ++ [response.map Base.Json.toText])
+      return (table, out ++ [answers])
+  return out
+
+/-- Answer requests from a node that keeps filters, over a sequence of chains.
+
+Each step is the chain of `eth_rpc_serve`, the arrivals, and the texts of the requests.
+
+The arrivals are the hashes of the transactions that entered the pool, in order.
+
+A step must only append to the arrivals of the step before it.
+
+It returns the text of the response to each request of each step, or none for a notification.
+
+The errors of a chain are those of `eth_rpc_serve`. -/
+@[export eth_rpc_serve_filters]
+def serveFiltersExport (args : PyValue) : Result PyValue :=
+  pyExport serveFiltersOf args
 
 /-- Encode a JSON access list with the same reader and RLP codec as the query methods. -/
 def encodeBlockAccessListOf (value : PyValue) : Result ByteArray := do

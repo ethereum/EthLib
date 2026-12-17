@@ -24,6 +24,11 @@ eth_rpc_serve(
 );
 
 extern lean_object*
+eth_rpc_serve_filters(
+  lean_object* args
+);
+
+extern lean_object*
 eth_rpc_encode_block_access_list(
   lean_object* args
 );
@@ -65,6 +70,14 @@ py_rpc_serve(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_rpc_serve, args, 3, RPC_ERROR);
+}
+
+PyObject*
+py_rpc_serve_filters(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_rpc_serve_filters, args, 1, RPC_ERROR);
 }
 
 PyObject*

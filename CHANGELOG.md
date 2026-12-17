@@ -4825,9 +4825,12 @@ Not yet released.
   `logInfoJson` (`Execution/Rpc/Receipt.lean`) takes the flag `removed` as its first argument.
   Every existing caller passes `false`, so no answer changes.
   `Execution/Rpc/FilterChanges.lean` (new) gives the blocks that leave and enter the canonical chain between two chain views, and the log changes of a filter between them.
-  It gives the table of installed filters, the six methods `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_getFilterChanges`, `eth_getFilterLogs` and `eth_uninstallFilter`, and a stateful answer that passes every other method to the chain view.
+  It gives `FilterTable`, the table of installed filters, with the six methods `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_getFilterChanges`, `eth_getFilterLogs` and `eth_uninstallFilter`.
+  Its `answer` and `serve` pass every other method to the chain view.
   The pending-transaction filter reads the arrivals of the pool, an input.
-  The existing stateless answer of the chain view, and so the bindings, do not serve the six methods.
+  `answerJsonWith` and `serveWith` (new, `Execution/Rpc/Methods.lean`) answer a request or a batch with an answer in any monad; `answerJson` and `serve` are their instances with the same results.
+  The stateless `eth_rpc_serve` does not serve the six methods.
+  The export `eth_rpc_serve_filters` and its Python wrapper `serve_filters` (new) answer the requests of a sequence of chains, keeping the filters between them.
   `Execution/Proofs/Rpc/FilterChanges.lean` (new) proves the soundness and completeness of the removed and added logs, that a poll between a view and itself reports nothing, and that no log is removed without a reorg.
   It also proves that identifiers stay fresh, that a failed filter method changes no filter, that a second poll reports nothing, and that an uninstalled filter cannot be polled.
   `matchingLogs_eq_ok`, `matchingLogs_sound`, `matchingLogs_complete` and `matchingLogs_complete_log` (new, `Execution/Proofs/Rpc/Filter.lean`) state the log match for any list of blocks; the theorems of `eth_getLogs` now follow from them, with the same statements.

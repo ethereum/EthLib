@@ -29,7 +29,7 @@ open EthLib.Serialization.JsonRpc (optionJson RpcError)
 /-- A notification gets no response. -/
 theorem answerJson_notification (v : ChainView) {j : Json} (h : isNotification j = true) :
     v.answerJson j = none := by
-  simp [answerJson, h]
+  simp [answerJson, answerJsonWith, h]; rfl
 
 /-- An object whose parameters are neither an array nor an object gets an invalid request error. -/
 theorem answerJson_of_unstructured_params (v : ChainView) {kvs : Std.TreeMap.Raw String Json}
@@ -42,7 +42,7 @@ theorem answerJson_of_unstructured_params (v : ChainView) {kvs : Std.TreeMap.Raw
     cases params <;> simp_all [isNotification]
   -- The reader of requests takes only parameters that are missing or an array.
   cases hr : request (.obj kvs) with
-  | error reason => exact ⟨reason, by simp [answerJson, hn, hr]⟩
+  | error reason => exact ⟨reason, by simp [answerJson, answerJsonWith, hn, hr]; rfl⟩
   | ok r =>
     obtain ⟨_, he, -, -, -, -, hparams⟩ := request_eq_ok_iff.mp hr
     cases he

@@ -237,7 +237,7 @@ theorem matchingLogs_eq_ok {v : ChainView} {f : Filter} {blocks : List BlockReco
   exact ⟨infos, hi, by simpa [pure, Except.pure] using h.symm⟩
 
 /-- The logs that the method returns are the matching logs of the blocks that the filter reads. -/
-theorem getLogs_eq_ok_matchingLogs {v : ChainView} {f : Filter} {logs : List LogInfo}
+private theorem getLogs_eq_ok_matchingLogs {v : ChainView} {f : Filter} {logs : List LogInfo}
     (h : v.getLogs f = .ok logs) :
     ∃ blocks, v.filterBlocks f.blocks = .ok blocks ∧ v.matchingLogs f blocks = .ok logs :=
   bind_ok_iff.mp h

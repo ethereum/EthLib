@@ -316,41 +316,51 @@ def isNotification : Json → Bool
       | _ => false
   | _ => false
 
-/-- The response of the view to one JSON value, or none for a notification.
+/-- The response to one JSON value from an answer of requests in a monad, or none if a notification.
 
 A notification, a request without an identifier, gets no response, by JSON-RPC 2.0, section 4.1. -/
-def answerJson (v : ChainView) (j : Json) : Option Json :=
-  if isNotification j then none
-  else some <| responseJson <| match request j with
+def answerJsonWith {m : Type → Type} [Monad m] (answer : Request → m Response) (j : Json) :
+    m (Option Json) :=
+  if isNotification j then pure none
+  else (some ∘ responseJson) <$> match request j with
     -- A value that is not a request has the error `-32600`.
     --
     -- So do parameters by name, a request of JSON-RPC 2.0 that this API never uses.
     --
     -- The response carries the identifier of the request if it can be read, else `null`.
-    | .error reason => { id := idOf j, outcome := .error (RpcError.invalidRequest reason) }
-    | .ok r => v.answer r
+    | .error reason => pure { id := idOf j, outcome := .error (RpcError.invalidRequest reason) }
+    | .ok r => answer r
 
-/-- The response of the view to a request or a batch, as JSON, or none.
+/-- The response to a request or a batch from an answer of requests in a monad, as JSON, or none.
 
 The request is the JSON that its text holds, or the reason that the text is not JSON.
 
-A batch, an array of requests, gets the array of the responses to its requests.
+A batch, an array of requests, gets the array of the responses to its requests, in order.
 
 Section 6 of JSON-RPC 2.0 says so, and gives no response when all its requests are notifications. -/
-def serve (v : ChainView) (request : Except String Json) : Option Json :=
+def serveWith {m : Type → Type} [Monad m] (answer : Request → m Response)
+    (request : Except String Json) : m (Option Json) :=
   match request with
   -- A text that is not JSON has the error `-32700`.
-  | .error reason => some <| responseJson
+  | .error reason => pure <| some <| responseJson
       { id := .null, outcome := .error (parseError.toRpcError (some reason)) }
   | .ok (.arr items) =>
     -- An empty batch is an invalid request.
     if items.isEmpty then
-      some <| responseJson
+      pure <| some <| responseJson
         { id := .null, outcome := .error (RpcError.invalidRequest "batch: empty array") }
-    else
-      let responses := items.toList.filterMap v.answerJson
-      if responses.isEmpty then none else some (.arr responses.toArray)
-  | .ok j => v.answerJson j
+    else do
+      let responses ← items.toList.filterMapM (answerJsonWith answer)
+      return if responses.isEmpty then none else some (.arr responses.toArray)
+  | .ok j => answerJsonWith answer j
+
+/-- The response of the view to one JSON value, or none for a notification. -/
+def answerJson (v : ChainView) (j : Json) : Option Json :=
+  answerJsonWith (m := Id) (fun r => pure (v.answer r)) j
+
+/-- The response of the view to a request or a batch, as JSON, or none. -/
+def serve (v : ChainView) (request : Except String Json) : Option Json :=
+  serveWith (m := Id) (fun r => pure (v.answer r)) request
 
 end ChainView
 

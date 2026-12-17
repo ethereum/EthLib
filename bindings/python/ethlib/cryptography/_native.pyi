@@ -2365,6 +2365,10 @@ def rpc_serve(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]] | tuple
     """Answer requests of the execution JSON-RPC API from the chain that the arguments build."""
     ...
 
+def rpc_serve_filters(steps: list[tuple[tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], int, bool], list[bytes], list[str]]] | tuple[tuple[tuple[dict[str, Any], bytes, list[tuple[str, bytes]] | tuple[tuple[str, bytes], ...], tuple[bytes, bytes, bytes], int, bool], list[bytes] | tuple[bytes, ...], list[str] | tuple[str, ...]], ...], /) -> list[list[str | None]]:
+    """Answer requests from a node that keeps filters, over a sequence of chains."""
+    ...
+
 def rpc_encode_block_access_list(value: object, /) -> bytes:
     """Encode a block access-list JSON value as its EIP-7928 RLP bytes."""
     ...
