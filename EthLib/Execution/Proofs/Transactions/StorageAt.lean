@@ -229,12 +229,7 @@ theorem readsLe_settleGas {env : BlockEnvironment fork} {state settled : State.T
     (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (settled, gasUsed)) :
     state.ReadsLe settled := by
   obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
-  refine (readsLe_creditEther h1).trans ?_
-  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
-  · split
-    · exact readsLe_destroyAccount _ _
-    · exact .refl _
-  · exact readsLe_creditEther h2
+  exact (readsLe_creditEther h1).trans (readsLe_payBeneficiary h2)
 
 /-- An assumption: an authorization from `address` at nonce 0 finds no code there in `state`.
 

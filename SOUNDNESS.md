@@ -3394,7 +3394,7 @@ The system calls also carry burn logs, since the theorem assumes no particular c
 So the run fixes that total.
 From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total of losses is 0.
 
-### Withdrawal recipients in the block access list
+### Accounts in the block access list
 
 From Glamsterdam until Hegotá, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
 `stateTransition_accessList_namesAccount_withdrawals` (`Execution/Proofs/Blocks/AccessListComplete.lean`) proves it.
@@ -3402,6 +3402,21 @@ EIP-7928 (Scope and Inclusion) asks for that entry whatever the amount of the wi
 Withdrawals that succeed read an account exactly when one of them names it (`mem_accountReads_withdrawalState_iff`, `Execution/Proofs/Blocks/Withdrawal.lean`).
 The list that the builder builds after the body covers every account that they read, so it names each recipient (`applyBody_namesAccount_withdrawals`).
 The theorem does not say which other accounts the list names, since transactions and system calls read accounts too.
+
+From Glamsterdam until Hegotá, the list also has an entry for each system contract that the block calls and for the sender of each transaction.
+When the block has a transaction, it also has an entry for the fee recipient.
+`stateTransition_accessList_namesAccount_systemContracts`, `stateTransition_accessList_namesAccount_senders` and `stateTransition_accessList_namesAccount_coinbase` (same file) prove these.
+EIP-7928 asks for the system contracts and the senders in Scope and Inclusion.
+In Recording Semantics by Change Type, it asks for the fee recipient of every block with a transaction, even with a priority fee of 0.
+A system call that succeeds reads its contract (`mem_accountReads_systemCall`, `Execution/Proofs/Blocks/CallsAgree.lean`).
+A transaction that succeeds reads its sender at every fork (`mem_accountReads_processTransaction`, `Execution/Proofs/Transactions/NoninterferenceRun.lean`).
+Before Spurious Dragon and from Paris it also reads the fee recipient, which it credits even with 0 wei (`coinbase_mem_processTransaction`, same file).
+From Spurious Dragon until Paris, a fee of 0 wei to a fee recipient with balance 0 credits nothing.
+The theorem leaves out those forks.
+So the list that the builder builds after the body names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
+Before Spurious Dragon and from Paris, it also names the fee recipient of a body with a transaction (`applyBody_namesAccount_coinbase`).
+No theorem says that the list leaves an account out.
+EIP-7928 leaves out the fee recipient of a block without transactions, for example, unless the block accesses it otherwise.
 
 ### The authorizations of EIP-7702
 
