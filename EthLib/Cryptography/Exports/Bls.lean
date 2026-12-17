@@ -4,6 +4,7 @@ public import EthLib.Base.Exports
 public import EthLib.Base.Exports.PyValue
 public import EthLib.Cryptography.Bls.Constants
 public import EthLib.Cryptography.Bls.Signatures
+public import EthLib.Cryptography.Bls.BatchVerify
 public import EthLib.Cryptography.Bls.KeyGen
 public import EthLib.Cryptography.Bls.Errors
 
@@ -166,6 +167,23 @@ def aggregateExport (sigs : Array ByteArray) : Result ByteArray := do
 @[export eth_bls_aggregate_verify]
 def aggregateVerifyExport (pks msgs : Array ByteArray) (sig : ByteArray) : Result UInt8 :=
   return checkSized pks sig (aggregateVerify · msgs ·)
+
+/-- The batch verification of the sets of keys, messages and signatures at the same index.
+
+Keys, signatures and scalars must have 48, 96 and 32 bytes, or the result is `0`.
+
+Then a scalar that is not below `r` is an error, and lists of different lengths give `0`. -/
+@[export eth_bls_batch_verify]
+def batchVerifyExport (pks msgs sigs scalars : Array ByteArray) : Result UInt8 :=
+  match pks.mapM (exactBytes? 48), sigs.mapM (exactBytes? 96), scalars.mapM (exactBytes? 32) with
+  | some pks, some sigs, some scalars => do
+    -- A scalar is a big-endian integer below `r`.
+    let scalars ← toResult none (scalars.mapM Fr.fromBytesBE)
+    if pks.size = msgs.size ∧ sigs.size = msgs.size then
+      let sets := (pks.zip (msgs.zip sigs)).map fun (pk, m, s) => ⟨⟨pk⟩, m, s⟩
+      return ofBool (batchVerify sets scalars)
+    else return 0
+  | _, _, _ => return 0
 
 /-- The draft's `FastAggregateVerify`, without the Ethereum rule for an empty key list. -/
 @[export eth_bls_fast_aggregate_verify_core]

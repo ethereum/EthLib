@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, BLS signature sets can be verified in one batch, with one random scalar per set, and the batch is complete and sound ([#6530](https://github.com/ethereum/EthLib/pull/6530)).
+  `batchVerify` (new, `Cryptography/Bls/BatchVerify.lean`) takes signature sets, each a key, a message and a signature, and checks `e(P, sum_i r_i * R_i) = prod_i e(r_i * xP_i, Q_i)`, after the checks of draft-04 §2.7 on each set.
+  It rejects an empty batch, a zero scalar, and a count of scalars other than the count of sets.
+  `batchVerify_of_forall_verify` (new, `Cryptography/Proofs/Bls/BatchVerify.lean`) shows that a non-empty batch of sets that each verify passes for any nonzero scalars, one per set.
+  `card_batchVerify_le` (new, same file) shows that, when a set does not verify, at most `|S|^(n - 1)` of the scalar vectors in `S^n` pass.
+  So scalars drawn uniformly from `S` after the sets are fixed pass such a batch with probability at most `1/|S|`.
+  `G1.ofFr_injective` and `G2.ofFr_injective` move from `Cryptography/Proofs/Bls/Security/Refinement.lean` to `Cryptography/Proofs/Bls/Represents.lean`, with the same statements.
+  They leave the namespace `Security`, so a caller writes `Bls.G1.ofFr_injective` for `Bls.Security.G1.ofFr_injective`; no module of EthLib and no file of `tests/downstream` names the old form.
+  `G2.Represents.unique` (new, same file) is the `G2` form of the uniqueness of a represented scalar, and both forms follow from these two theorems.
+  The Python function `bls.batch_verify` takes the keys, messages, signatures and 32-byte scalars; the tests run the four `batch_verify` cases of `ethereum/bls12-381-tests` v0.1.2 with drawn scalars.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALLCODE with a value ([#6499](https://github.com/ethereum/EthLib/pull/6499)).
   `callcodeValue` (new, `Execution/Proofs/Evm/Logic/Call.lean`) runs the code of the callee on the current account, for any value that this account holds, 0 included.
   It also applies in a static frame.
