@@ -318,9 +318,11 @@ theorem validatePayloadAttestationMessage_eq_accept
   all_goals simp_all [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   all_goals omega
 
-/-- An accepted vote names a member of the committee of its slot.
+/-- An accepted vote names a member of the payload timeliness committee of its slot.
 
-The committee is read in the state after the voted block, which is at that slot. -/
+The committee is read in the state after the voted block, which is at that slot.
+
+The vote also carries a valid signature of that member, under the attester domain of the slot. -/
 theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
     (accepted : validatePayloadAttestationMessage config checks seen store gloas message
       currentTimeMs = .ok accept) :
@@ -330,9 +332,11 @@ theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
       store.blockStates[message.data.beaconBlockRoot]? = some state ∧
       state.validators.data[message.validatorIndex.toNat]? = some validator ∧
       getPtc config state gloas message.data.slot = .ok committee ∧
-      message.validatorIndex ∈ committee.toList := by
+      message.validatorIndex ∈ committee.toList ∧
+      isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
+        message.data validator.pubkey message.signature = .ok true := by
   unfold validatePayloadAttestationMessage at accepted
-  -- Acceptance passes the fork, seen-key and clock checks before the block lookup.
+  -- An accepted vote passed the fork, seen-key and clock checks before the block lookup.
   obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
   obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
   obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
@@ -347,7 +351,7 @@ theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
       ∃ state, store.blockStates[message.data.beaconBlockRoot]? = some state := by
     cases h : store.blockStates[message.data.beaconBlockRoot]? <;> simp_all [pure, Except.pure]
   simp only [held] at accepted
-  -- The block's slot must match the vote's slot before the validator lookup.
+  -- The block-slot check passed, so the block is at the vote's slot.
   obtain ⟨atSlot, accepted⟩ := andThenM_eq_ok_accept.mp accepted
   -- An index out of range is rejected, so the index names a validator.
   obtain ⟨validator, found⟩ :
@@ -359,9 +363,12 @@ theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
   -- Mapping the accessor's error leaves a successful committee read intact.
   have seated := mapError_ok_iff.mp mapped
   -- Acceptance of the membership check makes the list test true.
-  have member := rejectUnless_eq_accept.mp (andThenM_eq_ok_accept.mp accepted).1
+  obtain ⟨member, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  -- Acceptance of the last check makes the signature valid.
+  obtain ⟨valid, signed, accepted⟩ := bind_ok_iff.mp accepted
+  obtain rfl : valid = true := by cases valid <;> simp_all [pure, Except.pure, rejectUnless]
   exact ⟨block, state, validator, committee, known, by simpa using atSlot, held, found, seated,
-    List.contains_iff_mem.mp member⟩
+    List.contains_iff_mem.mp (rejectUnless_eq_accept.mp member), signed⟩
 
 end PayloadAttestation
 
