@@ -388,7 +388,6 @@ theorem ghashInput_pad_ne
       List.replicate
         (max (ghashInput aad c).length (ghashInput aad' c').length - (ghashInput aad' c').length)
         zeroBlock ++ ghashInput aad' c' := by
-  -- Both lists still end with their length block.
   intro heq
   apply hne
   have hexpand :
@@ -402,6 +401,7 @@ theorem ghashInput_pad_ne
             zeroBlock ++ (blocksOf aad' ++ blocksOf c')) ++
           [blockOfNat (8 * aad'.size * 2 ^ 64 + 8 * c'.size)] := by
     simpa only [ghashInput, List.append_assoc] using heq
+  -- Both lists still end with their length block.
   have hlast := (List.append_inj' hexpand (by simp)).2
   have hlen := blockOfNat_bitLengths_inj haad hc haad' hc' (List.singleton_injective hlast)
   have hm : (ghashInput aad c).length = (ghashInput aad' c').length := by

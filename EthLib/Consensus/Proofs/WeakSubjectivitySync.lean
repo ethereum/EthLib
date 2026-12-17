@@ -53,7 +53,7 @@ theorem checkWeakSubjectivitySync_of_reached
     (reached : start ≤ tipBlock.slot)
     -- From the tip, the block of the chain at the epoch has the root `root`.
     (walked : store.getCheckpointBlock syncTip wsCheckpoint.epoch = .ok root) :
-    -- The check accepts exactly when `root` is the root of the checkpoint, and names it otherwise.
+    -- The check is consistent if `root` is the checkpoint's root, else conflicting with `root`.
     checkWeakSubjectivitySync store syncTip wsCheckpoint =
       .ok (if root = wsCheckpoint.root then .consistent else .conflicting root) := by
   have notLe : ¬ wsCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch :=

@@ -323,13 +323,13 @@ theorem finalExponentiation_mul_linefunc
     (hS : S.isOnCurve = true)
     -- `q T = O`.
     (hTr : Fr.modulus • T.toPoint = 0)
-    -- `T` is not `O`, so it has order `q`.
+    -- `T` is not `O`.
     (hT0 : T.toPoint ≠ 0)
     -- `S` is finite.
     (hS0 : S ≠ .infinity)
     -- `q (T + S) = O`.
     (hTSr : Fr.modulus • (T + S).toPoint = 0)
-    -- `T + S` is not `O`, so it has order `q`.
+    -- `T + S` is not `O`.
     (hTS0 : (T + S).toPoint ≠ 0)
     -- The coordinates of the point `P`, and two elements `f` and `f'` of `Fp12`.
     (xp yp : Fp) {f f' : Fp12}

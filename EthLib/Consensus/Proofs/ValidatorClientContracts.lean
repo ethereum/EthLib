@@ -79,7 +79,7 @@ theorem foldl_raiseEpochLimits :
 theorem InterchangeEntry.raiseLimits_eq
     -- An entry of the interchange file, for one key.
     (entry : InterchangeEntry)
-    -- The slot limit and the source and target limits so far, each maybe absent.
+    -- The slot limit so far, maybe absent, and the source and target limits, absent together.
     (limits : Option Slot × Option (Epoch × Epoch)) :
     -- The slot limit is the greatest of the limit and the slots of its blocks.
     (entry.raiseLimits limits).1 =

@@ -96,14 +96,13 @@ theorem churn_le_of_balanceChurnPeriod_eq_ok {minDelay total churn period : UInt
 theorem safetyMargin_of_balanceChurnPeriod_eq_ok
     -- The delay, the total balance, the churn, the period, and a stake `x`.
     {minDelay total churn period : UInt64} {x : Nat}
-    -- The period of the total balance and the churn is `period`.
+    -- The period of the total balance and the churn is `period`, with `n` epochs beyond the delay.
     (h : balanceChurnPeriod minDelay total churn = .ok period)
-    -- The total is at most `3 x + 2 n k`, with `n` the period less the delay, `k` thrice the churn.
+    -- Accountable safety: the total is at most `3 x + 2 n k`, with `k` thrice the churn.
     (bound : total.toNat ≤
       3 * x + 2 * ((period.toNat - minDelay.toNat) * (3 * churn.toNat))) :
     -- The stake `x` is at least `1/3 - SAFETY_DECAY/100` of the total balance.
     (100 - 3 * SAFETY_DECAY.toNat) * total.toNat ≤ 300 * x := by
-  -- Accountable safety gives the bound when each set changes by at most `n k` since the checkpoint.
   have hchurn := churn_le_of_balanceChurnPeriod_eq_ok h
   -- With `SAFETY_DECAY` at 10 the margin is `7/30`, about 23.3%.
   have hD : SAFETY_DECAY.toNat = 10 := rfl
@@ -139,9 +138,9 @@ theorem gloasWeightedChurn_eq_ok_iff
         getConsolidationChurnLimit config state = .ok consolidation ∧
         -- Twice the exit churn is below `2^64`.
         2 * exit.toNat < 2 ^ 64 ∧
-        -- The sum of the three rounded shares is below `2^64`.
+        -- The two rounded thirds plus the consolidation churn are below `2^64`.
         (2 * exit.toNat) / 3 + activation.toNat / 3 + consolidation.toNat < 2 ^ 64 ∧
-        -- It is two thirds of the exit churn, a third of the activation churn, plus consolidations.
+        -- The churn is `floor(2 exit / 3) + floor(activation / 3) + consolidation`.
         churn.toNat = (2 * exit.toNat) / 3 + activation.toNat / 3 + consolidation.toNat := by
   unfold gloasWeightedChurn
   have h2 : (2 : UInt64).toNat = 2 := rfl
@@ -209,11 +208,12 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_eq_ok
     (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
     -- The total active balance of `state` is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
-    -- The churn is the weighted churn from Gloas, and the churn limit of balance before.
+    -- From Gloas the churn is the weighted churn; before Gloas, the churn limit of balance.
     (churnOk : if .glamsterdam ≤ fork then gloasWeightedChurn config state = .ok churn
       else getBalanceChurnLimit config state = .ok churn)
-    -- A window of epochs, at most the period less the withdrawal delay.
+    -- A window of epochs.
     {window : Nat}
+    -- The window is at most the period less the withdrawal delay.
     (within : window ≤ period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     -- That many epochs, at `churn` each, total at most `SAFETY_DECAY / 200` of the total balance.
     200 * (window * churn.toNat) ≤ SAFETY_DECAY.toNat * total.toNat := by
@@ -355,7 +355,7 @@ theorem computeWeakSubjectivityPeriodPhase0_le
     {state : BeaconState preset fork} {period : Epoch} {delta : UInt64}
     -- The Phase 0 rule gives the period `period` for `state`.
     (h : computeWeakSubjectivityPeriodPhase0 config state = .ok period)
-    -- The churn of validators in one epoch is `delta`.
+    -- The churn of validators in one epoch is `delta`, which a successful computation computes.
     (deltaOk : getValidatorChurnLimit config state = .ok delta) :
     -- The period is at most the withdrawal delay plus the longer of two bounds.
     period.toNat ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat +
@@ -365,7 +365,6 @@ theorem computeWeakSubjectivityPeriodPhase0_le
         -- The second is `230 N / (600 Delta)`, with `Delta` the deposits that fit in one epoch.
         (230 * (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat /
           (600 * (preset.MAX_DEPOSITS.toNat * preset.SLOTS_PER_EPOCH.toNat))) := by
-  -- The bound needs no condition beyond success of the computation, which computes `delta`.
   unfold computeWeakSubjectivityPeriodPhase0 at h
   simp only [bind_ok_iff, mapError_ok_iff, deltaOk, Except.ok.injEq, exists_eq_left'] at h
   obtain ⟨_, _, _, _, Delta, hDelta, epochs, hepochs, hadd⟩ := h
@@ -653,7 +652,6 @@ private theorem gloasWeightedChurn_bounds
       -- The churn adds two thirds of `e`, a third of `min M e` for the activation cap `M`, and `c`.
       churn.toNat = (2 * e) / 3 +
         min config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat e / 3 + c := by
-  -- Rounding to the increment loses less than `i` in each share.
   obtain ⟨exit, act, cons, hex, hac, hco, -, -, hch⟩ := gloasWeightedChurn_eq_ok_iff.mp hchurn
   simp only [getActivationChurnLimit, hex, bind, Except.bind, pure, Except.pure,
     Except.ok.injEq] at hac
@@ -673,6 +671,7 @@ private theorem gloasWeightedChurn_bounds
   rw [UInt64.toNat_min, toNat_roundToIncrement, toNat_roundToIncrement, UInt64.toNat_max,
     UInt64.toNat_div, UInt64.toNat_div, hQe, hQc, hm, hM, hi, ht] at hch
   generalize hx : max m (t / Qe) = x at hch
+  -- Rounding to the increment loses less than `i` in each share.
   obtain ⟨hem, hexHi⟩ :=
     roundToIncrement_bounds hincrement hwhole (hx ▸ Nat.le_max_left m (t / Qe))
   obtain ⟨-, hcoHi⟩ := roundToIncrement_bounds hincrement (Nat.zero_mod i) (Nat.zero_le (t / Qc))
