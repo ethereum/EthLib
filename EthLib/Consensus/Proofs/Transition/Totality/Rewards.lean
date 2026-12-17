@@ -201,19 +201,25 @@ theorem getBaseRewardPerIncrement_le (positive : preset.EFFECTIVE_BALANCE_INCREM
   · rw [UInt64.toNat_div, UInt64.toNat_mul, Nat.mod_eq_of_lt fits, root]
     exact Nat.div_le_div_left rootLow rootPos
 
-/-- From Altair, the base reward of a validator under the largest cap succeeds.
-
-The reward of one increment must be at most its value at a total of one increment.
-
-The bound on the base reward must fit in 64 bits, and the reward is then at most that bound. -/
-theorem getBaseReward_le (altair : .altair ≤ fork) {total per : Gwei}
+/-- From Altair, the base reward of a validator under the largest cap succeeds. -/
+theorem getBaseReward_le
+    -- The fork is Altair or later, with a total balance and a reward per increment.
+    (altair : .altair ≤ fork) {total per : Gwei}
+    -- The reward of one increment at that total is `per`.
     (perOk : getBaseRewardPerIncrement preset total = .ok per)
+    -- It is at most its value at a total of one increment.
     (perLe : per.toNat ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
       preset.BASE_REWARD_FACTOR.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt)
-    (fits : preset.baseRewardCeiling < 2 ^ 64) {index : ValidatorIndex} {validator : Validator}
+    -- The bound on the base reward is below `2^64`.
+    (fits : preset.baseRewardCeiling < 2 ^ 64)
+    -- The validator at `index`.
+    {index : ValidatorIndex} {validator : Validator}
     (found : state.validators.data[index.toNat]? = some validator)
+    -- Its effective balance is at most the largest cap.
     (capped : validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance) :
+    -- The base reward succeeds.
     ∃ base, getBaseReward state total index = .ok base ∧
+      -- It is at most the bound.
       base.toNat ≤ preset.baseRewardCeiling := by
   have bound : (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
       per.toNat ≤ preset.baseRewardCeiling := by
@@ -244,26 +250,36 @@ theorem addDelta_exists_ok_of_zero {deltas : Array Gwei} {index : ValidatorIndex
     ∃ result, addDelta deltas index amount = .ok result :=
   addDelta_exists_ok inside (by rw [zero, UInt64.toNat_zero, Nat.zero_add]; exact amount.toNat_lt)
 
-/-- One step of the deltas of a flag succeeds at an index whose two entries are zero.
-
-It keeps the sizes of the two arrays.
-
-The base reward and the test for a leak must succeed. -/
-private theorem addFlagDelta_exists_ok {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
+/-- One step of the deltas of a flag succeeds at an index whose two entries are zero. -/
+private theorem addFlagDelta_exists_ok
+    -- A flag, the marks of the participants, the total balance and two counts of increments.
+    {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements : Gwei}
+    -- The test for a leak succeeds.
     {leak : Bool} (leaking : isInInactivityLeak state = .ok leak)
+    -- The active increments times `WEIGHT_DENOMINATOR` are below `2^64`.
     (active : activeIncrements.toNat * WEIGHT_DENOMINATOR.toNat < 2 ^ 64)
+    -- The active increments are positive.
     (activePos : 0 < activeIncrements.toNat)
+    -- The rewards, the penalties, an index and its base reward.
     {rewards penalties : Array Gwei} {index : ValidatorIndex} {base : Gwei}
+    -- The base reward at `index` succeeds.
     (based : getBaseReward state total index = .ok base)
+    -- The base reward times the weight of the flag is below `2^64`.
     (weighted : base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat < 2 ^ 64)
+    -- That product times the participating increments is below `2^64`.
     (fits : base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
       participatingIncrements.toNat < 2 ^ 64)
+    -- The index is inside both arrays.
     (insideRewards : index.toNat < rewards.size) (insidePenalties : index.toNat < penalties.size)
+    -- Its reward entry is zero.
     (zeroRewards : rewards.getD index.toNat 0 = 0)
+    -- Its penalty entry is zero.
     (zeroPenalties : penalties.getD index.toNat 0 = 0) :
+    -- The step succeeds with some `next`.
     ∃ next, addFlagDelta state flagIndex participated total participatingIncrements
       activeIncrements (rewards, penalties) index = .ok next ∧
+        -- It keeps the sizes of the two arrays.
         next.1.size = rewards.size ∧ next.2.size = penalties.size := by
   -- The base reward times the weight, and that times the participating increments, must fit.
   have weightOk := mulChecked_of_lt weighted
@@ -305,26 +321,37 @@ private theorem mul_ne_zero_of_lt {a b : UInt64} (left : a ≠ 0) (right : b ≠
   · exact left (UInt64.toNat_inj.mp (by simpa using first))
   · exact right (UInt64.toNat_inj.mp (by simpa using second))
 
-/-- From Altair, one step of the inactivity penalties succeeds at an index with a zero entry.
-
-The validator and its score must be in range, and the score must be at most a bound.
-
-It keeps the size of the penalties. -/
-private theorem addInactivityScorePenalty_exists_ok {config : Config} (altair : .altair ≤ fork)
+/-- From Altair, one step of the inactivity penalties succeeds at an index with a zero entry. -/
+private theorem addInactivityScorePenalty_exists_ok
+    -- The fork is Altair or later.
+    {config : Config} (altair : .altair ≤ fork)
+    -- The marks of the target, the penalties, an index, its validator, its score and a bound.
     {targetMatched : Array Bool} {penalties : Array Gwei} {index : ValidatorIndex}
     {validator : Validator} {score : UInt64} {scoreBound : Nat}
+    -- The validator is at `index`.
     (found : state.validators.data[index.toNat]? = some validator)
+    -- Its effective balance is at most the largest cap.
     (capped : validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
+    -- Its score is at `index`.
     (read : (state.inactivityScores altair).data[index.toNat]? = some score)
+    -- The score is at most the bound.
     (scored : score.toNat ≤ scoreBound)
+    -- The largest cap times the bound is below `2^64`.
     (fits : preset.largestEffectiveBalance * scoreBound < 2 ^ 64)
+    -- The score bias times the inactivity penalty quotient is below `2^64`.
     (quotient : config.INACTIVITY_SCORE_BIAS.toNat *
       (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat < 2 ^ 64)
+    -- The score bias is not 0.
     (biased : config.INACTIVITY_SCORE_BIAS ≠ 0)
+    -- The inactivity penalty quotient is not 0.
     (positive : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0)
+    -- The index is inside the penalties, and its entry is zero.
     (inside : index.toNat < penalties.size) (zero : penalties.getD index.toNat 0 = 0) :
+    -- The step succeeds with some `next`.
     ∃ next, addInactivityScorePenalty config state altair targetMatched penalties index =
-      .ok next ∧ next.size = penalties.size := by
+      .ok next ∧
+      -- It keeps the size of the penalties.
+      next.size = penalties.size := by
   -- The largest cap times that bound must fit.
   have product : validator.effectiveBalance.toNat * score.toNat < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul capped scored) fits
@@ -369,21 +396,26 @@ theorem applyAllDeltas_exists_ok {rewards penalties : Array Gwei}
     exact ⟨by simpa [BeaconState.putBalance] using insideJ, ltJ, rj, pj,
       by simpa [BeaconState.putBalance, Array.getElem_set, ne] using fitJ⟩
 
-/-- A list of deltas applies in turn when each balance plus all its rewards fits in 64 bits.
-
-The registry must have one balance for each validator, and fewer than 2^64 validators.
-
-When each balance plus all its rewards is at most a bound, so is each balance after the deltas. -/
-private theorem foldlM_applyAllDeltas_exists_ok {cap : Nat} :
+/-- A list of deltas applies in turn when each balance plus all its rewards fits in 64 bits. -/
+private theorem foldlM_applyAllDeltas_exists_ok
+    -- A bound on the balances.
+    {cap : Nat} :
+    -- For a list of pairs of rewards and penalties, and a state.
     ∀ (deltas : List (Array Gwei × Array Gwei)) (state : BeaconState preset fork),
+      -- There is one balance for each validator, and fewer than `2^64` validators.
       BalancesMatch state → state.validators.data.size < 2 ^ 64 →
+      -- Each array of rewards and of penalties has one entry for each validator.
       (∀ d ∈ deltas, d.1.size = state.validators.data.size ∧
         d.2.size = state.validators.data.size) →
+      -- Each balance plus all its rewards is below `2^64`.
       (∀ i (inside : i < state.balances.data.size), state.balances.data[i].toNat +
         (deltas.map fun delta => (delta.1.getD i 0).toNat).sum < 2 ^ 64) →
+      -- Each balance plus all its rewards is at most the bound.
       (∀ i (inside : i < state.balances.data.size), state.balances.data[i].toNat +
         (deltas.map fun delta => (delta.1.getD i 0).toNat).sum ≤ cap) →
+      -- The deltas apply in turn, with some `after`.
       ∃ after, deltas.foldlM applyAllDeltas state = .ok after ∧
+        -- Each balance after the deltas is at most the bound.
         ∀ balance ∈ after.balances.data, balance.toNat ≤ cap
   | [], state, _, _, _, _, bounded =>
     ⟨state, rfl, fun balance member => by
@@ -445,25 +477,37 @@ theorem toNat_div_le_budgetIncrements {amount : Gwei} {budget : Nat}
   rw [UInt64.toNat_div]
   exact Nat.div_le_div_right bounded
 
-/-- From Altair, the deltas of a flag succeed under bounds.
-
-The total active balance must be at least one increment and at most the budget or one increment.
-
-Each base reward of the registry must succeed, at most the bound on base rewards.
-
-The finalized epoch must be at most the previous epoch, so that the test for a leak succeeds. -/
-private theorem getFlagIndexDeltas_exists_ok {config : Config} {budget scoreBound : Nat}
-    (altair : .altair ≤ fork) (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
-    (fit : RewardsFit preset config budget scoreBound) (within : state.RegistryWithinLimit)
-    (summed : effectiveBalanceSum state ≤ budget) (finalized : FinalizedSettled state)
-    (sized : ParticipationMatches state) {total : Gwei}
-    (totalOk : getTotalActiveBalance state = .ok total)
+/-- From Altair, the deltas of a flag succeed under bounds. -/
+private theorem getFlagIndexDeltas_exists_ok
+    -- A budget and a bound on the scores.
+    {config : Config} {budget scoreBound : Nat}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The increment is not 0.
+    (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The bounds make the rewards fit in 64 bits.
+    (fit : RewardsFit preset config budget scoreBound)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The sum of the effective balances is at most the budget.
+    (summed : effectiveBalanceSum state ≤ budget)
+    -- The finalized epoch is at most the previous epoch, so that the test for a leak succeeds.
+    (finalized : FinalizedSettled state)
+    -- Each list of flags has one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- The total active balance is `total`.
+    {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total)
+    -- It is at least one increment.
     (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
+    -- It is at most the budget or one increment.
     (high : total.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat budget)
+    -- Each base reward of the registry succeeds, at most the bound on base rewards.
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardCeiling)
+    -- A flag.
     (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
+    -- The deltas of the flag succeed.
     ∃ deltas, getFlagIndexDeltas state altair flagIndex = .ok deltas := by
   have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
@@ -539,25 +583,38 @@ private theorem div_mul_mul_le {dividend factor divisor bound : Nat} (pos : 0 < 
     (Nat.le_mul_of_pos_left divisor pos)
   omega
 
-/-- From Altair, each reward of a flag times the weight denominator is at most a bound.
-
-The bound is the bound on base rewards, times the weight of the flag and the budget increments.
-
-The hypotheses are those under which the deltas of the flag succeed. -/
-private theorem getFlagIndexDeltas_reward_le {config : Config} {budget scoreBound : Nat}
-    {altair : .altair ≤ fork} (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
-    (fit : RewardsFit preset config budget scoreBound) (within : state.RegistryWithinLimit)
-    (summed : effectiveBalanceSum state ≤ budget) (sized : ParticipationMatches state)
+/-- From Altair, each reward of a flag times the weight denominator is at most a bound. -/
+private theorem getFlagIndexDeltas_reward_le
+    -- A budget, a bound on the scores, and a fork from Altair.
+    {config : Config} {budget scoreBound : Nat}
+    {altair : .altair ≤ fork}
+    -- The increment is not 0.
+    (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The bounds make the rewards fit in 64 bits.
+    (fit : RewardsFit preset config budget scoreBound)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The sum of the effective balances is at most the budget.
+    (summed : effectiveBalanceSum state ≤ budget)
+    -- Each list of flags has one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- The total active balance is `total`.
     {total : Gwei} (totalOk : getTotalActiveBalance state = .ok total)
+    -- It is at least one increment.
     (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
+    -- Each base reward of the registry succeeds, at most the bound on base rewards.
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardCeiling)
+    -- The deltas of a flag are `rewards` and `penalties`.
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
+    -- A position of the registry.
     (j : Nat) (inside : j < state.validators.data.size) :
+    -- The reward times the denominator is at most the base bound, the weight and the increments.
     (rewards.getD j 0).toNat * WEIGHT_DENOMINATOR.toNat ≤ preset.baseRewardCeiling *
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * preset.budgetIncrements budget := by
+  -- The hypotheses are those under which the deltas of the flag succeed.
   have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   have budgetLt : budget < 2 ^ 64 := fit.budget_lt
@@ -594,19 +651,24 @@ private theorem getFlagIndexDeltas_reward_le {config : Config} {budget scoreBoun
     · rw [(absent member).1]
       simp
 
-/-- From Altair, the inactivity deltas succeed under bounds.
-
-Each effective balance must be at most the largest cap, and each score at most the score bound.
-
-The lists of scores and of flags must have one entry for each validator. -/
-private theorem getInactivityPenaltyDeltas_exists_ok {config : Config} {budget scoreBound : Nat}
+/-- From Altair, the inactivity deltas succeed under bounds. -/
+private theorem getInactivityPenaltyDeltas_exists_ok
+    -- A budget and a bound on the scores.
+    {config : Config} {budget scoreBound : Nat}
+    -- The fork is Altair or later, and the divisors of the preset are positive.
     (altair : .altair ≤ fork) (positive : preset.DivisorsPositive)
+    -- The score bias is not 0, and the bounds make the rewards fit in 64 bits.
     (biased : config.INACTIVITY_SCORE_BIAS ≠ 0) (fit : RewardsFit preset config budget scoreBound)
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
+    -- Each effective balance is at most the largest cap.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
+    -- Each score is at most the score bound.
     (scored : ∀ score ∈ (state.inactivityScores altair).data, score.toNat ≤ scoreBound)
+    -- The lists of scores and of flags have one entry for each validator.
     (scoresMatch : InactivityScoresMatch state) (sized : ParticipationMatches state) :
+    -- The inactivity deltas succeed.
     ∃ deltas, getInactivityPenaltyDeltas config state = .ok deltas := by
   have quotientPos : (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT ≠ 0 := by
     simp only [parameters]
@@ -653,16 +715,14 @@ private theorem map_flag_weights :
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat) = PARTICIPATION_FLAG_WEIGHTS.map (·.toNat) := by
   decide
 
-/-- From Altair, the rewards and penalties succeed under bounds on the state and the scores.
-
-The hypotheses are read on the state that the update of the inactivity scores returns.
-
-A run must show that they hold there.
-
-Each balance after the step is then at most the ceiling on the balances after the rewards. -/
-theorem processRewardsAndPenalties_total {config : Config} {budget scoreBound : Nat}
+/-- From Altair, the rewards and penalties succeed under bounds on the state and the scores. -/
+theorem processRewardsAndPenalties_total
+    -- A budget and a bound on the scores.
+    {config : Config} {budget scoreBound : Nat}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     -- The divisors of the preset must be positive.
-    (altair : .altair ≤ fork) (positive : preset.DivisorsPositive)
+    (positive : preset.DivisorsPositive)
     -- So must those of the configuration, and the bounds must fit.
     (configPositive : config.DivisorsPositive) (fit : RewardsFit preset config budget scoreBound)
     -- The registry must stay within its limit, with one balance for each validator.
@@ -677,13 +737,16 @@ theorem processRewardsAndPenalties_total {config : Config} {budget scoreBound : 
     -- Each inactivity score must be at most the score bound.
     (scored : ∀ score ∈ (state.inactivityScores altair).data, score.toNat ≤ scoreBound)
     -- The finalized epoch must be at most the previous epoch, so that the test for a leak succeeds.
-    --
+    (finalized : FinalizedSettled state)
     -- The list of scores must have one entry for each validator.
-    (finalized : FinalizedSettled state) (scoresMatch : InactivityScoresMatch state)
+    (scoresMatch : InactivityScoresMatch state)
     -- So must each list of flags.
     (sized : ParticipationMatches state) :
+    -- The rewards and penalties succeed with some `after`.
     ∃ after, processRewardsAndPenalties config state = .ok after ∧
+      -- Each balance is then at most the ceiling on the balances after the rewards.
       ∀ balance ∈ after.balances.data, balance.toNat ≤ preset.rewardsCeiling budget := by
+  -- A run must show the hypotheses on the state that the update of the inactivity scores returns.
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
   · refine ⟨state, processRewardsAndPenalties_genesis config genesis, fun balance member => ?_⟩
     have := funded balance member

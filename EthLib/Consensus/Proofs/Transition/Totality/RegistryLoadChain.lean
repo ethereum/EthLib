@@ -156,19 +156,24 @@ theorem Run.registryWithinLimit {first last : ForkedBeaconState preset}
   have bound : last.state.validators.data.size ≤ registryLoad last.state := Nat.le_add_right _ _
   exact Nat.le_trans bound (run.registryLoad_le_limit room)
 
-/-- From Altair, the update of the inactivity scores succeeds on a count within the limit.
-
-It takes the validators plus the pending deposits within the limit of the registry.
-
-The other hypotheses are those of the same update when the registry alone is within its limit. -/
+/-- From Altair, the update of the inactivity scores succeeds on a count within the limit. -/
 theorem processInactivityUpdates_total_of_registryLoad {fork : Fork}
+    -- A state, at Altair or later.
     {state : BeaconState preset fork} (config : Config) (altair : .altair ≤ fork)
+    -- The validators plus the pending deposits are within the limit of the registry.
     (loaded : registryLoad state ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
-    (finalized : FinalizedSettled state) (scored : InactivityScoresMatch state)
+    -- The finalized epoch is at most the previous epoch.
+    (finalized : FinalizedSettled state)
+    -- The list of scores has one entry for each validator.
+    (scored : InactivityScoresMatch state)
+    -- Each list of participation flags has one entry for each validator.
     (sized : ParticipationMatches state)
+    -- Each score plus `INACTIVITY_SCORE_BIAS` is below `2^64`.
     (fits : ∀ score ∈ (state.inactivityScores altair).data,
       score.toNat + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64) :
+    -- The update of the inactivity scores succeeds.
     ∃ after, processInactivityUpdates config state altair = .ok after := by
+  -- The other hypotheses are those of the update when the registry alone is within its limit.
   have size : state.validators.data.size ≤ registryLoad state := Nat.le_add_right _ _
   exact processInactivityUpdates_total config altair (Nat.le_trans size loaded) finalized scored
     sized fits

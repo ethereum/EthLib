@@ -162,18 +162,22 @@ private theorem upgradeTerm_compounding (validator : Validator) (balance epoch :
   · simp only [slashed]
     split_ifs <;> omega
 
-/-- Queueing a validator not yet active never raises the potential plus the slashed queue.
-
-It keeps each activation epoch, and only zeroes an effective balance. -/
+/-- Queueing a validator not yet active never raises the potential plus the slashed queue. -/
 private theorem queuePreActivation_step {state after : BeaconState preset .pectra}
+    -- Queueing the balance of the validator at `index` takes `state` to `after`.
     {index : ValidatorIndex} (computed : queuePreActivation state (by decide) index = .ok after)
+    -- An epoch at which the potential is read.
     (epoch : Nat)
+    -- The validator at `index` has no activation epoch.
     (waiting : ∀ validator, state.validators.data[index.toNat]? = some validator →
       validator.activationEpoch = FAR_FUTURE_EPOCH) :
+    -- The potential plus the slashed queue does not rise.
     supplyPotential after epoch + slashedExcess after ≤
         supplyPotential state epoch + slashedExcess state ∧
+      -- Each activation epoch stays.
       (∀ j : Nat, (after.validators.data[j]?).map Validator.activationEpoch =
         (state.validators.data[j]?).map Validator.activationEpoch) ∧
+      -- Each validator was there before, or has a zero effective balance.
       ∀ validator ∈ after.validators.data,
         validator ∈ state.validators.data ∨ validator.effectiveBalance = 0 := by
   simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
@@ -233,18 +237,19 @@ private theorem queuePreActivation_step {state after : BeaconState preset .pectr
     · exact .inl old
     · exact .inr rfl
 
-/-- Queueing a compounding excess never raises the potential plus the slashed queue.
-
-Each effective balance must be at most the least balance to activate.
-
-It keeps the registry. -/
+/-- Queueing a compounding excess never raises the potential plus the slashed queue. -/
 private theorem queueCompoundingExcess_step {state after : BeaconState preset .pectra}
+    -- Queueing the excess of the validator at `index` takes `state` to `after`.
     {index : Nat} (computed : queueCompoundingExcess state (by decide) index = .ok after)
+    -- An epoch at which the potential is read.
     (epoch : Nat)
+    -- Each effective balance is at most the least balance to activate.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.MIN_ACTIVATION_BALANCE.toNat) :
+    -- The potential plus the slashed queue does not rise.
     supplyPotential after epoch + slashedExcess after ≤
         supplyPotential state epoch + slashedExcess state ∧
+      -- The registry stays.
       after.validators = state.validators := by
   rcases queueCompoundingExcess_cases computed with rfl | ⟨validator, read, compounding, queueOk⟩
   · exact ⟨le_rfl, rfl⟩
@@ -297,16 +302,20 @@ private theorem queueCompoundingExcess_step {state after : BeaconState preset .p
       rw [result]
       exact ⟨le_rfl, rfl⟩
 
-/-- Queueing the validators not yet active never raises the potential plus the slashed queue.
-
-It keeps each effective balance at most the least balance to activate. -/
-private theorem queuePreActivations_le {start middle : BeaconState preset .pectra} (epoch : Nat)
+/-- Queueing the validators not yet active never raises the potential plus the slashed queue. -/
+private theorem queuePreActivations_le
+    -- Two states, and an epoch at which the potential is read.
+    {start middle : BeaconState preset .pectra} (epoch : Nat)
+    -- Queueing each validator not yet active, in order, takes `start` to `middle`.
     (computed : (preActivationIndices start).foldlM
       (fun state index => queuePreActivation state (by decide) index) start = .ok middle)
+    -- Each effective balance is at most the least balance to activate.
     (capped : ∀ validator ∈ start.validators.data,
       validator.effectiveBalance.toNat ≤ preset.MIN_ACTIVATION_BALANCE.toNat) :
+    -- The potential plus the slashed queue does not rise.
     supplyPotential middle epoch + slashedExcess middle ≤
         supplyPotential start epoch + slashedExcess start ∧
+      -- Each effective balance stays at most the least balance to activate.
       ∀ validator ∈ middle.validators.data,
         validator.effectiveBalance.toNat ≤ preset.MIN_ACTIVATION_BALANCE.toNat := by
   refine (foldlM_ok_invariant_of_mem (xs := preActivationIndices start)
@@ -336,15 +345,17 @@ private theorem queuePreActivations_le {start middle : BeaconState preset .pectr
   · rw [zero]
     exact Nat.zero_le _
 
-/-- Queueing the compounding excesses never raises the potential plus the slashed queue.
-
-Each effective balance must be at most the least balance to activate. -/
+/-- Queueing the compounding excesses never raises the potential plus the slashed queue. -/
 private theorem queueCompoundingExcesses_le {start after : BeaconState preset .pectra}
+    -- A list of positions, and an epoch at which the potential is read.
     {indices : List Nat} (epoch : Nat)
+    -- Queueing the excess at each position, in order, takes `start` to `after`.
     (computed : indices.foldlM
       (fun state index => queueCompoundingExcess state (by decide) index) start = .ok after)
+    -- Each effective balance is at most the least balance to activate.
     (capped : ∀ validator ∈ start.validators.data,
       validator.effectiveBalance.toNat ≤ preset.MIN_ACTIVATION_BALANCE.toNat) :
+    -- The potential plus the slashed queue does not rise.
     supplyPotential after epoch + slashedExcess after ≤
       supplyPotential start epoch + slashedExcess start :=
   (foldlM_ok_invariant

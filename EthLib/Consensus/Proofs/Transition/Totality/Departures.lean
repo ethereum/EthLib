@@ -170,15 +170,21 @@ theorem departedSince_of_activeKept {post : Fork} {bound : Epoch}
   rw [List.mem_range'_1] at member
   omega
 
-/-- A step into the next epoch adds those who leave at the epoch it ends.
-
-The step must keep activity up to the epoch it ends, and the window must start by then. -/
-theorem departedSince_of_next {post : Fork} {bound : Epoch}
+/-- A step into the next epoch adds those who leave at the epoch it ends. -/
+theorem departedSince_of_next
+    -- A bound, and the states before and after the step, perhaps at another fork.
+    {post : Fork} {bound : Epoch}
     {state : BeaconState preset fork} {after : BeaconState preset post}
+    -- The two states agree on which positions are active, in each epoch up to the bound.
     (kept : ActiveKept bound state after)
+    -- The current epoch of `after` is the one after that of `state`.
     (next : (getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1)
-    (le : (getCurrentEpoch state).toNat ≤ bound.toNat) {first : Nat}
+    -- The current epoch of `state` is at most the bound.
+    (le : (getCurrentEpoch state).toNat ≤ bound.toNat)
+    -- The window of the count starts at `first`, at or before the current epoch of `state`.
+    {first : Nat}
     (started : first ≤ (getCurrentEpoch state).toNat) :
+    -- The departures since `first` grow by those who leave at the current epoch of `state`.
     departedSince after first =
       departedSince state first + departingAt state (getCurrentEpoch state).toNat := by
   unfold departedSince

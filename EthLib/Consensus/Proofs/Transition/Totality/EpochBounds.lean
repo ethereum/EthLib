@@ -213,18 +213,23 @@ private theorem history_facts {config : Config} {checks : SignatureChecks}
     · subst kept
       exact ⟨rfl, Nat.le_succ_of_le (Nat.le_refl _), fun _ => Nat.le_succ_of_le (Nat.le_refl _)⟩
 
-/-- The history update splits an epoch into the steps before it, itself, and the steps after it.
-
-The steps before never raise the slashed balance sum and keep the historical records.
-
-The steps after keep the slashed balances and the historical records. -/
-private theorem history_cut {config : Config} {checks : SignatureChecks}
+/-- The history update splits an epoch into the steps before it, itself, and the steps after it. -/
+private theorem history_cut
+    -- A configuration and the signature checks.
+    {config : Config} {checks : SignatureChecks}
+    -- The epoch processing takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- The history update takes a state `before` to a state `mid`.
     ∃ before mid, action config checks .history before = .ok mid ∧
+      -- The steps before do not raise the sum of the slashed balances.
       slashedBalanceSum before ≤ slashedBalanceSum state ∧
+      -- The steps before keep the historical roots and summaries.
       before.historicalRoots = state.historicalRoots ∧
       before.historicalSummaries = state.historicalSummaries ∧
-      after.slashings = mid.slashings ∧ after.historicalRoots = mid.historicalRoots ∧
+      -- The steps after keep the slashed balances.
+      after.slashings = mid.slashings ∧
+      -- The steps after keep the historical roots and summaries.
+      after.historicalRoots = mid.historicalRoots ∧
       after.historicalSummaries = mid.historicalSummaries := by
   obtain ⟨before, mid, head, historyOk, tail⟩ := processEpoch_cut .history computed
   obtain ⟨summed, roots, summaries⟩ := head.transport
@@ -361,20 +366,19 @@ private theorem BalancesAligned.of_action {config : Config} {checks : SignatureC
     ⟨justification, payments, rotation, deposits⟩ computed
     ).toEpochFrame.toFrame
 
-/-- After one epoch, the effective balances sum to at most a fixed factor of the balances.
-
-The factor is the hysteresis quotient divided by that quotient less the downward multiplier.
-
-It says something only when the downward multiplier is below the quotient.
-
-On mainnet it is 4/3. -/
-theorem processEpoch_effectiveBalanceSum_le {config : Config} {checks : SignatureChecks}
-    -- The state must satisfy the state invariant.
-    --
-    -- The largest effective balances must be whole increments.
-    (holds : Invariant state) (maxAligned : MaxEffectiveBalancesAligned preset)
+/-- After one epoch, the effective balances sum to at most a fixed factor of the balances. -/
+theorem processEpoch_effectiveBalanceSum_le
+    -- A configuration and the signature checks.
+    {config : Config} {checks : SignatureChecks}
+    -- The state satisfies the state invariant.
+    (holds : Invariant state)
+    -- The largest effective balances are whole increments.
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    -- The epoch processing takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- The effective balances sum to at most a factor of the balances, 4/3 on mainnet.
     effectiveBalanceSum after *
+        -- The factor is Q / (Q - D) for the quotient Q and the downward multiplier D, if D < Q.
         (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
       balanceSum after * preset.HYSTERESIS_QUOTIENT.toNat := by
   obtain ⟨before, updated, head, updatedOk, tail⟩ := processEpoch_cut .effectiveBalances computed
@@ -508,12 +512,18 @@ theorem processSlots_validators_size_le {s t : BeaconState preset fork} {slot : 
   exact advanceSlots_validators_size_le _ advanced
 
 /-- From Gloas, a block adds no validator, so its transition adds only what its slots add. -/
-theorem stateTransition_validators_size_le (gloas : .glamsterdam ≤ fork)
+theorem stateTransition_validators_size_le
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- An engine, two states, a signed block and the flag for the signature and root checks.
     {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
     {validateResult : Bool}
+    -- The state transition takes `s` to `t`.
     (ok : stateTransition config checks engine s signed validateResult = .ok t) :
+    -- The current epoch does not go back.
     (getCurrentEpoch s).toNat ≤ (getCurrentEpoch t).toNat ∧
+      -- The registry grows by at most `MAX_PENDING_DEPOSITS_PER_EPOCH` per epoch crossed.
       t.validators.data.size ≤ s.validators.data.size +
         ((getCurrentEpoch t).toNat - (getCurrentEpoch s).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by

@@ -296,17 +296,31 @@ private theorem map_set_of_eq {β : Type} {l : List (Epoch × Gwei)} {i : Nat}
   · rfl
 
 /-- A validator that starts to exit stops owing its cost, and the bound grows by that cost. -/
-private theorem Holds.exit {a b : BeaconState preset fork} {r u i : Nat} {e : Epoch} {w : Gwei}
-    (holds : Holds config start ceiling a r u) (slot : b.slot = a.slot)
+private theorem Holds.exit
+    -- Two states, a bound, the budget spent, a position, an exit epoch and an effective balance.
+    {a b : BeaconState preset fork} {r u i : Nat} {e : Epoch} {w : Gwei}
+    -- The bounds hold at `a`, with the bound `r` and the budget `u` spent.
+    (holds : Holds config start ceiling a r u)
+    -- The slot stays.
+    (slot : b.slot = a.slot)
+    -- The validator at position `i` of `a` has no exit epoch and the effective balance `w`.
     (found : (keys a)[i]? = some (FAR_FUTURE_EPOCH, w))
-    (set : keys b = (keys a).set i (e, w)) (started : e ≠ FAR_FUTURE_EPOCH)
+    -- In `b`, only that validator changes, to the exit epoch `e` with the same balance.
+    (set : keys b = (keys a).set i (e, w))
+    -- The new exit epoch is set.
+    (started : e ≠ FAR_FUTURE_EPOCH)
+    -- The new exit epoch is at most the bound plus the cost of the validator.
     (epoch : e.toNat ≤ r + costK preset (FAR_FUTURE_EPOCH, w))
+    -- From Electra, the end of the exit queue is at most the bound plus that cost.
     (exitQueue : ∀ electra : .pectra ≤ fork,
       (b.earliestExitEpoch electra).toNat ≤ r + costK preset (FAR_FUTURE_EPOCH, w))
+    -- From Electra, the end of the consolidation queue is at most the bound plus that cost.
     (consolidationQueue : ∀ electra : .pectra ≤ fork,
       (b.earliestConsolidationEpoch electra).toNat ≤ r + costK preset (FAR_FUTURE_EPOCH, w))
+    -- From Electra, the churn carried is at most the start one or one churn bound at `a`.
     (churn : ∀ electra : .pectra ≤ fork, (b.exitBalanceToConsume electra).toNat ≤
       max (start.exitBalanceToConsume electra).toNat (exitChurnCeiling config a)) :
+    -- The bounds hold at `b`, with the bound grown by the cost and the same budget spent.
     Holds config start ceiling b (r + costK preset (FAR_FUTURE_EPOCH, w)) u := by
   have inside : i < (keys a).length := (List.getElem?_eq_some_iff.mp found).1
   have costs : (keys b).map (costK preset) = (keys a).map (costK preset) := by
@@ -345,13 +359,24 @@ private theorem Holds.exit {a b : BeaconState preset fork} {r u i : Nat} {e : Ep
     omega
 
 /-- A step that keeps each validator may move both queues, and spends the move from the budget. -/
-private theorem Holds.shift {a b : BeaconState preset fork} {r u c : Nat}
-    (holds : Holds config start ceiling a r u) (slot : b.slot = a.slot) (same : keys b = keys a)
+private theorem Holds.shift
+    -- Two states, a bound, the budget spent, and the move `c`.
+    {a b : BeaconState preset fork} {r u c : Nat}
+    -- The bounds hold at `a`, with the bound `r` and the budget `u` spent.
+    (holds : Holds config start ceiling a r u)
+    -- The slot stays.
+    (slot : b.slot = a.slot)
+    -- Each exit epoch and effective balance stays.
+    (same : keys b = keys a)
+    -- From Electra, the end of the exit queue is at most the bound plus `c`.
     (exitQueue : ∀ electra : .pectra ≤ fork, (b.earliestExitEpoch electra).toNat ≤ r + c)
+    -- From Electra, the end of the consolidation queue is at most the bound plus `c`.
     (consolidationQueue : ∀ electra : .pectra ≤ fork,
       (b.earliestConsolidationEpoch electra).toNat ≤ r + c)
+    -- From Electra, the churn carried is at most the start one or one churn bound at `a`.
     (churn : ∀ electra : .pectra ≤ fork, (b.exitBalanceToConsume electra).toNat ≤
       max (start.exitBalanceToConsume electra).toNat (exitChurnCeiling config a)) :
+    -- The bounds hold at `b`, with the bound and the budget spent both grown by `c`.
     Holds config start ceiling b (r + c) (u + c) := by
   refine ⟨?_, ?_, ?_, exitQueue, consolidationQueue, ?_, ?_⟩
   · have opens := holds.opens
@@ -408,13 +433,20 @@ private theorem placeInChurnQueue_bound {earliest first churn left₀ amount epo
     constructor <;> omega
 
 /-- A churn of exits that is computed is at least one increment and at most one churn bound. -/
-private theorem exitChurnLimitAtFork_bounds (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
+private theorem exitChurnLimitAtFork_bounds
+    -- The increment is positive.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
+    -- The least churn is at least one increment.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The largest churn of activations and exits is at least one increment.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
+    -- A state and the churn of exits computed from it.
     {s : BeaconState preset fork} {churn : Gwei}
       (computed : exitChurnLimitAtFork config s = .ok churn) :
+    -- The churn is at least one increment.
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ churn.toNat ∧
+      -- The churn is at most one churn bound.
       churn.toNat ≤ exitChurnCeiling config s := by
   unfold exitChurnLimitAtFork at computed
   split at computed
@@ -438,16 +470,23 @@ private theorem exitChurnLimitAtFork_bounds (increment : 0 < preset.EFFECTIVE_BA
 
 variable {start : BeaconState preset fork} {ceiling : Nat}
 
-/-- An exit churn spent within the bounds places its amount within its cost.
-
-The churn left over stays within its bound. -/
-private theorem exitChurn_bound (rates : Rates preset config) {a b : BeaconState preset fork}
+/-- An exit churn spent within the bounds places its amount within its cost. -/
+private theorem exitChurn_bound
+    -- The rates of the preset and the configuration are in order.
+    (rates : Rates preset config)
+    -- Two states, from Electra, an amount, an exit epoch, a bound and the budget spent.
+    {a b : BeaconState preset fork}
     {electra : .pectra ≤ fork} {amount : Gwei} {epoch : Epoch} {r u : Nat}
+    -- The bounds hold at `a`, with the bound `r` and the budget `u` spent.
     (holds : Holds config start ceiling a r u)
+    -- The exit churn for the amount takes `a` to `b` and gives `epoch`.
     (computed : computeExitEpochAndUpdateChurn config a electra amount = .ok (b, epoch)) :
+    -- `b` is `a` with a churn `left` carried and the exit queue ending at `epoch`.
     ∃ left, b = { a with
         exitBalanceToConsume := fun _ => left, earliestExitEpoch := fun _ => epoch } ∧
+      -- The epoch is at most the bound plus the cost of the amount.
       epoch.toNat ≤ r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ∧
+      -- The churn left over stays within the start one or one churn bound.
       left.toNat ≤ max (start.exitBalanceToConsume electra).toNat (exitChurnCeiling config a) := by
   -- The result is a pair, so the equation is taken apart by its components.
   obtain ⟨run, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps computed
@@ -553,16 +592,26 @@ section Exits
 variable {start : BeaconState preset fork} {ceiling : Nat}
 
 /-- An exit queue within the bounds places an amount within its cost, and keeps the registry. -/
-private theorem exitEpochAndUpdateChurnAtFork_bound (rates : Rates preset config)
+private theorem exitEpochAndUpdateChurnAtFork_bound
+    -- The rates of the preset and the configuration are in order.
+    (rates : Rates preset config)
+    -- Two states, an amount, an exit epoch, a bound and the budget spent.
     {a b : BeaconState preset fork}
     {amount : Gwei} {epoch : Epoch} {r u : Nat}
+    -- The bounds hold at `a`, with the bound `r` and the budget `u` spent.
     (holds : Holds config start ceiling a r u)
+    -- The exit queue of the fork, for the amount, takes `a` to `b` and gives `epoch`.
     (computed : exitEpochAndUpdateChurnAtFork config a amount = .ok (b, epoch)) :
+    -- The epoch is at most the bound plus the cost of the amount.
     epoch.toNat ≤ r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) ∧
+      -- The registry and the slot stay.
       b.validators = a.validators ∧ b.slot = a.slot ∧
+      -- From Electra, the end of the exit queue is at most the bound plus that cost.
       (∀ electra : .pectra ≤ fork, (b.earliestExitEpoch electra).toNat ≤
         r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1)) ∧
+      -- The end of the consolidation queue stays.
       b.earliestConsolidationEpoch = a.earliestConsolidationEpoch ∧
+      -- From Electra, the churn carried is at most the start one or one churn bound at `a`.
       ∀ electra : .pectra ≤ fork, (b.exitBalanceToConsume electra).toNat ≤
         max (start.exitBalanceToConsume electra).toNat (exitChurnCeiling config a) := by
   unfold exitEpochAndUpdateChurnAtFork at computed
@@ -693,16 +742,26 @@ private theorem depositRequests_balanceSum {electra : .pectra ≤ fork}
   simp only [balanceSum, kept]
 
 /-- A consolidation churn above the activation balance places its source within its cost. -/
-private theorem consolidationChurn_bound (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
+private theorem consolidationChurn_bound
+    -- The increment is positive.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
+    -- The increment is at most the least balance to activate.
     (activation : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    -- Two states, from Electra, an amount, the churn, an epoch and a bound.
     {a b : BeaconState preset fork} {electra : .pectra ≤ fork} {amount churn : Gwei}
     {epoch : Epoch} {r : Nat}
+    -- The bound covers the current epoch plus one and the longest lookahead.
     (opens : (getCurrentEpoch a).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ r)
+    -- The bound covers the end of the consolidation queue.
     (queue : (a.earliestConsolidationEpoch electra).toNat ≤ r)
+    -- The consolidation churn of `a` is `churn`.
     (churnOk : getConsolidationChurnLimit config a = .ok churn)
+    -- That churn is above the least balance to activate.
     (above : preset.MIN_ACTIVATION_BALANCE < churn)
+    -- The consolidation churn for the amount takes `a` to `b` and gives `epoch`.
     (computed :
       computeConsolidationEpochAndUpdateChurn config a electra amount = .ok (b, epoch)) :
+    -- The epoch is at most the bound plus the cost of the amount.
     epoch.toNat ≤ r + (amount.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 1) := by
   obtain ⟨run, ⟨⟩⟩ := computeConsolidationEpochAndUpdateChurn_steps computed
   -- The churn of the run is the one given.
@@ -718,14 +777,23 @@ private theorem consolidationChurn_bound (increment : 0 < preset.EFFECTIVE_BALAN
   exact (placeInChurnQueue_bound run.placed positive lower queue (by omega)).1
 
 /-- A consolidation that is accepted exits its source, which pays for the move of the queue. -/
-private theorem moves_queueConsolidation (rates : Rates preset config)
+private theorem moves_queueConsolidation
+    -- The rates of the preset and the configuration are in order.
+    (rates : Rates preset config)
+    -- Two states, from Electra, the indices, the source validator and the churn.
     {a b : BeaconState preset fork} {electra : .pectra ≤ fork}
     {sourceIndex targetIndex : ValidatorIndex} {source : Validator} {churn : Gwei}
+    -- The consolidation churn of `a` is `churn`.
     (churnOk : getConsolidationChurnLimit config a = .ok churn)
+    -- That churn is above the least balance to activate.
     (above : preset.MIN_ACTIVATION_BALANCE < churn)
+    -- The source index reads `source` in the registry.
     (sourceAt : a.validators.data[sourceIndex.toNat]? = some source)
+    -- The source has no exit epoch yet.
     (stays : source.exitEpoch = FAR_FUTURE_EPOCH)
+    -- Queueing the consolidation takes `a` to `b`.
     (computed : queueConsolidation config a electra sourceIndex source targetIndex = .ok b) :
+    -- The step keeps the bounds and spends nothing of the budget.
     Moves config start ceiling 0 a b := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   have fits := (Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
@@ -1052,34 +1120,54 @@ private theorem moves_operationsInput (rates : Rates preset config)
 end Others
 
 /-- The bounds of a block on both queues, the exit epochs and the churn carried for exits. -/
-private theorem processBlock_exits_churn {engine : ExecutionEngine preset fork}
+private theorem processBlock_exits_churn
+    -- An engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
+    -- The increment is at most the least churn.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The increment is at most the largest churn of activations and exits.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
+    -- The increment is at most the least balance to activate.
     (activation : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A ceiling.
     {ceiling : Nat}
+    -- The ceiling covers the first epoch at which a new exit can take effect.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
+    -- Before the block, each exit epoch that is set is at most the ceiling.
     (exits : ∀ validator ∈ state.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.exitEpoch.toNat ≤ ceiling)
+    -- From Electra, the ends of the exit and consolidation queues are at most the ceiling.
     (queues : ∀ electra : .pectra ≤ fork, (state.earliestExitEpoch electra).toNat ≤ ceiling ∧
       (state.earliestConsolidationEpoch electra).toNat ≤ ceiling)
+    -- A cap.
     {cap : Nat}
+    -- The cap is at least the bound on the supply of the block.
     (capped : balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         blockRewardCap preset state ≤ cap) :
+    -- A bound plus the cost owed after is within the ceiling, the cost owed and the new costs.
     ∃ reached, reached + exitCost preset after ≤
         ceiling + exitCost preset state + exitCostFrom preset after state.validators.data.size +
           partialExitCost preset cap block.body ∧
+      -- The bound covers the first epoch at which a new exit can take effect.
       (getCurrentEpoch after).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ reached ∧
+      -- The bound covers each exit epoch that is set after the block.
       (∀ validator ∈ after.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
         validator.exitEpoch.toNat ≤ reached) ∧
+      -- From Electra, the bound covers the end of the exit queue.
       ∀ electra : .pectra ≤ fork, (after.earliestExitEpoch electra).toNat ≤ reached ∧
+        -- The bound covers the end of the consolidation queue.
         (after.earliestConsolidationEpoch electra).toNat ≤ reached ∧
+        -- The churn carried is at most the one before or one churn bound after.
         (after.exitBalanceToConsume electra).toNat ≤
           max (state.exitBalanceToConsume electra).toNat (exitChurnCeiling config after) := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
@@ -1107,25 +1195,27 @@ private theorem processBlock_exits_churn {engine : ExecutionEngine preset fork}
       final.churn electra⟩⟩
 
 
-/-- A block raises the end of each exit queue, plus the cost still owed, by a bounded amount.
-
-After the block, some bound covers each exit epoch that is set and, from Electra, both queue ends.
-
-That bound plus the cost still owed is at most the ceiling plus the cost owed before the block. -/
-theorem processBlock_exits {engine : ExecutionEngine preset fork}
+/-- A block raises the end of each exit queue, plus the cost still owed, by a bounded amount. -/
+theorem processBlock_exits
+    -- An engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
-    -- It is at most the least churn, the largest churn and the least balance to activate.
+    -- The increment is at most the least churn.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The increment is at most the largest churn of activations and exits.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
+    -- The increment is at most the least balance to activate.
     (activation : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The withdrawal delay is positive, so no exit that succeeds lands on the far future epoch.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A ceiling.
     {ceiling : Nat}
-    -- A ceiling covers the first epoch at which a new exit can take effect.
+    -- The ceiling covers the first epoch at which a new exit can take effect.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
     -- Before the block, each exit epoch that is set is at most that ceiling.
     (exits : ∀ validator ∈ state.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
@@ -1133,48 +1223,54 @@ theorem processBlock_exits {engine : ExecutionEngine preset fork}
     -- From Electra, the ends of the exit and consolidation queues are at most that ceiling too.
     (queues : ∀ electra : .pectra ≤ fork, (state.earliestExitEpoch electra).toNat ≤ ceiling ∧
       (state.earliestConsolidationEpoch electra).toNat ≤ ceiling)
+    -- A cap, which bounds the balances where each withdrawal request of the block runs.
     {cap : Nat}
-    -- A cap is at least the bound on the supply of the block.
-    --
-    -- It then bounds the sum of the balances where each withdrawal request of the block runs.
+    -- The cap is at least the bound on the supply of the block.
     (capped : balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         blockRewardCap preset state ≤ cap) :
+    -- A bound plus the cost still owed is at most the ceiling plus the cost owed before.
     ∃ reached, reached + exitCost preset after ≤
         -- It adds the cost of the validators that joined in the block.
         ceiling + exitCost preset state + exitCostFrom preset after state.validators.data.size +
-          -- It also adds the cost of the withdrawal requests of the block.
-          --
-          -- Their amounts are capped.
+          -- It also adds the cost of the withdrawal requests of the block, with capped amounts.
           partialExitCost preset cap block.body ∧
       -- The bound also covers the first epoch at which a new exit can take effect.
       (getCurrentEpoch after).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ reached ∧
+      -- The bound covers each exit epoch that is set after the block.
       (∀ validator ∈ after.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
         validator.exitEpoch.toNat ≤ reached) ∧
+      -- From Electra, the bound covers the end of the exit queue.
       ∀ electra : .pectra ≤ fork, (after.earliestExitEpoch electra).toNat ≤ reached ∧
+        -- The bound covers the end of the consolidation queue.
         (after.earliestConsolidationEpoch electra).toNat ≤ reached := by
   obtain ⟨reached, potential, opens, exited, queued⟩ := processBlock_exits_churn computed
     increment minimum maximum activation delay first exits queues capped
   exact ⟨reached, potential, opens, exited, fun electra =>
     ⟨(queued electra).1, (queued electra).2.1⟩⟩
 
-/-- From Electra, the churn carried for exits after a block is within a bound.
-
-That bound is the larger of the churn before the block and one churn bound after it. -/
-theorem processBlock_exitBalanceToConsume_le {engine : ExecutionEngine preset fork}
+/-- From Electra, the churn carried for exits after a block is within a bound. -/
+theorem processBlock_exitBalanceToConsume_le
+    -- An engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
-    -- It is at most the least churn, the largest churn and the least balance to activate.
+    -- The increment is at most the least churn.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The increment is at most the largest churn of activations and exits.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
+    -- The increment is at most the least balance to activate.
     (activation : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) :
+    -- The churn carried is at most the larger of the one before and one churn bound after.
     (after.exitBalanceToConsume electra).toNat ≤
       max (state.exitBalanceToConsume electra).toNat (exitChurnCeiling config after) := by
   -- Any ceiling above every epoch of 64 bits meets the hypotheses on the queues.
@@ -1187,27 +1283,27 @@ theorem processBlock_exitBalanceToConsume_le {engine : ExecutionEngine preset fo
     (Nat.le_refl _)
   exact (queued electra).2.2
 
-/-- At the turn of an attester slashing of a block, a bound covers the exits.
-
-The turn is the state that the steps before that attester slashing reach.
-
-The bound covers the first epoch of a new exit and each exit epoch that is set.
-
-From Electra it also covers the end of the exit queue. -/
-theorem slashingTurn_exits {engine : ExecutionEngine preset fork}
+/-- At the turn of an attester slashing of a block, a bound covers the exits. -/
+theorem slashingTurn_exits
+    -- An engine, the state before the block, the state at the turn, a block and a position `j`.
+    {engine : ExecutionEngine preset fork}
     {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    -- The turn is the state that the steps before the attester slashing at `j` reach.
     (turned : SlashingTurn config checks engine state block j turn)
     -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
-    -- It is at most the least churn, the largest churn and the least balance to activate.
+    -- The increment is at most the least churn.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The increment is at most the largest churn of activations and exits.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
+    -- The increment is at most the least balance to activate.
     (activation : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A ceiling.
     {ceiling : Nat}
-    -- A ceiling covers the first epoch of a new exit.
+    -- The ceiling covers the first epoch of a new exit.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
     -- Before the block, each exit epoch that is set is at most that ceiling.
     (exits : ExitsBelow state ceiling)
@@ -1220,16 +1316,15 @@ theorem slashingTurn_exits {engine : ExecutionEngine preset fork}
     ∃ reached, reached + exitCost preset turn ≤
         -- It adds the cost of the validators that joined.
         ceiling + exitCost preset state + exitCostFrom preset turn state.validators.data.size +
-          -- From Gloas it also adds the cost of the withdrawal requests of the parent payload.
-          --
-          -- Their amounts are capped.
+          -- From Gloas it adds the cost of the withdrawal requests of the parent payload, capped.
           (if .glamsterdam ≤ fork then partialExitCost preset cap block.body else 0) ∧
+      -- The bound covers the first epoch of a new exit.
       (getCurrentEpoch turn).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ reached ∧
+      -- The bound covers each exit epoch that is set at the turn.
       ExitsBelow turn reached ∧
-      -- From Electra the churn carried for exits is at most one of two bounds, whichever is larger.
-      --
-      -- They are the churn before the block and the exit churn ceiling of the turn.
+      -- From Electra, the bound covers the end of the exit queue.
       ∀ electra : .pectra ≤ fork, (turn.earliestExitEpoch electra).toNat ≤ reached ∧
+        -- The churn carried is at most the one before the block or the churn ceiling of the turn.
         (turn.exitBalanceToConsume electra).toNat ≤
           max (state.exitBalanceToConsume electra).toNat (exitChurnCeiling config turn) := by
   obtain ⟨input, proposed, started, proposersOk, attestersOk⟩ := turned

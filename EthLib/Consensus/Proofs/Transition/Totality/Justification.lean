@@ -196,20 +196,22 @@ private theorem finalizes_exists_ok {source gap : Epoch}
   · exact ⟨source + gap == currentEpoch, by simp [addChecked_of_lt fits, liftArith, liftAccessor,
       Except.mapError, bind, Except.bind, pure, Except.pure]⟩
 
-/-- The votes are weighed when the products fit, the roots succeed and the sums of epochs fit.
-
-The roots are those of the first blocks of the previous and the current epoch.
-
-The products are the target balances times three and the active balance times two.
-
-The sums are the previous justified epoch plus three and the current one plus two. -/
-private theorem weighJustificationAndFinalization_exists_ok {total previous current : Gwei}
+/-- The votes are weighed when the products fit, the roots succeed and the sums of epochs fit. -/
+private theorem weighJustificationAndFinalization_exists_ok
+    -- The active balance, and the target balances of the previous and the current epoch.
+    {total previous current : Gwei}
+    -- The root of the first block of the previous epoch is read.
     (previousRoot : ∃ root, getBlockRoot state (getPreviousEpoch state) = .ok root)
+    -- The root of the first block of the current epoch is read.
     (currentRoot : ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root)
+    -- The active balance times two, and each target balance times three, are below `2^64`.
     (totalFits : total.toNat * 2 < 2 ^ 64) (previousFits : previous.toNat * 3 < 2 ^ 64)
     (currentFits : current.toNat * 3 < 2 ^ 64)
+    -- The previous justified epoch plus three is below `2^64`.
     (oldPrevious : state.previousJustifiedCheckpoint.epoch.toNat + 3 < 2 ^ 64)
+    -- The current justified epoch plus two is below `2^64`.
     (oldCurrent : state.currentJustifiedCheckpoint.epoch.toNat + 2 < 2 ^ 64) :
+    -- Weighing the votes succeeds.
     ∃ after, weighJustificationAndFinalization state total previous current = .ok after := by
   unfold weighJustificationAndFinalization
   dsimp only
@@ -324,16 +326,9 @@ theorem getMatchingTargetAttestations_exists_ok (before : fork < .altair) {epoch
     simp [empty, read, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Justification and finalization succeed at the last slot of an epoch, under bounds on the state.
-
-From Altair each list of participation flags must have one entry for each validator.
-
-Before Altair the committee and the signers of each recent pending attestation must succeed.
-
-The invariant of the state transition does not carry either of these two yet. -/
+-/
 theorem processJustificationAndFinalization_total
-    -- An epoch of the preset must have two slots at least.
-    --
-    -- Its buffer of block roots must reach the epoch before.
+    -- An epoch of the preset has two slots at least, and its root buffer reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
@@ -345,8 +340,13 @@ theorem processJustificationAndFinalization_total
     (settled : JustifiedSettled state)
     -- Three times the sum of one increment and all effective balances must be below 2^64.
     (summed : 3 * (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state) < 2 ^ 64)
-    (sized : ParticipationMatches state) (resolved : PendingResolved state) :
+    -- From Altair, each list of participation flags must have one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved state) :
+    -- Justification and finalization succeed.
     ∃ after, processJustificationAndFinalization state = .ok after := by
+  -- The invariant of the state transition does not carry the last two hypotheses yet.
   by_cases early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1
   · by_cases altair : .altair ≤ fork
     · exact ⟨state, processJustificationAndFinalization_early_altair altair early⟩

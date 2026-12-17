@@ -238,19 +238,27 @@ theorem potentialShare_of_withdrawable {validator : Validator}
     potentialShare validator balance epoch = balance := by
   simp [potentialShare, unslashed, exiting, withdrawable]
 
-/-- One consolidation moves an amount from a source whose share is its balance to a target.
-
-So it does not raise the shares. -/
-theorem shareSum_consolidate {s lowered raised : BeaconState preset fork}
+/-- One consolidation moves an amount from a source whose share is its balance to a target. -/
+theorem shareSum_consolidate
+    -- A state, the state after the source is lowered, and the state after the target is raised.
+    {s lowered raised : BeaconState preset fork}
+    -- A consolidation, its source validator, the balance of the source and an epoch.
     {consolidation : PendingConsolidation} {source : Validator} {balance : Gwei} {epoch : Nat}
+    -- The source index reads `source` in `s`.
     (found : getValidator s consolidation.sourceIndex = .ok source)
+    -- The source is not slashed, and it has an exit epoch.
     (unslashed : source.slashed = false) (exiting : source.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The withdrawable epoch of the source is at or before `epoch`.
     (withdrawable : source.withdrawableEpoch.toNat ≤ epoch)
+    -- The balance of the source is `balance`.
     (held : getBalance s consolidation.sourceIndex = .ok balance)
+    -- The source loses the lesser of its balance and its effective balance.
     (loweredOk : decreaseBalance s consolidation.sourceIndex
       (min balance source.effectiveBalance) = .ok lowered)
+    -- The target gains that same amount.
     (raisedOk : increaseBalance lowered consolidation.targetIndex
       (min balance source.effectiveBalance) = .ok raised) :
+    -- The sum of the shares at `epoch` does not rise.
     shareSum raised epoch ≤ shareSum s epoch := by
   obtain ⟨inside, stored⟩ := Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp found)
   have read : s.balances.data[consolidation.sourceIndex.toNat]? = some balance := by
@@ -299,16 +307,21 @@ theorem shareSum_consolidate {s lowered raised : BeaconState preset fork}
   unfold shareSum at bound ⊢
   omega
 
-/-- One pass over the pending consolidations does not raise the shares.
-
-Each source that moves a balance has an exit and can withdraw by the next epoch. -/
-theorem shareSum_passPendingConsolidations {nextEpoch : Epoch} {epoch : Nat}
+/-- One pass over the pending consolidations does not raise the shares. -/
+theorem shareSum_passPendingConsolidations
+    -- The next epoch, and an epoch at which the shares are read.
+    {nextEpoch : Epoch} {epoch : Nat}
+    -- The next epoch is at or before `epoch`.
     (late : nextEpoch.toNat ≤ epoch) :
+    -- For a list of consolidations, a state and the result of the pass.
     ∀ {consolidations : List PendingConsolidation} {s : BeaconState preset fork} {result},
+      -- The source of each consolidation is in the registry, and it has an exit epoch.
       (∀ c ∈ consolidations, ∃ validator,
         s.validators.data[c.sourceIndex.toNat]? = some validator ∧
           validator.exitEpoch ≠ FAR_FUTURE_EPOCH) →
+      -- The pass over the consolidations, from `s`, gives `result`.
       passPendingConsolidations nextEpoch s consolidations = .ok result →
+      -- The sum of the shares at `epoch` does not rise.
       shareSum result.1 epoch ≤ shareSum s epoch
   | [], _, _, _, computed => by
     simp only [passPendingConsolidations, pure, Except.pure, Except.ok.injEq] at computed

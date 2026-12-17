@@ -98,21 +98,30 @@ theorem potentialRise_executionRequests {epoch : Nat} {s t : BeaconState preset 
         consolidations)
   simpa using whole
 
-/-- The operations run the slashings, the attestations, then the steps that bring deposits.
-
-The slashings bring only their share of the new slashed balances. -/
-theorem potentialRise_operations {epoch : Nat} {input last : BeaconState preset fork}
+/-- The operations run the slashings, the attestations, then the steps that bring deposits. -/
+theorem potentialRise_operations
+    -- An epoch, the states before and after the operations, a block body and the parent slot.
+    {epoch : Nat} {input last : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    (caps : CapOrder preset) (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawal delay is positive.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The operations of the body take `input` to `last`.
     (computed : processOperations config checks input body parentSlot = .ok last) :
+    -- The proposer slashings take `input` to a state `proposersDone`.
     ∃ proposersDone slashingsDone attested,
       body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) input =
         .ok proposersDone ∧
+      -- The attester slashings then give `slashingsDone`.
       body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
         proposersDone = .ok slashingsDone ∧
+      -- The attestations then give `attested`.
       body.attestations.data.toList.foldlM (processAttestation config checks · parentSlot ·)
         slashingsDone = .ok attested ∧
+      -- The slashings bring only their share of the new slashed balances.
       PotentialRise epoch 0 input slashingsDone ∧
+      -- The rest brings the deposits before Heze, and the requests from Electra and before Gloas.
       PotentialRise epoch
         ((if before : fork < .hegota then
           ((body.deposits before).data.toList.map (·.data.amount.toNat)).sum else 0) +
@@ -171,23 +180,24 @@ theorem potentialRise_operations {epoch : Nat} {input last : BeaconState preset 
   simp only [early, gloas, ↓reduceDIte]
   simpa using whole
 
-/-- A block raises the supply potential at its epoch by at most what flows in.
-
-Those amounts are the bound of a block on the rise of the supply. -/
+/-- A block raises the supply potential at its epoch by at most what flows in. -/
 theorem processBlock_supplyPotential_le {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
     -- Each validator has a balance.
     (matched : BalancesMatch state)
     -- Each effective balance is at most the cap of its validator.
-    --
+    (capped : EffectiveBalancesCapped state)
     -- The caps of the preset are in order.
-    (capped : EffectiveBalancesCapped state) (caps : CapOrder preset)
+    (caps : CapOrder preset)
     -- Each slashed validator has an assigned exit, so it cannot switch to compounding credentials.
     (exiting : SlashedExitAssigned state)
     -- The withdrawal delay is positive, so a slashing in the block starts an exit.
     (withdrawable : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The supply potential at the current epoch of `state` rises by at most these amounts.
     supplyPotential after (getCurrentEpoch state).toNat ≤
+      -- The amounts of the deposits and the deposit requests of the block flow in.
       supplyPotential state (getCurrentEpoch state).toNat + blockDepositAmount block.body +
         -- A slashing pays at most the whistleblower reward.
         (slashedBalanceSum after - slashedBalanceSum state) /
@@ -197,6 +207,7 @@ theorem processBlock_supplyPotential_le {engine : ExecutionEngine preset fork}
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
         -- The sync aggregate pays at most its own bound.
         syncRewardCap preset state := by
+  -- Those amounts are the bound of a block on the rise of the supply.
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   have started := OperationsInput.of_run run.input
   obtain ⟨proposersDone, first, attested, proposersOk, slashingsOk, attestedOk, slashed,
