@@ -91,10 +91,12 @@ A successful check cannot tell you whether an attester used the permitted leaf.
 
 The [pinned validator guide](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/validator.md#protection-best-practices) leaves the choice of a fresh leaf to the signer.
 The signer must account for earlier uses of the key, including [leaf zero for the registration proof of possession](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#reusing-leaf-0-for-proofs-of-possession).
-The [150-byte revision of EIP-8483](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8483.md#reusing-a-leaf-for-proofs-of-possession) accepts a proof at any leaf, so a signer must know which leaf the registration tool used.
+The [150-byte revision of EIP-8483](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8483.md#reusing-a-leaf-for-proofs-of-possession) accepts a proof at any leaf.
+For consensus signing, the signer must exclude every leaf the registration tool may have used with that key, including on earlier attempts.
 
 [Draft EIP-8559](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8559.md#motivation) also assumes signer choice.
-Its [rules for importing signing history](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8559.md#conditions) do not resolve which leaves a consensus verifier should accept.
+The signer must treat every leaf in an [imported range for that key](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8559.md#additional-information) as used, even if the key never signed at that leaf.
+The draft's [rules for importing signing history](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8559.md#conditions) do not resolve which leaves a consensus verifier should accept.
 
 If the package is missing or uses another protocol, the call raises an exception when it needs an aggregate proof.
 Any other failure of the verifier, except a malformed or rejected proof, also raises.
