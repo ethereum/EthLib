@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
 public import EthLib.Consensus.Proofs.Transition.BlockRoots
 public import EthLib.Consensus.Proofs.Transition.PayloadInputs
 public import EthLib.Consensus.Proofs.Transition.Slot
+import EthLib.Consensus.Proofs.Transition.StateTransition
 
 /-!
 # Proofs: the stores that the handlers reach
@@ -885,5 +886,47 @@ theorem Reachable.getHead_eq_ghost_withBoost_of_gloas {state : BeaconState prese
   Store.getHead_eq_ghost_withBoost_of_gloas _ gloas noDecision justifiedState tree someViable found
 
 end Store
+
+section OnBlock
+
+variable {config : Config} {checks : SignatureChecks} {store : Store preset fork}
+  {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+
+/-- A new block that the block handler accepts passes the block step of the transition.
+
+That step runs on the state of its parent, advanced to the slot of the block. -/
+theorem processBlock_of_onBlock {after : Store preset fork}
+    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The handler accepts a block that the store holds, whatever its body.
+    --
+    -- So the block must be new for the handler to run the block step on it.
+    (new : ¬ store.blocks.contains blockRoot)
+    (added : store.onBlock config checks sources signed = .ok after) :
+    ∃ pre advanced computed, store.blockStates[signed.message.parentRoot]? = some pre ∧
+      processSlots config checks pre signed.message.slot = .ok advanced ∧
+      advanced.slot = signed.message.slot ∧
+      processBlock config checks sources.engine advanced signed.message = .ok computed := by
+  obtain ⟨-, -, pre, _, found, transition, -⟩ := Store.onBlock_new root new added
+  obtain ⟨run, -⟩ := stateTransition_steps transition
+  exact ⟨pre, run.advanced, _, found, run.advancedOk, run.advanced_slot, run.block.processedOk⟩
+
+/-- A new block that the handler accepts comes after its parent block.
+
+The state that the store keeps for the parent comes at or after the slot of the parent block. -/
+theorem parentSlot_of_onBlock {after : Store preset fork} {orphanParent : Root}
+    (linked : store.Linked orphanParent)
+    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    (new : ¬ store.blocks.contains blockRoot)
+    (added : store.onBlock config checks sources signed = .ok after)
+    {parent : BeaconBlock preset fork}
+    (parentKnown : store.blocks[signed.message.parentRoot]? = some parent) :
+    parent.slot < signed.message.slot := by
+  obtain ⟨pre, _, _, stored, slots, -, -⟩ := processBlock_of_onBlock root new added
+  obtain ⟨block, blockFound, slotLe⟩ := linked.stateAfter _ _ stored
+  -- The store keeps one block for the parent root, and the slots move past the slot of its state.
+  obtain rfl : block = parent := Option.some.inj (blockFound.symm.trans parentKnown)
+  exact UInt64.lt_of_le_of_lt slotLe (processSlots_slot slots).1
+
+end OnBlock
 
 end EthLib.Consensus

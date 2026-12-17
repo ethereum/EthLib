@@ -94,8 +94,6 @@ private theorem PaymentRelease.of_fields_after {gloas : .glamsterdam ≤ fork}
 
 /-- From Gloas, the parent payload releases at most the parent payment, closed after the header.
 
-A full parent whose payment is in the window releases exactly that payment.
-
 The hypotheses are those of the step of the parent payload and the header. -/
 private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
     {block : BeaconBlock preset fork} {parented : BeaconState preset fork}
@@ -110,10 +108,12 @@ private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
       (∀ slot ∈ released, ¬ PaymentOpen after gloas slot) ∧
       -- At most the slot of the latest block is released.
       released.Sublist [state.latestBlockHeader.slot] ∧
-      -- Exactly that slot when the parent is full and its payment is in the window.
+      -- Exactly that slot when the parent is full and its payment is in the window, or open late.
       ((block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
           (state.latestExecutionPayloadBid gloas).blockHash →
-        PaymentInWindow state gloas state.latestBlockHeader.slot →
+        PaymentInWindow state gloas state.latestBlockHeader.slot ∨
+            (slotPaymentPosition state state.latestBlockHeader.slot = none ∧
+              PaymentOpen state gloas state.latestBlockHeader.slot) →
         released = [state.latestBlockHeader.slot]) := by
   have older := latestBlockHeader_slot_lt_of_processBlockHeader parentOk headedOk
   have parentHeader : parented.latestBlockHeader = state.latestBlockHeader :=
@@ -138,7 +138,7 @@ private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
     exact closed) kept headedOk
   -- Settling a payment in the window releases exactly it.
   exact ⟨released, release.of_fields_after kept (by rw [parentHeader, settledHeader]), closes,
-    sub, fun _ inWindow => exact (.inl inWindow)⟩
+    sub, fun _ paid => exact paid⟩
 
 /-- From Gloas, the parent payload and the header of a block release at most the parent payment.
 
@@ -247,10 +247,10 @@ theorem processBlock_paymentRelease (positive : preset.PaymentQuorumPositive)
   rw [headedSlot]
   exact release.past slot member
 
-/-- From Gloas, a block whose bid builds on the payload of its parent releases the parent payment.
-
-The window must hold that payment with a positive amount. -/
-theorem processBlock_release_of_full (positive : preset.PaymentQuorumPositive)
+/-- From Gloas, a block whose bid builds on its parent's payload releases its parent's payment. -/
+theorem processBlock_paymentRelease_of_full
+    -- The preset needs a positive payment quorum and at least two slots in an epoch.
+    (positive : preset.PaymentQuorumPositive)
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
     -- The builder debt invariant must hold before the block.
     {block : BeaconBlock preset fork} (holds : BuilderDebtCovered state gloas)
@@ -263,8 +263,11 @@ theorem processBlock_release_of_full (positive : preset.PaymentQuorumPositive)
     -- The bid of the block builds on the block hash of the latest bid: the parent is full.
     (full : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       (state.latestExecutionPayloadBid gloas).blockHash)
-    -- The window holds the payment of the parent with a positive amount.
-    (inWindow : PaymentInWindow state gloas state.latestBlockHeader.slot)
+    -- The parent payment is open: in the window with a positive amount, or late past the window.
+    (opened : PaymentInWindow state gloas state.latestBlockHeader.slot ∨
+      (slotPaymentPosition state state.latestBlockHeader.slot = none ∧
+        PaymentOpen state gloas state.latestBlockHeader.slot))
+    -- The block step succeeds.
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
     -- The parent payload queues exactly the withdrawal of the parent payment.
     ∃ parented : BeaconState preset fork,
@@ -283,11 +286,11 @@ theorem processBlock_release_of_full (positive : preset.PaymentQuorumPositive)
   rw [same] at headedOk'
   obtain ⟨exactly, exactRelease, -, -, exact⟩ :=
     parentPayload_release holds.parentFresh bidAt parentOk headedOk'
-  rw [exact full inWindow] at exactRelease
-  -- Both releases add the same withdrawals to the queue, so they have the same length.
-  have lengths := congrArg List.length (release.queue.symm.trans exactRelease.queue)
-  simp only [List.length_append, List.length_map, Nat.add_left_cancel_iff] at lengths
-  obtain rfl := sub.eq_of_length (by rw [lengths])
+  rw [exact full opened] at exactRelease
+  -- Both releases queue the same withdrawals, so they release lists of the same length.
+  have lengths := congrArg List.length (release.map_eq exactRelease)
+  rw [List.length_map, List.length_map] at lengths
+  obtain rfl := sub.eq_of_length lengths
   exact ⟨parented, parentOk, release, step, closes _ (List.mem_singleton_self _)⟩
 
 /-- From Gloas, a block releases at most the payment of its parent, and drops a prefix of the queue.

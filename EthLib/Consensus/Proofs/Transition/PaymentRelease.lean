@@ -110,6 +110,15 @@ structure PaymentRelease (state after : BeaconState preset fork) (gloas : .glams
   -- The slot of the state does not go back.
   forward : state.slot ≤ after.slot
 
+/-- Two releases between the same two states queue the same withdrawals.
+
+So the withdrawals that a release queues are fixed by its two states. -/
+theorem PaymentRelease.map_eq {gloas : .glamsterdam ≤ fork} {released other : List Slot}
+    (one : PaymentRelease state after gloas released)
+    (two : PaymentRelease state after gloas other) :
+    released.map (openWithdrawal state gloas) = other.map (openWithdrawal state gloas) :=
+  List.append_cancel_left (one.queue.symm.trans two.queue)
+
 /-- The withdrawal that pays an open payment has a positive amount. -/
 theorem openWithdrawal_amount_pos {gloas : .glamsterdam ≤ fork} {slot : Slot}
     (opened : PaymentOpen state gloas slot) :

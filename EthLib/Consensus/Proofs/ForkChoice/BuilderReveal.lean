@@ -1,8 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.HonestProposal
-public import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal
-
+import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal
 import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 
 /-!
@@ -10,7 +9,7 @@ import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 
 The honest proposer of the next slot builds on a payload that its payload committee saw on time.
 
-[EIP-7732] states builder reveal safety under "Fork choice"; this is its half in the fork choice.
+[EIP-7732] states builder reveal safety under "Fork choice"; this is the step of an honest proposer.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#fork-choice
 -/
@@ -29,20 +28,23 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
 
 /-- The honest proposer of the next slot builds on the full block of a timely, available payload. -/
-theorem ProposalAt.buildsOnFull_of_timely {anchor : Store preset fork}
-    -- The honest stores start from the anchor store, whose block is no later than its state.
+theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
+    -- The honest stores start from the anchor store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- A slot has a duration.
     (slots : 0 < config.SLOT_DURATION_MS)
     -- An honest validator proposes a block at the slot `next`, at the event `n`.
     {v : ValidatorIndex} (honest : v ∈ J) {next : Slot} {time n : ℕ}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v next time n signed)
-    -- An assumption on roots: the proposer's store holds no block at the anchor's parent root.
+    -- The parent root of the anchor names no block of the proposer's store.
     (unknown : ((e.world n).state v).blocks[anchorBlock.parentRoot]? = none)
     -- From Gloas, the proposer's store holds a block of the slot before `next` at `root`.
     {gloas : .glamsterdam ≤ fork} {root : Root} {block : BeaconBlock preset fork}
     (found : ((e.world n).state v).blocks[root]? = some block)
+    -- That block is of the slot just before `next`.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     -- That store has verified the payload of the block.
     (verified : ((e.world n).state v).isPayloadVerified gloas root = true)
@@ -54,11 +56,12 @@ theorem ProposalAt.buildsOnFull_of_timely {anchor : Store preset fork}
     (availableFound :
       (((e.world n).state v).payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
     (available : ptcThreshold preset < availableVotes.toList.countP (· == some true))
-    -- The full node of the block is viable in that store.
+    -- The store computes its viable nodes.
     {nodes : List ForkChoiceNode}
     (tree : ((e.world n).state v).getFilteredNodeTree config = .ok nodes)
+    -- Its full node is among the viable nodes.
     (fullIn : ⟨root, .full⟩ ∈ nodes)
-    -- The head of that store goes through the block.
+    -- The head of that store goes through the block, so the head is a node of the block.
     (through : ∀ head, ((e.world n).state v).getHead config = .ok head →
       ((e.world n).state v).isAncestor head ⟨root, .pending⟩ = .ok true) :
     -- The proposed block has the block as its parent.
@@ -79,19 +82,15 @@ theorem ProposalAt.buildsOnFull_of_timely {anchor : Store preset fork}
     verified timelyFound timely availableFound available tree fullIn headOk (through head headOk)
   -- The parent of the accepted block sits before the slot `next`.
   obtain ⟨after, added⟩ := proposal.accepted
-  have parentBelow : parent.slot < next := by
-    cases rootOk : Serialization.Ssz.SszType.hashTreeRoot signed.message with
-    | error err => simp [Store.onBlock, rootOk, bind, Except.bind, Except.mapError] at added
-    | ok blockRoot =>
-      obtain ⟨run⟩ := Store.onBlock_run rootOk (by simp [proposal.fresh blockRoot rootOk]) added
-      -- The state of the parent sits at or after the parent, and before the new block.
-      obtain ⟨pre, preFound, transition⟩ := run.parentState
-      obtain ⟨known, knownFound, knownLe⟩ := linked.stateAfter _ _ preFound
-      rw [parentFound, Option.some.injEq] at knownFound
-      subst knownFound
-      have earlier := (stateTransition_slot transition).1
-      rw [proposal.inSlot] at earlier
-      exact UInt64.lt_of_le_of_lt knownLe earlier
+  obtain ⟨blockRoot, rooted⟩ :
+      ∃ blockRoot, Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok blockRoot := by
+    revert added
+    unfold Store.onBlock
+    cases Serialization.Ssz.SszType.hashTreeRoot signed.message <;>
+      simp [Except.mapError, bind, Except.bind]
+  have parentBelow : parent.slot < next := proposal.inSlot ▸
+    parentSlot_of_onBlock linked rooted (by simp [proposal.fresh blockRoot rooted]) added
+      parentFound
   -- So the parent sits at or before the slot of the block.
   have parentLe : parent.slot ≤ block.slot := by
     have sum := (Uint64.addChecked_ok_iff.mp nextOk).2
@@ -99,20 +98,17 @@ theorem ProposalAt.buildsOnFull_of_timely {anchor : Store preset fork}
     rw [UInt64.le_iff_toNat_le]
     simp only [UInt64.toNat_one] at sum
     omega
-  -- The walk from the head to the slot of the block stops at the head.
-  have walk := Store.getAncestor_of_le (headRoot ▸ parentFound) parentLe
-  simp only [Store.isAncestor, Store.block_ok_iff.mpr found, walk, gloas, ↓reduceIte, bind,
-    Except.bind, pure, Except.pure, Except.ok.injEq] at full
-  simp only [Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true] at full
-  obtain ⟨rootEq, fullEq⟩ := full
-  have parentRoot := headRoot.symm.trans rootEq
-  refine ⟨parentRoot, ?_⟩
+  -- The head descends from the full node of the block, so its walk reaches that node.
+  obtain ⟨reached, reachedFound, walked⟩ := (Store.isAncestor_full_iff gloas).mp full
+  obtain rfl : reached = block := Option.some.inj (reachedFound.symm.trans found)
+  -- The walk from the head to the slot of the block stops at the head, so the head is that node.
+  rw [Store.getAncestor_of_le (headRoot ▸ parentFound) parentLe, Except.ok.injEq] at walked
+  subst walked
+  refine ⟨headRoot.symm, ?_⟩
   -- The parent is the block, and the head is its full node.
-  rw [parentRoot, found, Option.some.injEq] at parentFound
+  rw [← headRoot, found, Option.some.injEq] at parentFound
   subst parentFound
   -- A full parent status means that the bid builds on the block hash of the parent bid.
-  by_contra differs
-  simp only [Store.parentPayloadStatus, gloas, differs, dite_true, ↓reduceIte] at status
-  simp [← status] at fullEq
+  exact (Store.parentPayloadStatus_eq_full_iff gloas).mp status
 
 end EthLib.Consensus.Models.Network

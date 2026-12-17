@@ -12422,19 +12422,29 @@ Honest duties follow the assignment of the network model, not the committees of 
 No theorem yet bounds the payment that the quorum releases by these voters, nor states proposer payment, which #6515 tracks.
 For that, the epoch step must keep the payments until its step of the payments, and the run must start where the weight is zero.
 
-`ProposalAt.buildsOnFull_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the half of builder reveal safety of EIP-7732 in the fork choice, in the network model.
+`ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
 Assume that the store has verified the payload of the block, that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
 Assume also that the head of the store goes through the block.
-Then the proposal has the block as its parent, and its bid builds on the block hash of the bid of that block, so its parent is full.
+The duty puts the block of the head before the slot of the proposal, so that assumption says that the head is a node of the block, and it alone makes the block the parent of the proposal.
+The theorem derives that the head is the full node, so the bid of the proposal builds on the block hash of the bid of that block, and its parent is full.
 The theorem takes the proposer's store as it is, so it does not show how the votes of the payload committee reach that store under synchrony.
 The assumption on the head is a statement on the weights of the votes in that store, and no theorem yet derives it from the network model.
 The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
+Reveal safety covers more cases than this one, and no theorem states them yet:
 
-`processBlock_release_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives what such a block does to the payment of its parent.
-When the bid of a block builds on the block hash of the latest bid, and the window holds the payment of the latest block with a positive amount, the parent payload queues exactly the withdrawal of that payment.
+- a proposer of the next slot that is not honest, or that does not propose;
+- the honest attesters of the next slot, whose head is the full node when the payload committee voted so;
+- skipped slots after the block;
+- the child staying in the chain at later slots.
+
+`processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
+`processBlock_paymentRelease_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives its effect on the payment of the parent.
+When the bid of a block builds on the block hash of the latest bid of its state, and the payment of the latest block is open, the parent payload queues exactly the withdrawal of that payment.
+Open means that the window holds it with a positive amount, or that the window has left it while the late path keeps it open.
 The rest of the block then releases nothing, and the payment is closed after the block.
 It takes the hypotheses of `processBlock_paymentRelease`, which bounds the release of any block from above.
+No theorem yet shows that the state on which the honest proposal is processed has the bid of the block as its latest bid and the slot of the block as the slot of its latest header, so the two theorems are not joined.
 
 The same facts bound the builder index of each queued withdrawal.
 A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).

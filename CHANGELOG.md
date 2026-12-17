@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the half of builder reveal safety of EIP-7732 in the fork choice: an honest proposer builds on the full node of a block of the previous slot whose payload its payload committee saw on time and available, when the head of its store goes through that block (Part 3 of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
-  `ProposalAt.buildsOnFull_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) gives the parent root and the parent block hash of the bid of the proposal.
-  `processBlock_release_of_full` (new, `Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) shows that a block whose bid builds on the latest bid queues exactly the withdrawal of the payment of its parent, when that payment is in the window with a positive amount.
+- In Lean, the step of an honest proposer in builder reveal safety of EIP-7732: it builds on the full node of a block of the previous slot whose payload its payload committee saw on time and available, when the head of its store goes through that block (Part 3 of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `ProposalAt.extendsPayload_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) gives the parent root and the parent block hash of the bid of the proposal.
+  `processBlock_paymentRelease_of_full` (new, `Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) shows that a block whose bid builds on the latest bid queues exactly the withdrawal of the payment of its parent, when that payment is open.
+  `parentPayloadStatus_eq_full_iff` (new, `Consensus/Proofs/ForkChoice/Store.lean`) states when a parent is full.
+  `processBlock_of_onBlock` and `parentSlot_of_onBlock` move from `Consensus/Proofs/Gossip/BlockHandler.lean` to `Consensus/Proofs/ForkChoice/Reachable.lean`, and `PaymentRelease.map_eq` from `PaymentReleaseRun.lean` to `PaymentRelease.lean`, with the same statements.
   No existing statement changes.
 
 - In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#6564](https://github.com/ethereum/EthLib/pull/6564), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).

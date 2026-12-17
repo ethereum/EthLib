@@ -255,15 +255,6 @@ theorem paymentOpen_of_processUpgrades {forked after : ForkedBeaconState preset}
 
 /-! ## Chains -/
 
-/-- Two releases between the same two states queue the same withdrawals.
-
-So the withdrawals that a release queues are fixed by its two states. -/
-theorem PaymentRelease.map_eq {gloas : .glamsterdam ≤ fork} {released other : List Slot}
-    (one : PaymentRelease state after gloas released)
-    (two : PaymentRelease state after gloas other) :
-    released.map (openWithdrawal state gloas) = other.map (openWithdrawal state gloas) :=
-  List.append_cancel_left (one.queue.symm.trans two.queue)
-
 /-- Slots and blocks one after another from a first state, each from Gloas on, across forks.
 
 A run carries the slots of the payments it releases, and the withdrawals it queues for them.
