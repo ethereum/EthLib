@@ -188,6 +188,31 @@ theorem applyTransactions_gas_le {env : BlockEnvironment fork} {body : BodyState
     · rw [applyTransactions_state_of_lt (Nat.lt_of_not_le hGlam) h]
       exact Nat.zero_le _
 
+/-- The execution gas and the state gas of a body that runs are each at most 5/4 of its gas.
+
+That gas is the gas used of the receipts, counted after the refunds. -/
+theorem applyTransactions_gas_le_cumulativeGasUsed {env : BlockEnvironment fork}
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions = .ok output) :
+    4 * output.gas.execution ≤ 5 * output.cumulativeGasUsed ∧
+      4 * output.gas.state ≤ 5 * output.cumulativeGasUsed := by
+  by_cases hGlam : .glamsterdam ≤ fork
+  · refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+      4 * before.gas.execution ≤ 5 * before.cumulativeGasUsed ∧
+        4 * before.gas.state ≤ 5 * before.cumulativeGasUsed) ?_ ⟨Nat.le_refl _, Nat.le_refl _⟩ h
+    rintro before ⟨tx, index⟩ after hBefore hStep
+    obtain ⟨txRun, rfl⟩ := applyTransaction_steps hStep
+    have hTx := processTransaction_blockGas_le_gasUsed_of_glamsterdam hGlam txRun.outOk
+    -- The gas counts and the gas used after the run grow by those of the run.
+    dsimp only [ApplyTransactionRun.result]
+    rw [BlockGas.add]
+    dsimp only
+    omega
+  · -- Before Glamsterdam, the execution gas is the gas used and the state gas is 0.
+    have hlt := Nat.lt_of_not_le hGlam
+    rw [applyTransactions_execution_of_lt hlt h, applyTransactions_state_of_lt hlt h]
+    omega
+
 /-! ## The gas that the receipts record -/
 
 /-- Each transaction of a body that runs passes the inclusion check of its block.

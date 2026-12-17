@@ -231,4 +231,23 @@ theorem processTransaction_stateGas_le_of_glamsterdam {env : BlockEnvironment fo
   dsimp only
   omega
 
+/-- From Glamsterdam, a transaction adds at most five fourths of its gas used to each of two counts.
+
+They are its execution gas and its state gas; the refund is at most a fifth of the gas before it. -/
+theorem processTransaction_blockGas_le_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
+    {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
+    (hGlam : .glamsterdam ≤ fork) (h : processTransaction env block included tx = .ok out) :
+    4 * out.blockGas.execution ≤ 5 * out.gasUsed ∧
+      4 * out.blockGas.state ≤ 5 * out.gasUsed := by
+  obtain ⟨_, _, message, output, -, -, hMessage, hOutput, hUsed, hBlock⟩ :=
+    processTransaction_gasUsed_of_glamsterdam hGlam (processTransaction_lt_hegota h) h
+  have hsum := allocateGas_add fork tx included.intrinsicGas
+  have hmg := gas_transactionMessage hMessage
+  have hheld := processMessageCall_spent_le hOutput
+  dsimp only at hheld
+  rw [hmg] at hheld
+  rw [hBlock, hUsed]
+  dsimp only
+  omega
+
 end EthLib.Execution.Transactions
