@@ -289,10 +289,10 @@ theorem onBlock_ordered_finalized {checks : SignatureChecks}
     (added : store.onBlock config checks sources signed = .ok after) :
     -- The store after keeps both pairs of checkpoints in order.
     after.EpochsOrdered ∧
-      -- If each held state has a finalized epoch at most that of the store before,
+      -- Suppose each held state has a finalized epoch at most that of the store before.
       ((∀ {root : Root} {state : BeaconState preset fork}, store.blockStates[root]? = some state →
         state.finalizedCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch) →
-      -- then each state held after has a finalized epoch at most that of the store after.
+      -- Then each state held after has a finalized epoch at most that of the store after.
       ∀ {root : Root} {state : BeaconState preset fork}, after.blockStates[root]? = some state →
         state.finalizedCheckpoint.epoch ≤ after.finalizedCheckpoint.epoch) := by
   rcases onBlock_cases added with rfl | ⟨blockRoot, -, -, -, ⟨run⟩⟩
@@ -516,15 +516,15 @@ private theorem computeCheckpointState_fromBlock {allowed : SignatureChecks → 
     (ok : allowed checks)
     -- The store computes `state` as the state of the checkpoint `target`.
     (computed : store.computeCheckpointState config checks target = .ok state) :
-    -- The store holds a state `base` for the block of the checkpoint,
+    -- The store holds a state `base` for the block of the checkpoint.
     ∃ base start, store.blockStates[target.root]? = some base ∧
-      -- and `start` is the first slot of the epoch of the checkpoint.
+      -- The first slot of the epoch of the checkpoint is `start`.
       computeStartSlotAtEpoch preset target.epoch = .ok start ∧
-      -- Either `base` is at or after `start`, and it is the state of the checkpoint,
+      -- Either `base` is at or after `start`, and it is the state of the checkpoint.
       ((start ≤ base.slot ∧ state = base) ∨
-        -- or `base` is before `start`,
+        -- Or `base` is before `start`.
         (base.slot < start ∧
-          -- and allowed checks advance its slots to `start`, giving the state of the checkpoint.
+          -- Then some allowed setting of the checks takes `base` to `start` and gives that state.
           ∃ checks, allowed checks ∧ processSlots config checks base start = .ok state)) := by
   unfold computeCheckpointState Store.blockStateAtEpoch at computed
   simp only [bind_ok_iff] at computed
@@ -708,17 +708,17 @@ private theorem onTickPerSlot_realizes {s t : Store preset fork} {time : UInt64}
     (tick : s.onTickPerSlot config time = .ok t) :
     -- The unrealized justified checkpoint stays.
     t.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
-      -- The justified checkpoint stays,
+      -- Either the justified checkpoint stays.
       (t.justifiedCheckpoint = s.justifiedCheckpoint ∨
-        -- or becomes the unrealized one,
+        -- Or it becomes the unrealized one.
         t.justifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
-          -- and then `new` is in a later epoch than `old`.
+          -- Then `new` is in a later epoch than `old`.
           computeEpochAtSlot preset old < computeEpochAtSlot preset new) ∧
-      -- If `new` is at most one slot after `old`,
+      -- Suppose `new` is at most one slot after `old`.
       (new.toNat ≤ old.toNat + 1 →
-        -- and it is in a later epoch,
+        -- Suppose too that `new` is in a later epoch than `old`.
         computeEpochAtSlot preset old < computeEpochAtSlot preset new →
-        -- then the justified epoch after is at least the unrealized justified epoch before.
+        -- Then the justified epoch after is at least the unrealized justified epoch before.
         s.unrealizedJustifiedCheckpoint.epoch ≤ t.justifiedCheckpoint.epoch) := by
   have clock : ({s with timeMs := time} : Store preset fork).getCurrentSlot config = .ok new := by
     simpa only [Store.getCurrentSlot, (Store.onTickPerSlot_frame tick).1,
@@ -775,15 +775,15 @@ theorem onTick_justifiedCheckpoint_of_unrealized {s t : Store preset fork} {time
     ∃ current, t.getCurrentSlot config = .ok current ∧ old ≤ current ∧
       -- The unrealized justified checkpoint stays.
       t.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
-      -- The justified checkpoint stays,
+      -- Either the justified checkpoint stays.
       (t.justifiedCheckpoint = s.justifiedCheckpoint ∨
-        -- or becomes the unrealized one,
+        -- Or it becomes the unrealized one.
         t.justifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
-          -- and then `current` is in a later epoch than `old`.
+          -- Then `current` is in a later epoch than `old`.
           computeEpochAtSlot preset old < computeEpochAtSlot preset current) ∧
-      -- If `current` is in a later epoch than `old`,
+      -- Suppose `current` is in a later epoch than `old`.
       (computeEpochAtSlot preset old < computeEpochAtSlot preset current →
-        -- then the justified epoch after is at least the unrealized justified epoch before.
+        -- Then the justified epoch after is at least the unrealized justified epoch before.
         s.unrealizedJustifiedCheckpoint.epoch ≤ t.justifiedCheckpoint.epoch) := by
   obtain ⟨current, currentOk, le, pending, justified, realized, -⟩ := onTick_slot_induction
     (fun u slot => u.unrealizedJustifiedCheckpoint = s.unrealizedJustifiedCheckpoint ∧
@@ -921,16 +921,16 @@ theorem onBlock_unrealized_epoch_le {before after : Store preset fork}
     (added : before.onBlock config checks sources signed = .ok after) :
     -- The unrealized justified epoch does not go down.
     before.unrealizedJustifiedCheckpoint.epoch ≤ after.unrealizedJustifiedCheckpoint.epoch ∧
-      -- The justified checkpoint stays,
+      -- Either the justified checkpoint stays.
       (after.justifiedCheckpoint = before.justifiedCheckpoint ∨
-        -- or the store after holds a state `state` for some block,
+        -- Or the store after holds a state `state` at some root `root`.
         ∃ (root : Root) (state pulled : BeaconState preset fork),
           after.blockStates[root]? = some state ∧
-          -- whose pull-up `pulled` runs justification and finalization on it,
+          -- Justification and finalization on `state` give its pull-up `pulled`.
           processJustificationAndFinalization state = .ok pulled ∧
-          -- with a justified epoch at most the unrealized one after,
+          -- The justified epoch of `pulled` is at most the unrealized one after.
           pulled.currentJustifiedCheckpoint.epoch ≤ after.unrealizedJustifiedCheckpoint.epoch ∧
-          -- and the justified checkpoint becomes that of `state` or of `pulled`.
+          -- The justified checkpoint becomes that of `state` or of `pulled`.
           (after.justifiedCheckpoint = state.currentJustifiedCheckpoint ∨
             after.justifiedCheckpoint = pulled.currentJustifiedCheckpoint)) := by
   rcases onBlock_pulledUp added with rfl | ⟨blockRoot, state, pulled, base, epoch, -, -, -,
@@ -1242,7 +1242,7 @@ theorem Store.ForwardReachable.justified_le_of_pulledUp
     (known : store.blocks[root]? = some block)
     -- The store holds `state` for that block.
     (held : store.blockStates[root]? = some state)
-    -- The pull-up `pulled` runs justification and finalization on `state`.
+    -- Justification and finalization on `state` give its pull-up `pulled`.
     (run : processJustificationAndFinalization state = .ok pulled)
     -- The block is in an epoch before that of `current`.
     (earlier : computeEpochAtSlot preset block.slot < computeEpochAtSlot preset current) :

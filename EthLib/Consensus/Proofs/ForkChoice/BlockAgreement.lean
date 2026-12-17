@@ -36,7 +36,7 @@ variable {ν κ : Type*} [DecidableEq ν] {config : Config} {checks : SignatureC
 
 /-- A held block is initial or has a signed transition witness in the holder's view. -/
 theorem Execution.exists_signed_of_blocks
-    -- An execution of the fork choice with the honest set `J`, and a holder `u`.
+    -- The execution `e` runs the fork choice with the honest set `J`, and `u` is a holder.
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν}
     {n : ℕ} {root : Root} {block : BeaconBlock preset fork}
     -- After `n` events, the store of `u` holds `block` at `root`.
@@ -165,7 +165,7 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
     {u w : ν} (startFirst : e.start u = anchor)
     -- The holder `w` starts from it too.
     (startSecond : e.start w = anchor) {n k : ℕ}
-    -- The stores of `u` after `n` events and of `w` after `k` events agree at shared roots.
+    -- The stores of `u` after `n` and of `w` after `k` events agree on blocks at shared roots.
     (sameBlocks : ∀ (root : Root) left right, ((e.world n).state u).blocks[root]? = some left →
       ((e.world k).state w).blocks[root]? = some right → left = right)
     {root : Root} {left right : BeaconState preset fork}
@@ -276,7 +276,7 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
 
 /-- From Gloas, a verified payload was verified at the start, or came from an accepted envelope. -/
 theorem Execution.exists_envelope_of_verified
-    -- An execution of the fork choice with the honest set `J`.
+    -- The execution `e` runs the fork choice with the honest set `J`.
     (e : Execution (forkChoice config checks sources signed sends) J)
     -- The fork is Gloas or later, and `v` is a holder.
     (gloas : .glamsterdam ≤ fork) {v : ν} {n : ℕ} {root : Root}

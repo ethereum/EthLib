@@ -102,9 +102,7 @@ def AnchorAprioriEvidence {g : ForkedBeaconState preset}
       AnchorAprioriBound pre left right horizon.toNat
 
 /-- The epoch of a state that an honest store holds by `last` is within the horizon. -/
-theorem Execution.heldState_epoch_le_horizon
-    -- The store built at the anchor.
-    {anchor : Store preset fork}
+theorem Execution.heldState_epoch_le_horizon {anchor : Store preset fork}
     -- The store `anchor` is the one built from the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Each honest validator starts with that store.
@@ -161,14 +159,12 @@ theorem Execution.anchor_epoch_le_horizon {anchor : Store preset fork}
   exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp slotLe)
 
 /-- The justified epoch of a state that an honest store holds by `last` is within the horizon. -/
-theorem Execution.heldJustified_epoch_le_horizon
-    -- The store built at the anchor.
-    {anchor : Store preset fork}
+theorem Execution.heldJustified_epoch_le_horizon {anchor : Store preset fork}
     -- The store `anchor` is the one built from the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Each honest validator starts with that store.
     (anchored : ∀ w ∈ J, e.start w = anchor)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The anchor block has the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)

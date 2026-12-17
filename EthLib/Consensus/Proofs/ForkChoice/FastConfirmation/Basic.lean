@@ -510,8 +510,7 @@ theorem mem_getCommitteesBetweenSlots_of_le {head : Root} {startSlot shortEnd en
   rw [List.mem_range] at inRange ⊢
   omega
 
-/-- A member of a committee of a slot, in the state of the head, is one that the rule reads for it.
--/
+/-- A member of a committee of a slot, in the head state, is one that the rule reads for it. -/
 theorem mem_getSlotCommittee {head : Root} {slot : Slot} {headState : BeaconState preset fork}
     -- A head, a slot, a committee index, a committee, a set of members and a validator index.
     {index : CommitteeIndex} {committee : Array ValidatorIndex}
@@ -536,8 +535,7 @@ theorem mem_getSlotCommittee {head : Root} {slot : Slot} {headState : BeaconStat
   · rw [back, committeeOk]
     rfl
 
-/-- A member that the rule reads for a slot is in a committee of the slot in the state of the head.
--/
+/-- A member that the rule reads for a slot is in a committee of the slot in the head state. -/
 theorem exists_mem_getBeaconCommittee_of_mem_getSlotCommittee {head : Root} {slot : Slot}
     -- A head, a slot, the state of the head, a set of members and a validator index.
     {headState : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
@@ -610,7 +608,7 @@ private theorem getSlotCommittee_exists {head : Root} {headState : BeaconState p
     (few : headState.validators.data.size ≤ 2 ^ 40)
     -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
-    -- The registry size, times the most committees per slot plus one, times the epoch length fits.
+    -- The registry size times the committee cap plus one, times the epoch length, is below `2^64`.
     (committeeRoom : headState.validators.data.size *
       (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- An epoch has at least one slot.
@@ -695,8 +693,7 @@ theorem mem_getCommitteesBetweenSlots_iff {head : Root} {first last : Slot}
     obtain ⟨offset, inside, same⟩ := (exists_offset_eq_iff afterOk).mpr ⟨low, high⟩
     exact .inr ⟨offset, inside, committee, same.symm ▸ committeeOk, member⟩
 
-/-- A member of a committee of a slot of a range, in the state of the head, is one the rule reads.
--/
+/-- A member of a committee of a slot of a range, in the head state, is one the rule reads. -/
 theorem mem_getCommitteesBetweenSlots {head : Root} {startSlot endSlot slot : Slot}
     -- A head, a range, a slot, the state of the head, a committee and a validator index.
     {participants : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
@@ -787,6 +784,7 @@ theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot
     (active : validator ∈ getActiveValidatorIndices headState epoch) :
     -- The validator is among the members that the rule reads for the range.
     validator ∈ participants := by
+  -- Every committee of the last slot of the epoch has a value, so the products of the epoch fit.
   have endLt := endSlot.toNat_lt
   -- A slot of the range is in the epoch exactly when its number divided by the length is it.
   have epochOf : ∀ slot : Slot, (computeEpochAtSlot preset slot).toNat =
@@ -1138,15 +1136,14 @@ theorem blockShouldBeFinalized_eq_ok_iff {root : Root} {block : BeaconBlock pres
     store.blockShouldBeFinalized config root = .ok due ↔
       -- The slot of the block plus the length of an epoch is below `2^64`.
       block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
-        -- The next checkpoint is at the first epoch that starts at or after the slot of the block.
-        --
-        -- The first slot two epochs after that epoch is below `2^64`.
+        -- The first slot two epochs after the block's next checkpoint epoch is below `2^64`.
         ((block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat - 1) / preset.SLOTS_PER_EPOCH.toNat +
           2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
         -- The block is due exactly when that slot is at most the current slot.
         (due = true ↔
           ((block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat - 1) / preset.SLOTS_PER_EPOCH.toNat +
             2) * preset.SLOTS_PER_EPOCH.toNat ≤ currentSlot.toNat) := by
+  -- The next checkpoint is at the first epoch that starts at or after the slot of the block.
   have spe : 0 < preset.SLOTS_PER_EPOCH.toNat := UInt64.lt_iff_toNat_lt.mp positive
   unfold blockShouldBeFinalized
   simp only [Store.block, stored, now, bind, Except.bind, pure, Except.pure, Except.mapError]

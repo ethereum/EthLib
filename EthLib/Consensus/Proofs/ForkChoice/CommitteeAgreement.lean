@@ -52,11 +52,11 @@ private theorem getCurrentEpoch_eq_of_start {slot start : Slot} {state : BeaconS
 
 /-- A known block's state runs to the head state and to the state of a vote's target block. -/
 private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : SignatureChecks}
-    -- The anchor block is not after the anchor state.
+    -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The store is built from the anchor with one setting `checks` of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    -- A known block, the head, a voted node, a vote, and the states read below.
+    -- Take a known block, the head, a voted node, a vote and the states read below.
     {root head : Root} {block : BeaconBlock preset fork} {voted : ForkChoiceNode}
     {validator : ValidatorIndex} {attestation : Attestation preset fork}
     {targetState headState base : BeaconState preset fork} {start : Slot}
@@ -64,7 +64,7 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
     (found : store.blocks[root]? = some block)
     -- The head descends from the block at `root`.
     (headDescends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
-    -- The attestation cast a latest vote of `validator`, with the facts behind it.
+    -- The attestation has the facts behind a vote of `validator`: block, target, committee, slot.
     (origin : store.VoteOrigin config validator attestation)
     -- The node `voted` has the root of the block that the attestation votes for.
     (votedRoot : voted.root = attestation.data.beaconBlockRoot)
@@ -154,7 +154,7 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
 
 They also agree on the count of committees per slot of that epoch. -/
 theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : SignatureChecks}
-    -- The anchor block is not after its state.
+    -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The store is built with one setting of the signature checks.
     --

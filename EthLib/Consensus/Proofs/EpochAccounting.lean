@@ -96,7 +96,7 @@ theorem addFlagReward_eq_ok_iff {state : BeaconState preset fork} {total : Gwei}
     {earned : List UInt64} {index : ValidatorIndex} {flags : ParticipationFlags}
     {numerator : Gwei} {flag : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {result : ParticipationFlags × Gwei} :
-    -- The step on one flag succeeds with `result` exactly when the cases below hold.
+    -- The step on one flag gives `result` exactly when the case below that applies holds.
     addFlagReward state total earned index (flags, numerator) flag = .ok result ↔
       -- The attestation earns the flag and the attester does not hold it yet.
       if flag.val.toUInt64 ∈ earned ∧ hasFlag flags flag.val.toUInt64 = false then
@@ -152,7 +152,7 @@ theorem shiftJustificationBits_toList (bits : Bitvector JUSTIFICATION_BITS_LENGT
   match l, size with
   | [_, _, _, _], _ => rfl
 
-/-- From Altair, the exact condition for justification and finalization to succeed. -/
+/-- From Altair, justification and finalization succeed exactly when one of two cases holds. -/
 theorem processJustificationAndFinalizationAltair_eq_ok_iff (altair : .altair ≤ fork)
     {state after : BeaconState preset fork} :
     -- Justification and finalization succeed with `after` exactly when one case below holds.
@@ -196,7 +196,7 @@ theorem processJustificationAndFinalizationAltair_eq_ok_iff (altair : .altair �
       · exact absurd early late
       · exact ⟨p, pOk, c, cOk, t, tOk, pb, pbOk, cb, cbOk, weighed⟩
 
-/-- The exact condition for justification and finalization to succeed, at every fork. -/
+/-- Justification and finalization succeed exactly when one of two cases holds, at every fork. -/
 theorem processJustificationAndFinalization_eq_ok_iff {state after : BeaconState preset fork} :
     -- Justification and finalization succeed with `after` exactly when one case below holds.
     processJustificationAndFinalization state = .ok after ↔

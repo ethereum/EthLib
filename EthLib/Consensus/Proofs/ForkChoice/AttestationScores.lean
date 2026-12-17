@@ -160,9 +160,9 @@ private theorem sum_insert (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode
 
 /-- The count over the remaining validators agrees with the tally built from the given nodes. -/
 private theorem fold_eq_scoreFromTally (node : ForkChoiceNode)
-    -- The remaining validators with their balances, and the nodes seen so far, in reverse.
+    -- The remaining validators come with their balances, and the seen nodes are newest first.
     (votes : List (ValidatorIndex × Gwei)) (seen : List ForkChoiceNode)
-    -- The sums of the seen nodes, and the count so far.
+    -- The seen nodes have their sums, and `start` is the count so far.
     (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare) (start : Nat)
     -- The check that each seen node descends from `node` passes.
     (pass : ∀ supported ∈ seen, ∃ descends, store.isAncestor supported node = .ok descends)
@@ -315,7 +315,7 @@ theorem getAttestationScore_eq_fold (node : ForkChoiceNode) (state : BeaconState
             | some message => do
               -- An equivocator adds nothing.
               if store.equivocatingIndices.contains index then return total
-              -- The first error, from finding the node of the vote or from its check, is returned.
+              -- The balance is added when the vote's node descends; the first error is returned.
               if ← store.isAncestor (← store.getSupportedNode message) node then
                 return total + balance.toNat
               return total
@@ -415,7 +415,7 @@ theorem getAttestationScore_checked {node : ForkChoiceNode} {state : BeaconState
 /-- When the check of each counted vote can be computed, the score of a node is a sum. -/
 theorem getAttestationScore_eq_of_checked {node : ForkChoiceNode}
     {state : BeaconState preset fork}
-    -- For each unslashed active validator with a message and no equivocation, as below.
+    -- Take each unslashed active validator with a latest message that does not equivocate.
     (checked : ∀ entry ∈ unslashedActiveBalances state, ∀ message,
       store.latestMessages[entry.1]? = some message →
       store.equivocatingIndices.contains entry.1 = false →

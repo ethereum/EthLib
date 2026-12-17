@@ -178,16 +178,16 @@ private theorem exists_run_of_stateTransition {config : Config} {checks : Signat
     -- `state` is before the first slot of the next fork, so no upgrade is due up to the block.
     (early : ∀ next ∈ config.nextConsensusFork fork,
       state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    -- A run `tail` leads from `x` to `state`,
+    -- A run `tail` leads from `x` to `state`.
     ∃ tail : Run config checks x ⟨fork, state⟩,
-      -- and adds the header of the block, and only that header, to the run to the parent.
+      -- Its headers are those of the run to the parent, then the block's header if its body hashes.
       (pre.append tail).headers =
         (pre.append tailP).headers ++ (DirectSafety.blockHeader signed.message).toList ∧
-      -- For each count `k` of slots below the gap from the parent to the block,
+      -- The rest holds for each count `k` of slots below the gap from the parent to the block.
       ∀ k < signed.message.slot.toNat - parent.slot.toNat, ∀ {mid : BeaconState preset fork},
-        -- where `k` slot steps from the parent give `mid`,
+        -- Let `k` slot steps from the parent give `mid`.
         advanceSlots config checks k parent = .ok mid →
-        -- the run `tail` contains the slot step from `mid`.
+        -- Then the run `tail` contains the slot step from `mid`.
         ∃ (stepped : ForkedBeaconState preset)
           (across : advanceSlotAcross config checks ⟨fork, mid⟩ = .ok stepped),
           tail.Contains (.slot across) := by
@@ -333,28 +333,28 @@ theorem Store.Reachable.checkpoint_terminalView {config : Config}
       (field = (·.finalizedCheckpoint) ∧
         (checkpoint = store.finalizedCheckpoint ∨
           checkpoint = store.unrealizedFinalizedCheckpoint))) :
-    -- Either `root` is the root of the anchor block,
+    -- Either the anchor block hashes to a root `root`.
     (∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
-      -- and the checkpoint is the anchor one, which need not be a field of the anchor state,
+      -- The checkpoint is then the anchor one, which need not be a field of the anchor state.
       checkpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
-    -- or a run `tail` leads from the anchor state to a state `state`, with a terminal view `view`,
+    -- Or a run `tail` leads from the anchor state to a state `state`, with a terminal view `view`.
     ∃ (root : Root) (state : BeaconState preset fork)
       (tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩)
       (view : DirectSafety.TerminalView ⟨fork, state⟩),
-      -- the store holds `state` at `root`,
+      -- The store holds `state` at `root`.
       store.blockStates[root]? = some state ∧
-      -- the checkpoint is the field of the view,
+      -- The checkpoint is the field of the view.
       checkpoint = field view.state ∧
-      -- the run through `tail` adds headers `extra` after those of `pre`,
+      -- The run through `tail` adds headers `extra` after those of `pre`.
       ∃ extra : List BeaconBlockHeader,
         (pre.append tail).headers = pre.headers ++ extra ∧
-        -- and at each slot from the anchor block on, the chain of `root` reaches a root `reached`:
+        -- At each slot from the anchor block on, the chain of `root` reaches a root `reached`.
         ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
           store.ancestorRoots root slot reached ∧
-          -- the anchor block's, when no header of `extra` is at or before that slot,
+          -- It is the anchor block's root when no header of `extra` is at or before that slot.
           (((extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? = none ∧
               SszType.hashTreeRoot anchorBlock = .ok reached) ∨
-            -- or that of the last header of `extra` at or before that slot.
+            -- Otherwise it is the root of the last header of `extra` at or before that slot.
             ∃ header, (extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? =
                 some header ∧ SszType.hashTreeRoot header = .ok reached) := by
   have origin :
@@ -578,28 +578,28 @@ private theorem Store.Reachable.terminalView_of_after {config : Config}
       (field = (·.finalizedCheckpoint) ∧
         (checkpoint = store.finalizedCheckpoint ∨
           checkpoint = store.unrealizedFinalizedCheckpoint))) :
-    -- A run `tail` leads from the anchor state to a state `state`, with a terminal view `view`:
+    -- A run `tail` leads from the anchor state to a state `state`, with a terminal view `view`.
     ∃ (root : Root) (state : BeaconState preset fork)
       (tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩)
       (view : DirectSafety.TerminalView ⟨fork, state⟩),
-      -- the store holds `state` at `root`,
+      -- The store holds `state` at `root`.
       store.blockStates[root]? = some state ∧
-      -- the checkpoint is the field of the view,
+      -- The checkpoint is the field of the view.
       checkpoint = field view.state ∧
-      -- the view is `state`, or the justification step that fork choice runs on it,
+      -- The view is `state`, or the justification step that fork choice runs on it.
       (view.state = state ∨ processJustificationAndFinalization state = .ok view.state) ∧
-      -- the step meets the stake floor of the view, up to one epoch past `high`,
+      -- The step meets the stake floor of the view, up to one epoch past `high`.
       view.enough high ∧
-      -- the run through `tail` adds headers `extra` after those of `pre`,
+      -- The run through `tail` adds headers `extra` after those of `pre`.
       ∃ extra : List BeaconBlockHeader,
         (pre.append tail).headers = pre.headers ++ extra ∧
-        -- and at each slot from the anchor block on, the chain of `root` reaches a root `reached`:
+        -- At each slot from the anchor block on, the chain of `root` reaches a root `reached`.
         ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
           store.ancestorRoots root slot reached ∧
-          -- the anchor block's, when no header of `extra` is at or before that slot,
+          -- It is the anchor block's root when no header of `extra` is at or before that slot.
           (((extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? = none ∧
               SszType.hashTreeRoot anchorBlock = .ok reached) ∨
-            -- or that of the last header of `extra` at or before that slot.
+            -- Otherwise it is the root of the last header of `extra` at or before that slot.
             ∃ header, (extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? =
                 some header ∧ SszType.hashTreeRoot header = .ok reached) := by
   rcases reachable.checkpoint_terminalView anchorSlot unknown imported early pre
@@ -793,29 +793,29 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
-    -- The finalized epoch of `earlier` is at or before the epoch of the anchor state,
+    -- Either the finalized epoch of `earlier` is at most the epoch of the anchor state.
     earlier.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState ∨
-    -- or the finalized checkpoint of `earlier` is an ancestor of `j` in the store,
+    -- Or the finalized checkpoint of `earlier` is an ancestor of `j` in the store.
     (store.isAncestor ⟨j.root, .pending⟩
         ⟨earlier.finalizedCheckpoint.root, .pending⟩ = .ok true ∧
-      -- and it is the checkpoint block of its epoch from `j`,
+      -- It is also the checkpoint block of its epoch from `j`.
       store.getCheckpointBlock j.root
         earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root) ∨
-    -- or runs `left` and `right` from the anchor lead to states with terminal views `va` and `vb`:
+    -- Or runs `left` and `right` from the anchor reach states with terminal views `va` and `vb`.
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
       (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
       (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
-      -- `earlier` holds `stateA`,
+      -- `earlier` holds `stateA`.
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
-      -- the store holds `stateB`,
+      -- The store holds `stateB`.
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
-      -- the view `va` has the finalized checkpoint of `earlier`,
+      -- The view `va` has the finalized checkpoint of `earlier`.
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
-      -- the view `vb` has `j` as current justified checkpoint,
+      -- The view `vb` has `j` as current justified checkpoint.
       vb.state.currentJustifiedCheckpoint = j ∧
-      -- and the tails bound the accountable stake at the epoch of `j`, or show hash evidence.
+      -- The tails bound accountable stake, with drift to one epoch past `j`, or show hash evidence.
       DirectSafety.AccountableOrHashEvidence pre left right
         j.epoch.toNat := by
   by_cases atAnchor : earlier.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState
@@ -1144,24 +1144,24 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
-    -- The finalized checkpoint of `earlier` is the checkpoint block of its epoch from `j`,
+    -- Either the finalized checkpoint of `earlier` is the checkpoint block of its epoch from `j`.
     store.getCheckpointBlock j.root
       earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root ∨
-    -- or runs `left` and `right` from the anchor lead to states with terminal views `va` and `vb`:
+    -- Or runs `left` and `right` from the anchor reach states with terminal views `va` and `vb`.
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
       (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
       (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
-      -- `earlier` holds `stateA`,
+      -- `earlier` holds `stateA`.
       (∃ rootA : Root, earlier.blockStates[rootA]? = some stateA) ∧
-      -- the store holds `stateB`,
+      -- The store holds `stateB`.
       (∃ rootB : Root, store.blockStates[rootB]? = some stateB) ∧
-      -- the view `va` has the finalized checkpoint of `earlier`,
+      -- The view `va` has the finalized checkpoint of `earlier`.
       va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
-      -- the view `vb` has `j` as current justified checkpoint,
+      -- The view `vb` has `j` as current justified checkpoint.
       vb.state.currentJustifiedCheckpoint = j ∧
-      -- and the tails bound the accountable stake at the epoch of `j`, or show hash evidence.
+      -- The tails bound accountable stake, with drift to one epoch past `j`, or show hash evidence.
       DirectSafety.AccountableOrHashEvidence pre left right
         j.epoch.toNat := by
   rcases reachable.finalized_ancestor_or_accountable_between reachableEarlier parameters genesis
@@ -1248,23 +1248,23 @@ theorem Store.Reachable.justified_eq_or_accountable {config : Config}
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
-    -- The two checkpoints are equal,
+    -- Either the two checkpoints are equal.
     first = second ∨
-    -- or runs `left` and `right` from the anchor lead to states with terminal views `va` and `vb`:
+    -- Or runs `left` and `right` from the anchor reach states with terminal views `va` and `vb`.
     ∃ (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateA⟩)
       (right : Run config checks ⟨fork, anchorState⟩ ⟨fork, stateB⟩)
       (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
       (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
-      -- the store holds `stateA`,
+      -- The store holds `stateA`.
       (∃ rootA : Root, store.blockStates[rootA]? = some stateA) ∧
-      -- `other` holds `stateB`,
+      -- `other` holds `stateB`.
       (∃ rootB : Root, other.blockStates[rootB]? = some stateB) ∧
-      -- the view `va` has `first` as current justified checkpoint,
+      -- The view `va` has `first` as current justified checkpoint.
       va.state.currentJustifiedCheckpoint = first ∧
-      -- the view `vb` has `second` as current justified checkpoint,
+      -- The view `vb` has `second` as current justified checkpoint.
       vb.state.currentJustifiedCheckpoint = second ∧
-      -- and the tails bound the accountable stake at the epoch of `first`, or show hash evidence.
+      -- The tails bound accountable stake, with drift to one past `first`, or show hash evidence.
       DirectSafety.AccountableOrHashEvidence pre left right first.epoch.toNat := by
   have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by have := parameters.slots; omega
@@ -1370,7 +1370,7 @@ private theorem Execution.held_floors {ν κ : Type*} [DecidableEq ν]
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     {anchorState : BeaconState preset fork} {g : ForkedBeaconState preset} {time : ℕ}
     {horizon high : Epoch} {pre : Run config checks g ⟨fork, anchorState⟩}
-    -- Up to the time, each run to a state an honest store holds has a stake floor for the horizon.
+    -- Up to `time`, runs to states honest stores hold have a stake floor to one past the horizon.
     (enough : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (root : Root) (state : BeaconState preset fork),
       ((e.world k).state w).blockStates[root]? = some state →
@@ -1384,19 +1384,19 @@ private theorem Execution.held_floors {ν κ : Type*} [DecidableEq ν]
       GENESIS_EPOCH + 1 < getCurrentEpoch state →
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state))
-    -- The validators `a` and `b` are honest.
+    -- The holders `a` and `b` are honest.
     {a b : ν} (honestA : a ∈ J) (honestB : b ∈ J) {i j : ℕ}
-    -- The worlds after `i` and after `j` events are at or before the time.
+    -- The times after `i` and after `j` events are at most `time`.
     (timeA : (e.world i).time ≤ time) (timeB : (e.world j).time ≤ time)
     -- The epoch `high` is at most the horizon.
     (le : high ≤ horizon) :
-    -- Each run to a state held by `a` after `i` events or `b` after `j` has the floor for `high`,
+    -- Runs to states of `a` after `i` or of `b` after `j` events have a floor to one past `high`.
     (∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       (((e.world i).state a).blockStates[root]? = some state ∨
         ((e.world j).state b).blockStates[root]? = some state) →
       ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
         DirectSafety.EnoughStake (pre.append tail) high.toNat) ∧
-    -- and so does each such held state after epoch 1, up to one epoch past `high`.
+    -- So does each such held state after epoch 1, up to one epoch past `high`.
     (∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
       (((e.world i).state a).blockStates[root]? = some state ∨
         ((e.world j).state b).blockStates[root]? = some state) →
@@ -1405,6 +1405,7 @@ private theorem Execution.held_floors {ν κ : Type*} [DecidableEq ν]
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) := by
   have below := UInt64.le_iff_toNat_le.mp le
+  -- At an earlier epoch they are the same floors over fewer epoch calls.
   constructor
   · intro root state held tail call before
     have upper : (getCurrentEpoch call.cached).toNat ≤ horizon.toNat + 1 := by omega

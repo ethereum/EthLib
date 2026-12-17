@@ -335,7 +335,7 @@ private theorem targetVotes_of_reserved {u : ValidatorIndex} {n margin : ℕ} {h
 private theorem pinned_count {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     -- The handlers build the store of `u` at event `n` from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock ((e.world n).state u))
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -345,7 +345,7 @@ private theorem pinned_count {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     (nonzero : HeldStateRootsNonzero ((e.world n).state u))
     -- The call with that head has the reserved count at `margin`.
     (reserved : ReservedTargetVotes (e := e) margin u n head) :
-    -- Some `M` gives the honest count of the call, which holds trivially when a read fails.
+    -- Some `M` gives the honest count of the call, which holds vacuously when a read fails.
     ∃ M, HonestTargetVotes e M u n head ∧
       -- Take any three states and a target with the reads below.
       ∀ {pulled anc fin : BeaconState preset fork} {target : Checkpoint},
@@ -397,7 +397,7 @@ private theorem comparable_of_duty {anchor : Store preset fork}
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The slot of the anchor block starts an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    -- A horizon `time`, and the interval from `first` to `T`.
+    -- Take a time bound `time` and an interval from `first` to `T`.
     {time first T : ℕ}
     -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -410,7 +410,7 @@ private theorem comparable_of_duty {anchor : Store preset fork}
     {root : Root}
     -- Every up-to-date honest head descends from the root from `first` until before `T`.
     (covers : HonestHeadsCover (e := e) root first T)
-    -- The interval ends by the horizon.
+    -- The interval ends by `time`.
     (high : T ≤ time)
     -- An honest signer `v` and an honest receiver `w`, at events `k'` and `k`.
     {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J) {k k' : ℕ}
@@ -422,10 +422,11 @@ private theorem comparable_of_duty {anchor : Store preset fork}
     (low : first ≤ (e.world k').time)
     -- It is before `T`.
     (lt : (e.world k').time < T)
-    -- The receiver's event is by the horizon.
+    -- The receiver's event is by `time`.
     (kBound : (e.world k).time ≤ time)
-    -- The receiver's store holds the block of the root.
+    -- Take the blocks of the root and of the vote's target.
     {rootBlock checkpointBlock : BeaconBlock preset fork}
+    -- The receiver's store holds the block of the root.
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     -- It also holds the block of the vote's target.
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
@@ -455,7 +456,7 @@ private theorem checkpoint_slot_le_of_duty {anchor : Store preset fork}
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The slot of the anchor block starts an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    -- A horizon.
+    -- Take a time bound `time`.
     {time : ℕ}
     -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
@@ -470,12 +471,13 @@ private theorem checkpoint_slot_le_of_duty {anchor : Store preset fork}
     -- At event `k'`, the signer may sign the vote `data` with its view and its store.
     (duty : MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs v
       (e.world k').time ((e.world k').view v) ((e.world k').state v) data)
-    -- The signer's event is by the horizon.
+    -- The signer's event is by `time`.
     (k'Bound : (e.world k').time ≤ time)
-    -- The receiver's event is by the horizon.
+    -- The receiver's event is by `time`.
     (kBound : (e.world k).time ≤ time)
-    -- The receiver's store holds the block of the vote's target.
+    -- Take the block of the vote's target.
     {checkpointBlock : BeaconBlock preset fork}
+    -- The receiver's store holds the block of the vote's target.
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
     -- The epoch of the target has a first slot `boundary`.
     ∃ boundary, computeStartSlotAtEpoch preset data.target.epoch = .ok boundary ∧
@@ -495,8 +497,7 @@ private theorem checkpoint_slot_le_of_duty {anchor : Store preset fork}
   subst same
   exact ⟨boundary, boundaryOk, le⟩
 
-/-- A pinned quorum at the call's count gives the call's target, or an honest duty from its slot.
--/
+/-- A pinned quorum at the call's count gives its target, or an honest duty from its slot. -/
 private theorem eq_target_or_later_duty_of_pin
     -- The caller `u` at event `n`, the receiver `w` at event `k`, and the count's slots and sets.
     {n k time margin M : ℕ} {anchor : Store preset fork} {u w : ValidatorIndex}
@@ -509,7 +510,7 @@ private theorem eq_target_or_later_duty_of_pin
     (start : ∀ a ∈ J, e.start a = anchor)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The preset meets the conditions of the direct safety proof.
     (params : DirectSafety.Parameters preset)
@@ -538,7 +539,7 @@ private theorem eq_target_or_later_duty_of_pin
     (targetOk : ((e.world n).state u).getCurrentTarget config head.root = .ok target)
     -- Every voter is honest.
     (honest : ∀ v ∈ voters, v ∈ J)
-    -- In `state`, `total + M < 3 * stake` holds for the voters.
+    -- The total plus `M` is below three times the stake of the voters in `state`.
     (quorum : total.toNat + M < 3 * stake (fun v => balanceAt state v.toNat) voters)
     -- Take any states `anc` and `fin` with the reads below.
     (countMargin : ∀ anc fin : BeaconState preset fork,
@@ -560,7 +561,7 @@ private theorem eq_target_or_later_duty_of_pin
         ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some fin) →
       -- Otherwise `fin` is the anchor state.
       (anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState) →
-      -- Assume the voters' stake exceeds a third of the total, the margin and the pin reserve.
+      -- Assume three times the voters' stake exceeds the total plus the margin and the pin reserve.
       total.toNat + (margin + pinReserve config state anc fin) <
         3 * stake (fun v => balanceAt state v.toNat) voters →
       -- Then the receiver's checkpoint is the target, or a voter outside `participants` signed it.
@@ -600,14 +601,13 @@ private theorem eq_target_or_later_duty_of_pin
     callBound headOk callOk firstOk lastOk participantsOk honestV unseen low assigned
   exact .inr ⟨v, honestV, j, data, duty, dataTarget, after, dataBefore⟩
 
-/-- The receiver's justified checkpoint is comparable with the root, given the pin at the count.
--/
+/-- The receiver's justified checkpoint is comparable with the root, given the count's pin. -/
 private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ time T : ℕ}
     -- The anchor's justified epoch, a horizon of epochs, and the margin of the count.
     {anchorEpoch horizon : Epoch} {margin : ℕ}
     -- The store `anchor` is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -636,9 +636,7 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
-    -- Up to `time`, honest stores agree on their justified checkpoints of each epoch by `horizon`.
-    --
-    -- This covers their justified and unrealized justified checkpoints alike.
+    -- Up to `time`, honest justified and unrealized justified checkpoints agree by `horizon`.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
     -- Up to `time`, an up-to-date honest store justified after `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
@@ -663,13 +661,13 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
       base root)
     -- The call is at or before `T`.
     (callLe : (e.world n).time ≤ T)
-    -- The time `T` is at most the horizon.
+    -- The time `T` is at most `time`.
     (high : T ≤ time)
-    -- Every up-to-date honest head descends from `base`, from the call through the horizon.
+    -- Every up-to-date honest head descends from `base`, from the call through `time`.
     (baseCovers : HonestHeadsCover (e := e) base (e.world n).time (time + 1))
     -- Every up-to-date honest head descends from the root, from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T)
-    -- Every up-to-date honest store holds the root, from the call through the horizon.
+    -- Every up-to-date honest store holds the root, from the call through `time`.
     (holds : HonestHoldsFrom (e := e) root (e.world n).time time)
     -- The receiver `w` is honest, at event `k`, with a head `hd`.
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} {hd : ForkChoiceNode}
@@ -703,7 +701,7 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
       -- Each voter is honest, active, and signs the target or lies outside `participants`.
       (∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧
         (SignsTarget e v target (e.world n).time ∨ v ∉ participants)) →
-      -- The voters' stake exceeds a third of the total, the margin and the pin reserve together.
+      -- Three times the voters' stake exceeds the total plus the margin and the pin reserve.
       total.toNat + (margin + pinReserve config state anc fin) <
         3 * stake (fun v => balanceAt state v.toNat) voters →
       -- The receiver reads the current slot `slot`.
@@ -953,14 +951,13 @@ private theorem justified_comparable_of_pin {anchor : Store preset fork} {Δ tim
       exact numeric stateOk totalOk targetOk targetEpochOk firstOk lastOk participantsOk read
         members (by omega) bound
 
-/-- At a time `T`, an honest store's justified checkpoint is comparable with the confirmed root.
--/
+/-- At time `T`, an honest store's justified checkpoint is comparable with the confirmed root. -/
 theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {Δ time T : ℕ}
     -- The anchor's justified epoch, a horizon of epochs, the margin, and a genesis state `g`.
     {anchorEpoch horizon : Epoch} {margin : ℕ} {g : ForkedBeaconState preset}
     -- The store `anchor` is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -994,7 +991,7 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
     -- Up to `time`, every run to a held state meets the stake floor of direct safety at `horizon`.
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
-    -- Up to `time`, eligible held terminal states have more than 3/2 increments of stake.
+    -- Up to `time`, eligible held terminal states have stake above three halves of an increment.
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     -- Up to `time`, an honest set of a call's voters pins the justified checkpoints of its epoch.
     (pins : JustifiedPinned (e := e) anchorEpoch margin 0 time)
@@ -1021,13 +1018,13 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset fork} {
       base root)
     -- The call is at or before `T`.
     (callLe : (e.world n).time ≤ T)
-    -- The time `T` is at most the horizon.
+    -- The time `T` is at most `time`.
     (high : T ≤ time)
-    -- Every up-to-date honest head descends from `base`, from the call through the horizon.
+    -- Every up-to-date honest head descends from `base`, from the call through `time`.
     (baseCovers : HonestHeadsCover (e := e) base (e.world n).time (time + 1))
     -- Every up-to-date honest head descends from the root, from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T)
-    -- Every up-to-date honest store holds the root, from the call through the horizon.
+    -- Every up-to-date honest store holds the root, from the call through `time`.
     (holds : HonestHoldsFrom (e := e) root (e.world n).time time)
     -- The receiver `w` is honest, at event `k`, with a head `hd`.
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} {hd : ForkChoiceNode}

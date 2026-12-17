@@ -83,7 +83,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset fork} {limit : �
       -- Unless two honest stores collide or cross-store evidence holds, the call has justified it.
       ((((e.world n).state u).justifiedCheckpoint =
           ((e.world m).state u).unrealizedJustifiedCheckpoint ∧
-        -- Each up-to-date honest store from the call to the limit has then justified its epoch.
+        -- Each up-to-date honest store from the call through the limit then justified its epoch.
         ∀ w ∈ J, ∀ k, (e.world n).time ≤ (e.world k).time → (e.world k).time ≤ limit →
           UpToDate config checks sources (e.world k).time ((e.world k).view w)
             ((e.world k).state w) →
@@ -287,7 +287,7 @@ private theorem anchor_cover {anchor : Store preset fork} {limit : ℕ}
 
 /-- The anchor's finalized root satisfies the call invariant at every call by the limit. -/
 private theorem anchor_facts {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
-    -- The horizons, a run `pre` to the anchor state, the caller `u` and its call events.
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -323,7 +323,7 @@ private theorem anchor_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
 
 /-- The root that a call reads satisfies the call invariant at the call. -/
 private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
-    -- The horizons, a run `pre` to the anchor state, the caller `u` and its call events.
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -448,7 +448,7 @@ private theorem carried_facts {Δ : ℕ} {anchor : Store preset fork} {limit : �
 
 /-- A caller's finalized checkpoint other than the anchor's is old. -/
 private theorem finalized_old {Δ : ℕ} {anchor : Store preset fork} {limit : ℕ}
-    -- The horizons, a run `pre` to the anchor state, the caller `u` and its call events.
+    -- The horizon, the anchor epoch, a run `pre` to the anchor state, the caller and its events.
     {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -474,7 +474,7 @@ private theorem finalized_old {Δ : ℕ} {anchor : Store preset fork} {limit : �
 
 /-- The caller's finalized root satisfies the call invariant. -/
 private theorem finalized_invariant {Δ : ℕ} {anchor : Store preset fork}
-    -- The limit, the horizons, a run `pre` to the anchor state, the caller `u` and its call events.
+    -- The limit, the horizon, the anchor epoch, a run `pre`, the caller `u` and its call events.
     {limit : ℕ} {horizon anchorEpoch : Epoch} {g : ForkedBeaconState preset}
     {pre : Run config checks g ⟨fork, anchorState⟩} {u : ValidatorIndex} {events : List ℕ}
     {firstSlot : Slot}
@@ -506,9 +506,7 @@ private theorem finalized_invariant {Δ : ℕ} {anchor : Store preset fork}
     obtain ⟨slot', begin, slotOk', -, beginOk, atSlot⟩ := ctx.atSlots index n indexOk
     have sameSlot : slot' = slot := Except.ok.inj (slotOk'.symm.trans slotOk)
     subst sameSlot
-    -- A delay later, each up-to-date honest store has justified its epoch.
-    --
-    -- Such a store reads it below its head.
+    -- A delay later, each up-to-date honest store has justified its epoch, read below its head.
     exact e.finalized_ancestor_of_heads ctx.sync ctx.slots ctx.positive ctx.window ctx.admitted
       ctx.fits ctx.anchored ctx.sound ctx.anchorSlot ctx.start ctx.roots good.blocks
       (fun a ha b hb i j ti tj => good.finality a ha b hb i j ti tj _ (.inl rfl))
@@ -526,7 +524,7 @@ private theorem finalized_invariant {Δ : ℕ} {anchor : Store preset fork}
 
 /-- A checked walk from the caller's finalized root makes it the anchor's finalized checkpoint. -/
 private theorem finalized_start_anchor {Δ : ℕ}
-    -- The anchor store, the limit, the horizons, a run `pre`, the caller `u` and its call events.
+    -- The anchor store, the limit, the horizon, the anchor epoch, `pre`, the caller and its events.
     {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
     {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}
@@ -537,8 +535,6 @@ private theorem finalized_start_anchor {Δ : ℕ}
     -- The tracked variables, a head and a root.
     {fcr' : FastConfirmationStore} {head root : Root}
     -- From the caller's finalized root as start, `root` passes the checkpoint tests.
-    --
-    -- So the start is in the current epoch or the one before.
     (checked : ((e.world n).state u).FastConfirmationChecked config fcr' head
       ((e.world n).state u).finalizedCheckpoint.root root) :
     -- The caller's finalized checkpoint is that of the anchor store.
@@ -605,27 +601,22 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
     -- Up to the limit, an up-to-date honest store justified after the anchor has an honest signer.
     (signedAll : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 limit)
-    -- Up to the limit, honest stores agree on justified checkpoints of each epoch by `horizon`.
-    --
-    -- This covers their justified and unrealized justified checkpoints alike.
-    --
-    -- Otherwise cross-store justified evidence holds.
+    -- Up to the limit, honest justified and unrealized justified checkpoints agree by `horizon`.
     (agreement : SelectedCheckpointsAgree (e := e) horizon limit ∨
+      -- Or cross-store justified evidence holds.
       CrossStoreJustifiedEvidence (e := e) pre limit)
-    -- Up to the limit, take an honest finalized checkpoint and a checkpoint of no earlier epoch.
-    --
-    -- The second is the justified or unrealized justified checkpoint of an honest store.
-    --
-    -- That store reads the finalized root as the block of that epoch in the second's chain.
-    --
-    -- Otherwise cross-store direct-safety evidence holds.
+    -- Up to the limit, take an honest finalized checkpoint and an honest store `b`.
     (finality : (∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
+      -- Take the justified or unrealized justified checkpoint `second` of `b`.
       ∀ second : Checkpoint, (second = ((e.world j).state b).justifiedCheckpoint ∨
         second = ((e.world j).state b).unrealizedJustifiedCheckpoint) →
+      -- Suppose the epoch of `second` is no earlier than the finalized epoch.
       ((e.world i).state a).finalizedCheckpoint.epoch ≤ second.epoch →
+      -- Then `b` reads the finalized root as the block of that epoch in the chain of `second`.
       ((e.world j).state b).getCheckpointBlock second.root
         ((e.world i).state a).finalizedCheckpoint.epoch =
           .ok ((e.world i).state a).finalizedCheckpoint.root) ∨
+      -- Or cross-store direct-safety evidence holds.
       CrossStoreDirectSafetyEvidence (e := e) pre limit)
     -- The call of index `i`, at event `n`, from the variables `fcr` to `after`.
     {i n : ℕ} {fcr after : FastConfirmationStore}
@@ -638,7 +629,7 @@ private theorem observedRestart_core {Δ limit : ℕ} {anchor : Store preset for
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     -- At that slot, the call with the variables `after` replaces its base.
     (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
-    -- Either up-to-date honest heads descend from the observed root, from the call to the limit.
+    -- Either up-to-date honest heads from the call through the limit extend the observed root.
     HonestHeadsCover (e := e) after.currentEpochObservedJustifiedCheckpoint.root (e.world n).time
       (limit + 1) ∨
     -- Or two honest stores collide by the limit.
@@ -800,7 +791,7 @@ theorem Execution.observedRestart_covers_or_evidence
     (heldEarly : HeldStatesBeforeUpgrade (e := e) limit)
     -- Up to the limit, each run to a held state meets direct safety's stake floor at `horizon`.
     (enough : HeldRunStakeFloor (e := e) pre horizon limit)
-    -- Up to the limit, eligible held terminal states have more than 3/2 increments of stake.
+    -- Up to the limit, eligible held terminal states have stake above three halves of an increment.
     (terminal : HeldTerminalStakeFloor (e := e) horizon limit)
     -- Up to the limit, an up-to-date honest store justified after the anchor has an honest signer.
     (signedAll : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 limit)
@@ -823,7 +814,7 @@ theorem Execution.observedRestart_covers_or_evidence
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
     -- At that slot, the call with the variables `after` replaces its base.
     (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
-    -- Either up-to-date honest heads descend from the observed root, from the call to the limit.
+    -- Either up-to-date honest heads from the call through the limit extend the observed root.
     HonestHeadsCover (e := e) after.currentEpochObservedJustifiedCheckpoint.root (e.world n).time
       (limit + 1) ∨
     -- Or two honest stores collide by the limit.
@@ -867,7 +858,7 @@ private theorem observed_facts [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : S
     (replaces : ((e.world n).state u).ReplacesBase config after head base slot) :
     (CallInvariant (e := e) 0 limit anchor.finalizedCheckpoint.root u n
         after.currentEpochObservedJustifiedCheckpoint.root ∧
-      -- Its block is on every up-to-date honest head from the call to the limit.
+      -- Its block is on every up-to-date honest head from the call through the limit.
       HonestHeadsCover (e := e) after.currentEpochObservedJustifiedCheckpoint.root
         (e.world n).time (limit + 1)) ∨
     Bad (e := e) pre limit := by
@@ -929,7 +920,7 @@ A call keeps the call invariant, given the invariant at every earlier call.
 
 /-- One call of one honest validator keeps the call invariant, given it at every earlier call. -/
 private theorem Execution.callInvariant_step [DecidablePred (· ∈ J)] {Δ : ℕ}
-    -- The anchor store, the limit, the horizons, a run `pre`, the caller `u` and its call events.
+    -- The anchor store, the limit, the horizon, the anchor epoch, `pre`, the caller and its events.
     {anchor : Store preset fork} {limit : ℕ} {horizon anchorEpoch : Epoch}
     {g : ForkedBeaconState preset} {pre : Run config checks g ⟨fork, anchorState⟩}
     {u : ValidatorIndex} {events : List ℕ} {firstSlot : Slot}

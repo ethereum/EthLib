@@ -378,9 +378,9 @@ theorem Store.Reachable.blockState_header
     state.slot = block.slot ∧
       -- The state hashes to the state root of the block.
       SszType.hashTreeRoot state = .ok block.stateRoot ∧
-      -- The body of the block hashes to some root `bodyRoot`,
+      -- The body of the block hashes to some root `bodyRoot`.
       ∃ bodyRoot, SszType.hashTreeRoot block.body = .ok bodyRoot ∧
-        -- and the latest header is that of the block, with `bodyRoot` and a zero state root.
+        -- The latest header is that of the block, with `bodyRoot` and a zero state root.
         state.latestBlockHeader =
           { slot := block.slot, proposerIndex := block.proposerIndex,
             parentRoot := block.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot } := by
@@ -850,16 +850,13 @@ theorem Store.Reachable.lookahead_history_ancestor_of_held
     · -- A read before the state's slot is a read of the state itself.
       exact reachable.blockState_history_ancestor anchorSlot nonzero stored
         (getBlockRootAtSlot_of_processSlots slotsOk read old) later status
-    · -- The anchor store does not tie the anchor state's latest header to the anchor block.
-      --
-      -- So in lookahead from the anchor, only a held root shows the header is the anchor block's.
-      --
-      -- The holder knows the anchor block at the same root as this store.
+    · -- The holder knows the anchor block at the same root as this store.
       obtain ⟨anchorRoot, hashed, held⟩ := holder.anchor_known
       have rootEq : root = anchorRoot := by
         have rooted := reachable.root found
         rw [same, hashed, Except.ok.injEq] at rooted
         exact rooted.symm
+      -- The held root, not the anchor store, ties the anchor state's header to the anchor block.
       have eq := holder.anchor_processSlots_root (by simpa [same] using nonzero _ _ found)
         held known ((anchored same) ▸ slotsOk) read later
       rw [← rootEq] at eq

@@ -363,7 +363,7 @@ private theorem lookup_fulu_of_consensusPairs {config : Config} {genesisValidato
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     -- The signed v4 record of `sk` with sequence number `seq` and these pairs is `r`.
     (hr : makeRecordV4 sk seq pairs = .ok r)
-    -- Fulu has an epoch, which may still lie after `epoch`.
+    -- Fulu has an epoch, maybe after `epoch`, and a node writes these entries once it has one.
     (scheduled : config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH) :
     -- The record holds the custody group count `cgc` under the key `cgc`.
     lookup r .cgc = some (.scalar cgc.toNat) ∧
@@ -392,7 +392,7 @@ theorem lookup_cgc_of_consensusPairs {config : Config} {genesisValidatorsRoot : 
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     -- The signed v4 record of `sk` with sequence number `seq` and these pairs is `r`.
     (hr : makeRecordV4 sk seq pairs = .ok r)
-    -- Fulu has an epoch, which may still lie after `epoch`.
+    -- Fulu has an epoch, maybe after `epoch`, and a node writes these entries once it has one.
     (scheduled : config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH) :
     -- The record holds the custody group count `cgc` under the key `cgc`.
     lookup r .cgc = some (.scalar cgc.toNat) :=
@@ -409,7 +409,7 @@ theorem lookup_nfd_of_consensusPairs {config : Config} {genesisValidatorsRoot : 
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
     -- The signed v4 record of `sk` with sequence number `seq` and these pairs is `r`.
     (hr : makeRecordV4 sk seq pairs = .ok r)
-    -- Fulu has an epoch, which may still lie after `epoch`.
+    -- Fulu has an epoch, maybe after `epoch`, and a node writes these entries once it has one.
     (scheduled : config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH) :
     -- The record holds the bytes of `nfd` under the key `nfd`.
     lookup r .nfd = some (.bytes ⟨nfd.toArray⟩) :=

@@ -137,7 +137,7 @@ private theorem Store.Reachable.header_of_zero
 
 /-- In a reachable store, the state of each known block agrees with the chain of that block.
 
-The anchor state needs the invariant of valid blocks. -/
+The anchor state needs the invariant of the state transition. -/
 theorem Store.Reachable.chainRoots (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -247,7 +247,7 @@ private theorem Store.getCheckpointBlock_of_chainRoots
 
 /-- In a reachable store, a checkpoint of a block state after the anchor epoch names an ancestor.
 
-The anchor state needs the invariant of valid blocks. -/
+The anchor state needs the invariant of the state transition. -/
 theorem Store.Reachable.getCheckpointBlock_of_blockState (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -420,11 +420,11 @@ private theorem Tracked.updateCheckpoints
     {justified finalized : Checkpoint}
     -- The store is tracked.
     (tracked : store.Tracked anchorState anchorBlock)
-    -- The new justified one is traced, or a current justified checkpoint of a block state.
+    -- The new justified one is traced, or the justified one of a block state or its pull-up.
     (justifiedSource :
       store.Traced anchorState anchorBlock (·.currentJustifiedCheckpoint) justified ∨
         store.FromState (·.currentJustifiedCheckpoint) justified)
-    -- The new finalized one is traced, or the finalized checkpoint of a block state.
+    -- The new finalized one is traced, or the finalized one of a block state or its pull-up.
     (finalizedSource : store.Traced anchorState anchorBlock (·.finalizedCheckpoint) finalized ∨
       store.FromState (·.finalizedCheckpoint) finalized) :
     -- The store after the update is tracked.
@@ -439,11 +439,11 @@ private theorem Tracked.updateUnrealizedCheckpoints
     {justified finalized : Checkpoint}
     -- The store is tracked.
     (tracked : store.Tracked anchorState anchorBlock)
-    -- The new justified one is traced, or a current justified checkpoint of a block state.
+    -- The new justified one is traced, or the justified one of a block state or its pull-up.
     (justifiedSource :
       store.Traced anchorState anchorBlock (·.currentJustifiedCheckpoint) justified ∨
         store.FromState (·.currentJustifiedCheckpoint) justified)
-    -- The new finalized one is traced, or the finalized checkpoint of a block state.
+    -- The new finalized one is traced, or the finalized one of a block state or its pull-up.
     (finalizedSource : store.Traced anchorState anchorBlock (·.finalizedCheckpoint) finalized ∨
       store.FromState (·.finalizedCheckpoint) finalized) :
     -- The store after the update is tracked.
@@ -678,7 +678,7 @@ theorem Store.Reachable.unrealizedJustification_origin
     (found : store.unrealizedJustifications[root]? = some checkpoint) :
     -- Either the checkpoint has the epoch of the anchor state.
     (checkpoint.epoch = getCurrentEpoch anchorState ∧
-        -- And the state of that block is the anchor state.
+        -- The store then holds the anchor state at that root.
         store.blockStates[root]? = some anchorState) ∨
       -- Or the store holds a state for that block.
       ∃ state pulled, store.blockStates[root]? = some state ∧
@@ -709,10 +709,10 @@ theorem Store.Reachable.anchor_le_finalized
 
 /-- In a reachable store, the unrealized justification of a block names an ancestor of it. -/
 theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
-    -- The anchor state needs the invariant of valid blocks.
-    --
-    -- The anchor block must not be after the anchor state.
-    (anchor : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state keeps the invariant of the state transition.
+    (anchor : Invariant anchorState)
+    -- The slot of the anchor block is at most the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
@@ -736,7 +736,7 @@ theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
 
 /-- Each of the four checkpoints of a reachable store is the anchor checkpoint, or names a block.
 
-The anchor state needs the invariant of valid blocks. -/
+The anchor state needs the invariant of the state transition. -/
 theorem Store.Reachable.checkpoints_known (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -886,7 +886,7 @@ theorem Store.Reachable.finalized_origins {config : Config}
 
 /-- Every held state's epoch is no later than the store's current epoch. -/
 theorem Store.ForwardReachable.blockState_epoch_le_current
-    -- A setting, an anchor state and block, and a store.
+    -- A configuration, an anchor state and block, and a store.
     {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
@@ -912,13 +912,13 @@ theorem Store.ForwardReachable.blockState_epoch_le_current
 
 /-- Both justified fields are no later than the current epoch of a forward-reachable store. -/
 theorem Store.ForwardReachable.justified_epoch_le_current
-    -- A setting, an anchor state and block, and a store.
+    -- A configuration, an anchor state and block, and a store.
     {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     -- The store is built from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- A slot lasts a positive number of milliseconds.
     (slots : 0 < config.SLOT_DURATION_MS)
@@ -952,9 +952,9 @@ theorem Store.ForwardReachable.justified_epoch_le_current
         (stateBound root state held)
   exact ⟨each _ (.inl rfl), each _ (.inr rfl)⟩
 
-/-- From Gloas, a forward store with its epoch within a horizon keeps its registries in limit. -/
+/-- From Gloas, a forward store within a horizon keeps its registries within the limit. -/
 theorem Store.ForwardReachable.registriesWithinLimit_of_room
-    -- A setting, an anchor state and block, and a store.
+    -- A configuration, an anchor state and block, and a store.
     {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
@@ -962,7 +962,7 @@ theorem Store.ForwardReachable.registriesWithinLimit_of_room
     (gloas : .glamsterdam ≤ fork)
     -- The store is built from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -1010,13 +1010,13 @@ theorem Store.ForwardReachable.registriesWithinLimit_of_room
 
 /-- A forward-reachable store finalizes no later than the anchor's epoch or the previous epoch. -/
 theorem Store.ForwardReachable.finalized_epoch_le_previous
-    -- A setting, an anchor state and block, and a store.
+    -- A configuration, an anchor state and block, and a store.
     {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     -- The store is built from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- A slot lasts a positive number of milliseconds.
     (slots : 0 < config.SLOT_DURATION_MS)
@@ -1115,12 +1115,12 @@ private theorem finalized_transition_bound
     -- The states before and after, a bound, a signed block and an execution engine.
     {state after : BeaconState preset fork} {base : ℕ}
     {signed : SignedBeaconBlock preset fork} {engine : ExecutionEngine preset fork}
-    -- The state before satisfies the invariant of valid blocks.
+    -- The state before keeps the invariant of the state transition.
     (holds : Invariant state)
     -- Its finalized epoch is at most `base`, or at least two epochs before its own epoch.
     (bound : state.finalizedCheckpoint.epoch.toNat ≤ base ∨
       state.finalizedCheckpoint.epoch.toNat + 2 ≤ (getCurrentEpoch state).toNat)
-    -- The state transition with the block, its signature and state root checked, gives `after`.
+    -- The state transition with the block from `state`, checking the state root, gives `after`.
     (transition : stateTransition config checks engine state signed true = .ok after) :
     -- The finalized epoch after is at most `base`.
     after.finalizedCheckpoint.epoch.toNat ≤ base ∨
@@ -1390,7 +1390,7 @@ theorem Store.Reachable.finalized_read
     {store : Store preset fork}
     -- The store is reachable from the anchor.
     (reached : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -1423,14 +1423,14 @@ theorem Store.Reachable.finalized_read
 
 /-- A finalized checkpoint other than the anchor's is two or more epochs before the current one. -/
 theorem Store.ForwardReachable.finalized_epoch_add_two_le
-    -- A setting, an anchor state and block, a store and the store built at the anchor.
+    -- A configuration, an anchor state and block, a store and the store built at the anchor.
     {config : Config} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store anchor : Store preset fork}
     -- The store is built from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
     -- The store `anchor` is the one built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -1567,12 +1567,12 @@ private def FromHeld (store : Store preset fork) (checkpoint : Checkpoint)
     checkpoint = pulled.currentJustifiedCheckpoint ∧
     bound (computeEpochAtSlot preset block.slot)
 
-/-- Such a checkpoint stays one in a store that keeps every block and block state. -/
+/-- A checkpoint from the anchor or a held block keeps that origin as the store grows. -/
 private theorem FromHeld.mono
     -- The stores before and after, a checkpoint, and two bounds on an epoch.
     {store after : Store preset fork} {checkpoint : Checkpoint}
     {bound weaker : Epoch → Prop}
-    -- In the store before, the checkpoint has such an origin under `bound`.
+    -- In the store before, the checkpoint comes from the anchor or a held block, under `bound`.
     (held : FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) store checkpoint
       bound)
     -- The store after keeps every block of the store before.
@@ -1583,7 +1583,7 @@ private theorem FromHeld.mono
       after.blockStates[r]? = some s)
     -- Each epoch that satisfies `bound` satisfies `weaker`.
     (weaken : ∀ epoch, bound epoch → weaker epoch) :
-    -- In the store after, the checkpoint has such an origin under `weaker`.
+    -- In the store after, it comes from the anchor or a held block, under `weaker`.
     FromHeld (anchorState := anchorState) (anchorBlock := anchorBlock) after checkpoint
       weaker := by
   rcases held with anchored | ⟨r, s, found, eq⟩ | ⟨r, b, s, p, known, found, run, eq, le⟩
@@ -1627,9 +1627,8 @@ private theorem origins_block
     -- The store after has the origins at the same epoch.
     Origins (anchorState := anchorState) (anchorBlock := anchorBlock) after epoch := by
   -- The new justified checkpoint is the state's, or its pull-up for a block of an earlier epoch.
-  --
-  -- The new pending checkpoint is the pull-up.
   have original := added
+  -- The new pending checkpoint is the pull-up.
   rcases Store.onBlock_pulledUp added with rfl | ⟨blockRoot, state, pulled, base, now, hashed,
       fresh, blockFields, fields, run, nowOk, baseJ, -, baseU, moved⟩
   · exact old
@@ -1816,7 +1815,7 @@ theorem Store.ForwardReachable.justified_before_current
     {current : Slot}
     -- The store is built from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    -- The anchor state satisfies the invariant of valid blocks.
+    -- The anchor state keeps the invariant of the state transition.
     (sound : Invariant anchorState)
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
