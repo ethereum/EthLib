@@ -1795,7 +1795,7 @@ theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : Tra
   by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
   · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
     unfold processEth1DataReset
-    rw [liftArith_addChecked_one_ok fits]
+    rw [liftAccessor_liftArith_addChecked_one_ok fits]
     by_cases zero : preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0
     · simp [bind, Except.bind, zero, noOverflow, fits, eq_comm, throw, throwThe,
         MonadExceptOf.throw]
@@ -1805,7 +1805,7 @@ theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : Tra
       have := (getCurrentEpoch state).toNat_lt
       omega
     unfold processEth1DataReset
-    rw [liftArith_addChecked_one_error overflow]
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
     simp [bind, Except.bind, overflow, eq_comm]
 
 /-- When the next epoch fits and the slashings buffer is nonempty, the reset zeroes its entry. -/
@@ -1818,7 +1818,7 @@ private theorem processSlashingsReset_of_fits
           ((getCurrentEpoch state + 1) % preset.EPOCHS_PER_SLASHINGS_VECTOR).toNat
           0 (toNat_mod_lt nonzero) } := by
   unfold processSlashingsReset
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   rw [writeCircularRooted_of_ne_zero _ _ _ nonzero]
   rfl
@@ -1829,7 +1829,7 @@ private theorem processSlashingsReset_of_zero
     (zero : preset.EPOCHS_PER_SLASHINGS_VECTOR = 0) :
     processSlashingsReset state = .error (.accessor (.arith .divisionByZero)) := by
   unfold processSlashingsReset
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   rw [writeCircularRooted_of_eq_zero _ _ _ zero]
   rfl
@@ -1839,7 +1839,7 @@ private theorem processSlashingsReset_of_overflow
     (overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64) :
     processSlashingsReset state = .error (.accessor (.arith .overflow)) := by
   unfold processSlashingsReset
-  rw [liftArith_addChecked_one_error overflow]
+  rw [liftAccessor_liftArith_addChecked_one_error overflow]
   rfl
 
 /-- The slashings reset fails exactly on 64-bit epoch overflow or an empty slashings buffer. -/
@@ -1876,7 +1876,7 @@ private theorem processRandaoMixesReset_of_fits
           (toNat_mod_lt nonzero) } := by
   unfold processRandaoMixesReset getRandaoMix readCircular
   dsimp only
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   simp only [liftAccessor, Except.mapError]
   rw [dite_eq_right nonzero]
@@ -1891,7 +1891,7 @@ private theorem processRandaoMixesReset_of_zero
     processRandaoMixesReset state = .error (.accessor (.arith .divisionByZero)) := by
   unfold processRandaoMixesReset getRandaoMix readCircular
   dsimp only
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   rw [dite_eq_left zero]
   rfl
@@ -1902,7 +1902,7 @@ private theorem processRandaoMixesReset_of_overflow
     processRandaoMixesReset state = .error (.accessor (.arith .overflow)) := by
   unfold processRandaoMixesReset
   dsimp only
-  rw [liftArith_addChecked_one_error overflow]
+  rw [liftAccessor_liftArith_addChecked_one_error overflow]
   rfl
 
 /-- The RANDAO reset fails exactly on 64-bit epoch overflow or an empty buffer of mixes. -/
@@ -2209,7 +2209,7 @@ theorem processHistoricalRootsUpdate_eq_error_iff (before : fork < .shapella)
       have := (getCurrentEpoch state).toNat_lt
       omega
     unfold processHistoricalRootsUpdate
-    rw [liftArith_addChecked_one_error overflow]
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
     simp [bind, Except.bind, overflow, eq_comm]
 
 /-- From Capella, a successful update of the historical summaries changes only them.
@@ -2316,7 +2316,7 @@ theorem processHistoricalSummariesUpdate_eq_error_iff {capella : .shapella ≤ f
       have := (getCurrentEpoch state).toNat_lt
       omega
     unfold processHistoricalSummariesUpdate
-    rw [liftArith_addChecked_one_error overflow]
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
     simp [bind, Except.bind, overflow, eq_comm]
 
 /-! ## Hysteresis after the update of the effective balances -/

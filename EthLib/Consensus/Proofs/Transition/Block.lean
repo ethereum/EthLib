@@ -135,15 +135,15 @@ theorem liftSsz_ok {α : Type} {result : Except Err α} {value : α} :
   mapError_ok_iff
 
 /-- Adding one to a 64-bit value succeeds when the sum fits in 64 bits. -/
-theorem liftArith_addChecked_one_ok {n : UInt64} (fits : n.toNat + 1 < 2 ^ 64) :
+theorem liftAccessor_liftArith_addChecked_one_ok {n : UInt64} (fits : n.toNat + 1 < 2 ^ 64) :
     liftAccessor (liftArith (addChecked n 1)) = .ok (n + 1) := by
   rw [addChecked_of_lt (by simpa using fits)]
   rfl
 
 /-- Adding one to the largest 64-bit value overflows. -/
-theorem liftArith_addChecked_one_error {n : UInt64} (overflow : n.toNat + 1 = 2 ^ 64) :
+theorem liftAccessor_liftArith_addChecked_one_error {n : UInt64} (overflow : n.toNat + 1 = 2 ^ 64) :
     liftAccessor (liftArith (addChecked n 1)) = .error (.accessor (.arith .overflow)) := by
-  rw [addChecked_error_iff.mpr ⟨rfl, by simp; omega⟩]
+  rw [addChecked_error_iff.mpr ⟨rfl, by rw [UInt64.toNat_one]; omega⟩]
   rfl
 
 /-! ## The block header -/

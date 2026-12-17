@@ -243,14 +243,15 @@ private theorem getBuildersSweepWithdrawals_loop_ok {gloas : .glamsterdam ≤ fo
       have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
         (index := convertBuilderIndexToValidatorIndex index) (address := builder.executionAddress)
         (amount := left) (by omega)
-      rw [liftAccessor_ok.mpr appended, ok_bind, liftArith_addChecked_one_ok (by omega), ok_bind]
+      rw [liftAccessor_ok.mpr appended, ok_bind,
+        liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       refine getBuildersSweepWithdrawals_loop_ok buildersFit visits _ _ _ _ (.inr wrapped)
         (by simp; omega) ?_
       rw [Array.append_push]
       exact covered.push buildersFit found (Nat.le_of_eq leftValue)
     · rw [ite_eq_right paid]
       simp only [pure, Except.pure]
-      rw [ok_bind, liftArith_addChecked_one_ok (by omega), ok_bind]
+      rw [ok_bind, liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       exact getBuildersSweepWithdrawals_loop_ok buildersFit visits _ _ _ _ (.inr wrapped) room
         covered
 
@@ -300,7 +301,8 @@ private theorem getValidatorsSweepWithdrawals_loop_ok {prior : Array Withdrawal}
       have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
         (index := index) (address := credentialAddress validator.withdrawalCredentials)
         (amount := left) (by omega)
-      rw [liftAccessor_ok.mpr appended, ok_bind, liftArith_addChecked_one_ok (by omega), ok_bind]
+      rw [liftAccessor_ok.mpr appended, ok_bind,
+        liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       exact getValidatorsSweepWithdrawals_loop_ok balancesMatch validatorsFit visits _ _ _ _
         (.inr wrapped) (by simp; omega) (fun other balance otherFound =>
           appendWithdrawal_withdrawnFrom otherFound (covered other balance otherFound) leftOk
@@ -312,14 +314,15 @@ private theorem getValidatorsSweepWithdrawals_loop_ok {prior : Array Withdrawal}
       have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
         (index := index) (address := credentialAddress validator.withdrawalCredentials)
         (amount := left - maxEffectiveBalanceAtFork preset fork validator) (by omega)
-      rw [liftAccessor_ok.mpr appended, ok_bind, liftArith_addChecked_one_ok (by omega), ok_bind]
+      rw [liftAccessor_ok.mpr appended, ok_bind,
+        liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       exact getValidatorsSweepWithdrawals_loop_ok balancesMatch validatorsFit visits _ _ _ _
         (.inr wrapped) (by simp; omega) (fun other balance otherFound =>
           appendWithdrawal_withdrawnFrom otherFound (covered other balance otherFound) leftOk
             (toNat_sub_le_self (UInt64.le_of_lt excess.2)) appended) (push_inside named inside)
     rw [ite_eq_right excess]
     simp only [pure, Except.pure]
-    rw [ok_bind, liftArith_addChecked_one_ok (by omega), ok_bind]
+    rw [ok_bind, liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
     exact getValidatorsSweepWithdrawals_loop_ok balancesMatch validatorsFit visits _ _ _ _
       (.inr wrapped) room covered named
 

@@ -460,7 +460,7 @@ theorem processPendingDeposits_total (config : Config) (checks : SignatureChecks
   simp only [electra, ↓reduceDIte] at sums
   obtain ⟨churn, churnOk, churnLe⟩ := depositChurnLimitAtFork_exists_ok config quotient within
     summed
-  have nextOk := liftArith_addChecked_one_ok fits
+  have nextOk := liftAccessor_liftArith_addChecked_one_ok fits
   have churnOk' : liftAccessor (depositChurnLimitAtFork config state) = .ok churn := by
     simp [churnOk, liftAccessor, Except.mapError]
   -- The churn is at most a cap of the configuration, which Gloas changes.

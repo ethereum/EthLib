@@ -13,7 +13,7 @@ Not yet released.
   The update fails with the overflow error when the current epoch is the largest 64-bit value.
   Otherwise it fails exactly when the next epoch starts a period of sync committees and the draw of the next committee fails.
   It then fails with the error of that draw.
-  `liftArith_addChecked_one_ok` and `liftArith_addChecked_one_error` (new, `Consensus/Proofs/Transition/Block.lean`) state when the checked sum of any 64-bit value and 1 succeeds or overflows.
+  `liftAccessor_liftArith_addChecked_one_ok` and `liftAccessor_liftArith_addChecked_one_error` (new, `Consensus/Proofs/Transition/Block.lean`) state when the checked sum of any 64-bit value and 1 succeeds or overflows.
   `Consensus/Proofs/Transition/EpochUpdates.lean` and `Consensus/Proofs/Transition/WithdrawalsPass.lean` use them instead of private lemmas, and `Consensus/Proofs/Transition/Totality/PendingDeposits.lean` instead of a proof of its own.
   No existing statement changes.
 

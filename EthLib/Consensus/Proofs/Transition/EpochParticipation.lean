@@ -126,7 +126,7 @@ theorem processSyncCommitteeUpdates_eq_error_iff
         -- The next epoch starts a period of sync committees.
         ((getCurrentEpoch state).toNat + 1) %
           preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0 ∧
-        -- The draw of the next committee from the state fails with `error`.
+        -- The draw of the next committee from the state before the update fails with `error`.
         liftAccessor (getNextSyncCommittee state) = .error error) := by
   by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
   · have noOverflow : (getCurrentEpoch state).toNat + 1 ≠ 2 ^ 64 := by omega
@@ -141,8 +141,8 @@ theorem processSyncCommitteeUpdates_eq_error_iff
       (other := { state with currentSyncCommittee := fun _ => state.nextSyncCommittee altair })
       rfl rfl rfl Iff.rfl
     unfold processSyncCommitteeUpdates
-    simp only [liftArith_addChecked_one_ok fits, ok_bind, noOverflow, and_false, false_or, fits,
-      true_and, ← boundaryIff]
+    simp only [liftAccessor_liftArith_addChecked_one_ok fits, ok_bind, noOverflow, and_false,
+      false_or, fits, true_and, ← boundaryIff]
     split
     · next boundary =>
       -- At the start of a period, the update fails exactly when the draw fails.
@@ -155,7 +155,7 @@ theorem processSyncCommitteeUpdates_eq_error_iff
       have := (getCurrentEpoch state).toNat_lt
       omega
     unfold processSyncCommitteeUpdates
-    rw [liftArith_addChecked_one_error overflow]
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
     simp [bind, Except.bind, overflow, eq_comm]
 
 /-- Outside the last epoch of a period, a successful sync committee update changes nothing. -/
