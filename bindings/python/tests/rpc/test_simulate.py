@@ -636,6 +636,37 @@ def test_default_time_above_uint64_message() -> None:
     }
 
 
+def test_gap_timestamp_at_uint64_boundary() -> None:
+    """A successor must be later than the last gap, even near the uint64 bound."""
+    limit = 2**64
+    # The fixture uses a 12-second block time. Simulate HEAD+1 and HEAD+3,
+    # leaving exactly one gap. Its time is limit-2 or limit, respectively.
+    requests = [
+        _request(
+            {
+                "blockStateCalls": [
+                    {"blockOverrides": {"time": hex(first_time)}},
+                    {"blockOverrides": {"number": hex(HEAD_NUMBER + 3), "time": hex(limit - 1)}},
+                ]
+            }
+        )
+        for first_time in (limit - 14, limit - 12)
+    ]
+    valid, invalid = replay_chain().serve(requests)
+    assert valid is not None and invalid is not None
+    result = json.loads(valid)["result"]
+    assert [int(block["number"], 16) for block in result] == [
+        HEAD_NUMBER + 1,
+        HEAD_NUMBER + 2,
+        HEAD_NUMBER + 3,
+    ]
+    assert [int(block["timestamp"], 16) for block in result] == [limit - 14, limit - 2, limit - 1]
+    assert json.loads(invalid)["error"] == {
+        "code": -38021,
+        "message": f"Block timestamp in sequence did not increase: {limit - 1} <= {limit}",
+    }
+
+
 # A call of each kind with a large nonce, and the error that the request gets.
 # A set-code call holds its nonce in 64 bits, so its conversion refuses a nonce of 2^64.
 # Every other nonce reaches the rule of EIP-2681, which simulation answers as an internal error.
