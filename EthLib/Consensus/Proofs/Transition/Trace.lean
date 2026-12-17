@@ -305,6 +305,19 @@ theorem Run.contains_same_or_before {x y u₁ v₁ u₂ v₂ : ForkedBeaconState
   · obtain ⟨between, -, -⟩ := post.contains_split one inPost
     exact .inr (.inr ⟨between⟩)
 
+/-- A step that leaves an epoch at or after that of `x` lies on the part of a run after `x`. -/
+theorem Run.contains_append_right_of_le_epoch {g x y u v : ForkedBeaconState preset}
+    (shared : Run config checks g x) (tail : Run config checks x y)
+    {step : Step config checks u v} (member : (shared.append tail).Contains step)
+    (moves : getCurrentEpoch u.state < getCurrentEpoch v.state)
+    (late : getCurrentEpoch x.state ≤ getCurrentEpoch u.state) : tail.Contains step := by
+  rcases (Run.contains_append shared tail step).mp member with before | after
+  · -- Before `x`, the step ends at most at the epoch of `x`, so it cannot leave one from there.
+    obtain ⟨-, post, -⟩ := shared.contains_split step before
+    have ends := currentEpoch_le_of_chainSteps post.chainSteps
+    exact absurd (UInt64.lt_of_lt_of_le moves ends) (UInt64.not_lt.mpr late)
+  · exact after
+
 namespace DirectSafety.Apriori.Internal
 
 /-- A segment of a run that starts in an epoch either stays in it or ends it with one slot.

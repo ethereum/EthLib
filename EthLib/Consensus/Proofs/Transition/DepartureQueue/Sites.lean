@@ -1995,7 +1995,7 @@ private def _root_.EthLib.Consensus.Run.partialsRemoved {x : ForkedBeaconState p
   | _, .snoc pre step => pre.partialsRemoved ++ step.partialsRemoved
 
 /-- The consolidation sites of two runs in turn are those of the first, then the second. -/
-private theorem _root_.EthLib.Consensus.Run.consolidationSites_append
+theorem _root_.EthLib.Consensus.Run.consolidationSites_append
     {a b c : ForkedBeaconState preset} (one : Run config checks a b)
     (two : Run config checks b c) :
     (one.append two).consolidationSites = one.consolidationSites ++ two.consolidationSites := by
