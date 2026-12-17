@@ -828,8 +828,9 @@ private theorem foldlM_applyWithdrawal_ok
       (after.builders gloas).data.size = (state.builders gloas).data.size ∧
       -- The registry and the balances keep their sizes.
       SameSizes state after ∧
-      -- The starts of both sweeps stay.
+      -- The start of the sweep of validators stays.
       after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex ∧
+      -- The start of the sweep of builders stays.
       after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex
   | [], state, _ => ⟨state, rfl, rfl, SameSizes.refl state, rfl, rfl⟩
   | withdrawal :: rest, state, named => by
@@ -1075,7 +1076,7 @@ theorem Invariant.withdrawalsReady
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
     -- Each queued builder withdrawal has a positive amount.
     (queued : QueuedWithdrawalsFunded state gloas)
-    -- The debt of each builder, with its reserved value, is within its balance.
+    -- The balance of each builder covers what it owes and what the late path may add.
     (debtCovered : BuilderDebtCovered state gloas)
     -- The next withdrawal index leaves room for one payload of withdrawals below `2^64`.
     (indexRoom : (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)).toNat +
@@ -1131,12 +1132,17 @@ private theorem processParentExecutionPayload_fields
     (empty : (body.parentExecutionRequests gloas).isEmpty gloas = true)
     -- The parent payload takes `state` to `after`.
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
-    -- The registry, the balances and the builders stay.
-    after.validators = state.validators ∧ after.balances = state.balances ∧
+    -- The registry stays.
+    after.validators = state.validators ∧
+      -- The balances stay.
+      after.balances = state.balances ∧
+      -- The builders stay.
       after.builders = state.builders ∧
-      -- The next withdrawal index and the starts of both sweeps stay.
+      -- The next withdrawal index stays.
       after.nextWithdrawalIndex = state.nextWithdrawalIndex ∧
+      -- The start of the sweep of validators stays.
       after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex ∧
+      -- The start of the sweep of builders stays.
       after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex ∧
       -- The queue of partial withdrawals stays.
       after.pendingPartialWithdrawals = state.pendingPartialWithdrawals ∧
@@ -1244,7 +1250,7 @@ theorem isParentBlockFull_of_headed
   · exact .inr full
   · exact .inl same
 
-/-- From Gloas, the withdrawals of a block pass after its parent payload and its header. -/
+/-- From Gloas, conditions on the state discharge the honest block's assumption on withdrawals. -/
 theorem withdraws_of_ready
     -- The preset meets the bounds of the withdrawals.
     (fits : preset.WithdrawalsFit)
@@ -1266,11 +1272,11 @@ theorem withdraws_of_ready
     ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
       -- The parent payload takes `state` to `parented`.
       processParentExecutionPayload config checks state gloas block.body = .ok parented →
-      -- The header takes `parented` to `headed`, and then the withdrawal step succeeds.
-      processBlockHeader parented block = .ok headed → ∃ withdrawn,
-        processWithdrawals headed (Nat.le_trans (by decide) gloas)
+      -- The header takes `parented` to `headed`.
+      processBlockHeader parented block = .ok headed →
+        -- The withdrawal step on `headed` succeeds.
+        ∃ withdrawn, processWithdrawals headed (Nat.le_trans (by decide) gloas)
           (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn := by
-  -- This is the assumption of the honest block on its withdrawals, from conditions on the state.
   intro gloas parented headed parentOk headedOk
   cases full : isParentBlockFull headed gloas
   · exact ⟨_, processWithdrawals_of_parentEmpty _ gloas full⟩

@@ -30,13 +30,14 @@ private theorem processWithdrawals_applies
     -- The state expects the withdrawals `expected`.
     {expected : ExpectedWithdrawals}
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
-    -- From Gloas, the parent has its payload.
+    -- From Gloas, the parent has its payload; without it the step changes nothing.
     (full : ∀ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = true) :
     -- Applying the expected withdrawals to `state` succeeds with a state `applied`.
     ∃ applied, applyWithdrawals state expected.withdrawals = .ok applied ∧
-      -- Only they change the balances and the builders: `after` has those of `applied`.
-      after.balances = applied.balances ∧ after.builders = applied.builders := by
-  -- From Gloas, after a parent without its payload, the step would change nothing.
+      -- The balances of `after` are those of `applied`.
+      after.balances = applied.balances ∧
+      -- The builders of `after` are those of `applied`.
+      after.builders = applied.builders := by
   by_cases gloas : .glamsterdam ≤ fork
   · obtain ⟨found, foundOk, appliedOk, -⟩ := processWithdrawals_recorded gloas (full gloas) computed
     obtain rfl : found = expected := Except.ok.inj (foundOk.symm.trans expectedOk)
@@ -53,7 +54,7 @@ theorem processWithdrawals_balance_of_notBuilder
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after)
-    -- The withdrawals are the expected ones.
+    -- The withdrawals are the expected ones, which a payload before Gloas carries.
     {expected : ExpectedWithdrawals}
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
     -- The step applies them before Gloas, and from Gloas after a parent with its payload.
@@ -64,10 +65,9 @@ theorem processWithdrawals_balance_of_notBuilder
     {balance : Gwei} (found : state.balances.data[index.toNat]? = some balance) :
     -- They never take more than the balance.
     withdrawnFrom expected.withdrawals index ≤ balance.toNat ∧
-      -- The new balance is the balance less what they take: zero taken keeps the balance.
+      -- So the new balance is the balance less what they take, with no stop at zero.
       (after.balances.data[index.toNat]?).map UInt64.toNat =
         some (balance.toNat - withdrawnFrom expected.withdrawals index) := by
-  -- Before Gloas the same holds for the withdrawals that the payload carries.
   obtain ⟨applied, applyOk, balances, -⟩ := processWithdrawals_applies computed expectedOk full
   have bounded := getExpectedWithdrawals_withdrawnFrom named expectedOk found
   unfold applyWithdrawals at applyOk
@@ -114,8 +114,10 @@ theorem processWithdrawals_balance_any_fork
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after) :
-    -- Either, from Gloas after a parent without its payload, the step keeps the state.
-    ((∃ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = false) ∧ after = state) ∨
+    -- Either, from Gloas, the parent has no payload.
+    ((∃ gloas : .glamsterdam ≤ fork, isParentBlockFull state gloas = false) ∧
+        -- Then the step keeps the state.
+        after = state) ∨
       -- Or the state expects some withdrawals `expected`.
       ∃ expected : ExpectedWithdrawals,
       getExpectedWithdrawals state capella = .ok expected ∧
@@ -209,11 +211,10 @@ theorem processWithdrawals_builder
     -- The builder index is below `2^40`.
     {index : BuilderIndex}
     (small : index.toNat < 2 ^ 40) :
-    -- The balance of the builder in `after` is its balance less what it withdraws, at least 0.
+    -- The balance of the builder in `after` is its balance less what it withdraws, stopping at 0.
     ((after.builders gloas).data[index.toNat]?).map (·.balance.toNat) =
       ((state.builders gloas).data[index.toNat]?).map fun builder => builder.balance.toNat -
         withdrawnFrom expected.withdrawals (convertBuilderIndexToValidatorIndex index) := by
-  -- The step does not check a queued payment of a builder against its balance.
   obtain ⟨applied, applyOk, -, builders⟩ :=
     processWithdrawals_applies computed expectedOk fun _ => full
   unfold applyWithdrawals at applyOk
@@ -225,7 +226,7 @@ theorem processWithdrawals_builder
 
 /-- The sweep of validators visits at most the visits it is given. -/
 theorem getValidatorsSweepWithdrawals_loop_processed
-    -- The prior withdrawals, the epoch, the size of the registry and the limit of the loop.
+    -- The prior withdrawals, the epoch, the wrap count `count` and the limit of the loop.
     {prior : Array Withdrawal} {epoch : Epoch}
     {count limit : Nat} :
     -- The visits left, the withdrawals so far, the next withdrawal index, the validator, the count.
@@ -267,7 +268,7 @@ theorem getValidatorsSweepWithdrawals_loop_processed
 
 /-- The sweep of builders visits at most the visits it is given. -/
 theorem getBuildersSweepWithdrawals_loop_processed
-    -- From Gloas, the prior withdrawals, the epoch, the count of builders and the limit.
+    -- From Gloas, the prior withdrawals, the epoch, the wrap count `count` and the limit.
     {gloas : .glamsterdam ≤ fork}
     {prior : Array Withdrawal} {epoch : Epoch} {count : Nat} {limit : UInt64} :
     -- The visits left, the withdrawals so far, the next withdrawal index, the builder, the count.
@@ -687,8 +688,9 @@ private theorem withdrawnFrom_of_sweepPays
       -- Its balance left after the withdrawals before `k` is `left`.
       getBalanceAfterWithdrawals state sweep[k].validatorIndex (prior ++ sweep.extract 0 k) =
         .ok left ∧
-      -- Fully withdrawable, it withdraws its whole balance over all the withdrawals.
+      -- Either it is fully withdrawable.
       ((isFullyWithdrawableValidator fork validator left epoch = true ∧
+          -- Then it withdraws its whole balance over all the withdrawals.
           withdrawnFrom (prior ++ sweep) sweep[k].validatorIndex = balance.toNat) ∨
         -- Otherwise it is partially withdrawable.
         (isFullyWithdrawableValidator fork validator left epoch = false ∧
@@ -698,7 +700,6 @@ private theorem withdrawnFrom_of_sweepPays
             (maxEffectiveBalanceAtFork preset fork validator).toNat ∧
           -- Its balance is above its largest effective balance.
           (maxEffectiveBalanceAtFork preset fork validator).toNat < balance.toNat)) := by
-  -- All the other withdrawals of the validator come before the sweep pays it.
   obtain ⟨validator, left, validatorOk, leftOk, kind⟩ := pays k inside
   obtain ⟨balance, found, sum⟩ := getBalanceAfterWithdrawals_ok leftOk
   -- The sweep pays no later withdrawal to this validator.
@@ -899,7 +900,10 @@ theorem getPendingPartialWithdrawals_pays
         partials[k].amount = min (left - preset.MIN_ACTIVATION_BALANCE) pending.amount :=
   getPendingPartialWithdrawals_partialPays computed
 
-/-! ## Every withdrawal of a payload -/
+/-! ## Every withdrawal of a payload
+
+The theorems above state what the partials and the sweep pay; the withdrawal proofs, the rest.
+-/
 
 /-- The expected withdrawals are the four parts that their calls compute, in payload order. -/
 theorem getExpectedWithdrawals_parts
@@ -932,7 +936,6 @@ theorem getExpectedWithdrawals_parts
       -- The sweep of validators comes last.
       getValidatorsSweepWithdrawals state capella index3 (builders ++ partials ++ buildersSweep) =
         .ok (sweep, index4, count4) := by
-  -- The theorems above state what the partials and the sweep pay; the withdrawal proofs, the rest.
   unfold getExpectedWithdrawals at computed
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, liftCount_ok_iff] at computed
   obtain ⟨⟨builders, index1, count1⟩, buildersOk, ⟨partials, index2, count2⟩, partialsOk,

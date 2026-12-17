@@ -45,7 +45,7 @@ theorem checkpointBlockRoot_of_processSlots
     {slotChecks : SignatureChecks}
     -- The transition applies the block to `pre`, with its state root checked, and gives `post`.
     (computed : stateTransition config checks engine pre signed true = .ok post)
-    -- The state root of the block is not zero.
+    -- The state root of the block is not zero, as no state hashes to the zero root.
     (nonzero : signed.message.stateRoot ≠ Vector.replicate 32 0)
     -- The empty slots after the block take `post` to `wsState` at `slot`.
     (advanced : processSlots config slotChecks post slot = .ok wsState)
@@ -53,7 +53,6 @@ theorem checkpointBlockRoot_of_processSlots
     (started : computeStartSlotAtEpoch preset epoch = .ok slot) :
     -- The root of the checkpoint block that `wsState` gives is the root of the block.
     checkpointBlockRoot wsState epoch = (SszType.hashTreeRoot signed.message).mapError .ssz := by
-  -- The nonzero state root is safe to assume: no state hashes to the zero root.
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   obtain ⟨bodyRoot, bodyRooted, header⟩ := latestBlockHeader_processBlock run.block.processedOk
   -- The empty slots fill the state root of the header of the block, once.

@@ -322,7 +322,7 @@ private theorem UnassignedEligibleBalance.setValidatorAt
       v.activationEpoch = FAR_FUTURE_EPOCH ∧
       -- The effective balance of `w` is at most that of `v`.
       w.effectiveBalance ≤ v.effectiveBalance ∧
-      -- If `w` is eligible, its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
+      -- If `w` has an eligibility epoch, its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
       (w.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH →
         preset.MAX_EFFECTIVE_BALANCE ≤ w.effectiveBalance) ∧
       -- And `w` is not slashed.
@@ -349,15 +349,18 @@ private theorem queueForActivation_eligibility
     {v w : Validator}
     -- `MAX_EFFECTIVE_BALANCE` is at most `MIN_ACTIVATION_BALANCE`.
     (activation : preset.MAX_EFFECTIVE_BALANCE ≤ preset.MIN_ACTIVATION_BALANCE)
-    -- If `v` is eligible, its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
+    -- If `v` has an eligibility epoch, its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
     (eligible : v.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH →
       preset.MAX_EFFECTIVE_BALANCE ≤ v.effectiveBalance)
     -- The activation queue turns `v` into `w`.
     (ok : queueForActivation s v = .ok w) :
-    -- The effective balance, the activation epoch and the slashed flag stay.
-    w.effectiveBalance = v.effectiveBalance ∧ w.activationEpoch = v.activationEpoch ∧
+    -- The effective balance stays.
+    w.effectiveBalance = v.effectiveBalance ∧
+      -- The activation epoch stays.
+      w.activationEpoch = v.activationEpoch ∧
+      -- The slashed flag stays.
       w.slashed = v.slashed ∧
-      -- If `w` is eligible, its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
+      -- If `w` has an eligibility epoch, its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
       (w.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH →
         preset.MAX_EFFECTIVE_BALANCE ≤ w.effectiveBalance) := by
   obtain ⟨_, rfl, -, kept⟩ := queueForActivation_ok ok
@@ -531,9 +534,10 @@ private theorem ScheduledFree.setValidatorAt
     (held : ScheduledFree s)
     -- Writing `w` at the position `i` takes `s` to `t`.
     (set : s.setValidatorAt i w = .ok t)
-    -- If `w` is scheduled after the current epoch, its effective balance is at least the maximum.
+    -- Assume `w` is scheduled after the current epoch.
     (kept : getCurrentEpoch s < w.activationEpoch →
       w.activationEpoch ≠ FAR_FUTURE_EPOCH →
+      -- Its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
       preset.MAX_EFFECTIVE_BALANCE ≤ w.effectiveBalance ∧
         -- If it is scheduled after the next epoch, the balance at `i` in `s` covers it.
         ((getCurrentEpoch s).toNat + 1 < w.activationEpoch.toNat →
@@ -654,7 +658,7 @@ private theorem UnassignedEligibleBalance.withdrawals
       v.activationEpoch = FAR_FUTURE_EPOCH → ∀ electra : .pectra ≤ f,
         ∀ pending ∈ (s.pendingPartialWithdrawals electra).data,
           pending.validatorIndex.toNat ≠ i)
-    -- The withdrawals of the payload take `s` to `t`.
+    -- The withdrawal step takes `s` to `t`.
     (ok : processWithdrawals s capella payload = .ok t) :
     -- The unassigned validators of `t` keep their funding and eligibility threshold.
     UnassignedEligibleBalance t := by
@@ -1440,7 +1444,7 @@ private theorem UnassignedEligibleBalance.withdrawals_of_provenance
     -- The effective balance of each validator of `s` is at most its cap.
     (capped : ∀ v ∈ s.validators.data,
       v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f v)
-    -- The withdrawals of the payload take `s` to `t`.
+    -- The withdrawal step takes `s` to `t`.
     (ok : processWithdrawals s capella payload = .ok t) :
     -- The unassigned validators of `t` keep their funding and eligibility threshold.
     UnassignedEligibleBalance t := by
@@ -1469,7 +1473,7 @@ private theorem ScheduledFree.withdrawals
     -- The effective balance of each validator of `s` is at most its cap.
     (capped : ∀ v ∈ s.validators.data,
       v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset f v)
-    -- The withdrawals of the payload take `s` to `t`.
+    -- The withdrawal step takes `s` to `t`.
     (ok : processWithdrawals s capella payload = .ok t) :
     -- In `t`, each key scheduled after the current epoch keeps its activation reserve.
     ScheduledFree t := by
@@ -3233,7 +3237,7 @@ private theorem CapStepR.consolidationRequest
         assigned_and_le_of_active (epoch := getCurrentEpoch s) accepted.targetActive⟩ queued
 
 private theorem CapStep.partialWithdrawal
-    -- From Electra, two states, the index `i`, its validator `v`, an amount and the balance owed.
+    -- From Electra, two states, the index `i`, its validator `v`, an amount and the amount pending.
     {f : Fork} {s t : BeaconState preset f}
     {electra : .pectra ≤ f} {i : ValidatorIndex} {v : Validator} {amount owed : Gwei}
     -- The partial withdrawal request of `i` takes `s` to `t`.
@@ -3579,7 +3583,7 @@ private theorem CapStep.withdrawals
     -- From Capella, two states and an execution payload, which exists before Gloas.
     {f : Fork} {s t : BeaconState preset f}
     {capella : .shapella ≤ f} {payload : Until .glamsterdam f (ExecutionPayload preset f)}
-    -- The withdrawals of the payload take `s` to `t`.
+    -- The withdrawal step takes `s` to `t`.
     (ok : processWithdrawals s capella payload = .ok t) :
     -- The step keeps the facts of every validator and of the ends of the queued consolidations.
     CapStepR config s t ∧
@@ -3596,9 +3600,9 @@ private theorem CapStep.withdrawals
       -- No charge grows.
       (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       -- Assume ordered epochs, queued partials of keys activated by now, and capped balances.
-      (ActivationExitOrder s → ExitsOrdered s → PartialsAt True s →
+      (ActivationExitOrder s → ExitsOrdered s → PartialsAt True s → EffectiveBalancesCapped s →
         -- Then the keys scheduled after the current epoch keep their activation reserve.
-        EffectiveBalancesCapped s → ScheduledFree s → ScheduledFree t) := by
+        ScheduledFree s → ScheduledFree t) := by
   let R := fun (a b : BeaconState preset f) => CapStepR config a b ∧
     (∀ c, PartialsAt c a → PartialsAt c b) ∧ b.validators.data = a.validators.data ∧
     (∀ candidate i, preKeyCharge candidate b i ≤ preKeyCharge candidate a i)
@@ -3657,14 +3661,16 @@ private theorem CapStep.execution
         getCurrentEpoch s < FAR_FUTURE_EPOCH → EffectiveBalancesCapped s →
         -- Then unassigned keys keep their funding and threshold.
         UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
-      -- The registry and the slot stay.
-      t.validators.data = s.validators.data ∧ t.slot = s.slot ∧
+      -- The registry stays.
+      t.validators.data = s.validators.data ∧
+      -- The slot stays.
+      t.slot = s.slot ∧
       -- No charge grows.
       (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       -- Assume ordered epochs, queued partials of keys activated by now, and capped balances.
-      (ActivationExitOrder s → ExitsOrdered s → PartialsAt True s →
+      (ActivationExitOrder s → ExitsOrdered s → PartialsAt True s → EffectiveBalancesCapped s →
         -- Then the keys scheduled after the current epoch keep their activation reserve.
-        EffectiveBalancesCapped s → ScheduledFree s → ScheduledFree t) := by
+        ScheduledFree s → ScheduledFree t) := by
   let R := fun (a b : BeaconState preset f) => CapStepR config a b ∧
     (∀ c, PartialsAt c a → PartialsAt c b) ∧ b.validators.data = a.validators.data ∧
     b.slot = a.slot ∧
@@ -3722,15 +3728,14 @@ private theorem CapStepR.parentPayload
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     -- The step keeps the facts of every validator and of the ends of the queued consolidations.
     CapStepR config s t ∧
-      -- It keeps the eligible balances of unassigned keys.
+      -- It keeps the funding and threshold of unassigned keys.
       (UnassignedEligibleBalance s → UnassignedEligibleBalance t) ∧
       -- It keeps the queued partial withdrawals assigned, and reached when `c` holds.
       (∀ c, PartialsAt c s → PartialsAt c t) ∧
-      -- It does not raise the charge of the keys not yet active.
+      -- No charge grows.
       (∀ candidate i, preKeyCharge candidate t i ≤ preKeyCharge candidate s i) ∧
       -- It keeps the activation reserve of each key scheduled after the current epoch.
       (ScheduledFree s → ScheduledFree t) := by
-  -- Its requests are the requests of the execution layer, which the operations ran before Gloas.
   let R := fun (a b : BeaconState preset f) => CapStepR config a b ∧
     (UnassignedEligibleBalance a → UnassignedEligibleBalance b) ∧
     (∀ c, PartialsAt c a → PartialsAt c b) ∧
@@ -3766,6 +3771,7 @@ private theorem CapStepR.parentPayload
   · have settled := settleParentPayment_eq settledOk
     exact trans (plain (by rw [settled]) (by rw [settled]) (by rw [settled]) (by rw [settled])
         (by rw [settled]) (by rw [settled])) <|
+      -- The requests run through the steps that the operations ran before Gloas.
       trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => CapStep.depositRequest ok)
         depositsOk) <|
       trans (foldlM_ok_rel R refl trans (fun _ _ _ ok => CapStepR.withdrawalRequest ok)
@@ -4590,7 +4596,7 @@ private theorem CapStepR.epoch
         -- Assume each cap, at every fork, is at least `MAX_EFFECTIVE_BALANCE`.
         (∀ {h : Fork} (v : Validator),
           preset.MAX_EFFECTIVE_BALANCE ≤ maxEffectiveBalanceAtFork preset h v) →
-        -- Assume consolidation ends activated by now; unassigned keys keep funding and threshold.
+        -- Assume reached consolidation ends, funded unassigned keys and reserved scheduled keys.
         TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
           -- Then the keys scheduled after the next epoch of `s` keep their activation reserve.
           ScheduledFree t ((getCurrentEpoch s).toNat + 1)) := by
@@ -4702,7 +4708,7 @@ private theorem CapStepR.epoch
 private theorem CapStepR.slot
     -- Two states.
     {f : Fork} {s t : BeaconState preset f}
-    -- One slot, with the epoch processing at its end, takes `s` to `t`.
+    -- One slot, with the epoch processing if it ends an epoch, takes `s` to `t`.
     (ok : advanceSlot config checks s = .ok t) :
     -- The step keeps the facts of every validator and of the ends of the queued consolidations.
     CapStepR config s t ∧
@@ -4729,7 +4735,7 @@ private theorem CapStepR.slot
         -- Assume each cap, at every fork, is at least `MAX_EFFECTIVE_BALANCE`.
         (∀ {h : Fork} (v : Validator),
           preset.MAX_EFFECTIVE_BALANCE ≤ maxEffectiveBalanceAtFork preset h v) →
-        -- Assume consolidation ends activated by now; unassigned keys keep funding and threshold.
+        -- Assume reached consolidation ends, funded unassigned keys and reserved scheduled keys.
         TargetsAt True s → UnassignedEligibleBalance s → ScheduledFree s →
           -- Then the keys scheduled after the current epoch of `t` keep their activation reserve.
           ScheduledFree t) := by
@@ -4904,8 +4910,10 @@ private theorem queuePreActivation_assigned
       v.activationEpoch = FAR_FUTURE_EPOCH)
     -- Queueing the key takes `a` to `b`.
     (ok : queuePreActivation a (by decide) index = .ok b) :
-    -- The slot and the size of the registry stay.
-    b.slot = a.slot ∧ b.validators.data.size = a.validators.data.size ∧
+    -- The slot stays.
+    b.slot = a.slot ∧
+      -- The size of the registry stays.
+      b.validators.data.size = a.validators.data.size ∧
       -- Each position keeps a validator with the same activation epoch.
       ∀ (j : Nat) (v : Validator), a.validators.data[j]? = some v →
         ∃ w, b.validators.data[j]? = some w ∧ w.activationEpoch = v.activationEpoch ∧
@@ -4955,8 +4963,10 @@ private theorem queuePreActivation_fold_assigned
     -- Queueing each waiting key of `a` in turn takes `a` to `b`.
     (ok : (preActivationIndices a).foldlM
       (fun s i => queuePreActivation s (by decide) i) a = .ok b) :
-    -- The slot and the size of the registry stay.
-    b.slot = a.slot ∧ b.validators.data.size = a.validators.data.size ∧
+    -- The slot stays.
+    b.slot = a.slot ∧
+      -- The size of the registry stays.
+      b.validators.data.size = a.validators.data.size ∧
       -- Each position keeps a validator with the same activation epoch.
       ∀ (j : Nat) (v : Validator), a.validators.data[j]? = some v →
         ∃ w, b.validators.data[j]? = some w ∧ w.activationEpoch = v.activationEpoch ∧
@@ -6203,7 +6213,7 @@ theorem CapStep.epoch
         -- Assume each cap, at every fork, is at least `MAX_EFFECTIVE_BALANCE`.
         (∀ {h : Fork} (v : Validator),
           preset.MAX_EFFECTIVE_BALANCE ≤ maxEffectiveBalanceAtFork preset h v) →
-        -- Assume assigned consolidation ends, and unassigned keys with funding and threshold.
+        -- Assume assigned consolidation ends, funded unassigned keys and reserved scheduled keys.
         AssignedTargets s → UnassignedEligibleBalance s → ScheduledEligibleBalance s →
           -- Then, before Electra, keys scheduled after the next epoch of `s` keep their reserve.
           ScheduledEligibleBalance t ((getCurrentEpoch s).toNat + 1)) := by
@@ -6216,7 +6226,7 @@ theorem CapStep.epoch
 theorem CapStep.slot
     -- Two states.
     {f : Fork} {s t : BeaconState preset f}
-    -- One slot, with the epoch processing at its end, takes `s` to `t`.
+    -- One slot, with the epoch processing if it ends an epoch, takes `s` to `t`.
     (ok : advanceSlot config checks s = .ok t) :
     -- The step from `s` to `t` keeps the facts of every validator.
     CapStep config s t ∧
@@ -6243,7 +6253,7 @@ theorem CapStep.slot
         -- Assume each cap, at every fork, is at least `MAX_EFFECTIVE_BALANCE`.
         (∀ {h : Fork} (v : Validator),
           preset.MAX_EFFECTIVE_BALANCE ≤ maxEffectiveBalanceAtFork preset h v) →
-        -- Assume assigned consolidation ends, and unassigned keys with funding and threshold.
+        -- Assume assigned consolidation ends, funded unassigned keys and reserved scheduled keys.
         AssignedTargets s → UnassignedEligibleBalance s → ScheduledEligibleBalance s →
           -- Then, before Electra, the keys scheduled after the current epoch keep their reserve.
           ScheduledEligibleBalance t) := by
@@ -6294,7 +6304,7 @@ theorem CapStep.run
       -- Assume the run starts at genesis, and the caps of the preset are aligned.
       (Genesis (config := config) (checks := checks) s →
         MaxEffectiveBalancesAligned preset →
-        -- With a finite current epoch of `t`, an unassigned validator keeps its eligible balance.
+        -- With a finite current epoch of `t`, unassigned keys keep their funding and threshold.
         getCurrentEpoch t.state < FAR_FUTURE_EPOCH → UnassignedEligibleBalance t.state) :=
   ⟨(CapStepR.run_all run caps).1.toCapStep,
     fun held => ((CapStepR.run_all run caps).2 False held.at).old,

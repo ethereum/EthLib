@@ -228,7 +228,7 @@ theorem getBuilderWithdrawals_loop_run {prior : Array Withdrawal} {limit : UInt6
         rest'
 
 theorem getBuildersSweepWithdrawals_loop_run
-    -- From Gloas, a state, the prior withdrawals, the epoch, the count of builders and the limit.
+    -- From Gloas, a state, the prior withdrawals, the epoch, the wrap count `count`, the limit.
     {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {prior : Array Withdrawal} {epoch : Epoch} {count : Nat}
     {limit : UInt64} {start : Nat} :
@@ -302,7 +302,7 @@ theorem getPendingPartialWithdrawals_loop_run
       · exact getPendingPartialWithdrawals_loop_run rest _ _ _ run computed
 
 theorem getValidatorsSweepWithdrawals_loop_run
-    -- A state, the prior withdrawals, the epoch, the size of the registry, the limit, the start.
+    -- A state, the prior withdrawals, the epoch, the wrap count `count`, the limit, the start.
     {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {count limit start : Nat} :
     -- The visits left, the withdrawals so far, the next withdrawal index, the validator, the count.
@@ -1084,12 +1084,12 @@ theorem getPendingPartialWithdrawals_loop_withdrawnFrom
 
 /-- The loop of the sweep keeps the total of a validator within its balance. -/
 theorem getValidatorsSweepWithdrawals_loop_withdrawnFrom
-    -- A state, the prior withdrawals, the epoch, the registry size, the limit and an index.
+    -- A state, the prior withdrawals, the epoch, the wrap count `count`, the limit and an index.
     {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {count limit : Nat} {index : ValidatorIndex}
     -- The validator at `index` has the balance `balance`.
     {balance : Gwei} (found : state.balances.data[index.toNat]? = some balance) :
-    -- The visits left, the withdrawals so far, the next withdrawal index, the visited validator.
+    -- The visits left, the withdrawals so far, the next index, the visited validator, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (target : ValidatorIndex) (processed : Nat)
       {result : Array Withdrawal × WithdrawalIndex × Nat},
@@ -1227,8 +1227,10 @@ private theorem applyExpectedWithdrawals_after
     (computed : applyExpectedWithdrawals state capella expected = .ok after) :
     -- The withdrawals themselves take `state` to a state `applied`.
     ∃ applied, applyWithdrawals state expected.withdrawals = .ok applied ∧
-      -- The later steps keep the balances and the builders.
-      after.balances = applied.balances ∧ after.builders = applied.builders ∧
+      -- The later steps keep the balances.
+      after.balances = applied.balances ∧
+      -- They keep the builders.
+      after.builders = applied.builders ∧
       -- They keep the pending payments of builders.
       after.builderPendingPayments = applied.builderPendingPayments ∧
       -- From Gloas they drop the queued builder withdrawals that were read, and keep the others.
@@ -1364,16 +1366,20 @@ theorem getBuilderWithdrawals_loop_pays
     (∀ withdrawal ∈ withdrawals.toList, ∃ pending ∈ whole,
       -- It names the builder of the entry, with the builder flag set.
       withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex pending.builderIndex ∧
-      -- It pays the amount of the entry to the fee recipient of the entry.
-      withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount) →
+      -- It pays the fee recipient of the entry.
+      withdrawal.address = pending.feeRecipient ∧
+      -- It pays the amount of the entry.
+      withdrawal.amount = pending.amount) →
     -- The loop gives `result`.
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
     -- Each withdrawal of the result comes from an entry of the whole queue.
     ∀ withdrawal ∈ result.1.toList, ∃ pending ∈ whole,
       -- It names the builder of the entry, with the builder flag set.
       withdrawal.validatorIndex = convertBuilderIndexToValidatorIndex pending.builderIndex ∧
-      -- It pays the amount of the entry to the fee recipient of the entry.
-      withdrawal.address = pending.feeRecipient ∧ withdrawal.amount = pending.amount
+      -- It pays the fee recipient of the entry.
+      withdrawal.address = pending.feeRecipient ∧
+      -- It pays the amount of the entry.
+      withdrawal.amount = pending.amount
   | [], _, _, _, _, _, pays, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -1425,7 +1431,7 @@ private def BuilderSweepPays (state : BeaconState preset fork) (gloas : .glamste
 
 /-- From Gloas, each withdrawal of the sweep of builders pays by the rule above. -/
 private theorem getBuildersSweepWithdrawals_loop_pays
-    -- From Gloas, the prior withdrawals, the epoch, the count of builders and the limit.
+    -- From Gloas, the prior withdrawals, the epoch, the wrap count `count` and the limit.
     {gloas : .glamsterdam ≤ fork}
     {prior : Array Withdrawal} {epoch : Epoch} {count : Nat} {limit : UInt64} :
     -- The visits left, the withdrawals so far, the next withdrawal index, the builder, the count.
@@ -1488,8 +1494,12 @@ theorem getBuildersSweepWithdrawals_pays
       getBuilder state gloas index = .ok builder ∧
       -- Its balance left after the withdrawals before this one is `left`.
       getBuilderBalanceAfterWithdrawals state gloas index (prior ++ swept.extract 0 k) = .ok left ∧
-      -- The builder is withdrawable, and it withdraws all of that balance, which is not zero.
-      builder.withdrawableEpoch ≤ getCurrentEpoch state ∧ 0 < left ∧ swept[k].amount = left := by
+      -- The builder is withdrawable at the current epoch.
+      builder.withdrawableEpoch ≤ getCurrentEpoch state ∧
+      -- Its balance left is not zero.
+      0 < left ∧
+      -- It withdraws all of that balance.
+      swept[k].amount = left := by
   unfold getBuildersSweepWithdrawals at computed
   simp only [bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, _, _, _, loopOk⟩ := computed
@@ -1693,7 +1703,7 @@ theorem not_withdrawable_of_lt_pectra (before : fork < .pectra) {validator : Val
 
 /-- The sweep of validators does not read the latest block header. -/
 theorem getValidatorsSweepWithdrawals_loop_latestBlockHeader
-    -- A state, a header, the prior withdrawals, the epoch, the size of the registry and the limit.
+    -- A state, a header, the prior withdrawals, the epoch, the wrap count `count` and the limit.
     {state : BeaconState preset fork}
     {header : BeaconBlockHeader} {prior : Array Withdrawal} {epoch : Epoch} {count limit : Nat} :
     -- The visits left, the withdrawals so far, the next withdrawal index, the validator, the count.
@@ -1727,7 +1737,7 @@ theorem getPendingPartialWithdrawals_loop_latestBlockHeader {state : BeaconState
 
 /-- The sweep of builders does not read the latest block header. -/
 theorem getBuildersSweepWithdrawals_loop_latestBlockHeader
-    -- From Gloas, a state, a header, the prior withdrawals, the epoch, the count and the limit.
+    -- From Gloas, a state, a header, the prior withdrawals, the epoch, the wrap count, the limit.
     {state : BeaconState preset fork}
     {header : BeaconBlockHeader} {gloas : .glamsterdam ≤ fork} {prior : Array Withdrawal}
     {epoch : Epoch} {count : Nat} {limit : UInt64} :
