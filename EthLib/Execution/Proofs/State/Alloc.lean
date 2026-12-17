@@ -19,11 +19,6 @@ namespace EthLib.Execution.State
 open EthLib.Base
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- An address is in a map after an insertion exactly when it is the key or was in the map. -/
-private theorem mem_insert_iff {β : Type} (m : Std.ExtTreeMap Address β) (k : Address) (v : β)
-    (a : Address) : a ∈ m.insert k v ↔ k = a ∨ a ∈ m := by
-  simp [Std.ExtTreeMap.mem_insert]
-
 /-- An insertion at another key leaves the value at a key unchanged. -/
 private theorem getElem?_insert_ne {β : Type} (m : Std.ExtTreeMap Address β) (k : Address)
     (v : β) (a : Address) (h : k ≠ a) : (m.insert k v)[a]? = m[a]? := by
@@ -79,7 +74,7 @@ private theorem foldlM_addAllocEntry_isOk_iff (entries : List AllocEntry) (state
       rw [ih]
       rw [h1]
       simp only [List.map_cons, List.nodup_cons, List.mem_map, List.mem_cons, forall_eq_or_imp,
-        mem_insert_iff]
+        Std.ExtTreeMap.mem_insert, Std.LawfulEqCmp.compare_eq_iff_eq]
       constructor
       · rintro ⟨hn, h⟩
         refine ⟨⟨?_, hn⟩, hm, fun x hx => fun hx' => h x hx (Or.inr hx')⟩
@@ -130,7 +125,7 @@ private theorem foldlM_addAllocEntry_ok (entries : List AllocEntry) (state final
           simp
         · exact ih2 x hx
       · rw [ih3 a, h1]
-        simp only [mem_insert_iff, List.mem_cons]
+        simp only [Std.ExtTreeMap.mem_insert, Std.LawfulEqCmp.compare_eq_iff_eq, List.mem_cons]
         constructor
         · rintro ((ha | ha) | ⟨x, hx, hxa⟩)
           · exact Or.inr ⟨e, Or.inl rfl, ha⟩
@@ -140,6 +135,58 @@ private theorem foldlM_addAllocEntry_ok (entries : List AllocEntry) (state final
           · exact Or.inl (Or.inr ha)
           · exact Or.inl (Or.inl (hx ▸ hxa))
           · exact Or.inr ⟨x, hx, hxa⟩
+
+/-- An insertion of a code under its hash keeps every code at a key that is its hash. -/
+private theorem code_insert_inv (m : Std.ExtTreeMap Hash32 ByteArray) (k : Hash32)
+    (v : ByteArray) (hk : keccak256 v = k)
+    (hinv : ∀ (a : Hash32) (c : ByteArray), m[a]? = some c → keccak256 c = a) :
+    ∀ (a : Hash32) (c : ByteArray), (m.insert k v)[a]? = some c → keccak256 c = a := by
+  intro a c hc
+  rw [Std.ExtTreeMap.getElem?_insert] at hc
+  by_cases hka : k = a
+  · simp [hka] at hc
+    subst hc
+    exact hk.trans hka
+  · simp [hka] at hc
+    exact hinv a c hc
+
+/-- A successful fold keeps each code key, hashes each code to its key and holds each entry. -/
+private theorem foldlM_addAllocEntry_code (entries : List AllocEntry) (state final : State)
+    (hinv : ∀ (h : Hash32) (c : ByteArray), state.code[h]? = some c → keccak256 c = h)
+    (h : entries.foldlM addAllocEntry state = .ok final) :
+    (∀ k : Hash32, k ∈ state.code → k ∈ final.code) ∧
+    (∀ (k : Hash32) (c : ByteArray), final.code[k]? = some c → keccak256 c = k) ∧
+    (∀ e ∈ entries, ∀ k : Hash32, k = keccak256 e.code → k ∈ final.code) := by
+  induction entries generalizing state with
+  | nil =>
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact ⟨fun _ hk => hk, hinv, by simp⟩
+  | cons e l ih =>
+    rw [List.foldlM_cons] at h
+    cases hs : addAllocEntry state e with
+    | error err => rw [hs] at h; simp [bind, Except.bind] at h
+    | ok s' =>
+      rw [hs] at h
+      simp only [bind, Except.bind] at h
+      have hc : s'.code = state.code.insert (keccak256 e.code) e.code := by
+        unfold addAllocEntry at hs
+        split at hs
+        · simp at hs
+          cases hs
+        · have := Except.ok.inj hs
+          subst this
+          rfl
+      have hinv' : ∀ (k : Hash32) (c : ByteArray), s'.code[k]? = some c → keccak256 c = k :=
+        hc ▸ code_insert_inv state.code _ _ rfl hinv
+      obtain ⟨i1, i2, i3⟩ := ih s' hinv' h
+      refine ⟨fun k hk => i1 k ?_, i2, ?_⟩
+      · rw [hc]
+        exact Std.ExtTreeMap.mem_insert.2 (Or.inr hk)
+      · intro x hx k hk
+        rcases List.mem_cons.1 hx with rfl | hx
+        · exact i1 _ (by rw [hc, hk]; exact Std.ExtTreeMap.mem_insert_self)
+        · exact i3 x hx k hk
 
 /-- A list of accounts makes a state exactly when no address comes twice. -/
 theorem ofAllocEntries_isOk_iff (entries : List AllocEntry) :
@@ -161,6 +208,19 @@ theorem ofAllocEntries_storage {entries : List AllocEntry} {state : State}
     state.storage[entry.address]? = some (.ofList entry.storage) := by
   rw [ofAllocEntries_eq] at h
   exact (foldlM_addAllocEntry_ok _ _ _ h).2.1 entry hentry |>.2
+
+/-- The state of a list of accounts holds a code under the code hash of each account.
+
+That code hashes to the code hash, so it is the code of the account unless Keccak-256 collides. -/
+theorem ofAllocEntries_code {entries : List AllocEntry} {state : State}
+    (h : ofAllocEntries entries = .ok state) (entry : AllocEntry) (hentry : entry ∈ entries) :
+    ∃ code, state.code[show Hash32 from keccak256 entry.code]? = some code ∧
+      keccak256 code = keccak256 entry.code := by
+  rw [ofAllocEntries_eq] at h
+  obtain ⟨-, i2, i3⟩ := foldlM_addAllocEntry_code entries ⟨∅, ∅, ∅⟩ state (by simp) h
+  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
+    (Std.ExtTreeMap.mem_iff_isSome_getElem?.1 (i3 entry hentry _ rfl))
+  exact ⟨c, hc, i2 _ _ hc⟩
 
 /-- The state of a list of accounts has an account only at an address of the list. -/
 theorem mem_accounts_ofAllocEntries {entries : List AllocEntry} {state : State}

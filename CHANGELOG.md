@@ -14,8 +14,11 @@ Not yet released.
   A number is hex after `0x` or `0X`, decimal, or a JSON number without a fraction.
   Only the difficulty, the gas limit and the allocation are required.
   A missing base fee is the initial base fee of EIP-1559, a missing extra data is empty, and every other missing field is 0.
-  A nonzero number, gas used, blob gas used, parent hash or parent beacon block root is refused, and so is a storage key that two strings write.
+  A nonzero number, gas used, blob gas used, parent hash or parent beacon block root is refused, and so is an address or a storage key that two strings write.
   `read_alloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) states that the state of a file that reads is the state of its allocation.
+  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage`, `ofAllocEntries_code` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts, storage and code that state holds.
+  `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account, storage and code of each key, and no other account.
+
   `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts and storage that state holds.
   `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account of each key, and no other.
 

@@ -114,12 +114,12 @@ def readPadded (field : String) (n : Nat) (j : Json) : Except Error (Vector UInt
   -- The number fits in `n` bytes, so its big-endian form writes it exactly.
   return ByteOrder.toBE n value
 
-/-- An address: 20 bytes in hex, with or without the `0x` marker. -/
+/-- An address: 20 bytes in hex, with or without the `0x` or `0X` marker. -/
 def readAddress (field key : String) : Except Error Address := do
   let bytes ← bytesOfDigits field ((hexDigits? key).getD key.toList)
   exactBytes 20 bytes fun size => .invalid field s!"{size} bytes, not 20"
 
-/-- A key or a word of the storage: at most 32 bytes in hex, with or without `0x`.
+/-- A key or a word of the storage: at most 32 bytes in hex, with or without `0x` or `0X`.
 
 The bytes fill the end of the 32 bytes, so the string is a big-endian number. -/
 def readSlot (field : String) : Json → Except Error (Vector UInt8 32)
@@ -199,7 +199,9 @@ def readParams (file : Json) : Except Error GenesisParams := do
   if let (some a, some b) := (optional file "mixHash", optional file "mixhash") then
     if (← readFixed "mixHash" 32 a) ≠ (← readFixed "mixhash" 32 b) then
       throw (.invalid "mixHash" "differs from mixhash")
-  let mixHash := (optional file "mixHash").orElse fun _ => optional file "mixhash"
+  -- An error names the spelling that the file uses.
+  let mixHash := ((optional file "mixHash").map ("mixHash", ·)).orElse fun _ =>
+    (optional file "mixhash").map ("mixhash", ·)
   -- A missing base fee is the initial base fee of EIP-1559, and a missing extra data is empty.
   --
   -- Every other missing field is 0.
@@ -210,7 +212,7 @@ def readParams (file : Json) : Except Error GenesisParams := do
     timestamp := ← (optional file "timestamp").elim (pure 0)
       fun j => return BitVec.ofNat 256 (← readBounded "timestamp" 64 j)
     extraData := ← (optional file "extraData").elim (pure .empty) (readBytes "extraData")
-    prevRandao := ← mixHash.elim (pure 0) (readFixed "mixHash" 32)
+    prevRandao := ← mixHash.elim (pure 0) fun (name, j) => readFixed name 32 j
     -- The nonce is a number of at most 8 bytes, which fills the 8 bytes of the header.
     nonce := ← (optional file "nonce").elim (pure 0) (readPadded "nonce" 8)
     baseFeePerGas := ← (optional file "baseFeePerGas").elim (pure INITIAL_BASE_FEE)

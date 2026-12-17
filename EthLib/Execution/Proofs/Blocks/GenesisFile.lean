@@ -51,17 +51,19 @@ private theorem readAlloc_ok {accounts : Std.TreeMap.Raw String Json} {state : S
       simp only [Except.mapError, Except.ok.injEq] at h
       rw [h]
 
-/-- The state of an allocation holds the account that each of its keys reads. -/
+/-- The state of an allocation holds the account, storage and code that each of its keys reads. -/
 theorem readAlloc_accounts {accounts : Std.TreeMap.Raw String Json} {state : State.State}
     (h : readAlloc (.obj accounts) = .ok state) (key : String) (account : Json)
     (hmem : (key, account) ∈ accounts.toList) :
     ∃ entry, readAccount key account = .ok entry ∧
       state.accounts[entry.address]? = some ⟨entry.nonce, entry.balance, keccak256 entry.code⟩ ∧
-      state.storage[entry.address]? = some (.ofList entry.storage) := by
+      state.storage[entry.address]? = some (.ofList entry.storage) ∧
+      ∃ code, state.code[show Hash32 from keccak256 entry.code]? = some code ∧
+        keccak256 code = keccak256 entry.code := by
   obtain ⟨entries, hm, ho⟩ := readAlloc_ok h
   obtain ⟨entry, hentry, hre⟩ := exists_mem_of_mapM_ok hm hmem
   exact ⟨entry, readAllocEntry_ok hre, State.ofAllocEntries_accounts ho entry hentry,
-    State.ofAllocEntries_storage ho entry hentry⟩
+    State.ofAllocEntries_storage ho entry hentry, State.ofAllocEntries_code ho entry hentry⟩
 
 /-- The state of an allocation has an account only at an address that one of its keys reads. -/
 theorem mem_accounts_readAlloc {accounts : Std.TreeMap.Raw String Json}
