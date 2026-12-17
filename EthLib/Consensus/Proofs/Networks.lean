@@ -26,11 +26,13 @@ open Base
 
 A consensus fork starts at its own epoch.
 
-BPO1 to BPO5 start at the epochs of the blob schedule, in increasing order.
-
-An entry at the first epoch of Fulu would count as BPO1; none of these networks has one. -/
+BPO1 to BPO5 start at the blob schedule epochs after the first epoch of Fulu, in order. -/
 def scheduledEpoch (config : Config) (fork : Fork) : Option Epoch :=
-  let epochs := config.BLOB_SCHEDULE.map (·.EPOCH)
+  -- An entry at the first epoch of Fulu sets the blob parameters of Fulu, so it is no BPO fork.
+  --
+  -- Each epoch counts once.
+  let epochs :=
+    ((config.BLOB_SCHEDULE.map (·.EPOCH)).filter (config.FULU_FORK_EPOCH < ·)).eraseDups
   -- The epoch of the schedule with `k` smaller epochs in the schedule.
   let nth (k : Nat) := epochs.find? fun epoch => (epochs.filter (· < epoch)).length = k
   match fork with
@@ -53,7 +55,7 @@ Each fork by time starts with its first epoch.
 
 A fork at epoch 0 is active from genesis, so its time can be earlier.
 
-Each fork from Shapella on that the consensus configuration schedules has a time. -/
+Each fork from Shapella on with a finite epoch in the consensus configuration has a time. -/
 def ForkTimesAgree (chain : ChainConfig) (preset : Preset) (config : Config)
     (genesisTime : UInt64) : Prop :=
   (∀ fork time, (fork, Activation.time time) ∈ chain.activations →
@@ -63,7 +65,9 @@ def ForkTimesAgree (chain : ChainConfig) (preset : Preset) (config : Config)
   ∀ fork epoch, Fork.shapella ≤ fork → config.scheduledEpoch fork = some epoch →
     epoch ≠ FAR_FUTURE_EPOCH → ∃ time, (fork, Activation.time time) ∈ chain.activations
 
-/-- On mainnet, each fork time starts the first epoch of its fork, and each scheduled fork has one.
+/-- On mainnet, each fork time starts the first epoch of its fork.
+
+Each fork from Shapella on at a finite epoch has a time.
 
 The genesis time of mainnet is 1606824023, as its [description][mainnet] gives.
 
@@ -79,10 +83,13 @@ theorem forkTimesAgree_mainnet :
       exact ⟨_, rfl, Or.inl rfl⟩
   · intro fork epoch later named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
-      simp [scheduledEpoch, activationEpoch, mainnet] at named <;> subst named <;>
+      simp [scheduledEpoch, activationEpoch, mainnet, List.eraseDups_cons] at named <;>
+      subst named <;>
       simp_all [ChainConfig.mainnet]
 
-/-- On Sepolia, each fork time starts the first epoch of its fork, and each scheduled fork has one.
+/-- On Sepolia, each fork time starts the first epoch of its fork.
+
+Each fork from Shapella on at a finite epoch has a time.
 
 The genesis time of Sepolia is 1655733600, as its [description][sepolia] gives.
 
@@ -98,10 +105,13 @@ theorem forkTimesAgree_sepolia :
       ⟨rfl, rfl⟩ <;> exact ⟨_, rfl, Or.inl rfl⟩
   · intro fork epoch later named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
-      simp [scheduledEpoch, activationEpoch, sepolia, mainnet] at named <;> subst named <;>
+      simp [scheduledEpoch, activationEpoch, sepolia, mainnet, List.eraseDups_cons] at named <;>
+      subst named <;>
       simp_all [ChainConfig.sepolia]
 
-/-- On Hoodi, each fork time starts the first epoch of its fork, and each scheduled fork has one.
+/-- On Hoodi, each fork time starts the first epoch of its fork.
+
+Each fork from Shapella on at a finite epoch has a time.
 
 Shapella and Dencun are active from genesis on both halves.
 
@@ -120,7 +130,8 @@ theorem forkTimesAgree_hoodi : ForkTimesAgree ChainConfig.hoodi .mainnet hoodi 1
         | exact ⟨_, rfl, Or.inr ⟨rfl, by decide⟩⟩
   · intro fork epoch later named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
-      simp [scheduledEpoch, activationEpoch, hoodi, mainnet] at named <;> subst named <;>
+      simp [scheduledEpoch, activationEpoch, hoodi, mainnet, List.eraseDups_cons] at named <;>
+      subst named <;>
       simp_all [ChainConfig.hoodi]
 
 end EthLib.Consensus.Config

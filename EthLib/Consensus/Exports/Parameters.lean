@@ -124,6 +124,7 @@ def presetOf (name : String) : Result Preset :=
     match config.PRESET_BASE with
     | "mainnet" => return .mainnet
     | "minimal" => return .minimal
+    -- No configuration names another preset, so this only guards a future one.
     | base => rejectArgument none s!"no preset is named {base}"
   -- No error type covers an unknown name, so it has code 0 and a message.
   | .error _ => rejectArgument none s!"no preset is named {name}"

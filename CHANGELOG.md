@@ -14,7 +14,7 @@ Not yet released.
   They also leave out the two message domains.
   Every consensus export that takes a name takes `sepolia` and `hoodi`, with the mainnet preset.
   `Config.ForkTimesAgree` (new, `Consensus/Proofs/Networks.lean`) relates the fork times of an execution configuration to the fork epochs of a consensus one, through `Config.scheduledEpoch` and `Config.epochStartTime` (new, same file).
-  `forkTimesAgree_mainnet`, `forkTimesAgree_sepolia` and `forkTimesAgree_hoodi` (new, same file) show that each fork time of the execution configuration starts the first epoch of its fork, or precedes genesis for a fork at epoch 0, and that each scheduled fork from Shapella on has a time.
+  `forkTimesAgree_mainnet`, `forkTimesAgree_sepolia` and `forkTimesAgree_hoodi` (new, same file) show that each fork time of the execution configuration starts the first epoch of its fork, or precedes genesis for a fork at epoch 0, and that each fork from Shapella on with a finite epoch has a time.
   `blobScheduleValid_sepolia`, `gasLimitScheduleValid_sepolia`, `blobScheduleValid_hoodi` and `gasLimitScheduleValid_hoodi` (new, `Consensus/Proofs/ForkSchedule.lean`) show that the schedules of both networks meet the rules of their forks, and `forkEpochsOrdered_sepolia` and `forkEpochsOrdered_hoodi` (new, same file) that their forks start in order.
   No existing statement changes.
 - In Lean, BLS signature sets can be verified in one batch, with one random scalar per set, and the batch is complete and sound ([#6530](https://github.com/ethereum/EthLib/pull/6530)).
