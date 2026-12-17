@@ -318,8 +318,8 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
       -- Its state reads as the state it starts from.
       (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) :=
-  WITHDRAWAL_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound hfits
-    (by omega)
+  WITHDRAWAL_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound
+    hfits (by omega)
 
 /-! ## A call that adds a request -/
 

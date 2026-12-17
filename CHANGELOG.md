@@ -4872,7 +4872,8 @@ Not yet released.
 
 - In Lean, the shared pieces of the request contracts take the offset of their bytes in the code, so the builder contracts of EIP-8282 reuse them ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
   `FeeLoopCode` and `AddPathCode` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`, `AddPath.lean`) take the offset `o` as an argument, which is 0 for the EIP-7002 and EIP-7251 contracts.
-  `RequestContract` has a field `fee`, which defaults to the fee of EIP-7002, and a field `after` for the storage after the system call, which defaults to the rule of EIP-7002.
+  `RequestContract` has a field `fee`, which defaults to the fee of EIP-7002.
+  It also has a field `after` for the storage after the system call, which defaults to the rule of EIP-7002.
   `RequestContract.Dequeues` and `RequestContract.systemCall_dequeue` state that storage with `c.after` in place of `afterDequeue`.
   `RequestContract.spec_getFee`, `RequestContract.spec_pay` (`FeePath.lean`) and `RequestContract.costs_add` (`AddCost.lean`) take the premise `c.FeeOfExcess`, that the fee is that of EIP-7002.
   `FeeLoopCode.of_ofNat` takes the offset and the checks of the two jump destinations that move with it.
