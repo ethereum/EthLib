@@ -9627,6 +9627,13 @@ touched pectra EthLib.Consensus.computeShuffledPermutation
 touched fusaka EthLib.Consensus.computeShuffledPermutation
 touched glamsterdam EthLib.Consensus.computeShuffledPermutation
 touched hegota EthLib.Consensus.computeShuffledPermutation
+touched phase0 EthLib.Consensus.computeShufflingDependentSlot
+touched altair EthLib.Consensus.computeShufflingDependentSlot
+touched bellatrix EthLib.Consensus.computeShufflingDependentSlot
+touched shapella EthLib.Consensus.computeShufflingDependentSlot
+touched dencun EthLib.Consensus.computeShufflingDependentSlot
+touched pectra EthLib.Consensus.computeShufflingDependentSlot
+touched fusaka EthLib.Consensus.computeShufflingDependentSlot
 touched glamsterdam EthLib.Consensus.computeShufflingDependentSlot
 touched hegota EthLib.Consensus.computeShufflingDependentSlot
 touched glamsterdam EthLib.Consensus.computeShufflingLookaheadStartSlot
