@@ -16,6 +16,7 @@ public import EthLib.Engine.Node.View
 public import EthLib.Engine.Payload
 public import EthLib.Engine.PayloadBodies
 public import EthLib.Engine.PreparePayload
+public import EthLib.Engine.Testing
 public import EthLib.Engine.TransitionConfiguration
 
 /-!

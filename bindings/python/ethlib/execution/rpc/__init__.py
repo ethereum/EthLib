@@ -144,6 +144,22 @@ def serve(
     return _native.rpc_serve(view, list(pruned_access_lists), requests)
 
 
+def serve_testing(
+    config: dict[str, Any],
+    state: bytes,
+    blocks: Sequence[ChainBlock],
+    forkchoice: tuple[bytes, bytes, bytes],
+    network_id: int,
+    requests: list[str] | tuple[str, ...],
+    *,
+    check_seal: bool = True,
+    pruned_access_lists: Collection[int] = (),
+) -> list[str | None]:
+    """Answer JSON-RPC requests from a chain as serve does, and also testing_buildBlockV1."""
+    view = (config, state, list(blocks), forkchoice, network_id, check_seal)
+    return _native.rpc_serve_testing(view, list(pruned_access_lists), requests)
+
+
 @dataclass(frozen=True, slots=True)
 class FilterStep:
     """A step of a node that keeps filters: its chain, the pool arrivals in order, its requests."""
@@ -224,4 +240,5 @@ __all__ = [
     "read_param",
     "serve",
     "serve_filters",
+    "serve_testing",
 ]

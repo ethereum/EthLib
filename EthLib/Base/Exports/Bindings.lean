@@ -2804,6 +2804,10 @@ def bindings : List Binding := [
       "tuple[bytes, bytes, bytes], int, bool], list[bytes], list[str]]]) -> " ++
       "list[list[str | None]]",
     [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
+  ⟨"rpc_serve_testing", `EthLib.Engine.Exports.serveTestingExport,
+    "(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], " ++
+      "int, bool], pruned: list[int], requests: list[str]) -> list[str | None]",
+    [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
   ⟨"rpc_encode_block_access_list", `EthLib.Execution.Rpc.Exports.encodeBlockAccessListExport,
     "(value: object) -> bytes", [], some "RpcError"⟩,
   ⟨"rpc_apply_overrides", `EthLib.Execution.Rpc.Exports.applyOverridesExport,

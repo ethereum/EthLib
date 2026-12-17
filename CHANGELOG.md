@@ -20,6 +20,23 @@ Not yet released.
   `DepositCall.Carries` (new, `Consensus/DepositContract.lean`) states that a call holds the fields and the amount in wei of a deposit data.
   `DepositContract.deposit_eq_ok_iff` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) states exactly when a deposit succeeds.
   `ByteOrder.toList_toLE_zero_right` and `ByteOrder.toList_toLE_append_replicate` (new, `Base/Proofs/ByteOrder.lean`) write zero on `n` bytes, and widen a little-endian number below `256^n` with zero bytes.
+- In Lean and Python, the chain view serves `testing_buildBlockV1` of execution-apis ([#6557](https://github.com/ethereum/EthLib/pull/6557)).
+  `serveTesting` (new, `Engine/Testing.lean`) answers the method, passes every other method to the view, and returns no new view.
+  `buildBlock` (new, same file) builds a payload on the canonical block of the parent hash, through `buildBlockAt` (new, same file), with the payload builder of the Engine API.
+  It takes exactly the given transactions, or none for `null`, and the given extra data, or none.
+  `stateTransition_of_buildBlock` (new, `Engine/Proofs/Testing.lean`) shows that a block it returns sits on the first canonical block with the requested stored hash.
+  The parent hash of the block is the header hash of that block, and the block passes the state transition on the chain up to it, without the proof of work.
+  `parentHash_of_buildBlock` (new, same file) shows that, on a valid view, that parent hash is the requested one.
+  `buildBlock_fields` (new, same file) shows that the block holds the given transactions and extra data, and the suggested fee recipient.
+  `buildBlock_attributes` (new, same file) shows that the block takes the timestamp, the RANDAO mix, the withdrawals, the parent beacon block root and the slot number of the given attributes.
+  These theorems cover the built block; no theorem yet shows that its payload form exists, so the answer could still be an internal error.
+  `buildBlock_eq_error_of_not_canonical` (new, same file) shows that a parent hash with no canonical block gives invalid parameters.
+  The result holds an empty blobs bundle, since transactions in payload form hold no blob.
+  Extra data of more than 32 bytes is an invalid parameter.
+  A block that cannot be built gives `-32000`, as a fixture of the source expects, and a build before Dencun is refused.
+  The Python function `rpc.serve_testing` takes the inputs of `rpc.serve`; the tests run three of the four fixtures of the method.
+  No existing statement changes.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rule for CALLCODE with a value above the balance ([#6560](https://github.com/ethereum/EthLib/pull/6560)).
   `callcodeValueLow` (new, `Execution/Proofs/Evm/Logic/Call.lean`) sends no message and pushes 0, for any value above the balance of the current account.
   It also applies in a static frame, and from Pectra it asks that the code of the address be no delegation.
