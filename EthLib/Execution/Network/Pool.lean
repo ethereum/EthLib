@@ -24,9 +24,9 @@ open EthLib.Base
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Transactions
 
-/-- Return the sender if the pool accepts a transaction from a peer, or the first error.
+/-- Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`.
 
-The pool allows any nonce gap.
+The pool allows any nonce gap and returns the sender on success.
 
 From Hegotá it must also read the sender's code to check for a disabled ECDSA key. -/
 def admitToPool (fork : Fork) (chainId : UInt64) (state : TransactionState)

@@ -16874,7 +16874,7 @@
       {"constructor": "missingCode", "code": 209}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`.\n\nIt returns the sender.\n\nThe rules that need no state are those of a transaction alone, which go beyond the source.\n\nThey check the chain, the signature and the type, and that the gas limit covers the intrinsic gas.\n\nThe type must be active at the fork, which is stricter than the source and which it allows.\n\nThe source allows a node to enforce more rules.\n\nA transaction that fails them never enters a block.\n\nThen the nonce must be at least the nonce of the sender.\n\nLast, the sender must hold the most the transaction can cost, with the value it sends.\n\nThe source writes that cost for a legacy transaction, as the gas limit times the gas price.\n\nFor later types, the price is the most fee per gas, and the most fee of the blobs adds to it.\n\nThe errors are those of a transaction alone, a nonce too low, and a balance below the cost."},
+   "Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`.\n\nThe pool allows any nonce gap and returns the sender on success.\n\nFrom Hegotá it must also read the sender's code to check for a disabled ECDSA key."},
   {"summary":
    "Settle the gas of a transaction that passes the gas, nonce and fee rules.",
    "signature":
