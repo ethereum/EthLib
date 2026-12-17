@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, with the one-counter gas meter, the program logic gives the rules for CREATE and CREATE2 when they send no message ([#6574](https://github.com/ethereum/EthLib/pull/6574)).
+  `createKindSkip` (new, `Execution/Proofs/Evm/Logic/Create.lean`) is the rule at every fork when the balance, the nonce or the depth stops the creation.
+  The current account holds less than the value, its nonce is `2^64 - 1`, or the depth of the frame is at least 1024.
+  The creation then pushes 0 and keeps the gas left after its price.
+  `createKindCollision` (new, same file) is the rule at every fork when the new address has code or a nonce, by EIP-684.
+  The creation then pushes 0, burns the gas of the message, and grows the nonce of the current account.
+  From Berlin, the new address joins the accessed addresses of EIP-2929.
+  After both rules the return data is empty.
+  `createStep_skip` and `createStep_collision` (new, same file) give their steps.
+  No existing statement changes.
+
 - In Lean and Python, EthLib reads and writes the two text forms of a peer ID: the legacy base58btc multihash and the CID in multibase ([#6565](https://github.com/ethereum/EthLib/pull/6565), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
   `BaseX.Alphabet`, `BaseX.BaseXError`, `BaseX.digitsOnto`, `BaseX.digits`, `BaseX.value`, `BaseX.encodeList` and `BaseX.decodeList` (new, `Networking/Encoding/BaseX.lean`) write a byte string as one number in any radix after one zero digit for each leading zero byte, with one step per digit.
   `Base58.encodeDigit`, `Base58.decodeDigit`, `Base58.alphabet`, `Base58.encode` and `Base58.decode` (new, `Networking/Encoding/Base58.lean`) are base58btc with the Bitcoin alphabet, and `Base36.encodeDigit`, `Base36.decodeDigit` and `Base36.alphabet` (new, `Networking/Encoding/Base36.lean`) are the lowercase base36 of multibase.

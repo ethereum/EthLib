@@ -2522,6 +2522,17 @@ It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
 `Logic.createKindWith` is the rule for such a creation, under an assumption on the frame that ends it.
 `Logic.createWith` is its case for CREATE.
 `Logic.create2With` is its case for CREATE2.
+`Logic.createKindSkip` is the rule for a creation that the balance, the nonce or the depth stops, at every fork, with the one-counter meter.
+The current account holds less than the value, its nonce is `2^64 - 1`, or the depth of the frame is at least 1024.
+The creation then sends no message, pushes 0, and keeps the gas left after its price.
+`Logic.createKindCollision` is the rule for a creation at an address with code or a nonce, at every fork, with the one-counter meter.
+It sends no message and pushes 0, by EIP-684, and the gas of the message is burned.
+The nonce of the current account grows, and from Berlin the new address is accessed.
+From Glamsterdam, the creation pays no state gas for it, since such an address is alive.
+Storage at that address alone causes no collision, since no fork activates EIP-7610.
+After both rules the return data is empty.
+Both ask that the frame not be static, and from Shanghai that the init code fit the limit of EIP-3860.
+`Logic.createStep_skip` and `Logic.createStep_collision` give their steps.
 `Logic.resumeCreate_eq` proves that the creator pushes the new address, or 0 when the frame that ends the creation has an error.
 After a creation with no error the return data is empty, and otherwise it is the output of that frame.
 `Logic.createMessageGas_of_tangerineWhistle` proves that from Tangerine Whistle a creation passes on all but one 64th of the gas left.
