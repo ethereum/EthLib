@@ -75,7 +75,8 @@ directories = ["tests/cryptography/bls"]
 commit = "c0cfeee0654850a5f407628a00381e6e685227cd"
 directories = [
   "bindings/python/tests/aes/wycheproof", "bindings/python/tests/bls/wycheproof",
-  "bindings/python/tests/hmac_kdf/wycheproof",
+  "bindings/python/tests/chacha20_poly1305/wycheproof", "bindings/python/tests/hmac_kdf/wycheproof",
+  "bindings/python/tests/x25519/wycheproof",
   "tests/cryptography/secp256k1", "tests/cryptography/secp256r1",
 ]
 
