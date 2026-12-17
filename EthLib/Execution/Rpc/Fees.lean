@@ -131,7 +131,9 @@ The schema requires an integer, so EthLib rounds down to whole wei per gas.
 def tipPerGas (baseFee blobBaseFee : Nat) (tx : Transaction) (gasUsed : Nat) : Nat :=
   match tx with
   | .frame frame =>
-    -- EIP-8141, Fee budget. If the escrow is below the maximum fee, it covers the full tip.
+    -- EIP-8141, Fee budget. Let the fee check pass and the gas used stay within the maximum.
+    --
+    -- Then an escrow below the maximum fee covers the full tip.
     --
     -- So the maximum fee gives the same tip after the gas and blob fees burn.
     let paid := frameDisbursement frame frame.fees.maxFee gasUsed baseFee blobBaseFee

@@ -5421,7 +5421,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- From Hegotá on the PQ branch, `eth_feeHistory` reports the tips that frame transactions pay at settlement.
+- From Hegotá on the PQ branch, `eth_feeHistory` reports the tips that frame transactions pay at settlement ([#6643](https://github.com/ethereum/EthLib/pull/6643)).
   The method counted those tips as zero.
   EthLib rounds the tip down to whole wei per gas after deducting the base fees for gas and blob gas.
   In Lean, pass the chain configuration to `BlockRecord.tips`, `sortedTips` and `rewards` (`Execution/Rpc/Fees.lean`) for the blob price of the block.

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Rpc.Fees
 public import EthLib.Execution.Proofs.Rpc.View
+public import EthLib.Execution.Proofs.Transactions.FrameFees
 
 /-!
 # Proofs: the fee history
@@ -25,7 +26,8 @@ open EthLib.Base
 open EthLib.Execution.Blocks
 open EthLib.Execution.FrameTransactions (FrameTransaction)
 open EthLib.Execution.Transactions
-  (Transaction FrameFees effectiveGasPrice frameDisbursement frameFees requiredMaxFee)
+  (Transaction FrameFees effectiveGasPrice frameDisbursement frameDisbursement_priorityFee_maxFee
+    frameFees)
 
 namespace ChainView
 
@@ -271,18 +273,8 @@ theorem tipPerGas_frame {tx : FrameTransaction} {maxGas gasUsed baseFee blobBase
     (hUsed : gasUsed ≤ maxGas) :
     tipPerGas baseFee blobBaseFee (.frame tx) gasUsed =
       (frameDisbursement tx fees.maxCost gasUsed baseFee blobBaseFee).priorityFee / gasUsed := by
-  -- The base fee and the requested tip on the gas used are at most those on the maximum gas.
-  have hbase := Nat.mul_le_mul_right baseFee hUsed
-  have hbid := Nat.mul_le_mul_left tx.fees.maxPriorityFeePerGas hUsed
-  simp only [frameFees] at h
-  split at h
-  · cases h
-  · rename_i hfits
-    cases h
-    -- Either the escrow is the maximum fee or both cover the full tip after the burn.
-    simp only [tipPerGas, frameDisbursement, requiredMaxFee] at hfits ⊢
-    congr 1
-    omega
+  rw [frameDisbursement_priorityFee_maxFee h hUsed]
+  rfl
 
 namespace BlockRecord
 
