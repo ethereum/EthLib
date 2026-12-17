@@ -12419,8 +12419,22 @@ That says only that the chain of the run holds the block at the slot; no theorem
 The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
 To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.
 Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them, but proposer payment will.
-No theorem yet bounds the payment that the quorum releases by these voters, nor states proposer payment or reveal safety, which #6515 tracks.
+No theorem yet bounds the payment that the quorum releases by these voters, nor states proposer payment, which #6515 tracks.
 For that, the epoch step must keep the payments until its step of the payments, and the run must start where the weight is zero.
+
+`ProposalAt.buildsOnFull_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the half of builder reveal safety of EIP-7732 in the fork choice, in the network model.
+Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
+Assume that the store has verified the payload of the block, that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
+Assume also that the head of the store goes through the block.
+Then the proposal has the block as its parent, and its bid builds on the block hash of the bid of that block, so its parent is full.
+The theorem takes the proposer's store as it is, so it does not show how the votes of the payload committee reach that store under synchrony.
+The assumption on the head is a statement on the weights of the votes in that store, and no theorem yet derives it from the network model.
+The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
+
+`processBlock_release_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives what such a block does to the payment of its parent.
+When the bid of a block builds on the block hash of the latest bid, and the window holds the payment of the latest block with a positive amount, the parent payload queues exactly the withdrawal of that payment.
+The rest of the block then releases nothing, and the payment is closed after the block.
+It takes the hypotheses of `processBlock_paymentRelease`, which bounds the release of any block from above.
 
 The same facts bound the builder index of each queued withdrawal.
 A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
