@@ -214,10 +214,10 @@ theorem validateProposerSlashing_eq
     -- The proposer index of the first header names `proposer` in `state`.
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
-    -- The check of the first header signature against the key of `proposer` gives `valid1`.
+    -- The check of the first header signature against the public key of `proposer` gives `valid1`.
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader1 = .ok valid1)
-    -- The check of the second header signature against that key gives `valid2`.
+    -- The check of the second header signature against that public key gives `valid2`.
     (signature2 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader2 = .ok valid2) :
     -- The outcome is the chain of checks below, in order.
@@ -255,10 +255,10 @@ theorem validateProposerSlashing_eq_accept
     -- The proposer index of the first header names `proposer` in `state`.
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
-    -- The check of the first header signature against the key of `proposer` gives `valid1`.
+    -- The check of the first header signature against the public key of `proposer` gives `valid1`.
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader1 = .ok valid1)
-    -- The check of the second header signature against that key gives `valid2`.
+    -- The check of the second header signature against that public key gives `valid2`.
     (signature2 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader2 = .ok valid2) :
     -- The slashing is accepted exactly when all the facts below hold.
@@ -290,10 +290,10 @@ theorem validateProposerSlashing_ignored
     -- The proposer index of the first header names `proposer` in `state`.
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
-    -- The check of the first header signature against the key of `proposer` gives `valid1`.
+    -- The check of the first header signature against the public key of `proposer` gives `valid1`.
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader1 = .ok valid1)
-    -- The check of the second header signature against that key gives `valid2`.
+    -- The check of the second header signature against that public key gives `valid2`.
     (signature2 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader2 = .ok valid2) :
     -- The slashing is ignored for some reason exactly when the fact below holds.
@@ -375,7 +375,7 @@ theorem validateAttesterSlashing_eq
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- An attester slashing, its inputs computed, is ignored only when it names no new validator. -/
+/-- Once its inputs are computed, an attester slashing is ignored only for no new validator. -/
 theorem validateAttesterSlashing_ignored
     -- The state after the head is `state`.
     (head : store.headState config = .ok state)
@@ -471,7 +471,7 @@ theorem validateBlsToExecutionChange_eq
         -- Reject it unless the withdrawal credentials of the validator have the BLS prefix.
         (rejectUnless (blsCredentialsPrefixed validator.withdrawalCredentials)
           "validator does not have BLS withdrawal credentials").andThen fun _ =>
-        -- Reject it unless their last 31 bytes match the SHA-256 hash of the BLS key of the change.
+        -- Reject it unless their last 31 bytes are those of the SHA-256 hash of its BLS key.
         (rejectUnless (blsCredentialsMatch validator.withdrawalCredentials
           signed.message.fromBlsPubkey)
           "pubkey does not match validator withdrawal credentials").andThen fun _ =>
@@ -522,7 +522,7 @@ theorem validateBlsToExecutionChange_eq_accept
         early = false ∧
         -- The withdrawal credentials of the validator have the BLS prefix.
         blsCredentialsPrefixed validator.withdrawalCredentials = true ∧
-        -- Their last 31 bytes match the SHA-256 hash of the BLS key of the change.
+        -- Their last 31 bytes are those of the SHA-256 hash of the BLS key of the change.
         blsCredentialsMatch validator.withdrawalCredentials signed.message.fromBlsPubkey =
           true ∧
         -- The signature is valid.

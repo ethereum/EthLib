@@ -193,7 +193,7 @@ theorem validateSyncCommitteeMessage_recordSyncCommitteeMessage :
 
 /-- After the seen keys and the clock, a message naming no head-state validator is rejected. -/
 theorem validateSyncCommitteeMessage_of_missing
-    -- The clock gives `current`: whether it is in the slot of the message.
+    -- The clock gives `current`: whether it is in the slot of the message, up to the disparity.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
     -- The state after the head is `state`.
     (head : store.headState config = .ok state)
@@ -215,7 +215,7 @@ theorem validateSyncCommitteeMessage_of_missing
 
 /-- After the seen keys, the clock and the index, a message with no known committee is ignored. -/
 theorem validateSyncCommitteeMessage_of_unknown_committee
-    -- The clock gives `current`: whether it is in the slot of the message.
+    -- The clock gives `current`: whether it is in the slot of the message, up to the disparity.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
     -- The state after the head is `state`.
     (head : store.headState config = .ok state)
@@ -239,7 +239,7 @@ theorem validateSyncCommitteeMessage_of_unknown_committee
 
 /-- Once its inputs are computed, the outcome of a sync committee message is its chain of checks. -/
 theorem validateSyncCommitteeMessage_eq
-    -- The clock gives `current`: whether it is in the slot of the message.
+    -- The clock gives `current`: whether it is in the slot of the message, up to the disparity.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
     -- The state after the head is `state`.
     (head : store.headState config = .ok state)
@@ -270,7 +270,7 @@ theorem validateSyncCommitteeMessage_eq
 
 /-- Once its inputs are computed, a message is ignored exactly in two cases. -/
 theorem validateSyncCommitteeMessage_ignored
-    -- The clock gives `current`: whether it is in the slot of the message.
+    -- The clock gives `current`: whether it is in the slot of the message, up to the disparity.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
     -- The state after the head is `state`.
     (head : store.headState config = .ok state)
@@ -295,7 +295,7 @@ theorem validateSyncCommitteeMessage_ignored
 
 /-- Once its inputs are computed, a message is valid exactly when every check passes. -/
 theorem validateSyncCommitteeMessage_eq_accept
-    -- The clock gives `current`: whether it is in the slot of the message.
+    -- The clock gives `current`: whether it is in the slot of the message, up to the disparity.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
     -- The state after the head is `state`.
     (head : store.headState config = .ok state)
@@ -371,7 +371,7 @@ theorem validateContributionAndProof_recordContributionAndProof :
 
 /-- Once its inputs are computed, the outcome of a contribution is its chain of checks, in order. -/
 theorem validateContributionAndProof_eq
-    -- The clock gives `current`: whether it is in the slot of the contribution.
+    -- The clock gives `current`: whether it is in the contribution slot, up to the disparity.
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
     -- The state after the head is `state`.
@@ -438,7 +438,7 @@ theorem validateContributionAndProof_eq
 
 /-- Once its inputs are computed, a contribution is ignored exactly in three cases. -/
 theorem validateContributionAndProof_ignored
-    -- The clock gives `current`: whether it is in the slot of the contribution.
+    -- The clock gives `current`: whether it is in the contribution slot, up to the disparity.
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
     -- The state after the head is `state`.
@@ -484,7 +484,7 @@ theorem validateContributionAndProof_ignored
 
 /-- Once its inputs are computed, a contribution is valid exactly when every check passes. -/
 theorem validateContributionAndProof_eq_accept
-    -- The clock gives `current`: whether it is in the slot of the contribution.
+    -- The clock gives `current`: whether it is in the contribution slot, up to the disparity.
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
     -- The state after the head is `state`.

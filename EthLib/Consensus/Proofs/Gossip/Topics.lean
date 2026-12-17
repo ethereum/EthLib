@@ -192,7 +192,7 @@ theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     (count : config.ATTESTATION_SUBNET_COUNT ≠ 0)
     -- The count of epochs in a subscription period is positive.
     (epochs : config.EPOCHS_PER_SUBNET_SUBSCRIPTION ≠ 0)
-    -- The prefix has at most 40 bits: the depth for the subnet count plus the extra bits.
+    -- The prefix has at most 40 bits: `ceil(log2 n)` for the `n` subnets, plus the extra bits.
     (bits : Serialization.Ssz.depthFor config.ATTESTATION_SUBNET_COUNT.toNat +
       config.ATTESTATION_SUBNET_EXTRA_BITS.toNat ≤ 40)
     -- The epoch plus one subscription period is at most 2^64.

@@ -55,7 +55,7 @@ theorem validateProposerPreferences_eq_accept
     -- The first slot of the lookahead of the epoch of the proposal slot is `start`.
     (started : computeShufflingLookaheadStartSlot preset
       (computeEpochAtSlot preset signed.message.proposalSlot) = .ok start)
-    -- The clock gives `future`: whether `start` begins more than the disparity after it.
+    -- The clock gives `future`: whether `start` begins more than the disparity after the clock.
     (clockFuture : store.isFutureSlot config start currentTimeMs = .ok future)
     -- The store holds `block` for the dependent root.
     (known : store.blocks[signed.message.dependentRoot]? = some block)

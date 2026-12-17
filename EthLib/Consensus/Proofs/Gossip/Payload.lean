@@ -289,7 +289,7 @@ theorem validatePayloadAttestationMessage_of_seen
 
 /-- A valid vote records its key, so a vote of its member at its slot is then ignored. -/
 theorem validatePayloadAttestationMessage_recordPayloadAttestationMessage
-    -- A second vote `other`.
+    -- Let `other` be a second vote.
     {other : PayloadAttestationMessage}
     -- The epoch of the slot of `other` is at least the Gloas fork epoch.
     (gloasSlot : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset other.data.slot)
@@ -363,7 +363,7 @@ theorem validatePayloadAttestationMessage_ignored
         currentTimeMs = .ok (.ignore reason)) ↔
       -- The epoch of its slot is at least the Gloas fork epoch, else the vote is rejected first.
       config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset message.data.slot ∧
-        -- And, first case, a valid vote of its member at its slot was already seen.
+        -- And either a valid vote of its member at its slot was already seen.
         ((message.data.slot, message.validatorIndex) ∈ seen.payloadAttestationValidators ∨
           -- Or the clock is not in its slot.
           current = false ∨
@@ -434,7 +434,7 @@ theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
       getPtc config state gloas message.data.slot = .ok committee ∧
       -- The validator index of the vote is in `committee`.
       message.validatorIndex ∈ committee.toList ∧
-      -- The checks accept the vote signature by `validator`, in the committee domain at its slot.
+      -- The checks accept the signature of `validator` in the committee domain of the vote's epoch.
       isValidSignatureAtSlot config checks state DOMAIN_PTC_ATTESTER message.data.slot
         message.data validator.pubkey message.signature = .ok true := by
   unfold validatePayloadAttestationMessage at accepted
