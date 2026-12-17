@@ -316,16 +316,21 @@ theorem publish_fanout_nodup (hsel : sel.Lawful) {m : Message} (ht : (topicPeers
     exact publishPeers_fanout_nodup p c sel standing now m.topic
       { s with seen := s.seen.insert now (msgId m), mcache := s.mcache.put (msgId m) m } hsel ht h t
 
-/-- The fanout of a topic after a publish to it, from the cached peers that still announce it.
-
-With none of them, the publish chooses among the eligible peers of the topic. -/
+/-- The fanout of a topic after a publish to it, from the cached peers that still announce it. -/
 private theorem publish_fanout_eq {m : Message}
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
-    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics) :
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics) :
+    -- The fanout of the topic after the publish depends on the cached peers that still announce it.
     peersOf (publish p c sel standing msgId now m s).1.fanout m.topic =
       match subscribedFanout s m.topic (peersOf s.fanout m.topic) with
+      -- With none of them, it chooses up to the target among the eligible peers of the topic.
       | [] => sel p.D ((topicPeers s m.topic).filter fun q =>
           q ∉ s.explicit && !(standing q).belowPublish)
+      -- Otherwise it is those cached peers.
       | peers => peers := by
   simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte,
     Router.peersOf_setPeers]
@@ -348,25 +353,27 @@ theorem publish_fanout_cached {m : Message}
   | nil => exact absurd rfl hc
   | cons _ _ => rfl
 
-/-- With no cached peer that still announces the topic, a publish to the fanout fills it.
-
-It takes eligible peers of the topic, in their order, up to the target or all of them.
-
-An eligible peer is neither explicit nor below the publish threshold.
-
-It needs a lawful choice, a message not in the seen cache, and a topic not joined.
-
-It also needs flood publishing to be off. -/
-theorem publish_fanout_fill (hsel : sel.Lawful) {m : Message}
+/-- With no cached peer that still announces the topic, a publish to the fanout fills it. -/
+theorem publish_fanout_fill
+    -- The choice of peers is lawful: an ordered sublist of the asked length, or all candidates.
+    (hsel : sel.Lawful) {m : Message}
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
-    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics)
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics)
+    -- No cached fanout peer of the topic still announces it.
     (hc : subscribedFanout s m.topic (peersOf s.fanout m.topic) = []) :
-    -- The eligible peers of the topic.
+    -- The eligible peers of the topic are neither explicit nor below the publish threshold.
     let eligible := (topicPeers s m.topic).filter fun q =>
       q ∉ s.explicit && !(standing q).belowPublish
     -- The fanout of the topic after the publish.
     let after := peersOf (publish p c sel standing msgId now m s).1.fanout m.topic
-    after.Sublist eligible ∧ after.length = min p.D eligible.length := by
+    -- The fanout takes eligible peers in their order.
+    after.Sublist eligible ∧
+    -- It takes as many as the target, or all of them if fewer.
+    after.length = min p.D eligible.length := by
   intro eligible after
   simp only [after, publish_fanout_eq p c sel standing msgId now s hn hf ht, hc]
   exact hsel _ _
@@ -437,34 +444,33 @@ theorem publish_flood {m : Message} (hf : c.floodPublish = true)
     · exact Or.inr ⟨hq.resolve_left hm, by simpa using hm⟩
 
 /-- Once this node publishes a new message, no later RPC forwards or delivers a message with its ID.
-
-This holds while the last RPC comes within the lifetime of the seen cache.
-
-So within that lifetime, this node does not forward its own message, as gossipsub v1.0 asks. -/
+-/
 theorem publish_receiveRpc {m : Message}
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
     -- Any RPCs may come between, with any sender, parameters, choices, message ID and validation.
     (steps : List (RouterState → RouterState))
-    -- The RPCs between are received RPCs.
-    --
-    -- No other step of the router comes between.
+    -- The steps between are received RPCs, and no other step of the router.
     (hsteps : ∀ f ∈ steps, ∃ (p' : GossipsubParameters) (c' : ClientChoices)
       (backoffMs' pruneBackoffMs' : Nat)
       (standing' : PeerId → Standing) (msgId' : Message → MessageId)
       (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc),
       f = fun r => (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now'
         src' rpc' r).1)
+    -- The state `s'` is the one after the publish and then those steps.
     {s' : RouterState}
     (hs' : s' = steps.foldl (fun r f => f r) (publish p c sel standing msgId now m s).1)
-    -- The last RPC may take any other arguments.
-    --
-    -- It uses the same parameters and message ID function as the publish.
+    -- The last RPC has the parameters and message ID function of the publish, and any others.
     (c' : ClientChoices) (backoffMs pruneBackoffMs : Nat) (standing' : PeerId → Standing)
     (validate : Message → ValidationResult) (now' : Nat) (src : PeerId) (rpc : Rpc)
-    -- It comes within the lifetime of the seen cache.
-    (ht : now' < now + p.seen_ttl * 1000) {q : PeerId} {m' : Message} (hid : msgId m' = msgId m) :
+    -- It comes less than the lifetime of the seen cache after the publish.
+    (ht : now' < now + p.seen_ttl * 1000)
+    -- The message `m'` has the ID of `m`, for any peer `q`.
+    {q : PeerId} {m' : Message} (hid : msgId m' = msgId m) :
+    -- The last RPC does not forward `m'` to `q`, as gossipsub v1.0 asks of a node's own message.
     (q, m') ∉ (receiveRpc p c' backoffMs pruneBackoffMs standing' msgId validate now' src rpc
         s').2.forward ∧
+      -- It does not deliver `m'` either.
       m' ∉ (receiveRpc p c' backoffMs pruneBackoffMs standing' msgId validate now' src rpc
         s').2.delivered := by
   have hs : (publish p c sel standing msgId now m s).1.seen = s.seen.insert now (msgId m) := by

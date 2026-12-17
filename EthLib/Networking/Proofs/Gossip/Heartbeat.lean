@@ -576,19 +576,23 @@ theorem heartbeat_outbound (hsel : sel.Lawful) (hD : p.D ≤ p.D_high) (hc : c.d
   simp only [ht, ↓reduceIte]
   exact meshAfter_outbound p c sel rank standing now s hsel hD hc t hhigh
 
-/-- The mesh of a joined topic between the bounds, once negative peers leave, after a heartbeat.
-
-It keeps those peers in their order, then takes outbound peers that it may GRAFT.
-
-It stops when it holds the outbound count of outbound peers, or when it runs out of them.
-
-So a mesh at the low bound does not grow to the target. -/
-theorem heartbeat_mesh_eq (hsel : sel.Lawful) {t : String} (ht : t ∈ s.topics)
+/-- Between the bounds, a heartbeat adds only outbound peers to a mesh, not up to the target. -/
+theorem heartbeat_mesh_eq
+    -- The choice of peers is lawful: an ordered sublist of the asked length, or all candidates.
+    (hsel : sel.Lawful)
+    -- The node has joined the topic `t`.
+    {t : String} (ht : t ∈ s.topics)
+    -- Once negative peers leave, the mesh holds at least the low bound of peers.
     (hlow : p.D_low ≤ (nonNegativeMesh standing s t).length)
+    -- Once negative peers leave, the mesh holds at most the high bound of peers.
     (hhigh : (nonNegativeMesh standing s t).length ≤ p.D_high) :
+    -- The mesh of `t` after a heartbeat is the list below.
     peersOf (heartbeat p c sel rank standing now s).1.mesh t =
+      -- It keeps the mesh peers whose score is not negative, each once, in their order.
       nonNegativeMesh standing s t ++
+        -- It then picks as many outbound peers as the outbound count lacks, or all it can.
         sel (c.dOut - ((nonNegativeMesh standing s t).filter (· ∈ s.outbound)).length)
+          -- It picks them among the outbound peers that it may GRAFT.
           ((graftCandidates standing now s t (nonNegativeMesh standing s t)).filter
             (· ∈ s.outbound)) := by
   rw [mesh_eq]
@@ -615,15 +619,21 @@ theorem heartbeat_mesh_stable (hsel : sel.Lawful) {t : String} (ht : t ∈ s.top
   rw [heartbeat_mesh_eq p c sel rank standing now s hsel ht hlow hhigh, Nat.sub_eq_zero_of_le hout,
     sel_zero sel hsel, List.append_nil]
 
-/-- A joined topic between the bounds, once negative peers leave, reaches the outbound count.
-
-It holds fewer outbound peers only when its own and those it may GRAFT number fewer. -/
-theorem heartbeat_outbound_between (hsel : sel.Lawful) {t : String} (ht : t ∈ s.topics)
+/-- A joined topic between the bounds, once negative peers leave, reaches the outbound count. -/
+theorem heartbeat_outbound_between
+    -- The choice of peers is lawful: an ordered sublist of the asked length, or all candidates.
+    (hsel : sel.Lawful)
+    -- The node has joined the topic `t`.
+    {t : String} (ht : t ∈ s.topics)
+    -- Once negative peers leave, the mesh holds at least the low bound of peers.
     (hlow : p.D_low ≤ (nonNegativeMesh standing s t).length)
+    -- Once negative peers leave, the mesh holds at most the high bound of peers.
     (hhigh : (nonNegativeMesh standing s t).length ≤ p.D_high) :
+    -- The bound is the outbound count, or the outbound peers kept plus those to GRAFT if fewer.
     min c.dOut (((nonNegativeMesh standing s t).filter (· ∈ s.outbound)).length +
         ((graftCandidates standing now s t (nonNegativeMesh standing s t)).filter
           (· ∈ s.outbound)).length) ≤
+      -- The mesh after a heartbeat holds at least that many outbound peers.
       ((peersOf (heartbeat p c sel rank standing now s).1.mesh t).filter
         (· ∈ s.outbound)).length := by
   rw [heartbeat_mesh_eq p c sel rank standing now s hsel ht hlow hhigh, List.filter_append,
@@ -772,12 +782,13 @@ theorem gossipOf_length (hsel : sel.Lawful) (s' : RouterState) {t : String}
   · contradiction
   · rw [List.length_map, (hsel _ _).2]
 
-/-- The fanout of a topic after a heartbeat, from its entry before.
-
-Past its lifetime it is gone. -/
+/-- The fanout of a topic after a heartbeat, from its entry before. -/
 private theorem lookup_fanoutAfter (t : String) :
+    -- The fanout entry of `t` after a heartbeat is the one below.
     (fanoutAfter p sel standing now s).lookup t =
+      -- It is gone once the fanout lifetime since the last publish to `t` ends before `now`.
       if lastPublished s t + p.fanout_ttl * 1000 < now then none
+      -- Otherwise the entry before, if any, gets the peers below.
       else (s.fanout.lookup t).map fun peers =>
         -- It keeps the peers that still announce the topic and are not below the publish threshold.
         let kept := (subscribedFanout s t peers).filter fun q => !(standing q).belowPublish

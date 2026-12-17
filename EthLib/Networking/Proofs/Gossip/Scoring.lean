@@ -231,16 +231,29 @@ theorem foldl_graftInBackoff (params : ScoreParams) (now : Nat)
 theorem promise_entry (c : ScoringChoices) (pick : PromisePick) (now : Nat) (out : RouterOutput)
     (st : ScoreState) (q : PeerId) : (st.promise c pick now out).entry q = st.entry q := rfl
 
-/-- `P₇`: the score of an RPC with an early GRAFT adds at least one to the sender's penalty.
-
-The GRAFT is for a joined topic, from a sender neither explicit nor graylisted. -/
-theorem afterStep_receiveRpc_graft_penalty (c : ScoringChoices) (pick : PromisePick)
+/-- `P₇`: the score of an RPC with an early GRAFT adds at least one to the sender's penalty. -/
+theorem afterStep_receiveRpc_graft_penalty
+    -- The choices of the score, and the promises that it tracks.
+    (c : ScoringChoices) (pick : PromisePick)
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
     (p : GossipsubParameters) (cc : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
     (standing : PeerId → Standing) (msgId : Message → MessageId)
-    (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc)
-    (s : RouterState) (st : ScoreState) {g : Graft} (hg : g ∈ rpc.control.graft)
-    (hl : (standing src).belowGraylist = false) (hx : src ∉ s.explicit)
-    (ht : g.topicId ∈ s.topics) (hb : now < backoffEnd s.backoff g.topicId src) :
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC, and the states of the router and of the score.
+    (now : Nat) (src : PeerId) (rpc : Rpc)
+    (s : RouterState) (st : ScoreState)
+    -- The RPC carries a GRAFT `g`.
+    {g : Graft} (hg : g ∈ rpc.control.graft)
+    -- The sender is not below the graylist threshold.
+    (hl : (standing src).belowGraylist = false)
+    -- The sender is not an explicit peer.
+    (hx : src ∉ s.explicit)
+    -- The node has joined the topic of the GRAFT.
+    (ht : g.topicId ∈ s.topics)
+    -- The backoff of the sender on that topic ends after `now`.
+    (hb : now < backoffEnd s.backoff g.topicId src) :
+    -- The behaviour penalty of the sender grows by at least one.
     (st.entry src).counters.behaviourPenalty + 1 ≤
       ((st.afterStep c pick now
         (receiveRpc p cc backoffMs pruneBackoffMs standing msgId validate now src rpc
@@ -506,18 +519,27 @@ theorem decay_expired (c : ScoringChoices) (now : Nat) (st : ScoreState) {q : Pe
     rw [hq, hk] at he'
     exact Bool.false_ne_true he'.2
 
-/-- `P₇`: in the scored router, an early GRAFT raises the behaviour penalty of its sender.
-
-The GRAFT is for a joined topic, and the sender is not explicit.
-
-Its score is at least the graylist threshold, so the router reads its RPC. -/
-theorem scored_receiveRpc_graft_penalty (p : GossipsubParameters) (cc : ClientChoices)
+/-- `P₇`: in the scored router, an early GRAFT raises the behaviour penalty of its sender. -/
+theorem scored_receiveRpc_graft_penalty
+    -- The parameters and choices of the router.
+    (p : GossipsubParameters) (cc : ClientChoices)
+    -- The choices of the score, the promises that it tracks, and the two backoffs of the router.
     (c : ScoringChoices) (pick : PromisePick) (backoffMs pruneBackoffMs : Nat)
+    -- The message ID, the validation and the time.
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
-    (src : PeerId) (rpc : Rpc) (r : ScoredRouter) {g : Graft} (hg : g ∈ rpc.control.graft)
-    (hl : c.thresholds.graylist ≤ c.scoreOf now r.scoreState src) (hx : src ∉ r.router.explicit)
+    -- The sender, its RPC, and the scored router.
+    (src : PeerId) (rpc : Rpc) (r : ScoredRouter)
+    -- The RPC carries a GRAFT `g`.
+    {g : Graft} (hg : g ∈ rpc.control.graft)
+    -- The sender scores at least the graylist threshold, so the router reads its RPC.
+    (hl : c.thresholds.graylist ≤ c.scoreOf now r.scoreState src)
+    -- The sender is not an explicit peer.
+    (hx : src ∉ r.router.explicit)
+    -- The node has joined the topic of the GRAFT.
     (ht : g.topicId ∈ r.router.topics)
+    -- The backoff of the sender on that topic ends after `now`.
     (hb : now < backoffEnd r.router.backoff g.topicId src) :
+    -- The behaviour penalty of the sender grows by at least one.
     (r.scoreState.entry src).counters.behaviourPenalty + 1 ≤
       ((r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src
         rpc).1.scoreState.entry src).counters.behaviourPenalty := by
@@ -554,17 +576,22 @@ theorem scored_receiveRpc_extensions_penalty
   exact afterStep_receiveRpc_extensions_penalty c pick p cc backoffMs pruneBackoffMs _ msgId
     validate now src rpc r.router r.scoreState hn hk he
 
-/-- The scored heartbeat runs the heartbeat with the order and standing of the score.
-
-It then applies the events, and breaks the promises past their deadline. -/
-theorem scored_heartbeat_eq (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices)
+/-- The scored heartbeat runs the heartbeat with the order and standing of the score. -/
+theorem scored_heartbeat_eq
+    -- The parameters and choices of the router and of the score.
+    (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices)
+    -- The promises that the score tracks, the choice of peers, the time and the scored router.
     (pick : PromisePick) (sel : Select) (now : Nat) (r : ScoredRouter) :
+    -- The scored heartbeat gives the state and the output below.
     r.heartbeat p cc c pick sel now =
+      -- The router is the one after a heartbeat with the order and standing of the score.
       ({ router := (heartbeat p cc sel (c.rank now r.scoreState) (c.standing now r.scoreState) now
             r.router).1
+         -- The score applies the events of that heartbeat, then breaks the overdue promises.
          scoreState := (r.scoreState.afterStep c pick now
            (heartbeat p cc sel (c.rank now r.scoreState)
             (c.standing now r.scoreState) now r.router).2).breakPromises now },
+        -- The output is the one of that heartbeat.
         (heartbeat p cc sel (c.rank now r.scoreState)
           (c.standing now r.scoreState) now r.router).2) :=
   rfl
@@ -580,14 +607,21 @@ theorem scored_join_publish_eq (p : GossipsubParameters) (cc : ClientChoices)
   ⟨rfl, rfl⟩
 
 /-- The scored router reads, for each peer, the standing of its score. -/
-theorem scored_receiveRpc_eq (p : GossipsubParameters) (cc : ClientChoices)
+theorem scored_receiveRpc_eq
+    -- The parameters and choices of the router.
+    (p : GossipsubParameters) (cc : ClientChoices)
+    -- The choices of the score, the promises that it tracks, and the two backoffs of the router.
     (c : ScoringChoices) (pick : PromisePick) (backoffMs pruneBackoffMs : Nat)
+    -- The message ID, the validation and the time.
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    -- The sender, its RPC, and the scored router.
     (src : PeerId) (rpc : Rpc) (r : ScoredRouter) :
+    -- The router after the RPC is the one that the router reaches with the standing of the score.
     (r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src rpc).1.router =
         (receiveRpc p cc backoffMs pruneBackoffMs
           (c.standing now r.scoreState) msgId validate now src
           rpc r.router).1 ∧
+      -- The output is the one of the unscored router with the standing of the score.
       (r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src rpc).2 =
         (receiveRpc p cc backoffMs pruneBackoffMs
           (c.standing now r.scoreState) msgId validate now src
