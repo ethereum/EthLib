@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Hex
 public import EthLib.Base.Proofs.List
 public import EthLib.Base.Proofs.Digits
 public import EthLib.Networking.Gossip.Topic
+import EthLib.Base.Proofs.CodeInjective
 import Batteries.Data.List.Lemmas
 
 /-!
@@ -15,6 +16,7 @@ The parser of topic strings inverts the printer.
 - Every string that parses is the topic string of what it parses to.
 - The same two facts hold for the subnet ID in the name of a subnet topic.
 - Each parser accepts exactly what its printer writes; a topic name must also contain no `/`.
+- Two errors with one code come from one constructor.
 -/
 
 @[expose] public section
@@ -223,5 +225,10 @@ theorem parseSubnetTopicName_eq_some_iff (base name : String) (subnetId : Subnet
     parseSubnetTopicName base name = some subnetId ↔ subnetTopicName base subnetId = name :=
   ⟨subnetTopicName_of_parseSubnetTopicName,
     fun h => h ▸ parseSubnetTopicName_subnetTopicName base subnetId⟩
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Networking.Gossip.TopicError.code_injective
+    (e₁ e₂ : TopicError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective TopicError.code
 
 end EthLib.Networking.Proofs.Gossip.Topic
