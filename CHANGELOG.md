@@ -108,12 +108,6 @@ Not yet released.
   `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage`, `ofAllocEntries_code` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts and storage that state holds, with under each code hash a code of the list that has that hash.
   `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account and storage of each key, a code with its code hash, and no other account.
 
-  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage`, `ofAllocEntries_code` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts, storage and code that state holds.
-  `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account, storage and code of each key, and no other account.
-
-  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts and storage that state holds.
-  `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account of each key, and no other.
-
 - In Lean, what a beacon node keeps or forwards for the validator endpoints that prepare proposals, subscriptions and selections ([#6538](https://github.com/ethereum/EthLib/pull/6538)).
   `Consensus/BeaconApi/Preparation.lean` (new) defines the store of fee recipients and the registrations forwarded to builders.
   It also defines the subnets of committee and sync committee subscriptions, the custody requirement of the subscribed validators, and the duties and sync selections that aggregate from combined selection proofs.
@@ -122,6 +116,7 @@ Not yet released.
   `notMem_registrationsToForward_iff` (new, same file) shows that the node drops a registration of a request exactly when its key is unknown or its validator exited, and `processRegistration_of_notMem_registrationsToForward` (new) that a builder on that state refuses it with the same error.
   `syncSelectionsAnswerMatches_iff` (new, same file) shows that a sync selection answer matches its request exactly when it pairs with it in order.
   `checkRegistrationState` (new, `Consensus/BuilderApi/Registration.lean`) holds those two rules, which the builder now runs first; `processRegistration_of_checkRegistrationState` (new) shows that their error is the builder's.
+
 - In Lean, the bound on a chosen-message forger of ECDSA applies to the GenDSA scheme of P-256, the curve of P256VERIFY in EIP-7951 ([#6548](https://github.com/ethereum/EthLib/pull/6548)).
   `curveScheme` (new, `Cryptography/Proofs/Secp256k1/Security/CurveScheme.lean`) is the GenDSA scheme of ECDSA over any curve that meets the laws of `Cryptography/Proofs/Ecdsa/Curve.lean`, with the normal form of `s` and the hash as parameters.
   Its encoding is the `x` coordinate of a group element, read by `pointX` (new).
