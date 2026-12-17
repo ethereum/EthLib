@@ -2,7 +2,7 @@
 
 
 def verify(proof: bytes, claims: list[tuple[bytes, bytes]]) -> bool:
-    """Verify exactly the leanXMSS claims supplied by Lean."""
+    """Verify the key and message pairs supplied by Lean under protocol 6."""
     try:
         import py_lean_pq
     except ModuleNotFoundError as error:

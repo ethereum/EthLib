@@ -76,6 +76,44 @@ def test_direct_and_recursive_proofs() -> None:
 
 
 @WITH_LEANVM
+def test_protocol_6_accepts_votes_signed_at_the_same_leaf_for_two_targets() -> None:
+    """The reference proofs bind the key and message without enforcing the EIP-8530 leaf rule."""
+    import py_lean_pq
+
+    from ethlib.consensus import _aggregate
+
+    # Record what Lean sends while the real verifier checks both proofs.
+    with patch.object(_aggregate, "verify", wraps=_aggregate.verify) as verify:
+        assert process(*votes()) == read("post")
+
+    assert verify.call_count == 2
+    keys = []
+    messages = []
+    for raw, call, target, name in zip(
+        original_votes(), verify.call_args_list, (2, 1), ("first.bin", "second.bin"), strict=True
+    ):
+        proof, claims = call.args
+        assert proof == (PROOFS / name).read_bytes()
+        # The target epoch starts 88 bytes into the data after the four-byte indices offset.
+        assert uint(raw[92:100]) == target
+        signatures = raw[uint(raw[132:136]) :]
+        assert len(signatures) == 4 * 1894
+        assert len(claims) == 4
+        # Only the original signatures reveal the leaves used to generate the proofs.
+        for i, (key, message) in enumerate(claims):
+            signature = signatures[i * 1894 : (i + 1) * 1894]
+            assert uint(signature[:4]) == 1
+            py_lean_pq.xmss_verify(key, message, signature)
+        keys.append({key for key, _ in claims})
+        messages.append({message for _, message in claims})
+
+    assert len(keys[0]) == 4
+    assert keys[0] == keys[1]
+    assert len(messages[0]) == len(messages[1]) == 1
+    assert messages[0] != messages[1]
+
+
+@WITH_LEANVM
 def test_proofs_bind_the_keys_and_message() -> None:
     first, second = votes()
     # Replace validator 2 by validator 3, keeping the indices sorted and distinct.

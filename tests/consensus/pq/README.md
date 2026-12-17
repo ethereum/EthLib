@@ -97,6 +97,10 @@ On Python 3.11 and later, the public functions also run the 3 gossip and 7 attes
 They reject the first proof even in cases where the stand-in accepts it and rejects the second.
 [Real aggregate proofs](../../cryptography/leanvm_aggregate/README.md) exercise both positions with the public verifier.
 
+The [pinned PQ reference](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#L1075-L1165) accepts individual signatures at the leaf each signature carries.
+Its aggregate statements contain public keys and a message.
+This matches leanVM protocol 6 and leaves the [draft EIP-8530 leaf restriction](../../../README.md#pq-signature-checks-in-python) unchecked.
+
 ## How the cases were produced
 
 The cases come from the reference tests of `ethereum/consensus-specs`, branch `pq`, at commit `ba67f6b06e2bfd082f0b70688c47b55c01b75a63`.

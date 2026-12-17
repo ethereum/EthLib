@@ -13288,9 +13288,15 @@ The leaf index is the one the signature carries, and no rule of the transition r
 For aggregate proofs, `SignatureChecks.leanVM_verifyAggregates` (`EthLib/Engine/Proofs/LeanVM.lean`) describes the call to the verifier.
 Lean passes the proof bytes and every pair of public key and message from the claim-set model.
 The [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) checks exactly this set of leanXMSS claims, with duplicates counted once.
-A claim includes no leaf index.
 The theorem assumes the supplied verdict.
 It proves neither the cryptographic soundness of leanVM nor the correctness of the native callback.
+
+[Draft EIP-8530, Keys and Signatures](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures) requires verifiers to reject signatures at leaves the message may not use.
+For an attestation, the target epoch determines the permitted leaf.
+The pinned PQ reference and leanVM protocol 6 apply a weaker check.
+The target epoch contributes to the signed message, but [the aggregate claim](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/doc/leanvm/body/10-ethereum.tex#L6-L10) omits the leaf index.
+Neither a successful aggregate check nor the individual signature check establishes that the signer used a permitted leaf.
+The [surround vote test](tests/cryptography/leanvm_aggregate/README.md#signing-leaves) demonstrates this limitation.
 
 The Python bindings use `py-lean-pq` 0.23.0, protocol 6.
 A missing verifier or an incompatible protocol raises an exception when verification reaches an aggregate proof.

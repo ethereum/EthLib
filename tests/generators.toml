@@ -892,6 +892,11 @@ package = "py-ecc"
 version = "8.0.0"
 computes = "BLS12-381 signatures and points, alt_bn128 points and pairings, secp256k1 points"
 
+[runtime.oracles.py_lean_pq]
+package = "py-lean-pq"
+version = "0.23.0"
+computes = "validity of the original leanXMSS signatures against the keys and messages sent to the aggregate verifier"
+
 [runtime.oracles.hashlib]
 package = "python"
 computes = "SHA-256 and BLAKE2b digests, SHAKE256 outputs, PBKDF2 and scrypt"

@@ -14,7 +14,9 @@ Before PQ they check a signature as the BLS checks do.
 
 From PQ they check a signature with leanVM's leanXMSS verification of the same bytes.
 
-The aggregate check passes the proof and every claim to the supplied verifier.
+The aggregate check passes the proof and every key and message to the supplied verifier.
+
+These claims omit the leaf index, so the theorem gives no guarantee about the signing leaf.
 
 The PQ vectors use a separate check.
 -/
