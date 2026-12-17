@@ -177,13 +177,21 @@ private theorem vertical_slope (a b x₁ y₁ ℓ u₁ u₂ u₃ : F) (hab : W.E
   linear_combination -hx + hab
 
 /-- Reciprocity between two lines `y = l(x)` and `y = m(x)`, each through three points. -/
-private theorem slope_slope (x₁ y₁ ℓ x₂ y₂ x₃ y₃ u₁ v₁ μ u₂ v₂ u₃ v₃ : F)
+private theorem slope_slope
+    -- The coordinates of three points on each line, and the slopes `ℓ` and `μ` of the lines.
+    (x₁ y₁ ℓ x₂ y₂ x₃ y₃ u₁ v₁ μ u₂ v₂ u₃ v₃ : F)
+    -- The line `l` through `(x₁, y₁)` with slope `ℓ` passes through `(x₂, y₂)` and `(x₃, y₃)`.
     (e₂ : (linePolynomial x₁ y₁ ℓ).eval x₂ = y₂) (e₃ : (linePolynomial x₁ y₁ ℓ).eval x₃ = y₃)
+    -- The line `m` through `(u₁, v₁)` with slope `μ` passes through `(u₂, v₂)` and `(u₃, v₃)`.
     (f₂ : (linePolynomial u₁ v₁ μ).eval u₂ = v₂) (f₃ : (linePolynomial u₁ v₁ μ).eval u₃ = v₃)
+    -- On the line `l`, the curve equation is `-(X - x₁)(X - x₂)(X - x₃)`.
     (hp : W.addPolynomial x₁ y₁ ℓ = -((X - C x₁) * (X - C x₂) * (X - C x₃)))
+    -- On the line `m`, the curve equation is `-(X - u₁)(X - u₂)(X - u₃)`.
     (hq : W.addPolynomial u₁ v₁ μ = -((X - C u₁) * (X - C u₂) * (X - C u₃))) :
+    -- The product of `l(u_i) - v_i` over the three points of `m`.
     ((linePolynomial x₁ y₁ ℓ).eval u₁ - v₁) * ((linePolynomial x₁ y₁ ℓ).eval u₂ - v₂) *
         ((linePolynomial x₁ y₁ ℓ).eval u₃ - v₃) =
+      -- It is minus the product of `m(x_i) - y_i` over the three points of `l`.
       -(((linePolynomial u₁ v₁ μ).eval x₁ - y₁) * ((linePolynomial u₁ v₁ μ).eval x₂ - y₂) *
         ((linePolynomial u₁ v₁ μ).eval x₃ - y₃)) := by
   simp only [linePolynomial, eval_add, eval_mul, eval_C, eval_sub, eval_X] at e₂ e₃ f₂ f₃ ⊢

@@ -202,26 +202,33 @@ theorem rebuild_go_binding [DecidableEq α] {first second : List (Position × α
       · exact .inl same
       · exact .inr (by simp [Option.isSome_or, found])
 
-/-- Binding: two accepted multiproofs for the same opened nodes open the same values.
-
-Otherwise the search over the two rebuilds finds a collision, which is valid by the theorem above.
-
-The opened nodes are distinct, in the tree of height `h`, and none is an ancestor of another.
-
-So opening a node of a committed tree to two values breaks collision resistance. -/
-theorem multiproofRoot_binding [DecidableEq α] {h : Nat} {opened : List Position}
+/-- Binding: two accepted multiproofs for the same opened nodes open the same values. -/
+theorem multiproofRoot_binding [DecidableEq α]
+    -- A tree height and the opened nodes.
+    {h : Nat} {opened : List Position}
+    -- The opened values and the helper values of two multiproofs, and a root.
     {values values' helperValues helperValues' : List α} {root : α}
-    (unique : opened.Nodup) (antichain : ∀ a ∈ opened, ∀ b ∈ opened, a.IsAncestor b → a = b)
+    -- The opened nodes are distinct.
+    (unique : opened.Nodup)
+    -- No opened node is an ancestor of another opened node.
+    (antichain : ∀ a ∈ opened, ∀ b ∈ opened, a.IsAncestor b → a = b)
+    -- Each opened node is in the tree of height `h`.
     (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p)
+    -- Each multiproof has one value per opened node.
     (valueCount : values.length = opened.length) (valueCount' : values'.length = opened.length)
+    -- The first multiproof rebuilds the root.
     (first : (multiproofRoot hash h opened values helperValues).run = some root)
+    -- The second multiproof rebuilds the same root.
     (second : (multiproofRoot hash h opened values' helperValues').run = some root) :
+    -- The two multiproofs open the same values.
     values = values' ∨
+      -- Or the search over the two rebuilds finds a collision of the hash, from the root down.
       (findMultiproofCollision hash (opened.zip values ++ (helpers h opened).zip helperValues)
         (opened.zip values' ++ (helpers h opened).zip helperValues') h 0).isSome := by
   by_cases found : (findMultiproofCollision hash
       (opened.zip values ++ (helpers h opened).zip helperValues)
       (opened.zip values' ++ (helpers h opened).zip helperValues') h 0).isSome
+  -- A collision found gives the second case.
   · exact .inr found
   refine .inl (List.ext_getElem (by omega) fun i hi hi' => ?_)
   have hk : i < opened.length := by omega

@@ -67,11 +67,19 @@ theorem simulateQ_findCollision_of_pure {ι : Type} {spec : OracleSpec ι} {r : 
 
 /-- With node hashes answered by `H` and leaves by `L`, the node is the node over `H` and `L`. -/
 theorem simulateQ_node_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → Type}
+    -- A lawful monad `r`, a type of nodes, and an implementation of the oracle in `r`.
     [Monad r] [LawfulMonad r] {α : Type} (impl : QueryImpl spec r)
+    -- A node hash and leaves that call the oracle.
     (hash : Position → α → α → OracleComp spec α) (leaves : Nat → OracleComp spec α)
+    -- A node hash `H` and leaves `L` that make no call.
     (H : Position → α → α → α) (L : Nat → α)
+    -- Each node hash, run with the implementation, is `pure` of its value under `H`.
     (hH : ∀ q left right, simulateQ impl (hash q left right) = pure (H q left right))
-    (hL : ∀ j, simulateQ impl (leaves j) = pure (L j)) (p : Position) :
+    -- Each leaf, run with the implementation, is `pure` of its value under `L`.
+    (hL : ∀ j, simulateQ impl (leaves j) = pure (L j))
+    -- A position `p`.
+    (p : Position) :
+    -- The node at `p`, run with the implementation, is `pure` of the node over `H` and `L`.
     simulateQ impl (node hash leaves p) =
       pure (node (m := Id) (fun q left right => pure (H q left right)) (fun j => pure (L j))
         p).run := by
@@ -89,11 +97,19 @@ theorem simulateQ_node_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → 
 
 /-- With node hashes answered by `H` and leaves by `L`, the path is the path over `H` and `L`. -/
 theorem simulateQ_path_of_pure {ι : Type} {spec : OracleSpec ι} {r : Type → Type}
+    -- A lawful monad `r`, a type of nodes, and an implementation of the oracle in `r`.
     [Monad r] [LawfulMonad r] {α : Type} (impl : QueryImpl spec r)
+    -- A node hash and leaves that call the oracle.
     (hash : Position → α → α → OracleComp spec α) (leaves : Nat → OracleComp spec α)
+    -- A node hash `H` and leaves `L` that make no call.
     (H : Position → α → α → α) (L : Nat → α)
+    -- Each node hash, run with the implementation, is `pure` of its value under `H`.
     (hH : ∀ q left right, simulateQ impl (hash q left right) = pure (H q left right))
-    (hL : ∀ j, simulateQ impl (leaves j) = pure (L j)) (h j : Nat) :
+    -- Each leaf, run with the implementation, is `pure` of its value under `L`.
+    (hL : ∀ j, simulateQ impl (leaves j) = pure (L j))
+    -- A tree height `h` and a leaf index `j`.
+    (h j : Nat) :
+    -- The path of leaf `j`, run with the implementation, is `pure` of the path over `H` and `L`.
     simulateQ impl (path hash leaves h j) =
       pure (path (m := Id) (fun q left right => pure (H q left right)) (fun j => pure (L j))
         h j).run := by

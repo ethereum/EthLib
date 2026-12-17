@@ -68,21 +68,25 @@ def findSecondPreimage {m : Type → Type} [Monad m] [DecidableEq α]
   -- The result is `none` when the siblings run out first.
   | _, _, [] => pure none
 
-/-- One level of the search, written without the monad, to rewrite with in proofs.
-
-In the identity monad each hash call is a value, so the step is plain `let`s and an `if`.
-
-It holds by definition. -/
-theorem findSecondPreimage_cons [DecidableEq α] (leaves : Nat → Id α) (p : Position) (b v : α)
-    (t : List α) :
+/-- One level of the search, written without the monad, to rewrite with in proofs. -/
+theorem findSecondPreimage_cons [DecidableEq α]
+    -- The leaves of the honest tree.
+    (leaves : Nat → Id α)
+    -- A position, the node of the climb, its next sibling, and its other siblings.
+    (p : Position) (b v : α) (t : List α) :
+    -- In the identity monad, one level of the search is the step below.
     findSecondPreimage hash leaves p b (v :: t) =
+      -- The climb orders its node with its next sibling, and hashes the pair into the parent.
       (let y := ordered p b v
        let parent := (hash p.parent y.1 y.2).run
+       -- If the pair is not the honest children but the parent is honest, the search returns it.
        if y ≠ ((node hash leaves p.parent.left).run, (node hash leaves p.parent.right).run) ∧
            parent = (node hash leaves p.parent).run then
          some ⟨p.parent, y⟩
+       -- Otherwise the climb goes on from its parent.
        else findSecondPreimage hash leaves p.parent parent t :
          Option (SecondPreimage α)) :=
+  -- In the identity monad each hash call is a value, so the step holds by definition.
   rfl
 
 /-- What the search returns is a real second preimage, at a node above the start of the climb.

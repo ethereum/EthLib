@@ -136,22 +136,21 @@ theorem prEvent_collision_le [SampleableType R]
   exact (prEvent_mono_of_support _ _ _ fun z hz hc =>
     ⟨hc, enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle hq hz⟩).trans h
 
-/-- An experiment is won with probability at most `q * (q / N)`.
-
-The hypothesis: each replay of the extraction that ends in a win exposes a collision of the cache.
-
-A replay answers the extraction's calls from the cache, and fails on an input the cache lacks.
-
-Here `N = Nat.card R`, and `q` bounds the oracle calls of the whole experiment, repeats included.
-
-The initial cache is empty, and private uniform sampling is not counted. -/
+/-- An experiment is won with probability at most `q * (q / N)`. -/
 theorem prEvent_experimentWith_le [SampleableType R] {γ β : Type}
+    -- An extraction that only calls the oracle, and a condition on its outcome to win.
     (extraction : γ → OracleComp (D →ₒ R) β) (wins : β → Prop)
+    -- Each replay of the extraction that ends in a win exposes a collision of the cache.
     (collision : ∀ {cache : (D →ₒ R).QueryCache} {claim : γ} {outcome : β},
+      -- A replay from the cache, which fails on an input the cache lacks, ends in a win.
       simulateQ cache.toPartialImpl (extraction claim) = some outcome → wins outcome →
+        -- The cache then holds a collision.
         Collision cache)
+    -- An adversary with private uniform sampling and oracle calls, and a budget `q`.
     (adversary : OracleComp (unifSpec + (D →ₒ R)) γ) {q : Nat}
+    -- The experiment makes at most `q` oracle calls, repeats included, sampling not counted.
     (hq : IsQueryBoundP (experimentWith extraction adversary) (fun t => t.isRight = true) q) :
+    -- From an empty cache, a win has probability at most `q * (q / N)`, for `N` the size of `R`.
     Pr{let z ← (simulateQ (D →ₒ R).romImpl (experimentWith extraction adversary)).run ∅}[
       wins z.1] ≤ q * ((q : ℝ≥0∞) / Nat.card R) := by
   refine (prEvent_mono_of_support _ _ _ ?_).trans
@@ -210,21 +209,26 @@ theorem collision_of_findCollision [DecidableEq R] (g : NodeInput R → R)
   · -- The two cached answers are the two equal hashes.
     simpa [nodeHash] using hy.trans (congrArg some heq.symm)
 
-/-- A successful second-preimage search whose witness is covered gives a collision of the cache.
-
-The two colliding inputs are the forged pair and the honest children, at one position.
-
-The honest children and their parent must be computed with the same oracle.
--/
-theorem collision_of_findSecondPreimage [DecidableEq R] (g : NodeInput R → R)
+/-- A successful second-preimage search whose witness is covered gives a collision of the cache. -/
+theorem collision_of_findSecondPreimage [DecidableEq R]
+    -- A complete table of the oracle.
+    (g : NodeInput R → R)
+    -- A cache, and the leaves of the honest tree.
     (c : (NodeInput R →ₒ R).QueryCache) (leaves : Nat → Id R)
+    -- The siblings, the start position and the start node of a climb.
     (t : List R) (p : Position) (b : R)
+    -- The witness of the search over the table is covered.
     (hcovered : ∀ w, findSecondPreimage (nodeHash g) leaves p b t = some w →
+      -- The honest children of its node are computed with the same table as their parent.
       let x := ((node (nodeHash g) leaves w.position.left).run,
         (node (nodeHash g) leaves w.position.right).run)
+      -- The cache holds the honest children and the forged pair, with the answers of the table.
       c (w.position, x.1, x.2) = some (g (w.position, x.1, x.2)) ∧
       c (w.position, w.y.1, w.y.2) = some (g (w.position, w.y.1, w.y.2)))
-    (h : (findSecondPreimage (nodeHash g) leaves p b t).isSome) : Collision c := by
+    -- The search over the table succeeds.
+    (h : (findSecondPreimage (nodeHash g) leaves p b t).isSome) :
+    -- The cache holds a collision.
+    Collision c := by
   -- The search found a valid second preimage: a wrong pair that hashes to the honest node.
   obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp h
   obtain ⟨⟨hlevel, hne, heq⟩, -, -⟩ := findSecondPreimage_valid (nodeHash g) leaves t p b w hw
@@ -232,6 +236,7 @@ theorem collision_of_findSecondPreimage [DecidableEq R] (g : NodeInput R → R)
   obtain ⟨hx, hy⟩ := hcovered w hw
   let x := ((node (nodeHash g) leaves w.position.left).run,
     (node (nodeHash g) leaves w.position.right).run)
+  -- The two colliding inputs are the forged pair and the honest children, at one position.
   refine ⟨(w.position, w.y.1, w.y.2), (w.position, x.1, x.2),
     g (w.position, w.y.1, w.y.2), ?_, hy, ?_⟩
   · -- The inputs share the position, so different pairs make different inputs.
@@ -243,21 +248,21 @@ theorem collision_of_findSecondPreimage [DecidableEq R] (g : NodeInput R → R)
     exact hx.trans (congrArg some heq.symm)
 
 omit [DecidableEq D] in
-/-- Replaying a successful search of any node hash from a cache exposes a collision in the cache.
-
-It holds when each replayed node hash returns the cached answer of one input.
-
-At one position, that input must determine the two children. -/
+/-- Replaying a successful search of any node hash from a cache exposes a collision in the cache. -/
 theorem collision_of_replay_findCollision [DecidableEq R]
+    -- A node hash that calls the oracle, and the oracle input of each node and its children.
     {hash : Position → R → R → OracleComp (D →ₒ R) R} {input : Position → R → R → D}
+    -- A cache of oracle answers.
     {c : (D →ₒ R).QueryCache}
     -- Each replayed node hash returns the cached answer of the input of its children.
     (hstep : ∀ p a b v, simulateQ c.toPartialImpl (hash p a b) = some v →
       c (input p a b) = some v)
     -- At one position, an input determines its two children.
     (hinput : ∀ p, Function.Injective2 (input p)) :
+    -- A replay from the cache of the search over two climbs returns a collision `w`.
     ∀ (s t : List R) (p : Position) (a b : R) (w : Merkle.Collision R),
       simulateQ c.toPartialImpl (findCollision hash p a b s t) = some (some w) →
+        -- The cache then holds a collision.
         Collision c := by
   intro s
   induction s with
@@ -345,23 +350,22 @@ theorem prEvent_findCollision_queryNode_le [SampleableType R] [DecidableEq R]
   rw [hw] at hp
   exact collision_of_partial_findCollision z.2 s t p a b w hp
 
-/-- Any event that yields a covered Merkle collision has the birthday bound of the whole budget.
-
-On every run where the event holds, a collision search over some table must succeed.
-
-Its witness must be covered by the final cache.
-
-The budget covers the whole computation, including extraction and honest-tree construction.
--/
+/-- Any event that yields a covered Merkle collision has the birthday bound of the whole budget. -/
 theorem prEvent_findCollision_le [SampleableType R] [DecidableEq R]
+    -- A computation with private uniform sampling and oracle calls, an event, and a budget `Q`.
     (oa : OracleComp (unifSpec + (NodeInput R →ₒ R)) α) (event : α → Prop) {Q : Nat}
+    -- The whole computation, extraction and honest tree included, makes at most `Q` oracle calls.
     (hQ : IsQueryBoundP oa (fun t => t.isRight = true) Q)
+    -- On each run from an empty cache where the event holds, there is a search as below.
     (hsearch : ∀ z ∈ support ((simulateQ (NodeInput R →ₒ R).romImpl oa).run ∅),
       event z.1 → ∃ (g : NodeInput R → R) (s t : List R) (p : Position) (a b : R),
+        -- A collision search over some table `g` succeeds.
         (findCollision (nodeHash g) p a b s t).isSome ∧
+        -- Its witness is covered: the final cache holds both inputs, with the answers of `g`.
         ∀ w, findCollision (nodeHash g) p a b s t = some w →
           z.2 (w.position, w.x.1, w.x.2) = some (g (w.position, w.x.1, w.x.2)) ∧
           z.2 (w.position, w.y.1, w.y.2) = some (g (w.position, w.y.1, w.y.2))) :
+    -- From an empty cache, the event has probability at most `Q * (Q / N)`, `N` the size of `R`.
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).romImpl oa).run ∅}[event z.1] ≤
       Q * ((Q : ℝ≥0∞) / Nat.card R) := by
   -- The event implies a collision of the final cache, which has the birthday bound.
@@ -370,25 +374,30 @@ theorem prEvent_findCollision_le [SampleableType R] [DecidableEq R]
   obtain ⟨g, s, t, p, a, b, hs, hc⟩ := hsearch z hz he
   exact collision_of_findCollision g z.2 s t p a b hc hs
 
-/-- Any event that yields a covered second preimage has the same birthday bound.
-
-The bound is a collision bound, not the `q / N` bound for a fixed target.
-
-The honest node is computed with the same oracle, so it can depend on earlier answers.
--/
+/-- Any event that yields a covered second preimage has the same birthday bound. -/
 theorem prEvent_findSecondPreimage_le [SampleableType R] [DecidableEq R]
+    -- A computation with private uniform sampling and oracle calls, an event, and a budget `Q`.
     (oa : OracleComp (unifSpec + (NodeInput R →ₒ R)) α) (event : α → Prop) {Q : Nat}
+    -- The whole computation makes at most `Q` oracle calls.
     (hQ : IsQueryBoundP oa (fun t => t.isRight = true) Q)
+    -- On each run from an empty cache where the event holds, there is a search as below.
     (hsearch : ∀ z ∈ support ((simulateQ (NodeInput R →ₒ R).romImpl oa).run ∅),
+      -- Where the event holds, there are a table `g`, the leaves of an honest tree, and a climb.
       event z.1 → ∃ (g : NodeInput R → R) (leaves : Nat → Id R)
         (t : List R) (p : Position) (b : R),
+        -- The second-preimage search over the table `g` succeeds.
         (findSecondPreimage (nodeHash g) leaves p b t).isSome ∧
+        -- Its witness is covered by the final cache, with the answers of `g`.
         ∀ w, findSecondPreimage (nodeHash g) leaves p b t = some w →
+          -- The honest children of its node, computed with the same table.
           let x := ((node (nodeHash g) leaves w.position.left).run,
             (node (nodeHash g) leaves w.position.right).run)
+          -- The final cache holds the honest children and the forged pair.
           z.2 (w.position, x.1, x.2) = some (g (w.position, x.1, x.2)) ∧
           z.2 (w.position, w.y.1, w.y.2) = some (g (w.position, w.y.1, w.y.2))) :
+    -- From an empty cache, the event has probability at most `Q * (Q / N)`, `N` the size of `R`.
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).romImpl oa).run ∅}[event z.1] ≤
+      -- A collision bound, not `Q / N`: the honest node may depend on earlier answers.
       Q * ((Q : ℝ≥0∞) / Nat.card R) := by
   -- The event implies a collision of the final cache, which has the birthday bound.
   refine (prEvent_mono_of_support _ _ _ ?_).trans (prEvent_collision_le oa hQ)

@@ -815,20 +815,18 @@ private theorem uniformExtension_bind_map_evalDistEq {α : Type}
         rw [this]
         rfl
 
-/-- Drawing a permutation that agrees with the cache and running with it is the lazy run.
-
-The lazy run starts from the cache, and draws the permutation at the end from its final cache.
-
-The joint law of the output and the permutation is the same.
-
-The cache must have a permutation that agrees with it. -/
+/-- Drawing a permutation that agrees with the cache and running with it is the lazy run. -/
 theorem uniformExtension_bind_simulateQ_permImpl_evalDistEq {α : Type}
-    (oa : OracleComp (unifSpec + PermSpec A) α) {c : PermCache A}
-    (hc : (extensions c).Nonempty) :
+    -- A computation with uniform draws and queries to a permutation and its inverse.
+    (oa : OracleComp (unifSpec + PermSpec A) α)
+    -- A cache of pairs, with a permutation that agrees with it.
+    {c : PermCache A} (hc : (extensions c).Nonempty) :
+    -- Run with a uniform permutation that agrees with the cache, and keep output and permutation.
     (do
       let π ← uniformExtension c
       let a ← simulateQ (permImpl π) oa
       pure (a, π)) =ᵈ
+    -- It equals in law the lazy run from the cache, then a draw that agrees with the final cache.
     (do
       let (a, c') ← (simulateQ lazyPermImpl oa).run c
       let π ← uniformExtension c'
@@ -845,15 +843,16 @@ theorem uniformSample_evalDistEq_uniformExtension_nil :
     rw [Finset.length_toList, extensions,
       Finset.filter_true_of_mem fun _ _ _ hp => absurd hp List.not_mem_nil, Finset.card_univ]
 
-/-- Run with a uniform permutation drawn up front, and keep the output and the permutation.
-
-The lazy run from the empty cache, with the permutation drawn at the end, has the same law. -/
+/-- A uniform permutation drawn up front gives the joint law of the lazy run from no cache. -/
 theorem uniformSample_bind_simulateQ_permImpl_joint_evalDistEq {α : Type}
+    -- A computation with uniform draws and queries to a permutation and its inverse.
     (oa : OracleComp (unifSpec + PermSpec A) α) :
+    -- Run with a uniform permutation drawn up front, and keep the output and the permutation.
     (do
       let π ← $ᵗ (Equiv.Perm A)
       let a ← simulateQ (permImpl π) oa
       pure (a, π)) =ᵈ
+    -- This joint law is that of the lazy run from the empty cache, with the permutation drawn last.
     (do
       let (a, c') ← (simulateQ lazyPermImpl oa).run []
       let π ← uniformExtension c'

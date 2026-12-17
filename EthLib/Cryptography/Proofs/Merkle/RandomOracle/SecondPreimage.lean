@@ -17,6 +17,12 @@ Each oracle input carries its position, so a query can hit only the honest node 
 
 This is analogous to the tweaks of [SPHINCS+][sphincs] (Bernstein et al., CCS 2019, section 2).
 
+For example, `Q = 2^64` and `h = 32` with 32-byte digests give about `2^(-192)`.
+
+The bound is tight: retrying random leaves with the honest path wins with probability about `Q / N`.
+
+It covers one tree, as the oracle input has no tree address, and `T` trees give about `T * Q / N`.
+
 [sphincs]: https://eprint.iacr.org/2019/1086
 -/
 
@@ -138,24 +144,21 @@ theorem prEvent_hitsHonest_cacheQuery_le [DecidableEq R] [SampleableType R] (lea
   | none => simp
   | some a => simp [SampleableType.prEvent_uniformSample_eq_singleton_natCard, one_div]
 
-/-- A forger opens a leaf with a wrong value or path with probability at most `(Q + h) / N`.
-
-For example, `Q = 2^64` and `h = 32` with 32-byte digests give about `2^(-192)`.
-
-The bound is tight: retrying random leaves with the honest path wins with probability about `Q / N`.
-
-It covers one tree, as the oracle input has no tree address.
-
-`T` trees give about `T * Q / N`.
-
-The leaves are fixed values independent of the oracle, so leaf hashing is outside the model. -/
-theorem prEvent_secondPreimageGame_le [DecidableEq R] [SampleableType R] (leaves : Nat → R)
+/-- A forger opens a leaf with a wrong value or path with probability at most `(Q + h) / N`. -/
+theorem prEvent_secondPreimageGame_le [DecidableEq R] [SampleableType R]
+    -- The leaves, fixed values independent of the oracle: leaf hashing is outside the model.
+    (leaves : Nat → R)
+    -- The height of the tree.
     (h : Nat)
+    -- A forger that gets the root and the honest paths, and outputs an index, a leaf and a path.
     (adversary : R → List (Vector R h) →
       OracleComp (unifSpec + (NodeInput R →ₒ R)) (Nat × R × Vector R h))
+    -- On any root and paths, the forger makes at most `Q` oracle calls.
     {Q : Nat} (hQ : ∀ r P, IsQueryBoundP (adversary r P) (fun t => t.isRight = true) Q) :
+    -- From an empty cache, the forger wins with probability at most `(Q + h) / N`.
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).romImpl
       (secondPreimageGame leaves h adversary)).run ∅}[z.1 = true] ≤
+        -- Here `N` is the number of possible answers.
         ((Q + h : Nat) : ℝ≥0∞) / Nat.card R := by
   classical
   -- Fix the honest tree's root `r` and cache `c₀`.
