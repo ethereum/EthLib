@@ -16675,6 +16675,43 @@
       {"constructor": "signing", "code": 5}]}],
    "error_class": "Libp2pIdentityError",
    "docstring": "The key protobuf that a binary secp256k1 peer ID names."},
+  {"summary": "The legacy text of a peer ID: its multihash in base58btc.",
+   "signature": "(peer_id: bytes) -> str",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Libp2p.Exports.peerIdTextExport",
+   "method": "libp2p_peer_id_text",
+   "errors": [],
+   "error_class": "Libp2pIdentityError",
+   "docstring": "The legacy text of a peer ID: its multihash in base58btc."},
+  {"summary":
+   "The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32.",
+   "signature": "(peer_id: bytes) -> str",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Libp2p.Exports.peerIdCidTextExport",
+   "method": "libp2p_peer_id_cid_text",
+   "errors": [],
+   "error_class": "Libp2pIdentityError",
+   "docstring":
+   "The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32."},
+  {"summary":
+   "The key protobuf that a secp256k1 peer ID names, in either text form.",
+   "signature": "(text: str) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Libp2p.Exports.decodePeerIdTextExport",
+   "method": "libp2p_decode_peer_id_text",
+   "errors":
+   [{"type": "EthLib.Networking.Libp2p.PeerIdTextError",
+     "codes":
+     [{"constructor": "unknownPrefix", "code": 101},
+      {"constructor": "base58", "code": 102},
+      {"constructor": "base32", "code": 103},
+      {"constructor": "cidVarint", "code": 104},
+      {"constructor": "cidVersion", "code": 105},
+      {"constructor": "codec", "code": 106},
+      {"constructor": "peerId", "code": 107}]}],
+   "error_class": "Libp2pIdentityError",
+   "docstring":
+   "The key protobuf that a secp256k1 peer ID names, in either text form."},
   {"summary":
    "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest.",
    "signature":

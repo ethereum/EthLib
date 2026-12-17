@@ -1,4 +1,4 @@
-"""secp256k1 libp2p identities: the public-key protobuf and its identity-multihash peer ID."""
+"""secp256k1 libp2p identities: the public-key protobuf, its peer ID and the text of a peer ID."""
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
@@ -21,4 +21,27 @@ def decode_peer_id(identifier: bytes) -> bytes:
     return _native.libp2p_decode_peer_id(identifier)
 
 
-__all__ = ["Libp2pIdentityError", "decode_peer_id", "peer_id", "public_key"]
+def peer_id_text(peer_id: bytes) -> str:
+    """The legacy text of a peer ID: its multihash in base58btc."""
+    return _native.libp2p_peer_id_text(peer_id)
+
+
+def peer_id_cid_text(peer_id: bytes) -> str:
+    """The text of a peer ID as a CIDv1 of multicodec libp2p-key, in lowercase base32."""
+    return _native.libp2p_peer_id_cid_text(peer_id)
+
+
+def decode_peer_id_text(text: str) -> bytes:
+    """The public-key protobuf that a secp256k1 peer ID names, in either text form."""
+    return _native.libp2p_decode_peer_id_text(text)
+
+
+__all__ = [
+    "Libp2pIdentityError",
+    "decode_peer_id",
+    "decode_peer_id_text",
+    "peer_id",
+    "peer_id_cid_text",
+    "peer_id_text",
+    "public_key",
+]

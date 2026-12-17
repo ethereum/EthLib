@@ -3897,6 +3897,32 @@ The consensus layer names only Noise for TCP, and does not say whether a node ma
 The profile proposes Noise alone.
 Which messages share a packet is not modelled; the recommendation to send the header with the first proposal or answer changes no message.
 
+### The text forms of a libp2p peer ID
+
+`decodePeerIdText` (`Networking/Libp2p/PeerId.lean`) reads a peer ID in either text form of [peer IDs, "String representation"](https://github.com/libp2p/specs/blob/d017f46a3a526d13a6f15fcec023176b77bb0ee8/peer-ids/peer-ids.md#string-representation), and returns the secp256k1 key that it names.
+A text that starts with `1` or `Qm` is the legacy form: a multihash in base58btc, with the alphabet of the [base58 draft](https://datatracker.ietf.org/doc/html/draft-msporny-base58-03) and one `1` for each leading zero byte.
+A text that starts with `b` or `B` is a CID in the base32 of [multibase](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/multibase.csv), which its table calls case-insensitive, so the letters after the prefix may be in either case.
+The [CID decoding algorithm](https://github.com/multiformats/cid/blob/9eca1c5ba064823a5ddbe13e9925f9b6c9d19c84/README.md#decoding-algorithm) then requires the version 1 and the multicodec `libp2p-key`, 0x72, as unsigned varints, and the rest is the multihash.
+Any other text is rejected.
+The multihash must then be the identity multihash of a canonical secp256k1 key, as for a binary peer ID, since EthLib models no other key type.
+The section gives three examples: a SHA-256 peer ID as a CID and as a legacy text, and an Ed25519 peer ID.
+Each reads as a multihash and is then rejected, since none is the identity multihash of a secp256k1 key.
+
+The specification says that a text with any multibase prefix is a CID, and that implementations MUST parse both forms.
+EthLib reads only the base32 prefixes, `b` and `B`, which the specification names as the default encoding of the CID form.
+A CID in another multibase, such as `z` for base58btc or `k` for base36, is rejected, though a full implementation reads it.
+`peerIdText` writes the legacy form, which the specification says implementations SHOULD display, and `peerIdCidText` writes the CID form in lowercase base32, its SHOULD default.
+Both printers write any bytes; only the parser checks the key.
+
+`Base58.decode_encode` and `Base58.encode_decode` (`Networking/Proofs/Encoding/Base58.lean`) prove that base58 is a bijection between byte strings and texts of its alphabet.
+Section 4 of the draft states its decoding steps loosely.
+So the decoder is defined as the inverse of the encoding of section 3, and these two theorems pin it.
+`multihashOfText_peerIdText` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that a multihash whose first byte is 0, as every identity multihash, reads back from its legacy text.
+`multihashOfText_peerIdCidText` proves that every multihash reads back from its CID text.
+`decodePeerIdText_peerIdText_peerId` and `decodePeerIdText_peerIdCidText_peerId` add that both texts of the peer ID of a point name that point.
+No theorem states that the legacy text of a SHA-256 multihash starts with `Qm`; the Python tests check it on the example of the section.
+A CID text is not canonical: its letters may change case, so several texts name one peer ID.
+
 ### The size of a gossip RPC
 
 The [phase 0 networking text, Gossipsub size limits](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/p2p-interface.md#gossipsub-size-limits) says that clients must reject a gossip message larger than the largest message size.

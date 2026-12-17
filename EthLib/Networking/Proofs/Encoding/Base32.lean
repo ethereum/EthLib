@@ -271,4 +271,42 @@ theorem encodeList_of_decodeList {start : Nat} {cs : List Char} {bytes : List UI
     rw [encodeList_of_length_le small, encodeGroup_of_decodeGroup h]
 termination_by cs.length
 
+/-! ## Letter case -/
+
+/-- Every character of a number is the character of a value below 32. -/
+theorem mem_digits {c : Char} : {count n : Nat} → c ∈ digits count n →
+    ∃ v : Fin 32, encodeQuint v = c
+  | 0, _, h => by simp [digits] at h
+  | count + 1, n, h => by
+    simp only [digits, List.mem_cons] at h
+    rcases h with rfl | h
+    · exact ⟨⟨n / 32 ^ count % 32, Nat.mod_lt _ (by omega)⟩, rfl⟩
+    · exact mem_digits h
+
+/-- Every character of an encoding is the character of a value below 32. -/
+theorem mem_encodeList {c : Char} : (bytes : List UInt8) → c ∈ encodeList bytes →
+    ∃ v : Fin 32, encodeQuint v = c
+  | _ :: _ :: _ :: _ :: _ :: rest, h => by
+    simp only [encodeList, List.mem_append] at h
+    rcases h with h | h
+    · exact mem_digits h
+    · exact mem_encodeList rest h
+  | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h => by
+    simp only [encodeList, encodeGroup] at h
+    exact mem_digits h
+
+/-- The character of a value is an uppercase letter or a digit, so its lowercase raises back. -/
+theorem toUpper_toLower_encodeQuint :
+    ∀ v : Fin 32, (encodeQuint v).toLower.toUpper = encodeQuint v := by
+  decide
+
+/-- An encoding written in lowercase reads back in uppercase as itself. -/
+theorem map_toUpper_comp_toLower_encodeList (bytes : List UInt8) :
+    (encodeList bytes).map (Char.toUpper ∘ Char.toLower) = encodeList bytes := by
+  conv => rhs; rw [← List.map_id (encodeList bytes)]
+  apply List.map_congr_left
+  intro c hc
+  obtain ⟨v, rfl⟩ := mem_encodeList bytes hc
+  exact toUpper_toLower_encodeQuint v
+
 end EthLib.Networking.Encoding.Base32

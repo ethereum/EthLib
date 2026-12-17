@@ -2101,6 +2101,18 @@ def libp2p_decode_peer_id(peer_id: bytes, /) -> bytes:
     """The key protobuf that a binary secp256k1 peer ID names."""
     ...
 
+def libp2p_peer_id_text(peer_id: bytes, /) -> str:
+    """The legacy text of a peer ID: its multihash in base58btc."""
+    ...
+
+def libp2p_peer_id_cid_text(peer_id: bytes, /) -> str:
+    """The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32."""
+    ...
+
+def libp2p_decode_peer_id_text(text: str, /) -> bytes:
+    """The key protobuf that a secp256k1 peer ID names, in either text form."""
+    ...
+
 def gossip_message_id(fork: str, max_payload_size: int, topic: bytes, data: bytes, /) -> bytes:
     """The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest."""
     ...

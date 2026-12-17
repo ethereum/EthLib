@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, a peer ID reads from and writes to its two text forms, the legacy base58btc multihash and the CID ([#PR](https://github.com/ethereum/EthLib/pull/PR), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
+  `Base58.encode` and `Base58.decode` (new, `Networking/Encoding/Base58.lean`) are base58btc with the Bitcoin alphabet, one `1` for each leading zero byte, built on `Base58Error`, `encodeDigit`, `decodeDigit`, `digits`, `value`, `encodeList` and `decodeList` (new, same file).
+  `peerIdText` and `peerIdCidText` (new, `Networking/Libp2p/PeerId.lean`) write the legacy text and the CIDv1 of multicodec `libp2p-key` (`libp2pKeyCodec`, new) in lowercase base32.
+  `multihashOfText` and `decodePeerIdText` (new, same file) read a text that starts with `1`, `Qm`, `b` or `B`, and reject any other with a `PeerIdTextError` (new, codes from 101 in `PeerIdTextError.code`).
+  `decodePeerIdText` then accepts only the secp256k1 peer IDs that `decodePeerId` reads, so the SHA-256 and Ed25519 examples of the specification are rejected after they are read.
+  `Base58.decode_encode` and `Base58.encode_decode` (new, `Networking/Proofs/Encoding/Base58.lean`) state that base58 is a bijection between byte strings and texts of its alphabet, from `decodeList_encodeList`, `encodeList_of_decodeList`, `decodeDigit_encodeDigit`, `encodeDigit_of_decodeDigit`, `encodeDigit_eq_one_iff`, `digits_of_ne_zero`, `value_append`, `value_digits`, `head_digits_ne_one`, `digits_of_value` and `encodeList_cons_zero` (new, same file).
+  `multihashOfText_peerIdText`, `multihashOfText_peerIdCidText`, `decodePeerIdText_peerIdText_peerId`, `decodePeerIdText_peerIdCidText_peerId` and `PeerIdTextError.code_injective` (new, `Networking/Proofs/Libp2p/PeerId.lean`) state that the parser reads back what each printer writes.
+  `Base32.mem_digits`, `Base32.mem_encodeList`, `Base32.toUpper_toLower_encodeQuint` and `Base32.map_toUpper_comp_toLower_encodeList` (new, `Networking/Proofs/Encoding/Base32.lean`) state that base32 text in lowercase reads back in uppercase.
+  `peer_id_text`, `peer_id_cid_text` and `decode_peer_id_text` (new, `ethlib.networking.libp2p.identity`) call them from Python, through `libp2p_peer_id_text`, `libp2p_peer_id_cid_text` and `libp2p_decode_peer_id_text` (new) of the extension.
 - In Lean, the code of the builder deposit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella, and in the system call of a block from Glamsterdam ([#6577](https://github.com/ethereum/EthLib/pull/6577), fixes [#6504](https://github.com/ethereum/EthLib/issues/6504)).
   `Execution/Proofs/Blocks/SystemCall/BuilderDeposits.lean` (new) holds its 628 bytes of code, built from the reference implementation that the EIP cites.
   `spec_getFee` returns the fee or reverts; the fee adds to the excess the requests of the block so far above the target of 8.
