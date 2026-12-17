@@ -69,17 +69,25 @@ theorem complete_ok {s : Libp2pState} {remote : Remote} {send receive : CipherSt
         exact ⟨rfl, hk, rfl⟩
       · simp [ht, hr, hk, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
 
-/-- Reading message 2 or 3 accepts only a payload signed over the static key the message carries.
-
-The new state keeps the remote of that payload. -/
+/-- Reading message 2 or 3 accepts only a payload signed over the static key the message carries. -/
 theorem readLibp2p_authenticates {s next : Libp2pState} {message : ByteArray}
-    (h : readLibp2p s message = .ok next) (hstep : next.handshake.step ≠ 1) :
+    -- Reading `message` from the state `s` succeeds with the state `next`.
+    (h : readLibp2p s message = .ok next)
+    -- The new state is not at step 1, so the message read is message 2 or 3.
+    (hstep : next.handshake.step ≠ 1) :
+    -- The read returns a payload, and the new state holds a remote.
     ∃ payload remote,
+      -- The XX read of `message` succeeds with the new handshake state and `payload`.
       readMessage s.handshake message = .ok (next.handshake, payload) ∧
+      -- The new state keeps the remote of that payload.
       next.remote = some remote ∧
+      -- The static key of the remote is the remote static key that the handshake stores.
       next.handshake.remoteStatic = some remote.staticKey ∧
+      -- The payload decodes to the encoded identity key, signature and extensions of the remote.
       decodePayload payload = .ok ⟨remote.publicKey, remote.signature, remote.extensions⟩ ∧
+      -- The identity key verifies the signature over the prefixed static key of the remote.
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
+      -- The encoded identity key decodes back to the identity key of the remote.
       Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
   unfold readLibp2p at h
   cases hr : readMessage s.handshake message with
@@ -258,14 +266,23 @@ open EthLib.Networking.Proofs.Encoding.Protobuf (lenValues lenValues_append
 
 /-- The fold of the decoder keeps the last identity key and signature, and joins the extensions. -/
 private theorem foldl_payload (rs : List Record) :
+    -- The fold of the records `rs` into a payload, from the empty one, gives the payload below.
     rs.foldl (init := ({} : Payload)) (fun payload record =>
       match record with
+      -- A length-delimited value of field 1 replaces the identity key.
       | ⟨1, .len value⟩ => { payload with publicKey := value }
+      -- A length-delimited value of field 2 replaces the signature.
       | ⟨2, .len value⟩ => { payload with signature := value }
+      -- A length-delimited value of field 4 is appended to the extensions.
       | ⟨4, .len value⟩ =>
         { payload with extensions := some (payload.extensions.getD .empty ++ value) }
+      -- Any other record leaves the payload as it is.
       | _ => payload) =
-    ⟨(lenValues rs 1).getLast?.getD .empty, (lenValues rs 2).getLast?.getD .empty,
+    -- The identity key is the last length-delimited value of field 1, or empty without one.
+    ⟨(lenValues rs 1).getLast?.getD .empty,
+      -- The signature is the last length-delimited value of field 2, or empty without one.
+      (lenValues rs 2).getLast?.getD .empty,
+      -- Without such a value in field 4 there are no extensions, else its values joined in order.
       if lenValues rs 4 = [] then none else some ((lenValues rs 4).foldl (· ++ ·) .empty)⟩ := by
   induction rs using List.reverseRecOn with
   | nil => rfl
@@ -295,14 +312,17 @@ private theorem foldl_payload (rs : List Record) :
 
 /-- The decoder accepts exactly the protobuf messages of at most 65535 bytes. -/
 theorem decodePayload_eq_ok_iff {bytes : ByteArray} {p : Payload} :
-    decodePayload bytes = .ok p ↔ bytes.size ≤ 65535 ∧ ∃ rs, records bytes.data.toList = .ok rs ∧
-      -- The identity key and the signature are the last length-delimited values of fields 1 and 2.
-      --
-      -- Each is empty when its field has no such value.
-      p = ⟨(lenValues rs 1).getLast?.getD .empty, (lenValues rs 2).getLast?.getD .empty,
-        -- With no such value in field 4 there are no extensions.
-        --
-        -- Otherwise the extensions are the values of field 4 joined in wire order.
+    -- The decoder returns `p` exactly when the facts below hold.
+    decodePayload bytes = .ok p ↔
+      -- The input has at most 65535 bytes.
+      bytes.size ≤ 65535 ∧
+      -- The bytes parse as the protobuf records `rs`.
+      ∃ rs, records bytes.data.toList = .ok rs ∧
+      -- The identity key is the last length-delimited value of field 1, or empty without one.
+      p = ⟨(lenValues rs 1).getLast?.getD .empty,
+        -- The signature is the last length-delimited value of field 2, or empty without one.
+        (lenValues rs 2).getLast?.getD .empty,
+        -- Without such a value in field 4 there are no extensions, else its values in wire order.
         if lenValues rs 4 = [] then none else some ((lenValues rs 4).foldl (· ++ ·) .empty)⟩ := by
   by_cases hs : 65535 < bytes.size
   · simp [decodePayload, hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
@@ -320,19 +340,21 @@ theorem decodePayload_eq_ok_iff {bytes : ByteArray} {p : Payload} :
       · intro h; cases h; exact ⟨by omega, rs, rfl, rfl⟩
       · rintro ⟨-, rs', h, rfl⟩; cases h; rfl
 
-/-- Each field is written as its protobuf tag byte, its length as a varint, then its bytes.
-
-Fields 1 and 2 are always written, in that order, and field 4 only when there are extensions.
-
-An encoding longer than 65535 bytes is refused. -/
+/-- The encoder writes the fields of the payload as protobuf, within 65535 bytes. -/
 theorem encodePayload_eq_ok_iff {p : Payload} {bytes : ByteArray} :
+    -- The encoder returns `bytes` exactly when the facts below hold.
     encodePayload p = .ok bytes ↔
+      -- Each field is written as its protobuf tag byte, its length as a varint, then its bytes.
       bytes.data.toList =
+        -- Field 1, the identity key, is always written first.
         0x0a :: Encoding.Varint.encode (UInt64.ofNat p.publicKey.size) ++ p.publicKey.data.toList ++
+          -- Field 2, the signature, is always written second.
           0x12 :: Encoding.Varint.encode (UInt64.ofNat p.signature.size) ++
           p.signature.data.toList ++
+          -- Field 4 is written only when there are extensions.
           p.extensions.toList.flatMap (fun e =>
             0x22 :: Encoding.Varint.encode (UInt64.ofNat e.size) ++ e.data.toList) ∧
+        -- The encoding has at most 65535 bytes, so a longer one is refused.
         bytes.size ≤ 65535 := by
   have k1 : Encoding.Protobuf.encodeKey 1 2 = [0x0a] := by decide
   have k2 : Encoding.Protobuf.encodeKey 2 2 = [0x12] := by decide

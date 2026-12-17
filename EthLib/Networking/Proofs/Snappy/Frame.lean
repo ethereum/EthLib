@@ -209,17 +209,27 @@ theorem uncompressedChunk_spec {data : List UInt8} (h : data.length ≤ maxChunk
     omega
   · rw [uncompressedChunk_eq]
 
-/-- The chunks of the encoder decode back to the data, given enough fuel on both sides.
-
-Each chunk of at most 65536 bytes must be a header and a body that decodes to that piece.
--/
-theorem decodeChunks_encodeChunks {chunk : List UInt8 → List UInt8}
+/-- The chunks of the encoder decode back to the data, given enough fuel on both sides. -/
+theorem decodeChunks_encodeChunks
+    -- `chunk` writes the chunk of one piece.
+    {chunk : List UInt8 → List UInt8}
+    -- Each piece of at most 65536 bytes has a chunk of the form below.
     (hchunk : ∀ piece : List UInt8, piece.length ≤ maxChunkLength →
+      -- There are a type byte and a body of fewer than 2^24 bytes.
       ∃ (type : UInt8) (body : List UInt8), body.length < 2 ^ 24 ∧
+        -- The chunk is the type, the body length in 3 little-endian bytes, then the body.
         chunk piece = type :: (ByteOrder.toLE 3 body.length).toList ++ body ∧
+        -- The type and the body decode to the piece.
         decodeChunk type body = .ok piece)
-    (data : List UInt8) {n fuel : Nat}
-    (hn : data.length ≤ n) (hfuel : (encodeChunks chunk data n).length ≤ fuel) :
+    -- `data` is the data to encode.
+    (data : List UInt8)
+    -- `n` is the fuel of the encoder, and `fuel` that of the decoder.
+    {n fuel : Nat}
+    -- The fuel of the encoder is at least the data length.
+    (hn : data.length ≤ n)
+    -- The fuel of the decoder is at least the length of the encoded chunks.
+    (hfuel : (encodeChunks chunk data n).length ≤ fuel) :
+    -- The encoded chunks decode to the data.
     decodeChunks (encodeChunks chunk data n) fuel = .ok ⟨data.toArray⟩ := by
   induction n generalizing data fuel with
   | zero =>

@@ -97,29 +97,41 @@ private theorem extract_append_append_mid {a b c : ByteArray} {i j : Nat} (hi : 
   rw [Nat.add_zero] at h
   rw [hi, hj, ByteArray.append_assoc, h, ByteArray.extract_append_eq_left rfl]
 
-/-- Two honest peers complete XX, and each returns the payload that the other wrote.
-
-Each payload must fit in a message of at most 65535 bytes, with the keys and tags of its message.
-
-Both peers end with the same symmetric state and swapped ciphers.
-
-Each stores the static public key of the other. -/
-theorem handshake_complete (si ei sr er : Key) (prologue p₁ p₂ p₃ : ByteArray)
-    (h₁ : p₁.size + 32 ≤ 65535) (h₂ : p₂.size + 96 ≤ 65535) (h₃ : p₃.size + 64 ≤ 65535) :
+/-- Two honest peers complete XX, and each returns the payload that the other wrote. -/
+theorem handshake_complete
+    -- The secrets `si`, `ei` are those of the initiator, and `sr`, `er` those of the responder.
+    (si ei sr er : Key)
+    -- Both peers hash the same prologue, and `p₁`, `p₂`, `p₃` are the payloads of the messages.
+    (prologue p₁ p₂ p₃ : ByteArray)
+    -- Payload 1 and the ephemeral key fit in a message of at most 65535 bytes.
+    (h₁ : p₁.size + 32 ≤ 65535)
+    -- Payload 2, the ephemeral key, the encrypted static key and two tags fit in 65535 bytes.
+    (h₂ : p₂.size + 96 ≤ 65535)
+    -- Payload 3, the encrypted static key and two tags fit in 65535 bytes.
+    (h₃ : p₃.size + 64 ≤ 65535) :
+    -- The peers pass through six states, exchange three messages and end with two ciphers.
     ∃ (i₁ i₂ i₃ r₁ r₂ r₃ : HandshakeState) (m₁ m₂ m₃ : ByteArray) (c₁ c₂ : CipherState),
-      -- The secrets `si`, `ei` are those of the initiator, and `sr`, `er` those of the responder.
-      --
-      -- Both peers hash the same prologue.
+      -- The initiator writes message 1 with payload `p₁`.
       writeMessage (initializeHandshake true si ei prologue) p₁ = .ok (i₁, m₁) ∧
+      -- The responder reads message 1 and returns `p₁`.
       readMessage (initializeHandshake false sr er prologue) m₁ = .ok (r₁, p₁) ∧
+      -- The responder writes message 2 with payload `p₂`.
       writeMessage r₁ p₂ = .ok (r₂, m₂) ∧
+      -- The initiator reads message 2 and returns `p₂`.
       readMessage i₁ m₂ = .ok (i₂, p₂) ∧
+      -- The initiator writes message 3 with payload `p₃`.
       writeMessage i₂ p₃ = .ok (i₃, m₃) ∧
+      -- The responder reads message 3 and returns `p₃`.
       readMessage r₂ m₃ = .ok (r₃, p₃) ∧
+      -- Both peers end with the same symmetric state.
       i₃.symmetric = r₃.symmetric ∧
+      -- The initiator stores the static public key of the responder.
       i₃.remoteStatic = some (X25519.publicKey sr) ∧
+      -- The responder stores the static public key of the initiator.
       r₃.remoteStatic = some (X25519.publicKey si) ∧
+      -- The transport of the initiator returns `c₁` to send and `c₂` to receive.
       transport i₃ = .ok (c₁, c₂) ∧
+      -- The transport of the responder returns the same ciphers, swapped.
       transport r₃ = .ok (c₂, c₁) := by
   -- Message 1 carries the ephemeral key of the initiator and the payload, unencrypted.
   have he₁ := encryptAndHash_of_key_none
@@ -313,20 +325,24 @@ theorem chainingKey_writeMessage_of_step_eq_one {s next : HandshakeState}
     chainingKey_of_encryptAndHash staticOk, chainingKey_mixKey]
   rfl
 
-/-- Reading message 2 mixes `ee`, then `es`, into the chaining key, Noise §§5.3, 7.5.
-
-The initiator computes both from its ephemeral key.
-
-`ee` takes the remote ephemeral key and `es` the remote static key.
-
-The new state stores both. -/
+/-- Reading message 2 mixes `ee`, then `es`, into the chaining key, Noise §§5.3, 7.5. -/
 theorem chainingKey_readMessage_of_step_eq_one {s next : HandshakeState}
-    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
+    {message payload : ByteArray}
+    -- Reading `message` from the state `s` succeeds with the state `next` and `payload`.
+    (h : readMessage s message = .ok (next, payload))
+    -- The state `s` is at step 1, so a successful read is the initiator's read of message 2.
     (hs : s.step = 1) :
-    ∃ re rs, next.remoteEphemeral = some re ∧ next.remoteStatic = some rs ∧
+    -- The new state stores the remote ephemeral key `re`.
+    ∃ re rs, next.remoteEphemeral = some re ∧
+      -- The new state stores the remote static key `rs`.
+      next.remoteStatic = some rs ∧
+      -- The new chaining key mixes two X25519 outputs into the chaining key of `s`.
       next.symmetric.chainingKey =
+        -- The first chaining key is that of `s`.
         ⟨(hkdf2 ⟨(hkdf2 s.symmetric.chainingKey
+            -- `ee` pairs the ephemeral key of the initiator with `re`.
             (bytesOfVector (X25519.x25519 s.ephemeralKey re))).1⟩
+          -- `es` pairs the ephemeral key of the initiator with `rs`.
           (bytesOfVector (X25519.x25519 s.ephemeralKey rs))).1⟩ := by
   -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
@@ -399,21 +415,28 @@ theorem chainingKey_readMessage_of_step_eq_two {s next : HandshakeState}
   rw [chainingKey_of_decryptAndHash payloadOk, chainingKey_mixKey,
     chainingKey_of_decryptAndHash staticOk]
 
-/-- After message 3, the initiator's chaining key has mixed `ee`, `es` and `se`, in that order.
-
-`ee` and `es` pair the ephemeral key of the initiator with the remote ephemeral and static keys.
-
-`se` pairs the static key of the initiator with the remote ephemeral key. -/
+/-- After message 3, the initiator's chaining key has mixed `ee`, `es` and `se`, in that order. -/
 theorem chainingKey_writeMessage_readMessage_writeMessage {si ei : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {i₁ i₂ i₃ : HandshakeState}
+    -- The initiator, with secrets `si`, `ei` and any prologue, writes message 1.
     (h₁ : writeMessage (initializeHandshake true si ei prologue) p₁ = .ok (i₁, m₁))
-    (h₂ : readMessage i₁ m₂ = .ok (i₂, p₂)) (h₃ : writeMessage i₂ p₃ = .ok (i₃, m₃)) :
-    -- The remote keys are the ones that the final state stores.
-    ∃ re rs, i₃.remoteEphemeral = some re ∧ i₃.remoteStatic = some rs ∧
+    -- The initiator then reads message 2.
+    (h₂ : readMessage i₁ m₂ = .ok (i₂, p₂))
+    -- The initiator then writes message 3.
+    (h₃ : writeMessage i₂ p₃ = .ok (i₃, m₃)) :
+    -- The final state stores the remote ephemeral key `re`.
+    ∃ re rs, i₃.remoteEphemeral = some re ∧
+      -- The final state stores the remote static key `rs`.
+      i₃.remoteStatic = some rs ∧
+      -- The final chaining key mixes three X25519 outputs into the first one, in order.
       i₃.symmetric.chainingKey =
         -- The first chaining key is the one that the protocol name sets, Noise §5.2.
         ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
+          -- `ee` pairs the ephemeral key of the initiator with the remote ephemeral key.
+          (bytesOfVector (X25519.x25519 ei re))).1⟩
+          -- `es` pairs the ephemeral key of the initiator with the remote static key.
+          (bytesOfVector (X25519.x25519 ei rs))).1⟩
+          -- `se` pairs the static key of the initiator with the remote ephemeral key.
           (bytesOfVector (X25519.x25519 si re))).1⟩ := by
   have c₁ := chainingKey_writeMessage_of_step_eq_zero h₁ rfl
   have k₁ := keys_of_writeMessage h₁
@@ -429,21 +452,28 @@ theorem chainingKey_writeMessage_readMessage_writeMessage {si ei : Key}
   rw [c₃, c₂, c₁, k₂.1, k₁.1, k₁.2.1]
   rfl
 
-/-- After message 3, the responder's chaining key has mixed `ee`, `es` and `se`, in that order.
-
-`ee` and `es` pair the ephemeral and static keys of the responder with the remote ephemeral key.
-
-`se` pairs the ephemeral key of the responder with the remote static key. -/
+/-- After message 3, the responder's chaining key has mixed `ee`, `es` and `se`, in that order. -/
 theorem chainingKey_readMessage_writeMessage_readMessage {sr er : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {r₁ r₂ r₃ : HandshakeState}
+    -- The responder, with secrets `sr`, `er` and any prologue, reads message 1.
     (h₁ : readMessage (initializeHandshake false sr er prologue) m₁ = .ok (r₁, p₁))
-    (h₂ : writeMessage r₁ p₂ = .ok (r₂, m₂)) (h₃ : readMessage r₂ m₃ = .ok (r₃, p₃)) :
-    -- The remote keys are the ones that the final state stores.
-    ∃ re rs, r₃.remoteEphemeral = some re ∧ r₃.remoteStatic = some rs ∧
+    -- The responder then writes message 2.
+    (h₂ : writeMessage r₁ p₂ = .ok (r₂, m₂))
+    -- The responder then reads message 3.
+    (h₃ : readMessage r₂ m₃ = .ok (r₃, p₃)) :
+    -- The final state stores the remote ephemeral key `re`.
+    ∃ re rs, r₃.remoteEphemeral = some re ∧
+      -- The final state stores the remote static key `rs`.
+      r₃.remoteStatic = some rs ∧
+      -- The final chaining key mixes three X25519 outputs into the first one, in order.
       r₃.symmetric.chainingKey =
         -- The first chaining key is the one that the protocol name sets, Noise §5.2.
         ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
-          (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+          -- `ee` pairs the ephemeral key of the responder with the remote ephemeral key.
+          (bytesOfVector (X25519.x25519 er re))).1⟩
+          -- `es` pairs the static key of the responder with the remote ephemeral key.
+          (bytesOfVector (X25519.x25519 sr re))).1⟩
+          -- `se` pairs the ephemeral key of the responder with the remote static key.
           (bytesOfVector (X25519.x25519 er rs))).1⟩ := by
   have c₁ := chainingKey_readMessage_of_step_eq_zero h₁ rfl
   have k₁ := keys_of_readMessage h₁
@@ -456,22 +486,28 @@ theorem chainingKey_readMessage_writeMessage_readMessage {sr er : Key}
   rw [c₃, c₂, c₁, k₂.2.1, k₁.1, k₁.2]
   rfl
 
-/-- After message 3, the initiator's transport succeeds with the HKDF outputs of its chaining key.
-
-That chaining key mixes `ee`, `es` and `se`, and `re` is the first 32 bytes of message 2.
-
-`rs` is the remote static key that the state stores, not tied here to the bytes of message 2.
-
-The initiator sends with the first output and receives with the second, Noise revision 34, §5. -/
+/-- After message 3, the initiator's transport returns the HKDF outputs of its chaining key. -/
 theorem transport_writeMessage_readMessage_writeMessage {si ei : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {i₁ i₂ i₃ : HandshakeState}
+    -- The initiator, with secrets `si`, `ei` and any prologue, writes message 1.
     (h₁ : writeMessage (initializeHandshake true si ei prologue) p₁ = .ok (i₁, m₁))
-    (h₂ : readMessage i₁ m₂ = .ok (i₂, p₂)) (h₃ : writeMessage i₂ p₃ = .ok (i₃, m₃)) :
-    ∃ re rs, (∃ hm : 32 ≤ m₂.size, re = readBytes m₂ 0 32 hm) ∧ i₃.remoteStatic = some rs ∧
+    -- The initiator then reads message 2.
+    (h₂ : readMessage i₁ m₂ = .ok (i₂, p₂))
+    -- The initiator then writes message 3.
+    (h₃ : writeMessage i₂ p₃ = .ok (i₃, m₃)) :
+    -- Message 2 has at least 32 bytes, and `re` is its first 32 bytes.
+    ∃ re rs, (∃ hm : 32 ≤ m₂.size, re = readBytes m₂ 0 32 hm) ∧
+      -- `rs` is the remote static key that the state stores, not tied here to message 2.
+      i₃.remoteStatic = some rs ∧
+      -- The transport succeeds with two ciphers, each at nonce 0.
       transport i₃ = .ok
+        -- The initiator sends with the first HKDF output of its final chaining key, Noise §5.
         (⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          -- That chaining key mixes `ee` of `ei` and `re`, then `es` of `ei` and `rs`.
           (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
+          -- Last, it mixes `se` of `si` and `re`.
           (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).1, 0⟩,
+        -- The initiator receives with the second HKDF output of the same chaining key.
         ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
           (bytesOfVector (X25519.x25519 ei re))).1⟩ (bytesOfVector (X25519.x25519 ei rs))).1⟩
           (bytesOfVector (X25519.x25519 si re))).1⟩ .empty).2, 0⟩) := by
@@ -489,22 +525,28 @@ theorem transport_writeMessage_readMessage_writeMessage {si ei : Key}
   rw [initiator, ck]
   rfl
 
-/-- After message 3, the responder's transport succeeds with the HKDF outputs of its chaining key.
-
-That chaining key mixes `ee`, `es` and `se`, and `re` is the first 32 bytes of message 1.
-
-`rs` is the remote static key that the state stores, not tied here to the bytes of message 3.
-
-The responder sends with the second output and receives with the first, Noise revision 34, §5. -/
+/-- After message 3, the responder's transport returns the HKDF outputs of its chaining key. -/
 theorem transport_readMessage_writeMessage_readMessage {sr er : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {r₁ r₂ r₃ : HandshakeState}
+    -- The responder, with secrets `sr`, `er` and any prologue, reads message 1.
     (h₁ : readMessage (initializeHandshake false sr er prologue) m₁ = .ok (r₁, p₁))
-    (h₂ : writeMessage r₁ p₂ = .ok (r₂, m₂)) (h₃ : readMessage r₂ m₃ = .ok (r₃, p₃)) :
-    ∃ re rs, (∃ hm : 32 ≤ m₁.size, re = readBytes m₁ 0 32 hm) ∧ r₃.remoteStatic = some rs ∧
+    -- The responder then writes message 2.
+    (h₂ : writeMessage r₁ p₂ = .ok (r₂, m₂))
+    -- The responder then reads message 3.
+    (h₃ : readMessage r₂ m₃ = .ok (r₃, p₃)) :
+    -- Message 1 has at least 32 bytes, and `re` is its first 32 bytes.
+    ∃ re rs, (∃ hm : 32 ≤ m₁.size, re = readBytes m₁ 0 32 hm) ∧
+      -- `rs` is the remote static key that the state stores, not tied here to message 3.
+      r₃.remoteStatic = some rs ∧
+      -- The transport succeeds with two ciphers, each at nonce 0.
       transport r₃ = .ok
+        -- The responder sends with the second HKDF output of its final chaining key, Noise §5.
         (⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
+          -- That chaining key mixes `ee` of `er` and `re`, then `es` of `sr` and `re`.
           (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
+          -- Last, it mixes `se` of `er` and `rs`.
           (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).2, 0⟩,
+        -- The responder receives with the first HKDF output of the same chaining key.
         ⟨some (hkdf2 ⟨(hkdf2 ⟨(hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
           (bytesOfVector (X25519.x25519 er re))).1⟩ (bytesOfVector (X25519.x25519 sr re))).1⟩
           (bytesOfVector (X25519.x25519 er rs))).1⟩ .empty).1, 0⟩) := by
@@ -546,20 +588,29 @@ private theorem extract_append_head_mid {a b c : ByteArray} (ha : a.size = 32) (
   · exact ByteArray.extract_append_eq_right (by rw [ByteArray.size_append]; omega)
       (by rw [ByteArray.size_append])
 
-/-- Reading message 2 stores as `rs` the decryption of its bytes 32 to 80, Noise §§5.3, 7.5.
-
-The key is the cipher key of the `MixKey` of `ee`, at nonce 0.
-
-The AAD is the handshake hash after the remote ephemeral key, the first 32 bytes, is mixed in. -/
+/-- Reading message 2 stores as `rs` the decryption of its bytes 32 to 80, Noise §§5.3, 7.5. -/
 theorem remoteStatic_readMessage_of_step_eq_one {s next : HandshakeState}
-    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
+    {message payload : ByteArray}
+    -- Reading `message` from the state `s` succeeds with the state `next` and `payload`.
+    (h : readMessage s message = .ok (next, payload))
+    -- The state `s` is at step 1, so a successful read is the initiator's read of message 2.
     (hs : s.step = 1) :
-    ∃ (hm : 96 ≤ message.size) (rs : Key), next.remoteStatic = some rs ∧
+    -- The message has at least 96 bytes.
+    ∃ (hm : 96 ≤ message.size) (rs : Key),
+      -- The new state stores the remote static key `rs`.
+      next.remoteStatic = some rs ∧
+      -- ChaCha20-Poly1305 decrypts bytes 32 to 80 of the message to `rs`.
       ChaCha20Poly1305.decrypt
+        -- The key is the cipher key of the `MixKey` of `ee`, from the chaining key of `s`.
         (hkdf2 s.symmetric.chainingKey
           (bytesOfVector (X25519.x25519 s.ephemeralKey (readBytes message 0 32 (by omega))))).2
-        (cipherNonce 0) (bytesOfVector (mixHash s.symmetric (message.extract 0 32)).hash.bytes)
+        -- The nonce is 0.
+        (cipherNonce 0)
+        -- The AAD is the hash after the remote ephemeral key, the first 32 bytes, is mixed in.
+        (bytesOfVector (mixHash s.symmetric (message.extract 0 32)).hash.bytes)
+        -- The ciphertext is bytes 32 to 64, and the tag is bytes 64 to 80.
         (message.extract 32 64) (readBytes message 64 16 (by omega)) =
+        -- The plaintext is the bytes of `rs`.
         .ok (bytesOfVector rs) := by
   -- `hs` fixes the message pattern; a message over 65535 bytes is an error.
   simp only [readMessage, hs] at h
@@ -632,20 +683,24 @@ theorem symmetric_readMessage_of_step_eq_zero {s next : HandshakeState}
   dsimp only
   rw [bytesOfVector_readBytes]
 
-/-- Writing message 2 mixes its three parts into the hash, and leaves the key of `es` at nonce 1.
-
-The parts are the key, the encrypted static key and the encrypted payload, Noise §§5.2, 5.3.
-
-The key of `es` comes from the chaining key after `ee`, and encrypted the payload at nonce 0. -/
+/-- Writing message 2 mixes its three parts into the hash, and leaves the key of `es` at nonce 1. -/
 theorem cipher_hash_writeMessage_of_step_eq_one {s next : HandshakeState}
-    {payload message : ByteArray} (h : writeMessage s payload = .ok (next, message))
+    {payload message : ByteArray}
+    -- Writing `payload` from the state `s` succeeds with the state `next` and `message`.
+    (h : writeMessage s payload = .ok (next, message))
+    -- The state `s` is at step 1, so a successful write is the responder's write of message 2.
     (hs : s.step = 1) :
+    -- The state `s` holds the remote ephemeral key `re`.
     ∃ re : Key, s.remoteEphemeral = some re ∧
+      -- The new cipher holds the key of `es` at nonce 1, after it encrypted the payload at 0.
       next.symmetric.cipher =
+        -- The key of `es` is the second HKDF output of the chaining key after `ee`.
         ⟨some (hkdf2 ⟨(hkdf2 s.symmetric.chainingKey
             (bytesOfVector (X25519.x25519 s.ephemeralKey re))).1⟩
           (bytesOfVector (X25519.x25519 s.staticKey re))).2, 1⟩ ∧
+      -- The new hash mixes the three parts of the message into the hash of `s`, Noise §§5.2, 5.3.
       next.symmetric.hash =
+        -- The parts are the key, the encrypted static key and the encrypted payload.
         (mixHash (mixHash (mixHash s.symmetric (message.extract 0 32)) (message.extract 32 80))
           (message.extract 80 message.size)).hash := by
   simp only [writeMessage, hs] at h
@@ -670,18 +725,26 @@ theorem cipher_hash_writeMessage_of_step_eq_one {s next : HandshakeState}
   rw [h1, h2, h3]
   rfl
 
-/-- Reading message 3 stores as `rs` the decryption of its first 48 bytes, Noise §§5.3, 7.5.
-
-The key and nonce are those of the state, and the AAD is its handshake hash.
-
-The state has a key: EthLib reads 48 bytes for this token, which do not read as a key in clear. -/
+/-- Reading message 3 stores as `rs` the decryption of its first 48 bytes, Noise §§5.3, 7.5. -/
 theorem remoteStatic_readMessage_of_step_eq_two {s next : HandshakeState}
-    {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
+    {message payload : ByteArray}
+    -- Reading `message` from the state `s` succeeds with the state `next` and `payload`.
+    (h : readMessage s message = .ok (next, payload))
+    -- The state `s` is at step 2, so a successful read is the responder's read of message 3.
     (hs : s.step = 2) :
+    -- The message has at least 64 bytes.
     ∃ (hm : 64 ≤ message.size) (key : ChaCha20Poly1305.Key) (rs : Key),
-      s.symmetric.cipher.key = some key ∧ next.remoteStatic = some rs ∧
+      -- The state `s` has a cipher key, as the 48 bytes of the token do not read as a key in clear.
+      s.symmetric.cipher.key = some key ∧
+      -- The new state stores the remote static key `rs`.
+      next.remoteStatic = some rs ∧
+      -- Under the key and the nonce of `s`, ChaCha20-Poly1305 decrypts the first 48 bytes to `rs`.
       ChaCha20Poly1305.decrypt key (cipherNonce s.symmetric.cipher.nonce)
-        (bytesOfVector s.symmetric.hash.bytes) (message.extract 0 32)
+        -- The AAD is the handshake hash of `s`.
+        (bytesOfVector s.symmetric.hash.bytes)
+        -- The ciphertext is bytes 0 to 32.
+        (message.extract 0 32)
+        -- The tag is bytes 32 to 48, and the plaintext is the bytes of `rs`.
         (readBytes message 32 16 (by omega)) = .ok (bytesOfVector rs) := by
   simp only [readMessage, hs] at h
   split at h <;> try contradiction
@@ -710,26 +773,29 @@ theorem remoteStatic_readMessage_of_step_eq_two {s next : HandshakeState}
       readBytes_extract message 0 48 32 16 (by omega) (by omega)]
     rfl
 
-/-- After message 2, the initiator's `rs` is the decryption of bytes 32 to 80 of message 2.
-
-The key is the cipher key of `ee`, from the protocol name, the initiator's ephemeral key and `re`.
-
-`re` is the first 32 bytes of message 2, and the nonce is 0.
-
-The AAD is the handshake hash of the prologue, message 1 and those 32 bytes, Noise §§5.2, 5.3.
-
-It holds from any prologue, after the initiator's write and read succeed. -/
+/-- After message 2, the initiator's `rs` is the decryption of bytes 32 to 80 of message 2. -/
 theorem remoteStatic_writeMessage_readMessage {si ei : Key}
     {prologue p₁ p₂ m₁ m₂ : ByteArray} {i₁ i₂ : HandshakeState}
+    -- The initiator, with secrets `si`, `ei` and any prologue, writes message 1.
     (h₁ : writeMessage (initializeHandshake true si ei prologue) p₁ = .ok (i₁, m₁))
+    -- The initiator then reads message 2.
     (h₂ : readMessage i₁ m₂ = .ok (i₂, p₂)) :
-    ∃ (hm : 96 ≤ m₂.size) (rs : Key), i₂.remoteStatic = some rs ∧
+    -- Message 2 has at least 96 bytes.
+    ∃ (hm : 96 ≤ m₂.size) (rs : Key),
+      -- The initiator stores the remote static key `rs`.
+      i₂.remoteStatic = some rs ∧
+      -- ChaCha20-Poly1305 decrypts bytes 32 to 80 of message 2 to `rs`, Noise §§5.2, 5.3.
       ChaCha20Poly1305.decrypt
+        -- The key is the cipher key of `ee`, from the chaining key of the protocol name.
         (hkdf2 initializeSymmetric.chainingKey
+          -- `ee` pairs the initiator's ephemeral key with the first 32 bytes of message 2.
           (bytesOfVector (X25519.x25519 ei (readBytes m₂ 0 32 (by omega))))).2
+        -- The nonce is 0.
         (cipherNonce 0)
+        -- The AAD is the hash of the prologue, message 1 and the first 32 bytes of message 2.
         (bytesOfVector ([m₁.extract 0 32, m₁.extract 32 m₁.size, m₂.extract 0 32].foldl mixHash
           (mixHash initializeSymmetric prologue)).hash.bytes)
+        -- The ciphertext is bytes 32 to 64, the tag bytes 64 to 80, and the plaintext `rs`.
         (m₂.extract 32 64) (readBytes m₂ 64 16 (by omega)) = .ok (bytesOfVector rs) := by
   have sym₁ := symmetric_writeMessage_of_step_eq_zero h₁ rfl rfl
   have e₁ : i₁.ephemeralKey = ei := (keys_of_writeMessage h₁).2.1
@@ -739,26 +805,33 @@ theorem remoteStatic_writeMessage_readMessage {si ei : Key}
   rw [sym₁, e₁] at hd
   exact hd
 
-/-- After message 3, the responder's `rs` is the decryption of the first 48 bytes of message 3.
-
-The key is the cipher key of `es` at nonce 1, and `re` is the first 32 bytes of message 1.
-
-The AAD is the handshake hash of the prologue, message 1 and the three parts of message 2.
-
-It holds from any prologue, after the responder's read, write and read succeed. -/
+/-- After message 3, the responder's `rs` is the decryption of the first 48 bytes of message 3. -/
 theorem remoteStatic_readMessage_writeMessage_readMessage {sr er : Key}
     {prologue p₁ p₂ p₃ m₁ m₂ m₃ : ByteArray} {r₁ r₂ r₃ : HandshakeState}
+    -- The responder, with secrets `sr`, `er` and any prologue, reads message 1.
     (h₁ : readMessage (initializeHandshake false sr er prologue) m₁ = .ok (r₁, p₁))
-    (h₂ : writeMessage r₁ p₂ = .ok (r₂, m₂)) (h₃ : readMessage r₂ m₃ = .ok (r₃, p₃)) :
-    ∃ (hm₁ : 32 ≤ m₁.size) (hm₃ : 64 ≤ m₃.size) (rs : Key), r₃.remoteStatic = some rs ∧
+    -- The responder then writes message 2.
+    (h₂ : writeMessage r₁ p₂ = .ok (r₂, m₂))
+    -- The responder then reads message 3.
+    (h₃ : readMessage r₂ m₃ = .ok (r₃, p₃)) :
+    -- Message 1 has at least 32 bytes, and message 3 at least 64 bytes.
+    ∃ (hm₁ : 32 ≤ m₁.size) (hm₃ : 64 ≤ m₃.size) (rs : Key),
+      -- The responder stores the remote static key `rs`.
+      r₃.remoteStatic = some rs ∧
+      -- ChaCha20-Poly1305 decrypts the first 48 bytes of message 3 to `rs`, Noise §§5.2, 5.3.
       ChaCha20Poly1305.decrypt
+        -- The key is that of `es`, after `ee` of `er` and `re`, the first 32 bytes of message 1.
         (hkdf2 ⟨(hkdf2 initializeSymmetric.chainingKey
             (bytesOfVector (X25519.x25519 er (readBytes m₁ 0 32 hm₁)))).1⟩
+          -- `es` pairs the responder's static key `sr` with the same `re`.
           (bytesOfVector (X25519.x25519 sr (readBytes m₁ 0 32 hm₁)))).2
+        -- The nonce is 1, since the payload of message 2 used nonce 0 of this key.
         (cipherNonce 1)
+        -- The AAD is the hash of the prologue, message 1 and the three parts of message 2.
         (bytesOfVector ([m₁.extract 0 32, m₁.extract 32 m₁.size, m₂.extract 0 32,
             m₂.extract 32 80, m₂.extract 80 m₂.size].foldl mixHash
           (mixHash initializeSymmetric prologue)).hash.bytes)
+        -- The ciphertext is bytes 0 to 32, the tag bytes 32 to 48, and the plaintext `rs`.
         (m₃.extract 0 32) (readBytes m₃ 32 16 (by omega)) = .ok (bytesOfVector rs) := by
   have sym₁ := symmetric_readMessage_of_step_eq_zero h₁ rfl rfl
   -- `ee` and `es` take the remote ephemeral key that message 1 carried.

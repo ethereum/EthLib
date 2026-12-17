@@ -67,18 +67,29 @@ theorem keySchedule_ok (sharedSecret helloTranscript serverTranscript : ByteArra
   simp only [keySchedule, hh, hm, hch, hsh, hca, hsa, bind, Except.bind, pure, Except.pure]
 
 /-- A key schedule returns exactly the early, handshake, main and four labelled traffic secrets. -/
-theorem keySchedule_eq_ok_iff (sharedSecret helloTranscript serverTranscript : ByteArray)
+theorem keySchedule_eq_ok_iff
+    -- The shared secret is any, and the transcripts run through ServerHello and server Finished.
+    (sharedSecret helloTranscript serverTranscript : ByteArray)
+    -- `out` is a candidate set of secrets.
     (out : KeySchedule) :
+    -- The key schedule returns `out` exactly when each secret below is derived.
     keySchedule sharedSecret helloTranscript serverTranscript = .ok out ↔
+      -- The early secret is the one without a pre-shared key.
       out.early = earlySecret ∧
+      -- The handshake secret mixes the shared secret into the early secret.
       handshakeSecret sharedSecret = .ok out.handshake ∧
+      -- The main secret comes from the handshake secret.
       mainSecret out.handshake = .ok out.main ∧
+      -- The client handshake traffic secret uses "c hs traffic" over the hello transcript.
       deriveSecret out.handshake "c hs traffic".toUTF8 helloTranscript =
         .ok out.clientHandshake ∧
+      -- The server handshake traffic secret uses "s hs traffic" over the hello transcript.
       deriveSecret out.handshake "s hs traffic".toUTF8 helloTranscript =
         .ok out.serverHandshake ∧
+      -- The client application traffic secret uses "c ap traffic" over the server transcript.
       deriveSecret out.main "c ap traffic".toUTF8 serverTranscript =
         .ok out.clientApplication ∧
+      -- The server application traffic secret uses "s ap traffic" over the server transcript.
       deriveSecret out.main "s ap traffic".toUTF8 serverTranscript =
         .ok out.serverApplication := by
   simp only [keySchedule, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
