@@ -518,3 +518,48 @@ def test_builder_entry_url_rejects_bytes_not_utf8(url: bytes):
     # Such bytes are no URL of the source, so the body cannot be decoded, unlike an empty URL.
     with raises(SszError, message):
         consensus.api_builder_config_terms(_config(0, PROFIT, [data]), SLOT)
+
+
+# A builder preferences entry built from the examples of ethereum/beacon-APIs.
+# The source is pinned in tests/sources.toml.
+# Each field takes the example of the field, or of its type where the field has none.
+# Commit: 64763d44e4ed09eef432c5b94d9688a444064b13
+# File: types/gloas/builder_preferences_entry.yaml
+# File: types/gloas/request_auth.yaml
+# File: types/primitive.yaml
+EXAMPLE_PREFERENCES_ENTRY = {
+    "proposer_pubkey": EXAMPLE_PUBKEY,
+    "url": "https://builder.example.com",
+    "auth": {
+        "message": {"data": "0x1234567890abcdef", "slot": "1"},
+        "signature": EXAMPLE_SIGNATURE,
+    },
+    "max_execution_payment": "1000000000",
+}
+
+
+def test_builder_preferences_entry_example_layout():
+    data = consensus.api_ssz(
+        "mainnet", "glamsterdam", "BuilderPreferencesEntry", EXAMPLE_PREFERENCES_ENTRY
+    )
+    url = b"https://builder.example.com"
+    message = struct.pack("<IQ", 12, 1) + bytes.fromhex("1234567890abcdef")
+    signed = struct.pack("<I", 100) + bytes.fromhex(EXAMPLE_SIGNATURE[2:]) + message
+    # The fixed part: the key, the offsets of the URL and the authentication, and the cap.
+    fixed = 48 + 4 + 4 + 8
+    expected = (
+        bytes.fromhex(EXAMPLE_PUBKEY[2:])
+        + struct.pack("<IIQ", fixed, fixed + len(url), 1_000_000_000)
+        + url
+        + signed
+    )
+    assert data == expected
+    assert (
+        consensus.api_json("mainnet", "glamsterdam", "BuilderPreferencesEntry", data)
+        == EXAMPLE_PREFERENCES_ENTRY
+    )
+
+
+def test_no_builder_preferences_entry_before_gloas():
+    with raises(SszError, "no container BuilderPreferencesEntry at fusaka"):
+        consensus.api_ssz("mainnet", "fusaka", "BuilderPreferencesEntry", EXAMPLE_PREFERENCES_ENTRY)

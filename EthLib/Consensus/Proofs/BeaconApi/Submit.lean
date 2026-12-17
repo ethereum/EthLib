@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.BeaconApi.Submit
+public import EthLib.Consensus.Proofs.BeaconApi.Outcome
 public import EthLib.Consensus.Proofs.Gossip.Message
 public import EthLib.Consensus.Proofs.HonestValidator
 
@@ -94,14 +95,14 @@ private theorem submitList_accepted_iff_nil :
       (submitFrom context 0 seen items).1 = [] := by
   unfold submitList
   rcases h : submitFrom context 0 seen items with ⟨failures, after⟩
-  by_cases empty : failures = [] <;> simp [empty]
+  simp
 
 /-- The failures of the answer are those of the run from the first position. -/
 private theorem submitList_failures_eq :
     (submitList context seen items).1.failures = (submitFrom context 0 seen items).1 := by
   unfold submitList
   rcases h : submitFrom context 0 seen items with ⟨failures, after⟩
-  by_cases empty : failures = [] <;> simp [empty, SubmitOutcome.failures]
+  simp
 
 /-- The keys seen after the answer are those of the run from the first position. -/
 private theorem submitList_snd_eq :

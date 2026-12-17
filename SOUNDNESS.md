@@ -10735,7 +10735,7 @@ EthLib holds it as a Lean string, which is valid UTF-8, within the limit of 2048
 The JSON codec writes it with the text spelling, so a URL such as `"0x12"` is never read as hex.
 `SszString.ofValue_toValue` (`Serialization/Proofs/Ssz/Typed/Text.lean`) shows that decoding the bytes of a URL gives it back.
 `SszString.ofValue_bytes_notUtf8` in the same file shows that SSZ bytes that are not UTF-8 are refused.
-So the type is not lawful, and `BuilderEntry.ofApiJson_toApiJson`, `BuilderConfig.ofApiJson_toApiJson` and the two `toApiJson_total` theorems (`Consensus/Proofs/BeaconApi/BuilderConfig.lean`) stand in for the general ones.
+So the type is not lawful, and `BuilderEntry.ofApiJson_toApiJson`, `BuilderConfig.ofApiJson_toApiJson`, `BuilderPreferencesEntry.ofApiJson_toApiJson` and the three `toApiJson_total` theorems (`Consensus/Proofs/BeaconApi/BuilderConfig.lean`) stand in for the general ones.
 `jsonOf_ok` and `valueOf_jsonOf` hold for every value.
 Bytes that are not UTF-8 have no text, so the codec writes them as one decimal string per byte.
 It reads such an array only when its bytes are not UTF-8, which `valueOf_text_digits` (`Serialization/Proofs/Ssz/Codec/JsonLaws.lean`) shows for the decimal strings that the codec writes; the reader accepts no others.
@@ -10752,6 +10752,29 @@ EthLib counts SSZ bytes that are not UTF-8 in the same way: they are not "UTF-8 
 A reviewer may question this, since the SSZ type of the source is a plain byte list, which would make such an entry fail alone.
 The JSON parser reads a lone surrogate escape in a string as U+FFFD, so `"\ud800"` and `"\ufffd"` name one URL; RFC 8259 §8.2 leaves such strings to the implementation.
 A URL is checked only to be non-empty, not to be a valid URI.
+
+From Gloas, a validator client submits builder preferences through its node, and builders read the proposer preferences that the node knows (`Consensus/BeaconApi/Preferences.lean`), as [`builder_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/builder_preferences.yaml) and [`proposer_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/beacon/proposer_preferences.yaml) define them.
+A builder preferences entry has the URL of the entries of the builder configuration, with the same codec.
+The node sends each entry whose URL and authentication data are not empty to its builder, with its execution payment cap and its authentication unchanged.
+An entry with an empty URL or empty authentication data fails without a call, since the source makes it invalid.
+The node reports such an entry by its index, as for a failed call, which is a choice of EthLib.
+The caller gives the answer of each builder, so EthLib does not model the HTTP call.
+`mem_builderPreferencesFailures` (`Consensus/Proofs/BeaconApi/Preferences.lean`) and `builderPreferencesFailures_eq_nil_iff` show that the answer lists a position and a message exactly when the entry there fails with that message, and none exactly when no entry fails.
+`submitBuilderPreferences_of_gloas` shows that from Gloas, within the bound, the node answers with those failures by index, which is a success when there are none.
+`submitBuilderPreferences_of_bound_lt` and `submitBuilderPreferences_of_lt` give code 400 over the bound and before Gloas.
+`failures_of_submitBuilderPreferences` shows that any answer of the node that is not an error lists exactly those failures, and `submitBuilderPreferences_accepted_iff` that the node accepts a submission exactly when the fork is Gloas or later, the list is within its bound, and no entry fails.
+`BuilderPreferencesEntry.failure_of_url_empty`, `BuilderPreferencesEntry.failure_of_auth_empty` and `BuilderPreferencesEntry.failure_eq_answer` show that an entry with an empty URL or auth data fails whatever its builder answers, and that any other entry fails exactly as its builder answers.
+The bound is 64 entries for each slot of the current epoch and the lookahead, 4096 on mainnet and 1024 on minimal.
+The source fixes 4096 for a JSON body and gives this formula for an SSZ body, so EthLib applies the formula to both, a choice of EthLib.
+A list over the bound gets code 400 with no indices, also a choice of EthLib, since the code 400 of the source lists failed entries.
+Before Gloas the node answers code 400, a choice of EthLib, as for the payload attestations.
+The fork stands for the required version header of the submission; EthLib does not model the header, nor the answers 415, 500 and 503.
+The proposer preferences answer carries the version of the fork of the node, where the source gives the version at the proposal slot of the preferences, a choice of EthLib; from Hegotá it carries none, since the source names none, though its schema requires one.
+`proposerPreferencesResponse_of_gloas` and `proposerPreferencesResponse_of_lt` state that answer from Gloas and the code 400 before it.
+`mem_selectProposerPreferences` shows that the proposer preferences answer lists exactly the known preferences that match each filter that is present.
+`selectProposerPreferences_sublist` and `selectProposerPreferences_none` show that it keeps the order of the node, and holds every known one with no filter.
+Which preferences a node keeps is its own matter, so the caller gives them.
+The Python tests check the SSZ layout of an entry built from the field examples of the source, that it reads back from JSON, and that no such container exists before Gloas.
 
 The topics and the messages of the event stream are in `Consensus/BeaconApi/Events.lean`, shared by the events of received objects (#2090) and of the fork choice (#2091).
 `EventTopic.ofName?_name` and `EventTopic.name_injective` (`Consensus/Proofs/BeaconApi/Events.lean`) show that each of the 24 topics of the source has its own name, which gives it back.
