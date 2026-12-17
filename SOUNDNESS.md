@@ -2510,6 +2510,7 @@ The frame may be static, and the message is static when the frame is.
 `Logic.callcodeValueLow` is the rule for CALLCODE when the current account holds less than the value, at every fork from Berlin, with the one-counter meter.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty, and the frame may be static.
+From Pectra, it asks that the code of the address be no delegation.
 `Logic.createStep_child` gives the step of CREATE or CREATE2 that sends its message, from Berlin to before Glamsterdam.
 It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
 `Logic.createKindWith` is the rule for such a creation, under an assumption on the frame that ends it.
