@@ -8,7 +8,7 @@ import pytest
 import archives
 from json_values import as_str
 
-from . import catalogue, harness
+from . import catalogue, harness, reorg
 from .catalogue import Case
 from .harness import RecordProperty
 
@@ -55,3 +55,11 @@ def test_every_format_is_placed() -> None:
 
 def test_disagreements() -> None:
     harness.check_disagreements(CASES, DISAGREEMENTS)
+
+
+def test_reorg_cases_that_need_an_unspecified_part_do_not_run() -> None:
+    parts = harness.reorg_parts(catalogue.EXECUTION, CASES)
+    harness.check_reorg_plans(parts)
+    # The release holds every listed test, so a stale entry fails here too.
+    pool = {case.id.partition("[")[0] for case, part in parts.items() if part == reorg.POOL}
+    assert pool == reorg.POOL_TESTS

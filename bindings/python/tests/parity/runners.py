@@ -112,12 +112,6 @@ _BOGOTA: dict[str, str] = dict.fromkeys(
     ("blockchain_test_engine", "blockchain_test_engine_x", "blockchain_test_engine_reorg"),
     "the Engine API of Hegotá, which names no version of engine_newPayload yet",
 )
-# The reorg fixtures whose scripts need a part of a node that EthLib does not specify, by path.
-# The runner refuses any other script with such a step, so a new one needs an entry here.
-_REORG_UNSPECIFIED = {
-    "/peer_sync_reorg/": reorg.SYNC,
-    "/pool_tx_reorged_out_of_built_payload.json": reorg.POOL,
-}
 NOT_YET_AT = {
     "gloas": _GLOAS,
     "heze": _HEZE,
@@ -963,10 +957,15 @@ RUNNERS = {
 
 
 def _unspecified_reorg(case: Case) -> str | None:
-    """The part of a node that a reorg case needs and EthLib does not specify, by its path."""
+    """The part of a node that a reorg case needs and EthLib does not specify."""
     if case.group != "blockchain_test_engine_reorg":
         return None
-    return next((part for path, part in _REORG_UNSPECIFIED.items() if path in case.path), None)
+    # The fixtures with a peer fill one directory, and the pool tests share theirs with others.
+    if "/peer_sync_reorg/" in case.path:
+        return reorg.SYNC
+    if case.id.partition("[")[0] in reorg.POOL_TESTS:
+        return reorg.POOL
+    return None
 
 
 def runner(case: Case):

@@ -5,7 +5,7 @@ import pytest
 import archives
 from json_values import as_str
 
-from . import catalogue, harness
+from . import catalogue, harness, reorg
 from .catalogue import Case
 from .harness import RecordProperty
 
@@ -59,3 +59,12 @@ def test_every_format_is_placed(suite: str) -> None:
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
 def test_disagreements(suite: str) -> None:
     harness.check_disagreements(CASES[suite], DISAGREEMENTS[suite])
+
+
+def test_reorg_cases_that_need_an_unspecified_part_do_not_run() -> None:
+    # The other devnet holds no reorg case.
+    suite = catalogue.HEGOTA_DEVNET
+    parts = harness.reorg_parts(catalogue.DEVNETS[suite], CASES[suite])
+    harness.check_reorg_plans(parts)
+    # The fixtures with a peer come from this devnet, since the pinned release has none.
+    assert reorg.SYNC in parts.values()
