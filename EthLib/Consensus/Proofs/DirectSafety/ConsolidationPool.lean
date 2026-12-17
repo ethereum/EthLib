@@ -146,26 +146,25 @@ private theorem lt_size_of_ne_zero {s : ForkedBeaconState preset} {i : Nat}
   by_contra outside
   exact nonzero (by simp [actualBalanceAt, Array.getElem?_eq_none (Nat.le_of_not_lt outside)])
 
-/-- The consolidation events credit a set of keys at most the pool of their sources.
-
-Three facts about the events suffice.
-
-Over all the events, each key loses at most its balance at `x` plus what it gains.
-
-Each consolidation event credits exactly what it debits.
-
-No consolidation event lowers the balance of a key of the set. -/
-theorem consolidation_credits_le_pool_of_conserved (x : ForkedBeaconState preset)
+/-- From three facts, the consolidation events credit a set at most the pool of their sources. -/
+theorem consolidation_credits_le_pool_of_conserved
+    -- The balances start at the state `x`, and `S` is a set of keys.
+    (x : ForkedBeaconState preset)
     (events : List (BalanceEvent preset)) (S : Finset Nat)
+    -- Over all the events, each key loses at most its balance at `x` plus what it gains.
     (conserved : ∀ i,
       (events.map fun e => actualBalanceAt e.before i - actualBalanceAt e.after i).sum ≤
         actualBalanceAt x i +
           (events.map fun e => actualBalanceAt e.after i - actualBalanceAt e.before i).sum)
+    -- Each consolidation event credits exactly what it debits.
     (transfers : ∀ e ∈ events, e.source = .consolidations → e.credits = e.debits)
+    -- No consolidation event lowers the balance of a key of the set.
     (outside : ∀ e ∈ events, e.source = .consolidations →
       ∀ i ∈ S, actualBalanceAt e.before i ≤ actualBalanceAt e.after i) :
+    -- Sum, over the consolidation events, the increases of the keys of `S`.
     (events.map fun e => if e.source = .consolidations then
       ∑ i ∈ S, (actualBalanceAt e.after i - actualBalanceAt e.before i) else 0).sum ≤
+      -- The sum is at most the balances of the sources at `x` and their other credits.
       consolidationPool x events := by
   -- No source is a key of the set.
   have disjoint : Disjoint S (consolidationSources events) := by
@@ -226,19 +225,25 @@ theorem consolidation_credits_le_pool_of_conserved (x : ForkedBeaconState preset
   unfold consolidationPool
   omega
 
-/-- Over the events of a replay, each balance ends at its start plus its credits less its debits.
-
-The events cover the run in order, and each one starts where the one before it ends. -/
+/-- Over the events of a replay, each balance ends at its start plus its credits less its debits. -/
 theorem _root_.EthLib.Consensus.Run.balanceEvents_conserved {x y : ForkedBeaconState preset}
+    -- A run leads from `x` to `y`, and `high` is an epoch.
     (run : Run config checks x y) (high : Nat)
+    -- The run ends by epoch `high + 1`, so the replay keeps each of its steps.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the run through `high` gives the events `events`.
     {events : List (BalanceEvent preset)} (replayed : run.balanceEvents high = .ok events)
+    -- The balance is read at a position `i`.
     (i : Nat) :
+    -- Add to the balance at `y` the debits at `i` over all the events.
     actualBalanceAt y i +
         (events.map fun e => actualBalanceAt e.before i - actualBalanceAt e.after i).sum =
+      -- The result equals the balance at `x` plus the credits at `i` over all the events.
       actualBalanceAt x i +
         (events.map fun e => actualBalanceAt e.after i - actualBalanceAt e.before i).sum := by
   -- The events run in order from the start of the run to its end.
+  --
+  -- Each event starts where the one before it ends.
   have chained : ∀ {a : ForkedBeaconState preset} {list : List (BalanceEvent preset)},
       BalanceChain a y list →
       actualBalanceAt y i +

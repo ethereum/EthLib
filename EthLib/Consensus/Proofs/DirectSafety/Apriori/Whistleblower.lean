@@ -61,15 +61,23 @@ private theorem once_only_charge_le {α : Type} (events : List α) (keys : Finse
 
 /-- Each positive slashing credit is supported on the indices newly slashed by its event. -/
 private theorem slashing_step_support {config : Config} {checks : SignatureChecks}
+    -- A step from `x` to `y`.
     {x y : ForkedBeaconState preset} (step : Step config checks x y)
+    -- The state `x` has the properties that each valid block keeps.
     (holds : Invariant x.state)
+    -- The activation balance is at most the cap of a compounding validator.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The balance events of the step are `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The event `e` is one of them.
     (e : BalanceEvent preset) (member : e ∈ events) :
+    -- The slashing credit limit of `e` is at most a sum over the indices of `y`.
     (if e.source = .slashings then e.creditLimit else 0) ≤
       ∑ i ∈ Finset.range y.state.validators.data.size,
+        -- The sum takes each index unslashed before `e` and slashed after it.
         if !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
             (e.after.state.validators.data[i]?.map (·.slashed)).getD false then
+          -- Each counts its effective balance at `x`, over the quotient `WQ` at the fork of `x`.
           effectiveAt x i /
             (EthLib.Consensus.parameters preset x.fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat
         else 0 := by
@@ -96,15 +104,24 @@ private theorem slashing_step_support {config : Config} {checks : SignatureCheck
 
 /-- Persistence composes the per-step single-slashing count over the replay of a run. -/
 private theorem slashing_run_count_le {config : Config} {checks : SignatureChecks}
+    -- A run from the genesis `g` to `x`, then the branch `tail` from `x` to `y`.
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
-    (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The activation balance is at most the cap of a compounding validator.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- A registry index.
     (i : Nat) :
+    -- Count the events that newly slash the index: it is unslashed before and slashed after.
     (events.countP fun e =>
       !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
         (e.after.state.validators.data[i]?.map (·.slashed)).getD false) ≤
+      -- There is at most one if the index is slashed at `y`, and none otherwise.
       if (y.state.validators.data[i]?.map (·.slashed)).getD false then 1 else 0 := by
   induction tail generalizing events with
   | nil => cases replayed; simp
@@ -137,16 +154,26 @@ private theorem slashing_run_count_le {config : Config} {checks : SignatureCheck
 
 /-- Per-index event bounds sum once over the complete run, not once per step. -/
 private theorem slashing_run_charge_le {config : Config} {checks : SignatureChecks}
+    -- A run from the genesis `g` to `x`, then the branch `tail` from `x` to `y`.
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
-    (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The activation balance is at most the cap of a compounding validator.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- A set of indices `keys`, and a charge for each index.
     (keys : Finset Nat) (charge : Nat → Nat)
+    -- The slashing credit limit of each event is at most a sum over `keys`.
     (supported : ∀ e ∈ events,
       (if e.source = .slashings then e.creditLimit else 0) ≤
+        -- That sum is the charge of each index of `keys` that the event newly slashes.
         ∑ i ∈ keys, if !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
             (e.after.state.validators.data[i]?.map (·.slashed)).getD false then charge i else 0) :
+    -- The slashing credit limits of the events sum to at most the charges of `keys`, each once.
     (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
       ∑ i ∈ keys, charge i := by
   apply once_only_charge_le events keys _ _ charge supported
@@ -157,20 +184,31 @@ private theorem slashing_run_charge_le {config : Config} {checks : SignatureChec
 
 /-- Bounds at the inputs of the run's steps support one charge per newly slashed index. -/
 private theorem slashing_run_support {config : Config} {checks : SignatureChecks}
+    -- A run from the genesis `g` to `x`, then the branch `tail` from `x` to `y`.
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
-    (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The activation balance is at most the cap of a compounding validator.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The window bound `high`, a set of indices `keys`, and a charge for each index.
     (high : Nat) (keys : Finset Nat) (charge : Nat → Nat)
+    -- Take each step of the branch, and each index slashed after the step but not before it.
     (bounded : ∀ {a b} (step : Step config checks a b), tail.Contains step →
       ∀ i ∈ Finset.range b.state.validators.data.size,
         (!(a.state.validators.data[i]?.map (·.slashed)).getD false &&
           (b.state.validators.data[i]?.map (·.slashed)).getD false) = true →
+        -- The index is in `keys`.
         i ∈ keys ∧
+          -- Its effective balance before the step, over `WQ` at that fork, is at most its charge.
           effectiveAt a i /
             (EthLib.Consensus.parameters preset a.fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤
               charge i)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The slashing credit limit of each event is at most a sum over `keys`.
     ∀ e ∈ events, (if e.source = .slashings then e.creditLimit else 0) ≤
+      -- That sum is the charge of each index of `keys` that the event newly slashes.
       ∑ i ∈ keys, if !(e.before.state.validators.data[i]?.map (·.slashed)).getD true &&
           (e.after.state.validators.data[i]?.map (·.slashed)).getD false then charge i else 0 := by
   induction tail generalizing events with
@@ -223,20 +261,31 @@ private theorem slashing_run_support {config : Config} {checks : SignatureChecks
 
 /-- Uniform per-index bounds over step inputs pay all slashing credits only once. -/
 theorem slashing_credits_le {config : Config} {checks : SignatureChecks}
+    -- A run from the genesis `g` to `x`, then the branch `tail` from `x` to `y`.
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
-    (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The activation balance is at most the cap of a compounding validator.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- A set of indices `keys`, and a charge for each index.
     (keys : Finset Nat) (charge : Nat → Nat)
+    -- Take each step of the branch, and each index slashed after the step but not before it.
     (bounded : ∀ {a b} (step : Step config checks a b), tail.Contains step →
       ∀ i ∈ Finset.range b.state.validators.data.size,
         (!(a.state.validators.data[i]?.map (·.slashed)).getD false &&
           (b.state.validators.data[i]?.map (·.slashed)).getD false) = true →
+        -- The index is in `keys`.
         i ∈ keys ∧
+          -- Its effective balance before the step, over `WQ` at that fork, is at most its charge.
           effectiveAt a i /
             (EthLib.Consensus.parameters preset a.fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤
               charge i)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The slashing credit limits of the events sum to at most the charges of `keys`, each once.
     (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
       ∑ i ∈ keys, charge i :=
   slashing_run_charge_le shared tail genesis compounding high endEpoch replayed keys charge
@@ -244,16 +293,26 @@ theorem slashing_credits_le {config : Config} {checks : SignatureChecks}
 
 /-- Within either cap regime, newly slashed indices pay the slashing credits once. -/
 private theorem slashing_credits_le_newly_slashed {config : Config} {checks : SignatureChecks}
+    -- A run from the genesis `g` to `x`, then the branch `tail` from `x` to `y`.
     {g x y : ForkedBeaconState preset} (shared : Run config checks g x)
-    (tail : Run config checks x y) (genesis : Genesis (config := config) (checks := checks) g)
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch keeps one cap regime: `x` is from Electra, or `y` is before Electra.
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The slashing credit limits of the events sum to at most a product.
     (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
+      -- Its first factor counts the indices slashed at `y` but not at `x`.
       ((Finset.range y.state.validators.data.size).filter fun i =>
         !(x.state.validators.data[i]?.map (·.slashed)).getD false &&
           (y.state.validators.data[i]?.map (·.slashed)).getD false).card *
+        -- Its second is the cap over `WQ`, of Electra if `x` is from Electra, else of Phase 0.
         ((if .pectra ≤ x.fork then preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat
           else preset.MAX_EFFECTIVE_BALANCE.toNat) /
           (if .pectra ≤ x.fork then preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat
@@ -324,21 +383,35 @@ private theorem slashing_credits_le_newly_slashed {config : Config} {checks : Si
     (c := if .pectra ≤ x.fork then preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat
       else preset.WHISTLEBLOWER_REWARD_QUOTIENT.toNat) cap
 
-/-- A fixed window key budget pays every slashing credit at the window cap, once.
-
-The Gloas flag must be set when `y` is from Gloas. -/
+/-- A fixed window key budget pays every slashing credit at the window cap, once. -/
 private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The Gloas flag must be set when `y` is from Gloas.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The branch keeps one cap regime: `x` is from Electra, or `y` is before Electra.
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The epoch of `y` is before the far-future epoch.
     (finite : getCurrentEpoch y.state < FAR_FUTURE_EPOCH)
+    -- The largest effective balance before Electra is positive.
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The window has epochs before Electra exactly when `x` is before Electra.
     (forks : (0 < preElectraEpochs config x high) ↔ x.fork < .pectra)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The slashing credit limits of the events sum to at most a bound.
     (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
+      -- That bound is the fixed whistleblower allowance of the window, read at `x`.
       whistleblowerAllowanceWith preset config gloas (referenceCount x)
         (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
         (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high) := by
@@ -392,19 +465,31 @@ private theorem slashing_credits_le_allowance {g x y : ForkedBeaconState preset}
   · simp only [electra, forks.mpr (Nat.lt_of_not_ge electra), ↓reduceIte]
     exact Nat.mul_div_le_mul_div_assoc _ _ _
 
-/-- The numeric guard supplies the fixed slashing allowance at every bounded endpoint.
-
-The Gloas flag must be set when `y` is from Gloas. -/
+/-- The numeric guard supplies the fixed slashing allowance at every bounded endpoint. -/
 private theorem slashing_credits_le_allowance_of_guard {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The Gloas flag must be set when `y` is from Gloas.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the branch, read at `x` with the Gloas flag, holds.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The slashing credit limits of the events sum to at most a bound.
     (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
+      -- That bound is the fixed whistleblower allowance of the window, read at `x`.
       whistleblowerAllowanceWith preset config gloas (referenceCount x)
         (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
         (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high) := by
@@ -422,19 +507,33 @@ private theorem slashing_credits_le_allowance_of_guard {g x y : ForkedBeaconStat
   exact slashing_credits_le_allowance shared genesis tail caps aligned gloas flag regime finite
     positive high endEpoch forks replayed
 
-/-- From Electra, the guarded whistleblower allowance pays every other funding credit.
-
-The Gloas flag must be set when `y` is from Gloas. -/
+/-- From Electra, the guarded whistleblower allowance pays every other funding credit. -/
 theorem otherCredit_le_allowanceWith_electra {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The state `x` is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- The Gloas flag must be set when `y` is from Gloas.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the branch, read at `x` with the Gloas flag, holds.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The funding credits other than rewards and sync credits sum to at most a bound.
     (events.map otherCredit).sum ≤
+      -- That bound is the fixed whistleblower allowance of the window, read at `x`.
       whistleblowerAllowanceWith preset config gloas (referenceCount x)
         (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
         (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high) := by
@@ -446,14 +545,31 @@ theorem otherCredit_le_allowanceWith_electra {g x y : ForkedBeaconState preset}
 
 /-- From Electra and before Gloas, the guarded allowance pays every other funding credit. -/
 theorem otherCredit_le_allowance_electra {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The state `x` is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- The state `y` is before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the branch, without Gloas and read at `x`, holds.
     (guard : aprioriGuardAt config x high)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The funding credits other than rewards and sync credits sum to at most a bound.
     (events.map otherCredit).sum ≤
+      -- That bound is the fixed whistleblower allowance of the window, without Gloas.
       whistleblowerAllowance preset config (referenceCount x) (scheduledActivationCount x)
         (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
         (driftHorizon x high) (preElectraEpochs config x high) :=
@@ -580,12 +696,22 @@ private theorem creditOf_exchange (events : List (BalanceEvent preset)) (s : Fin
 
 /-- Over one step, the slashable base falls by its keys that leave and rises by its credits. -/
 private theorem step_base_split {g u v : ForkedBeaconState preset}
-    (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (caps : CapOrder preset)
+    -- A run from the genesis `g` to `u`.
+    (shared : Run config checks g u)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A step from `u` to `v`.
+    (step : Step config checks u v)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The balance events of the step are `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events) :
+    -- Take the slashable base at `v`, plus the weight at `u` of the keys that leave the base.
     slashableBase v + (∑ i ∈ Finset.range u.state.validators.data.size,
         if pooled u i && !pooled v i then weight u i else 0) ≤
+      -- That is at most the base at `u`, plus the credits of the events to the base at `v`.
       slashableBase u + ∑ i ∈ Finset.range v.state.validators.data.size,
         if pooled v i then creditOf events i else 0 := by
   have holds := (run_justified_separated shared genesis).1
@@ -725,11 +851,18 @@ private theorem kept_credits_le (e : BalanceEvent preset) (n : Nat) (keep : Nat 
 
 /-- An event that is neither a deposit nor a pending consolidation credits its fund credit. -/
 private theorem kept_credits_le_fund (e : BalanceEvent preset) (n : Nat)
-    (keep : Nat → Bool) (bounded : e.credits ≤ e.creditLimit)
+    -- The positions below `n` that `keep` selects.
+    (keep : Nat → Bool)
+    -- The credits of `e` are within its credit limit.
+    (bounded : e.credits ≤ e.creditLimit)
+    -- A positive credit limit comes from rewards, sync, slashings, deposits or consolidations.
     (sources : 0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
       e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations)
+    -- The event is not a deposit, or its credit limit is zero.
     (deposit : e.source ≠ .deposits ∨ e.creditLimit = 0)
+    -- The event is not a pending consolidation, or its credit limit is zero.
     (transfer : e.source ≠ .consolidations ∨ e.creditLimit = 0) :
+    -- The increases of `e` at the selected positions are at most its fund credit.
     (∑ i ∈ Finset.range n,
       if keep i then actualBalanceAt e.after i - actualBalanceAt e.before i else 0) ≤
         fundCredit e := by
@@ -766,24 +899,34 @@ private theorem step_event_limits {g u v : ForkedBeaconState preset}
     (run_justified_separated shared genesis).1 replayed e member
   exact ⟨(bounded e member).1, sources.1, sources.2⟩
 
-/-- From Electra, a block credits the slashable base at most its fund credits.
-
-A block records no pending consolidation, and its deposit events credit nothing. -/
+/-- From Electra, a block credits the slashable base at most its fund credits. -/
 private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
+    -- The states `s` and `t` at the fork `fork`, and an execution engine.
     {s t : BeaconState preset fork} {engine : ExecutionEngine preset fork}
+    -- A signed block, applied to `s` with no upgrade due.
     {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- Applying the block to `s`, with its signature and state root checked, gives `t`.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
+    -- A run from the genesis `g` to `s`.
     (shared : Run config checks g ⟨fork, s⟩)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The activation balance is at most the cap of a compounding validator.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    (electra : .pectra ≤ fork) {events : List (BalanceEvent preset)}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The balance events of the block step are `events`.
+    {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events)
+    -- The positions below `n` that `keep` selects.
     (n : Nat) (keep : Nat → Bool) :
+    -- The increases of each event at the selected positions are at most its fund credit.
     ∀ e ∈ events, (∑ i ∈ Finset.range n,
       if keep i then actualBalanceAt e.after i - actualBalanceAt e.before i else 0) ≤
         fundCredit e := by
   let step : Step config checks ⟨fork, s⟩ ⟨fork, t⟩ := .block engine signed due ok
   have limits := step_event_limits shared genesis step replayed
+  -- A block records no pending consolidation, and its deposit events credit nothing.
   have noDeposits : funding_no_deposits events := by
     by_cases early : fork < .glamsterdam
     · exact funding_block_events early engine signed.message
@@ -815,15 +958,21 @@ private theorem block_credits_le {g : ForkedBeaconState preset} {fork : Fork}
     rw [same] at later
     omega
 
-/-- From Electra, the slot cache and the epoch stages before the deposits keep the registry size.
-
-They also keep the epoch, and keep each withdrawable epoch that is after the epoch. -/
+/-- From Electra, the slot cache and the epoch stages before the deposits keep three properties. -/
 private theorem prefix_withdrawable {fork : Fork}
+    -- The state `s`, the state `cached` after its slot cache, and the state `reset` after that.
     {s cached reset : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (cachedOk : processSlot s = .ok cached)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The slot cache turns `s` into `cached`.
+    (cachedOk : processSlot s = .ok cached)
+    -- The six epoch stages before the pending deposits turn `cached` into `reset`.
     (epoch : EpochPrefix config checks cached reset) :
+    -- They keep the registry size.
     reset.validators.data.size = s.validators.data.size ∧
+      -- They also keep the epoch.
       getCurrentEpoch reset = getCurrentEpoch s ∧
+      -- If a validator of `s` cannot withdraw, the one at its position in `reset` cannot either.
       ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
         getCurrentEpoch s < v.withdrawableEpoch →
           ∃ w, reset.validators.data[i]? = some w ∧
@@ -879,21 +1028,34 @@ private theorem pooled_before {g u v : ForkedBeaconState preset}
   exact pooled_of_step step caps (run_justified_separated shared genesis).1 i _ found
     unslashed (.inl member)
 
-/-- From Electra, the pending deposits credit the slashable base at most their funding credit.
-
-That credit counts the deposits to keys that are not withdrawable at the epoch.
-
-The base is read at the end of the slot, and each of its keys is not withdrawable then. -/
+/-- From Electra, the pending deposits credit the slashable base at most their funding credit. -/
 private theorem deposit_le_funding {g u v : ForkedBeaconState preset}
-    (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (step : Step config checks u v) (caps : CapOrder preset) (electra : .pectra ≤ u.fork)
+    -- A run from the genesis `g` to `u`.
+    (shared : Run config checks g u)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A step from `u` to `v`.
+    (step : Step config checks u v)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The state `u` is from Electra.
+    (electra : .pectra ≤ u.fork)
+    -- The balance events of the step are `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The states after the slot cache, after the stages before the deposits, and after these.
     {cached reset deposited : BeaconState preset u.fork}
-    (cachedOk : processSlot u.state = .ok cached) (epoch : EpochPrefix config checks cached reset)
+    -- The slot cache turns the state of `u` into `cached`.
+    (cachedOk : processSlot u.state = .ok cached)
+    -- The six epoch stages before the pending deposits turn `cached` into `reset`.
+    (epoch : EpochPrefix config checks cached reset)
+    -- The deposit event from `reset` to `deposited` is one of the events.
     (member : (⟨.deposits, ⟨u.fork, reset⟩, ⟨u.fork, deposited⟩,
       consumedDeposits reset deposited electra, 0⟩ : BalanceEvent preset) ∈ events) :
+    -- The base is read at the end of the slot, and each of its keys is not withdrawable then.
     (∑ i ∈ Finset.range v.state.validators.data.size, if pooled v i then
+        -- The deposits credit each such key its balance increase from `reset` to `deposited`.
         actualBalanceAt ⟨u.fork, deposited⟩ i - actualBalanceAt ⟨u.fork, reset⟩ i else 0) ≤
+      -- That is at most their funding credit: the deposits to keys not withdrawable at the epoch.
       funding_deposit_credit (⟨.deposits, ⟨u.fork, reset⟩, ⟨u.fork, deposited⟩,
         consumedDeposits reset deposited electra, 0⟩ : BalanceEvent preset) := by
   obtain ⟨size, sameEpoch, kept⟩ := prefix_withdrawable electra cachedOk epoch
@@ -1091,21 +1253,31 @@ private theorem pass_le_freed {g u v : ForkedBeaconState preset}
   have absent : u.state.validators.data[i]? = none := Array.getElem?_eq_none (by omega)
   simp [pooled, absent] at nonzero
 
-/-- From Electra, a slot pays no slashing credit.
-
-Its credits to the slashable base at its end are at most a sum.
-
-The sum is its fund credits, its deposit funding credits and the weight of the keys that leave. -/
+/-- From Electra, a slot pays no slashing credit and credits the slashable base within a bound. -/
 private theorem slot_credits_le {g u v : ForkedBeaconState preset}
-    (shared : Run config checks g u) (genesis : Genesis (config := config) (checks := checks) g)
-    (ok : advanceSlotAcross config checks u = .ok v) (caps : CapOrder preset)
+    -- A run from the genesis `g` to `u`.
+    (shared : Run config checks g u)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- One slot, then the upgrades due at the slot it reaches, take `u` to `v`.
+    (ok : advanceSlotAcross config checks u = .ok v)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The state `u` is from Electra.
     (electra : .pectra ≤ u.fork)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The balance events of the slot step are `events`.
     {events : List (BalanceEvent preset)} (replayed : (Step.slot ok).balanceEvents = .ok events) :
-    slashCredits events = 0 ∧ (events.map (poolCredit v)).sum ≤
-      (∑ i ∈ Finset.range u.state.validators.data.size,
-        if pooled u i && !pooled v i then weight u i else 0) +
-        (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
+    -- The slot pays no slashing credit.
+    slashCredits events = 0 ∧
+      -- Its credits to the slashable base at its end are at most a sum.
+      (events.map (poolCredit v)).sum ≤
+        -- The first term is the weight at `u` of the keys that leave the base.
+        (∑ i ∈ Finset.range u.state.validators.data.size,
+          if pooled u i && !pooled v i then weight u i else 0) +
+          -- The other terms are its fund credits and its deposit funding credits.
+          (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
   let step : Step config checks u v := .slot ok
   have limits := step_event_limits shared genesis step replayed
   have ordinary (e : BalanceEvent preset) (member : e ∈ events)
@@ -1261,16 +1433,27 @@ private theorem step_base_bound {g u v : ForkedBeaconState preset}
     rw [zero, Nat.mul_zero]
     omega
 
-/-- From Electra, a branch raises the slashable base by at most its credits.
-
-The credits are its fund and deposit funding credits, less `WQ` times its slashing credits. -/
+/-- From Electra, a branch raises the slashable base by at most its credits. -/
 private theorem run_base_bound {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset) (electra : .pectra ≤ x.fork)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The state `x` is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Take the quotient `WQ` of Electra times the slashing credits, plus the slashable base at `y`.
     preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat * slashCredits events + slashableBase y ≤
+      -- That is at most the base at `x`, plus the fund credits and the deposit funding credits.
       slashableBase x + (events.map fundCredit).sum + (events.map funding_deposit_credit).sum := by
   induction tail generalizing events with
   | nil =>
@@ -1289,18 +1472,30 @@ private theorem run_base_bound {g x y : ForkedBeaconState preset}
     rw [Nat.mul_add]
     omega
 
-/-- From Electra, `WQ - 1` times the slashing credits of a branch is at most a sum.
-
-The sum is the slashable base at `x`, plus the reward, sync and deposit funding credits. -/
+/-- From Electra, `WQ - 1` times the slashing credits of a branch is at most a sum. -/
 private theorem slashingCredits_le_base {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset) (electra : .pectra ≤ x.fork)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The state `x` is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Take `WQ - 1` times the slashing credits of the events, with the quotient `WQ` of Electra.
     (preset.WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA.toNat - 1) *
         (events.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
+      -- That is at most the slashable base at `x`, plus the reward and sync credits.
       slashableBase x + sourceCredits .rewards events + sourceCredits .sync events +
+        -- The deposit funding credits add to that bound.
         (events.map funding_deposit_credit).sum := by
   have bound := run_base_bound shared genesis tail caps electra delay high endEpoch replayed
   rw [fundCredit_sum] at bound
@@ -1313,28 +1508,40 @@ private theorem slashingCredits_le_base {g x y : ForkedBeaconState preset}
     simp only [Nat.add_sub_cancel]
     omega
 
-/-- From Electra, the whistleblower allowance read at `x` pays every other funding credit.
-
-The reward and sync credits must fit the issuance envelope.
-
-The deposit funding credits must fit the deposit carry and the exit flow of the window.
-
-The Gloas flag must be set when `y` is from Gloas. -/
+/-- From Electra, the whistleblower allowance read at `x` pays every other funding credit. -/
 theorem otherCredit_le_allowanceAtWith_electra {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The state `x` is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- The Gloas flag must be set when `y` is from Gloas.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the branch, read at `x` with the Gloas flag, holds.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The reward and sync credits fit the issuance envelope.
     (issued : sourceCredits .rewards events + sourceCredits .sync events ≤
       windowIssuanceWith (config := config) gloas x high)
+    -- The deposit funding credits fit the deposit carry and the exit flow of the window.
     (deposited : (events.map funding_deposit_credit).sum ≤ fundingCarry x +
       ((List.range (driftHorizon x high + 1)).map
         (exitFlowAtWith (config := config) gloas x high)).sum) :
+    -- The funding credits other than rewards and sync credits sum to at most a bound.
     (events.map otherCredit).sum ≤
+      -- That bound is the whistleblower allowance read at `x`.
       whistleblowerAllowanceAtWith (config := config) gloas x high := by
   have omega := otherCredit_le_allowanceWith_electra shared genesis tail caps aligned electra
     gloas flag twoSlots high endEpoch guard replayed
@@ -1353,23 +1560,37 @@ theorem otherCredit_le_allowanceAtWith_electra {g x y : ForkedBeaconState preset
     omega
   · exact omega
 
-/-- From Electra and before Gloas, the allowance read at `x` pays every other funding credit.
-
-The reward and sync credits must fit the issuance envelope.
-
-The deposit funding credits must fit the deposit carry and the exit flow of the window. -/
+/-- From Electra and before Gloas, the allowance read at `x` pays every other funding credit. -/
 theorem otherCredit_le_allowanceAt_electra {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (tail : Run config checks x y) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A run from the genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The state `x` is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- The state `y` is before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the branch, without Gloas and read at `x`, holds.
     (guard : aprioriGuardAt config x high)
+    -- The events of the steps of the branch that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The reward and sync credits fit the issuance envelope.
     (issued : sourceCredits .rewards events + sourceCredits .sync events ≤
       windowIssuance (config := config) x high)
+    -- The deposit funding credits fit the deposit carry and the exit flow of the window.
     (deposited : (events.map funding_deposit_credit).sum ≤ fundingCarry x +
       ((List.range (driftHorizon x high + 1)).map (exitFlowAt (config := config) x high)).sum) :
+    -- The funding credits other than rewards and sync credits fit the allowance read at `x`.
     (events.map otherCredit).sum ≤ whistleblowerAllowanceAt (config := config) x high :=
   otherCredit_le_allowanceAtWith_electra shared genesis tail caps aligned electra false
     (fun _ => early) twoSlots high endEpoch guard replayed issued deposited
@@ -1446,18 +1667,30 @@ private theorem key_gain_envelope {α : Type} [DecidableEq α]
   simpa [Nat.mul_comm] using upper
 
 private theorem gain_without_previous_le_count {g x y : ForkedBeaconState preset}
+    -- A run from the genesis `g` to `x`, then the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `y` is before Electra.
     (early : y.fork < .pectra) :
+    -- Sum over the recent keys of `y`: unslashed and active at its current or previous epoch.
     (∑ k ∈ (recentKeys y.state \
+        -- Leave out the keys active at the previous epoch of `x` but not at its current epoch.
         (keysAt x.state (getActiveValidatorIndices x.state (getPreviousEpoch x.state)) \
           activeKeys x.state)),
+      -- Each key adds its effective weight at `y`, less its weight at `x` if active and unslashed.
       (effectiveWeight y.state k -
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) k)) ≤
+      -- That is at most the largest effective balance before Electra times the active-count path.
       preset.MAX_EFFECTIVE_BALANCE.toNat *
+        -- The path starts at the active and scheduled counts of `x`, over the epochs to `y`.
         activeCountPath config (referenceCount x + scheduledActivationCount x)
           ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) -
+              -- The active stake at `x`, slashed keys included, is subtracted.
               referenceStake x := by
   classical
   have support : ∀ k ∈ (recentKeys y.state \
@@ -1506,23 +1739,40 @@ theorem refStake_le_cap_count {g x : ForkedBeaconState preset}
     (by simp [Nat.mul_comm])
 
 theorem pre_gain_budget {g x y : ForkedBeaconState preset}
+    -- A run from the genesis `g` to `x`, then the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (early : y.fork < .pectra)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `y` is before Electra.
+    (early : y.fork < .pectra)
+    -- The window runs through epoch `high + 1`, and the epoch of `y` is in it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the branch, without Gloas and read at `x`, holds.
     (guard : aprioriGuardAt config x high) :
+    -- Sum over the recent keys of `y`: unslashed and active at its current or previous epoch.
     (∑ k ∈ (recentKeys y.state \
+        -- Leave out the keys active at the previous epoch of `x` but not at its current epoch.
         (keysAt x.state (getActiveValidatorIndices x.state (getPreviousEpoch x.state)) \
           activeKeys x.state)),
+      -- Each key adds its effective weight at `y`, less its weight at `x` if active and unslashed.
       (effectiveWeight y.state k -
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) k)) ≤
+      -- That is at most the stake neither active nor exited at `x`, plus the deposit carry.
       preActiveStake x + fundingCarry x +
+        -- It adds the exit flow of each epoch of the window, without the churns of Gloas.
         ((List.range (driftHorizon x high + 1)).map fun t =>
           exitFlow preset config (referenceCount x) (scheduledActivationCount x)
               (driftHorizon x high)
             (preElectraEpochs config x high) (stakeCeilingAt config x high) t).sum +
+        -- When the window has epochs before Electra, it adds one more term.
         (if 0 < preElectraEpochs config x high then
+          -- It is the activation balance per key active at `x`, less the active stake at `x`.
           preset.MIN_ACTIVATION_BALANCE.toNat * referenceCount x - referenceStake x else 0) := by
   classical
   have xEarly : x.fork < .pectra :=

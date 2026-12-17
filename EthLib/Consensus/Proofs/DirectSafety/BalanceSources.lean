@@ -155,12 +155,18 @@ def rewardPasses {fork : Fork} (s : BeaconState preset fork) :
       ← getHeadDeltas s early, ← getInclusionDelayDeltas s early]
 
 /-- Both recipient credits are included, also when proposer and whistleblower coincide. -/
-theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
+theorem initial_slashing_bounds
+    -- The states before and after, the slashed index, the optional whistleblower and a validator.
+    {fork : Fork} (s t : BeaconState preset fork)
     (i : ValidatorIndex) (whistleblower : Option ValidatorIndex) (v : Validator)
+    -- The validator at index `i` of `s` is `v`.
     (found : getValidator s i = .ok v)
+    -- Slashing that validator on `s` succeeds with the state `t`.
     (ok : slashValidator config s i whistleblower = .ok t) :
+    -- The balances fall in all by at most the effective balance of `v` over the penalty quotient.
     balanceDebits s t ≤ v.effectiveBalance.toNat /
       (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+    -- They rise in all by at most that effective balance over the whistleblower reward quotient.
     balanceCredits s t ≤ v.effectiveBalance.toNat /
       (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat := by
   obtain ⟨run, final⟩ := slashValidator_ok ok
@@ -415,11 +421,20 @@ def consumedDeposits {fork : Fork} (s t : BeaconState preset fork) (electra : .p
     ((t.pendingDeposits electra).data.toList.map fun d => d.amount.toNat).sum
 
 /-- The pending-deposit pass raises the balances at no more positions than it may read. -/
-theorem pending_deposit_rises {fork : Fork} (s t : BeaconState preset fork)
+theorem pending_deposit_rises
+    -- The states before and after the pass.
+    {fork : Fork} (s t : BeaconState preset fork)
+    -- The state `s` has one balance for each validator.
     («matches» : BalancesMatch s)
+    -- The fork is Electra or later, so the state holds pending deposits.
     (electra : .pectra ≤ fork)
+    -- The pass of pending deposits on `s` succeeds with the state `t`.
     (ok : processPendingDeposits config checks s electra = .ok t) :
-    balanceDebits s t = 0 ∧ balanceCredits s t ≤ consumedDeposits s t electra ∧
+    -- No balance falls.
+    balanceDebits s t = 0 ∧
+      -- The balances rise in all by at most the amount that leaves the pending deposits.
+      balanceCredits s t ≤ consumedDeposits s t electra ∧
+      -- The positions whose balance rises number at most the limit of pending deposits per epoch.
       ((Finset.range t.balances.data.size).filter fun i =>
         actualBalanceAt ⟨fork, s⟩ i < actualBalanceAt ⟨fork, t⟩ i).card ≤
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by
