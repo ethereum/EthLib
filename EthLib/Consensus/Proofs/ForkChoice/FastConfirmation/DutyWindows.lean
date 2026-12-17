@@ -106,13 +106,14 @@ public theorem signerHead_of_duty {anchor : Store preset fork}
   rw [Store.isAncestor_getHead_root signerHeadOk] at supports
   exact ⟨signerHead.root, supports, targetRead⟩
 
-/-- An honest duty in a stretch covered by a block at the first slot of its epoch votes its link.
-
-The target is that block at the epoch, and the source is the justified checkpoint of its state. -/
+/-- An honest duty in a stretch covered by a block at the first slot of its epoch votes its link. -/
 public theorem link_of_anchored_duty {anchor : Store preset fork}
-    -- The honest stores start from the anchor store, whose block is at the slot of its state.
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     {time : ℕ} (roots : HeldBlockStateRootsNonzero (e := e) time)
     -- The root is covered over a stretch: it is an ancestor of every up-to-date honest head.
@@ -123,9 +124,11 @@ public theorem link_of_anchored_duty {anchor : Store preset fork}
       (e.world k).time ((e.world k).view v) ((e.world k).state v) data)
     (low : first ≤ (e.world k).time) (lt : (e.world k).time < T)
     (bound : (e.world k).time ≤ time)
-    -- The slot of the vote lies in an epoch whose first slot is after the anchor block.
+    -- The slot of the vote lies in the epoch `epoch`.
     {epoch : Epoch} {boundary : Slot} (inEpoch : computeEpochAtSlot preset data.slot = epoch)
+    -- The first slot of that epoch is `boundary`.
     (boundaryOk : computeStartSlotAtEpoch preset epoch = .ok boundary)
+    -- That first slot is after the anchor block.
     (afterAnchor : anchorBlock.slot < boundary)
     -- The block that the voter's store holds at the root is at that first slot.
     (atBoundary : ∀ block : BeaconBlock preset fork,

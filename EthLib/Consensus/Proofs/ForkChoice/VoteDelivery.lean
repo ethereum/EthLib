@@ -97,13 +97,16 @@ theorem VoteAt.data_head {anchor : Store preset fork}
 
 /-- An honest vote names its voter's head checkpoint, given history reads that agree with walks. -/
 private theorem HonestVoteData.target_read_of_history {store : Store preset fork}
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor starts at an epoch boundary, or is no later than the start of the target epoch.
+    -- The anchor block is at an epoch boundary, or its state is no later than the target epoch.
     {data : AttestationData}
     (after : isStartSlotAtEpoch preset anchorBlock.slot = .ok true ∨
       ∀ first, computeStartSlotAtEpoch preset data.target.epoch = .ok first →
         anchorState.slot ≤ first)
+    -- The store makes the vote as an honest validator.
     {slot : Slot} {committeeIndex : CommitteeIndex}
     (made : HonestVoteData config checks store slot committeeIndex data)
     -- A target read in lookahead from the head state after the anchor slot agrees with the walk.
@@ -114,6 +117,7 @@ private theorem HonestVoteData.target_read_of_history {store : Store preset fork
       lookaheadState config checks headState slot = .ok state →
       getBlockRootAtSlot state first = .ok data.target.root → anchorState.slot ≤ first →
       (·.root) <$> store.getAncestor ⟨head.root, .pending⟩ first = .ok data.target.root) :
+    -- The head's checkpoint block of the target epoch is the target root.
     ∃ head, store.getHead config = .ok head ∧
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root := by
   obtain ⟨head, block, headState, state, headOk, found, stored, advanced, dataOk⟩ := made
@@ -161,11 +165,14 @@ private theorem HonestVoteData.target_read_of_history {store : Store preset fork
 
 /-- An honest vote whose head is not the anchor block names the checkpoint of its voter's head. -/
 theorem HonestVoteData.target_read_of_ne_anchor {store : Store preset fork}
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- Nonzero state roots prevent repeated header filling.
     (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
       block.stateRoot ≠ Vector.replicate 32 0)
+    -- The store makes the vote as an honest validator.
     {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
     (made : HonestVoteData config checks store slot committeeIndex data)
     -- The anchor state is no later than the first slot of the target epoch.
@@ -174,6 +181,7 @@ theorem HonestVoteData.target_read_of_ne_anchor {store : Store preset fork}
     -- The block of the head is not the anchor block.
     (notAnchor : ∀ head block, store.getHead config = .ok head →
       store.blocks[head.root]? = some block → block ≠ anchorBlock) :
+    -- The head's checkpoint block of the target epoch is the target root.
     ∃ head, store.getHead config = .ok head ∧
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root :=
   made.target_read_of_history reachable anchorSlot (.inr after)

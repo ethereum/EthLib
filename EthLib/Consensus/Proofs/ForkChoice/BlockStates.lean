@@ -544,22 +544,26 @@ private theorem Store.Reachable.anchor_processSlots_root
     rw [header, reachable.root found, Except.ok.injEq] at cached
     exact cached.symm
 
-/-- A history root in lookahead agrees with the ancestor walk, from a block that is not the anchor.
-
-Each state of such a block comes from its parent, so it ties its header to the block. -/
+/-- A history root in lookahead agrees with the ancestor walk from a block other than the anchor. -/
 theorem Store.Reachable.lookahead_history_ancestor_of_ne_anchor
+    -- The store is reachable from the anchor, whose block is no later than its state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The held blocks have nonzero state roots.
     (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
       block.stateRoot ≠ Vector.replicate 32 0)
+    -- The store holds a state at `root`.
     {root readRoot : Root} {state advanced : BeaconState preset fork}
     {checks : SignatureChecks} {slot query : Slot}
     (stored : store.blockStates[root]? = some state)
     -- The block at the root is not the anchor block.
     (notAnchor : ∀ block, store.blocks[root]? = some block → block ≠ anchorBlock)
+    -- A root read at `query` in the lookahead state of that state.
     (computed : lookaheadState config checks state slot = .ok advanced)
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
+    -- The query is at or after the anchor state.
     (later : anchorState.slot ≤ query) (status : PayloadStatus) :
+    -- The walk from the root to `query` reaches the read root.
     (·.root) <$> store.getAncestor ⟨root, status⟩ query = .ok readRoot := by
   rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
   · by_cases old : query < state.slot
@@ -681,10 +685,9 @@ private theorem stateTransition_currentJustified {checks : SignatureChecks}
   rw [(frame_processBlock run.block.processedOk).currentJustified]
   exact processSlots_currentJustified run.advancedOk sameEpoch
 
-/-- A descendant of a block in the same epoch keeps the current justified checkpoint of its state.
-
-No epoch step runs between the two blocks, and a block does not change that checkpoint. -/
+/-- A descendant of a block in one epoch keeps the current justified checkpoint of its state. -/
 theorem Store.Reachable.currentJustified_of_isAncestor
+    -- The store is reachable from the anchor, whose block is no later than its state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {root tip : Root} {rootBlock tipBlock : BeaconBlock preset fork}
