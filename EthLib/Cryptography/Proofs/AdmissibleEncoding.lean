@@ -12,6 +12,8 @@ The definitions and lemmas are those of [Brier et al., CRYPTO 2010][bcimrt], §3
 
 Distances are total variation, half the sum of the gaps that Brier et al. bound.
 
+Running times are not modelled, so a sampler here need not be efficient.
+
 [bcimrt]: https://eprint.iacr.org/2009/340
 -/
 
@@ -34,7 +36,7 @@ The image of a uniform input is within `ε` of uniform.
 
 On every point with a preimage, the sampler is within `ε` of a uniform preimage.
 
-The definition asks the sampler only where the fiber is not empty. -/
+The sampler is asked only where the fiber is not empty, and need not be efficient. -/
 structure IsAdmissible (F : S → R) (I : R → ProbComp S) (ε : ℝ) : Prop where
   /-- Regular: the image of a uniform input is within `ε` of uniform. -/
   regular : discreteTVDist (F <$> ($ᵗ S)) ($ᵗ R) ≤ ε
@@ -151,7 +153,9 @@ theorem IsGenAdmissible.comp {F : S → R} {G : R → T} {IF : R → ProbComp (O
   rw [add_comm ε₁]
   exact (discreteTVDist.triangle _ _ _).trans (add_le_add h₂ h₁)
 
-/-- The sampler that draws a uniform preimage, for a surjective encoding. -/
+/-- The sampler that draws a uniform preimage, for a surjective encoding.
+
+It need not be efficient: drawing a preimage may mean inverting the encoding. -/
 noncomputable def uniformPreimageSampler (F : S → R) (hF : Function.Surjective F) (r : R) :
     ProbComp (Option S) :=
   some <$> sampleUniformPreimage F r (preimage_nonempty F hF r)

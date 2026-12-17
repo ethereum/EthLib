@@ -10,13 +10,13 @@ import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
 
 A hash onto a finite set `R` can be built as `F (h m)`, from a random oracle `h` onto `S`.
 
-When the encoding `F : S → R` is admissible, that hash is indifferentiable from a random oracle.
+When the encoding `F : S → R` is generalized admissible, that hash is indifferentiable.
 
-This is Theorem 1 of [Brier, Coron, Icart, Madore, Randriam, Tibouchi, CRYPTO 2010][bcimrt].
+This is Lemma 11 of [Brier et al., CRYPTO 2010][bcimrt], the form of their Theorem 1 that composes.
 
-The proof follows the general form of their Appendix C.1.
+[RFC 9380 §10.1][rfc9380-10] cites it, among others, for the hash to a curve.
 
-[RFC 9380 §10.1][rfc9380-10] rests the hash to a curve on that result.
+Running times are not modelled: the simulator is bounded only in its calls to the random oracle.
 
 [bcimrt]: https://eprint.iacr.org/2009/340
 [rfc9380-10]: https://www.rfc-editor.org/rfc/rfc9380#section-10.1
@@ -59,7 +59,7 @@ It keeps the answers given so far.
 
 On a new message `m` it asks the random oracle onto `R` for `r`, and returns a preimage from `I r`.
 
-When the sampler fails, it returns a uniform element instead. -/
+When the sampler fails, a case the paper leaves open, it returns a uniform element. -/
 noncomputable def simulator [DecidableEq Msg] [SampleableType S] (I : R → ProbComp (Option S)) :
     QueryImpl (Msg →ₒ S) (StateT (Msg →ₒ S).QueryCache (OracleComp (RomSpec Msg R))) :=
   fun m => do
@@ -102,7 +102,9 @@ theorem asksOnce_simulator [DecidableEq Msg] [SampleableType S] (I : R → ProbC
 
 One simulator, which asks the random oracle onto `R` at most once per call, serves every game.
 
-A game with at most `q` calls tells the two worlds apart with chance at most `ε q`. -/
+A game with at most `q` calls tells the two worlds apart with chance at most `ε q`.
+
+Running times are not modelled, as in the indifferentiability of the permutation framework. -/
 def IndifferentiableRo (Msg : Type) [DecidableEq Msg] [SampleableType S] [SampleableType R]
     (F : S → R) (ε : ℕ → ℝ≥0∞) : Prop :=
   ∃ (σ : Type) (s₀ : σ) (Sim : QueryImpl (Msg →ₒ S) (StateT σ (OracleComp (RomSpec Msg R)))),
@@ -693,16 +695,17 @@ private theorem romProb_romGame_eq_eager [DecidableEq Msg] [SampleableType S] [S
   simp only [map_eq_bind_pure_comp, Function.comp_def]
   rw [← h3, h4, h2]
 
-/-- **A generalized admissible encoding gives an indifferentiable hash**, Lemma 11 of Brier et al.
+/-- **Against the simulator of Brier et al., a game wins about as often in both worlds.**
 
-A game with `q` calls tells the two worlds apart with chance at most `q ε`.
+A game with `q` calls has chances at most `q ε` apart, with the simulator built on the sampler.
 
-Brier et al. state `2 q ε` for their distance, which is twice the one here. -/
-theorem IsGenAdmissible.indifferentiableRo [DecidableEq Msg] [SampleableType S]
+This is the proof of Lemma 11 of Brier et al., with the simulator named. -/
+theorem IsGenAdmissible.romProb_simulator_close [DecidableEq Msg] [SampleableType S]
     [SampleableType R] [Fintype S] [DecidableEq R] {F : S → R} {I : R → ProbComp (Option S)}
-    {ε : ℝ} (h : IsGenAdmissible F I ε) :
-    IndifferentiableRo Msg F (fun q => q * ENNReal.ofReal ε) := by
-  refine ⟨_, ∅, simulator I, asksOnce_simulator I, fun game q hq => ?_⟩
+    {ε : ℝ} (h : IsGenAdmissible F I ε) (game : OracleComp (RoGameSpec Msg S R) Bool) {q : ℕ}
+    (hq : IsQueryBoundP game (isCall · = true) q) :
+    realProbRo F game ≤ romProb (romGame (simulator I) ∅ game) + q * ENNReal.ofReal ε ∧
+      romProb (romGame (simulator I) ∅ game) ≤ realProbRo F game + q * ENNReal.ofReal ε := by
   rw [realProbRo_eq_eager, romProb_romGame_eq_eager]
   let : MeasurableSpace (Bool × (Msg → Option (S × R))) := ⊤
   -- The two eager worlds differ by at most `ε` on each call.
@@ -720,5 +723,16 @@ theorem IsGenAdmissible.indifferentiableRo [DecidableEq Msg] [SampleableType S]
   · rw [measureETVDist_comm] at htv
     exact (prEvent_le_prEvent_add_measureETVDist _ _ _ measurable_from_top).trans
       (add_le_add le_rfl htv)
+
+/-- **A generalized admissible encoding gives an indifferentiable hash**, Lemma 11 of Brier et al.
+
+A game with `q` calls tells the two worlds apart with chance at most `q ε`.
+
+Brier et al. state `2 q ε` in a distance twice this one, over twice as many calls. -/
+theorem IsGenAdmissible.indifferentiableRo [DecidableEq Msg] [SampleableType S]
+    [SampleableType R] [Fintype S] [DecidableEq R] {F : S → R} {I : R → ProbComp (Option S)}
+    {ε : ℝ} (h : IsGenAdmissible F I ε) :
+    IndifferentiableRo Msg F (fun q => q * ENNReal.ofReal ε) :=
+  ⟨_, ∅, simulator I, asksOnce_simulator I, fun game _ hq => h.romProb_simulator_close game hq⟩
 
 end EthLib.Cryptography.AdmissibleEncoding
