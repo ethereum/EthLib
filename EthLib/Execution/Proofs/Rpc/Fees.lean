@@ -37,13 +37,17 @@ private theorem forkAfter_ge (r : BlockRecord) (config : ChainConfig) (time : Na
     · exact Nat.le_refl _
   · exact Nat.le_refl _
 
-/-- A fee history succeeds exactly when its percentiles strictly increase.
-
-The node must also hold the newest block, and the history is then that of its range. -/
+/-- A fee history succeeds exactly when its percentiles strictly increase. -/
 theorem feeHistory_eq_ok {v : ChainView} {count : Nat} {newest : BlockParam}
+    -- The reward percentiles and a fee history.
     {ps : List Percentile} {h : FeeHistory} :
+    -- The request gives the history `h` exactly when the facts below hold.
     v.feeHistory count newest ps = .ok h ↔
-      percentilesIncreasing ps = true ∧ ∃ last, v.resolve newest = .ok (some last) ∧
+      -- Each percentile is less than the next.
+      percentilesIncreasing ps = true ∧
+      -- The node holds the newest block, as `last`.
+      ∃ last, v.resolve newest = .ok (some last) ∧
+        -- The history is that of the range of blocks that ends at `last`, field by field.
         h = { oldestBlock := ((v.feeHistoryBlocks count last).head?.map
                 (·.block.header.number)).getD (last.block.header.number + 1)
               baseFeePerGas :=
@@ -133,20 +137,20 @@ theorem Valid.london_le_next {v : ChainView} {checkSeal : Bool} (hv : v.Valid ch
   cases hlast
   exact ⟨Nat.le_trans hLondon (forkAfter_ge _ _ _), Nat.le_trans hLondon hFork⟩
 
-/-- In a valid view, take a canonical block that is not the head.
-
-Let the fork that the history gives the next block be the fork of that block.
-
-Let the blob schedule that the chain sets at the next number be the same at both block times.
-
-The last blob base fee of the history is then the blob base fee of that next block. -/
-theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
+/-- In a valid view, the last blob base fee of a history is the blob base fee of the next block. -/
+theorem Valid.nextBlobBaseFee {v : ChainView} {checkSeal : Bool}
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- The canonical block at `i` is not the head.
     {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The fork that the history gives the next block is the fork of the next block.
     (hFork : v.canonical[i].feeHistoryFork v.config = v.canonical[i + 1].fork)
+    -- The blob schedule of the chain at the next number is the same at both block times.
     (hSched : v.config.blobScheduleAt v.canonical[i + 1].block.header.number
         v.canonical[i].block.header.timestamp.toNat =
       v.config.blobScheduleAt v.canonical[i + 1].block.header.number
         v.canonical[i + 1].block.header.timestamp.toNat) :
+    -- The blob base fee that the history gives after block `i` is that of the next block.
     v.canonical[i].nextBlobBaseFee v.config = v.canonical[i + 1].blobGasPrice v.config := by
   -- Before Dencun, both fees are 0.
   by_cases hd : .dencun ≤ v.canonical[i + 1].fork
@@ -365,18 +369,22 @@ theorem rewards_sorted (r : BlockRecord) {ps : List Percentile}
       (fun a b => by simpa using Nat.le_total a.1 b.1) r.tips).imp (by simp)
   exact pairwise_of_increasing (fun p q hpq => tipAt_mono hpq _ 0 _ hs) ps hps
 
-/-- Each reward is the tip of the first sorted transaction at which the gas reaches its share.
-
-The block has a transaction with a receipt, and the percentile is from 0 to 100.
-
-The share is of the gas of all the sorted transactions. -/
+/-- Each reward is the tip of the first sorted transaction at which the gas reaches its share. -/
 theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentile} {k : Nat}
-    (hk : k < ps.length) (hp : ps[k].num ≤ 100 * 10 ^ ps[k].exponent)
+    -- The position `k` is a percentile of the list.
+    (hk : k < ps.length)
+    -- That percentile is at most 100.
+    (hp : ps[k].num ≤ 100 * 10 ^ ps[k].exponent)
+    -- The block has a transaction with a receipt.
     (hne : r.sortedTips ≠ []) :
+    -- Some position `i` is a sorted transaction of the block.
     ∃ (i : Nat) (hi : i < r.sortedTips.length),
+      -- Reward `k` is the tip of transaction `i`.
       (r.rewards ps)[k]'(by simpa [rewards] using hk) = r.sortedTips[i].1 ∧
+      -- The gas up to and with `i` reaches percentile `k` of the gas of all sorted transactions.
       ps[k].num * (r.sortedTips.map Prod.snd).sum ≤
         ((r.sortedTips.take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
+      -- The gas up to and with any earlier transaction is less than that percentile of the gas.
       ∀ j < i, ((r.sortedTips.take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
         ps[k].num * (r.sortedTips.map Prod.snd).sum := by
   obtain ⟨i, hi, htip, hreach, hearlier⟩ :=

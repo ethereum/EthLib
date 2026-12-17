@@ -495,19 +495,29 @@ theorem servesStorageRanges_of_none
       slots = [] ∧ proof = [] := by
   simp [servesStorageRanges, h]
 
-/-- With the state, an answer follows the rule exactly when its ranges follow the wanted ones.
-
-It must hold a slot when one is wanted, and a range when an account is requested. -/
+/-- With the state, an answer follows the rule exactly when its ranges follow the wanted ones. -/
 theorem servesStorageRanges_of_some
+    -- The slots that the node holds under each state root, the request and the wanted ranges.
     {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} {wanted : List (List (RangeEntry ByteArray))}
+    -- The node has the state and every requested account, and the request wants `wanted`.
     (h : storageRangesWanted storage root accounts start = some wanted)
+    -- The ranges and the proof of the answer.
     {slots : List (List (RangeEntry ByteArray))} {proof : List ByteArray} :
+    -- The answer follows the rule.
     servesStorageRanges storage root accounts start slots proof = true ↔
-      (slots = [] ∨ ∃ (before : List (List (RangeEntry ByteArray)))
+      -- The answer holds no range.
+      (slots = [] ∨
+        -- Or its ranges are some ranges `before` followed by a last range `last`.
+        ∃ (before : List (List (RangeEntry ByteArray)))
           (last rest : List (RangeEntry ByteArray)),
-        slots = before ++ [last] ∧ before ++ [last ++ rest] <+: wanted) ∧
-        (wanted.flatten ≠ [] → slots.flatten ≠ []) ∧ (accounts ≠ [] → slots ≠ []) := by
+          slots = before ++ [last] ∧
+          -- And `before`, then `last` followed by some `rest`, start the wanted ranges.
+          before ++ [last ++ rest] <+: wanted) ∧
+        -- It holds a slot when one is wanted.
+        (wanted.flatten ≠ [] → slots.flatten ≠ []) ∧
+        -- It holds a range when an account is requested.
+        (accounts ≠ [] → slots ≠ []) := by
   simp only [servesStorageRanges, h, Bool.and_eq_true, rangesPrefix_iff, Bool.or_eq_true,
     List.isEmpty_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff]
   constructor
@@ -612,16 +622,23 @@ theorem le_of_servesStorageRanges_single
       · obtain rfl : range = last := by simpa using hl
         exact hfrom (range ++ rest) (by rw [← htail]; simp) entry (by simp [hentry])
 
-/-- A node with the root but without one of two requested accounts.
-
-It must send the empty reply, so it may not send a range for the other account. -/
+/-- A node with the root but without one of two requested accounts may not send a range. -/
 theorem servesStorageRanges_missing
+    -- The slots that the node holds under each state root, and the root.
     {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
-    {slotsOf : Hash32 → Option (List (RangeEntry ByteArray))} (hroot : storage root = some slotsOf)
+    -- The slots of each account under the root.
+    {slotsOf : Hash32 → Option (List (RangeEntry ByteArray))}
+    -- The node has the state of the root.
+    (hroot : storage root = some slotsOf)
+    -- Two requested accounts and a range.
     {present missing : Hash32} {range : List (RangeEntry ByteArray)}
+    -- The node does not have the account `missing`.
     (hmissing : slotsOf missing = none)
+    -- The starting hash and the proof of the answer.
     {start : Hash32} {proof : List ByteArray} :
+    -- One range for the other account, `present`, does not follow the rule.
     servesStorageRanges storage root [present, missing] start [range] proof = false ∧
+      -- That range followed by an empty one does not follow it either: only the empty reply does.
       servesStorageRanges storage root [present, missing] start [range, []] proof = false := by
   have hw : storageRangesWanted storage root [present, missing] start = none :=
     storageRangesWanted_eq_none_iff.mpr (.inr ⟨slotsOf, hroot, missing, by simp, hmissing⟩)

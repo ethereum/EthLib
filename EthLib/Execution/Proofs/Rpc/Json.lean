@@ -21,21 +21,29 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base
 open EthLib.Serialization.JsonRpc
 
-/-- A withdrawal decodes exactly when its object holds exactly its four fields.
-
-Its index, validator index and amount must decode as 64-bit numbers, and its address as 20 bytes.
-
-Each becomes that field of the withdrawal. -/
+/-- A withdrawal decodes exactly when its object holds exactly its four fields. -/
 theorem withdrawal_eq_ok_iff {j : Lean.Json} {w : Blocks.Withdrawal} :
+    -- The reader gives the withdrawal `w` exactly when the facts below hold.
     withdrawal j = .ok w ↔
+      -- The value is an object with the members `fs`.
       ∃ fs, fields "withdrawal" j = .ok fs ∧
+        -- The members are exactly the index, the validator index, the address and the amount.
         hasExactly fs ["index", "validatorIndex", "address", "amount"] = true ∧
+        -- The member `index` holds the value `index`.
         ∃ index validator recipient amount, fs.lookup "index" = some index ∧
-          fs.lookup "validatorIndex" = some validator ∧ fs.lookup "address" = some recipient ∧
+          -- The member `validatorIndex` holds the value `validator`.
+          fs.lookup "validatorIndex" = some validator ∧
+          -- The member `address` holds the value `recipient`.
+          fs.lookup "address" = some recipient ∧
+          -- The member `amount` holds the value `amount`.
           fs.lookup "amount" = some amount ∧
+          -- The index decodes as a 64-bit number, which is the index of `w`.
           uint64 "index" index = .ok w.index ∧
+          -- The validator index decodes as a 64-bit number, which is that of `w`.
           uint64 "validatorIndex" validator = .ok w.validatorIndex ∧
+          -- The address decodes as 20 bytes, which are the address of `w`.
           address "address" recipient = .ok w.address ∧
+          -- The amount decodes as a 64-bit number, which is the amount of `w`.
           uint64 "amount" amount = .ok w.amount := by
   unfold withdrawal
   simp only [bind_ok_iff]

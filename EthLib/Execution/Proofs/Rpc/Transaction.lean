@@ -94,15 +94,20 @@ private theorem names_subset (gp : Nat) (tx : Transaction) :
   repeat' rcases hp with rfl | hp
   all_goals simp [txNames]
 
-/-- The object of a transaction, after other fields, reads each of its fields by its name.
-
-A field that is `null` reads as absent. -/
-private theorem fields_transaction (extra : List (String × Lean.Json)) (gp : Nat)
-    (tx : Transaction) (hx : extra.Pairwise fun a b => a.1 ≠ b.1)
+/-- The object of a transaction, after other fields, reads each of its fields by its name. -/
+private theorem fields_transaction
+    -- The other fields, the gas price and the transaction.
+    (extra : List (String × Lean.Json)) (gp : Nat) (tx : Transaction)
+    -- The other fields have distinct names.
+    (hx : extra.Pairwise fun a b => a.1 ≠ b.1)
+    -- No other field has a name that a field of a transaction can have.
     (hdis : ∀ p ∈ extra, p.1 ∉ txNames) :
+    -- The object, the other fields then those of the transaction, reads as the fields `fs`.
     ∃ fs, fields "transaction" (Lean.Json.mkObj (extra ++ transactionFields gp tx)) = .ok fs ∧
+      -- Each name of a transaction field finds in `fs` its field, and a `null` field is absent.
       (∀ k ∈ txNames, fs.lookup k = ((transactionFields gp tx).lookup k).filter
         fun v => !v.isNull) ∧
+      -- Each field of the transaction that is not `null` reads from `fs` by its name.
       ∀ k v, (transactionFields gp tx).lookup k = some v → v.isNull = false →
         field "transaction" fs k = .ok v := by
   have hd : (extra ++ transactionFields gp tx).Pairwise fun a b => a.1 ≠ b.1 := by

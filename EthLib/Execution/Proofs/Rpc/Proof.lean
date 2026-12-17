@@ -257,22 +257,29 @@ private theorem getD_storage (state : State) (a : Address) (key : Bytes32) :
   rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?]
   cases state.storage[a]? <;> simp
 
-/-- The fields of a built answer: the address, the account fields and the keys in order.
-
-For an account, the words are those of the storage.
-
-For an address with no account, the hashes are zero, and each slot has the word zero and no node.
--/
+/-- The fields of a built answer: the address, the account fields and the keys in order. -/
 private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : Address}
+    -- The requested keys and the answer.
     {keys : List StorageKey} {answer : AccountProof}
+    -- The answer is the one that the state builds for the address and the keys.
     (hp : AccountProof.ofState hash state a keys = .ok answer) :
-    answer.address = a ∧ answer.nonce = (state.accounts[a]?.getD EMPTY_ACCOUNT).nonce ∧
+    -- The answer gives the requested address.
+    answer.address = a ∧
+      -- Its nonce is that of the account, or 0 when the state has no account at the address.
+      answer.nonce = (state.accounts[a]?.getD EMPTY_ACCOUNT).nonce ∧
+      -- Its balance is that of the account, or 0 when the state has no account at the address.
       answer.balance = (state.accounts[a]?.getD EMPTY_ACCOUNT).balance ∧
+      -- Its slots give the requested keys, in order.
       answer.storageProof.map (·.key) = keys ∧
+      -- The next part holds when the state has an account at the address.
       (state.accounts[a]?.isSome = true →
+        -- The words of the slots are those of the storage at the keys, in order.
         answer.storageProof.map (·.value) = keys.map fun key => state.getStorage a key.slot) ∧
+      -- The last part holds when the state has no account at the address.
       (state.accounts[a]? = none →
+        -- The code hash and the storage root of the answer are zero.
         answer.codeHash = Vector.replicate 32 0 ∧ answer.storageHash = Vector.replicate 32 0 ∧
+          -- Each slot has the word zero and no proof node.
           ∀ s ∈ answer.storageProof, s.value = 0 ∧ s.proof = []) := by
   unfold AccountProof.ofState at hp
   obtain ⟨_, _, hp⟩ := bind_ok_iff.mp hp
@@ -394,18 +401,21 @@ theorem accountProof_of_le {v : ChainView} {a : Address} {keys : List StorageKey
 
 /-- When the proof query answers, it agrees with the account queries of the same block. -/
 theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey}
-    {p : BlockParam} {answer : AccountProof} (h : v.accountProof a keys p = .ok answer) :
+    -- The block parameter and the answer.
+    {p : BlockParam} {answer : AccountProof}
+    -- The proof query answers `answer` at the block that `p` names.
+    (h : v.accountProof a keys p = .ok answer) :
     -- Its balance and nonce are the answers of the balance and nonce queries.
     v.balance a p = .ok answer.balance ∧ v.nonce a p = .ok answer.nonce ∧
       -- It echoes the address and the keys, in order.
       answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
-      -- The block resolves.
-      --
-      -- When its state has the account, the words come from the storage query.
-      ∃ r, v.resolve p = .ok (some r) ∧ (r.state.accounts[a]?.isSome = true →
-        -- They are the answers of the one-key storage query, in order.
-        keys.mapM (fun key => v.storageAt a key.slot p) =
-          .ok (answer.storageProof.map (·.value))) := by
+      -- The parameter resolves to a block record `r`.
+      ∃ r, v.resolve p = .ok (some r) ∧
+        -- The next part holds when the state after that block has an account at the address.
+        (r.state.accounts[a]?.isSome = true →
+          -- The words of the answer are those of the one-key storage query, in order.
+          keys.mapM (fun key => v.storageAt a key.slot p) =
+            .ok (answer.storageProof.map (·.value))) := by
   obtain ⟨r, hr, hp⟩ := accountProof_eq_ok h
   obtain ⟨h1, h2, h3, h4, h5, -⟩ := ofState_spec hp
   refine ⟨ofBlock_eq_ok.mpr ⟨r, hr, ?_⟩, ofBlock_eq_ok.mpr ⟨r, hr, ?_⟩, h1, h4, r, hr,
@@ -431,20 +441,27 @@ theorem accountProof_absent {v : ChainView} {a : Address} {keys : List StorageKe
   rw [hrr] at hp
   exact (ofState_spec hp).2.2.2.2.2 hnone
 
-/-- Completeness: at a canonical block of a valid view, the answer passes the check.
-
-The check is against the state root of the header of the block.
-
-It reports the account present exactly when the state after the block has it.
-
-When the answer does not pass the check, a search finds two keys with one hash. -/
-theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
-    {p : BlockParam} {r : BlockRecord} (hres : v.resolve p = .ok (some r)) (hr : r ∈ v.canonical)
+/-- Completeness: at a canonical block of a valid view, the answer passes the check. -/
+theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool}
+    -- The view is valid.
+    (hv : v.Valid checkSeal)
+    -- The block parameter and a block record.
+    {p : BlockParam} {r : BlockRecord}
+    -- The parameter resolves to the block of `r`.
+    (hres : v.resolve p = .ok (some r))
+    -- That block is on the canonical chain.
+    (hr : r ∈ v.canonical)
+    -- The address, the requested keys and the answer.
     {a : Address} {keys : List StorageKey} {answer : AccountProof}
+    -- The proof query answers `answer` at that block.
     (h : v.accountProof a keys p = .ok answer) :
+    -- Against the header's state root, the check gives the outcome of the state after the block.
     answer.verify keccak256 r.block.header.stateRoot =
+        -- That outcome has the account present exactly when the state after the block has it.
         .ok (AccountProof.outcomeOfState r.state a keys) ∨
+      -- Or the search over the keys that the tries of the answer read returns a pair.
       ∃ pair, AccountProof.findAnswerCollision keccak256 r.state a keys = some pair ∧
+        -- That pair is two different keys with one hash.
         IsCollision keccak256 pair := by
   obtain ⟨r', hr', hp⟩ := accountProof_eq_ok h
   have hrr : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hres))

@@ -101,24 +101,35 @@ theorem traceTransaction_failed {fork : Fork} (config : TraceConfig)
 
 /-! ## The trace of a block -/
 
-/-- The fold of the block trace runs the transactions as the body does, and adds their traces.
-
-The trace at each position is the trace of that transaction, after the transactions before it. -/
+/-- The fold of the block trace runs the transactions as the body does, and adds their traces. -/
 private theorem foldlM_trace {fork : Fork} {α : Type}
+    -- The tracer of a transaction.
     (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α)
+    -- The environment of the block.
     (env : BlockEnvironment fork) :
+    -- The transactions with their indices, the outputs at the start and at the end, and traces.
     ∀ (pairs : List (Transaction × Nat)) (before after : BodyOutput fork)
       (traces traces' : List α),
+      -- The fold of the block trace goes from `before` and `traces` to `after` and `traces'`.
       pairs.foldlM (fun (before, traces) (tx, index) => do
           let t ← trace env index before tx
           let after ← applyTransaction env index before tx
           return (after, traces ++ [t])) (before, traces) = .ok (after, traces') →
+      -- The fold of the body goes from `before` to `after`.
       pairs.foldlM (fun before (tx, index) => applyTransaction env index before tx) before =
           .ok after ∧
-        ∃ added, traces' = traces ++ added ∧ added.length = pairs.length ∧
-          ∀ i t, added[i]? = some t → ∃ tx index mid, pairs[i]? = some (tx, index) ∧
+        -- The traces `traces'` are `traces` with a list `added` after them.
+        ∃ added, traces' = traces ++ added ∧
+          -- That list has one trace per transaction.
+          added.length = pairs.length ∧
+          -- Take the trace `t` at a position `i` of `added`.
+          ∀ i t, added[i]? = some t →
+            -- The pair at that position is a transaction `tx` with its index.
+            ∃ tx index mid, pairs[i]? = some (tx, index) ∧
+            -- The transactions before it run in the body from `before` to `mid`.
             (pairs.take i).foldlM (fun before (tx, index) => applyTransaction env index before tx)
               before = .ok mid ∧
+            -- The trace `t` is the trace of `tx` after them.
             trace env index mid tx = .ok t := by
   intro pairs
   induction pairs with
@@ -151,17 +162,20 @@ private theorem foldlM_trace {fork : Fork} {α : Type}
         rw [List.take_succ_cons, List.foldlM_cons]
         exact bind_ok_iff.mpr ⟨mid, hnext, hf⟩
 
-/-- A fold of the body that runs has a fold of the block trace, from any traces.
-
-The trace of a transaction must succeed whenever the body runs it. -/
+/-- A fold of the body that runs has a fold of the block trace, from any traces. -/
 private theorem foldlM_trace_of_ok {fork : Fork} {α : Type}
+    -- The tracer of a transaction and the environment of the block.
     {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
     {env : BlockEnvironment fork}
+    -- The trace of a transaction succeeds whenever the body runs it.
     (traces_ok : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
       ∃ t, trace env index before tx = .ok t) :
+    -- The transactions with their indices, the outputs at the start and at the end, and traces.
     ∀ (pairs : List (Transaction × Nat)) (before after : BodyOutput fork) (traces : List α),
+      -- The fold of the body goes from `before` to `after`.
       pairs.foldlM (fun before (tx, index) => applyTransaction env index before tx) before =
           .ok after →
+      -- The fold of the block trace goes from `before` and `traces` to `after` and some traces.
       ∃ traces', pairs.foldlM (fun (before, traces) (tx, index) => do
           let t ← trace env index before tx
           let after ← applyTransaction env index before tx
@@ -227,17 +241,20 @@ theorem traceBlock_eq_ok (config : TraceConfig) {chain : BlockChain} {fork : For
         traceTransactionAt config chain block i = .ok (some traces[i]) :=
   traceBlockWith_eq_ok h
 
-/-- A block whose transactions run after the start of its body has a trace.
-
-The tracer of a transaction must succeed whenever the body runs that transaction. -/
+/-- A block whose transactions run after the start of its body has a trace. -/
 theorem traceBlockWith_ok {chain : BlockChain} {fork : Fork} {α : Type}
+    -- The block, the tracer, the environment, the body state and the output.
     {block : Block fork Transaction}
     {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
     {env : BlockEnvironment fork} {body : BodyState} {output : BodyOutput fork}
+    -- The tracer of a transaction succeeds whenever the body runs that transaction.
     (traces_ok : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
       ∃ t, trace env index before tx = .ok t)
+    -- The start of the body gives the environment `env` and the body state `body`.
     (start : bodyStart chain block = .ok (env, body))
+    -- The transactions of the block run from `body` to `output`.
     (h : applyTransactions env body block.transactions = .ok output) :
+    -- The trace of the block succeeds.
     ∃ traces, traceBlockWith chain block trace = .ok traces := by
   have hfold : block.transactions.zipIdx.foldlM
       (fun before (tx, index) => applyTransaction env index before tx)
@@ -253,15 +270,21 @@ theorem traceBlock_ok (config : TraceConfig) {chain : BlockChain} {fork : Fork}
     ∃ traces, traceBlock config chain block = .ok traces :=
   traceBlockWith_ok (traceTransaction_ok config env) start h
 
-/-- A block that passes its transition has a trace, with one entry per receipt of its body.
-
-From Byzantium, each entry failed exactly when the receipt of its transaction says so. -/
+/-- A block that passes its transition has a trace, with one entry per receipt of its body. -/
 theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {fork : Fork}
+    -- The block, whether the seal is checked, and the state after the block.
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
+    -- The transition of the block succeeds with `post`.
     (h : stateTransition chain block checkSeal = .ok post) :
+    -- The trace of the block succeeds with `traces`.
     ∃ traces result, traceBlock config chain block = .ok traces ∧
-      runBody chain block = .ok result ∧ result.output.receipts.length = traces.length ∧
+      -- The run of its body succeeds with `result`.
+      runBody chain block = .ok result ∧
+      -- The body has one receipt per entry of the trace.
+      result.output.receipts.length = traces.length ∧
+      -- From Byzantium, take the entry at a position `i` of the trace.
       ∀ (since : .byzantium ≤ fork) i (hi : i < traces.length),
+        -- Its receipt says success exactly when the entry did not fail.
         result.output.receipts[i]?.map (·.2.outcome) =
           some (.status since (!traces[i].failed)) := by
   obtain ⟨run, -⟩ := stateTransition_steps h

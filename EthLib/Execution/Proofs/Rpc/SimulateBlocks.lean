@@ -39,17 +39,24 @@ open EthLib.Execution.Transactions
 
 /-- A simulated block unfolded into its parent, its header, its hash and the chain after it. -/
 private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
+    -- The number, the time, the gas budgets, the request, the mode and the block.
     {number time budget budget' : Nat} {request : BlockStateCall} {validation : Bool}
     {b : SimulatedBlock}
+    -- Simulating the block on `chain` succeeds with the chain `chain'`, the budget left and `b`.
     (h : simulateBlock chain base fork number time request validation budget =
       .ok (chain', budget', b)) :
+    -- The chain ends with a block `parent`.
     ∃ parent parentHash, chain.recent.getLast? = some parent ∧
+      -- The header of `parent` has the hash `parentHash`.
       parent.header.hash = .ok parentHash ∧
+      -- There are a body result, transactions, withdrawals, a hash, a chain and senders.
       ∃ (result : BodyResult fork) (txs : List Transaction)
         (ws : Since .shapella fork (List Withdrawal)) (hash : Hash32)
         (c : BlockChain) (senders : List Address),
+        -- The simulated header, filled from the result of the body, has the hash `hash`.
         (fillHeader (simulatedHeader chain.config fork base parent parentHash number time
           request.blockOverrides validation) result.output result.roots).hash = .ok hash ∧
+        -- The block `b` holds that header with `txs` and `ws`, `hash`, the result and `senders`.
         b = ⟨{ fork := fork
                block := ⟨fillHeader (simulatedHeader chain.config fork base parent parentHash
                  number time request.blockOverrides validation) result.output result.roots,
@@ -58,6 +65,7 @@ private theorem simulateBlock_spec {chain chain' : BlockChain} {base : RecentBlo
                state := result.post
                receipts := result.output.receipts
                logs := result.output.logs }, senders, result.output.results⟩ ∧
+        -- The chain `chain'` is `c` with that block and the post-state added.
         chain' = c.addBlock (⟨fillHeader (simulatedHeader chain.config fork base parent parentHash
           number time request.blockOverrides validation) result.output result.roots, txs, [], ws⟩ :
           Block fork Transaction) result.post := by
@@ -94,20 +102,23 @@ theorem simulateBlock_eq_error_of_excess {chain : BlockChain} {base parent : Rec
       .error (callInternalError "the excess blob gas is 2^64 or more") := by
   simp [simulateBlock, hParent, ensure, Nat.not_lt.mpr big, bind, Except.bind]
 
-/-- A simulated block follows the last block of its chain, at the number that it is given.
-
-Its parent hash is the hash of the header of that block.
-
-Its hash is the hash of its own header, and the chain after it ends with it. -/
+/-- A simulated block follows the last block of its chain, at the number that it is given. -/
 theorem simulateBlock_links {chain chain' : BlockChain} {base : RecentBlock} {fork : Fork}
+    -- The number, the time, the gas budgets, the request, the mode and the block.
     {number time budget budget' : Nat} {request : BlockStateCall} {validation : Bool}
     {b : SimulatedBlock}
+    -- Simulating the block on `chain` succeeds with the chain `chain'`, the budget left and `b`.
     (h : simulateBlock chain base fork number time request validation budget =
       .ok (chain', budget', b)) :
+    -- The chain ends with a block `parent`.
     (∃ parent, chain.recent.getLast? = some parent ∧
+      -- The parent hash of the block is the hash of the header of `parent`.
       parent.header.hash = .ok b.record.block.header.parentHash) ∧
+    -- The block has the number that it is given.
     b.record.block.header.number = number ∧
+    -- Its hash is the hash of its own header.
     b.record.block.header.hash = .ok b.record.hash ∧
+    -- The chain after it ends with it.
     chain'.recent.getLast? = some b.record.recent := by
   obtain ⟨parent, ph, hP, hph, res, txs, ws, hash, c, senders, hh, rfl, rfl⟩ :=
     simulateBlock_spec h
@@ -126,18 +137,24 @@ theorem simulateBlock_baseFee {chain chain' : BlockChain} {base : RecentBlock} {
     simulateBlock_spec h
   simp [fillHeader, simulatedHeader, hNone]
 
-/-- Without validation, BASEFEE reads 0 in a simulated block whose base fee is not overridden.
-
-Its body runs in the environment of its header, whose base fee BASEFEE reads. -/
+/-- Without validation, BASEFEE reads 0 in a simulated block whose base fee is not overridden. -/
 theorem simulateBlock_environment_baseFee {chain chain' : BlockChain} {base : RecentBlock}
+    -- The fork, the number, the time, the gas budgets, the request and the block.
     {fork : Fork} {number time budget budget' : Nat} {request : BlockStateCall}
     {b : SimulatedBlock}
+    -- Simulating the block without validation succeeds with the chain `chain'` and `b`.
     (h : simulateBlock chain base fork number time request false budget =
       .ok (chain', budget', b))
-    (hNone : request.blockOverrides.baseFeePerGas = none) (hLondon : .london ≤ b.record.fork)
+    -- The request does not override the base fee.
+    (hNone : request.blockOverrides.baseFeePerGas = none)
+    -- The block is at London or later.
+    (hLondon : .london ≤ b.record.fork)
+    -- A chain configuration, the recent hashes and the blob gas price of the environment.
     (config : ChainConfig) (hashes : List Hash32) (blobGasPrice : Option Nat) :
+    -- The environment of its header, whose base fee BASEFEE reads, has a base fee of 0.
     (blockEnvironment config hashes b.record.block.header blobGasPrice).baseFeePerGas hLondon =
       0 :=
+  -- The body of the block runs in that environment.
   simulateBlock_baseFee h hNone hLondon
 
 /-- A block simulated without calls has no transactions. -/
@@ -160,20 +177,21 @@ theorem simulateBlock_transactions {chain chain' : BlockChain} {base : RecentBlo
     rfl
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- A plan holds the planned blocks of the request after its base block.
-
-They pass the order check.
-
-Each has the fork that is active at its number and time. -/
+/-- A plan holds the planned blocks of the request after its base block, in order, with forks. -/
 private theorem planSimulate_spec {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
+    -- The choices of the node and the plan.
     {choices : SimulateChoices} {plan : SimulatePlan}
+    -- Planning the simulation gives `plan`.
     (h : v.planSimulate payload p choices = .ok plan) :
+    -- The plan holds the planned blocks of the request after its base block.
     plan.blocks.map Prod.fst = planBlocks choices.blockTime plan.base.block.header.number
       plan.base.block.header.timestamp.toNat payload.blockStateCalls ∧
+    -- They pass the order check.
     checkOrder choices.blockTime plan.base.block.header.number
       plan.base.block.header.timestamp.toNat (planBlocks choices.blockTime
         plan.base.block.header.number plan.base.block.header.timestamp.toNat
         payload.blockStateCalls) = .ok () ∧
+    -- Each has the fork that is active at its number and time.
     ∀ x ∈ plan.blocks, v.config.activeFork x.1.number x.1.time = some x.2 := by
   simp only [ChainView.planSimulate] at h
   obtain ⟨r, -, h⟩ := bind_ok_iff.mp h
@@ -239,16 +257,19 @@ theorem planSimulate_lt_two_pow {v : ChainView} {payload : SimulatePayload} {p :
   rw [← hMap]
   exact List.mem_map_of_mem hx
 
-/-- A property that each gap block keeps holds after the gap blocks.
-
-The number grows by the gap. -/
+/-- A property that each gap block keeps holds after them, and the number grows by the gap. -/
 private theorem gaps_invariant {config : ChainConfig} {base : RecentBlock} {validation : Bool}
+    -- A property of a step.
     (Q : SimulateStep → Prop)
+    -- An empty block simulated at the next number after a step with `Q` keeps `Q`.
     (gapStep : ∀ (t : SimulateStep) fork n time chain budget blk, Q t → n = t.number + 1 →
       simulateBlock t.chain base fork n time {} validation t.budget = .ok (chain, budget, blk) →
       Q ⟨chain, budget, n, time, t.blocks ++ [blk]⟩)
+    -- The number before the gap, and the time of each gap block.
     (N : Nat) (T : Nat → Nat) :
+    -- Take `g` gap blocks and a step `s` that has `Q` and the number `N`.
     ∀ (g : Nat) (s s' : SimulateStep), Q s → s.number = N →
+      -- The gap blocks at the numbers `N + 1 + k` and the times `T k` run from `s` to `s'`.
       ((List.range g).map fun k => (N + 1 + k, T k)).foldlM (init := s)
         (fun (s : SimulateStep) (number, time) => do
           let some fork := config.activeFork number time
@@ -257,7 +278,10 @@ private theorem gaps_invariant {config : ChainConfig} {base : RecentBlock} {vali
             simulateBlock s.chain base fork number time {} validation s.budget
           return ({ chain, budget, number, time, blocks := s.blocks ++ [block] } :
             SimulateStep)) = .ok s' →
-      Q s' ∧ s'.number = N + g := by
+      -- The step `s'` has `Q`.
+      Q s' ∧
+      -- Its number is `N + g`.
+      s'.number = N + g := by
   intro g
   induction g with
   | zero =>
@@ -281,16 +305,23 @@ private theorem gaps_invariant {config : ChainConfig} {base : RecentBlock} {vali
 
 /-- A property that each gap block and the planned block keep holds after the next step. -/
 private theorem next_invariant {config : ChainConfig} {base : RecentBlock} {validation : Bool}
+    -- The block time, a property of a step, two steps, the planned block and its fork.
     {blockTime : Nat} (Q : SimulateStep → Prop) {s s' : SimulateStep} {b : PlannedBlock}
     {fork : Fork}
+    -- An empty block simulated at the next number after a step with `Q` keeps `Q`.
     (gapStep : ∀ (t : SimulateStep) fork n time chain budget blk, Q t → n = t.number + 1 →
       simulateBlock t.chain base fork n time {} validation t.budget = .ok (chain, budget, blk) →
       Q ⟨chain, budget, n, time, t.blocks ++ [blk]⟩)
+    -- The planned block keeps `Q` after a step with `Q` at the number of `s` plus the gap.
     (plannedStep : ∀ (t : SimulateStep) chain budget blk, Q t → t.number = s.number + b.gap →
       simulateBlock t.chain base fork b.number b.time b.request validation t.budget =
         .ok (chain, budget, blk) →
       Q ⟨chain, budget, b.number, b.time, t.blocks ++ [blk]⟩)
-    (hs : Q s) (h : SimulateStep.next config base validation blockTime s (b, fork) = .ok s') :
+    -- The step `s` has `Q`.
+    (hs : Q s)
+    -- The next step from `s` with the planned block `b` at `fork` gives `s'`.
+    (h : SimulateStep.next config base validation blockTime s (b, fork) = .ok s') :
+    -- The step `s'` has `Q`.
     Q s' := by
   simp only [SimulateStep.next] at h
   obtain ⟨t, hGaps, h⟩ := bind_ok_iff.mp h
@@ -314,26 +345,44 @@ private theorem next_number {config : ChainConfig} {base : RecentBlock} {validat
 
 /-- The links of the blocks so far after a base block, kept when one more block is simulated. -/
 private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : RecentBlock}
+    -- The fork, number, time and request of the new block, the mode, and what it gives.
     {fork : Fork} {n time : Nat} {request : BlockStateCall} {validation : Bool}
     {chain : BlockChain} {budget : Nat} {blk : SimulatedBlock}
-    (hQ : t.number = N0 + t.blocks.length ∧
+    -- The step `t` holds the links of its blocks after a base block of number `N0` and hash `H0`.
+    (hQ :
+      -- The number of `t` is `N0` plus the count of its blocks.
+      t.number = N0 + t.blocks.length ∧
+      -- The block at index `i`, from 0, has the number `N0 + i + 1`.
       (∀ i (hi : i < t.blocks.length), t.blocks[i].record.block.header.number = N0 + i + 1) ∧
+      -- The first block has the parent hash `H0`.
       (∀ b ∈ t.blocks.head?, b.record.block.header.parentHash = H0) ∧
+      -- Each other block has the hash of the one before as parent hash.
       (∀ i (hi : i + 1 < t.blocks.length),
         t.blocks[i + 1].record.block.header.parentHash = t.blocks[i].record.hash) ∧
+      -- The hash of each block is the hash of its header.
       (∀ b ∈ t.blocks, b.record.block.header.hash = .ok b.record.hash) ∧
+      -- The chain of `t` ends with a block whose header hash is that of the last block, else `H0`.
       (∃ r, t.chain.recent.getLast? = some r ∧
         r.header.hash = .ok ((t.blocks.getLast?.map (·.record.hash)).getD H0)))
+    -- The new block has the number after that of `t`.
     (hn : n = t.number + 1)
+    -- Simulating it on the chain of `t` succeeds with `chain`, `budget` and the block `blk`.
     (hBlk : simulateBlock t.chain base fork n time request validation t.budget =
       .ok (chain, budget, blk)) :
+    -- The step `u` adds `blk` to the blocks of `t`.
     let u : SimulateStep := ⟨chain, budget, n, time, t.blocks ++ [blk]⟩
+    -- The number of `u` is `N0` plus the count of its blocks.
     u.number = N0 + u.blocks.length ∧
+      -- The block at index `i`, from 0, has the number `N0 + i + 1`.
       (∀ i (hi : i < u.blocks.length), u.blocks[i].record.block.header.number = N0 + i + 1) ∧
+      -- The first block has the parent hash `H0`.
       (∀ b ∈ u.blocks.head?, b.record.block.header.parentHash = H0) ∧
+      -- Each other block has the hash of the one before as parent hash.
       (∀ i (hi : i + 1 < u.blocks.length),
         u.blocks[i + 1].record.block.header.parentHash = u.blocks[i].record.hash) ∧
+      -- The hash of each block is the hash of its header.
       (∀ b ∈ u.blocks, b.record.block.header.hash = .ok b.record.hash) ∧
+      -- The chain of `u` ends with a block whose header hash is that of the last block, else `H0`.
       (∃ r, u.chain.recent.getLast? = some r ∧
         r.header.hash = .ok ((u.blocks.getLast?.map (·.record.hash)).getD H0)) := by
   obtain ⟨hNum, hNums, hHead, hLinks, hHashes, r, hr, hrHash⟩ := hQ
@@ -392,9 +441,12 @@ private theorem links_snoc {N0 : Nat} {H0 : Hash32} {t : SimulateStep} {base : R
 theorem simulateBlocks_links {v : ChainView}
     -- The view must hold the hash of the header of each canonical block, as a valid view does.
     (hHash : ∀ r ∈ v.canonical, r.block.header.hash = .ok r.hash) {payload : SimulatePayload}
+    -- The block parameter, the choices of the node, the plan and the blocks.
     {p : BlockParam} {choices : SimulateChoices}
     {plan : SimulatePlan} {blocks : List SimulatedBlock}
+    -- Planning the simulation gives `plan`.
     (hPlan : v.planSimulate payload p choices = .ok plan)
+    -- Simulating the blocks gives `blocks`.
     (h : v.simulateBlocks payload p choices = .ok blocks) :
     -- There is one block for each planned block and each gap block before it.
     blocks.length = PlannedBlock.count (plan.blocks.map Prod.fst) ∧
@@ -491,21 +543,21 @@ theorem simulateBlocks_links {v : ChainView}
         omega
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- A property holds for each block of a simulation, gap blocks included.
-
-Each block simulated from the base block with an empty request, as a gap block is, must have it.
-
-Each block of the plan, simulated from the base block at its fork with its request, must have it.
--/
+/-- A property holds for each block of a simulation, gap blocks included. -/
 theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
+    -- The choices of the node, the blocks and a property of a simulated block.
     {choices : SimulateChoices} {blocks : List SimulatedBlock} (P : SimulatedBlock → Prop)
+    -- Simulating the blocks gives `blocks`.
     (h : v.simulateBlocks payload p choices = .ok blocks)
+    -- Each block simulated from the base block with an empty request, as a gap block is, has it.
     (gap : ∀ plan, v.planSimulate payload p choices = .ok plan →
       ∀ chain fork number time budget chain' budget' b, simulateBlock chain plan.base.recent fork
         number time {} payload.validation budget = .ok (chain', budget', b) → P b)
+    -- Each block of the plan, simulated from the base block at its fork with its request, has it.
     (planned : ∀ plan, v.planSimulate payload p choices = .ok plan → ∀ x ∈ plan.blocks,
       ∀ chain budget chain' budget' b, simulateBlock chain plan.base.recent x.2 x.1.number
         x.1.time x.1.request payload.validation budget = .ok (chain', budget', b) → P b) :
+    -- Each block of `blocks` has the property.
     ∀ b ∈ blocks, P b := by
   simp only [ChainView.simulateBlocks] at h
   obtain ⟨plan, hPlan, h⟩ := bind_ok_iff.mp h
@@ -546,21 +598,24 @@ theorem simulateBlocks_forall {v : ChainView} {payload : SimulatePayload} {p : B
           exact planned plan hPlan _ (hx _ List.mem_cons_self) _ _ _ _ _ hBlk
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- With validation off, every block whose base fee is not overridden has a base fee of 0.
-
-A block at the number of a planned block takes the overrides of its request.
-
-For a gap block, the caller shows that no planned block has its number.
-
-That holds whatever the base fee of the block before it. -/
+/-- With validation off, every block whose base fee is not overridden has a base fee of 0. -/
 theorem simulateBlocks_baseFee {v : ChainView} {payload : SimulatePayload} {p : BlockParam}
+    -- The choices of the node, the plan and the blocks.
     {choices : SimulateChoices} {plan : SimulatePlan} {blocks : List SimulatedBlock}
+    -- Planning the simulation gives `plan`.
     (hPlan : v.planSimulate payload p choices = .ok plan)
-    (h : v.simulateBlocks payload p choices = .ok blocks) (hOff : payload.validation = false) :
+    -- Simulating the blocks gives `blocks`.
+    (h : v.simulateBlocks payload p choices = .ok blocks)
+    -- The payload turns validation off.
+    (hOff : payload.validation = false) :
+    -- Take a block `b` of `blocks`.
     ∀ b ∈ blocks,
+      -- No planned block at the number of `b`, whose overrides `b` takes, overrides the base fee.
       (∀ x ∈ plan.blocks, x.1.number = b.record.block.header.number →
         x.1.request.blockOverrides.baseFeePerGas = none) →
+      -- From London, `b` has a base fee of 0, whatever the base fee of the block before it.
       ∀ hLondon : .london ≤ b.record.fork, b.record.block.header.baseFeePerGas hLondon = 0 := by
+  -- For a gap block, the caller shows that no planned block has its number.
   refine simulateBlocks_forall _ h ?_ ?_
   · intro _ _ _ _ _ _ _ _ _ _ hBlk _ hLondon
     rw [hOff] at hBlk
@@ -688,27 +743,40 @@ theorem applyTransactions_ne_senderNotEoa {fork : Fork} {env : Evm.BlockEnvironm
 
 /-- A recovered sender passes the checks of a given sender, then the rule on its code. -/
 private theorem checkSender_signed {fork : Fork} {state : State.TransactionState}
+    -- The sender, the transaction, and whether the nonce check is skipped.
     {sender : Address} {tx : Transaction} {skip : Bool} :
+    -- The check of a sender that a signature names is the following.
     checkSender fork state sender tx true skip = (do
+      -- First the check of a sender that no signature names.
       checkSender fork state sender tx false skip
+      -- Then the code of the sender, else the error that the state misses that code.
       let code ← (state.getCode (state.getAccount sender).codeHash).mapError fun _ =>
         InclusionError.missingCode (state.getAccount sender).codeHash
+      -- Then a sender with code fails, unless from Pectra its code is a valid delegation.
       failIf ((state.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH ∧
         !(fork ≥ .pectra ∧ Evm.isValidDelegation code)) (.senderNotEoa sender)) := by
   cases skip <;> simp [checkSender, bind_assoc]
 
 /-- A check that recovers the sender is the check with that sender given, then the code rule. -/
 private theorem checkInclusion_none_eq {fork : Fork} {chainId : UInt64}
+    -- The environment, the gas used, the state, the transaction, its sender and the lifted rules.
     {env : Evm.BlockEnvironment fork} {used : BlockGas} {state : State.TransactionState}
     {tx : Transaction} {sender : Address} {lifted : LiftedRules}
+    -- The transaction passes the check of the chain.
     (hChain : checkChainId fork chainId tx = .ok ())
+    -- Its signature gives the sender `sender`.
     (hSender : recoverSender fork tx = .ok sender) :
+    -- The check that recovers the sender is the following.
     checkInclusion chainId env used state tx none lifted = (do
+      -- First the check with `sender` given.
       let inc ← checkInclusion chainId env used state tx (some sender) lifted
+      -- Then the code of the sender, else the error that the state misses that code.
       let code ← (state.getCode (state.getAccount sender).codeHash).mapError fun _ =>
         InclusionError.missingCode (state.getAccount sender).codeHash
+      -- Then a sender with code fails, unless from Pectra its code is a valid delegation.
       failIf ((state.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH ∧
         !(fork ≥ .pectra ∧ Evm.isValidDelegation code)) (.senderNotEoa sender)
+      -- Else the result of the check with `sender` given.
       pure inc) := by
   have hOk : (Except.ok () : Except InclusionError Unit) = pure () := rfl
   have hOkSender : (Except.ok sender : Except InclusionError Address) = pure sender := rfl
@@ -719,12 +787,20 @@ private theorem checkInclusion_none_eq {fork : Fork} {chainId : UInt64}
 
 /-- When the check with the sender given passes, the real check agrees, or the code rule fails. -/
 private theorem checkInclusion_none_of_some {fork : Fork} {chainId : UInt64}
+    -- The environment, the gas used, the state, the transaction, its sender and the lifted rules.
     {env : Evm.BlockEnvironment fork} {used : BlockGas} {state : State.TransactionState}
     {tx : Transaction} {sender : Address} {lifted : LiftedRules} {inc : Included}
-    (hChain : checkChainId fork chainId tx = .ok ()) (hSender : recoverSender fork tx = .ok sender)
+    -- The transaction passes the check of the chain.
+    (hChain : checkChainId fork chainId tx = .ok ())
+    -- Its signature gives the sender `sender`.
+    (hSender : recoverSender fork tx = .ok sender)
+    -- The check with `sender` given passes with `inc`.
     (h : checkInclusion chainId env used state tx (some sender) lifted = .ok inc) :
+    -- The check that recovers the sender passes with `inc` too.
     checkInclusion chainId env used state tx none lifted = .ok inc ∨
+      -- Or it fails with an error `e`.
       ∃ e, checkInclusion chainId env used state tx none lifted = .error e ∧
+        -- That error is a sender with code, or a code that the state misses.
         (e = .senderNotEoa sender ∨ ∃ codeHash, e = .missingCode codeHash) := by
   rw [checkInclusion_none_eq hChain hSender, h]
   cases hc : state.getCode (state.getAccount sender).codeHash with
@@ -740,19 +816,30 @@ private theorem checkInclusion_none_of_some {fork : Fork} {chainId : UInt64}
     · simp only [hr]
       exact Or.inl rfl
 
-/-- A transaction that enters a simulated body enters a real one alike, or fails the rule on code.
-
-The simulation gives the sender of its signature, keeps each precompile and lifts the gas cap. -/
+/-- A transaction that enters a simulated body enters a real one alike, or fails on sender code. -/
 private theorem applyTransaction_signed {fork : Fork} {env : Evm.BlockEnvironment fork}
+    -- The index, the outputs before and after, the transaction, its sender and the overrides.
     {index : Nat} {before after : BodyOutput fork} {tx : Transaction} {sender : Address}
-    {overrides : BodyOverrides} (hs : overrides.senders index = some sender)
-    (hp : overrides.precompiles = some) (hl : overrides.lifted = { totalGasCap := true })
+    {overrides : BodyOverrides}
+    -- The simulation gives the sender `sender` at the index.
+    (hs : overrides.senders index = some sender)
+    -- It keeps each precompile.
+    (hp : overrides.precompiles = some)
+    -- It lifts only the cap on the gas limit of a transaction.
+    (hl : overrides.lifted = { totalGasCap := true })
+    -- The transaction passes the check of the chain.
     (hChain : checkChainId fork env.chainId tx = .ok ())
+    -- Its signature gives the sender `sender`.
     (hSender : recoverSender fork tx = .ok sender)
+    -- Its gas limit is at most `2^32 - 1`.
     (hGas : tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
+    -- The transaction without its signature enters the simulated body, which gives `after`.
     (h : applyTransaction env index before tx.unsigned overrides = .ok after) :
+    -- The signed transaction enters the real body and gives `after` too.
     applyTransaction env index before tx = .ok after ∨
+      -- Or it fails at the index with an error `e`.
       ∃ e, applyTransaction env index before tx = .error (.invalidTransaction index e) ∧
+        -- That error is a sender with code, or a code that the state misses.
         (e = .senderNotEoa sender ∨ ∃ codeHash, e = .missingCode codeHash) := by
   rw [applyTransaction_unfold] at h ⊢
   rw [hs, hl, hp, checkInclusion_unsigned, checkInclusion_totalGasCap hGas] at h
@@ -769,25 +856,30 @@ private theorem applyTransaction_signed {fork : Fork} {env : Evm.BlockEnvironmen
     · rw [hEq]
       exact Or.inr ⟨e, rfl, hP⟩
 
-/-- Transactions that enter a simulated body enter a real one alike, or one fails the rule on code.
-
-Each transaction must agree so, with indices counted from `n`. -/
+/-- Transactions that enter a simulated body enter a real one alike, or one fails on sender code. -/
 private theorem foldlM_signed {fork : Fork} {env : Evm.BlockEnvironment fork}
+    -- The overrides of the simulated body.
     {overrides : BodyOverrides} :
+    -- The transactions, the first index `n`, and the outputs at the start and at the end.
     ∀ (txs : List Transaction) (n : Nat) (init out : BodyOutput fork),
+    -- Each transaction, indexed from `n`, runs signed as unsigned, or fails on the sender's code.
     (∀ tx index, (tx, index) ∈ txs.zipIdx n → ∀ before after,
       applyTransaction env index before tx.unsigned overrides = .ok after →
       applyTransaction env index before tx = .ok after ∨
         ∃ e, applyTransaction env index before tx = .error (.invalidTransaction index e) ∧
           ((∃ s, overrides.senders index = some s ∧ e = .senderNotEoa s)
             ∨ ∃ codeHash, e = .missingCode codeHash)) →
+    -- The transactions without their signatures run in the simulated body from `init` to `out`.
     ((txs.map Transaction.unsigned).zipIdx n).foldlM
       (fun before (tx, index) => applyTransaction env index before tx overrides) init = .ok out →
+    -- The signed transactions run in the real body from `init` to `out` too.
     (txs.zipIdx n).foldlM (fun before (tx, index) => applyTransaction env index before tx) init =
         .ok out ∨
+      -- Or the real run fails at an index `i` with an error `e`.
       ∃ i e, (txs.zipIdx n).foldlM
           (fun before (tx, index) => applyTransaction env index before tx) init =
           .error (.invalidTransaction i e) ∧
+        -- That error is a sender with code that the simulation gives, or a code that is missing.
         ((∃ s, overrides.senders i = some s ∧ e = .senderNotEoa s)
           ∨ ∃ codeHash, e = .missingCode codeHash)
   | [], _, _, _, _, h => Or.inl h
@@ -801,22 +893,28 @@ private theorem foldlM_signed {fork : Fork} {env : Evm.BlockEnvironment fork}
     · rw [hEq]
       exact Or.inr ⟨n, e, rfl, hP⟩
 
-/-- A simulated body whose transactions agree with the real ones agrees with the real body.
-
-The simulation must keep the cap on the items of the block access list, as a real body does. -/
+/-- A simulated body whose transactions agree with the real ones agrees with the real body. -/
 private theorem applyBody_signed {fork : Fork} {config : ChainConfig}
+    -- The environment, header, transactions, withdrawals, start state, overrides and output.
     {env : Evm.BlockEnvironment fork} {header : Header fork} {txs : List Transaction}
     {ws : Since .shapella fork (List Withdrawal)} {start : State.BlockState}
-    {overrides : BodyOverrides} {output : BlockOutput fork} (hCap : overrides.enforceItemCap = true)
+    {overrides : BodyOverrides} {output : BlockOutput fork}
+    -- The simulation keeps the cap on the items of the block access list, as a real body does.
+    (hCap : overrides.enforceItemCap = true)
+    -- From each body state, the signed transactions run as unsigned, or one fails on sender code.
     (hT : ∀ body out, applyTransactions env body (txs.map Transaction.unsigned) overrides =
       .ok out → applyTransactions env body txs = .ok out ∨
         ∃ i e, applyTransactions env body txs = .error (.invalidTransaction i e) ∧
           ((∃ s, overrides.senders i = some s ∧ e = .senderNotEoa s)
             ∨ ∃ codeHash, e = .missingCode codeHash))
+    -- The simulated body with the unsigned transactions gives `output`.
     (h : applyBody config env ⟨header, txs.map Transaction.unsigned, [], ws⟩ start overrides =
       .ok output) :
+    -- The real body with the signed transactions gives `output` too.
     applyBody config env ⟨header, txs, [], ws⟩ start = .ok output ∨
+      -- Or it fails at a transaction `i` with an error `e`.
       ∃ i e, applyBody config env ⟨header, txs, [], ws⟩ start = .error (.invalidTransaction i e) ∧
+        -- That error is a sender with code that the simulation gives, or a code that is missing.
         ((∃ s, overrides.senders i = some s ∧ e = .senderNotEoa s)
           ∨ ∃ codeHash, e = .missingCode codeHash) := by
   rw [applyBody_unfold] at h ⊢
@@ -833,19 +931,22 @@ private theorem applyBody_signed {fork : Fork} {config : ChainConfig}
     refine ⟨i, e, ?_, hP⟩
     simp only [hState, hBody, hEq, bind, Except.bind]
 
-/-- With validation and no overrides, a simulated block runs its filled calls as a real body.
-
-The body gives each call its sender, keeps every precompile, and lifts only the cap on gas. -/
+/-- With validation and no overrides, a simulated block runs its filled calls as a real body. -/
 private theorem simulateBlock_valid_spec {chain chain' : BlockChain} {base : RecentBlock}
+    -- The fork, the number, the time, the gas budgets, the calls and the block.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
     {b : SimulatedBlock}
+    -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
     (h : simulateBlock chain base fork number time { calls } true budget =
       .ok (chain', budget', b)) :
+    -- There are a header, the filled calls with their senders, a body result and a hash.
     ∃ (header : Header fork) (filled : List (Transaction × Address)) (result : BodyResult fork)
       (hash : Hash32),
+      -- The body gives each call its sender, keeps every precompile, and lifts only the gas cap.
       runBody chain ⟨header, filled.map (·.1), [], fun _ => []⟩
         { senders := ((filled.map (·.2))[·]?), precompiles := some,
           lifted := { totalGasCap := true } } = .ok result ∧
+      -- The block `b` holds the filled header, the calls, `hash`, the result and the senders.
       b = ⟨{ fork := fork
              block := ⟨fillHeader header result.output result.roots, filled.map (·.1), [],
                fun _ => []⟩
@@ -908,19 +1009,29 @@ private theorem checkInclusion_some_ok {fork : Fork} {chainId : UInt64}
     rw [validateTransaction_sender_of_lt_glamsterdam (Nat.lt_of_not_le hg) _ default]
     exact mapError_ok_iff.mp hv
 
-/-- A step of a simulated body keeps its execution gas and its state gas within the gas limit.
-
-The step has its sender given, keeps each precompile and lifts only the cap on gas.
-
-The gas limit of its transaction is at most `2^32 - 1`, and the counts before it fit the limit. -/
+/-- A step of a simulated body keeps its execution gas and its state gas within the gas limit. -/
 private theorem applyTransaction_simulated_gas {fork : Fork} {env : Evm.BlockEnvironment fork}
+    -- The index, the outputs before and after, the transaction, its sender and the overrides.
     {index : Nat} {before after : BodyOutput fork} {tx : Transaction} {sender : Address}
-    {overrides : BodyOverrides} (hs : overrides.senders index = some sender)
-    (hp : overrides.precompiles = some) (hl : overrides.lifted = { totalGasCap := true })
+    {overrides : BodyOverrides}
+    -- The step has the sender `sender` given.
+    (hs : overrides.senders index = some sender)
+    -- It keeps each precompile.
+    (hp : overrides.precompiles = some)
+    -- It lifts only the cap on the gas limit of a transaction.
+    (hl : overrides.lifted = { totalGasCap := true })
+    -- The gas limit of its transaction is at most `2^32 - 1`.
     (hGas : tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
-    (hExecution : before.gas.execution ≤ env.gasLimit) (hState : before.gas.state ≤ env.gasLimit)
+    -- The execution gas before the step is at most the gas limit of the block.
+    (hExecution : before.gas.execution ≤ env.gasLimit)
+    -- The state gas before the step is at most the gas limit of the block.
+    (hState : before.gas.state ≤ env.gasLimit)
+    -- The step succeeds with `after`.
     (h : applyTransaction env index before tx overrides = .ok after) :
-    after.gas.execution ≤ env.gasLimit ∧ after.gas.state ≤ env.gasLimit := by
+    -- The execution gas after the step is at most the gas limit.
+    after.gas.execution ≤ env.gasLimit ∧
+    -- The state gas after the step is at most the gas limit.
+    after.gas.state ≤ env.gasLimit := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   have hIncluded := txRun.includedOk
   -- The simulation gives the sender, and lifts only the cap on gas, which the transaction meets.
@@ -970,21 +1081,27 @@ private theorem applyTransactions_simulated_gas {fork : Fork} {env : Evm.BlockEn
     exact List.getElem_mem hi
   exact applyTransaction_simulated_gas hSender hp hl (hGas tx hMem) hE hS hStep
 
-/-- With validation and no overrides, a simulated block runs its calls under its default header.
-
-That header follows the last block of the chain, and the hash of that block is its parent hash. -/
+/-- With validation and no overrides, a simulated block runs its calls under its default header. -/
 private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : RecentBlock}
+    -- The fork, the number, the time, the gas budgets, the calls and the block.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
     {b : SimulatedBlock}
+    -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
     (h : simulateBlock chain base fork number time { calls } true budget =
       .ok (chain', budget', b)) :
+    -- There are a parent, its hash, the filled calls with their senders, a result and a hash.
     ∃ (parent : RecentBlock) (parentHash : Hash32) (filled : List (Transaction × Address))
       (result : BodyResult fork) (hash : Hash32),
-      chain.recent.getLast? = some parent ∧ parent.header.hash = .ok parentHash ∧
+      -- The default header follows the last block `parent` of the chain.
+      chain.recent.getLast? = some parent ∧
+      -- The header of `parent` has the hash `parentHash`, the parent hash of the default header.
+      parent.header.hash = .ok parentHash ∧
+      -- The body under that header gives the senders, keeps the precompiles, lifts only a gas cap.
       runBody chain ⟨simulatedHeader chain.config fork base parent parentHash number time {} true,
           filled.map (·.1), [], fun _ => []⟩
         { senders := ((filled.map (·.2))[·]?), precompiles := some,
           lifted := { totalGasCap := true } } = .ok result ∧
+      -- The block `b` holds the filled header, the calls, `hash`, the result and the senders.
       b = ⟨{ fork := fork
              block := ⟨fillHeader (simulatedHeader chain.config fork base parent parentHash number
                time {} true) result.output result.roots, filled.map (·.1), [], fun _ => []⟩
@@ -1008,20 +1125,25 @@ private theorem simulateBlock_valid_header {chain chain' : BlockChain} {base : R
     exact ⟨parent, parentHash, filled.1, result, hash, hP, hph, hResult, rfl⟩
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- From Paris on, a block without ommers that fits the size limit passes its checks.
-
-Its parent is the last recent block, at a fork no later than its own.
-
-Its header must pass the checks against that parent. -/
+/-- From Paris on, a block without ommers that fits the size limit passes its checks. -/
 private theorem checkBlock_of_checkHeaderWithoutSeal {fork : Fork} {config : ChainConfig}
+    -- The recent blocks, the block and its parent.
     {recent : List RecentBlock} {block : Block fork Transaction} {parent : RecentBlock}
+    -- The block fits the size limit.
     (hSize : (do validateBlockSize (← bodyItems block)) = .ok ())
-    (hParent : recent.getLast? = some parent) (hFork : parent.fork ≤ fork)
+    -- Its parent is the last recent block.
+    (hParent : recent.getLast? = some parent)
+    -- The parent is at a fork no later than its own.
+    (hFork : parent.fork ≤ fork)
+    -- The block is at Paris or later.
     (hParis : .paris ≤ fork)
+    -- Its header passes the checks against that parent, under the blob schedule of the chain.
     (hHeader : checkHeaderWithoutSeal hFork parent.header block.header
       (Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
         block.header.timestamp.toNat) = .ok ())
+    -- The block has no ommers.
     (hOmmers : block.ommers = []) :
+    -- The block passes its checks, without the seal.
     checkBlock config false recent block = .ok () := by
   obtain ⟨items, hItems, hValid⟩ := bind_ok_iff.mp hSize
   have hNot : ¬fork < .paris := Nat.not_lt.mpr hParis
@@ -1033,18 +1155,26 @@ private theorem checkBlock_of_checkHeaderWithoutSeal {fork : Fork} {config : Cha
 
 Its calls must then be signed. -/
 theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : RecentBlock}
+    -- The fork, the number, the time, the gas budgets, the calls, the block and its signed form.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
     {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
+    -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
     (h : simulateBlock chain base fork number time { calls } true budget =
       .ok (chain', budget', b))
     -- The parent must be the last block of the chain.
     (hParent : chain.recent.getLast? = some parent)
-    -- The parent is from London on, at a fork no later than the block's, which is from Paris on.
-    (hLondon : .london ≤ parent.fork) (hParentFork : parent.fork ≤ fork) (hParis : .paris ≤ fork)
+    -- The parent is from London on.
+    (hLondon : .london ≤ parent.fork)
+    -- The parent is at a fork no later than the block's.
+    (hParentFork : parent.fork ≤ fork)
+    -- The block is from Paris on.
+    (hParis : .paris ≤ fork)
     -- The block is one number above the parent.
     (hNumber : number = parent.header.number + 1)
-    -- The block is later in time, and its time fits the 256 bits of the header.
-    (hTime : parent.header.timestamp.toNat < time) (hTimeBits : time < 2 ^ 256)
+    -- The block is later in time than the parent.
+    (hTime : parent.header.timestamp.toNat < time)
+    -- Its time fits the 256 bits of the header.
+    (hTimeBits : time < 2 ^ 256)
     -- The parent's gas limit must be at least 5,000, the least that the gas limit rule allows.
     (hGasLimit : Fees.GasLimit.LIMIT_MINIMUM ≤ parent.header.gasLimit)
     -- Each transaction that the block takes is the signed form of a call.
@@ -1053,6 +1183,7 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
     -- The block, with any transactions root, must fit the size limit.
     (hSize : (do validateBlockSize (← bodyItems (b.withTransactions txs root))) = .ok ()) :
+    -- The block with `txs` and `root` passes the checks of a block, without the seal.
     checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok () := by
   obtain ⟨parent', parentHash, filled, result, hash, hP, hph, hRun, rfl⟩ :=
     simulateBlock_valid_header h
@@ -1109,38 +1240,56 @@ theorem checkBlock_simulateBlock {chain chain' : BlockChain} {base parent : Rece
 
 /-- When a block passes its checks and its body fails, its transition fails with that error. -/
 private theorem stateTransition_of_runBody_error {fork : Fork} {chain : BlockChain}
+    -- The block, whether the seal is checked, and an error.
     {block : Block fork Transaction} {checkSeal : Bool} {e : BlockError}
+    -- The fork is before Hegotá.
     (hFork : ¬.hegota ≤ fork)
+    -- The fork is the active fork at the number and time of the block.
     (hActive :
       chain.config.activeFork block.header.number block.header.timestamp.toNat = some fork)
+    -- The block passes its checks.
     (hCheck : checkBlock chain.config checkSeal chain.recent block = .ok ())
+    -- The run of its body fails with `e`.
     (hBody : runBody chain block = .error e) :
+    -- The transition of the block fails with `e`.
     stateTransition chain block checkSeal = .error e := by
   simp only [stateTransition_unfold, hFork, hActive, ↓reduceIte, hCheck, hBody, bind, Except.bind]
 
-/-- A simulated block agrees with the state transition, or a sender has code or lacks it.
-
-The hypotheses are those of the theorem below, without the codes of the state. -/
+/-- A simulated block agrees with the state transition, or a sender has code or lacks it. -/
 private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} {base : RecentBlock}
+    -- The fork, the number, the time, the gas budgets, the calls, the block and its signed form.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
     {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
+    -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
     (h : simulateBlock chain base fork number time { calls } true budget =
       .ok (chain', budget', b))
+    -- The fork must be the active fork at the number and time of the block.
     (hFork : chain.config.activeFork b.record.block.header.number
       b.record.block.header.timestamp.toNat = some b.record.fork)
+    -- The fork must come before Hegotá.
     (hHegota : b.record.fork < .hegota)
+    -- The calls must be the transactions without their signatures.
     (hUnsigned : txs.map Transaction.unsigned = b.record.block.transactions)
+    -- Each signature must give the sender of its call and name the chain.
     (hSenders : ∀ p ∈ txs.zip b.senders, recoverSender b.record.fork p.1 = .ok p.2 ∧
       checkChainId b.record.fork chain.config.chainId p.1 = .ok ())
+    -- Each gas limit must be at most `2^32 - 1`.
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
+    -- The blob gas must fit 64 bits.
     (hBlob : (txs.map Transactions.calculateTotalBlobGas).sum < 2 ^ 64)
+    -- The root is that of the signed transactions.
     (hRoot : transactionsRoot txs = .ok root)
+    -- The block with those transactions and that root passes the checks of a block.
     (hCheck : checkBlock chain.config false chain.recent (b.withTransactions txs root) = .ok ()) :
+    -- The transition succeeds with the state after the simulated block.
     stateTransition chain (b.withTransactions txs root) false = .ok b.record.state ∨
+      -- Or it fails at a transaction `i` with an error `e`.
       ∃ i e, stateTransition chain (b.withTransactions txs root) false =
           .error (.invalidTransaction i e) ∧
+        -- That error is a sender with code that the block records, or a code that is missing.
         ((∃ s, b.senders[i]? = some s ∧ e = .senderNotEoa s)
           ∨ ∃ codeHash, e = .missingCode codeHash) := by
+  -- The hypotheses are those of the theorem below, without the codes of the state.
   obtain ⟨header, filled, result, hash, hRun, rfl⟩ := simulateBlock_valid_spec h
   dsimp only at hFork hHegota hUnsigned hSenders hCheck ⊢
   have hLen : (filled.map (·.2)).length = txs.length := by
@@ -1213,16 +1362,14 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
       simp only [hHashes, hErr, bind, Except.bind]
     exact stateTransition_of_runBody_error hNot hFork hCheck (Eq.trans rfl hBody)
 
-/-- With validation and no overrides, a simulated block agrees with the state transition.
+/-- With validation, a simulated block agrees with the state transition, but for [EIP-3607][eip].
 
-Its transition gives the state after the simulated block.
-
-Otherwise it fails at a sender with code, by [EIP-3607][eip-3607], which the simulation skips.
-
-[eip-3607]: https://eips.ethereum.org/EIPS/eip-3607#specification -/
+[eip]: https://eips.ethereum.org/EIPS/eip-3607#specification -/
 theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : RecentBlock}
+    -- The fork, the number, the time, the gas budgets, the calls, the block and its signed form.
     {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
     {b : SimulatedBlock} {txs : List Transaction} {root : Hash32}
+    -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
     (h : simulateBlock chain base fork number time { calls } true budget =
       .ok (chain', budget', b))
     -- The fork must be the active fork at the number and time of the block.
@@ -1237,37 +1384,38 @@ theorem stateTransition_of_simulateBlock {chain chain' : BlockChain} {base : Rec
       checkChainId b.record.fork chain.config.chainId p.1 = .ok ())
     -- Each gas limit must be at most `2^32 - 1`, the cap from Glamsterdam that a simulation lifts.
     (hGas : ∀ tx ∈ txs, tx.gas.toNat ≤ Evm.GasCosts.TX_MAX_TOTAL_GAS_LIMIT)
-    -- The blob gas must fit the 64 bits of the header.
-    --
-    -- A large blob schedule of a chain allows more.
+    -- The blob gas must fit the 64 bits of the header, though a large blob schedule allows more.
     (hBlob : (txs.map Transactions.calculateTotalBlobGas).sum < 2 ^ 64)
     -- The root is that of the signed transactions.
     (hRoot : transactionsRoot txs = .ok root)
     -- The parent must be the last block of the chain.
     {parent : RecentBlock} (hParent : chain.recent.getLast? = some parent)
-    -- The parent is from London on, at a fork no later than the block's, which is from Paris on.
-    (hLondon : .london ≤ parent.fork) (hParentFork : parent.fork ≤ fork) (hParis : .paris ≤ fork)
+    -- The parent is from London on.
+    (hLondon : .london ≤ parent.fork)
+    -- The parent is at a fork no later than the block's.
+    (hParentFork : parent.fork ≤ fork)
+    -- The block is from Paris on.
+    (hParis : .paris ≤ fork)
     -- The block is one number above the parent.
     (hNumber : number = parent.header.number + 1)
-    -- The block is later in time, and its time fits the 256 bits of the header.
-    (hTime : parent.header.timestamp.toNat < time) (hTimeBits : time < 2 ^ 256)
+    -- The block is later in time than the parent.
+    (hTime : parent.header.timestamp.toNat < time)
+    -- Its time fits the 256 bits of the header.
+    (hTimeBits : time < 2 ^ 256)
     -- The parent's gas limit must be at least 5,000, the least that the gas limit rule allows.
     (hGasLimit : Fees.GasLimit.LIMIT_MINIMUM ≤ parent.header.gasLimit)
-    -- The block with those transactions and that root must fit the size limit.
-    --
-    -- Whether it fits depends on the signatures.
+    -- The block with those transactions and root must fit the size limit, which signatures sway.
     (hSize : (do validateBlockSize (← bodyItems (b.withTransactions txs root))) = .ok ())
     -- The state must hold the code of each of its accounts.
     (available : chain.state.HasCodes) :
-    -- The block with those transactions has the gas used and other roots of the simulated block.
-    --
-    -- It also has the logs Bloom of the simulated block.
+    -- The transition succeeds with the state after the simulated block.
     stateTransition chain (b.withTransactions txs root) false = .ok b.record.state ∨
-      -- The error names the sender of the failing transaction.
-      --
-      -- That sender is the one that the simulated block records for the call.
-      ∃ i s, b.senders[i]? = some s ∧ stateTransition chain (b.withTransactions txs root) false =
-        .error (.invalidTransaction i (.senderNotEoa s)) := by
+      -- Or the simulated block records the sender `s` of the call at index `i`.
+      ∃ i s, b.senders[i]? = some s ∧
+        -- The transition fails there as `s` has code, by EIP-3607, which the simulation skips.
+        stateTransition chain (b.withTransactions txs root) false =
+          .error (.invalidTransaction i (.senderNotEoa s)) := by
+  -- The block with those transactions has the gas used, roots and logs Bloom of the simulated one.
   have hCheck := checkBlock_simulateBlock h hParent hLondon hParentFork hParis hNumber hTime
     hTimeBits hGasLimit hUnsigned hGas hSize
   rcases stateTransition_of_simulateBlock_or h hFork hHegota hUnsigned hSenders hGas hBlob hRoot
@@ -1284,19 +1432,31 @@ section ZeroSlots
 open EthLib.Execution.State (State EMPTY_ACCOUNT)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- A fold removes the account and the storage of an address that start empty.
-
-Other addresses leave them, the entry of the address removes them, and none restores them. -/
+/-- A fold removes the account and the storage of an address that start empty. -/
 private theorem foldl_drops {α : Type} {a : Address} (F : State → Address × α → State)
+    -- An entry of another address leaves the account and the storage of `a`.
     (keep : ∀ s x, x.1 ≠ a →
       (F s x).accounts[a]? = s.accounts[a]? ∧ (F s x).storage[a]? = s.storage[a]?)
+    -- No entry restores an account or a storage of `a` that is gone.
     (stay : ∀ s x, s.accounts[a]? = none → s.storage[a]? = none →
       (F s x).accounts[a]? = none ∧ (F s x).storage[a]? = none)
+    -- An entry of `a` removes the empty account and the empty storage of `a`.
     (drop : ∀ s x, x.1 = a → s.accounts[a]? = some EMPTY_ACCOUNT → s.storage[a]? = some ∅ →
       (F s x).accounts[a]? = none ∧ (F s x).storage[a]? = none)
-    (l : List (Address × α)) (hl : a ∈ l.map (·.1)) (s : State)
-    (h0 : s.accounts[a]? = some EMPTY_ACCOUNT) (h1 : s.storage[a]? = some ∅) :
-    (l.foldl F s).accounts[a]? = none ∧ (l.foldl F s).storage[a]? = none := by
+    -- The entries of the fold.
+    (l : List (Address × α))
+    -- Some entry names `a`.
+    (hl : a ∈ l.map (·.1))
+    -- The state at the start.
+    (s : State)
+    -- The account of `a` starts empty.
+    (h0 : s.accounts[a]? = some EMPTY_ACCOUNT)
+    -- The storage of `a` starts empty.
+    (h1 : s.storage[a]? = some ∅) :
+    -- After the fold, `a` has no account.
+    (l.foldl F s).accounts[a]? = none ∧
+    -- After the fold, `a` has no storage.
+    (l.foldl F s).storage[a]? = none := by
   -- Once dropped, the entries stay out for the rest of the fold.
   have out : ∀ (l : List (Address × α)) (s : State), s.accounts[a]? = none →
       s.storage[a]? = none →
@@ -1323,20 +1483,37 @@ private theorem foldl_drops {α : Type} {a : Address} (F : State → Address × 
         · exact hl
       exact ih hl' _ (k0.trans h0) (k1.trans h1)
 
-/-- From Spurious Dragon, an override of only zero slots creates no account and no storage.
-
-The address has no account before, and the override leaves the account empty.
-
-The slots come from `state`, or from `stateDiff` over an empty storage. -/
-theorem overrideState_zero_slots {fork : Fork} (hf : .spuriousDragon ≤ fork) {before : State}
-    {overrides : List (Address × AccountOverride)} (hnodup : (overrides.map (·.1)).Nodup)
-    {a : Address} {o : AccountOverride} (hmem : (a, o) ∈ overrides)
-    (hacc : before.accounts[a]? = none) (hn : o.nonce.getD 0 = 0) (hb : o.balance.getD 0 = 0)
-    (hc : ∀ c ∈ o.code, keccak256 c = State.EMPTY_CODE_HASH) {slots : List (Bytes32 × U256)}
+/-- From Spurious Dragon, an override of only zero slots creates no account and no storage. -/
+theorem overrideState_zero_slots {fork : Fork}
+    -- The fork is Spurious Dragon or later.
+    (hf : .spuriousDragon ≤ fork)
+    -- The state before and the overrides of the block.
+    {before : State}
+    {overrides : List (Address × AccountOverride)}
+    -- The overrides name each address at most once.
+    (hnodup : (overrides.map (·.1)).Nodup)
+    -- The address `a` and its override `o`.
+    {a : Address} {o : AccountOverride}
+    -- The override `o` of `a` is among the overrides.
+    (hmem : (a, o) ∈ overrides)
+    -- The address has no account before.
+    (hacc : before.accounts[a]? = none)
+    -- The override sets no nonce, or a zero nonce.
+    (hn : o.nonce.getD 0 = 0)
+    -- It sets no balance, or a zero balance.
+    (hb : o.balance.getD 0 = 0)
+    -- Any code that it sets has the hash of the empty code.
+    (hc : ∀ c ∈ o.code, keccak256 c = State.EMPTY_CODE_HASH)
+    -- The slots of the override.
+    {slots : List (Bytes32 × U256)}
+    -- The slots come from `state`, or from `stateDiff` over an empty storage.
     (hs : o.storage = some (.full slots) ∨
       o.storage = some (.diff slots) ∧ before.storage.getD a ∅ = ∅)
+    -- Each slot is set to zero.
     (hz : ∀ p ∈ slots, p.2 = 0) :
+    -- After the overrides, `a` has no account.
     (overrideState fork before overrides).accounts[a]? = none ∧
+      -- After the overrides, `a` has no storage.
       (overrideState fork before overrides).storage[a]? = none := by
   -- The override of the address alone creates the empty account, with the empty storage.
   obtain ⟨st, hst, happly⟩ :

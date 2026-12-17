@@ -188,17 +188,17 @@ theorem simulate_traceTransfers_of_plan {v : ChainView} {payload : SimulatePaylo
   simulate_traceTransfers_of_glamsterdam_le_or_nil
     (simulateBlocks_glamsterdam_le_or_nil hCalls) trace
 
-/-- A simulation gives the same answer with transfers traced or not.
-
-It needs the active fork at the header of the base block to be Glamsterdam or later.
-
-A failed simulation gives the same error both ways. -/
+/-- A simulation gives the same answer with transfers traced or not. -/
 theorem simulate_traceTransfers_of_base {v : ChainView} {payload : SimulatePayload}
+    -- The block parameter and the choices of the node.
     {p : BlockParam} {choices : SimulateChoices}
+    -- The active fork at the header of the base block of any plan is Glamsterdam or later.
     (hBase : ∀ plan, v.planSimulate payload p choices = .ok plan →
       ∃ fork, v.config.activeFork plan.base.block.header.number
         plan.base.block.header.timestamp.toNat = some fork ∧ .glamsterdam ≤ fork)
+    -- Whether transfers are traced.
     (trace : Bool) :
+    -- The answer is the same either way, and a failed simulation gives the same error.
     v.simulate { payload with traceTransfers := trace } p choices =
       v.simulate payload p choices :=
   simulate_traceTransfers_of_plan (fun plan h x hx =>

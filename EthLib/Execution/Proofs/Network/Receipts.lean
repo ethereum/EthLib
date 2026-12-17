@@ -256,17 +256,14 @@ theorem of_checkPartialReceipts {gasLimits : List Nat} {blockGasLimit : Nat} {si
       · simp [ht, throw, throwThe, MonadExceptOf.throw] at h
       · omega
 
-/-- From eth/70, a partial list passes the checks of EIP-7975 exactly when three bounds hold.
-
-Before eth/70, a peer sends every receipt of a block, and these checks do not apply.
-
-The conditions read only the sizes of the receipts.
-
-They do not check the receipts against the receipts root, nor that the list is complete. -/
-theorem checkPartialReceipts_eq_ok_iff {gasLimits : List Nat} {blockGasLimit : Nat}
+/-- From eth/70, a partial list passes the checks of EIP-7975 exactly when three bounds hold. -/
+theorem checkPartialReceipts_eq_ok_iff
+    -- The gas limits and the sizes of the receipts: the checks read no receipt and no root.
+    {gasLimits : List Nat} {blockGasLimit : Nat}
     {sizes : List Nat} :
+    -- The sizes pass the checks, which apply from eth/70: before it, a peer sends every receipt.
     checkPartialReceipts gasLimits blockGasLimit sizes = .ok () ↔
-      -- There are no more receipts than transactions.
+      -- There are no more receipts than transactions, and the list need not be complete.
       sizes.length ≤ gasLimits.length ∧
         -- Each receipt is within the bound of its transaction, its gas limit over 8.
         (∀ (i : Nat) (hs : i < sizes.length) (hg : i < gasLimits.length),
@@ -395,20 +392,23 @@ theorem receiveReceiptsPart_eq_complete_iff {version : EthVersion} {fork : Fork}
         exact hm
   · simp [hc]
 
-/-- A node keeps a list cut short exactly when the flag is set and the checks of EIP-7975 pass.
-
-The part must continue what the node held.
-
-The list it keeps is the part it held, followed by the new part.
-
-It has fewer receipts than the block has transactions, and their sizes pass the checks. -/
+/-- A node keeps a list cut short exactly when the flag is set and the checks of EIP-7975 pass. -/
 theorem receiveReceiptsPart_eq_held_iff {version : EthVersion} {fork : Fork} {root : Hash32}
+    -- The gas limits, the held receipts, the part, the kept list, the first index and the flag.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part next : List (Item × Nat)}
     {firstIndex : Nat} {incomplete : Bool} :
+    -- The node reads the part and keeps the list `next`.
     receiveReceiptsPart version fork root gasLimits blockGasLimit held firstIndex part incomplete =
         .held next ↔
-      continuesHeld version held firstIndex incomplete = true ∧ incomplete = true ∧
-        next = held ++ part ∧ next.length < gasLimits.length ∧
+      -- The part continues what the node held.
+      continuesHeld version held firstIndex incomplete = true ∧
+        -- The flag is set.
+        incomplete = true ∧
+        -- The list kept is the part it held, followed by the new part.
+        next = held ++ part ∧
+        -- It has fewer receipts than the block has transactions.
+        next.length < gasLimits.length ∧
+          -- Their sizes pass the checks of EIP-7975.
           checkPartialReceipts gasLimits blockGasLimit (next.map (·.2)) = .ok () := by
   unfold receiveReceiptsPart
   by_cases hc : continuesHeld version held firstIndex incomplete = true
@@ -480,18 +480,23 @@ def receiveHeldParts (version : EthVersion) (fork : Fork) (root : Hash32) (gasLi
     (receiveReceiptsPart version fork root gasLimits blockGasLimit current current.length part
       true).held?) held
 
-/-- From eth/70, a node keeps every part cut short exactly when the last list it holds passes.
-
-That list is the held receipts followed by every part.
-
-With at least one part, it needs fewer receipts than gas limits and the checks of EIP-7975. -/
-theorem receiveHeldParts_eq_some_iff {version : EthVersion} (hv : .eth70 ≤ version) {fork : Fork}
+/-- From eth/70, a node keeps every part cut short exactly when the last list it holds passes. -/
+theorem receiveHeldParts_eq_some_iff {version : EthVersion}
+    -- The version is eth/70 or later.
+    (hv : .eth70 ≤ version)
+    -- The fork, the root, the gas limits, the held receipts, the last list held and the parts.
+    {fork : Fork}
     {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {held retained : List (Item × Nat)} {parts : List (List (Item × Nat))} :
+    -- The node reads each part with the flag set, and holds `retained` at the end.
     receiveHeldParts version fork root gasLimits blockGasLimit held parts = some retained ↔
+      -- That list is the held receipts followed by every part.
       retained = held ++ parts.flatten ∧
         -- With no part, the held receipts are kept unchecked.
-        (parts = [] ∨ retained.length < gasLimits.length ∧
+        (parts = [] ∨
+          -- Otherwise the list has fewer receipts than gas limits.
+          retained.length < gasLimits.length ∧
+          -- And its sizes pass the checks of EIP-7975.
           checkPartialReceipts gasLimits blockGasLimit (retained.map (·.2)) = .ok ()) := by
   -- One part is kept exactly when the held list grows by it and still passes.
   have keeps {current part next : List (Item × Nat)} :
@@ -812,29 +817,30 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
       exact ih (fun q mem => each q (by simp [mem])) items
 
 /-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
-
-This assumes that the complete list of the block passes the checks of EIP-7975.
-
-The node keeps the held receipts followed by the list, with no completion and no root check. -/
-theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : .eth70 ≤ version)
+-/
+theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion}
+    -- The version is eth/70 or later.
+    (hv : .eth70 ≤ version)
+    -- The fork, the root, the gas limits, the stored lists, the request and the receipts.
     {fork : Fork} {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {stored : Hash32 → Option (List Item)} {hash : Hash32} {rest : List Hash32} {full : List Item}
     {sizes : List Nat} {held part : List (Item × Nat)}
     -- The server holds the complete list of the block.
     (hstored : stored hash = some full)
-    -- Assumed: the complete list, read with the sizes of its encodings, passes the checks.
+    -- The sizes are those of the encodings of the complete list.
     (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes)
+    -- Assumed: those sizes pass the checks of EIP-7975.
     (checked : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ())
-    -- The node holds the first receipts of that list, each with the size of its encoding.
+    -- The node holds the first receipts of that list.
     (heldItems : held.map (·.1) <+: full)
+    -- Each held receipt comes with the size of its encoding.
     (heldSized : ∀ p ∈ held, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
     -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
     (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
-    -- The server answers a nonempty request with one list by the rule, with the flag set.
-    --
-    -- The first index of the request is the number of held receipts.
+    -- By the rule, one flagged list answers a nonempty request whose first index is the held count.
     (served : servesReceipts version stored held.length (hash :: rest) true
       [part.map (·.1)] = true) :
+    -- The node keeps the held receipts followed by the part, with no completion and no root check.
     receiveReceiptsPart version fork root gasLimits blockGasLimit held held.length part true =
       .held (held ++ part) := by
   -- The part followed by a nonempty missing tail is the list after the held receipts.
@@ -894,12 +900,12 @@ theorem exists_stored_of_servesReceipts_last {version : EthVersion} (hv : .eth70
         exact ih answered.2 (fun _ => rfl)
 
 /-- From eth/70, a node keeps the last list when a passing answer for several blocks cuts it short.
-
-The node starts that list at receipt 0 with nothing held, whatever the first index of the request.
-
-This assumes that the complete list of the block passes the checks of EIP-7975. -/
+-/
 theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
-    (hv : .eth70 ≤ version) {fork : Fork} {root : Hash32} {gasLimits : List Nat}
+    -- The version is eth/70 or later.
+    (hv : .eth70 ≤ version)
+    -- The fork, the root, the gas limits, the stored lists, the request and the receipts.
+    {fork : Fork} {root : Hash32} {gasLimits : List Nat}
     {blockGasLimit : Nat} {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
     {hashes : List Hash32} {before : List (List Item)} {part : List (Item × Nat)}
     {full : List Item} {sizes : List Nat}
@@ -907,14 +913,16 @@ theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
     (hbefore : before ≠ [])
     -- The server holds the complete list of the block at the place of the last list.
     (hstored : hashes[before.length]?.bind stored = some full)
-    -- Assumed: the complete list, read with the sizes of its encodings, passes the checks.
+    -- The sizes are those of the encodings of the complete list.
     (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes)
+    -- Assumed: those sizes pass the checks of EIP-7975.
     (checked : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ())
     -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
     (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
     -- The server answers by the rule, with the flag set.
     (served : servesReceipts version stored firstIndex hashes true
       (before ++ [part.map (·.1)]) = true) :
+    -- Starting at receipt 0 with nothing held, whatever the first index, the node keeps the part.
     receiveReceiptsPart version fork root gasLimits blockGasLimit [] 0 part true = .held part := by
   obtain ⟨hash, missing, hhash, whole, nonempty⟩ :=
     exists_stored_of_servesReceipts_last hv hbefore served

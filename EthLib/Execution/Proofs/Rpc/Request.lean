@@ -138,6 +138,7 @@ theorem response_responseJson (r : Response) : response (responseJson r) = .ok r
 
 /-- A JSON value reads as a request exactly when it is an object that meets the conditions below. -/
 theorem request_eq_ok_iff {j : Json} {r : Request} :
+    -- The value reads as `r` exactly when it is an object `kvs` that meets the conditions below.
     request j = .ok r ↔ ∃ kvs, j = .obj kvs ∧
       -- Its only members are `jsonrpc`, `id`, `method` and `params`, and the last may be missing.
       (∀ member ∈ kvs.toList, member.1 = "jsonrpc" ∨ member.1 = "id" ∨
@@ -148,8 +149,9 @@ theorem request_eq_ok_iff {j : Json} {r : Request} :
       kvs.toList.lookup "id" = some (requestIdJson r.id) ∧
       -- The value of `method` is the method of the request, a string.
       kvs.toList.lookup "method" = some (.str r.method) ∧
-      -- The parameters are the array under `params`, or empty when it is missing.
+      -- Either `params` is missing and the request has no parameters.
       (kvs.toList.lookup "params" = none ∧ r.params = [] ∨
+        -- Or the parameters are the array under `params`.
         kvs.toList.lookup "params" = some (.arr r.params.toArray)) := by
   obtain ⟨id, method, params⟩ := r
   cases j with
@@ -210,19 +212,20 @@ theorem request_eq_ok_iff {j : Json} {r : Request} :
         exact absurd (allIff.mpr members) hall
   | _ => simp [request]
 
-/-- A JSON value reads as a response exactly when it is an object of three members.
-
-The value of `jsonrpc` is the string `2.0`, and the value of `id` the identifier of the response.
-
-The third member is either `result`, whose value is the result, or `error`.
-
-The value of `error` then reads as the error of the response. -/
+/-- A JSON value reads as a response exactly when it is an object of three members. -/
 theorem response_eq_ok_iff {j : Json} {r : Response} :
-    response j = .ok r ↔ ∃ kvs, j = .obj kvs ∧ kvs.toList.length = 3 ∧
+    -- The value reads as `r` exactly when it is an object `kvs` that meets the conditions below.
+    response j = .ok r ↔ ∃ kvs, j = .obj kvs ∧
+      -- The object has exactly three members.
+      kvs.toList.length = 3 ∧
+      -- The value of `jsonrpc` is the string `2.0`.
       kvs.toList.lookup "jsonrpc" = some (.str "2.0") ∧
+      -- The value of `id` is the identifier of the response.
       kvs.toList.lookup "id" = some (requestIdJson r.id) ∧
+      -- Either the outcome is a result, the value of `result`, and `error` is missing.
       ((∃ result, r.outcome = .ok result ∧ kvs.toList.lookup "result" = some result ∧
           kvs.toList.lookup "error" = none) ∨
+        -- Or `result` is missing, and the value of `error` reads as the error of the outcome.
         (∃ e ej, r.outcome = .error e ∧ kvs.toList.lookup "result" = none ∧
           kvs.toList.lookup "error" = some ej ∧ rpcErrorOfJson ej = .ok e)) := by
   obtain ⟨id, outcome⟩ := r

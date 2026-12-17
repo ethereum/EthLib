@@ -420,13 +420,28 @@ theorem Valid.check_accessList {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
   exact hcheck
 
 /-- A valid executed canonical block with a retained list has both answers, bound to its header. -/
-theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
-    {p : BlockParam} (hne : p ≠ .tag .pending) {i : Nat} (hi : i + 1 < v.canonical.length)
+theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool}
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- The block parameter.
+    {p : BlockParam}
+    -- The parameter is not the pending tag.
+    (hne : p ≠ .tag .pending)
+    -- The position `i + 1` is a canonical block after the lowest.
+    {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The parameter resolves to that block.
     (hp : v.resolve p = .ok (some v.canonical[i + 1]))
+    -- The fork of that block is Glamsterdam or later, and `bal` is an access list.
     (hf : .glamsterdam ≤ v.canonical[i + 1].fork) {bal : BlockAccessList}
+    -- The block retains the list `bal`.
     (hb : v.canonical[i + 1].accessList = some bal) :
+    -- Some bytes `raw` exist, and the JSON getter answers with the JSON form of `bal`.
     ∃ raw, v.blockAccessList p = .ok (blockAccessListJson bal) ∧
-      v.rawBlockAccessList p = .ok raw ∧ Codec.decode raw = .ok bal ∧
+      -- The raw getter answers with `raw`.
+      v.rawBlockAccessList p = .ok raw ∧
+      -- The bytes `raw` decode to `bal`.
+      Codec.decode raw = .ok bal ∧
+      -- The hash of `raw` is the access-list hash in the header of the block.
       keccak256 raw = v.canonical[i + 1].block.header.blockAccessListHash hf := by
   have hhash := hv.accessList_hash hi hf hb
   -- The checked transition already computed these same RLP bytes, so encoding succeeds.
@@ -441,17 +456,33 @@ theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool} (hv : v
 
 /-- The dispatched replies recover a checked retained list whose raw bytes hash to its header. -/
 theorem Valid.dispatchMethod_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
-    (hv : v.Valid checkSeal) {j : Json} {p : BlockParam}
-    (hj : blockNumberOrTagOrHash "block" j = .ok p) (hne : p ≠ .tag .pending)
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- The JSON parameter and the block parameter.
+    {j : Json} {p : BlockParam}
+    -- The JSON parameter reads as the block number, tag or hash `p`.
+    (hj : blockNumberOrTagOrHash "block" j = .ok p)
+    -- The parameter is not the pending tag.
+    (hne : p ≠ .tag .pending)
+    -- The position `i + 1` is a canonical block after the lowest.
     {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The parameter resolves to that block.
     (hp : v.resolve p = .ok (some v.canonical[i + 1]))
+    -- The fork of that block is Glamsterdam or later, and `bal` is an access list.
     (hf : .glamsterdam ≤ v.canonical[i + 1].fork) {bal : BlockAccessList}
+    -- The block retains the list `bal`.
     (hb : v.canonical[i + 1].accessList = some bal) :
+    -- Some bytes `raw` exist, and the JSON method answers with the JSON form of `bal`.
     ∃ raw, v.dispatchMethod "eth_getBlockAccessList" [j] = .ok (blockAccessListJson bal) ∧
+      -- The raw method answers with `raw` as hex data.
       v.dispatchMethod "debug_getRawBlockAccessList" [j] = .ok (dataJson raw.data.toList) ∧
+      -- The JSON reader recovers `bal` from its JSON form.
       blockAccessListOfJson (blockAccessListJson bal) = .ok bal ∧
+      -- The bytes `raw` decode to `bal`.
       Codec.decode raw = .ok bal ∧
+      -- The list `bal` passes the order, uniqueness and size checks under the block gas limit.
       BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () ∧
+      -- The hash of `raw` is the access-list hash in the header of the block.
       keccak256 raw = v.canonical[i + 1].block.header.blockAccessListHash hf := by
   obtain ⟨raw, hjson, hraw, hdecode, hhash⟩ := hv.blockAccessList_answers hne hi hp hf hb
   refine ⟨raw, ?_, ?_, blockAccessListOfJson_blockAccessListJson bal, hdecode,

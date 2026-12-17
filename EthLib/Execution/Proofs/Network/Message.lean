@@ -610,20 +610,21 @@ theorem checkCellsResponse_eq_ok_iff {blobs : List Nat} {request response : Mess
     · rintro ⟨i, requested, requestMask, hashes, groups, mask, rfl, rfl, -⟩
       exact absurd rfl (hne i requested requestMask i hashes groups mask rfl)
 
-/-- A response passes the check of access lists exactly when three conditions hold.
-
-A decoded response keeps the encoding of each entry as the bytes it was read from. -/
+/-- A response passes the check of access lists exactly when three conditions hold. -/
 theorem accessListsResponse_eq_true_iff {expected : List Hash32} {request response : Message} :
+    -- The response passes the check against the request and the expected hashes.
     accessListsResponse expected request response = true ↔
       -- The request is GetBlockAccessLists.
       ∃ i hashes lists, request = getBlockAccessLists i hashes ∧
         -- The response is BlockAccessLists with its request ID.
-        --
-        -- It has no more entries than expected hashes.
-        response = blockAccessLists i lists ∧ lists.length ≤ expected.length ∧
-          -- Each entry is the empty string, or its bytes hash to the expected hash there.
+        response = blockAccessLists i lists ∧
+        -- It has at most as many entries as expected hashes.
+        lists.length ≤ expected.length ∧
+          -- Each entry with an expected hash at its position meets one of two conditions.
           ∀ (k : Nat) (hk : k < lists.length) (he : k < expected.length),
+            -- The entry is the empty string.
             lists[k].item = .bytes .empty ∨
+              -- Or the bytes the entry was read from hash to the expected hash there.
               Cryptography.Hash.Keccak.keccak256 lists[k].bytes = expected[k] := by
   unfold accessListsResponse
   split
@@ -641,16 +642,20 @@ theorem accessListsResponse_eq_true_iff {expected : List Hash32} {request respon
     exact absurd rfl (hne i hashes i lists rfl)
 
 /-- A Receipts answer passes exactly when it repeats the request ID and its lists follow the rule.
-
-A set flag also needs the message with its last list complete to overflow 10 MiB. -/
+-/
 theorem receiptsResponse_eq_true_iff {version : EthVersion}
+    -- The receipt lists that the node holds by block hash, and the fields of both messages.
     {stored : Hash32 → Option (List Item)} {i j : UInt64} {firstIndex : Option Nat}
     {hashes : List Hash32} {lastIncomplete : Option Bool} {lists : List (List Item)} :
+    -- The Receipts answer passes for the GetReceipts request.
     receiptsResponse version stored (getReceipts i firstIndex hashes)
         (receipts j lastIncomplete lists) = true ↔
+      -- The answer repeats the request ID.
       i = j ∧
+        -- Its lists follow the rule of a node, with index 0 and a clear flag when absent.
         servesReceipts version stored (firstIndex.getD 0) hashes (lastIncomplete.getD false)
           lists = true ∧
+        -- A set flag needs the message with its last list complete to overflow 10 MiB.
         (lastIncomplete.getD false = true →
           overflows (receipts j (some false)
             (serveReceipts stored (firstIndex.getD 0) (hashes.take lists.length))) = true) := by
@@ -660,11 +665,15 @@ theorem receiptsResponse_eq_true_iff {version : EthVersion}
 
 /-- A set flag fails when the message with the last list complete fits in 10 MiB. -/
 theorem receiptsResponse_of_fits {version : EthVersion} {stored : Hash32 → Option (List Item)}
+    -- The fields of both messages and the bytes `data`.
     {i j : UInt64} {firstIndex : Option Nat} {hashes : List Hash32} {lists : List (List Item)}
     {data : ByteArray}
+    -- The message with the last list complete, for the blocks the answer covers, encodes to `data`.
     (encoded : (receipts j (some false)
       (serveReceipts stored (firstIndex.getD 0) (hashes.take lists.length))).encode = .ok data)
+    -- That encoding is at most 10 MiB.
     (fits : data.size ≤ RECEIPTS_SIZE_LIMIT) :
+    -- The answer with the flag set fails the check.
     receiptsResponse version stored (getReceipts i firstIndex hashes)
       (receipts j (some true) lists) = false := by
   rw [Bool.eq_false_iff]
