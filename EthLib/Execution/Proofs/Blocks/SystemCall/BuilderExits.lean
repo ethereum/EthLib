@@ -298,8 +298,8 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
         (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
         m)
-    -- The frame has at least 100,000 gas, and 100 more for each of these steps.
-    (hgas : 100000 + 100 * m ≤ gas) :
+    -- The frame has at least 4,521 gas, and 87 more for each of these steps.
+    (hgas : 4521 + 87 * m ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the fee as a word or reverts with no output, as the code of the EIP does.

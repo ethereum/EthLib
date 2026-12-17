@@ -13,7 +13,7 @@ The fee of a call counts the requests of the block so far above the target.
 
 A system call with input sets the inhibitor; one with no input clears a set inhibitor.
 
-The lemmas here also run these bytes at any offset, so that each builder contract can reuse them.
+The lemmas here run these bytes at any offset: the exit contract uses them, and the deposit can too.
 
 Source: [EIP-8282][eip-8282-fee], its fee and its system call.
 
