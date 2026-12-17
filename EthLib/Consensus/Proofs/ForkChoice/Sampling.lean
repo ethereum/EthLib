@@ -8,6 +8,8 @@ public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 
 Adding the sampling columns succeeds exactly when their search does, and keeps every other request.
 
+The node then requests each sampling column for every root.
+
 A handler that then accepts data with blobs has a valid sidecar for each of those columns.
 -/
 
@@ -30,6 +32,17 @@ theorem BlockSources.withSampling_eq_ok_iff :
           { sources with sampled := fun root => columns ++ sources.sampled root } := by
   simp only [BlockSources.withSampling, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
     eq_comm (a := adjust)]
+
+/-- After the selection, the node requests each sampling column for every root. -/
+theorem BlockSources.mem_sampled_of_withSampling {columns : List ColumnIndex}
+    {sources : BlockSources preset fork} {root : Root} {column : ColumnIndex}
+    (selected : BlockSources.withSampling config preset nodeId count fuel = .ok adjust)
+    (computed : getSamplingColumns config preset nodeId count fuel = .ok columns)
+    (member : column ∈ columns) : column ∈ (adjust sources).sampled root := by
+  obtain ⟨other, found, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
+  rw [computed, Except.ok.injEq] at found
+  subst other
+  exact List.mem_append_left _ member
 
 namespace Store
 
@@ -60,12 +73,11 @@ theorem onBlock_sampling_of_withSampling
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
-  obtain ⟨other, found, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
-  rw [computed, Except.ok.injEq] at found
-  subst other
   -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
+  obtain ⟨_, _, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
   obtain ⟨sidecars, returned, all⟩ := onBlock_sampled fulu before root new blobs added
-  exact ⟨sidecars, returned, fun column member => all column (List.mem_append_left _ member)⟩
+  exact ⟨sidecars, returned, fun column member =>
+    all column (BlockSources.mem_sampled_of_withSampling selected computed member)⟩
 
 /-- From Gloas, an accepted envelope whose bid has blobs has a valid sidecar per sampling column.
 
@@ -90,12 +102,11 @@ theorem onExecutionPayloadEnvelope_sampling_of_withSampling
             (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true ∧
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true := by
-  obtain ⟨other, selection, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
-  rw [computed, Except.ok.injEq] at selection
-  subst other
   -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
+  obtain ⟨_, _, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
   obtain ⟨sidecars, returned, all⟩ := onExecutionPayloadEnvelope_sampled found blobs accepted
-  exact ⟨sidecars, returned, fun column member => all column (List.mem_append_left _ member)⟩
+  exact ⟨sidecars, returned, fun column member =>
+    all column (BlockSources.mem_sampled_of_withSampling selected computed member)⟩
 
 end Store
 
