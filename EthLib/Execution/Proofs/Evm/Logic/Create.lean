@@ -12,9 +12,9 @@ The rules hold with one counter of gas, at the forks that each one names.
 
 The rules of a creation that sends its message hold from Berlin to the fork before Glamsterdam.
 
-Out of scope: a creation in a static frame, a collision before Berlin, and the deposit.
+Out of scope: a creation in a static frame, and the deposit.
 
-Sources: EIP-150, EIP-684, EIP-1014, EIP-2681, EIP-2929, EIP-3860 and EIP-8037.
+Sources: EIP-150, EIP-684, EIP-1014, EIP-2681, EIP-2929, EIP-3860, EIP-7928 and EIP-8037.
 -/
 
 @[expose] public section
@@ -26,11 +26,12 @@ open GasCosts
 
 variable {fork : Fork}
 
-/-- From Tangerine Whistle, a creation passes on no more than the gas left, by EIP-150. -/
-private theorem not_lt_createMessageGas (htw : .tangerineWhistle ≤ fork) (gas : Nat) :
-    ¬gas < createMessageGas fork gas := by
-  simp only [createMessageGas, htw, ite_true, maxMessageCallGas]
-  omega
+/-- A creation passes on no more than the gas left. -/
+private theorem not_lt_createMessageGas (gas : Nat) : ¬gas < createMessageGas fork gas := by
+  unfold createMessageGas
+  split
+  · exact Nat.not_lt.mpr (maxMessageCallGas_le gas)
+  · exact Nat.lt_irrefl gas
 
 /-- The step of CREATE, or of CREATE2 with the salt `salt`, sends a message that runs init code. -/
 theorem createStep_child (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam) {create2 : Bool}
@@ -107,7 +108,7 @@ theorem createStep_child (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam
       msg.data = .empty ∧ msg.value = value ∧ msg.depth = evm.message.depth + 1 ∧
       msg.isStatic = false := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
-  have hmg := not_lt_createMessageGas (Nat.le_trans (by decide) hfork : .tangerineWhistle ≤ fork)
+  have hmg := not_lt_createMessageGas (fork := fork)
   have hgd : ∀ (tx : State.TransactionState) (x y : Address),
       (tx.recordAccountRead x).accountDeployable y = tx.accountDeployable y := fun _ _ _ => rfl
   have hread := size_memoryReadBytes_le (memoryExtend evm.memory
@@ -207,10 +208,7 @@ theorem createStep_skip {create2 : Bool}
     GasMeter.credit, pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
 
 /-- A step of CREATE or CREATE2 at an address with code or a nonce sends no message, by EIP-684. -/
-theorem createStep_collision
-    -- The fork is Berlin or later, so the new address joins the accessed addresses.
-    (hfork : .berlin ≤ fork)
-    {create2 : Bool}
+theorem createStep_collision {create2 : Bool}
     {evm : Evm fork Nat} {value start size salt : U256} {rest : List U256} {address : Address}
     -- The stack holds the value, the start and the size of the init code, and the salt of CREATE2.
     (hst : evm.stack.val =
@@ -270,10 +268,10 @@ theorem createStep_collision
       -- The state reads both accounts, then the nonce of the current account grows.
       ((evm.state.recordAccountRead evm.message.currentTarget).recordAccountRead
         address).incrementNonce fork evm.message.currentTarget = .ok after.state ∧
-      -- The new address joins the accessed addresses of EIP-2929.
-      after.substate = { evm.substate with
-        accessedAddresses := evm.substate.accessedAddresses.insert address } := by
-  have hmg := not_lt_createMessageGas (Nat.le_trans (by decide) hfork : .tangerineWhistle ≤ fork)
+      -- From Berlin, the new address joins the accessed addresses of EIP-2929.
+      after.substate = if .berlin ≤ fork then { evm.substate with
+        accessedAddresses := evm.substate.accessedAddresses.insert address } else evm.substate := by
+  have hmg := not_lt_createMessageGas (fork := fork)
   have hgd : ∀ (tx : State.TransactionState) (x y : Address),
       (tx.recordAccountRead x).accountDeployable y = tx.accountDeployable y := fun _ _ _ => rfl
   have hread := size_memoryReadBytes_le (memoryExtend evm.memory
@@ -299,6 +297,8 @@ theorem createStep_collision
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
     ((state.recordAccountRead message.currentTarget).recordAccountRead address)
     message.currentTarget
+  -- Before Berlin, the access to the new address changes nothing.
+  by_cases hfork : Fork.berlin ≤ fork <;>
   cases create2 <;>
   simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ge_iff_le,
     List.nil_append, List.cons_append] at haddr hgas ⊢ <;>
@@ -653,11 +653,8 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
     (by simp only [hc, hpc, hbyte]; exact decoded) hnone hrun]
   exact hstep
 
-/-- From Berlin, CREATE or CREATE2 at an address with code or a nonce pushes 0. -/
-theorem createKindCollision
-    -- The fork is Berlin or later, so the new address joins the accessed addresses.
-    (hfork : .berlin ≤ fork)
-    {create2 : Bool} {byte : UInt8} {op : Op}
+/-- At every fork, CREATE or CREATE2 at an address with code or a nonce pushes 0. -/
+theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
     {value start size salt : U256} {rest : List U256} {address : Address}
     -- The program counter is within the code.
     (hlt : pc < code.size)
@@ -713,15 +710,17 @@ theorem createKindCollision
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost)))
           after.state
-          -- The new address joins the accessed addresses of EIP-2929.
-          { substate with accessedAddresses := substate.accessedAddresses.insert address }
+          -- From Berlin, the new address joins the accessed addresses of EIP-2929.
+          (if .berlin ≤ fork then
+            { substate with accessedAddresses := substate.accessedAddresses.insert address }
+          else substate)
           -- The return data is empty.
           .empty after := by
   apply Triple.of_step
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun', herr, hout, hs, hss, -⟩
   subst hm hg hs hss hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
-    createStep_collision hfork hst hstatic hinit hbal hnonce hdepth haddr hclash hgas
+    createStep_collision hst hstatic hinit hbal hnonce hdepth haddr hclash hgas
   refine ⟨after, .next hrun' ?_, a10, by rw [a1, hc], by rw [a2, hj], a3, by rw [a4, hpc], a5,
     a6, a7, by rw [a8, hrun'], by rw [a9, herr], by rw [ao, hout], rfl, a11, ar⟩
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)

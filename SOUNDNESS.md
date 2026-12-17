@@ -2525,9 +2525,9 @@ It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
 `Logic.createKindSkip` is the rule for a creation that the balance, the nonce or the depth stops, at every fork, with the one-counter meter.
 The current account holds less than the value, its nonce is `2^64 - 1`, or the depth of the frame is at least 1024.
 The creation then sends no message, pushes 0, and keeps the gas left after its price.
-`Logic.createKindCollision` is the rule for a creation at an address with code or a nonce, at every fork from Berlin, with the one-counter meter.
+`Logic.createKindCollision` is the rule for a creation at an address with code or a nonce, at every fork, with the one-counter meter.
 It sends no message and pushes 0, by EIP-684, and the gas of the message is burned.
-The nonce of the current account grows, and the new address is accessed.
+The nonce of the current account grows, and from Berlin the new address is accessed.
 From Glamsterdam, the creation pays no state gas for it, since such an address is alive.
 Storage at that address alone causes no collision, since no fork activates EIP-7610.
 After both rules the return data is empty.
