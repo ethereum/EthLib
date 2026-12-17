@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, the consensus configurations of Sepolia and Hoodi ([#6522](https://github.com/ethereum/EthLib/pull/6522)).
+  `Config.sepolia` and `Config.hoodi` (new, `Consensus/Config.lean`) hold each value that the configuration file of the network sets, except the six that it derives from others.
+  They also leave out the two message domains.
+  Every consensus export that takes a name takes `sepolia` and `hoodi`, with the mainnet preset.
+  `Config.ForkTimesAgree` (new, `Consensus/Proofs/Networks.lean`) relates the fork times of an execution configuration to the fork epochs of a consensus one, through `Config.scheduledEpoch` and `Config.epochStartTime` (new, same file).
+  `forkTimesAgree_mainnet`, `forkTimesAgree_sepolia` and `forkTimesAgree_hoodi` (new, same file) show that each fork time of the execution configuration starts the first epoch of its fork, or is at or before genesis for a fork at epoch 0, and that each fork from Shapella on with a finite epoch has a time.
+  `blobScheduleValid_sepolia`, `gasLimitScheduleValid_sepolia`, `blobScheduleValid_hoodi` and `gasLimitScheduleValid_hoodi` (new, `Consensus/Proofs/ForkSchedule.lean`) show that the schedules of both networks meet the rules of their forks, and `forkEpochsOrdered_sepolia` and `forkEpochsOrdered_hoodi` (new, same file) that their forks start in order.
+  No existing statement changes.
+
 - In Lean, BLS signature sets can be verified in one batch, with one random scalar per set, and the batch is complete and sound ([#6530](https://github.com/ethereum/EthLib/pull/6530)).
   `batchVerify` (new, `Cryptography/Bls/BatchVerify.lean`) takes signature sets, each a key, a message and a signature, and checks `e(P, sum_i r_i * R_i) = prod_i e(r_i * xP_i, Q_i)`, after the checks of draft-04 §2.7 on each set.
   It rejects an empty batch, a zero scalar, and a count of scalars other than the count of sets.

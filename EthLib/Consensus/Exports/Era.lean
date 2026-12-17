@@ -10,7 +10,7 @@ public import EthLib.Consensus.History.Era
 
 C-ABI exports for era files, callable from the Python C extension.
 
-A preset and a configuration are named together, by `mainnet` or `minimal`.
+A preset and a configuration are named together, by `mainnet`, `minimal`, `sepolia` or `hoodi`.
 
 The configuration takes the replacements that a `dict` gives, such as the epochs of the forks.
 

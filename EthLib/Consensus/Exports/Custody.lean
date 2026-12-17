@@ -15,7 +15,7 @@ The custody bits come back as the bytes of an SSZ bitvector instead.
 
 An argument out of range or of the wrong type, or an unknown name, has code 0.
 
-A preset and a configuration are named together, by `mainnet` or `minimal`.
+A preset and a configuration are named together, by `mainnet`, `minimal`, `sepolia` or `hoodi`.
 -/
 
 public section

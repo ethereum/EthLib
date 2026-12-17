@@ -361,6 +361,103 @@ def minimal : Config :=
       0x12, 0x34, 0x56, 0x78, 0x90, 0x12, 0x34, 0x56, 0x78, 0x90]
     BLOB_SCHEDULE := [] }
 
+/-- The configuration of the Sepolia test network, from its [configuration file][sepolia].
+
+Every value that differs from mainnet is set below.
+
+The file sets no Heze values, no lower gas bound of a transaction and no confirmation threshold.
+
+Those keep their mainnet values, so Heze never starts on Sepolia.
+
+[sepolia]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/metadata/config.yaml
+-/
+def sepolia : Config :=
+  { mainnet with
+    CONFIG_NAME := "sepolia"
+    -- Sepolia left proof of work at this total difficulty, after the block of this hash.
+    --
+    -- The hash replaces the difficulty check, and a merge block before epoch 3599 is refused.
+    TERMINAL_TOTAL_DIFFICULTY := 17000000000000000
+    TERMINAL_BLOCK_HASH := #v[0xd0, 0x7c, 0xce, 0x97, 0x85, 0xd3, 0x9c, 0x0d, 0xd2, 0x40, 0x9b,
+      0x7d, 0x8e, 0x69, 0xd6, 0xbf, 0xf2, 0x6a, 0x69, 0xa0, 0xfa, 0x53, 0x08, 0xac, 0x78, 0x1c,
+      0x63, 0xff, 0xe2, 0xa3, 0x7b, 0xc1]
+    TERMINAL_BLOCK_HASH_ACTIVATION_EPOCH := 3599
+    -- The genesis values.
+    MIN_GENESIS_ACTIVE_VALIDATOR_COUNT := 1300
+    MIN_GENESIS_TIME := 1655647200
+    GENESIS_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x69]
+    GENESIS_DELAY := 86400
+    -- Each fork from Altair to Gloas, with its version and its first epoch.
+    ALTAIR_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x70]
+    ALTAIR_FORK_EPOCH := 50
+    BELLATRIX_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x71]
+    BELLATRIX_FORK_EPOCH := 100
+    CAPELLA_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x72]
+    CAPELLA_FORK_EPOCH := 56832
+    DENEB_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x73]
+    DENEB_FORK_EPOCH := 132608
+    ELECTRA_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x74]
+    ELECTRA_FORK_EPOCH := 222464
+    FULU_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x75]
+    FULU_FORK_EPOCH := 272640
+    GLOAS_FORK_VERSION := #v[0x90, 0x00, 0x00, 0x76]
+    GLOAS_FORK_EPOCH := 353024
+    -- The deposit contract, on the Sepolia execution chain.
+    DEPOSIT_CHAIN_ID := 11155111
+    DEPOSIT_NETWORK_ID := 11155111
+    DEPOSIT_CONTRACT_ADDRESS := #v[0x7f, 0x02, 0xc3, 0xe3, 0xc9, 0x8b, 0x13, 0x30, 0x55, 0xb8,
+      0xb3, 0x48, 0xb2, 0xac, 0x62, 0x56, 0x69, 0xed, 0x29, 0x5d]
+    -- The blob limits of BPO1 and BPO2.
+    BLOB_SCHEDULE := [⟨274176, 15⟩, ⟨275712, 21⟩]
+    -- From Gloas, a gas limit of 200 million.
+    GAS_LIMIT_SCHEDULE := [⟨353024, 200000000⟩] }
+
+/-- The configuration of the Hoodi test network, from its [configuration file][hoodi].
+
+Every value that differs from mainnet is set below.
+
+The file sets no Heze values and no confirmation threshold.
+
+Those keep their mainnet values, so Heze never starts on Hoodi.
+
+[hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/config.yaml
+-/
+def hoodi : Config :=
+  { mainnet with
+    CONFIG_NAME := "hoodi"
+    -- Hoodi has no proof of work: it starts merged, so its terminal total difficulty is 0.
+    TERMINAL_TOTAL_DIFFICULTY := 0
+    -- The genesis values.
+    MIN_GENESIS_TIME := 1742212800
+    GENESIS_FORK_VERSION := #v[0x10, 0x00, 0x09, 0x10]
+    GENESIS_DELAY := 600
+    -- Each fork from Altair to Gloas, with its version and its first epoch.
+    --
+    -- Every fork up to Deneb starts at epoch 0.
+    ALTAIR_FORK_VERSION := #v[0x20, 0x00, 0x09, 0x10]
+    ALTAIR_FORK_EPOCH := 0
+    BELLATRIX_FORK_VERSION := #v[0x30, 0x00, 0x09, 0x10]
+    BELLATRIX_FORK_EPOCH := 0
+    CAPELLA_FORK_VERSION := #v[0x40, 0x00, 0x09, 0x10]
+    CAPELLA_FORK_EPOCH := 0
+    DENEB_FORK_VERSION := #v[0x50, 0x00, 0x09, 0x10]
+    DENEB_FORK_EPOCH := 0
+    ELECTRA_FORK_VERSION := #v[0x60, 0x00, 0x09, 0x10]
+    ELECTRA_FORK_EPOCH := 2048
+    FULU_FORK_VERSION := #v[0x70, 0x00, 0x09, 0x10]
+    FULU_FORK_EPOCH := 50688
+    GLOAS_FORK_VERSION := #v[0x80, 0x00, 0x09, 0x10]
+    GLOAS_FORK_EPOCH := 143616
+    -- An execution block every 12 seconds, against 14 on mainnet.
+    SECONDS_PER_ETH1_BLOCK := 12
+    -- The deposit contract at its mainnet address, on the Hoodi execution chain.
+    DEPOSIT_CHAIN_ID := 560048
+    DEPOSIT_NETWORK_ID := 560048
+    -- The blob limits of BPO1 and BPO2.
+    BLOB_SCHEDULE := [⟨52480, 15⟩, ⟨54016, 21⟩]
+    -- From Gloas, a gas limit of 200 million.
+    GAS_LIMIT_SCHEDULE := [⟨143616, 200000000⟩] }
+
 end Config
 
 end EthLib.Consensus

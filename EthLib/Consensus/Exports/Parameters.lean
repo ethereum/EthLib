@@ -106,21 +106,28 @@ def nameOf (bytes : ByteArray) : Result String := do
   let some name := String.fromUTF8? bytes | rejectArgument none "name is not UTF-8"
   return name
 
-/-- The preset of a name. -/
-def presetOf : String → Result Preset
-  -- A preset is named by `mainnet` or `minimal`.
-  | "mainnet" => return .mainnet
-  | "minimal" => return .minimal
-  -- No error type covers an unknown name, so it has code 0 and a message.
-  | name => rejectArgument none s!"no preset is named {name}"
-
 /-- The configuration of a name. -/
 def configOf : String → Result Config
-  -- A configuration is named by `mainnet` or `minimal`.
+  -- A configuration is named by `mainnet`, `minimal`, `sepolia` or `hoodi`.
   | "mainnet" => return .mainnet
   | "minimal" => return .minimal
+  | "sepolia" => return .sepolia
+  | "hoodi" => return .hoodi
   -- No error type covers an unknown name, so it has code 0 and a message.
   | name => rejectArgument none s!"no configuration is named {name}"
+
+/-- The preset of a name: the one that the configuration of the name uses. -/
+def presetOf (name : String) : Result Preset :=
+  match configOf name with
+  -- Each configuration names its preset; every test network uses that of mainnet.
+  | .ok config =>
+    match config.PRESET_BASE with
+    | "mainnet" => return .mainnet
+    | "minimal" => return .minimal
+    -- No configuration names another preset, so this only guards a future one.
+    | base => rejectArgument none s!"no preset is named {base}"
+  -- No error type covers an unknown name, so it has code 0 and a message.
+  | .error _ => rejectArgument none s!"no preset is named {name}"
 
 /-- A configuration, if its blob schedule and its gas limit schedule meet the rules of their forks.
 
