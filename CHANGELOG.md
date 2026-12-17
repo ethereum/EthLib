@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the accounts after SELFDESTRUCT moves a balance have one closed form, at every fork.
+- In Lean, the accounts after SELFDESTRUCT moves a balance have one closed form, at every fork ([#6498](https://github.com/ethereum/EthLib/pull/6498)).
   `getAccount_selfdestructTransfer` (new, `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) gives the account at each address.
   The originator keeps its balance only as its own beneficiary, when it burns no ether.
   `isAccountAlive_eq_false_iff_getAccount_eq_empty` (new, `Execution/Proofs/State/Tracker.lean`) states that an address is dead exactly when it reads as the empty account.
