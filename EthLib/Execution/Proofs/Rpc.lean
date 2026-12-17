@@ -13,6 +13,7 @@ public import EthLib.Execution.Proofs.Rpc.Methods
 public import EthLib.Execution.Proofs.Rpc.Raw
 public import EthLib.Execution.Proofs.Rpc.Account
 public import EthLib.Execution.Proofs.Rpc.Call
+public import EthLib.Execution.Proofs.Rpc.Capabilities
 public import EthLib.Execution.Proofs.Rpc.Estimate
 public import EthLib.Execution.Proofs.Rpc.Simulate
 public import EthLib.Execution.Proofs.Rpc.SimulateBlocks

@@ -30,9 +30,11 @@ They compare a result as a JSON value, and an error by its code, and by its data
 A file marked `speconly` is checked against the schema of the result only, as `docs-api/docs/tests.md` of the source says.
 The file of `eth_feeHistory` is marked `speconly`.
 Its test still checks every value: those of the header of block 27, the next base fee by the rule of EIP-1559, the tips of its transactions, and the checks of its script.
+The file of `eth_capabilities` is marked `speconly` too.
+Its test checks the schema, the head of the chain, and block 0 as the oldest block of each resource.
 The result of `eth_createAccessList` is an object, which the tests check against its schema in `src/eth/execute.yaml`.
 
-The view serves `eth_blockNumber`, `eth_chainId`, `eth_config`, `net_version`, `eth_getTransactionByHash`, `eth_getTransactionByBlockHashAndIndex`, `eth_getTransactionByBlockNumberAndIndex`, `eth_getHeaderByHash`, `eth_getHeaderByNumber`, `eth_getBlockByHash`, `eth_getBlockByNumber`, `eth_getBlockTransactionCountByHash`, `eth_getBlockTransactionCountByNumber`, `eth_getTransactionReceipt`, `eth_getBlockReceipts`, `eth_getLogs`, the account queries `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_getStorageAt` and `eth_getStorageValues`, the proof `eth_getProof`, the calls `eth_call`, `eth_estimateGas` and `eth_createAccessList`, the fee methods `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee`, and the four raw getters `debug_getRawHeader`, `debug_getRawBlock`, `debug_getRawTransaction` and `debug_getRawReceipts`.
+The view serves `eth_blockNumber`, `eth_chainId`, `eth_config`, `net_version`, `eth_getTransactionByHash`, `eth_getTransactionByBlockHashAndIndex`, `eth_getTransactionByBlockNumberAndIndex`, `eth_getHeaderByHash`, `eth_getHeaderByNumber`, `eth_getBlockByHash`, `eth_getBlockByNumber`, `eth_getBlockTransactionCountByHash`, `eth_getBlockTransactionCountByNumber`, `eth_getTransactionReceipt`, `eth_getBlockReceipts`, `eth_getLogs`, the account queries `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_getStorageAt` and `eth_getStorageValues`, the proof `eth_getProof`, the calls `eth_call`, `eth_estimateGas` and `eth_createAccessList`, the fee methods `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee`, the report `eth_capabilities`, and the four raw getters `debug_getRawHeader`, `debug_getRawBlock`, `debug_getRawTransaction` and `debug_getRawReceipts`.
 The view also serves the submission `eth_sendRawTransaction`, the simulation `eth_simulateV1`, and the traces `debug_traceTransaction`, `debug_traceBlockByNumber`, `debug_traceBlockByHash` and `debug_traceCall`, with the opcode logger or the call tracer.
 The tests compare each trace value for value, even in a file marked `speconly`.
 The source leaves only the text of an error free, and for the call tracer the text of a `Panic(uint256)` revert reason, so the tests compare neither.
@@ -65,13 +67,12 @@ The tests also check how the reader reads that block parameter.
 
 ## Methods that are not vendored
 
-The source has eleven method directories under `tests/` that EthLib does not vendor.
-Nine of them answer from state of the node that the test chain alone does not fix:
+The source has ten method directories under `tests/` that EthLib does not vendor.
+Eight of them answer from state of the node that the test chain alone does not fix:
 
 - `eth_gasPrice` and `eth_maxPriorityFeePerGas` read the gas price oracle of the node;
 - `eth_syncing` reads the sync state of the node;
 - `net_listening` and `net_peerCount` read the peers of the node;
-- `eth_capabilities` reads the retention policy of the node;
 - `txpool_content`, `txpool_contentFrom` and `txpool_status` read the transaction pool of the node.
 
 `testing_buildBlockV1` and `testing_commitBlockV1` build a new block, and the second one also makes it the head.
