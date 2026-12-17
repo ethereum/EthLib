@@ -26,7 +26,7 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 
 /-- The two bands of hysteresis of a preset are each below 2^63 Gwei.
 
-A zero quotient or a zero increment makes both bands zero, so it also passes.
+A zero quotient or a zero increment also passes, since this property then reads both bands as zero.
 
 The update can fail on either, so the theorem that it succeeds asks that both be positive. -/
 abbrev Preset.HysteresisBandsBelow (preset : Preset) : Prop :=

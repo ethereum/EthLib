@@ -691,6 +691,34 @@ theorem foldlM_ne_error_of_step {g : β → α → Except ε β} {e : ε}
   foldlM_error_of_step (fun _ => True) (· ≠ e) (fun _ _ _ _ _ => trivial)
     (fun b x _ _ he => by rintro rfl; exact step b x he) trivial h rfl
 
+/-- A fold whose steps each keep the accumulator or fail with one error fails exactly when one does.
+
+A property of each item says which of the two its step does. -/
+theorem foldlM_eq_ite_of_step {g : β → α → Except ε β} {p : α → Prop} {b : β} {e : ε} :
+    ∀ {xs : List α} [Decidable (∃ x ∈ xs, p x)],
+      (∀ x ∈ xs, ¬ p x → g b x = .ok b) → (∀ x ∈ xs, p x → g b x = .error e) →
+      xs.foldlM g b = if ∃ x ∈ xs, p x then .error e else .ok b
+  | [], _, _, _ => by simp [pure, Except.pure]
+  | x :: xs, _, keep, fail => by
+    rw [List.foldlM_cons]
+    by_cases hx : p x
+    · rw [fail x List.mem_cons_self hx, ite_eq_left ⟨x, List.mem_cons_self, hx⟩]
+      rfl
+    -- The item keeps the accumulator, so the rest of the fold decides.
+    · have : Decidable (∃ y ∈ xs, p y) := Classical.propDecidable _
+      rw [keep x List.mem_cons_self hx]
+      change xs.foldlM g b = _
+      rw [foldlM_eq_ite_of_step (fun y mem => keep y (List.mem_cons_of_mem x mem))
+        (fun y mem => fail y (List.mem_cons_of_mem x mem))]
+      by_cases rest : ∃ y ∈ xs, p y
+      · obtain ⟨y, mem, hy⟩ := rest
+        rw [ite_eq_left ⟨y, mem, hy⟩, ite_eq_left ⟨y, List.mem_cons_of_mem x mem, hy⟩]
+      · rw [ite_eq_right rest, ite_eq_right]
+        rintro ⟨y, mem, hy⟩
+        rcases List.mem_cons.mp mem with rfl | mem
+        · exact hx hy
+        · exact rest ⟨y, mem, hy⟩
+
 /-- A fold succeeds when each step succeeds and keeps an invariant that holds at the start. -/
 theorem foldlM_exists_ok_of_invariant {σ : Type} {g : σ → α → Except ε σ}
     (P : σ → Prop) {xs : List α} (step : ∀ acc, ∀ x ∈ xs, P acc → ∃ r, g acc x = .ok r ∧ P r) :

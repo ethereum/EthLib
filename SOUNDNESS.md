@@ -11851,8 +11851,8 @@ Block processing divides by further constants, such as the quotients of the slas
 A theorem that a step succeeds takes a predicate only where its proof needs a positive divisor.
 For a preset or configuration with a zero divisor, any theorem about a step that divides by it describes EthLib's transition, not the specification's.
 
-The update of the effective balances is an exception, since it checks its two divisors and fails where the specification does.
-It divides the increment of a balance by the hysteresis quotient, and takes a remainder by the increment when a balance leaves its band.
+The update of the effective balances checks its two divisors and fails where the specification does.
+It divides the increment of effective balances by the hysteresis quotient, and takes a remainder by the increment when a balance leaves its band.
 The theorems below assume one balance for each validator.
 With a zero quotient, the update fails with a division by zero unless the registry is empty (`processEffectiveBalanceUpdates_eq_of_hysteresisQuotient_eq_zero`, `Consensus/Proofs/Transition/EpochUpdates.lean`).
 With a positive quotient and a zero increment, both bands of hysteresis are zero, so each balance other than the effective one leaves them.

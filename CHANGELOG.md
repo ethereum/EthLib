@@ -4801,7 +4801,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the update of an effective balance fails with a division by zero on a zero divisor, as the consensus specification does.
+- In Lean, the update of an effective balance fails with a division by zero on a zero divisor, as the consensus specification does ([#6501](https://github.com/ethereum/EthLib/pull/6501)).
   `updatedEffectiveBalance` (`Consensus/Transition/EpochUpdates.lean`) divides the increment by `HYSTERESIS_QUOTIENT`, and fails on a zero quotient.
   When the balance leaves its band of hysteresis, it takes the remainder by `EFFECTIVE_BALANCE_INCREMENT`, and fails on a zero increment.
   Before, Lean gave the quotient by 0 the value 0, so both bands were 0 and the step succeeded.
@@ -4814,10 +4814,9 @@ Not yet released.
   `updatedEffectiveBalance_eq_divisionByZero_iff` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) states when the update of one effective balance gives that error.
   `processEffectiveBalanceUpdates_eq_of_hysteresisQuotient_eq_zero` and `processEffectiveBalanceUpdates_eq_of_increment_eq_zero` (new, same file) give the result of the whole step, when each validator has one balance.
   The first takes a zero quotient, and the second a zero increment with a positive quotient.
-  Migration: with a custom Lean preset, a zero hysteresis quotient gives the division-by-zero error at the calculation for the first validator.
-  An empty registry still returns the input state, and a missing balance fails on its lookup before the division.
-  With a positive quotient, a zero increment gives that error only when a balance differs from its effective balance.
-  Callers of `processEffectiveBalanceUpdates_total` must give proofs that both divisors are not zero, for example `positive.increment` and `positive.hysteresis` from `Preset.DivisorsPositive`.
+  `foldlM_eq_ite_of_step` (new, `Base/Proofs/MapM.lean`) gives the result of a fold whose every step keeps the accumulator or fails with one error.
+  Migration: give `processEffectiveBalanceUpdates_total` proofs that both divisors are not zero, for example `positive.increment` and `positive.hysteresis` from `Preset.DivisorsPositive`.
+  With a custom Lean preset, a zero hysteresis quotient now fails at the first validator, after the lookup of its balance.
 
 - In Lean, `Logic.callValue` (`Execution/Proofs/Evm/Logic/Call.lean`) now also states that its message runs precompiles, is not a CALLCODE, and keeps the transaction of the current message ([#6497](https://github.com/ethereum/EthLib/pull/6497)).
   The three facts come after `msg.isStatic = false` and before the frame after the call, so a caller that destructures the postcondition must take three more.

@@ -278,7 +278,7 @@ private theorem updatedEffectiveBalance_of_increment_eq_zero
       (UInt64.ne_of_lt gt).symm]
     rfl
 
-/-- The update of an effective balance divides by zero exactly on a zero divisor that it reaches.
+/-- The update of an effective balance divides by zero exactly on a zero divisor that it uses.
 
 A zero hysteresis quotient gives that error at once.
 
@@ -411,11 +411,9 @@ theorem processEffectiveBalanceUpdates_induction (P : BeaconState preset fork �
   unfold processEffectiveBalanceUpdates at computed
   exact foldlM_ok_invariant P step holds computed
 
-/-- With a zero hysteresis quotient, the whole update succeeds only on an empty registry.
+/-- With a zero quotient and a balance for each validator, the update keeps the state or fails.
 
-It then keeps the state.
-
-When each validator has a balance, it fails on any other registry with a division by zero. -/
+It keeps the state on an empty registry, and fails with a division by zero on any other. -/
 theorem processEffectiveBalanceUpdates_eq_of_hysteresisQuotient_eq_zero
     (zero : preset.HYSTERESIS_QUOTIENT = 0)
     -- The registry and the balances have one entry for each validator.
@@ -481,10 +479,10 @@ private theorem foldlM_updateEffectiveBalance_of_increment_eq_zero
           pair.2 ≠ pair.1.effectiveBalance then
         .error (.accessor (.arith .divisionByZero))
       else .ok state := by
-  induction l with
-  | nil => simp [pure, Except.pure]
-  | cons j l ih =>
-    have lt := inside j (List.mem_cons_self ..)
+  -- Each update keeps the state or fails, as its validator and balance say.
+  refine foldlM_eq_ite_of_step (fun j mem kept => ?_) (fun j mem differs => ?_)
+  all_goals
+    have lt := inside j mem
     have owned : j < state.balances.data.size := by
       unfold BalancesMatch at matched
       omega
@@ -492,21 +490,15 @@ private theorem foldlM_updateEffectiveBalance_of_increment_eq_zero
         some (state.validators.data[j], state.balances.data[j]) :=
       Array.getElem?_zip_eq_some.mpr
         ⟨Array.getElem?_eq_getElem lt, Array.getElem?_eq_getElem owned⟩
-    rw [List.foldlM_cons, updateEffectiveBalance_of_increment_eq_zero zero quotient
+    rw [updateEffectiveBalance_of_increment_eq_zero zero quotient
       (Array.getElem?_eq_getElem lt) (Array.getElem?_eq_getElem owned)]
-    by_cases same : state.balances.data[j] = state.validators.data[j].effectiveBalance
-    · have kept : ¬ ∃ pair, (state.validators.data.zip state.balances.data)[j]? = some pair ∧
-          pair.2 ≠ pair.1.effectiveBalance := by
-        rintro ⟨pair, found, other⟩
-        rw [entry, Option.some.injEq] at found
-        subst found
-        exact other same
-      rw [ite_eq_left same]
-      simp only [bind, Except.bind]
-      rw [ih (fun k mem => inside k (List.mem_cons_of_mem _ mem))]
-      simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left, kept, false_or]
-    · rw [ite_eq_right same, ite_eq_left ⟨j, List.mem_cons_self .., _, entry, same⟩]
-      rfl
+  -- A validator that matches its balance keeps the state.
+  · exact ite_eq_left (Classical.not_not.mp fun other => kept ⟨_, entry, other⟩)
+  -- Any other fails with a division by zero.
+  · obtain ⟨pair, found, other⟩ := differs
+    rw [entry, Option.some.injEq] at found
+    subst found
+    exact ite_eq_right other
 
 /-- With a zero increment and a positive quotient, the whole update keeps the state or fails.
 
@@ -1692,21 +1684,17 @@ private theorem foldlM_applySlashingPenalty_of_increment_eq_zero
           SlashingPenaltyDue preset (getCurrentEpoch state) validator then
         .error (.accessor (.arith .divisionByZero))
       else .ok state := by
-  induction l with
-  | nil => simp [pure, Except.pure]
-  | cons j l ih =>
-    have lt := inside j (List.mem_cons_self ..)
-    have found : getValidatorAt state j = .ok state.validators.data[j] :=
-      getValidatorAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem lt)
-    rw [List.foldlM_cons, applySlashingPenalty_of_increment_eq_zero zero found halfway]
-    by_cases due : SlashingPenaltyDue preset (getCurrentEpoch state) state.validators.data[j]
-    · rw [ite_eq_left due,
-        ite_eq_left ⟨j, List.mem_cons_self .., _, Array.getElem?_eq_getElem lt, due⟩]
-      rfl
-    · rw [ite_eq_right due]
-      simp only [bind, Except.bind]
-      rw [ih (fun k mem => inside k (List.mem_cons_of_mem _ mem))]
-      simp [List.mem_cons, or_and_right, exists_or, Array.getElem?_eq_getElem lt, due]
+  -- Each penalty keeps the state or fails, as its validator says.
+  refine foldlM_eq_ite_of_step (fun j mem calm => ?_) (fun j mem due => ?_)
+  all_goals
+    have lt := inside j mem
+    rw [applySlashingPenalty_of_increment_eq_zero zero
+      (getValidatorAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem lt)) halfway]
+  · exact ite_eq_right fun due => calm ⟨_, Array.getElem?_eq_getElem lt, due⟩
+  · obtain ⟨validator, found, due⟩ := due
+    rw [Array.getElem?_eq_getElem lt, Option.some.injEq] at found
+    subst found
+    exact ite_eq_left due
 
 /-- Before Electra, with a zero increment, the slashings fail exactly when a penalty is due.
 
