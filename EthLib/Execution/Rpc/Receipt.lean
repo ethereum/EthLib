@@ -63,7 +63,7 @@ def logInfoJson (removed : Bool) (l : LogInfo) : Json :=
   --
   -- Only the text of subscriptions explains removal: a reorg removed the log.
   --
-  -- A log of a block on the chain is not removed, so false, as the fixtures show.
+  -- A caller passes false for a log of a block on the chain, as the fixtures show.
   Json.mkObj [("address", dataJson l.log.address.toList),
     ("topics", listJson hash32Json l.log.topics), ("data", dataJson l.log.data.toList),
     ("blockNumber", quantityJson l.blockNumber), ("transactionHash", hash32Json l.transactionHash),
