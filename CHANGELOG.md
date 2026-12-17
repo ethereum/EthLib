@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `processSyncCommitteeUpdates_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) states each failure of the sync committee update, from Altair.
+- In Lean, `processSyncCommitteeUpdates_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) states each failure of the sync committee update, from Altair ([#6587](https://github.com/ethereum/EthLib/pull/6587)).
   The update fails with the overflow error when the current epoch is the largest 64-bit value.
   Otherwise it fails exactly when the next epoch starts a period of sync committees and the draw of the next committee fails.
   It then fails with the error of that draw.
