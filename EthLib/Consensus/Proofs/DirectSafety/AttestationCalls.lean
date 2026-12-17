@@ -95,14 +95,20 @@ theorem _root_.EthLib.Consensus.Run.mem_aggregateCallList_of_contains
   Run.mem_stepList_of_contains _ member inStep
 
 /-- A check of an indexed attestation by the operations of a block is a call of the block. -/
-theorem mem_blockAggregateCalls_of_site {fork : Fork} {engine : ExecutionEngine preset fork}
+theorem mem_blockAggregateCalls_of_site
+    -- The block, the states around its operations, the indexed attestation and its call.
+    {fork : Fork} {engine : ExecutionEngine preset fork}
     {before input checked : BeaconState preset fork} {block : BeaconBlock preset fork}
     {indexed : IndexedAttestation preset fork}
     {call : Array BLSPubkey × ByteArray × BLSSignature}
+    -- Replaying the block on `before` up to its operations gives the state `input`.
     (inputOk : stateBeforeOperations config checks engine before block = .ok input)
+    -- An operation of the block checks `indexed` on the state `checked`.
     (site : AttestationSite config checks input block.body before.latestBlockHeader.slot checked
       indexed)
+    -- Each read of that check on `checked` succeeds, with the call `call`.
     (called : indexedCall config checked indexed = some call) :
+    -- The call is among the aggregate calls of the block.
     call ∈ blockAggregateCalls config checks engine before block := by
   simp only [blockAggregateCalls, inputOk]
   cases site with

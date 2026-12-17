@@ -345,17 +345,24 @@ private theorem cohorts_activate_many :
     have k := cohorts_activate first e
     split at h <;> simp_all only [↓reduceIte, List.length_cons] <;> omega
 
-/-- A registry pass only increases the scheduled activation cohort, by at most count churn.
-
-The churn is read after the first pass of the registry entries, and `cap` bounds it there. -/
-private theorem activationCohort_processRegistryUpdates_le (early : fork < .pectra)
-    (ok : processRegistryUpdates config state = .ok after) (cap : Nat)
+/-- A registry pass only increases the scheduled activation cohort, by at most count churn. -/
+private theorem activationCohort_processRegistryUpdates_le
+    -- The fork is before Electra.
+    (early : fork < .pectra)
+    -- The registry updates succeed, from `state` to `after`.
+    (ok : processRegistryUpdates config state = .ok after)
+    -- A bound on the count churn of the pass.
+    (cap : Nat)
+    -- The churn is read after the first pass of the registry entries, and `cap` bounds it there.
     (churn : ∀ updated limit, (List.range state.validators.data.size).foldlM
       (updateRegistryEntry config) state = .ok updated →
         getValidatorChurnLimit config updated = .ok limit → limit.toNat ≤ cap)
+    -- The cohort is that of a finite epoch `e`.
     (e : Epoch) (finite : e ≠ FAR_FUTURE_EPOCH) :
+    -- The activation cohort of `e` after the pass is at most the one before, plus a growth.
     validatorCohort Validator.activationEpoch after e ≤
       validatorCohort Validator.activationEpoch state e +
+        -- The growth is `cap` at the epoch that the pass assigns, and 0 at any other epoch.
         if e.toNat = scheduledActivationEpoch state then cap else 0 := by
   obtain ⟨updated, limit, pass, limitOk, activated⟩ :=
     processRegistryUpdates_ok_of_lt_electra early ok
@@ -437,19 +444,27 @@ private theorem activationCohortBound_registry_scheduled (early : fork < .pectra
   have absent := List.countP_eq_zero.mp bound v (by simpa using member)
   exact absent (by simp)
 
-/-- An epoch is cut at its registry updates, the only stage that assigns cohort epochs.
-
-The three stages before them keep the validators and the slot.
-
-After them, every stage keeps the cohorts, and the registry does not shrink. -/
-private theorem cohorts_epoch (early : fork < .pectra)
+/-- An epoch is cut at its registry updates, the only stage that assigns cohort epochs. -/
+private theorem cohorts_epoch
+    -- The fork is before Electra.
+    (early : fork < .pectra)
+    -- The epoch processing succeeds, from `state` to `after`.
     (ok : processEpoch config checks state = .ok after) :
+    -- There are states `before` and `registered` around the registry updates.
     ∃ before registered : BeaconState preset fork,
+      -- The three stages before them keep the activation cohorts.
       CohortsKept state before ∧
+      -- The registry updates succeed from `before` to `registered`.
       processRegistryUpdates config before = .ok registered ∧
+      -- After them, every stage keeps the activation cohorts.
       CohortsKept registered after ∧
-      before.slot = state.slot ∧ before.validators.data.size = state.validators.data.size ∧
+      -- The three stages before them keep the slot.
+      before.slot = state.slot ∧
+      -- They keep the size of the registry.
+      before.validators.data.size = state.validators.data.size ∧
+      -- After the registry updates, the registry does not shrink.
       registered.validators.data.size ≤ after.validators.data.size ∧
+      -- The three stages before them keep the validators.
       before.validators = state.validators := by
   obtain ⟨before, registered, head, registeredOk, tail⟩ := processEpoch_registryCut ok
   have first : before.validators = state.validators ∧ before.slot = state.slot := by
@@ -523,12 +538,18 @@ private theorem activationScheduled_of_counts {s t : BeaconState preset fork} {b
   exact List.countP_eq_zero.mp zero v (by simpa using member) (by simp)
 
 /-- An epoch pass keeps the activation cap and fills at most the next scheduled epoch. -/
-private theorem activationCohortBound_processEpoch (early : fork < .pectra)
+private theorem activationCohortBound_processEpoch
+    -- The fork is before Electra.
+    (early : fork < .pectra)
+    -- The epoch processing succeeds, from `state` to `after`.
     (ok : processEpoch config checks state = .ok after)
+    -- Non-genesis cohorts of `state` are capped and assigned activations precede the scheduled one.
     (bounded : ActivationCohortBound config state) :
+    -- After the pass, each finite non-genesis activation cohort is within the count cap.
     (∀ e, e ≠ FAR_FUTURE_EPOCH → e ≠ GENESIS_EPOCH →
       validatorCohort Validator.activationEpoch after e ≤
         cohortCap config after.validators.data.size) ∧
+    -- Each assigned activation epoch is at most the one that the pass may assign.
     (∀ v ∈ after.validators.data, v.activationEpoch ≠ FAR_FUTURE_EPOCH →
       v.activationEpoch.toNat ≤ scheduledActivationEpoch state) := by
   obtain ⟨before, registered, head, registeredOk, tail, slot, size, grow, -⟩ :=
@@ -931,14 +952,20 @@ private theorem windowCount_start (x : ForkedBeaconState preset) :
 
 /-- Window assignments are initially active or scheduled, or newly assigned in the run. -/
 theorem _root_.EthLib.Consensus.Run.windowAssignments_le_initial_add_new
+    -- A run leads from `x` to `u`.
     {x u : ForkedBeaconState preset} (run : Run config checks x u) :
+    -- Count the indices of `u` whose validator there has an assigned activation epoch.
     ((Finset.range u.state.validators.data.size).filter fun i =>
       (u.state.validators.data[i]?).any (·.activationEpoch != FAR_FUTURE_EPOCH) &&
+        -- Keep those whose validator in `x` is absent, unassigned or not yet exited at `x`.
         (x.state.validators.data[i]?).all fun w => w.activationEpoch == FAR_FUTURE_EPOCH ||
           decide (getCurrentEpoch x.state < w.exitEpoch)).card ≤
+      -- The count is at most the validators active at the epoch of `x`, plus two terms.
       activeCount x.state + x.state.validators.data.toList.countP (fun v =>
+        -- The first term counts the validators of `x` whose assigned activation is still ahead.
         decide (getCurrentEpoch x.state < v.activationEpoch) &&
           v.activationEpoch != FAR_FUTURE_EPOCH) +
+      -- The second counts the indices with no activation epoch in `x` and one in `u`.
       ((Finset.range u.state.validators.data.size).filter fun i =>
         (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
             FAR_FUTURE_EPOCH ∧
@@ -1290,11 +1317,21 @@ private theorem carry_key_same_epoch {g x y : ForkedBeaconState preset}
 
 /-- New recent keys use only activation cohorts, including when their count cap is zero. -/
 private theorem new_recent_before_electra {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
+    -- A run leads from `g` to `x`.
+    (shared : Run config checks g x)
+    -- A second run goes on from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset orders its effective-balance caps.
+    (caps : CapOrder preset)
+    -- The fork of `y` is before Electra.
     (early : y.fork < .pectra) :
+    -- The keys that are recent in `y` but not in `x` weigh at most a bound.
     Models.stake (effectiveWeight y.state) (recentKeys y.state \ recentKeys x.state) ≤
+      -- The bound is one count-capped cohort per epoch passed, each key at the balance cap.
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
         cohortCap config y.state.validators.data.size * preset.MAX_EFFECTIVE_BALANCE.toNat := by
   classical
@@ -1357,13 +1394,24 @@ private theorem new_recent_before_electra {g x y : ForkedBeaconState preset}
 
 /-- New activation cohorts and the previous-only reference stake bound the joining stake. -/
 theorem joining_before_electra_split {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
+    -- A run leads from `g` to `x`.
+    (shared : Run config checks g x)
+    -- A second run goes on from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset orders its effective-balance caps.
+    (caps : CapOrder preset)
+    -- The fork of `y` is before Electra.
     (early : y.fork < .pectra) :
+    -- The keys that are recent in `y` but not in `x` weigh at most a bound.
     Models.stake (effectiveWeight y.state) (recentKeys y.state \ recentKeys x.state) ≤
+      -- The bound is one count-capped cohort per epoch passed, each key at the balance cap.
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
         cohortCap config y.state.validators.data.size * preset.MAX_EFFECTIVE_BALANCE.toNat ∧
+    -- The keys recent in both but not active in `x` weigh at most the boundary stake of `x`.
     Models.stake (effectiveWeight y.state)
       ((recentKeys y.state ∩ recentKeys x.state) \ activeKeys x.state) ≤ boundaryStake x := by
   have ⟨_, _, _, _, initialized⟩ := genesis

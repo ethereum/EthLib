@@ -312,20 +312,25 @@ end Slot
 
 section Block
 
-/-- A block appends entries to the queue.
-
-Each new entry comes with the departure charge of its source in the block.
-
-The charges are distinct. -/
+/-- A block appends entries to the queue, each with a charge of its source in the block. -/
 private theorem block_queue {fork : Fork} {s t : BeaconState preset fork}
+    -- A block, signed, comes with an engine to check its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s` and gives `t`.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Each new entry comes with a departure charge.
     ∃ added : List (PendingConsolidation × DepartureCharge),
+      -- The queue of `t` is that of `s` with the new entries appended.
       pendingQueue ⟨fork, t⟩ = pendingQueue ⟨fork, s⟩ ++ added.map (·.1) ∧
+      -- The charges are distinct.
       (added.map (·.2)).Nodup ∧
+      -- Each charge is a departure charge of the block.
       ∀ p ∈ added, p.2 ∈ (Step.block engine signed due ok).departureCharges ∧
+        -- It is the charge of the source of its entry.
         p.2.index = p.1.sourceIndex.toNat := by
   by_cases electra : .pectra ≤ fork
   swap
@@ -483,13 +488,21 @@ private theorem effective_le_entryBound {m : ForkedBeaconState preset}
 
 /-- A block keeps the ledger: it queues entries with their charges and adds no credit. -/
 private theorem Ledger.block {fork : Fork} {s t : BeaconState preset fork}
+    -- A block, signed, comes with an engine to check its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s` and gives `t`.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
+    -- A run leads from `w` to `s`, and two lists of balance events are given.
     {run : Run config checks w ⟨fork, s⟩} {events events' : List (BalanceEvent preset)}
+    -- The run keeps the ledger with the events `events`.
     (ledger : Ledger run events)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The events `events'` have the same consolidation credits as `events`.
     (credits : consolidationCredits events' = consolidationCredits events) :
+    -- The run with the block keeps the ledger with the events `events'`.
     Ledger (run.snoc (.block engine signed due ok)) events' := by
   obtain ⟨added, k, kle, queue, sub, index, bound⟩ := ledger
   obtain ⟨fresh, after, distinct, charged⟩ := block_queue (due := due) (ok := ok) delay
@@ -514,12 +527,18 @@ private theorem Ledger.block {fork : Fork} {s t : BeaconState preset fork}
 
 /-- A slot keeps the ledger: it reads the entries its pass drops, within their bounds. -/
 private theorem Ledger.slot {m m' : ForkedBeaconState preset}
+    -- The slot advances `m` to `m'`, and a run leads from `w` to `m`.
     {ok : advanceSlotAcross config checks m = .ok m'} {run : Run config checks w m}
+    -- The run keeps the ledger with the events `events`.
     {events events' : List (BalanceEvent preset)} (ledger : Ledger run events)
+    -- Each consolidation pending at `w` names a source inside its registry.
     (sources : PendingSources w.state)
+    -- Either the events `events'` have the same consolidation credits as `events`.
     (credits : consolidationCredits events' = consolidationCredits events ∨
+      -- Or they are `events` followed by the balance events of the slot.
       ∃ recorded, (Step.slot ok).balanceEvents = .ok recorded ∧
         events' = events ++ recorded) :
+    -- The run with the slot keeps the ledger with the events `events'`.
     Ledger (run.snoc (.slot ok)) events' := by
   have present := ledger.present sources
   obtain ⟨added, k, kle, queue, sub, index, bound⟩ := ledger
@@ -612,28 +631,27 @@ private theorem Ledger.run {y : ForkedBeaconState preset} (tail : Run config che
 
 end Run
 
-/-- The consolidation credits of a run are at most the departure charges of the run and their rises.
-
-The credits are those of the steps that start by epoch `high + 1`.
-
-An entry pending at `w` adds the larger of its source's effective balance and balance there.
-
-It also adds the source's increases along the run.
-
-Each charge adds the source's balance above it at `w`, and the source's increases along the run.
-
-It holds with a positive withdrawal delay, when each source pending at `w` is in its registry. -/
+/-- The consolidation credits of a run are at most its departure charges and their rises. -/
 theorem _root_.EthLib.Consensus.Run.consolidationCredits_le_charges
+    -- A run leads from `w` to `y`, and `high` is an epoch.
     {w y : ForkedBeaconState preset} (tail : Run config checks w y) (high : Nat)
+    -- The credits are those of the steps that start by epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- Each consolidation pending at `w` names a source inside its registry.
     (sources : PendingSources w.state) :
+    -- The consolidation credits of the events are at most the sum of two parts.
     consolidationCredits events ≤
+      -- An entry pending at `w` adds the larger of its source's effective and actual balance there.
       ((pendingQueue w).map fun c =>
         max (effectiveAt w c.sourceIndex.toNat) (actualBalanceAt w c.sourceIndex.toNat) +
+          -- It also adds the source's increases along the run.
           pathCredits c.sourceIndex.toNat tail.balancePath).sum +
+      -- Each charge adds its amount and the source's balance above it at `w`.
       (tail.departureCharges.map fun c =>
         c.amount + ((actualBalanceAt w c.index - c.amount) +
+          -- It also adds the source's increases along the run.
           pathCredits c.index tail.balancePath)).sum := by
   obtain ⟨added, k, -, -, sub, -, bound⟩ := Ledger.run tail high replayed delay sources
   -- The entries read are among all entries, and the queued ones among the charges.

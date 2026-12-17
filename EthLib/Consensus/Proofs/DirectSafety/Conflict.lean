@@ -99,13 +99,21 @@ theorem view_same_epoch {g a b : ForkedBeaconState preset}
   · rw [target₁, target₂]
     exact epoch
 
-private theorem view_surround {g a b : ForkedBeaconState preset}
+private theorem view_surround
+    -- Two runs from `g`, to `a` and to `b`.
+    {g a b : ForkedBeaconState preset}
     (left : Run config checks g a) (right : Run config checks g b)
+    -- The preset meets the parameters, and `g` is a genesis state.
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- Each last state is read as it is or after one more justification step.
     {va : TerminalView a} {vb : TerminalView b}
+    -- A quorum `outer` of the left run and a quorum `inner` of the right run.
     (outer : ViewQuorum left va) (inner : ViewQuorum right vb)
+    -- The source epoch of `outer` is before that of `inner`.
     (source : outer.source.epoch < inner.source.epoch)
+    -- The target epoch of `inner` is before that of `outer`, so `outer` surrounds `inner`.
     (target : inner.target.epoch < outer.target.epoch) :
+    -- Each key counted by both quorums has two accepted votes that a slashing would punish.
     ∀ key ∈ outer.voters ∩ inner.voters, Slashable left right key := by
   intro key member
   obtain ⟨inOuter, inInner⟩ := Finset.mem_inter.mp member
