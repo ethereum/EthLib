@@ -2613,7 +2613,8 @@ The rules of a step that sends a message (`HoareUnder.of_child`, `HoareOn.of_chi
 The rules of an exceptional halt (`Logic/Fault.lean`) state the error of the step directly.
 `Logic.stack_short` and `Logic.immediate_invalid` prove from the tables of the opcode that the step fails, by `step_eq_error_of_length_lt` and `step_eq_error_of_stackWords_eq_none`; they do not name the error.
 `Logic.stack_overflow` and `Logic.gas_short` prove that the instruction cannot move as its tables say, so it fails.
-They take from the errors of its table that the error does not abort.
+`Logic.gas_short` also covers an immediate byte that encodes no words, by `step_eq_error_of_stackWords_eq_none`.
+The errors of the table of the opcode never abort, so neither does the error of the step.
 `runFrame_eq_of_reaches` proves that `runFrame` runs a frame as it runs each frame that it reaches.
 It holds for every relation whose steps `runFrame` runs alike at both ends, as `Step` and `StepBy` do.
 A runner can also fail on a message, and then `runFrame` fails with the error of the runner.
@@ -2830,7 +2831,8 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.stack_short` and `Logic.immediate_invalid` follow from them.
 Their steps fail with any gas, so they are monotone in gas.
 `Logic.stack_overflowG` and `Logic.gas_shortG` are the rules for a stack overflow and for too little gas, and `Logic.stack_overflow` and `Logic.gas_short` follow from them.
-A step that overflows fails with any gas, and a step with too little gas fails with less gas, by `Logic.At.faultG_of_fails_le`.
+A step that overflows fails with any gas, by `Logic.At.faultG_of_fails`.
+A step with too little gas fails with less gas too, by `Logic.At.faultG_of_fails_le`.
 `Logic.reaches_low` proves that these steps from a frame `l` with `k` more gas follow the run of `l`, when that run ends with no error.
 `Logic.low_of_reaches` proves that a stopped frame these steps reach is then the end of the run of `l`, with `k` more gas.
 Both hold for every bound on the gas of messages and every runner of messages.

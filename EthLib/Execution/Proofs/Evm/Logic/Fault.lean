@@ -133,7 +133,11 @@ macro_rules
 
 The code is stored as one number.
 
-It covers a byte that is no opcode and an invalid jump, and the halts of `Logic/FaultTables.lean`.
+It covers a byte that is no opcode and an invalid jump.
+
+By the tables of the opcodes, it also covers a short stack and a bad immediate byte.
+
+For the opcodes of six tables, it also covers a stack overflow and too little gas.
 
 The rewrite rules `ls` turn the facts about the code into facts about numbers. -/
 syntax "evm_fault" " [" simpLemma,* "]" : tactic

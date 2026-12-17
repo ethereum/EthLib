@@ -158,7 +158,9 @@ theorem tstoreStep_moves {evm after : Evm fork Meter} (h : tstoreStep evm = .ok 
     exact ((((popWord_moves h1).trans (popWord_moves h2)).trans (chargeGas_moves h3)).weaken
       (t' := 2) (l' := 0) (p' := OPCODE_TSTORE)).keep rfl rfl rfl rfl
 
-/-- An instruction of transient storage takes and leaves its words, and pays its constant price. -/
+/-- An instruction of transient storage takes and leaves its words.
+
+It pays at least its constant price. -/
 theorem transientStorageStep_moves {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     {takes leaves : Nat} {immediate : UInt8} (hf : transientStorageStep fork op = some f)
@@ -202,7 +204,7 @@ theorem logStep_moves {n : Nat} {evm after : Evm fork Meter} (h : logStep n evm 
       (p' := OPCODE_LOG_BASE + OPCODE_LOG_TOPIC * n) (hp := by simp only [logCost]; omega))).keep
       rfl rfl rfl rfl
 
-/-- An instruction of a log takes its words and pays its constant price. -/
+/-- An instruction of a log takes its words and pays at least its constant price. -/
 theorem logOpStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8}
     (hf : logOpStep op = some f) (hw : op.stackWords immediate = some (takes, leaves))

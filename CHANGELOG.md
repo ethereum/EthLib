@@ -14,7 +14,8 @@ Not yet released.
   The rules hold at every fork for the opcodes of six tables: stack, control flow, memory, return, transient storage and logs.
   DUPN on a full stack is one case.
   `stack_overflowG`, `stack_overflow`, `gas_shortG` and `gas_short` are new, in `Execution/Proofs/Evm/Logic/FaultTables.lean`.
-  Each goes from a running frame to a frame that halted with an error that does not abort, with no output and no gas, keeping its state and substate.
+  Each ends in a frame that halted with an error that does not abort.
+  That frame has no output and no gas, and keeps its state and substate.
   `HaltsOnlyFrame` (new, same file) names the six tables, and `evm_halts_frame` proves it for an opcode.
   `At.faultG_of_fails_le` (new, same file) proves such a rule from a step that fails from each frame with the code, the program counter and the stack, and at most the gas.
   `evm_fault` applies `stack_overflow` and `gas_short`.

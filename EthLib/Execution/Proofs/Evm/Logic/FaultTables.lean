@@ -11,9 +11,9 @@ A stack too short for its opcode halts the frame exceptionally, for every opcode
 
 So does an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair.
 
-A stack overflow and too little gas for the constant price halt it too.
+A stack overflow, or too little gas for the constant price, halts the frame too.
 
-Those two rules hold for the opcodes of the tables whose errors never abort the run.
+Those two rules hold for the opcodes of six tables, whose errors never abort the run.
 
 The tables of the opcodes give these facts, and the halt tactic applies the rules.
 -/
@@ -30,7 +30,9 @@ variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {s
 
 /-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
 
-A frame like it has its code, pc and stack, and the error of each such step must not abort the run.
+A frame like it has its code, pc and stack.
+
+The error of each such step must not abort the run.
 
 The step is monotone in gas, since it also fails from the frame with less gas. -/
 theorem At.faultG_of_fails_le
@@ -133,7 +135,7 @@ inductive HaltsOnlyFrame (fork : Fork) (op : Op) : Prop where
   /-- A log. -/
   | logOp {run : Evm fork Nat → Except EvmError (Evm fork Nat)} (h : logOpStep op = some run)
 
-/-- The instruction of such an opcode moves as the tables say when it succeeds.
+/-- The instruction of an opcode of these tables moves as the tables say when it succeeds.
 
 Its errors do not abort the run. -/
 private theorem HaltsOnlyFrame.run {op : Op} (h : HaltsOnlyFrame fork op) :
@@ -175,7 +177,7 @@ private theorem HaltsOnlyFrame.run {op : Op} (h : HaltsOnlyFrame fork op) :
     subst h
     rfl
 
-/-- A step of such an opcode that cannot move as the tables say fails, and does not abort. -/
+/-- A step of an opcode of these tables that cannot move as they say fails without aborting. -/
 private theorem step_fails_of_haltsOnlyFrame {evm : Evm fork Nat} {op : Op} {takes leaves : Nat}
     (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
     (htable : HaltsOnlyFrame fork op)
@@ -259,7 +261,7 @@ open Lean.Parser.Tactic
 
 /-- Proves that the opcode runs an instruction of a table whose errors halt only the frame.
 
-An instruction that comes from a fork reads the fork from a bound on it. -/
+For an opcode that exists only from some fork, a hypothesis must bound the fork. -/
 syntax "evm_halts_frame" : tactic
 
 macro_rules
@@ -270,7 +272,7 @@ macro_rules
       | exact .returnOp rfl
       | exact .transientStorage rfl
       | exact .logOp rfl
-      -- DUPN, SWAPN and EXCHANGE, REVERT, TLOAD and TSTORE come from a fork.
+      -- DUPN, SWAPN, EXCHANGE, REVERT, TLOAD and TSTORE exist only from a fork.
       | exact .stackOnly (ite_eq_left (by evm_fork))
       | exact .returnOp (ite_eq_left (by evm_fork))
       | exact .transientStorage (ite_eq_left (by evm_fork)))
