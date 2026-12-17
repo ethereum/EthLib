@@ -81,7 +81,7 @@ The newly slashed and the created slashed keys join that claim, and the entry is
 
 /-- The rise budget for R's current keys covers both quorum and whistleblower charges. -/
 theorem budget_rise
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V) :
     -- The quorum charge is the rise of the keys active at C and R, counted at C, outside `V`.
     (∑ v ∈ (stayingKeys pulled counted V), (pinTerms config pulled anc fin).rise v.toNat) +
@@ -118,7 +118,7 @@ theorem budget_rise
 
 /-- The rise budget for keys joining at R's next epoch covers quorum and whistleblower charges. -/
 theorem budget_joinRise
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V) :
     -- The quorum charge is the rise of the keys active and counted at C, inactive at R.
     (∑ v ∈ (joinedKeys pulled counted) with
@@ -156,7 +156,7 @@ theorem budget_joinRise
 
 /-- Late activations, weight 3 for V keys and for new keys, and for the newly slashed keys. -/
 theorem budget_late
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V) :
     -- Each late key of `V` not active at C pays three times its stake at R.
     3 * (∑ v ∈ (countedInactiveVoters counted V) with
@@ -165,11 +165,11 @@ theorem budget_late
       -- Each late joined key pays three times its stake at R and its rise.
       (∑ v ∈ (joinedKeys pulled counted) with (pinTerms config pulled anc fin).lateB v.toNat = true,
         (3 * pulledBalance pulled v + (pinTerms config pulled anc fin).rise v.toNat)) +
-      -- Late newly slashed keys count outside the tight window; inside it the late charge is zero.
+      -- The late newly slashed keys count only outside the tight window.
       (∑ v ∈ (activeNewlySlashed config pulled anc fin counted split) with
         ((pinTerms config pulled anc fin).tight = false ∧
           (pinTerms config pulled anc fin).lateB v.toNat = true),
-        -- It pays three times its stake at R and its rise.
+        -- Each such key pays three times its stake at R and its rise.
         (3 * pulledBalance pulled v + (pinTerms config pulled anc fin).rise v.toNat +
           -- It adds three whistleblower rewards on its finalized excess over those, rounded up.
           3 * ((balanceAt fin v.toNat - balanceAt pulled v.toNat -
@@ -327,13 +327,13 @@ theorem budget_late
 
 /-- Joined and newly slashed keys in R's registry not yet eligible at R: stake and rise. -/
 theorem budget_pendingR
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V) :
     -- Each joined key not yet eligible at R pays its stake at R and its rise.
     (∑ v ∈ (joinedKeys pulled counted) with (pinTerms config pulled anc fin).pendingRB v.toNat =
       true,
       (pulledBalance pulled v + (pinTerms config pulled anc fin).rise v.toNat)) +
-      -- Newly slashed keys count outside the tight window; inside it the pending charge is zero.
+      -- The newly slashed keys not yet eligible at R count only outside the tight window.
       (∑ v ∈ (activeNewlySlashed config pulled anc fin counted split) with
         ((pinTerms config pulled anc fin).tight = false ∧
           (pinTerms config pulled anc fin).pendingRB v.toNat = true),
@@ -1834,14 +1834,14 @@ theorem getD_total_eq {pulledTotal : Gwei}
 
 /-- The steps of a run from the split keep their total within the band of R's total. -/
 theorem step_band_of_tail
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     -- A run `tail` from `split` to a state `e`.
     {e : BeaconState preset fork}
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, e⟩)
-    -- The epoch of `e` is at most one after the call's.
+    -- The epoch of `e` is at most one past R's epoch.
     (within : (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     -- R's total active balance reads as `pulledTotal`.
     {pulledTotal : Gwei} (pulledOk : getTotalActiveBalance pulled = .ok pulledTotal) :
@@ -2308,7 +2308,7 @@ theorem budget_sync (h : Setting config checks g split fin pulled anc counted V)
 
 /-- The sync credits of any keys on C's branch are at most the seats' envelope and a share. -/
 theorem syncCredits_le
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- C's run from `split` to `counted`, and a horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
@@ -2439,9 +2439,9 @@ private theorem ceiling_run (h : Setting config checks g split fin pulled anc co
       (Nat.le_trans (Nat.sub_le _ _) (Nat.le_trans credit (Nat.le_max_right _ _)))))⟩
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- A key beyond R's registry whose exit started on C's run rises at most by credits and a band. -/
+/-- A key past the split's registry whose exit started on C's run rises by credits and a band. -/
 theorem earlier_charge
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- C's run from `split` to `counted`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
@@ -2459,10 +2459,8 @@ theorem earlier_charge
     (i : ℕ)
     -- The key is beyond the split's registry.
     (created : split.validators.data.size ≤ i)
-    -- A validator `old`.
-    (old : Validator)
-    -- The key is `old` at `a`.
-    (foundA : a.state.validators.data[i]? = some old)
+    -- The key's record at `a` is `old`.
+    (old : Validator) (foundA : a.state.validators.data[i]? = some old)
     -- The exit of `old` is already assigned.
     (assigned : old.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     -- The key's effective balance at `a` is at most its exit charge plus the following terms.
@@ -2473,10 +2471,6 @@ theorem earlier_charge
       (Internal.credC tailC highC i + Internal.whistC tailC highC i + (eventsC.map
         (Internal.syncCredit i)).sum)) := by
   -- The exit is charged at the step that assigns it, with the effective balance before that step.
-  --
-  -- Before Electra the charge's price is the cap, which bounds the key alone.
-  --
-  -- The band is the upward band at the epoch boundary before that step, where the key is active.
   classical
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
@@ -2497,6 +2491,7 @@ theorem earlier_charge
   have inTailC : c0 ∈ tailC.departureCharges := by
     rw [cut, Run.departureCharges_append]
     simp [Run.departureCharges, c0Mem]
+  -- Before Electra the charge's price is the cap, which bounds the key alone.
   by_cases electra : .pectra ≤ fork
   swap
   · -- before Electra the charge costs the cap, which bounds the key's effective balance
@@ -2533,6 +2528,7 @@ theorem earlier_charge
     obtain ⟨u, foundU, -⟩ := isActiveAt_eq_true_iff.mp activeSplit
     have := (Array.getElem?_eq_some_iff.mp foundU).1
     omega
+  -- The band is the upward band at the epoch boundary before that step, where the key is active.
   obtain ⟨z, cc, pre0, ok, rest0, splitEq, hz, hcc⟩ := Run.cross_split pre'
     ((getCurrentEpoch p.state).toNat - 1)
     (by show (getCurrentEpoch split).toNat ≤ (getCurrentEpoch p.state).toNat - 1; omega)

@@ -289,6 +289,7 @@ theorem Run.passDebit_le {x y : ForkedBeaconState preset}
     -- The penalties of `v` sum to at most `pen` per epoch ended, each with one rewards pass.
     (events.map (penaltyDebit v)).sum ≤
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * pen := by
+  -- Summing the bounds for the segments covers the entire run.
   have total := run_cuts_le_any_fork high tail
     (fun z => (∃ total perIncrement, getTotalActiveBalance z.state = .ok total ∧
         getBaseRewardPerIncrement preset total = .ok perIncrement) →
@@ -612,7 +613,7 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     (within : (getCurrentEpoch z.state).toNat ≤ high + 1)
     -- The total active balance of `z` is `total`.
     {total : Gwei} (totalOk : getTotalActiveBalance z.state = .ok total) :
-    -- The floor of the window at the index of `z` is at most `total`, with Gloas churns from Gloas.
+    -- The window's floor at the index of `z` is at most `total`, with Gloas churns if `x` is Gloas.
     stakeFloorAtWith config (decide (.glamsterdam ≤ x.fork)) x high (ix x z) ≤ total.toNat ∧
       -- The total is at most the ceiling of the window at that index.
       total.toNat ≤ stakeCeilingAtWith config (decide (.glamsterdam ≤ x.fork)) x high (ix x z) := by
@@ -694,6 +695,7 @@ theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
   have zMono := PinDrift.Internal.stakeCeilingAtWith_mono (config := config)
     (gloas := decide (.glamsterdam ≤ x.fork)) (x := x) (high := high)
     (show ix x z ≤ high + 1 - (getCurrentEpoch x.state).toNat by simp only [ix]; omega)
+  -- So the band follows from the guard, and nothing assumes it.
   omega
 
 end PinDrift.Internal

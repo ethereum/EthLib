@@ -506,7 +506,7 @@ private theorem segment_guards
     (seg : Run config checks ⟨fork, wS⟩ ⟨fork, pS⟩)
     -- A run from `pS` to `e` follows it.
     (rest : Run config checks ⟨fork, pS⟩ ⟨fork, e⟩)
-    -- The floor requires the key to stay within its exit guard at each step of the segment.
+    -- At each step of the segment, the key's exit or withdrawal is after R's next epoch.
     (retained : ∀ {m n : ForkedBeaconState preset} (before : Run config checks ⟨fork, wS⟩ m)
       (step : Step config checks m n) (after : Run config checks n ⟨fork, pS⟩),
       (before.snoc step).append after = seg → ∀ w,
@@ -514,7 +514,7 @@ private theorem segment_guards
       ((getCurrentEpoch pulled).toNat + 1 < w.exitEpoch.toNat ∨
         ∀ u, m.state.validators.data[i.toNat]? = some u →
           (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat)) :
-    -- The segment ends by the call's cutoff, one epoch after R's epoch.
+    -- The epoch of `pS` is at most one past R's epoch.
     (getCurrentEpoch pS).toNat ≤ (getCurrentEpoch pulled).toNat + 1 ∧
       -- Some `quotient` is positive.
       ∃ quotient : ℕ, 0 < quotient ∧
@@ -525,7 +525,7 @@ private theorem segment_guards
           (step : Step config checks m n) (after : Run config checks n ⟨fork, pS⟩),
           (before.snoc step).append after = seg → ∀ w,
           n.state.validators.data[i.toNat]? = some w →
-          -- The key stays within its exit guard at that step.
+          -- At that step, the key's exit or withdrawal is after R's next epoch.
           ((getCurrentEpoch pulled).toNat + 1 < w.exitEpoch.toNat ∨
             ∀ u, m.state.validators.data[i.toNat]? = some u →
               (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat) ∧
@@ -808,7 +808,7 @@ private theorem cfloor_balance_slash (h : Setting config checks g split fin pull
   exact arithS _ D _ window (prefix_debit_le i before rest' D split) closed
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The effective balance of a key at a state of C's run is above a least value. -/
+/-- The effective balance of a key at a state of C's run is at least the least of three amounts. -/
 private theorem cfloor_endpoint_of
     -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
@@ -859,7 +859,7 @@ private theorem cfloor_endpoint_of
     simpa [PinTerms.capAt, found] using UInt64.le_iff_toNat_le.mp mono
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The effective balance of a key at a state of C's run is above a least value. -/
+/-- The effective balance of a key at a state of C's run is at least the least of three amounts. -/
 theorem cfloor_endpoint (h : Setting config checks g split fin pulled anc counted V)
     (e : BeaconState preset fork) (wholeRun : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
     (near : (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
@@ -911,7 +911,7 @@ theorem cfloor_endpoint (h : Setting config checks g split fin pulled anc counte
       slack ρn ρd floor start pass arith r1 r2 whole) rp rest cut
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The effective balance of a slashed key at a state of C's run is above a least value. -/
+/-- The effective balance of a key that C's run may slash is at least the least of three amounts. -/
 theorem cfloor_endpoint_slash
     -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
@@ -929,7 +929,7 @@ theorem cfloor_endpoint_slash
     (initial : fin.validators.data[i.toNat]? = some val)
     -- That record is not slashed.
     (unslashed : val.slashed = false)
-    -- The key stays within its exit guard at each step of the run.
+    -- At each step of the run, the key's exit or withdrawal is after R's next epoch.
     (retained : ∀ {m n : ForkedBeaconState preset} (before : Run config checks ⟨fork, fin⟩ m)
       (step : Step config checks m n) (after : Run config checks n ⟨fork, e⟩),
       (before.snoc step).append after = wholeRun → ∀ w,
@@ -949,7 +949,7 @@ theorem cfloor_endpoint_slash
       (before.snoc step).append after = wholeRun → ∀ evs,
       step.balanceEvents = .ok evs →
       (evs.map (penaltyDebit i.toNat)).sum ≤ ρn * effectiveAt m i.toNat / ρd)
-    -- Arithmetic: for `k` epochs, sync and partial debits `D`, and this bound, `floor ≤ a + loss`.
+    -- For `k` up to the run's epochs and `D` up to its debits, a bound gives `floor ≤ a + loss`.
     (arithS : ∀ a D k : ℕ,
       k ≤ (getCurrentEpoch e).toNat - (getCurrentEpoch fin).toNat →
       D ≤ (events.map (Internal.syncDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum →
@@ -1361,11 +1361,13 @@ theorem rate_of_guard
     (inside : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     -- The epoch `epoch` is the previous or the current epoch of `m`.
     {epoch : Epoch} (which : epoch = getPreviousEpoch m ∨ epoch = getCurrentEpoch m)
-    -- The rate `pq` is the reward per increment at R's total / 4, or at an increment / 5 below 18.
+    -- The pin's rate `pq` is the base reward per increment at a total read off R's total.
     {pq : Gwei} (pqOk : getBaseRewardPerIncrement preset
+      -- That total is a quarter of R's total when R's total is at least 18 increments.
       (if 18 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
           ((getTotalActiveBalance pulled).toOption.getD 0).toNat then
         (getTotalActiveBalance pulled).toOption.getD 0 / 4
+      -- Otherwise it is a fifth of an increment.
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5) = .ok pq) :
     -- Take the total active balance of `m` and its reward per increment.
     ∀ total perIncrement : Gwei, getTotalActiveBalance m = .ok total →
@@ -1459,11 +1461,11 @@ theorem rise_arith
     {inc band capFor high finEB start eR eC Bc capHigh S U : Nat}
     -- The increment is positive.
     (incPos : 0 < inc)
-    -- The effective balance `eC` is R's `eR`, ends at its start, or is within the ceiling.
+    -- The balance `eC` equals `eR`, or one of the two bounds below holds.
     (stay : eC = eR ∨
-      -- When it ends at its start, the caller proves `start` within the cap and the rounded top.
+      -- `eC` is at most `start`, and `start` is at most the cap and the rounded top, plus `S + U`.
       (eC ≤ start ∧ start ≤ capFor + S + U ∧ start ≤ (high + band) - (high + band) % inc + S + U) ∨
-      -- Else `eC` is within `Bc + band` and the greater of `start` and the capped rounded `Bc`.
+      -- Or `eC` is at most `Bc + band` and the greater of `start` and the capped rounded `Bc`.
       (eC ≤ Bc + band ∧ eC ≤ max start (min (Bc - Bc % inc) capHigh)))
     -- The start is at most the greater of `finEB` and `high + S` rounded down to an increment.
     (startLe : start ≤ max finEB ((high + S) - (high + S) % inc))
@@ -1473,13 +1475,14 @@ theorem rise_arith
     (capped : eC ≤ capFor + S + U)
     -- The ceiling `Bc` is at most `high + S`.
     (ceiling : Bc ≤ high + S)
-    -- Either `S` is 0, or `U + 1` reaches an increment, or `S` is below one that `S + U` reaches.
+    -- `S` is 0, or `U + 1` is at least `inc`, or `S` is below `inc` and `S + U` is at least `inc`.
     (slack : S = 0 ∨ inc ≤ U + 1 ∨ (S < inc ∧ inc ≤ S + U)) :
-    -- The balance `eC` is at most `eR` plus the rise to the least of the cap and two rounded tops.
+    -- `eC` is at most `eR` plus the rise to the least of the cap and two tops, plus `S + U`.
     eC ≤ eR + (min capFor (min (high + band - (high + band) % inc)
       (max finEB (high - high % inc))) - eR) + S + U := by
   rcases stay with same | ⟨atStart, -, viaTop⟩ | ⟨boundary, update⟩
   · omega
+  -- The caller proves the two bounds of `start` in this case.
   · have b := Internal.round_add_le (x := high) incPos slack
     omega
   · have alignedLe : ∀ x, eC ≤ x → eC ≤ x - x % inc := fun x le => by
@@ -1722,11 +1725,12 @@ private theorem block_flip_balance
     (plain : hasCompoundingWithdrawalCredential v = false)
     -- The key's record at `t` is `w`.
     (foundT : t.validators.data[key.toNat]? = some w)
-    -- The record `w` has a compounding credential, which a consolidation request gives.
+    -- The record `w` has a compounding credential.
     (switched : hasCompoundingWithdrawalCredential w = true) :
     -- The balance at `t` is at most the activation balance plus the credits of the events.
     actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) key.toNat ≤
       preset.MIN_ACTIVATION_BALANCE.toNat + (events.map (Internal.keyCredit key.toNat)).sum := by
+  -- The key switches by a consolidation request, and the events after it add their credits.
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
   unfold blockBalanceReplay at replayed
@@ -1927,7 +1931,7 @@ private theorem gloas_block_flip_balance
     (plain : hasCompoundingWithdrawalCredential v = false)
     -- The key's record at `t` is `w`.
     (foundT : t.validators.data[key.toNat]? = some w)
-    -- The record `w` compounds, by a consolidation request of the parent's payload.
+    -- The record `w` has a compounding credential.
     (switched : hasCompoundingWithdrawalCredential w = true) :
     -- The balance at `t` is at most the activation balance plus the credits of the events.
     actualBalanceAt (⟨fork, t⟩ : ForkedBeaconState preset) key.toNat ≤
@@ -2184,12 +2188,14 @@ theorem Run.flip_split
       PinTerms.capAt m i ≤ preset.MIN_ACTIVATION_BALANCE.toNat ∧
       -- The key's cap at `n` is above it.
       preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt n i ∧
-      -- The balance at `n` is within the old balance and the activation balance, plus the credits.
+      -- The balance at `n` is at most the least of the balance at `m` and the activation balance.
       actualBalanceAt n i ≤ min (actualBalanceAt m i) preset.MIN_ACTIVATION_BALANCE.toNat +
+        -- It adds the credits of the step.
         Internal.stepCredit (fun _ => true) (fun _ => true) i step ∧
       -- If the key is in the registry of `x`, the step does not cross an epoch.
       (i < x.state.validators.data.size →
         (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat) := by
+  -- A key outside the registry has cap zero, so it need not start with plain credentials.
   obtain ⟨m, n, pre, step, post, split, notYet, arrived⟩ := Run.split_at_flip tail
     (fun z => preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt z i)
     (show ¬preset.MIN_ACTIVATION_BALANCE.toNat < PinTerms.capAt x i by omega) compounding
@@ -2212,11 +2218,13 @@ theorem passRate_le_leakAt
     (inside : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     -- The total active balance of `m` is `total`.
     {total : Gwei} (totalOk : getTotalActiveBalance m = .ok total)
-    -- The rate `pq` is the reward per increment at R's total / 4, or at an increment / 5 below 18.
+    -- The pin's rate `pq` is the base reward per increment at a total read off R's total.
     {pq : Gwei} (pqOk : getBaseRewardPerIncrement preset
+      -- That total is a quarter of R's total when R's total is at least 18 increments.
       (if 18 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
           ((getTotalActiveBalance pulled).toOption.getD 0).toNat then
         (getTotalActiveBalance pulled).toOption.getD 0 / 4
+      -- Otherwise it is a fifth of an increment.
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5) = .ok pq)
     -- The key's position.
     (v : ℕ) :
@@ -2359,8 +2367,9 @@ theorem setting_epochs {g : ForkedBeaconState preset}
     anc.finalizedCheckpoint.epoch.toNat ≤ (getCurrentEpoch split).toNat ∧
       -- The split's epoch is at most R's.
       (getCurrentEpoch split).toNat ≤ (getCurrentEpoch pulled).toNat ∧
-      -- C's epoch is R's or the next.
+      -- C's epoch is at least R's.
       (getCurrentEpoch pulled).toNat ≤ (getCurrentEpoch counted).toNat ∧
+      -- C's epoch is at most one past R's.
       (getCurrentEpoch counted).toNat ≤ (getCurrentEpoch pulled).toNat + 1 ∧
       -- The epoch after R's is below the far future.
       (getCurrentEpoch pulled).toNat + 1 < FAR_FUTURE_EPOCH.toNat ∧
@@ -2406,12 +2415,10 @@ private theorem joinedKeys_exit_late {g : ForkedBeaconState preset}
     w.exitEpoch = FAR_FUTURE_EPOCH ∨
       -- Or it is after the split's epoch plus the seed lookahead.
       (getCurrentEpoch split).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < w.exitEpoch.toNat := by
-  -- An exit at or before the split's epoch plus the seed lookahead is on the shared prefix.
-  --
-  -- Both runs then agree on the key's activity up to that exit, so C would not count the key.
   by_cases far : w.exitEpoch = FAR_FUTURE_EPOCH
   · exact .inl far
   refine .inr ?_
+  -- An exit at or before the split's epoch plus the seed lookahead is on the shared prefix.
   by_contra early
   obtain ⟨rf⟩ := h.toFin
   obtain ⟨rs⟩ := h.fromFin
@@ -2419,6 +2426,7 @@ private theorem joinedKeys_exit_late {g : ForkedBeaconState preset}
   have gap := Run.exit_activation_gap ((rf.append rs).append rp) h.genesis v.toNat w found far
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have later := UInt64.le_iff_toNat_le.mp h.later
+  -- Both runs then agree on the key's activity up to that exit, so C would not count the key.
   have shareA := Internal.activity_shared h (e := w.activationEpoch) (by omega) v.toNat
   have shareX := Internal.activity_shared h (e := w.exitEpoch) (by omega) v.toNat
   have activeA : isActiveAt pulled w.activationEpoch v.toNat = true :=
@@ -2709,13 +2717,13 @@ theorem two_bands_le_exitingBands
     -- The config, the states and the voter set.
     (config : Config)
     (pulled anc fin counted : BeaconState preset fork) (V : Finset ValidatorIndex)
-    -- C's tail from `x`, and its last epoch `highC`.
+    -- C's tail from `x`, and a horizon `highC`.
     {x : ForkedBeaconState preset} (tailC : Run config checks x ⟨fork, counted⟩) (highC : ℕ)
     -- A credited previous-only key that R does not mark as exiting has a departure charge.
     (charged : ∀ v ∈ previousOnlyKeys counted V, (pinTerms config pulled anc fin).exitingB v.toNat =
       false →
       0 < Internal.bandC tailC highC v.toNat → ∃ c ∈ tailC.departureCharges, c.index = v.toNat)
-    -- The previous-only keys with a departure charge are at most the keys the queues can exit.
+    -- The number of previous-only keys with a departure charge is at most the queues' exit keys.
     (count : ((previousOnlyKeys counted V).filter fun v => ∃ c ∈ tailC.departureCharges,
       c.index = v.toNat).card ≤ (pinTerms config pulled anc fin).queueKeys) :
     -- Twice the bands of the previous-only keys fit in the exit rounding budget.
@@ -3161,7 +3169,7 @@ private theorem branch_counts_pre {g : ForkedBeaconState preset}
         activeCount u.state ≤
         Apriori.activeCountPath config (activeCount fin +
           Apriori.scheduledActivationCount ⟨fork, fin⟩)
-          -- The path runs two epochs past the call's epoch.
+          -- The path runs from the finalized epoch to two epochs past R's epoch.
           ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) := by
   intro u w step member uBefore
   obtain ⟨pre, -, -, uEpoch⟩ :=
@@ -3849,9 +3857,6 @@ private theorem slashed_deposit_held
     (clean : a.slashed = false) :
     -- The epoch at the event's start is before the withdrawable epoch of `a`.
     (getCurrentEpoch e.before.state).toNat < a.withdrawableEpoch.toNat := by
-  -- At the step that slashes it, the key is slashable, so it is not yet withdrawable.
-  --
-  -- Until then its withdrawable epoch is the one at the event's start, or its exit is far off.
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨pre, post, rfl⟩ := Run.contains_split tailC (Step.slot ok) contained
@@ -3887,12 +3892,14 @@ private theorem slashed_deposit_held
     cases flag : bm.slashed
     · rfl
     · exact absurd ⟨bm, foundM, flag⟩ notM
+  -- At the step that slashes it, the key is slashable, so it is not yet withdrawable.
   have lateM : (getCurrentEpoch m.state).toNat < bm.withdrawableEpoch.toNat :=
     Internal.newly_slashed_unwithdrawable h.genesis h.caps toM step foundM foundN cleanM
       slashedN
   have epochs : (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch m.state).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps preR.chainSteps)
   have sameNat := congrArg UInt64.toNat sameEpoch
+  -- Until then its withdrawable epoch is the one at the event's start, or its exit is far off.
   by_cases unset : au.exitEpoch = FAR_FUTURE_EPOCH
   · have bound := UInt64.le_iff_toNat_le.mp (ordered a (Array.mem_of_getElem? found))
     have far := getCurrentEpoch_succ_lt_farFuture h.twoSlots e.before.state
@@ -4026,7 +4033,7 @@ theorem slashing_charge
         effectiveAt a i / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ cr i) :
     -- The credit limits of the slashing events of the tail are at most a sum over keys.
     (eventsC.map fun e => if e.source = .slashings then e.creditLimit else 0).sum ≤
-      -- The keys are those of C's registry unslashed at the split and slashed at C.
+      -- The keys are those of C's registry unslashed or absent at the split and slashed at C.
       ∑ i ∈ (Finset.range counted.validators.data.size).filter (fun i =>
           (split.validators.data[i]?.map (·.slashed)).getD false = false ∧
             (counted.validators.data[i]?.map (·.slashed)).getD false = true),
@@ -4124,10 +4131,6 @@ theorem slash_exit_charge
     -- The key's effective balance at `a` is at most its charge on C's tail.
     effectiveAt a i ≤ Internal.chargeAmt tailC i := by
   -- The slashing assigns its exit, so the step records a departure charge of that amount.
-  --
-  -- The charge of the run at the key is that one.
-  --
-  -- Its price is at least that balance: the balance from Electra, the cap before.
   classical
   unfold Internal.chargeAmt
   obtain ⟨shared⟩ := h.toFin
@@ -4146,8 +4149,10 @@ theorem slash_exit_charge
       tailC.departureCharges := by
     rw [cut, Run.departureCharges_append]
     simp [Run.departureCharges, inStep]
+  -- The charge of the run at the key is that one.
   rw [Internal.find_charge inRun (by simp)
     (fun d inD hd => Internal.charge_unique tailC inD inRun (by simpa using hd))]
+  -- Its price is at least that balance: the balance from Electra, the cap before.
   by_cases electra : .pectra ≤ fork
   · simp [effectiveAt, foundA, Internal.chargePrice, electra]
   -- before Electra the price is the cap, which bounds every effective balance
@@ -4158,7 +4163,7 @@ theorem slash_exit_charge
   simp [Internal.chargePrice, electra]
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- A key beyond R's registry is charged the amount of its exit and what it gains after it. -/
+/-- A key beyond the split's registry is charged the amount of its exit and what it gains after. -/
 theorem created_charge
     -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
@@ -4166,7 +4171,7 @@ theorem created_charge
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
     -- C's tail runs from the split to C, and `extra` bounds what each position gains.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (extra : ℕ → ℕ)
-    -- A new key with an earlier exit adds its gains, bands and credits, which `extra` bounds.
+    -- A new key whose exit is set at `a` has effective balance at most its charge plus `extra`.
     (earlier : ∀ {a b : ForkedBeaconState preset} (step : Step config checks a b),
       tailC.Contains step → ∀ (i : ℕ), split.validators.data.size ≤ i → ∀ (old : Validator),
         a.state.validators.data[i]? = some old → old.exitEpoch ≠ FAR_FUTURE_EPOCH →

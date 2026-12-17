@@ -198,7 +198,7 @@ private theorem ExitsStay.of_data {f g : Fork} {s : BeaconState preset f} {t : B
     (same : t.validators.data = s.validators.data) : PinDrift.Internal.ExitsStay s t :=
   fun i v found => ⟨v, by rw [same]; exact found, rfl, rfl⟩
 
-/-- A deposit event of a slot reads a registry close to the input of that slot. -/
+/-- A deposit event of a slot reads a registry that keeps the facts of that slot's input. -/
 theorem Step.deposit_input {u w : ForkedBeaconState preset}
     -- Processing one slot takes the state `u` to the state `w`.
     (ok : advanceSlotAcross config checks u = .ok w)

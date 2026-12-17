@@ -61,7 +61,7 @@ theorem quarter_base_ok (facts : PinPresetFacts preset) {total perIncrement : Gw
 
 /-- The pin has a rate `P` that bounds the reward rate at every state of a run from `fin`. -/
 theorem pin_rate_exists
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V) :
     -- The rate is the reserve's base reward per increment, or zero if the reward read fails.
     ∃ P : ℕ,
@@ -76,7 +76,7 @@ theorem pin_rate_exists
           (pinTerms config pulled anc fin).gainRateMax ∧
       -- The bound holds at each state `m` of the same fork at the end of a run from `fin`.
       ∀ {m : BeaconState preset fork} (_toM : Run config checks ⟨fork, fin⟩ ⟨fork, m⟩),
-        -- The epoch of `m` is at most one after the call's.
+        -- The epoch of `m` is at most one past R's epoch.
         (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
         -- The total of `m` and its base reward per increment read without error.
         ∀ total perIncrement : Gwei, getTotalActiveBalance m = .ok total →
@@ -117,7 +117,7 @@ theorem pin_rate_exists
 
 /-- The pin's rate bounds the reward rate at each state of a prefix of C's tail. -/
 theorem key_rate_forked
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V) :
     -- The rate is the reserve's base reward per increment, or zero if the reward read fails.
     ∃ P : ℕ,
@@ -126,9 +126,9 @@ theorem key_rate_forked
             ((getTotalActiveBalance pulled).toOption.getD 0).toNat then
           (getTotalActiveBalance pulled).toOption.getD 0 / 4
         else preset.EFFECTIVE_BALANCE_INCREMENT / 5)).toOption.getD 0).toNat ∧
-      -- The bound holds at each state `a` reached by a run from `split`, at most at its fork.
+      -- The bound holds at each state `a` reached from `split`, at the setting's fork or earlier.
       ∀ a : ForkedBeaconState preset, Run config checks ⟨fork, split⟩ a → a.fork ≤ fork →
-      -- The epoch of `a` is at most one after the call's.
+      -- The epoch of `a` is at most one past R's epoch.
       (getCurrentEpoch a.state).toNat ≤ (getCurrentEpoch pulled).toNat + 1 →
       -- The total of `a` and its base reward per increment read without error.
       ∀ total perIncrement : Gwei, getTotalActiveBalance a.state = .ok total →
@@ -149,7 +149,7 @@ theorem key_rate_forked
 
 /-- The pin's rate bounds the reward rate at every state of a prefix of C's tail. -/
 theorem key_rate_pre
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- The prefix is a run from `split` to a state `a` of the same fork.
     {a : BeaconState preset fork} (pre : Run config checks ⟨fork, split⟩ ⟨fork, a⟩)
@@ -472,7 +472,7 @@ private theorem ceiling_arith
     (start : S + Cr ≤ e0 + Cr' + W) :
     -- The raised bound `e0 + C` is a whole number of increments.
     (e0 + C) % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 ∧
-      -- With the credits rounded down to increments, the bound `e0 + C` is closed.
+      -- The start, the credits and the gains stay below `e0 + C` plus one increment.
       S + Cr + (Internal.gainOn preset depth P C + (depth * q + depth)) <
         e0 + C + preset.EFFECTIVE_BALANCE_INCREMENT.toNat ∧
       -- Up to `depth` epochs of gain at `e0 + C` are within the gain on `C` and `depth * (q + 1)`.
@@ -719,7 +719,7 @@ private theorem c_ceiling_abstract_flip {x m n y : ForkedBeaconState preset}
 open DirectSafety.Apriori.Internal in
 /-- The rise bound uses the key's own cap when its gain is low and the largest cap otherwise. -/
 theorem capFor_eq
-    -- The config, the call's state, its ancestor, the finalized state and a key `i`.
+    -- The config, R, its ancestor, the finalized state and a key `i`.
     (config : Config) (state ancestor finalizedState : BeaconState preset fork) (i : ℕ) :
     -- The cap for the rise of `i` is decided by two tests on its gain.
     (pinTerms config state ancestor finalizedState).capFor i =
@@ -750,7 +750,7 @@ theorem capAt_le_capFor (config : Config)
 
 /-- The rise of a key on its kept arm is the least of its cap, its rounded top and its headroom. -/
 theorem rise_kept
-    -- The config, the call's state `pulled`, its ancestor, the finalized state and a key `i`.
+    -- The config, R as `pulled`, its ancestor, the finalized state and a key `i`.
     (config : Config) (pulled anc fin : BeaconState preset fork) (i : ℕ)
     -- `H` is the key's top before the downward band.
     {H : ℕ} (hH : H = (pinTerms config pulled anc fin).high i)
@@ -819,7 +819,7 @@ theorem rise_close (config : Config) (pulled anc fin : BeaconState preset fork) 
 
 /-- The effective-balance ceiling takes the largest of three values. -/
 theorem ebUp_eq
-    -- The config, the call's state `pulled`, its ancestor, the finalized state, a key and a top.
+    -- The config, R as `pulled`, its ancestor, the finalized state, a key and a top.
     (config : Config) (pulled anc fin : BeaconState preset fork) (i t : ℕ)
     -- The top `t` starts from the balance at R.
     (ht : t = actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i +
@@ -827,7 +827,7 @@ theorem ebUp_eq
       ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
         (pinTerms config pulled anc fin).leakAt
           (PinTerms.capAt (⟨fork, pulled⟩ : ForkedBeaconState preset) i) i +
-      -- It adds the partials due by the epoch after the call's at the finalized state, less R's.
+      -- It adds the partials due by the epoch after R's at the finalized state, less R's.
       (PinTerms.dueAmount fin i ((getCurrentEpoch pulled).toNat + 1) -
         PinTerms.dueAmount pulled i ((getCurrentEpoch pulled).toNat + 1)) +
       -- It adds the downward band and one increment less one.
@@ -911,7 +911,7 @@ theorem leakAt_mono (config : Config) (pulled anc fin : BeaconState preset fork)
 
 /-- The leak of the pin at the finalized state's score, spelled out. -/
 private theorem leakAt_eq
-    -- The config, the call's state, its ancestor and the finalized state.
+    -- The config, R, its ancestor and the finalized state.
     (config : Config) (pulled anc fin : BeaconState preset fork)
     -- An effective balance `eb` and a key `i`.
     (eb i : ℕ) :
@@ -950,7 +950,7 @@ private theorem score_le_scoreMax (fin : BeaconState preset fork) (i : ℕ) :
 
 /-- Raising the balance by whole increments raises the leak by an amount in those increments. -/
 private theorem leakAt_add_le
-    -- The config, the call's state, its ancestor and the finalized state.
+    -- The config, R, its ancestor and the finalized state.
     (config : Config) (pulled anc fin : BeaconState preset fork)
     -- The increment is positive.
     (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -1001,7 +1001,7 @@ private theorem leakAt_add_le
 
 /-- Extra leak when debits and a penalty raise the bound on the earlier effective balance. -/
 theorem inducedR_le
-    -- The config, the call's state, its ancestor and the finalized state.
+    -- The config, R, its ancestor and the finalized state.
     (config : Config) (pulled anc fin : BeaconState preset fork)
     -- The increment is positive.
     (incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -1207,7 +1207,7 @@ theorem balancePath_state {a b : BeaconState preset fork}
 
 /-- The cap of a key in the registry is the activation balance, or the largest balance. -/
 theorem capAt_kind
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
@@ -1290,7 +1290,7 @@ private theorem flip_path_cover {x m n y : ForkedBeaconState preset} (pre : Run 
 
 /-- The effective balance of a key along a run is bounded by its capped balance. -/
 theorem effective_ceiling_flip
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run `tail` within one fork, from `x` to `y`.
     {x y : BeaconState preset fork} (tail : Run config checks ⟨fork, x⟩ ⟨fork, y⟩)
@@ -1309,7 +1309,7 @@ theorem effective_ceiling_flip
     -- On that path its balance, limited by its cap, is at most `ceil`.
     (balanceCeil : ∀ z ∈ tail.balancePath,
       min (actualBalanceAt z i) (PinTerms.capAt z i) ≤ ceil) :
-    -- At `y` it is at most its value at `x` or `ceil` rounded down, limited by `capHigh`.
+    -- At `y` it is at most the greater of its value at `x` and `ceil` rounded down and capped.
     effectiveAt (⟨fork, y⟩ : ForkedBeaconState preset) i ≤
         max (effectiveAt (⟨fork, x⟩ : ForkedBeaconState preset) i)
           (min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh) ∧
@@ -1322,12 +1322,6 @@ theorem effective_ceiling_flip
         effectiveAt (⟨fork, y⟩ : ForkedBeaconState preset) i ≤ ceil + preset.downwardBand) ∧
       -- The epoch does not fall along the run.
       (getCurrentEpoch x).toNat ≤ (getCurrentEpoch y).toNat := by
-  -- The cap of the key may rise once, at a step that makes it compound.
-  --
-  -- From Electra, the cap is the activation balance, or the largest balance if the key compounds.
-  --
-  -- Before Electra the cap is `MAX_EFFECTIVE_BALANCE` throughout, and it does not rise.
-  --
   -- The balance counts up to the cap, so a ceiling on it holds before and after the rise.
   have capOrder := h.caps
   have minMax := UInt64.le_iff_toNat_le.mp capOrder.compounding
@@ -1361,6 +1355,7 @@ theorem effective_ceiling_flip
       fun back => r.effectiveKept_of_same_epoch (UInt64.toNat_inj.mp (Nat.le_antisymm back ordered))
         i insideA,
       p3, ordered⟩
+  -- Before Electra the cap is `MAX_EFFECTIVE_BALANCE` throughout, and it does not rise.
   by_cases electra : .pectra ≤ fork
   swap
   · -- before Electra the cap of a key in the registry is the same at every state of the run
@@ -1386,6 +1381,7 @@ theorem effective_ceiling_flip
   -- the cap of a key in the registry is one of two values
   have kind := fun (z : BeaconState preset fork) (within : i < z.validators.data.size) =>
     (Internal.capAt_kind h electra i within).1
+  -- From Electra, the cap is the activation balance, or the largest balance if the key compounds.
   obtain ⟨rest, atHead⟩ := Run.balancePath_head tail
   have headMem : (⟨fork, x⟩ : ForkedBeaconState preset) ∈ tail.balancePath := by
     rw [atHead]
@@ -1422,6 +1418,7 @@ theorem effective_ceiling_flip
         low | high
       · omega
       · exact high
+  -- The cap of the key may rise once, at a step that makes it compound.
   by_cases compoundsEnd : preset.MIN_ACTIVATION_BALANCE.toNat <
       PinTerms.capAt (⟨fork, y⟩ : ForkedBeaconState preset) i
   · by_cases compoundsStart : preset.MIN_ACTIVATION_BALANCE.toNat <
@@ -1510,7 +1507,7 @@ private theorem effective_le_cap_run (h : Setting config checks g split fin pull
 
 /-- A key's effective balance at a state of C's run is that at `c`, or within the ceiling. -/
 theorem key_stay_to
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A state `c` of the shared segment, reached by a run from `fin`.
     {c e : BeaconState preset fork} (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
@@ -1535,7 +1532,7 @@ theorem key_stay_to
       ((getCurrentEpoch c).toNat < (getCurrentEpoch e).toNat ∧
         -- The effective balance at `e` is at most `Bc` plus the downward band.
         effectiveAt (⟨fork, e⟩ : ForkedBeaconState preset) i ≤ Bc + preset.downwardBand ∧
-        -- It is at most its value at `c` or `Bc` rounded down, limited by the cap at `e`.
+        -- It is at most the greater of its value at `c` and `Bc` rounded down and capped at `e`.
         effectiveAt (⟨fork, e⟩ : ForkedBeaconState preset) i ≤
           max (effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) i)
             (min (Bc - Bc % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
@@ -1834,7 +1831,7 @@ theorem partials_zero_of_pre {x y : ForkedBeaconState preset}
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The debits of a key on R's branch that the pin charges at the top: passes and partials. -/
 theorem debits_le_top
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A state `s` reached by a run from `fin`.
     {s : BeaconState preset fork} (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, s⟩)
@@ -1972,7 +1969,7 @@ private theorem prefix_ceiling (h : Setting config checks g split fin pulled anc
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The ceiling holds at every state on the balance path from `c` to R. -/
 theorem path_ceiling
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -2342,8 +2339,6 @@ private theorem riseScan_snd_le
     (Internal.riseScan (config := config) (checks := checks) v high tail).2 ≤
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * R := by
   -- The steps from the charge on count, and the key is in the registry from then.
-  --
-  -- So the bound is needed for a step only when the key is in the registry at its start.
   induction tail with
   | nil => simp [Internal.riseScan]
   | @snoc m n pre step ih =>
@@ -2354,6 +2349,7 @@ private theorem riseScan_snd_le
     simp only [Internal.riseScan]
     split
     · rename_i cond
+      -- So the bound is needed for a step only when the key is in the registry at its start.
       have inside : v < m.state.validators.data.size := by
         rcases cond.1 with seen | charged
         · obtain ⟨c, member, same⟩ := (Internal.riseScan_fst v high pre).mp seen
@@ -2426,7 +2422,7 @@ theorem lowB_found (config : Config)
 
 /-- A key is low if it is activated, not withdrawable at R, and its low bound is below the floor. -/
 theorem lowB_intro
-    -- The config, the call's state, its ancestor, the finalized state and a key `i`.
+    -- The config, R, its ancestor, the finalized state and a key `i`.
     (config : Config) (state ancestor finalizedState : BeaconState preset fork) {i : ℕ}
     -- The key is in the registry with two properties.
     (first : ((state.validators.data[i]?).any fun v =>
@@ -2452,7 +2448,7 @@ theorem charge_activated
     -- The run splits at a step from `a` to `b` that assigns the charged exit.
     (site : ∃ a b, ∃ pre : Run config checks x a, ∃ step : Step config checks a b,
       ∃ post : Run config checks b y, (pre.snoc step).append post = tail ∧
-        -- The key is `v` at `a` and `w` at `b`.
+        -- The key's records at `a` and `b` are `v` and `w`.
         ∃ v w, a.state.validators.data[charge.index]? = some v ∧
           b.state.validators.data[charge.index]? = some w ∧
           -- Its exit is unset at `a` and set at `b`.
@@ -2462,7 +2458,7 @@ theorem charge_activated
     -- The run splits at such a step.
     ∃ a b, ∃ pre : Run config checks x a, ∃ step : Step config checks a b,
       ∃ post : Run config checks b y, (pre.snoc step).append post = tail ∧
-        -- The key is `v` at `a` and `w` at `b`.
+        -- The key's records at `a` and `b` are `v` and `w`.
         ∃ v w, a.state.validators.data[charge.index]? = some v ∧
           b.state.validators.data[charge.index]? = some w ∧
           -- Its exit is unset at `a` and set at `b`.
@@ -2481,7 +2477,7 @@ theorem charge_activated
 
 /-- A charged key activated at the finalized state, and by R's epoch at C, is active at R. -/
 theorem activated_key_at_pulled
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- C's run from `split` to `counted`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
@@ -2494,7 +2490,7 @@ theorem activated_key_at_pulled
     {w : Validator}
     -- C's run has a departure charge of the key.
     (charged : ∃ c ∈ tailC.departureCharges, c.index = v.toNat)
-    -- The key is `w` at the finalized state.
+    -- The key's record at the finalized state is `w`.
     (found : fin.validators.data[v.toNat]? = some w)
     -- There `w` has been assigned an activation epoch.
     (activated : w.activationEpoch ≠ FAR_FUTURE_EPOCH) :
@@ -2505,16 +2501,12 @@ theorem activated_key_at_pulled
         -- Its activation epoch is at most R's epoch.
         decide (u.activationEpoch.toNat ≤ (getCurrentEpoch pulled).toNat)) = true := by
   classical
-  -- Its activation at R is that of C: an assigned activation does not change.
-  --
-  -- It is not withdrawable by the finalized epoch at R, else it would be exited on both branches.
-  --
-  -- The split fixes its exit and withdrawable epochs.
   obtain ⟨fromFin⟩ := h.fromFin
   obtain ⟨toPulled⟩ := h.toPulled
   have near := h.near
   -- the key at the split, at R and at C, with the activation of the finalized state
   obtain ⟨x, foundSplit, lifeFin⟩ := fromFin.registryLifecycle.validators v.toNat w found
+  -- The split fixes its exit and withdrawable epochs.
   obtain ⟨u, foundPulled, lifeSplit⟩ := toPulled.registryLifecycle.validators v.toNat x foundSplit
   have actSplit : x.activationEpoch = w.activationEpoch := lifeFin.activationEpoch activated
   have actPulled : u.activationEpoch = w.activationEpoch :=
@@ -2522,11 +2514,13 @@ theorem activated_key_at_pulled
   obtain ⟨c, foundCounted, lifeAll⟩ :=
     (fromFin.append tailC).registryLifecycle.validators v.toNat w found
   have actCounted : c.activationEpoch = w.activationEpoch := lifeAll.activationEpoch activated
+  -- Its activation at R is that of C: an assigned activation does not change.
   have atPulled : u.activationEpoch.toNat ≤ (getCurrentEpoch pulled).toNat := by
     rw [actPulled, ← actCounted]
     exact activatedBy c foundCounted
   -- the key is not withdrawable by the finalized epoch at R, since it has a charge on C's run
   have settled : anc.finalizedCheckpoint.epoch.toNat < u.withdrawableEpoch.toNat := by
+    -- If it were withdrawable by then, it would be exited on both branches.
     by_contra not
     obtain ⟨d, member, index⟩ := charged
     exact Internal.no_charge_of_settled h tailC
@@ -2651,11 +2645,11 @@ private theorem leak_linear (inc pi score depth bias quotient : ℕ) (incPos : 0
 
 /-- The pass premise of the potential floor, from a rate that is linear in aligned balances. -/
 private theorem pass_of_leak
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run `whole` from `fin` to a state `e`.
     {e : BeaconState preset fork} (whole : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
-    -- The epoch of `e` is at most one after the call's.
+    -- The epoch of `e` is at most one past R's epoch.
     (near : (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
     -- A key `i`.
     (i : ValidatorIndex)
@@ -2785,7 +2779,7 @@ private theorem exit_stop
 
 /-- The key's effective balance at its exit call, from the potential floor of the run to it. -/
 private theorem exitQ_potential
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
@@ -2801,10 +2795,8 @@ private theorem exitQ_potential
     -- Each charge of the key on C's run has an epoch at most that of `counted`, so it exits by C.
     (epochLe : ∀ c ∈ tailC.departureCharges, c.index = v.toNat →
       c.epoch ≤ (getCurrentEpoch counted).toNat)
-    -- A validator `val`.
-    (val : Validator)
-    -- The key is `val` at the finalized state, so it is in the registry there.
-    (initial : fin.validators.data[v.toNat]? = some val)
+    -- The key's record at the finalized state is `val`, so it is in the registry there.
+    (val : Validator) (initial : fin.validators.data[v.toNat]? = some val)
     -- C's run, from the split, has a departure charge of the key.
     (charged : ∃ c ∈ tailC.departureCharges, c.index = v.toNat)
     -- A rate `ρn / ρd`.
@@ -3489,7 +3481,7 @@ theorem lowEB_slashed (h : Setting config checks g split fin pulled anc counted 
 
 /-- A key's effective balance on C's run stays at least its finalized value when the test holds. -/
 private theorem floorC_stay
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -3500,7 +3492,7 @@ private theorem floorC_stay
     (replayed : (fromFin.append tailC).balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
     -- A key `i` and a validator `val`.
     (i : ValidatorIndex) (val : Validator)
-    -- The key is `val` at the finalized state.
+    -- The key's record at the finalized state is `val`.
     (initial : fin.validators.data[i.toNat]? = some val)
     -- The key is unslashed at `counted`.
     (clean : ∀ w, counted.validators.data[i.toNat]? = some w → w.slashed = false)
@@ -3697,7 +3689,7 @@ private theorem floorC_stay
 
 /-- A key whose exit comes late stays out of its withdrawal along a run from the finalized block. -/
 theorem retained_of_exit
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -3709,7 +3701,7 @@ theorem retained_of_exit
     (highLe : high ≤ (getCurrentEpoch pulled).toNat)
     -- A key `i`.
     (i : ValidatorIndex)
-    -- The key is `wE` at `e`.
+    -- The key's record at `e` is `wE`.
     {wE : Validator} (foundE : e.validators.data[i.toNat]? = some wE)
     -- The exit epoch of `wE` plus the withdrawal delay is after `high + 1`.
     (late : high + 1 < wE.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
@@ -3723,25 +3715,23 @@ theorem retained_of_exit
         -- In the other, the key's withdrawable epoch at `m` is after `high + 1`.
         ∀ u, m.state.validators.data[i.toNat]? = some u →
           high + 1 < u.withdrawableEpoch.toNat) := by
-  -- Its exit epoch is constant from the state where it is set.
-  --
-  -- The withdrawable epoch is the delay after it, so it is after the horizon `high` of the call.
-  --
-  -- A key with no exit has the withdrawable epoch that no epoch reaches, since it exits no later.
   obtain ⟨toFin⟩ := h.toFin
   intro m n before step after _ w _
   refine .inr fun u foundU => ?_
   have holds := Run.invariant (Genesis.invariant h.genesis) (toFin.append before)
   obtain ⟨last, located, kept⟩ := ((Run.nil.snoc step).append after).registryLifecycle.validators
     i.toNat u foundU
+  -- A key with no exit has the withdrawable epoch that no epoch reaches, since it exits no later.
   by_cases unset : u.exitEpoch = FAR_FUTURE_EPOCH
   · have ordered := holds.exitsOrdered u (Array.mem_of_getElem? foundU)
     rw [unset] at ordered
     have := UInt64.le_iff_toNat_le.mp ordered
     have := getCurrentEpoch_succ_lt_farFuture h.twoSlots pulled
     omega
+  -- Its exit epoch is constant from the state where it is set.
   · have same := congrArg UInt64.toNat (kept.exitEpoch unset)
     have lastEq : last = wE := Option.some.inj (located.symm.trans foundE)
+    -- The withdrawable epoch is the delay after it, so it is after the horizon `high`.
     have delayed := (toFin.append before).exit_withdrawable_delay h.genesis i.toNat u foundU unset
     subst lastEq
     omega
@@ -3789,7 +3779,7 @@ theorem exit_kept_of_le_fin (h : Setting config checks g split fin pulled anc co
 
 /-- The events of C's run from the finalized block, read at R's epoch, are those of its parts. -/
 theorem V_events
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -3855,9 +3845,9 @@ private theorem fall_floor (h : Setting config checks g split fin pulled anc cou
     omega
   · omega
 
-/-- C's floor of a key is below its effective balance at each state of C's run, with its debits. -/
+/-- C's floor of a key is at most its effective balance on C's run, plus its debits. -/
 private theorem V_floor
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -3868,7 +3858,7 @@ private theorem V_floor
     (replayed : (fromFin.append tailC).balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
     -- A key `v` and a validator `val`.
     (v : ValidatorIndex) (val : Validator)
-    -- The key is `val` in the finalized registry.
+    -- The key's record at the finalized state is `val`.
     (initial : fin.validators.data[v.toNat]? = some val)
     -- The key is unslashed at C's end.
     (clean : ∀ w, counted.validators.data[v.toNat]? = some w → w.slashed = false)
@@ -3886,7 +3876,7 @@ private theorem V_floor
     (rest : Run config checks z ⟨fork, counted⟩)
     -- The two runs through `z` make up the run from `fin` to C.
     (cut : rp.append rest = fromFin.append tailC) :
-    -- The floor is at most the effective balance at `z`, the key's sync debits and their band.
+    -- The floor is at most the effective balance at `z` plus the key's sync debits and their band.
     (pinTerms config pulled anc fin).floorC v.toNat ≤ effectiveAt z v.toNat +
       (events.map (Internal.syncDebit v.toNat)).sum + Internal.bandR events v.toNat := by
   obtain ⟨ρn, ρd, positive, leaky, above⟩ := leak_rate config pulled anc fin h.bands.1 v.toNat
@@ -3941,7 +3931,7 @@ private theorem V_floor
 
 /-- An active V key's loss at C fits the reserve's fall charge and the losses C's floor omits. -/
 private theorem V_active
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -4003,7 +3993,7 @@ private theorem V_active
 
 /-- A V key that left C's active set is charged by its exit, its late activation or its floor. -/
 private theorem V_left
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from `fin` to `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
@@ -4029,7 +4019,7 @@ private theorem V_left
         ((eventsF.map (Internal.syncDebit v.toNat)).sum + Internal.syncF eventsC v.toNat) +
         -- It adds the band of the sync debits and the key's exit charge on C's run.
         Internal.bandR (eventsF ++ eventsC) v.toNat + Internal.exitQ tailC v.toNat +
-        -- It adds the key's balance at R if the call reads its exit.
+        -- It adds the key's balance at R if R marks the key as exiting.
         (if (pinTerms config pulled anc fin).exitingB v.toNat = true then pulledBalance pulled v
           else 0) +
         -- It adds the key's balance at R if its activation is late.
@@ -4160,7 +4150,7 @@ private theorem V_left
 
 /-- The fall of the V keys, and the stake of the V keys that left C's active set. -/
 theorem cV_le
-    -- The setting of the pin for one call.
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A horizon `high`.
     (high : ℕ)
@@ -4193,7 +4183,7 @@ theorem cV_le
         (∑ v ∈ V, Internal.consAmt events v.toNat) + preset.upwardBand * Internal.dueAt fin high V +
         -- It adds the exit charge on C's run of each V key not active at C.
         (∑ v ∈ (countedInactiveVoters counted V), Internal.exitQ tailC v.toNat) +
-        -- It adds the stake at R of those keys whose exit the call reads.
+        -- It adds the stake at R of those keys that R marks as exiting.
         (∑ v ∈ (countedInactiveVoters counted V) with
             (pinTerms config pulled anc fin).exitingB v.toNat = true,
           pulledBalance pulled v) +
