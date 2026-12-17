@@ -68,8 +68,7 @@ theorem Valid.resolve_number_iff {v : ChainView} {checkSeal : Bool} (hv : v.Vali
   obtain ⟨hmem, rfl⟩ := ChainView.resolve_number hr
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hmem
   have hpos : 0 < v.canonical.length := List.length_pos_iff.mpr v.nonempty
-  have hhead : v.head = v.canonical[v.canonical.length - 1] := by
-    simp [ChainView.head, List.getLast_eq_getElem]
+  have hhead : v.head = v.canonical[v.canonical.length - 1] := v.head_eq_getElem
   rw [hhead, hv.number i hi, hv.number _ (by omega)]
   omega
 

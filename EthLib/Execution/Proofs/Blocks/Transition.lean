@@ -187,6 +187,24 @@ theorem checkBlock_paris {config : ChainConfig} {checkSeal : Bool}
     · simp [hF, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- From Paris, the checks of a block are the same with or without the seal.
+
+A block from Paris has no proof of work, and no ommers by EIP-3675. -/
+theorem checkBlock_seal_of_paris_le {config : ChainConfig} (checkSeal : Bool)
+    {recent : List RecentBlock} {block : Block fork Transaction} (paris : .paris ≤ fork) :
+    checkBlock config checkSeal recent block = checkBlock config false recent block := by
+  have hlt : ¬ fork < .paris := Std.not_lt.mpr paris
+  cases checkSeal
+  · rfl
+  · unfold checkBlock validateHeader
+    simp only [hlt, ↓reduceIte, Bool.false_eq_true, bind_pure_unit]
+
+/-- From Paris, the transition of a block is the same with or without the seal. -/
+theorem stateTransition_seal_of_paris_le (chain : BlockChain) (block : Block fork Transaction)
+    (checkSeal : Bool) (paris : .paris ≤ fork) :
+    stateTransition chain block checkSeal = stateTransition chain block false := by
+  simp only [stateTransition_unfold, checkBlock_seal_of_paris_le checkSeal paris]
+
 /-! ## The checks against the output -/
 
 /-- The roots that the output gives hold the state root of the state after the block. -/

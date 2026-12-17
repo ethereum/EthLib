@@ -127,6 +127,10 @@ namespace ChainView
 def head (v : ChainView) : BlockRecord :=
   v.canonical.getLast v.nonempty
 
+/-- The index of the head in the canonical chain. -/
+def headIndex (v : ChainView) : Fin v.canonical.length :=
+  ⟨v.canonical.length - 1, by have := List.length_pos_iff.mpr v.nonempty; omega⟩
+
 /-- The lowest block that the node holds: the first canonical block. -/
 def lowest (v : ChainView) : BlockRecord :=
   v.canonical.head v.nonempty
@@ -138,6 +142,15 @@ def chainAt (v : ChainView) (i : Nat) (h : i < v.canonical.length) : BlockChain 
   config := v.config
   state := v.canonical[i].state
   recent := v.history ++ (v.canonical.take (i + 1)).map BlockRecord.recent
+
+/-- The view with a record appended to its canonical chain as the new head.
+
+A block off the canonical chain with the same hash leaves the side blocks.
+
+The pending block sat on the old head, so the new view has none. -/
+def pushHead (v : ChainView) (r : BlockRecord) : ChainView :=
+  { v with canonical := v.canonical ++ [r], nonempty := by simp,
+           side := v.side.filter (·.hash != r.hash), pending := none }
 
 /-- A record that the state transition gives: its block, run on a chain, gives its state.
 

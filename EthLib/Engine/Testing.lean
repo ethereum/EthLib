@@ -6,13 +6,17 @@ public import EthLib.Execution.Rpc.Methods
 /-!
 # `Engine.Testing`
 
-The method `testing_buildBlockV1` of the execution JSON-RPC API, served from a chain view.
+The methods `testing_buildBlockV1` and `testing_commitBlockV1` of the execution JSON-RPC API.
 
-It builds a payload on a block of the view, with the payload builder of the Engine API.
+Both build a payload with the payload builder of the Engine API; a commit makes it the new head.
 
-Source: [`testing_buildBlockV1.yaml`][build], at commit `074c220` of execution-apis.
+Sources, at commit `074c220` of execution-apis:
+
+- [`testing_buildBlockV1.yaml`][build];
+- [`testing_commitBlockV1.yaml`][commit].
 
 [build]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/testing/testing_buildBlockV1.yaml
+[commit]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/testing/testing_commitBlockV1.yaml
 -/
 
 @[expose] public section
@@ -25,7 +29,9 @@ open EthLib.Execution.Rpc
 open EthLib.Execution.Blocks (BlockError MAX_EXTRA_DATA_BYTES)
 open EthLib.Serialization.JsonRpc
 
-/-- The four parameters of the method, in order. -/
+/-- The parameters of a build, read from the JSON parameters of a method.
+
+The build method reads the parent hash from its first parameter; a commit takes the head. -/
 structure BuildBlockParams where
   /-- The hash of the block to build on. -/
   parentHash : Hash32
@@ -50,7 +56,7 @@ So a build before Dencun is refused.
 
 With both new fields, the attributes are those of Glamsterdam. -/
 def buildBlockAttributes (j : Json) : Except RpcError (Nat × (Σ fork, PayloadAttributes fork)) :=
-  -- Parameter 2: the fields of version 4 of the structure, else those of version 3.
+  -- The fields of version 4 of the structure, else those of version 3.
   match payloadAttributesOfJson 4 j, payloadAttributesOfJson 3 j with
   | .ok a, _ => .ok (4, ⟨_, a⟩)
   | _, .ok a => .ok (3, ⟨_, a⟩)
@@ -62,27 +68,30 @@ def buildBlockAttributes (j : Json) : Except RpcError (Nat × (Σ fork, PayloadA
     let e := if present "slotNumber" || present "targetGasLimit" then e4 else e3
     .error (RpcError.invalidParams s!"payload attributes: {e.message}")
 
-/-- Read the parameters of the method, three or four of them. -/
-def buildBlockParams (params : List Json) : Except RpcError BuildBlockParams := do
-  let (p, a, t, e) ← match params with
-    | [p, a, t] => pure (p, a, t, Json.null)
-    | [p, a, t, e] => pure (p, a, t, e)
-    | [] | [_] | [_, _] => throw (RpcError.invalidParams "missing parameter")
-    | _ => throw (RpcError.invalidParams "the method takes at most four parameters")
+/-- Read the attributes, the transactions and the extra data of a build on a parent hash. -/
+def buildOnParams (parentHash : Hash32) (a t e : Json) : Except RpcError BuildBlockParams := do
   let (version, attributes) ← buildBlockAttributes a
-  -- Parameter 4, optional: `bytes`, or `null`.
+  -- The extra data, optional: `bytes`, or `null`.
   --
   -- `ExecutionPayloadV3`: the extra data of a block holds at most 32 bytes.
   let extraData ← ChainView.readParam (nullable (bytes "extra data")) e
   if extraData.any (MAX_EXTRA_DATA_BYTES < ·.size) then
     throw (RpcError.invalidParams "extra data: more than 32 bytes")
   return {
-    version, attributes, extraData
-    -- Parameter 1: `hash32`.
-    parentHash := ← ChainView.readParam (hash32 "parent block hash") p
-    -- Parameter 3: an array of `bytes`, or `null`.
+    parentHash, version, attributes, extraData
+    -- The transactions: an array of `bytes`, or `null`.
     transactions :=
       ← ChainView.readParam (nullable (array "transactions" (bytes "transaction"))) t }
+
+/-- Read the parameters of the build method, three or four of them. -/
+def buildBlockParams (params : List Json) : Except RpcError BuildBlockParams := do
+  let (p, a, t, e) ← match params with
+    | [p, a, t] => pure (p, a, t, Json.null)
+    | [p, a, t, e] => pure (p, a, t, e)
+    | [] | [_] | [_, _] => throw (RpcError.invalidParams "missing parameter")
+    | _ => throw (RpcError.invalidParams "the method takes at most four parameters")
+  -- Parameter 1: `hash32`.
+  buildOnParams (← ChainView.readParam (hash32 "parent block hash") p) a t e
 
 /-- The error of a build that fails: invalid parameters, or `-32000` for a block not built.
 
@@ -94,6 +103,8 @@ def BuildError.toRpcError : BuildError → RpcError
   | .attributes e => RpcError.invalidParams s!"payload attributes: {e.message}"
   | .transaction _ => RpcError.invalidParams "transactions: a transaction does not decode"
   -- `build-block-invalid-transaction.io` expects `-32000`, outside the codes the method lists.
+  --
+  -- `commit-block-invalid-transaction.io` expects it too, outside the codes of that method.
   --
   -- EthLib gives that code to any block that cannot be built.
   | .block (.invalidTransaction index e) =>
@@ -153,21 +164,71 @@ def buildBlockResult : (Σ fork, BuiltPayload fork) → Except RpcError Json
     -- The four fields that the result requires, and the execution requests from Pectra.
     return getPayloadResultJson (response.result (if .pectra ≤ fork then 4 else 3))
 
-/-- The answer of a testing method, or none for any other method. -/
+/-- Read the parameters of the commit method, two or three of them, for a build on the head.
+
+The parent hash is the hash of the head, which the commit does not read: it builds at the head. -/
+def commitBlockParams (v : ChainView) (params : List Json) : Except RpcError BuildBlockParams := do
+  let (a, t, e) ← match params with
+    | [a, t] => pure (a, t, Json.null)
+    | [a, t, e] => pure (a, t, e)
+    | [] | [_] => throw (RpcError.invalidParams "missing parameter")
+    | _ => throw (RpcError.invalidParams "the method takes at most three parameters")
+  -- The client MUST build a new execution payload on top of its current canonical head.
+  buildOnParams v.head.hash a t e
+
+/-- The view after a commit: the block built on the head, appended as the new head.
+
+It fails when the block cannot be built, or with an internal error when it has no record. -/
+def commitBlock (v : ChainView) (p : BuildBlockParams) : Except RpcError ChainView := do
+  -- The block is built on the head with the attributes, the transactions and the extra data.
+  --
+  -- It is built at the index of the head, so the parent hash of the parameters is not read.
+  let ⟨_, built⟩ ← buildBlockAt v v.headIndex p
+  let hash ← built.block.header.hash.mapError fun _ =>
+    internalError.toRpcError (some "the block has no header hash")
+  -- The receipts, the logs and the block access list come from the body, run again on the head.
+  let record ← (BlockRecord.ofRun (v.chainAt _ v.headIndex.isLt) built.block hash
+    built.state).mapError fun _ => internalError.toRpcError (some "the body of the block fails")
+  -- On success, the client MUST insert the block into its database, set it as the canonical head.
+  --
+  -- The source does not say whether the safe and finalized blocks move, and EthLib keeps them.
+  --
+  -- Unlike the source, the view emits no chain events: it holds no filters or subscriptions.
+  return v.pushHead record
+
+/-- The answer of a testing method, with the view after it, or none for any other method.
+
+A method that fails leaves the view as it was. -/
 def dispatchTesting (v : ChainView) (method : String) (params : List Json) :
-    Option (Except RpcError Json) :=
+    Option (Except RpcError Json × ChainView) :=
   match method with
   -- The method MUST NOT modify the canonical chain or the head: the view is left as it is.
-  | "testing_buildBlockV1" => some (buildBlockParams params >>= buildBlock v >>= buildBlockResult)
+  | "testing_buildBlockV1" =>
+    some (buildBlockParams params >>= buildBlock v >>= buildBlockResult, v)
+  -- The result is the hash of the new head.
+  --
+  -- A block that cannot be built or applied MUST NOT modify the canonical head.
+  | "testing_commitBlockV1" => some <|
+    match commitBlockParams v params >>= commitBlock v with
+    | .ok v' => (.ok (hash32Json v'.head.hash), v')
+    | .error e => (.error e, v)
   | _ => none
 
-/-- The response of the view to a request, with the testing methods. -/
-def answerTesting (v : ChainView) (r : Request) : Response :=
-  { id := r.id,
-    outcome := (dispatchTesting v r.method r.params).getD (v.dispatchMethod r.method r.params) }
+/-- The response of the view to a request, with the testing methods, and the view after it.
 
-/-- The response of the view to a request or a batch, with the testing methods, as JSON. -/
-def serveTesting (v : ChainView) (request : Except String Json) : Option Json :=
-  ChainView.serveWith (m := Id) (fun r => pure (answerTesting v r)) request
+The view answers any other method and stays as it was. -/
+def answerTesting (v : ChainView) (r : Request) : Response × ChainView :=
+  let (outcome, v') :=
+    (dispatchTesting v r.method r.params).getD (v.dispatchMethod r.method r.params, v)
+  ({ id := r.id, outcome }, v')
+
+/-- The response of the view to a request or a batch, with the testing methods, as JSON.
+
+A batch answers its requests in order, each on the view that the one before it left.
+
+The order is EthLib's choice: JSON-RPC 2.0, section 6, allows any order. -/
+def serveTesting (v : ChainView) (request : Except String Json) : Option Json × ChainView :=
+  (ChainView.serveWith (m := StateM ChainView)
+    (fun r => modifyGet fun (v : ChainView) => answerTesting v r) request).run v
 
 end EthLib.Engine
