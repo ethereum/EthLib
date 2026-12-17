@@ -44,10 +44,13 @@ def votes() -> tuple[bytes, bytes]:
     )
 
 
+def slashing(first: bytes, second: bytes) -> bytes:
+    return container([("first", None), ("second", None)], {"first": first, "second": second})
+
+
 def process(first: bytes, second: bytes, *, verify: bool = True) -> bytes:
-    slashing = container([("first", None), ("second", None)], {"first": first, "second": second})
     return consensus.process_operation(
-        "minimal", "pq", "attester_slashing", read("pre"), slashing, verify=verify
+        "minimal", "pq", "attester_slashing", read("pre"), slashing(first, second), verify=verify
     )
 
 
@@ -75,6 +78,40 @@ def test_proof_digests() -> None:
 @WITH_LEANVM
 def test_direct_and_recursive_proofs() -> None:
     assert process(*votes()) == read("post")
+
+
+@WITH_LEANVM
+def test_gossip_records_only_the_valid_slashing() -> None:
+    """After either proof fails, gossip must still accept the valid slashing once."""
+    case = MINIMAL / (
+        "networking/gossip_attester_slashing/pyspec_tests/gossip_attester_slashing__valid"
+    )
+    meta = gossip.gossip_meta(case)
+    store = gossip.case_store("minimal", "pq", case, meta)
+    assert store["verify"] is True
+
+    first, second = votes()
+    valid = slashing(first, second)
+    # The last byte of each indexed attestation belongs to its proof.
+    bad_first = slashing(flip(first, -1), second)
+    messages = [
+        (0, 0, bad_first),
+        (0, 0, slashing(first, flip(second, -1))),
+        (0, 0, valid),
+        (0, 0, valid),
+        # Gossip checks the recorded validator indices before it checks either proof.
+        (0, 0, bad_first),
+    ]
+    # The outcomes follow reject_invalid_stark_1, reject_invalid_stark_2 and ignore_already_seen.
+    assert consensus.gossip_validation(
+        "minimal", "pq", topic=meta["topic"], messages=messages, **store
+    ) == [
+        ("reject", "invalid indexed attestation 1 stark"),
+        ("reject", "invalid indexed attestation 2 stark"),
+        ("valid", None),
+        ("ignore", "all attester slashing indices already seen"),
+        ("ignore", "all attester slashing indices already seen"),
+    ]
 
 
 @WITH_LEANVM
