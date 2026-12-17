@@ -14,7 +14,7 @@ The runner of the interpreter, with the one-counter gas meter, provably runs it 
 
 Rules for a call read the result of a precompile from the frame that ends its message.
 
-They cover each kind of call, with a value or with none.
+They cover CALL and CALLCODE with a value or with none, STATICCALL and DELEGATECALL.
 -/
 
 @[expose] public section
@@ -816,7 +816,7 @@ private theorem callcodeValuePrecompile_route (hfork : .berlin ≤ fork)
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
-    -- The current account holds at least `v`, and the frame may be static.
+    -- The value is not 0, the current account holds it, and the frame may be static.
     (hv : v ≠ 0) (hbal : v ≤ (state.getAccount message.currentTarget).balance)
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
@@ -900,7 +900,7 @@ theorem callcodeValuePrecompile (hfork : .berlin ≤ fork)
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
-    -- The current account holds at least `v`, and the frame may be static.
+    -- The value is not 0, the current account holds it, and the frame may be static.
     (hv : v ≠ 0) (hbal : v ≤ (state.getAccount message.currentTarget).balance)
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
@@ -984,7 +984,7 @@ theorem callcodeValuePrecompile_fails (hfork : .berlin ≤ fork)
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
-    -- The current account holds at least `v`, and the frame may be static.
+    -- The value is not 0, the current account holds it, and the frame may be static.
     (hv : v ≠ 0) (hbal : v ≤ (state.getAccount message.currentTarget).balance)
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)

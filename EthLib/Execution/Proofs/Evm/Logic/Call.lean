@@ -405,7 +405,7 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
       hgas', Nat.not_lt.mpr hmin, hbal, skipCall, refillStateGas, GasMeter.refill, GasMeter.credit,
       pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
 
-/-- The step of CALLCODE with a value runs the code of the address on the current account.
+/-- The step of CALLCODE with any value, 0 included, sends a message to run the code of the address.
 
 The message carries the value, with the current account as its sender and its target. -/
 theorem callStep_callcode_value (hfork : .berlin ≤ fork)
@@ -1074,7 +1074,7 @@ theorem callcodeWith (hfork : .berlin ≤ fork)
     (ofByte_of_decode (op := .callcode) rfl (Fork.frontier_le _)) instruction_callcode
     messageInstruction_callcode hcode hdel hdepth hcold hgas
 
-/-- From Berlin, CALLCODE with a value `v` to `to`, with two ranges.
+/-- From Berlin, CALLCODE with any value `v`, 0 included, to `to`, with two ranges.
 
 The value moves from the current account to itself, and the frame may be static. -/
 theorem callcodeValue (hfork : .berlin ≤ fork)

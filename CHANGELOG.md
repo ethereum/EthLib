@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALLCODE with a value.
-  `callcodeValue` (new, `Execution/Proofs/Evm/Logic/Call.lean`) runs the code of the callee on the current account, and holds in a static frame too.
+- In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALLCODE with a value ([#6499](https://github.com/ethereum/EthLib/pull/6499)).
+  `callcodeValue` (new, `Execution/Proofs/Evm/Logic/Call.lean`) runs the code of the callee on the current account, for any value that this account holds, 0 included.
+  It also applies in a static frame.
   `callStep_callcode_value` (new, same file) gives its step.
   The value moves from the current account to itself, and CALLCODE creates no account, so it pays for none.
   `callcodeValuePrecompile` and `callcodeValuePrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) read a precompile from CALLCODE with a value that is not 0, when it succeeds or fails.
