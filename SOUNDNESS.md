@@ -2639,7 +2639,7 @@ It then writes the start of that output, the value of `Precompiles.run`, into it
 There the frame of the precompile halts with the error of the precompile, and is rolled back to the state of the caller.
 `Logic.callPrecompile` and `Logic.callPrecompile_fails` are the two rules at CALL.
 No rule reads a precompile from a CALL or CALLCODE that moves value, though `Logic.meets_runsPrecompile` covers their messages.
-Both rules take the map of the transaction from `to` to the precompile as a premise.
+All four rules take the map of the transaction from `to` to the precompile as a premise.
 The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
 The pushed value reads only whether the frame halted with an error.
 P256VERIFY answers an invalid signature with an empty output and no error, so the caller then pushes 1.

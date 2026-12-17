@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the program logic reads a precompile from STATICCALL, DELEGATECALL, and CALLCODE with no value, as it did from CALL with no value.
-  `callKindPrecompile` and `callKindPrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) take the kind of the call, and give the frame after a precompile that succeeds or fails.
+- In Lean, the program logic reads a precompile from STATICCALL, DELEGATECALL and CALLCODE with no value, as it did from CALL with no value ([#6481](https://github.com/ethereum/EthLib/pull/6481)).
+  `callKindPrecompile` and `callKindPrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) take the kind of the call and give the frame after a precompile that succeeds or fails.
   `callPrecompile` and `callPrecompile_fails` follow from them at CALL.
 - In Lean, a node whose sampling columns are found and added to its fork choice sources requests each of them for every root ([#6484](https://github.com/ethereum/EthLib/pull/6484)).
   `BlockSources.mem_sampled_of_withSampling` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) states it.
@@ -910,7 +910,7 @@ Not yet released.
   `Logic.callPrecompile_fails` (new, same file) shows that the call pushes 0 and gets back no gas when the precompile fails or its price exceeds the gas of the message.
   There the frame of the precompile halts with the error of the precompile and is rolled back to the state of the caller.
   Both rules take the map from `to` to the precompile as a premise, and the pushed value reads only whether the frame halted with an error.
-  No rule reads a precompile from STATICCALL, DELEGATECALL, CALLCODE or a CALL that moves value.
+  No rule reads a precompile from a CALL or CALLCODE that moves value.
   No existing statement changes.
 
 - In Lean, `advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary` (new, `Consensus/Proofs/Transition/Totality/ChainRun.lean`) gives the slot step from the last state of a run with blocks, with a condition on the exits in place of the two hypotheses on the signers ([#6150](https://github.com/ethereum/EthLib/pull/6150), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).

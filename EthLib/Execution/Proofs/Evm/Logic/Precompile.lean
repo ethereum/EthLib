@@ -15,6 +15,8 @@ The runner of the interpreter, with the one-counter gas meter, provably runs it 
 Two rules for a call that sends no value of its own read the result of a precompile from it.
 
 They cover CALL and CALLCODE with no value, STATICCALL and DELEGATECALL.
+
+Two more rules state them at CALL.
 -/
 
 @[expose] public section
@@ -192,7 +194,7 @@ theorem callKindPrecompile (hfork : .berlin ≤ fork) {kind : CallKind} {byte : 
     (hlt : pc < code.size) (hbyte : code[pc] = byte)
     -- The opcode at the program counter runs the step of a call of kind `kind`.
     --
-    -- Its cases are CALL and CALLCODE with no value, STATICCALL and DELEGATECALL.
+    -- Its cases are CALL, CALLCODE, DELEGATECALL and STATICCALL.
     (decoded : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
@@ -281,7 +283,7 @@ theorem callKindPrecompile_fails (hfork : .berlin ≤ fork) {kind : CallKind} {b
     (hlt : pc < code.size) (hbyte : code[pc] = byte)
     -- The opcode at the program counter runs the step of a call of kind `kind`.
     --
-    -- Its cases are CALL and CALLCODE with no value, STATICCALL and DELEGATECALL.
+    -- Its cases are CALL, CALLCODE, DELEGATECALL and STATICCALL.
     (decoded : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
