@@ -350,7 +350,7 @@ def prepare_execution_payload_gloas(
     """
     Gloas to PQ: the forkchoice update and payload attributes of a proposer on a store.
 
-    At PQ, replay with `verify=True` checks individual leanXMSS signatures but skips STARK proofs.
+    At PQ, replay with `verify=True` checks leanXMSS signatures but no STARK proof.
     """
     # The steps take the form of those of `consensus.fork_choice`, which build the store.
     # The head status is 0 for empty, 1 for full and 2 for pending.
@@ -453,7 +453,7 @@ def finalized_execution_block_hash(
     """
     Bellatrix to PQ: the finalized block hash of an update on a store, or ForkChoiceError.
 
-    At PQ, replay with `verify=True` checks individual leanXMSS signatures but skips STARK proofs.
+    At PQ, replay with `verify=True` checks leanXMSS signatures but no STARK proof.
     """
     # The steps take the form of those of `consensus.fork_choice`, which build the store.
     return _native.engine_finalized_execution_block_hash(

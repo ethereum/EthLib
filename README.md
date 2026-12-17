@@ -60,10 +60,12 @@ Verify the proofs separately before relying on a block, a gossip aggregate or an
 In `ethlib.consensus`, the default `verify=True` checks individual leanXMSS signatures at PQ.
 For example, `state_transition` checks the proposer's signature, but its [aggregate check](EthLib/Engine/Exports/LeanVM.lean) accepts every proof.
 With `verify=False`, `state_transition` skips individual signature checks too.
-With either setting, the transition still checks the state root and requires an empty proof for a block without attestations.
+With either setting, the transition still checks the state root and the proposer's VRF reveal, and requires an empty proof for a block without attestations.
 
 Block operations, gossip validation, pool and publish requests, and fork choice also skip STARK verification.
 The same limit applies when `is_optimistic_node` or a Beacon, Builder or Engine API function replays fork choice steps to build a store.
+At PQ, an attestation step of fork choice carries neither a signature nor a proof.
+Check the proof that came with the attestation before passing it as a step.
 The reward calculations in `api_block_rewards` and `api_consensus_block_value` assume an imported block and skip signature checks altogether.
 
 Building with `ETHLIB_TEST_EXPORTS=1` adds separate exports for the [PQ test vectors](tests/consensus/pq/README.md#the-test).
