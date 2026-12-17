@@ -173,17 +173,21 @@ theorem firstHashMismatch_eq_none_iff {hashes : List VersionedHash}
     firstHashMismatch hashes commitments = none ↔ hashesMatch hashes commitments = true := by
   simp [hashesMatch]
 
-/--
-A mismatch that the search finds is real, and it is the first one.
-
-The two hashes are those of the commitment and of the versioned hash at that index.
--/
+/-- A mismatch that the search finds is real, and it is the first one. -/
 theorem firstHashMismatch_eq_some {hashes : List VersionedHash}
+    -- The commitments, an index and two versioned hashes.
     {commitments : List KZGCommitment} {index : Nat} {expected actual : VersionedHash}
+    -- The search finds a mismatch at `index`, with the hashes `expected` and `actual`.
     (h : firstHashMismatch hashes commitments = some (index, expected, actual)) :
+    -- The index is less than the length of each list.
     ∃ (hh : index < hashes.length) (hc : index < commitments.length),
-      expected = kzgCommitmentToVersionedHash commitments[index] ∧ actual = hashes[index] ∧
+      -- The hash `expected` is that of the commitment at the index.
+      expected = kzgCommitmentToVersionedHash commitments[index] ∧
+      -- The hash `actual` is the versioned hash at the index.
+      actual = hashes[index] ∧
+        -- The two hashes differ.
         expected ≠ actual ∧
+        -- Each commitment before the index hashes to the versioned hash at its position.
         ∀ (j : Nat) (hj : j < index),
           kzgCommitmentToVersionedHash (commitments[j]'(by omega)) = hashes[j]'(by omega) := by
   induction hashes generalizing commitments index with

@@ -88,12 +88,21 @@ private theorem foldlM_addAllocEntry_isOk_iff (entries : List AllocEntry) (state
 
 /-- A successful fold keeps the old accounts, holds each entry and adds no other address. -/
 private theorem foldlM_addAllocEntry_ok (entries : List AllocEntry) (state final : State)
+    -- Adding the entries one by one to `state` succeeds with the state `final`.
     (h : entries.foldlM addAllocEntry state = .ok final) :
+    -- The next two facts hold for each address `a` with an account in `state`.
     (∀ a ∈ state.accounts,
-      final.accounts[a]? = state.accounts[a]? ∧ final.storage[a]? = state.storage[a]?) ∧
+      -- The account at `a` stays.
+      final.accounts[a]? = state.accounts[a]? ∧
+      -- The storage at `a` stays.
+      final.storage[a]? = state.storage[a]?) ∧
+    -- The next two facts hold for each entry `e`.
     (∀ e ∈ entries,
+      -- The address of `e` holds an account with the nonce, balance and code hash of `e`.
       final.accounts[e.address]? = some ⟨e.nonce, e.balance, keccak256 e.code⟩ ∧
+      -- The address of `e` holds the storage of `e`.
       final.storage[e.address]? = some (.ofList e.storage)) ∧
+    -- Exactly the addresses of `state` and of the entries have an account in `final`.
     (∀ a, a ∈ final.accounts ↔ a ∈ state.accounts ∨ ∃ e ∈ entries, e.address = a) := by
   induction entries generalizing state with
   | nil =>

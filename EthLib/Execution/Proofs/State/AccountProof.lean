@@ -31,13 +31,22 @@ variable {hash : ByteArray → Hash32}
 
 /-- The value that the account check reads, and the outcome that it gives on that value. -/
 theorem verifyAccount_eq_ok {stateRoot : Hash32} {p : AccountProof} {present : Bool}
+    -- The account check passes against the state root, with the outcome `present`.
     (h : p.verifyAccount hash stateRoot = .ok present) :
+    -- The proof verifies against the state root, with the result `value` under the address.
     ∃ value,
       verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof = .ok value ∧
+      -- The rest depends on whether the proof reads a value.
       match value with
-      | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧ present = true
+      -- A value decodes to the account and the storage root of the answer.
+      | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧
+        -- The check then reports the account present.
+        present = true
+      -- No value means no account, and the fields of the answer fit an address with no account.
       | none =>
-        p.absentFields = true ∧ present = false := by
+        p.absentFields = true ∧
+        -- The check then reports the account absent.
+        present = false := by
   unfold verifyAccount at h
   cases hv : verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof with
   | error e => simp [hv, Except.mapError, bind, Except.bind] at h
@@ -64,19 +73,22 @@ theorem verifyAccount_eq_ok {stateRoot : Hash32} {p : AccountProof} {present : B
 
 /-- The account check passes exactly when the proof gives no value, or a matching value. -/
 theorem verifyAccount_eq_ok_iff {stateRoot : Hash32} {p : AccountProof} {present : Bool} :
+    -- The account check passes with the outcome `present` exactly when the rest holds.
     p.verifyAccount hash stateRoot = .ok present ↔
+      -- The proof verifies against the state root, with the result `value` under the address.
       ∃ value,
         verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof = .ok value ∧
+        -- The rest depends on whether the proof reads a value.
         match value with
-        -- A value must decode to the account and the storage root of the answer.
-        --
-        -- The check then reports the account present.
-        | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧ present = true
-        -- No value means the account is absent.
-        --
-        -- The fields of the answer must then fit an address with no account.
+        -- A value decodes to the account and the storage root of the answer.
+        | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧
+          -- The check then reports the account present.
+          present = true
+        -- No value means no account, and the fields of the answer fit an address with no account.
         | none =>
-          p.absentFields = true ∧ present = false := by
+          p.absentFields = true ∧
+          -- The check then reports the account absent.
+          present = false := by
   refine ⟨verifyAccount_eq_ok, fun ⟨value, hv, hmatch⟩ => ?_⟩
   unfold verifyAccount
   cases value with
@@ -311,17 +323,33 @@ theorem verify_eq_ok_absent_iff {stateRoot : Hash32} {p : AccountProof} :
 
 /-- The account check fails at the trie proof, the decoding step, or the field check. -/
 theorem verifyAccount_eq_error_iff {stateRoot : Hash32} {p : AccountProof} {e : AccountProofError} :
+    -- The account check fails with the error `e` exactly when one of three cases holds.
     p.verifyAccount hash stateRoot = .error e ↔
+      -- First case: the proof does not verify against the state root, with an error `pe`.
       (∃ pe, verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof =
-          .error pe ∧ e = .account pe) ∨
+          .error pe ∧
+        -- The error wraps that error of the proof.
+        e = .account pe) ∨
+      -- Second case: the proof verifies and reads a value `bytes` under the address.
       (∃ bytes, verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof =
           .ok (some bytes) ∧
-        ((∃ re, decodeAccount bytes = .error re ∧ e = .accountEncoding) ∨
+        -- Either the value does not decode as an account.
+        ((∃ re, decodeAccount bytes = .error re ∧
+            -- The error is then the encoding error of the account.
+            e = .accountEncoding) ∨
+          -- Or the value decodes to an account and a storage root.
           (∃ account storageRoot, decodeAccount bytes = .ok (account, storageRoot) ∧
+            -- These two are not both those of the answer.
             ¬(account = p.account ∧ storageRoot = p.storageHash) ∧
+            -- The error is then the mismatch of the account.
             e = .accountMismatch))) ∨
+      -- Third case: the proof verifies and reads no value under the address.
       (verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof =
-          .ok none ∧ p.absentFields = false ∧ e = .accountMismatch) := by
+          .ok none ∧
+        -- The fields of the answer do not fit an address with no account.
+        p.absentFields = false ∧
+        -- The error is the mismatch of the account.
+        e = .accountMismatch) := by
   constructor
   · intro h
     cases hv : verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof with
@@ -369,18 +397,35 @@ theorem verifyAccount_eq_error_iff {stateRoot : Hash32} {p : AccountProof} {e : 
 
 /-- A slot check fails at the trie proof, the decoding step, or the word check. -/
 theorem verifySlot_eq_error_iff {storageRoot : Hash32} {index : Nat} {s : StorageProof}
+    -- Let `e` be an error of the slot check.
     {e : AccountProofError} :
+    -- The slot check fails with the error `e` exactly when one of three cases holds.
     verifySlot hash storageRoot index s = .error e ↔
+      -- First case: the proof does not verify against the storage root, with an error `pe`.
       (∃ pe, verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof =
-          .error pe ∧ e = .slot index pe) ∨
+          .error pe ∧
+        -- The error wraps that error of the proof, at the index of the slot.
+        e = .slot index pe) ∨
+      -- Second case: the proof verifies and reads a value `bytes` under the slot.
       (∃ bytes, verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof =
           .ok (some bytes) ∧
+        -- Either the value does not decode as a word.
         ((∃ re, (Codec.decode bytes : Except RlpError U256) = .error re ∧
+            -- The error is then the encoding error of the slot.
             e = .slotEncoding index) ∨
+          -- Or the value decodes to a word.
           (∃ word, (Codec.decode bytes : Except RlpError U256) = .ok word ∧
-            word ≠ s.value ∧ e = .slotMismatch index word s.value))) ∨
+            -- That word is not the word of the answer.
+            word ≠ s.value ∧
+            -- The error is then the mismatch of the slot, with both words.
+            e = .slotMismatch index word s.value))) ∨
+      -- Third case: the proof verifies and reads no value under the slot.
       (verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof =
-          .ok none ∧ s.value ≠ 0 ∧ e = .slotMismatch index 0 s.value) := by
+          .ok none ∧
+        -- The answer gives the slot a word other than 0.
+        s.value ≠ 0 ∧
+        -- The error is the mismatch of the slot, with the word 0 and the word of the answer.
+        e = .slotMismatch index 0 s.value) := by
   constructor
   · intro h
     cases hv : verifyProof hash storageRoot true ⟨s.key.slot.toArray⟩ s.proof with
@@ -651,28 +696,35 @@ theorem lt_length_of_verify_eq_error {stateRoot : Hash32} {p : AccountProof}
 The state and storage tries of a state have distinct keys, so soundness holds for them as stated.
 -/
 
-/-- Soundness of the account check against a secured trie with distinct keys and its root.
-
-When the check passes, the trie gives the address what the answer reports.
-
-Otherwise a search finds a collision with the trie's own proof, or two keys with one hash. -/
+/-- Soundness of the account check against a secured trie with distinct keys and its root. -/
 theorem verifyAccount_sound {trie : Trie} {stateRoot : Hash32} {honest : List ByteArray}
+    -- Let `p` be the answer and `present` the outcome of its account check.
     {p : AccountProof} {present : Bool}
-    (hroot : root hash trie = .ok stateRoot) (hsecured : trie.secured = true)
+    -- The trie has the root `stateRoot`.
+    (hroot : root hash trie = .ok stateRoot)
+    -- The trie is secured: it keys each value by the hash of its key.
+    (hsecured : trie.secured = true)
+    -- The trie's own proof of the address is `honest`.
     (hhonest : getProof hash trie ⟨p.address.toArray⟩ = .ok honest)
+    -- The keys of the trie are distinct.
     (hkeys : (trie.data.map Prod.fst).Nodup)
+    -- The account check of the answer passes against that root, with the outcome `present`.
     (h : p.verifyAccount hash stateRoot = .ok present) :
+    -- Either the trie gives the address what the answer reports.
     (match valueAt hash trie ⟨p.address.toArray⟩ with
-      -- When the check passes, the trie gives the address the account of the answer.
-      | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧ present = true
-      -- When it reports the account absent, the trie gives the address no value.
-      --
-      -- The fields of the answer then fit an address with no account.
+      -- A value of the trie decodes to the account and the storage root of the answer.
+      | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧
+        -- The check then reports the account present.
+        present = true
+      -- With no value in the trie, the fields of the answer fit an address with no account.
       | none =>
-        p.absentFields = true ∧ present = false) ∨
+        p.absentFields = true ∧
+        -- The check then reports the account absent.
+        present = false) ∨
       -- Or a search finds a collision between the account proof, as read, and the trie's own proof.
       (∃ pair,
         findProofCollision hash (readNodes hash stateRoot p.accountProof) honest = some pair ∧
+          -- The two inputs of that pair differ and have one hash.
           IsCollision hash pair) ∨
       -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash trie = some pair ∧ IsCollision hash pair := by
@@ -683,24 +735,35 @@ theorem verifyAccount_sound {trie : Trie} {stateRoot : Hash32} {honest : List By
   · exact .inr (.inl hfound)
   · exact .inr (.inr hfound)
 
-/-- Soundness of the slot check against a secured storage trie with distinct keys and its root.
-
-When the check passes, the trie gives the slot the encoding of the word of the answer.
-
-When it reports the slot absent, the trie gives the slot no value, and the answer gives it `0`.
-
-Otherwise a search finds a collision with the trie's own proof, or two keys with one hash. -/
+/-- Soundness of the slot check against a secured storage trie with distinct keys and its root. -/
 theorem verifySlot_sound {trie : Trie} {storageRoot : Hash32} {honest : List ByteArray}
+    -- Let `index` be the position of the slot, `s` its proof and `outcome` its outcome.
     {index : Nat} {s : StorageProof} {outcome : SlotOutcome}
-    (hroot : root hash trie = .ok storageRoot) (hsecured : trie.secured = true)
+    -- The trie has the root `storageRoot`.
+    (hroot : root hash trie = .ok storageRoot)
+    -- The trie is secured: it keys each value by the hash of its key.
+    (hsecured : trie.secured = true)
+    -- The trie's own proof of the slot is `honest`.
     (hhonest : getProof hash trie ⟨s.key.slot.toArray⟩ = .ok honest)
+    -- The keys of the trie are distinct.
     (hkeys : (trie.data.map Prod.fst).Nodup)
+    -- The slot check passes against that root, with the outcome `outcome`.
     (h : verifySlot hash storageRoot index s = .ok outcome) :
+    -- Either the trie gives the slot what the answer reports.
     (match valueAt hash trie ⟨s.key.slot.toArray⟩ with
-      | some bytes => (Codec.decode bytes : Except RlpError U256) = .ok s.value ∧ outcome = .set
-      | none => s.value = 0 ∧ outcome = .absent) ∨
+      -- A value of the trie decodes to the word of the answer.
+      | some bytes => (Codec.decode bytes : Except RlpError U256) = .ok s.value ∧
+        -- The check then reports the slot set.
+        outcome = .set
+      -- With no value in the trie, the answer gives the slot the word 0.
+      | none => s.value = 0 ∧
+        -- The check then reports the slot absent.
+        outcome = .absent) ∨
+      -- Or a search finds a collision between the slot proof, as read, and the trie's own proof.
       (∃ pair, findProofCollision hash (readNodes hash storageRoot s.proof) honest = some pair ∧
+        -- The two inputs of that pair differ and have one hash.
         IsCollision hash pair) ∨
+      -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash trie = some pair ∧ IsCollision hash pair := by
   obtain ⟨value, hverify, hvalue⟩ := verifySlot_eq_ok h
   rw [← hsecured] at hverify
@@ -711,55 +774,87 @@ theorem verifySlot_sound {trie : Trie} {storageRoot : Hash32} {honest : List Byt
 
 /-- Soundness of the account check against the state trie of a state. -/
 theorem verifyAccount_sound_state {state : State} {entries : List (ByteArray × ByteArray)}
+    -- Let the root, the trie's own proof, the answer and its outcome be given.
     {stateRoot : Hash32} {honest : List ByteArray} {p : AccountProof} {present : Bool}
+    -- The entries of the state trie of `state` are `entries`.
     (hentries : stateEntries hash state = .ok entries)
+    -- The secured trie of those entries has the root `stateRoot`.
     (hroot : root hash ⟨true, entries⟩ = .ok stateRoot)
+    -- That trie's own proof of the address is `honest`.
     (hhonest : getProof hash ⟨true, entries⟩ ⟨p.address.toArray⟩ = .ok honest)
+    -- The account check of the answer passes against that root, with the outcome `present`.
     (h : p.verifyAccount hash stateRoot = .ok present) :
+    -- Either the trie gives the address what the answer reports.
     (match valueAt hash ⟨true, entries⟩ ⟨p.address.toArray⟩ with
-      | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧ present = true
+      -- A value of the trie decodes to the account and the storage root of the answer.
+      | some bytes => decodeAccount bytes = .ok (p.account, p.storageHash) ∧
+        -- The check then reports the account present.
+        present = true
+      -- With no value in the trie, the fields of the answer fit an address with no account.
       | none =>
-        p.absentFields = true ∧ present = false) ∨
+        p.absentFields = true ∧
+        -- The check then reports the account absent.
+        present = false) ∨
+      -- Or a search finds a collision between the account proof, as read, and the trie's own proof.
       (∃ pair,
         findProofCollision hash (readNodes hash stateRoot p.accountProof) honest = some pair ∧
+          -- The two inputs of that pair differ and have one hash.
           IsCollision hash pair) ∨
+      -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash ⟨true, entries⟩ = some pair ∧ IsCollision hash pair :=
   verifyAccount_sound hroot rfl hhonest (stateEntries_nodup hentries) h
 
 /-- Soundness of the slot check against the storage trie of a storage. -/
 theorem verifySlot_sound_storage {storage : Std.ExtTreeMap Bytes32 U256}
+    -- Let the entries, the root and the trie's own proof of the slot be given.
     {entries : List (ByteArray × ByteArray)} {storageRoot : Hash32} {honest : List ByteArray}
+    -- Let `index` be the position of the slot, `s` its proof and `outcome` its outcome.
     {index : Nat} {s : StorageProof} {outcome : SlotOutcome}
+    -- The entries of the storage trie of `storage` are `entries`.
     (hentries : storageEntries storage = .ok entries)
+    -- The secured trie of those entries has the root `storageRoot`.
     (hroot : root hash ⟨true, entries⟩ = .ok storageRoot)
+    -- That trie's own proof of the slot is `honest`.
     (hhonest : getProof hash ⟨true, entries⟩ ⟨s.key.slot.toArray⟩ = .ok honest)
+    -- The slot check passes against that root, with the outcome `outcome`.
     (h : verifySlot hash storageRoot index s = .ok outcome) :
+    -- Either the trie gives the slot what the answer reports.
     (match valueAt hash ⟨true, entries⟩ ⟨s.key.slot.toArray⟩ with
-      | some bytes => (Codec.decode bytes : Except RlpError U256) = .ok s.value ∧ outcome = .set
-      | none => s.value = 0 ∧ outcome = .absent) ∨
+      -- A value of the trie decodes to the word of the answer.
+      | some bytes => (Codec.decode bytes : Except RlpError U256) = .ok s.value ∧
+        -- The check then reports the slot set.
+        outcome = .set
+      -- With no value in the trie, the answer gives the slot the word 0.
+      | none => s.value = 0 ∧
+        -- The check then reports the slot absent.
+        outcome = .absent) ∨
+      -- Or a search finds a collision between the slot proof, as read, and the trie's own proof.
       (∃ pair, findProofCollision hash (readNodes hash storageRoot s.proof) honest = some pair ∧
+        -- The two inputs of that pair differ and have one hash.
         IsCollision hash pair) ∨
+      -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash ⟨true, entries⟩ = some pair ∧ IsCollision hash pair :=
   verifySlot_sound hroot rfl hhonest (storageEntries_nodup hentries) h
 
 /-! ## Completeness -/
 
-/-- Completeness of the account check: the trie's own proof of the address passes.
-
-It passes when the answer has the fields of the account that the trie holds.
-
-It reports an address without a value as absent, when the fields fit an address with no account. -/
+/-- Completeness of the account check: the trie's own proof of the address passes. -/
 theorem verifyAccount_getProof {trie : Trie} {stateRoot : Hash32} {p : AccountProof}
-    (hroot : root hash trie = .ok stateRoot) (hsecured : trie.secured = true)
+    -- The trie has the root `stateRoot`.
+    (hroot : root hash trie = .ok stateRoot)
+    -- The trie is secured: it keys each value by the hash of its key.
+    (hsecured : trie.secured = true)
+    -- The account proof of the answer is the trie's own proof of the address.
     (hhonest : getProof hash trie ⟨p.address.toArray⟩ = .ok p.accountProof)
-    -- The keys of the trie must have distinct paths.
-    --
-    -- In a secured trie, that means keys with distinct hashes.
+    -- The keys of the trie have distinct paths, which in a secured trie means distinct hashes.
     (hpaths : (trie.data.map fun entry => keyPath hash trie.secured entry.1).Nodup) :
+    -- The outcome depends on the value that the trie gives the address.
     match valueAt hash trie ⟨p.address.toArray⟩ with
+    -- With a value, the answer with the account and storage root of that value passes as present.
     | some bytes =>
       decodeAccount bytes = .ok (p.account, p.storageHash) →
         p.verifyAccount hash stateRoot = .ok true
+    -- With no value, the answer whose fields fit an address with no account passes as absent.
     | none =>
       p.absentFields = true → p.verifyAccount hash stateRoot = .ok false := by
   have hverify := verifyProof_getProof hash hroot hhonest hpaths
@@ -773,22 +868,23 @@ theorem verifyAccount_getProof {trie : Trie} {stateRoot : Hash32} {p : AccountPr
     intro hd
     simp [hverify, hv, hd, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- Completeness of the slot check: the trie's own proof of the slot passes.
-
-It passes when the answer has the word that the trie holds.
-
-It reports a slot without a value as absent, when the answer gives it the word `0`. -/
+/-- Completeness of the slot check: the trie's own proof of the slot passes. -/
 theorem verifySlot_getProof {trie : Trie} {storageRoot : Hash32} {index : Nat} {s : StorageProof}
-    (hroot : root hash trie = .ok storageRoot) (hsecured : trie.secured = true)
+    -- The trie has the root `storageRoot`.
+    (hroot : root hash trie = .ok storageRoot)
+    -- The trie is secured: it keys each value by the hash of its key.
+    (hsecured : trie.secured = true)
+    -- The proof of the slot is the trie's own proof of the slot.
     (hhonest : getProof hash trie ⟨s.key.slot.toArray⟩ = .ok s.proof)
-    -- The keys of the trie must have distinct paths.
-    --
-    -- In a secured trie, that means keys with distinct hashes.
+    -- The keys of the trie have distinct paths, which in a secured trie means distinct hashes.
     (hpaths : (trie.data.map fun entry => keyPath hash trie.secured entry.1).Nodup) :
+    -- The outcome depends on the value that the trie gives the slot.
     match valueAt hash trie ⟨s.key.slot.toArray⟩ with
+    -- With a value, a slot whose word that value encodes passes as set.
     | some bytes =>
       (Codec.decode bytes : Except RlpError U256) = .ok s.value →
         verifySlot hash storageRoot index s = .ok .set
+    -- With no value, a slot with the word 0 passes as absent.
     | none => s.value = 0 → verifySlot hash storageRoot index s = .ok .absent := by
   have hverify := verifyProof_getProof hash hroot hhonest hpaths
   rw [hsecured] at hverify
