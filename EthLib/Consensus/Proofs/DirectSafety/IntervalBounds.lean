@@ -3041,9 +3041,9 @@ private theorem intervalLoss_sum_departures {g x y : ForkedBeaconState preset}
         -- The third term is its key loss over the events.
         keyLoss x i.toNat events) :
     -- The reference loss is at most a sum of three terms.
-    --
-    -- The first term is the active effective balances at `x` with an exit epoch at most `high + 1`.
-    referenceLoss x y ≤ scheduledExitCarry x high +
+    referenceLoss x y ≤
+      -- The first term is the effective balances active at `x` with an exit epoch by `high + 1`.
+      scheduledExitCarry x high +
       -- The second term is the later run's departure charges with an epoch at most `high + 1`.
       ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum +
       -- The third term is the losses of the unslashed validators active at `x`.
@@ -5471,9 +5471,9 @@ private theorem intervalGain_replay_bound {g x y : ForkedBeaconState preset}
     -- The `events` are the balance events of the later run's steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     -- The reference gain is at most a sum of three terms.
-    --
-    -- The first two terms are the activation carry at `x` and its active excess balance.
-    referenceGain x y ≤ activationCarry x + initialExcess x +
+    referenceGain x y ≤
+      -- The first two terms are the activation carry at `x` and its active excess balance.
+      activationCarry x + initialExcess x +
       -- The third term is the credits of the events at the indices recent at `y`.
       (events.map fun e => ∑ i ∈ intervalGain_indices y,
         (actualBalanceAt e.after i - actualBalanceAt e.before i)).sum := by
@@ -5728,9 +5728,9 @@ private theorem intervalGain_crossing_endpoint {g x y : ForkedBeaconState preset
       ∑ i ∈ intervalGain_indices y, (actualBalanceAt e.after i - actualBalanceAt e.before i)
       else 0).sum ≤ consolidationCharge x events) :
     -- The reference gain from `x` to `y` is at most a sum of four terms.
-    --
-    -- The first term is the activation window.
-    referenceGain x y ≤ activationWindowWith (config := config) gloas x high events +
+    referenceGain x y ≤
+      -- The first term is the activation window.
+      activationWindowWith (config := config) gloas x high events +
       -- The next terms are the active excess balance at `x` and the residual credits of the events.
       initialExcess x + (events.map (residualCredit (config := config) high)).sum +
       -- The last term is the consolidation charge.
@@ -6222,9 +6222,9 @@ private theorem intervalGain_crossing_of_interfaces {g x y : ForkedBeaconState p
     -- The Electra fork epoch is at most `high + 1`.
     (crossing : config.ELECTRA_FORK_EPOCH.toNat ≤ high + 1) :
     -- The reference gain from `x` to `y` is at most a sum of four terms.
-    --
-    -- The first term is the activation window.
-    referenceGain x y ≤ activationWindowWith (config := config) gloas x high events +
+    referenceGain x y ≤
+      -- The first term is the activation window.
+      activationWindowWith (config := config) gloas x high events +
       -- The next terms are the active excess balance at `x` and the residual credits of the events.
       initialExcess x + (events.map (residualCredit (config := config) high)).sum +
       -- The last term is the consolidation charge.
@@ -6443,9 +6443,9 @@ private theorem intervalGain_active_residual {g x y : ForkedBeaconState preset}
     -- The `events` are the balance events of the later run's steps that start by epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
     -- The gain of the keys active at `x` and recent at `y` is at most a sum of two terms.
-    --
-    -- The first term is the residual credits of the events.
-    gaining x y ≤ (events.map (residualCredit (config := config) high)).sum +
+    gaining x y ≤
+      -- The first term is the residual credits of the events.
+      (events.map (residualCredit (config := config) high)).sum +
       -- The second term is the deposit headroom, per validator at most its room below the cap.
       depositHeadroom (config := config) x high events := by
   have gloas : y.fork < .glamsterdam := Nat.lt_trans early (by decide)
@@ -6689,9 +6689,9 @@ private theorem intervalGain_pre_electra_of_split {g x y : ForkedBeaconState pre
     (gainBound : gaining x y ≤ (events.map (residualCredit (config := config) high)).sum +
       depositHeadroom (config := config) x high events) :
     -- The reference gain from `x` to `y` is at most a sum of three terms.
-    --
-    -- The first term is the activation window.
-    referenceGain x y ≤ activationWindow (config := config) x high events +
+    referenceGain x y ≤
+      -- The first term is the activation window.
+      activationWindow (config := config) x high events +
       -- The second term is the residual credits of the events.
       (events.map (residualCredit (config := config) high)).sum +
       -- The third term is the deposit headroom.
