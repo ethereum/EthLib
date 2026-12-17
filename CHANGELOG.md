@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, Casper FFG accountable safety on the beacon chain applies to a fork: two validated runs from a shared state `x`, at Electra or later, that finalize conflicting checkpoints ([#6526](https://github.com/ethereum/EthLib/pull/6526)).
+- In Lean, Casper FFG accountable safety on the beacon chain stated for a fork, under caller assumptions: two validated runs from a shared state `x`, at Electra or later, that finalize conflicting checkpoints ([#6526](https://github.com/ethereum/EthLib/pull/6526)).
   `accountable_safety_slack_of_forked_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives each branch its own weights and active sets, with no assumed run to each weight state; its caller bounds per branch are `RunWindowBounds` (new).
-  The agreement of the branches on the active sets of the checkpoints that both weigh late, the order on blocks under which the finalized blocks conflict, and the bounds on the slashed terms and the inherited exits stay caller assumptions.
+  The agreement of the branches on the active sets of the checkpoints that both weigh late, the order on blocks under which the finalized blocks conflict, the stake bound of each step, the churn caps, the charges, the rise, and the bounds on the slashed terms and the inherited exits stay caller assumptions; no fork discharges the conflict premise or the agreement yet.
   `exists_forkedSets` (new, same file) builds the maps of sets that the theorem takes from that agreement.
-  `SlackLink.congr_sets` and `SlackFinalized.congr_sets` (new, `Consensus/Proofs/Models/Ffg/Monotonicity.lean`) move a derivation to sets that agree wherever a checkpoint has a weight.
+  `SlackLink.congr_sets`, `SlackJustified.congr_sets` and `SlackFinalized.congr_sets` (new, `Consensus/Proofs/Models/Ffg/Monotonicity.lean`) move a derivation to sets that agree wherever a checkpoint has a weight, and `SlackJustified.genesis_or_weighed` (new, same file) shows that a justified checkpoint is the genesis checkpoint or has a weight.
   `Run.contains_append_right_of_le_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) shows that a step of a run through `x` that leaves an epoch at or after that of `x` lies on the part after `x`.
   `Run.consolidationSites_append` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is now public.
   No existing statement changes.

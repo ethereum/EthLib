@@ -7782,9 +7782,11 @@ Call the current epoch of `x` plus `MAX_SEED_LOOKAHEAD` the fixed epoch of `x` (
 This holds for a checkpoint whose epoch plus one is at most the fixed epoch of `x`, which includes every checkpoint that the run to `x` weighs (`activeSetAt_eq_of_chainSteps`, `Consensus/Proofs/Transition/FfgSlackActive.lean`).
 For a later checkpoint that both branches weigh after `x`, it holds when the root of that checkpoint names one block on both branches, which holds unless block roots collide; no theorem derives it.
 When `x` is the last common state of the two branches, their first steps differ, so one of them is a block at the slot of `x`, since a slot step is determined by its state.
-Then a checkpoint that both branches weigh, whose next epoch is past the fixed epoch of `x`, needs two blocks with one root.
+Then a checkpoint that both branches weigh, whose next epoch is past the fixed epoch of `x`, needs two roots with one block under the order map; for a map that tells roots apart, two headers with one root.
 So the premise reduces to a statement on collisions: no such checkpoint is weighed by both branches.
 `exists_forkedSets` (same file) builds the maps from the agreement of the branches on the checkpoints that both weigh past the fixed epoch of `x`, and derives the earlier ones.
+The two justified checkpoints that the theorem returns are each the genesis checkpoint or weighed by a branch, so a caller reads their sets from that branch.
+Their slashable validators signed conflicting votes only under the BLS checks and the assumption on aggregates stated below.
 No lemma yet derives that agreement from a statement on collisions.
 Each weight is read from the state before a step of its branch that leaves its epoch.
 `Run.contains_append_right_of_le_epoch` (`Consensus/Proofs/Transition/Trace.lean`) places that step after `x`, since it leaves an epoch at or after that of `x`.

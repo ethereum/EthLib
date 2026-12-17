@@ -239,7 +239,7 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
-/-- The caller bounds of the change of the weights on a run after `x`, for epochs `lo` to `hi`. -/
+/-- The caller bounds after `x`; the exit, rise and slashed bounds are at epochs `lo` to `hi`. -/
 structure RunWindowBounds (config : Config) (checks : SignatureChecks)
     {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
     (exitCap cap big inherited rise slashed : Nat) : Prop where
@@ -358,7 +358,7 @@ private theorem change_add_slack_le_of_run {β : Type*} {block : Root → β}
     (bounds.slashedTerms step inTail moves epoch recent low up)
 
 open scoped Classical in
-/-- Two branches from `x` that finalize conflicting checkpoints give slashable stake at `x`. -/
+/-- Branches with conflicting finalized checkpoints bound the stake of `x` by slashable stake. -/
 theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {block : Root → β}
     {g x left right : ForkedBeaconState preset}
     -- A run from genesis reaches a state `x` from Electra, and two runs go on from `x`.
@@ -431,6 +431,13 @@ theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {bloc
         (block (Vector.replicate 32 0))
         (ffgVotes block (shared.append toLeft).stepVotes ∪
           ffgVotes block (shared.append toRight).stepVotes) r ∧
+      -- Each of `l` and `r` is the genesis checkpoint or has a weight, which fixes its sets.
+      (l = ⟨block (Vector.replicate 32 0), 0⟩ ∨
+        ((shared.append toLeft).checkpointWeights block l ∪
+          (shared.append toRight).checkpointWeights block l).Nonempty) ∧
+      (r = ⟨block (Vector.replicate 32 0), 0⟩ ∨
+        ((shared.append toLeft).checkpointWeights block r ∪
+          (shared.append toRight).checkpointWeights block r).Nonempty) ∧
       -- The unslashed stake of `x` is at most 3 times their slashable stake, plus twice the error.
       stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
         3 * stake (fun i => balanceAt x.state i.toNat)
@@ -471,7 +478,8 @@ theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {bloc
         exact change_add_slack_le_of_run shared toRight genesis electra parameters caps aligned
           twoSlots maxLookahead guard (by simpa using from_x) (by simpa using to_high) rightBounds
           low up member
-  refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, ?_⟩
+  -- A justified checkpoint is the genesis checkpoint or has a weight of one branch.
+  refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, hl.genesis_or_weighed, hr.genesis_or_weighed, ?_⟩
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
@@ -482,17 +490,23 @@ theorem exists_forkedSets {β : Type*} {block : Root → β}
     -- A run reaches `x`, and two runs go on from `x`.
     (shared : Run config checks g x) (toLeft : Run config checks x left)
     (toRight : Run config checks x right)
-    -- Assume a checkpoint both branches weigh past the fixed epoch of `x` has one pair of sets.
-    (agree : ∀ c : Models.Ffg.Checkpoint β,
+    -- Assume a checkpoint both branches weigh, past the fixed epoch of `x`, has one active set.
+    (agreeNow : ∀ c : Models.Ffg.Checkpoint β,
+      ((shared.append toLeft).checkpointWeights block c).Nonempty →
+      ((shared.append toRight).checkpointWeights block c).Nonempty →
+      (activityFixedEpoch x.state).toNat < c.epoch →
+      activeSetAt left.state c.epoch = activeSetAt right.state c.epoch)
+    -- Assume it has one next active set, when its next epoch is past the fixed epoch of `x`.
+    (agreeNext : ∀ c : Models.Ffg.Checkpoint β,
       ((shared.append toLeft).checkpointWeights block c).Nonempty →
       ((shared.append toRight).checkpointWeights block c).Nonempty →
       (activityFixedEpoch x.state).toNat < c.epoch + 1 →
-      activeSetAt left.state c.epoch = activeSetAt right.state c.epoch ∧
-        activeSetAt left.state (c.epoch + 1) = activeSetAt right.state (c.epoch + 1)) :
-    -- Maps `V` and `U` give each checkpoint that a branch weighs the active sets of that branch.
+      activeSetAt left.state (c.epoch + 1) = activeSetAt right.state (c.epoch + 1)) :
+    -- Maps `V` and `U` give each checkpoint that the left branch weighs the sets of that branch.
     ∃ V U : Models.Ffg.Checkpoint β → Finset ValidatorIndex,
       (∀ c, ((shared.append toLeft).checkpointWeights block c).Nonempty →
         V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1)) ∧
+      -- They give each checkpoint that the right branch weighs the sets of the right branch.
       (∀ c, ((shared.append toRight).checkpointWeights block c).Nonempty →
         V c = activeSetAt right.state c.epoch ∧ U c = activeSetAt right.state (c.epoch + 1)) := by
   -- At or before the fixed epoch of `x`, the active sets of both branches are those of `x`.
@@ -514,9 +528,15 @@ theorem exists_forkedSets {β : Type*} {block : Root → β}
   by_cases onLeft : ((shared.append toLeft).checkpointWeights block c).Nonempty
   · -- Both branches weigh `c`: their sets agree past the fixed epoch and up to it.
     simp only [ite_eq_left onLeft]
-    by_cases late : (activityFixedEpoch x.state).toNat < c.epoch + 1
-    · exact agree c onLeft weighs late
-    · exact ⟨early _ (by omega), early _ (by omega)⟩
+    constructor
+    · -- The active sets agree past the fixed epoch by assumption, and up to it as those of `x`.
+      by_cases late : (activityFixedEpoch x.state).toNat < c.epoch
+      · exact agreeNow c onLeft weighs late
+      · exact early _ (by omega)
+    · -- So do the next active sets.
+      by_cases late : (activityFixedEpoch x.state).toNat < c.epoch + 1
+      · exact agreeNext c onLeft weighs late
+      · exact early _ (by omega)
   · -- Only the right branch weighs `c`, so the maps read its sets.
     exact ⟨ite_eq_right onLeft, ite_eq_right onLeft⟩
 

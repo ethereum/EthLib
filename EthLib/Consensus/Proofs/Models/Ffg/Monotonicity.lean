@@ -77,4 +77,23 @@ theorem SlackFinalized.congr_sets {V' U' : Checkpoint β → Finset ν} {c : Che
     (finalized : SlackFinalized V U W genesis votes c) : SlackFinalized V' U' W genesis votes c :=
   finalized.imp fun linked => linked.congr_sets (agree _)
 
+/-- A slack-justified checkpoint stays so under sets that agree wherever a checkpoint has weight. -/
+theorem SlackJustified.congr_sets {V' U' : Checkpoint β → Finset ν} {c : Checkpoint β}
+    (agree : ∀ c, (W c).Nonempty → V' c = V c ∧ U' c = U c)
+    (justified : SlackJustified V U W genesis votes c) :
+    SlackJustified V' U' W genesis votes c := by
+  -- Each link of the derivation holds under the agreeing sets.
+  exact justified.imp fun linked => linked.congr_sets (agree _)
+
+/-- A slack-justified checkpoint is the genesis checkpoint, or has a weight. -/
+theorem SlackJustified.genesis_or_weighed {c : Checkpoint β}
+    (justified : SlackJustified V U W genesis votes c) : c = ⟨genesis, 0⟩ ∨ (W c).Nonempty := by
+  cases justified with
+  -- The root is the genesis checkpoint.
+  | root => exact .inl rfl
+  -- The last link has a witness weight allowed for its target.
+  | link _ linked =>
+    obtain ⟨_, _, w, allowed, _⟩ := linked
+    exact .inr ⟨w, allowed⟩
+
 end EthLib.Consensus.Models.Ffg
