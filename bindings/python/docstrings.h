@@ -1772,6 +1772,9 @@
 #define DOC_rpc_apply_overrides \
   "The state root after the account overrides of one block of `eth_simulateV1`."
 
+#define DOC_rpc_serve_pool \
+  "Answer requests from the chain that the arguments build, with the methods of a pool."
+
 #define DOC_pyvalue_echo \
   "The value that Python passes, back to Python, with each failure tuple read as a failure."
 

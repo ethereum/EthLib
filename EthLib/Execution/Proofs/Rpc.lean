@@ -31,6 +31,7 @@ public import EthLib.Execution.Proofs.Rpc.TraceGas
 public import EthLib.Execution.Proofs.Rpc.Eip3155
 public import EthLib.Execution.Proofs.Rpc.Transaction
 public import EthLib.Execution.Proofs.Rpc.TransactionInfo
+public import EthLib.Execution.Proofs.Rpc.TxPool
 
 /-!
 # `EthLib.Execution.Proofs.Rpc`

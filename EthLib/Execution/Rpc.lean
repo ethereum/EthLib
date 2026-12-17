@@ -31,6 +31,7 @@ public import EthLib.Execution.Rpc.FilterChanges
 public import EthLib.Execution.Rpc.Trace
 public import EthLib.Execution.Rpc.TraceCall
 public import EthLib.Execution.Rpc.TraceView
+public import EthLib.Execution.Rpc.TxPool
 public import EthLib.Execution.Rpc.Eip3155
 
 /-!

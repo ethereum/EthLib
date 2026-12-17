@@ -834,6 +834,7 @@ PyObject* py_rpc_pruned_history_unavailable              (PyObject* self, PyObje
 PyObject* py_rpc_serve                                   (PyObject* self, PyObject* args);
 PyObject* py_rpc_serve_filters                           (PyObject* self, PyObject* args);
 PyObject* py_rpc_serve_testing                           (PyObject* self, PyObject* args);
+PyObject* py_rpc_serve_pool                              (PyObject* self, PyObject* args);
 PyObject* py_rpc_encode_block_access_list                (PyObject* self, PyObject* args);
 PyObject* py_rpc_apply_overrides                         (PyObject* self, PyObject* args);
 

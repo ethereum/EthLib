@@ -160,6 +160,28 @@ def serve_testing(
     return _native.rpc_serve_testing(view, list(pruned_access_lists), requests)
 
 
+def serve_pool(
+    config: dict[str, Any],
+    state: bytes,
+    blocks: Sequence[ChainBlock],
+    forkchoice: tuple[bytes, bytes, bytes],
+    network_id: int,
+    pool: Sequence[str],
+    requests: list[str] | tuple[str, ...],
+    *,
+    check_seal: bool = True,
+) -> list[str | None]:
+    """
+    Answer the texts of JSON-RPC requests as serve does, with the txpool methods over a pool.
+
+    Each entry of pool is the JSON text of a signed transaction object, in the order of the pool.
+    The chain and the errors are those of serve, without pruned access lists.
+    A pool entry that does not read, or has no sender or no hash, raises RpcError with code 32602.
+    """
+    view = (config, state, list(blocks), forkchoice, network_id, check_seal)
+    return _native.rpc_serve_pool(view, list(pool), requests)
+
+
 @dataclass(frozen=True, slots=True)
 class FilterStep:
     """A step of a node that keeps filters: its chain, the pool arrivals in order, its requests."""
@@ -240,5 +262,6 @@ __all__ = [
     "read_param",
     "serve",
     "serve_filters",
+    "serve_pool",
     "serve_testing",
 ]
