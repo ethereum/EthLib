@@ -1,6 +1,7 @@
 """The transition exports at PQ, on a state upgraded from Heze, with attester slashings."""
 
 import struct
+import sys
 from collections.abc import Callable, Sequence
 from functools import cache
 from itertools import accumulate
@@ -291,7 +292,7 @@ def test_double_vote_at_target_epoch(pq_state: bytes, target_epoch: int) -> None
     # The proposer is not slashed, so it pays no penalty.
     assert proposer not in INDICES
     slashing = attester_slashing(pre.slot, target_epoch, (b"\x01" * 32, b"\x02" * 32))
-    # The suite makes no STARK proof, so the checks accept every proof.
+    # This case supplies no aggregate proof, so it disables signature checks.
     post = read_state(
         consensus.process_operation(
             PRESET, "pq", "attester_slashing", pre_bytes, slashing, verify=False
@@ -334,18 +335,25 @@ def test_double_vote_at_target_epoch(pq_state: bytes, target_epoch: int) -> None
 
 
 def test_double_vote_with_the_checks_on(pq_state: bytes) -> None:
-    # The aggregate check of the bindings accepts every STARK proof.
-    #
-    # So a slashing whose attestations carry empty proofs gives the same state as with them off.
-    #
-    # This test fails once the checks of the bindings hold a STARK verifier.
     slashing = attester_slashing(read_state(pq_state).slot, 0, (b"\x01" * 32, b"\x02" * 32))
-    checked = consensus.process_operation(PRESET, "pq", "attester_slashing", pq_state, slashing)
+    # The proof of each indexed attestation is empty.
+    if sys.version_info >= (3, 11):
+        with raises(
+            consensus.TransitionError,
+            "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1",
+        ) as error:
+            consensus.process_operation(PRESET, "pq", "attester_slashing", pq_state, slashing)
+        assert error.value.code == 16
+    else:
+        with raises(
+            ModuleNotFoundError,
+            "PQ aggregate verification requires Python 3.11 or later and the ethlib[pq] extra",
+        ):
+            consensus.process_operation(PRESET, "pq", "attester_slashing", pq_state, slashing)
     unchecked = consensus.process_operation(
         PRESET, "pq", "attester_slashing", pq_state, slashing, verify=False
     )
-    assert checked == unchecked
-    assert read_state(checked).validators[INDICES[0]].slashed
+    assert read_state(unchecked).validators[INDICES[0]].slashed
 
 
 def test_equal_votes_are_not_slashable(pq_state: bytes) -> None:

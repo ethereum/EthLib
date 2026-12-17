@@ -1,0 +1,81 @@
+"""Prove the two indexed attestations of the minimal PQ surround vote with leanVM."""
+
+import struct
+from hashlib import sha256
+from pathlib import Path
+
+import py_lean_pq as pq
+
+import snappy
+
+HERE = Path(__file__).resolve().parent
+CASE = (
+    HERE.parents[1]
+    / "consensus/pq/minimal/pq/operations/attester_slashing/pyspec_tests/basic_surround"
+)
+
+
+def root(*fields: bytes) -> bytes:
+    """Merkleize a container whose fields fit one chunk or are already roots."""
+    leaves = [field.ljust(32, b"\0") for field in fields]
+    leaves.extend([bytes(32)] * ((1 << (len(fields) - 1).bit_length()) - len(fields)))
+    while len(leaves) > 1:
+        leaves = [
+            sha256(left + right).digest()
+            for left, right in zip(leaves[::2], leaves[1::2], strict=True)
+        ]
+    return leaves[0]
+
+
+def message(state: bytes, data: bytes) -> bytes:
+    """Derive the padded signing root independently of EthLib."""
+    # Both targets use the current fork version because the fork epoch is zero.
+    assert state[56:64] == bytes(8)
+    fork_data = root(state[52:56], state[8:40])
+    domain = bytes.fromhex("01000000") + fork_data[:28]
+    # The five field roots are the slot, index, head, source checkpoint and target checkpoint.
+    source = root(data[48:56], data[56:88])
+    target = root(data[88:96], data[96:128])
+    vote = root(data[:8], data[8:16], data[16:48], source, target)
+    return root(vote, domain) + bytes(4)
+
+
+def prove(state: bytes, vote: bytes, *, recursive: bool) -> bytes:
+    """Aggregate the four original signatures and check the proof against the same claims."""
+    # Two offsets surround the 128 bytes of attestation data.
+    indices, proof = struct.unpack_from("<I128xI", vote)
+    attesters = struct.unpack("<4Q", vote[indices:proof])
+    assert attesters == (2, 9, 25, 43)
+    assert len(vote) - proof == 4 * 1894
+    # The validators offset follows the fixed header, two vectors of 64 roots and one offset.
+    (registry,) = struct.unpack_from("<I", state, 176 + 2 * 64 * 32 + 4)
+    signed = message(state, vote[4:132])
+    inputs: list[tuple[bytes, bytes, bytes]] = []
+    for n, index in enumerate(attesters):
+        # Each 145-byte validator starts with its 36-byte leanXMSS key.
+        start = registry + index * 145
+        key = state[start : start + 36]
+        signature = vote[proof + n * 1894 : proof + (n + 1) * 1894]
+        pq.xmss_verify(key, signed, signature)
+        inputs.append((key, signed, signature))
+    aggregate = pq.aggregate(xmss=inputs)
+    if recursive:
+        aggregate = pq.aggregate(children=[aggregate])
+    encoded = aggregate.to_bytes()
+    claims = [(key, msg) for key, msg, _ in inputs]
+    pq.Aggregate.from_bytes(encoded, claims)
+    return encoded
+
+
+def main() -> None:
+    """Write one direct proof and one proof of a child aggregate."""
+    pq.setup(threads=2)
+    state = snappy.decompress((CASE / "pre.ssz_snappy").read_bytes())
+    slashing = snappy.decompress((CASE / "attester_slashing.ssz_snappy").read_bytes())
+    first, second = struct.unpack_from("<II", slashing)
+    (HERE / "first.bin").write_bytes(prove(state, slashing[first:second], recursive=False))
+    (HERE / "second.bin").write_bytes(prove(state, slashing[second:], recursive=True))
+
+
+if __name__ == "__main__":
+    main()

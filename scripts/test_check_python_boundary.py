@@ -136,6 +136,21 @@ class CheckAll(unittest.TestCase):
             write(root, files)
             return boundary.check_all(root)
 
+    def test_aggregate_verification_still_checks_arguments(self) -> None:
+        code = (
+            "py_lean_pq.Aggregate.from_bytes(proof, claims)\n"
+            "py_lean_pq.Aggregate.from_bytes(proof[1:], int.from_bytes(x))\n"
+            "other.Aggregate.from_bytes(proof, claims)\n"
+        )
+        self.assertEqual(
+            self.run_check({WRAPPER: code}),
+            [
+                problem(2, "<module>", "from_bytes"),
+                problem(2, "<module>", "slice"),
+                problem(3, "<module>", "from_bytes"),
+            ],
+        )
+
     def test_every_rule_is_found(self) -> None:
         self.assertEqual(
             self.run_check({WRAPPER: CONVERSIONS}),

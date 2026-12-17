@@ -36,7 +36,10 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - Ethash: the proof of work of the execution layer before Paris.
 - leanXMSS and leanSPHINCS are post-quantum hash-based signatures.
   The specification passes the bytes of each leanXMSS key, message and signature to leanVM for verification.
-  The caller still supplies the check of aggregate STARK proofs and the prover.
+  The caller supplies the check of aggregate STARK proofs and the prover.
+  The Python bindings pass a verifier to the Lean exports as a function from `PyValue` to `Bool`.
+  Lean supplies the proof and the pairs of key and message.
+  The function calls the [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) on those arguments.
   The bindings run the leanSPHINCS verification of lean-sphincs for blocks and transactions, through one export.
 - The VRF tree of EIP-8530: a Keccak Merkle tree of secrets, with the check of a reveal against its root.
 

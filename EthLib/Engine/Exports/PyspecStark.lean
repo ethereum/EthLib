@@ -10,7 +10,7 @@ Exports for the tests of the PQ vectors only: four consensus exports with a stan
 
 The source of the vectors proves signatures with that stand-in, which is no STARK.
 
-The exports of the bindings accept every STARK proof, and these run the stand-in in its place.
+These exports replace the aggregate verifier of the bindings with the stand-in.
 
 Only an extension built for the tests links them, in a module of their own, with their table.
 -/
@@ -45,7 +45,7 @@ def pyspecStarkStandIn (statements : Array XMSSAggregateStatement) (proof : Byte
 
 /-- The checks of the bindings, with the stand-in of the vectors for STARK proofs. -/
 def pyspecStarkChecks : SignatureChecks :=
-  { SignatureChecks.leanVM with xmss := .leanVM pyspecStarkStandIn }
+  { SignatureChecks.bls with xmss := .leanVM pyspecStarkStandIn }
 
 /-- For the tests of the vectors: the state after a block operation, with the STARK stand-in.
 

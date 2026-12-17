@@ -93,7 +93,7 @@ def _reached(start: tuple[str, str]) -> set[tuple[str, str]]:
 
 
 _SNAPSHOT = _reaching("sequence_snapshot")
-_CONVERTER = _reaching("call_pyvalue_export")
+_CONVERTER = _reaching("pyvalue_args")
 _WRAPPERS = {key[1].removeprefix("py_"): key for key in _FUNCTIONS if key[1].startswith("py_")}
 
 

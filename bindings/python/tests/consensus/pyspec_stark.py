@@ -6,9 +6,9 @@
 #
 # There a proof is the leanXMSS signature of each key of each statement, end to end.
 # Its check verifies each signature in turn, and leaves no byte after the last one.
-# The invalid cases of the vectors break such proofs, so only a check of that form rejects them.
+# The reference cases use this encoding for valid and invalid proofs alike.
 #
-# EthLib keeps the check of a STARK proof abstract, and its exports accept every proof.
+# The public exports ask leanVM to verify aggregate proofs.
 # These exports put the stand-in in that place, and keep the other checks of the bindings.
 # The stand-in is no STARK and proves nothing beyond the signatures.
 # So they live in a module of their own, which only an extension built for the tests holds:
@@ -28,7 +28,7 @@ from ethlib import consensus
 MODULE: Final = "ethlib.cryptography._test_exports"
 importlib.import_module("ethlib.cryptography._native")
 # Whether the extension holds that module.
-# Without it, the vectors run with the package's exports, and the cases of an invalid proof skip.
+# Without it, only the cases that require this proof format skip.
 AVAILABLE: Final = MODULE in sys.modules
 
 

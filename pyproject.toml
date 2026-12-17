@@ -14,7 +14,10 @@ authors = [{ name = "ethereum" }]
 urls = { homepage = "https://github.com/ethereum/ethlib" }
 
 [project.optional-dependencies]
+# Protocol 6 uses the same 36-byte profile as the statement package in lake-manifest.json.
+pq = ["py-lean-pq==0.23.0; python_version >= '3.11'"]
 test = [
+  "py-lean-pq==0.23.0; python_version >= '3.11'",
   "pytest==9.2.0",
   "pytest-xdist==3.8.0",
   "ruamel.yaml==0.19.1",
@@ -141,6 +144,7 @@ exclude = [
   "tests/serialization/ssz_proofs/generate.py",
   "tests/consensus/large_amounts/generator",
   "tests/engine/extract_openrpc.py",
+  "tests/cryptography/leanvm_aggregate/generate.py",
   "tests/cryptography/leansphincs/sign/generate.py",
   "tests/cryptography/leansphincs/verify/generate.py",
 ]

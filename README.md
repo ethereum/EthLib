@@ -53,17 +53,29 @@ The theorems about a module live under `Proofs/` in its layer, and the C exports
 
 ## PQ signature checks in Python
 
-At the post-quantum (PQ) fork, **the Python bindings do not verify aggregate STARK proofs**.
-[Draft EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#attestation-proofs) uses these proofs to show that the attesters signed.
-Verify the proofs separately before relying on a block, a gossip aggregate or an attester slashing.
+For post-quantum (PQ) aggregate verification, use Python 3.11 or later and install the `pq` extra.
+In this checkout, run `uv sync --frozen --extra pq`.
+It installs [py-lean-pq 0.23.0](https://pypi.org/project/py-lean-pq/0.23.0/), which verifies leanVM protocol 6 proofs.
 
-In `ethlib.consensus`, the default `verify=True` checks individual leanXMSS signatures at PQ.
-For example, `state_transition` checks the proposer's signature, but its [aggregate check](EthLib/Engine/Exports/LeanVM.lean) accepts every proof.
-With `verify=False`, `state_transition` skips individual signature checks too.
-With either setting, the transition still checks the state root and the proposer's VRF reveal, and requires an empty proof for a block without attestations.
+**At PQ, `verify=True` does not enforce the leaf restrictions in [draft EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures).**
+A leaf is a one-time signing key in the leanXMSS tree.
+The draft requires the target epoch to determine which leaf may sign an attestation.
 
-Block operations, gossip validation, pool and publish requests, and fork choice also skip STARK verification.
-The same limit applies when `is_optimistic_node` or a Beacon, Builder or Engine API function replays fork choice steps to build a store.
+The bindings follow the [pinned PQ reference](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#L1075-L1165).
+They verify each individual signature at the leaf it names.
+A protocol 6 aggregate proof binds each attester's key to the signed message and omits the leaf index.
+A successful check cannot tell you whether an attester used the permitted leaf.
+
+If the package is missing or uses another protocol, the call raises an exception when it needs an aggregate proof.
+This applies to gossip validation, attester slashings, pool and publish requests, and fork choice.
+It also applies when `is_optimistic_node` or a Beacon, Builder or Engine API function replays fork choice steps to build a store.
+Operations that need no aggregate proof can run without the extra.
+
+In `ethlib.consensus.state_transition`, `verify=False` skips signature and aggregate verification.
+Use it only when you have checked the input or are testing with placeholders.
+Both settings check the state root and the proposer's VRF reveal.
+A block without attestations must carry an empty block proof under either setting.
+
 At PQ, an attestation step of fork choice carries neither a signature nor a proof.
 Check the proof that came with the attestation before passing it as a step.
 The reward calculations in `api_block_rewards` and `api_consensus_block_value` assume an imported block and skip signature checks altogether.

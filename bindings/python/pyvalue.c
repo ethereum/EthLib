@@ -391,6 +391,22 @@ except_into_pyvalue(
   return out;
 }
 
+lean_object*
+pyvalue_args(PyObject* args, Py_ssize_t arity) {
+  if (PyTuple_GET_SIZE(args) != arity) {
+    PyErr_Format(PyExc_TypeError, "expected %zd argument%s", arity, arity == 1 ? "" : "s");
+    return NULL;
+  }
+  /* The tuple of the arguments is not a level of nesting, so each argument starts at depth 0. */
+  pv_budget budget = {PV_MAX_PARTS, PV_MAX_BYTES};
+  return of_py(args, -1, &budget);
+}
+
+PyObject*
+pyvalue_to_python(b_lean_obj_arg value, PyObject* error_class) {
+  return to_py(value, error_class);
+}
+
 PyObject*
 call_pyvalue_export(
   lean_object* (*export)(lean_object*),
@@ -398,13 +414,7 @@ call_pyvalue_export(
   Py_ssize_t arity,
   PyObject* error_class
 ) {
-  if (PyTuple_GET_SIZE(args) != arity) {
-    PyErr_Format(PyExc_TypeError, "expected %zd argument%s", arity, arity == 1 ? "" : "s");
-    return NULL;
-  }
-  /* The tuple of the arguments is not a level of nesting, so each argument starts at depth 0. */
-  pv_budget budget = {PV_MAX_PARTS, PV_MAX_BYTES};
-  lean_object* value = of_py(args, -1, &budget);
+  lean_object* value = pyvalue_args(args, arity);
   if (!value) return NULL;
   return except_into_pyvalue(export(value), error_class);
 }

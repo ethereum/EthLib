@@ -844,6 +844,12 @@ except_into_pyvalue(
   PyObject* error_class
 );
 
+/* Convert the argument tuple, checking its arity and the ordinary input budget. */
+lean_object* pyvalue_args(PyObject* args, Py_ssize_t arity);
+
+/* Convert a borrowed PyValue to a new Python reference. */
+PyObject* pyvalue_to_python(b_lean_obj_arg value, PyObject* error_class);
+
 /* Call an export between `PyValue`s on the tuple of the arguments of a method.
  *
  * A call with another number of arguments than `arity` raises `TypeError`. */

@@ -13094,7 +13094,7 @@ The Python extension calls 587 of the operations and 30 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12493 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (267), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (187), `module.c` (1531), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (223), `trie.c` (128), `wrappers.h` (897), `x25519.c` (21).
+12528 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2839), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (267), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (187), `module.c` (1531), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (223), `trie.c` (128), `wrappers.h` (903), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
@@ -13285,9 +13285,17 @@ It passes the signing root followed by four zero bytes to `LeanXmss.verifyWithKe
 This holds for any check of aggregate proofs.
 The leaf index is the one the signature carries, and no rule of the transition restricts it.
 
-The default bindings accept every aggregate proof (`SignatureChecks.leanVM_verifyAggregates` in `EthLib/Engine/Proofs/LeanVM.lean`).
-So from PQ they authenticate no aggregated attestation: not those of a block, of an indexed attestation or of a gossip aggregate.
-Against such checks, every prover meets the assumptions of prover completeness and merge soundness, so a theorem that assumes them gains nothing there.
+For aggregate proofs, `SignatureChecks.leanVM_verifyAggregates` (`EthLib/Engine/Proofs/LeanVM.lean`) describes the call to the verifier.
+Lean passes the proof bytes and every pair of public key and message from the claim-set model.
+The [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) checks exactly this set of leanXMSS claims, with duplicates counted once.
+A claim includes no leaf index.
+The theorem assumes the supplied verdict.
+It proves neither the cryptographic soundness of leanVM nor the correctness of the native callback.
+
+The Python bindings use `py-lean-pq` 0.23.0, protocol 6.
+A missing verifier or an incompatible protocol raises an exception when verification reaches an aggregate proof.
+With signature checks disabled, the caller assumes the signatures and proofs are valid.
+A block without attestations must still carry an empty proof.
 
 Both schemes run verification over leanVM's own Keccak-f[1600].
 The leanXMSS verifier imports [leanVM's proved compiler substitutions for Keccak](https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/Fast/Keccak.lean).

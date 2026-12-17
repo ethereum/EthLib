@@ -171,6 +171,12 @@ computes = "tests/vector-gen of noise-c, a separate handshake on the primitives 
 version = "not recorded, the file from 2016"
 source = "https://github.com/rweather/noise-c/blob/cfe25410979a87391bb9ac8d4d4bef64e9f268c6/tests/vector-gen/README"
 
+[generators."py-lean-pq 0.23.0"]
+computes = "leanVM proves the signatures of both indexed attestations in the basic_surround case"
+version = "py-lean-pq 0.23.0, protocol 6, with python-snappy 0.7.3 for the input"
+source = "tests/cryptography/leanvm_aggregate/README.md"
+imports = ["py_lean_pq", "snappy"]
+
 [generators."sphincs.py at lean-sphincs e03316d"]
 computes = "evm/sphincs.py of ethereum/lean-sphincs at e03316dff00781c6e11a9ddaba15d3f6b63a87d5, the Python reference of the scheme of formal/Scheme/Spec.lean"
 version = "the file at that commit, run with the Python standard library alone"
@@ -540,6 +546,10 @@ generator = "Wycheproof"
 cases = ["**"]
 subset = "Wycheproof tcId 253 to 262"
 generator = "Wycheproof, David Benjamin's scripts"
+
+[[directories."tests/cryptography/leanvm_aggregate"]]
+cases = ["*.bin"]
+generator = "py-lean-pq 0.23.0"
 
 [[directories."tests/cryptography/leansphincs"]]
 cases = ["verify/**", "sign/**"]
