@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
+- In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#6564](https://github.com/ethereum/EthLib/pull/6564), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
   `Cryptography/Proofs/AdmissibleEncoding.lean` (new) holds the admissible and generalized admissible encodings of Brier et al., Definitions 4 and 6, with the distance of VCVio.
   `IsAdmissible.isGenAdmissible` is their Lemma 3, `IsGenAdmissible.comp` their Lemma 12, and `discreteTVDist_map_addMonoidHom` the regularity part of their Lemma 13.
   `isGenAdmissible_uniformPreimageSampler` gives a surjective encoding with the sampler of uniform preimages, at its distance from regular.
