@@ -2643,9 +2643,15 @@ When the precompile returns an output with the gas of the message, the caller pu
 It then writes the start of that output, the value of `Precompiles.run`, into its output range, and gets back the gas that the price leaves.
 `Logic.callKindPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails, or its price exceeds the gas of the message.
 There the frame of the precompile halts with the error of the precompile, and is rolled back to the state of the caller.
-`Logic.callPrecompile` and `Logic.callPrecompile_fails` are the two rules at CALL.
-No rule reads a precompile from a CALL or CALLCODE that moves value, though `Logic.meets_runsPrecompile` covers their messages.
-All four rules take the map of the transaction from `to` to the precompile as a premise.
+`Logic.callPrecompile` and `Logic.callPrecompile_fails` are the two rules at CALL with no value.
+`Logic.callValuePrecompile` and `Logic.callValuePrecompile_fails` are the two rules for CALL with a value that is not 0, from Berlin and with the one-counter gas meter.
+The value moves from the current account to the address of `to` first, and the frame of the precompile starts from that state.
+From Glamsterdam, a move to another account also adds a log, by EIP-7708.
+The rules assume that the balance of `to` has room for the value when `to` is another account.
+A move that takes that balance to 2^256 or more aborts the whole run, though a total supply below 2^256 rules it out.
+When the precompile fails, its frame is rolled back to the state of the caller, so the value does not move.
+No rule reads a precompile from a CALLCODE that moves value, though `Logic.meets_runsPrecompile` covers its messages.
+All six rules take the map of the transaction from `to` to the precompile as a premise.
 The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
 The pushed value reads only whether the frame halted with an error.
 P256VERIFY answers an invalid signature with an empty output and no error, so the caller then pushes 1.
@@ -2681,6 +2687,7 @@ From Glamsterdam, it pays 3000 for a cold access and 11300 for the value by EIP-
 With one counter, that state gas is never refilled, although EIP-8037 refills it when the callee fails or never runs.
 The message gets the gas that EIP-150 allows and the stipend of 2300, and carries the value.
 The message is not static.
+It runs precompiles, is not a CALLCODE, and keeps the transaction of the current message.
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
 It may use that the gas of the covering message fits a word, which holds since the gas of its caller fits one.

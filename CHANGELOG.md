@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Berlin and with the one-counter gas meter, the program logic reads a precompile from CALL with a value that is not 0 ([#6497](https://github.com/ethereum/EthLib/pull/6497)).
+  The value moves to the address of the precompile before it runs, and from Glamsterdam a move to another account adds a log, by EIP-7708.
+  `callValuePrecompile` and `callValuePrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) give the frame after a precompile that succeeds or fails.
+  They assume that the balance of that address has room for the value, when it is not the current account.
+  `callValue` now states three more facts of its message, as the changes that break callers say.
+
 - In Lean, joined e2store records encode to joined bytes, and joined bytes decode to joined records ([#6495](https://github.com/ethereum/EthLib/pull/6495)).
   `encode_append` (new, `Serialization/Proofs/E2store.lean`) states that the encoding of two lists one after the other is their two encodings joined.
   It fails with the first record whose data is too long, in the first list and then in the second.
@@ -4769,6 +4775,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Logic.callValue` (`Execution/Proofs/Evm/Logic/Call.lean`) now also states that its message runs precompiles, is not a CALLCODE, and keeps the transaction of the current message ([#6497](https://github.com/ethereum/EthLib/pull/6497)).
+  The three facts come after `msg.isStatic = false` and before the frame after the call, so a caller that destructures the postcondition must take three more.
 
 - Every name and every sentence that said "schedule" alone now says which schedule it is.
   This is a pure rename: no statement, definition or value changes.
