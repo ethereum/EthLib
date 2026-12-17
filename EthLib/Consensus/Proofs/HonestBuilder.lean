@@ -33,25 +33,25 @@ section Build
 variable {payload : ExecutionPayload preset fork} {requests : ExecutionRequests preset fork}
   {blobKzgCommitments : BlobKZGCommitments preset fork} {feeRecipient : ExecutionAddress}
 
-/-- A bid is built exactly when its fields are those of its payload, its state and its inputs.
-
-Its parent root is the root of the latest block header of the state.
-
-Its root of the requests is the root of the requests of the payload.
-
-Its parent hash, block hash, RANDAO mix and gas limit are those of the payload.
-
-It asks for no payment on the execution layer, and its other fields are the inputs. -/
+/-- A bid is built exactly when its fields are those of its payload, its state and its inputs. -/
 theorem getExecutionPayloadBid_eq_ok_iff {slot : Slot} {builderIndex : BuilderIndex}
     {value : Gwei} {bid : ExecutionPayloadBid preset fork} :
+    -- The bid is built from the state, the payload, the requests and the inputs.
     getExecutionPayloadBid state payload requests blobKzgCommitments slot feeRecipient
         builderIndex value = .ok bid ↔
+      -- Its parent root is the root of the latest block header of the state.
       SszType.hashTreeRoot state.latestBlockHeader = .ok bid.parentBlockRoot ∧
+      -- Its requests root is the root of the given requests.
       SszType.hashTreeRoot requests = .ok bid.executionRequestsRoot ∧
+      -- Its parent hash, block hash, RANDAO mix and gas limit are those of the payload.
       bid.parentBlockHash = payload.parentHash ∧ bid.blockHash = payload.blockHash ∧
       bid.prevRandao = payload.prevRandao ∧ bid.gasLimit = payload.gasLimit ∧
+      -- Its fee recipient, builder index, slot and value are the inputs.
       bid.feeRecipient = feeRecipient ∧ bid.builderIndex = builderIndex ∧ bid.slot = slot ∧
-      bid.value = value ∧ bid.executionPayment = 0 ∧
+      bid.value = value ∧
+      -- It asks for no payment on the execution layer.
+      bid.executionPayment = 0 ∧
+      -- Its blob commitments are the input commitments.
       bid.blobKzgCommitments = blobKzgCommitments := by
   unfold getExecutionPayloadBid
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq]
@@ -179,17 +179,19 @@ theorem builderSigningRoot_bid {config : Config} {signerFork : Base.Fork}
   simp [builderSigningRoot, getDomain, liftAccessor, liftSsz, scheduled, ← chain, domained,
     rooted, bind, Except.bind, Except.mapError]
 
-/-- A signature by a secret key, of a root that has a value, verifies under its public key.
-
-It returns that root. -/
+/-- A signature by a secret key, of a root that has a value, verifies under its public key. -/
 private theorem verify_of_signed {key : Signatures.SecretKey}
     {rootResult : Except TransitionError Root} {signature : BLSSignature}
+    -- Signing the root that `rootResult` gives, with the secret key, returns `signature`.
     (signedBy : (do
         let root ← rootResult.mapError BuilderSigningError.root
         (Signatures.sign key (bytesOfVector root)).mapError .bls :
           Except BuilderSigningError BLSSignature) = .ok signature) :
-    ∃ root, rootResult = .ok root ∧ Signatures.verify (Signatures.skToPk key)
-      (bytesOfVector root) signature = true := by
+    -- The result is some root.
+    ∃ root, rootResult = .ok root ∧
+      -- The signature of that root verifies under the public key of the secret key.
+      Signatures.verify (Signatures.skToPk key)
+        (bytesOfVector root) signature = true := by
   -- Split the bind with lemmas, so the kernel never evaluates the signature.
   obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signedBy
   rw [mapError_ok_iff] at rooted signs
@@ -198,22 +200,27 @@ private theorem verify_of_signed {key : Signatures.SecretKey}
   subst signs
   exact ⟨root, rooted, verifies⟩
 
-/-- A bid signed with the key of its builder passes the check of its signature.
-
-The builder may sign from a state of any fork on the chain, such as the last state before Gloas.
-
-The checking state must give its current epoch the version that the fork schedule gives the bid. -/
+/-- A bid signed with the secret key of its builder passes the check of its signature. -/
 theorem verifyExecutionPayloadBidSignature_of_sign {config : Config}
-    (gloas : .glamsterdam ≤ fork) {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The builder signs from a state of any fork on the chain, such as the last before Gloas.
+    {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
     {signed : SignedExecutionPayloadBid preset fork} {key : Signatures.SecretKey}
     {builder : Builder}
+    -- The builder of the bid is registered in the checking state.
     (registered : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- The builder has the public key of the secret key.
     (owned : builder.pubkey = Signatures.skToPk key)
+    -- The two states have the same genesis validators root.
     (chain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- The checking state gives its current epoch the version that the fork schedule gives the bid.
     (scheduled : state.forkVersions.versionAt (getCurrentEpoch state) =
       config.computeForkVersion (computeEpochAtSlot preset signed.message.slot))
+    -- The signature of the bid is the one the builder makes from `signer`.
     (signedBy : getExecutionPayloadBidSignature config signer signed.message key =
       .ok signed.signature) :
+    -- The check of the signature passes.
     verifyExecutionPayloadBidSignature config .bls state gloas signed = .ok true := by
   unfold getExecutionPayloadBidSignature at signedBy
   obtain ⟨root, rooted, verifies⟩ := verify_of_signed signedBy
@@ -243,16 +250,18 @@ theorem envelopeSignerKey_builder (gloas : .glamsterdam ≤ fork) {index : Build
   simp only [envelopeSignerKey, notSelf, ↓reduceIte]
   cases liftAccessor (getBuilder state gloas index) <;> rfl
 
-/-- An envelope signed with the key of its signer passes the check of its signature.
-
-The signer is the builder of the envelope, or the proposer of the latest block for a self-build. -/
+/-- An envelope signed with the secret key of its signer passes the check of its signature. -/
 theorem verifyExecutionPayloadEnvelopeSignature_of_sign {config : Config}
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {signed : SignedExecutionPayloadEnvelope preset fork}
     {key : Signatures.SecretKey}
+    -- The signer, the builder or the latest proposer for a self-build, has the public key of `key`.
     (owned : envelopeSignerKey state gloas signed.message.builderIndex =
       .ok (Signatures.skToPk key))
+    -- The signature of the envelope is the one made with the secret key from the state.
     (signedBy : getExecutionPayloadEnvelopeSignature config state signed.message key =
       .ok signed.signature) :
+    -- The check of the signature passes.
     verifyExecutionPayloadEnvelopeSignature config .bls state gloas signed = .ok true := by
   -- An envelope is signed and checked under the domain of the current epoch.
   unfold getExecutionPayloadEnvelopeSignature at signedBy
