@@ -503,16 +503,20 @@ theorem getValidatorRegistration_insert_toHex (registry : Registry)
         (some (Serialization.Ssz.toHex ⟨signed.message.pubkey.bytes.toArray⟩)) = .found signed :=
   getValidatorRegistration_insert registry signed (Serialization.Ssz.parseHexBytes_toHex _)
 
-/-- After a registration passes and is kept, a request for its key gets 200 with it.
-
-Its timestamp is at least that of the registration that the relay held before for the key. -/
+/-- After a registration passes and is kept, a request for its key gets 200 with it. -/
 theorem getValidatorRegistration_insert_monotone {preset : Preset} {fork : Fork} {config : Config}
+    -- Signature checks, a state, the relay registry, a new and a held registration, a time, a text.
     {checks : SignatureChecks} {state : BeaconState preset fork} {registry : Registry}
     {signed previous : SignedValidatorRegistrationV1} {now : UInt64} {text : String}
+    -- The relay accepts the registration `signed` at time `now`.
     (kept : processRegistration config checks state registry signed now = .ok ())
+    -- Before, the relay held the registration `previous` for the same key.
     (before : registry.find? signed.message.pubkey = some previous)
+    -- The text reads as the 48 bytes of the key of `signed`.
     (spells : Serialization.Ssz.parseHexBytes 48 text = some signed.message.pubkey.bytes) :
+    -- Once the relay keeps `signed`, a request with the text gets 200 with `signed`.
     getValidatorRegistration (registry.insert signed) (some text) = .found signed ∧
+      -- The timestamp of `signed` is at least that of `previous`.
       previous.message.timestamp ≤ signed.message.timestamp :=
   ⟨getValidatorRegistration_insert registry signed spells,
     (processRegistration_monotone kept before).2⟩

@@ -217,15 +217,14 @@ theorem protectAndSign_recorded {pubkey : BLSPubkey} {key : Signatures.SecretKey
   · rename_i passed
     simp only [passed]
 
-/-- The record after a call, as the rule of EIP-3076 left it.
-
-The call leaves the keys as they were.
-
-It leaves the record as it was, or the rule passed and gave the new record. -/
+/-- The record after a call, as the rule of EIP-3076 left it. -/
 theorem sign_slashingProtection_eq (identifier : String) (document : Json) :
+    -- The call leaves the secret keys as they were.
     (sign preset config eip3076Policy state identifier document).2.keys = state.keys ∧
+      -- The call leaves the record as it was.
       ((sign preset config eip3076Policy state identifier document).2.slashingProtection =
           state.slashingProtection ∨
+        -- Or the rule passed on some key, request and root, and gave the new record.
         ∃ (pubkey : BLSPubkey) (request : SigningRequest preset) (root : Root),
           eip3076Policy state.slashingProtection pubkey request root =
             .ok (sign preset config eip3076Policy state
@@ -302,10 +301,14 @@ theorem sign_block {signature : BLSSignature} {pubkey : BLSPubkey} {slot : Slot}
 /-- A signed vote passed its check against the record before the call, and enters the record. -/
 theorem sign_vote {signature : BLSSignature} {pubkey : BLSPubkey} {data : AttestationData}
     {root : Root}
+    -- The sign endpoint answers the call with a signature.
     (signed : (sign preset config eip3076Policy state identifier document).1 = .signed signature)
+    -- The call asks to sign a vote of the key `pubkey` with data `data` and signing root `root`.
     (named : voteOfCall? preset config identifier document = some (pubkey, data, root)) :
+    -- The vote passed its check against the record before the call.
     state.slashingProtection.checkAttestation pubkey data.source.epoch data.target.epoch root =
         .ok () ∧
+      -- Its source epoch, target epoch and root are in the record of the key after the call.
       ⟨data.source.epoch, data.target.epoch, some root⟩ ∈
         (sign preset config eip3076Policy state
           identifier document).2.slashingProtection.attestationsOf pubkey := by
