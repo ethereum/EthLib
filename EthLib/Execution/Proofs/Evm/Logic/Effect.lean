@@ -914,7 +914,7 @@ theorem callValue_stored (hfork : .berlin ≤ fork)
   obtain ⟨final, hreach, hq | aborted⟩ := hcall bound runChild meets evm hat within
   · refine ⟨final, hreach, .inl ?_⟩
     obtain ⟨caller, msg, child, hc, hle, hcs, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd, hmv,
-      hmtr, hmdep, hmst, -, -, hat'⟩ := hq
+      hmtr, hmdep, hmst, -, -, -, hat'⟩ := hq
     have hdata : msg.data = data := by
       rw [hmd, memoryExtend_zero, ← hlen, hold.2]
     obtain ⟨hpre_slots, hpre_agree⟩ := stored_recordAccountRead hslots hagree hcs hcss

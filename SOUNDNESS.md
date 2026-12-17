@@ -2645,7 +2645,7 @@ It then writes the start of that output, the value of `Precompiles.run`, into it
 There the frame of the precompile halts with the error of the precompile, and is rolled back to the state of the caller.
 `Logic.callPrecompile` and `Logic.callPrecompile_fails` are the two rules at CALL.
 `Logic.callValuePrecompile` and `Logic.callValuePrecompile_fails` are the two rules for CALL with a value that is not 0, from Berlin and with the one-counter gas meter.
-The value moves from the current account to `to` first, and the frame of the precompile starts from that state.
+The value moves from the current account to the address of `to` first, and the frame of the precompile starts from that state.
 From Glamsterdam, that move also adds a log, by EIP-7708.
 The rules assume that the balance of `to` has room for the value, since a move that takes it to 2^256 or more fails.
 When the precompile fails, its frame is rolled back to the state of the caller, so the value does not move.
@@ -2686,7 +2686,7 @@ From Glamsterdam, it pays 3000 for a cold access and 11300 for the value by EIP-
 With one counter, that state gas is never refilled, although EIP-8037 refills it when the callee fails or never runs.
 The message gets the gas that EIP-150 allows and the stipend of 2300, and carries the value.
 The message is not static.
-It runs precompiles, and keeps the transaction of the current message.
+It runs precompiles, is no CALLCODE, and keeps the transaction of the current message.
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
 It may use that the gas of the covering message fits a word, which holds since the gas of its caller fits one.
