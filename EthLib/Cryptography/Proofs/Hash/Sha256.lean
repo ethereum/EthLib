@@ -294,11 +294,16 @@ private theorem K_toList : K.toList =
       K[53], K[54], K[55], K[56], K[57], K[58], K[59], K[60], K[61], K[62], K[63]] := rfl
 
 /-- Sixteen rounds one word at a time end on the window sixteen words later. -/
-private theorem roundsList_sixteen (c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 : UInt32)
+private theorem roundsList_sixteen
+    -- Sixteen round constants, the rest of the constants, a window of words and a state.
+    (c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 : UInt32)
     (rest : List UInt32) (w : Window) (s : State) :
+    -- On the left, the rounds run over the sixteen constants and the rest, from `w` and `s`.
     roundsList (c0 :: c1 :: c2 :: c3 :: c4 :: c5 :: c6 :: c7 :: c8 :: c9 :: c10 :: c11 :: c12 ::
         c13 :: c14 :: c15 :: rest) w s =
+      -- On the right, the rest runs from the window sixteen words later.
       roundsList rest w.next
+        -- Its state is that of sixteen rounds, round `k` on the constant `c_k` and word `k` of `w`.
         (round (round (round (round (round (round (round (round (round (round (round (round
           (round (round (round (round s c0 w.w0) c1 w.w1) c2 w.w2) c3 w.w3) c4 w.w4) c5 w.w5)
           c6 w.w6) c7 w.w7) c8 w.w8) c9 w.w9) c10 w.w10) c11 w.w11) c12 w.w12) c13 w.w13)
@@ -392,15 +397,19 @@ theorem pad_eq_spec (message : ByteArray) (admitted : message.size < 2 ^ 61) :
 /-! ## The hash -/
 
 /-- The digest is the 32 bytes of the eight words, each most significant byte first. -/
-theorem digest_eq_bytes (H : State) : digest H =
-    ⟨#[byteAt H.a 24, byteAt H.a 16, byteAt H.a 8, byteAt H.a 0,
-      byteAt H.b 24, byteAt H.b 16, byteAt H.b 8, byteAt H.b 0,
-      byteAt H.c 24, byteAt H.c 16, byteAt H.c 8, byteAt H.c 0,
-      byteAt H.d 24, byteAt H.d 16, byteAt H.d 8, byteAt H.d 0,
-      byteAt H.e 24, byteAt H.e 16, byteAt H.e 8, byteAt H.e 0,
-      byteAt H.f 24, byteAt H.f 16, byteAt H.f 8, byteAt H.f 0,
-      byteAt H.g 24, byteAt H.g 16, byteAt H.g 8, byteAt H.g 0,
-      byteAt H.h 24, byteAt H.h 16, byteAt H.h 8, byteAt H.h 0]⟩ := by
+theorem digest_eq_bytes
+    -- A hash value of eight words.
+    (H : State) :
+    -- The digest lists the words from `a` to `h`, each from its most significant byte down.
+    digest H =
+      ⟨#[byteAt H.a 24, byteAt H.a 16, byteAt H.a 8, byteAt H.a 0,
+        byteAt H.b 24, byteAt H.b 16, byteAt H.b 8, byteAt H.b 0,
+        byteAt H.c 24, byteAt H.c 16, byteAt H.c 8, byteAt H.c 0,
+        byteAt H.d 24, byteAt H.d 16, byteAt H.d 8, byteAt H.d 0,
+        byteAt H.e 24, byteAt H.e 16, byteAt H.e 8, byteAt H.e 0,
+        byteAt H.f 24, byteAt H.f 16, byteAt H.f 8, byteAt H.f 0,
+        byteAt H.g 24, byteAt H.g 16, byteAt H.g 8, byteAt H.g 0,
+        byteAt H.h 24, byteAt H.h 16, byteAt H.h 8, byteAt H.h 0]⟩ := by
   apply ByteArray.ext
   apply Array.toList_inj.mp
   simp [digest, ByteArray.push, ByteArray.emptyWithCapacity]
@@ -432,6 +441,7 @@ theorem chain_toState (block : ByteArray) (initial : Spec.State) :
   | succ count ih =>
     intro first start s whole hstart hs
     -- One block, then the rest from the next block on.
+    --
     -- A block is 64 bytes.
     have blocks : start + 64 * (count + 1) ≤ block.size := whole
     unfold BLOCK_SIZE_BYTES at hstart

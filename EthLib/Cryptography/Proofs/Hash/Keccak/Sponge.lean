@@ -557,10 +557,9 @@ theorem keccak256_indifferentiable :
     natCard_bitVec512] at h
   exact h
 
-/-- **A random-oracle bound on Keccak-256 holds over a uniform permutation.**
-
-A game of cost at most `N` wins with chance at most `δ` plus the sponge bound at `N`. -/
+/-- **A random-oracle bound on Keccak-256 holds over a uniform permutation.** -/
 theorem keccak256_realProb_le_spongeIndiffBound
+    -- A game against the permutation and the hash, and a cost `N`.
     {game : OracleComp (GameSpec State ByteArray (Vector UInt8 DIGEST_LEN_256)) Bool} {N : ℕ}
     -- The game costs at most `N`.
     (hN : WithinCost keccak256Cost game N) {δ : ℝ≥0∞}
@@ -568,6 +567,7 @@ theorem keccak256_realProb_le_spongeIndiffBound
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec State)
       (StateT σ (OracleComp (RomSpec ByteArray (Vector UInt8 DIGEST_LEN_256))))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
+    -- The game wins with chance at most `δ` plus the sponge bound at `N`.
     realProb (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) game ≤
       δ + spongeIndiffBound (2 ^ 1600) (2 ^ 512) N :=
   realProb_le_of_romProb_le keccak256_indifferentiable hN hδ

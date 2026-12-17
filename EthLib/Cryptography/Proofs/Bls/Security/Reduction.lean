@@ -245,17 +245,30 @@ theorem mem_support_hash {g₂ : G₂} {m : M} {st : State F M} {z : G₂ × Sta
     exact ⟨⟨_, t, lookup_append_of_none h t, rfl⟩, Or.inr ⟨_, rfl⟩, rfl, rfl⟩
 
 omit [DecidableEq M] in
-/-- A hash call on one part of a state answers the scalar of `x` in its table, times `g2`.
-
-The table only grows, the call count goes up by one, and the rest of the state is kept. -/
-theorem mem_support_hash_on {S α β : Type} [DecidableEq α]
+/-- A hash call on one part of a state answers the scalar of `x` in its table, times `g2`. -/
+theorem mem_support_hash_on
+    -- Types of states, of hash inputs and of the rest of the state.
+    {S α β : Type} [DecidableEq α]
+    -- A generator `g2`, an input `x` and a state `st`.
     {g₂ : G₂} {x : α} {st : S}
+    -- A part of the state with its update, and the rest of the state.
     (get : S → State F α) (set : S → State F α → S) (other : S → β)
-    (hget : ∀ s h, get (set s h) = h) (hother : ∀ s h, other (set s h) = other s)
+    -- Reading the part after an update gives the new part.
+    (hget : ∀ s h, get (set s h) = h)
+    -- An update of the part keeps the rest of the state.
+    (hother : ∀ s h, other (set s h) = other s)
+    -- An outcome `w` of the hash call of `x` on that part of `st`.
     {w : G₂ × S} (hw : w ∈ support ((fun z => (z.1, set st z.2)) <$> hash g₂ x (get st))) :
-    (∃ i s, lookup x (get w.2).table = some (i, s) ∧ w.1 = s • g₂) ∧
+    -- The final table holds `x` with a scalar `s`.
+    (∃ i s, lookup x (get w.2).table = some (i, s) ∧
+      -- The answer is `s • g2`.
+      w.1 = s • g₂) ∧
+      -- The table only grows.
       (∃ r, (get w.2).table = (get st).table ++ r) ∧
-      other w.2 = other st ∧ (get w.2).calls = (get st).calls + 1 := by
+      -- The rest of the state is kept.
+      other w.2 = other st ∧
+      -- The call count goes up by one.
+      (get w.2).calls = (get st).calls + 1 := by
   simp only [support_map, Set.mem_image] at hw
   obtain ⟨z, hz, rfl⟩ := hw
   obtain ⟨hl, htable, -, hcalls⟩ := mem_support_hash (st := get st) hz
@@ -572,11 +585,15 @@ theorem State.map_view_hash (g₂ : G₂) (x : M) (st : State F M) :
     · simp [State.view, Function.update_of_ne hy, lookup_append_of_ne t hy]
 
 /-- Two hashes on the map give the same law in either order. -/
-theorem State.viewHash_comm (g₂ : G₂) (x y : M) (v : (M → Option F) × ℕ) :
+theorem State.viewHash_comm
+    -- A generator `g2`, two inputs, and a map from inputs to scalars with its count of calls.
+    (g₂ : G₂) (x y : M) (v : (M → Option F) × ℕ) :
+    -- Hashing `x` then `y` returns both answers and the final map with its count.
     (do
       let p ← State.viewHash g₂ x v
       let q ← State.viewHash g₂ y p.2
       pure ((p.1, q.1), q.2)) =ᵈ
+    -- That law equals the law of hashing `y` then `x`, with the answers in the same order.
     (do
       let q ← State.viewHash g₂ y v
       let p ← State.viewHash g₂ x q.2
