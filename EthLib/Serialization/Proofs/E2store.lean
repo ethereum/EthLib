@@ -136,13 +136,15 @@ theorem readHeader_eq_ok {bytes : ByteArray} {offset : Nat} {header : Header}
 
 /-! ### Encoding -/
 
+/-- One encoding step: the record goes onto the output if its data has under `2^32` bytes. -/
+private abbrev encodeStep (out : ByteArray) (record : Record) : Except E2storeError ByteArray :=
+  if record.data.size < 2 ^ 32 then
+    .ok (out ++ encodeHeader record.type record.data.size ++ record.data)
+  else .error (.dataTooLong record.data.size)
+
 /-- The fold of the encoding from any output succeeds when every data fits, and appends. -/
 private theorem foldlM_encode_eq_ok (records : List Record) (out bytes : ByteArray) :
-    records.foldlM (fun out record =>
-        if record.data.size < 2 ^ 32 then
-          (Except.ok (out ++ encodeHeader record.type record.data.size ++ record.data) :
-            Except E2storeError ByteArray)
-        else Except.error (E2storeError.dataTooLong record.data.size)) out = .ok bytes ↔
+    records.foldlM encodeStep out = .ok bytes ↔
       (∀ record ∈ records, record.data.size < 2 ^ 32) ∧
         bytes = out ++ records.foldr (fun record out =>
           encodeHeader record.type record.data.size ++ record.data ++ out) .empty := by
@@ -151,7 +153,7 @@ private theorem foldlM_encode_eq_ok (records : List Record) (out bytes : ByteArr
     rw [List.foldlM_nil, List.foldr_nil, ByteArray.append_empty]
     exact ⟨fun h => by cases h; exact ⟨nofun, rfl⟩, fun ⟨_, h⟩ => by rw [h]; rfl⟩
   | cons r rs ih =>
-    rw [List.foldlM_cons, List.foldr_cons, List.forall_mem_cons]
+    rw [List.foldlM_cons, List.foldr_cons, List.forall_mem_cons, encodeStep]
     by_cases hr : r.data.size < 2 ^ 32
     · rw [ite_eq_left hr]
       refine (ih _).trans ?_
@@ -167,6 +169,44 @@ theorem encode_eq_ok_iff {records : List Record} {bytes : ByteArray} :
       bytes = records.foldr (fun record out =>
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty := by
   rw [encode, foldlM_encode_eq_ok, ByteArray.empty_append]
+
+/-- Encoding onto an output with a prefix puts that prefix in front of the encoding without it. -/
+private theorem foldlM_encodeStep_append (records : List Record) (out start : ByteArray) :
+    records.foldlM encodeStep (out ++ start) =
+      (records.foldlM encodeStep start).map (out ++ ·) := by
+  induction records generalizing start with
+  | nil => rfl
+  | cons r rs ih =>
+    rw [List.foldlM_cons, List.foldlM_cons]
+    by_cases hr : r.data.size < 2 ^ 32
+    · simp only [encodeStep, hr, ite_true]
+      have := ih (start ++ encodeHeader r.type r.data.size ++ r.data)
+      simp only [ByteArray.append_assoc] at this ⊢
+      exact this
+    · simp only [encodeStep, hr, ite_false]
+      rfl
+
+/-- The encoding of two record lists one after the other is their two encodings joined.
+
+It fails with the first record whose data is too long, in the first list and then in the second. -/
+theorem encode_append (left right : List Record) :
+    encode (left ++ right) = (do
+      let x ← encode left
+      let y ← encode right
+      return x ++ y) := by
+  change (left ++ right).foldlM encodeStep .empty = (do
+    let x ← left.foldlM encodeStep .empty
+    let y ← right.foldlM encodeStep .empty
+    return x ++ y)
+  rw [List.foldlM_append]
+  cases left.foldlM encodeStep .empty with
+  | error => rfl
+  | ok x =>
+    have shifted := foldlM_encodeStep_append right x .empty
+    rw [ByteArray.append_empty] at shifted
+    change right.foldlM encodeStep x = _
+    rw [shifted]
+    cases right.foldlM encodeStep .empty <;> rfl
 
 /-! ### Decoding -/
 
@@ -354,6 +394,25 @@ theorem encode_decode {records : List Record} {bytes : ByteArray}
   rw [ByteArray.extract_zero_size] at he
   exact encode_eq_ok_iff.mpr ⟨hs, he⟩
 
+/-- After bytes that decode, more bytes decode to more records exactly when they decode alone. -/
+theorem decode_append_iff {x y : ByteArray} {left right : List Record}
+    (hx : decode x = .ok left) :
+    decode (x ++ y) = .ok (left ++ right) ↔ decode y = .ok right := by
+  refine ⟨fun joined => ?_, fun hy => ?_⟩
+  -- The joined records encode to the joined bytes, so the second encoding is the second bytes.
+  · have encoded := encode_decode joined
+    rw [encode_append, encode_decode hx] at encoded
+    cases hr : encode right with
+    | error => rw [hr] at encoded; cases encoded
+    | ok z =>
+      rw [hr] at encoded
+      have same : x ++ z = x ++ y := Except.ok.inj encoded
+      rw [ByteArray.append_right_inj] at same
+      exact same ▸ decode_encode hr
+  · apply decode_encode
+    rw [encode_append, encode_decode hx, encode_decode hy]
+    rfl
+
 /-- A file decodes exactly when its records start with a Version record.
 
 Every Version record must also have no data. -/
@@ -386,6 +445,23 @@ theorem decodeFile_eq_ok_iff {bytes : ByteArray} {records : List Record} :
       · rintro ⟨h2, h3, h4⟩
         cases h2
         simp_all
+
+/-- Two valid files, joined, decode as a file to their two record lists in order. -/
+theorem decodeFile_append {x y : ByteArray} {left right : List Record}
+    (hx : decodeFile x = .ok left) (hy : decodeFile y = .ok right) :
+    decodeFile (x ++ y) = .ok (left ++ right) := by
+  obtain ⟨hx, first, emptyLeft⟩ := decodeFile_eq_ok_iff.mp hx
+  obtain ⟨hy, -, emptyRight⟩ := decodeFile_eq_ok_iff.mp hy
+  refine decodeFile_eq_ok_iff.mpr ⟨(decode_append_iff hx).mpr hy, ?_, ?_⟩
+  -- The first file has a Version record, so it starts the joined records.
+  · cases left with
+    | nil => simp at first
+    | cons record rest => simpa using first
+  -- A Version record of either file has no data.
+  · intro record mem
+    rcases List.mem_append.mp mem with mem | mem
+    · exact emptyLeft record mem
+    · exact emptyRight record mem
 
 /-- In bytes that decode, each record sits at its position.
 
