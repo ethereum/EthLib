@@ -17,6 +17,7 @@ Not yet released.
   `Run.contains_append_right_of_le_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) shows that a step of a run through `x` that leaves an epoch at or after that of `x` lies on the part after `x`.
   `Run.consolidationSites_append` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is now public.
   No existing statement changes.
+
 - In Lean, the step of an honest proposer in builder reveal safety of EIP-7732: it builds on the full node of a block of the previous slot whose payload its payload committee saw on time and available, when the head of its store goes through that block (Part 3 of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) gives the parent root and the parent block hash of the bid of the proposal.
   `processBlock_paymentRelease_of_full` (new, `Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) shows that a block whose bid builds on the latest bid queues exactly the withdrawal of the payment of its parent, when the window holds that payment with a positive amount, or has left it while its bid has a value.
