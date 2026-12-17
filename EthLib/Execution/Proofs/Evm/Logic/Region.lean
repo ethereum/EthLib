@@ -221,9 +221,9 @@ theorem mstore8_within {code : ByteArray} {pc t : Nat} {start value : U256}
 
 /-- MSTORE8 of a byte just before the bytes `l`, followed by a specification after it. -/
 theorem mstore8_step {code : ByteArray} {pc t s : Nat} {start value : U256}
-    -- The rest of the stack, memory, the bytes `R` and `l`, the gas and the state.
+    -- Take the rest of the stack, memory, the bytes `R` and `l`, the gas and the state.
     {rest : List U256} {M R : ByteArray} {l : List UInt8} {gas : Nat} {S : TransactionState}
-    -- The substate and the postcondition.
+    -- Take the substate and the postcondition.
     {ss : Substate} {Q : Evm fork Nat → Prop}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -233,7 +233,7 @@ theorem mstore8_step {code : ByteArray} {pc t s : Nat} {start value : U256}
     (ht : start.toNat = t)
     -- Memory holds `R` from offset 0.
     (hR : Holds M 0 R)
-    -- The bytes `R` end at or before the byte at `t`.
+    -- The bytes `R` end before the byte at `t`.
     (hRs : R.size ≤ t)
     -- Memory holds `l` from `s`.
     (hD : Holds M s ⟨l.toArray⟩)

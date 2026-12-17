@@ -56,7 +56,7 @@ theorem balanceStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : Lis
 theorem sloadStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : List U256}
     -- The key `word` is on top of the stack.
     (stack : evm.stack.val = word :: rest)
-    -- Another state.
+    -- Take another state.
     (other : State.TransactionState)
     -- That state holds the same word at the key in the account of the frame.
     (read : other.getStorage evm.message.currentTarget (U256.toBeBytes word) =
@@ -76,7 +76,7 @@ theorem sloadStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : List 
 theorem extcodehashStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : List U256}
     -- The word `word` of the address is on top of the stack.
     (stack : evm.stack.val = word :: rest)
-    -- Another state.
+    -- Take another state.
     (other : State.TransactionState)
     -- The whole account must agree, since the empty account gives zero.
     (read : other.getAccount (toAddressMasked word) =
@@ -567,7 +567,7 @@ private theorem sloadStep_keeps :
 
 omit [GasMeter Meter] in
 private theorem keepsAgreement_of_eq_map {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- A frame, another state, and a state `after`.
+    -- Take a frame, another state, and a state `after`.
     {e1 : Evm fork Meter} {other after : State.TransactionState}
     -- With the other state, the run gives the same result, with its state set to `after`.
     (heq : run { e1 with state := other } = (fun a => { a with state := after }) <$> run e1)
@@ -714,7 +714,7 @@ private theorem extcodesizeStep_keeps :
 
 omit [GasMeter Meter] in
 private theorem keeps_of_error {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- A frame, another state, and an error.
+    -- Take a frame, another state, and an error.
     {e1 : Evm fork Meter} {other : State.TransactionState} {error : EvmError}
     -- With every state, the run fails with that error.
     (h : ∀ s, run { e1 with state := s } = .error error) :
@@ -823,7 +823,7 @@ theorem chargeStateGas_withState (evm : Evm fork Meter) (other : State.Transacti
   cases GasMeter.chargeState evm.gas amount <;> rfl
 
 private theorem sstoreWrite_keeps {address : Address} {key : Bytes32} {original current new : U256}
-    -- Whether the slot is cold, a frame, and another state.
+    -- Take whether the slot is cold, a frame, and another state.
     {cold : Bool} {evm : Evm fork Meter} {other : State.TransactionState}
     -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
@@ -884,7 +884,7 @@ private theorem sstoreRest_error {word new : U256} {evm : Evm fork Meter} {err :
   (keepReads_eq_error.mp h).2
 
 private theorem keepReads_keeps {evm a1 : Evm fork Meter} {other : State.TransactionState}
-    -- Two results of the rest of an instruction.
+    -- Take two results of the rest of an instruction.
     {x y : Except EvmError (Evm fork Meter)}
     -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
@@ -914,7 +914,7 @@ private theorem keepReads_keeps {evm a1 : Evm fork Meter} {other : State.Transac
     exact ⟨a2, rfl, hfa⟩
 
 private theorem sstoreRest_ok {word new : U256} {evm a1 : Evm fork Meter}
-    -- Another state.
+    -- Take another state.
     {other : State.TransactionState}
     -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
@@ -1021,7 +1021,7 @@ private theorem selfdestructTransfer_agrees {tx other : State.TransactionState}
 
 omit [GasMeter Meter] in
 private theorem finishSelfdestruct_keeps {beneficiary : Address} {refund : Nat}
-    -- A frame and another state.
+    -- Take a frame and another state.
     {evm : Evm fork Meter} {other : State.TransactionState}
     -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
@@ -1078,7 +1078,7 @@ private theorem selfdestructStep_eq (evm : Evm fork Meter) : selfdestructStep fo
     keepReads evm id (selfdestructWrite (toAddressMasked word) cold evm)) := rfl
 
 private theorem selfdestructWrite_keeps {beneficiary : Address} {cold : Bool}
-    -- A frame and another state.
+    -- Take a frame and another state.
     {evm : Evm fork Meter} {other : State.TransactionState}
     -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
@@ -1269,9 +1269,9 @@ private theorem instruction_keeps {op : Op}
 
 /-- Each instruction of the dispatch gives agreeing frames when it starts from agreeing frames. -/
 theorem instruction_agrees {account : Address → Prop}
-    -- The sets of addresses, slots and code hashes, and the opcode.
+    -- Take the sets of addresses, slots and code hashes, and the opcode.
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop} {op : Op}
-    -- The run of the instruction.
+    -- Take the run of the instruction.
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     -- The dispatch gives that run for the opcode, and `e1` and `e2` are two frames.
     (hrun : instruction fork op = some run) {e1 e2 : Evm fork Meter}
@@ -1279,9 +1279,9 @@ theorem instruction_agrees {account : Address → Prop}
     (hrel : FrameAgrees account slot code e1 e2)
     -- Each account of the first set has its code hash empty, written, or in the code set.
     (hcodes : CodesIn account code e1.state)
-    -- The current account is in the first set.
+    -- The current account is in the first set, as SELFDESTRUCT reads it to price a new account.
     (hcurrent : account e1.message.currentTarget) :
-    -- A failure that does not abort the run is the same on both frames.
+    -- A failure that does not abort the run comes before any read, so both frames fail alike.
     (∀ err, run e1 = .error err → err.aborts = false → run e2 = .error err) ∧
       -- Take a success on the first frame whose reads are in the sets.
       ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
@@ -1289,7 +1289,6 @@ theorem instruction_agrees {account : Address → Prop}
         ∃ a2, run e2 = .ok a2 ∧
           -- The two frames it gives agree on the sets.
           FrameAgrees account slot code a1 a2 :=
-  -- SELFDESTRUCT reads the balance of the current account to price a new account.
   instruction_keeps hrun e1 e2 hrel hcodes hcurrent
 
 end EthLib.Execution.Evm

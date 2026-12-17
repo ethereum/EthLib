@@ -286,7 +286,7 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
 
 /-- The rule of an opcode whose instruction never aborts. -/
 theorem At.ruleGA_of_follows {byte : UInt8} {op : Op}
-    -- The instruction of the opcode, and the postcondition.
+    -- Take the instruction of the opcode, and the postcondition.
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -296,7 +296,7 @@ theorem At.ruleGA_of_follows {byte : UInt8} {op : Op}
     (decoded : Op.ofByte fork byte = some op)
     -- The opcode runs the instruction `run`.
     (hrun : instruction fork op = some run)
-    -- On each frame of the rule, the instruction from that frame with less gas fails or follows it.
+    -- On each frame of the rule, with `k` less gas the instruction fails or ends `k` gas lower.
     (mono : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∀ k low, evm = Logic.addGas k low → Follows k (run low) (run evm))
     -- The instruction never aborts, from any frame.
@@ -304,7 +304,7 @@ theorem At.ruleGA_of_follows {byte : UInt8} {op : Op}
     -- On each frame of the rule, the instruction succeeds with a frame of `post`.
     (h : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∃ after, run evm = .ok after ∧ post after) :
-    -- The triple holds from the frame of the rule to `post`, over steps monotone in gas.
+    -- The triple holds to `post` over steps monotone in gas that never abort with less gas.
     HoareGA fork (At code message pc stack memory gas state substate returnData) post := by
   apply Triple.of_step
   intro evm hp

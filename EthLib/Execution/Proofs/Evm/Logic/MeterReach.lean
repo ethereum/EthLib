@@ -706,12 +706,11 @@ private theorem carried_of_meterReady {low after : Evm fork Nat}
     exact ⟨last, hl, .step first remaining, fun excess ledger =>
       ledgerRest excess (ledgerFirst excess ledger)⟩
 
-/-- A reach through checked code to a frame with no error or a revert carries to a covering frame.
--/
+/-- A reach through checked code to a frame with no error or revert carries to a covering frame. -/
 theorem Reaches.meterCovers {low after : Evm fork Nat} {high : Evm fork StateGasMeter}
     -- The steps under one counter reach `after` from `low`.
     (r : Reaches (Step fork) low after)
-    -- Each opcode of the code of `low` is supported, or is GAS right before a call.
+    -- Each opcode position of the code of `low` has a supported opcode, GAS before a call or none.
     (supported : SupportedCode low.code = true)
     -- The jump destinations of `low` are those of its code.
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
@@ -743,7 +742,7 @@ theorem MeterCovers.followsMeter_of_stopped {low : Evm fork Nat} {high : Evm for
 theorem Reaches.followsMeter {low after : Evm fork Nat} {meter : StateGasMeter}
     -- The steps under one counter reach `after` from `low`.
     (r : Reaches (Step fork) low after)
-    -- Each opcode of the code of `low` is supported, or is GAS right before a call.
+    -- Each opcode position of the code of `low` has a supported opcode, GAS before a call or none.
     (supported : SupportedCode low.code = true)
     -- The jump destinations of `low` are those of its code.
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
@@ -771,7 +770,7 @@ theorem Reaches.followsMeter {low after : Evm fork Nat} {meter : StateGasMeter}
 theorem Reaches.followsMeter_revert {low after : Evm fork Nat} {meter : StateGasMeter}
     -- The steps under one counter reach `after` from `low`.
     (r : Reaches (Step fork) low after)
-    -- Each opcode of the code of `low` is supported, or is GAS right before a call.
+    -- Each opcode position of the code of `low` has a supported opcode, GAS before a call or none.
     (supported : SupportedCode low.code = true)
     -- The jump destinations of `low` are those of its code.
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
@@ -809,13 +808,13 @@ theorem zero_boundary (code : ByteArray) : code.size ≤ 0 ∨ 0 ∈ opcodePosit
 
 /-- A frame of checked code at an opcode position is ready for the state gas meter. -/
 theorem At.ready
-    -- The fields of the frame, and the frame `low`.
+    -- Take the fields of the frame, and the frame `low`.
     {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
     {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
     {returnData : ByteArray} {low : Evm fork Nat}
     -- The frame `low` is a running frame of `code` at `pc`, with these fields.
     (hat : At code message pc stack memory gas state substate returnData low)
-    -- Each opcode of the code is supported, or is GAS right before a call.
+    -- Each opcode position of `code` holds a supported opcode, GAS before a call, or none.
     (supported : SupportedCode code = true)
     -- The counter is past the end of the code or at an opcode position.
     (boundary : code.size ≤ pc ∨ pc ∈ opcodePositions code) :

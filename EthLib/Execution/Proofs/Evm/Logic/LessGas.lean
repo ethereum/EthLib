@@ -113,7 +113,7 @@ theorem SpecG.low {P Q : Evm fork Nat → Prop} (h : SpecG fork P Q) {k : Nat} {
 
 /-- A specification to a normal halt, from a frame with `k` more gas than the frame `l`. -/
 theorem SpecG.halted
-    -- The output, the gas, the state and the substate of the halt, and the extra gas `k`.
+    -- Take the output, the gas, the state and the substate of the halt, and the extra gas `k`.
     {out : ByteArray} {gas' : Nat} {state' : State.TransactionState}
     {substate' : Substate} {k : Nat}
     -- From the frame with `gas + k` gas, the steps reach a normal halt with these values.
@@ -152,7 +152,7 @@ theorem SpecG.not_ok {P Q : Evm fork Nat → Prop} (h : SpecG fork P Q)
 
 /-- A specification to a normal halt that pays `cost`, from a frame with any gas from `B` on. -/
 theorem halted_of_specG
-    -- The bound `B`, the price `cost`, and the output, the state and the substate of the halt.
+    -- Take the bound `B`, the price `cost`, and the output, the state and the substate of the halt.
     {B cost : Nat} {out : ByteArray} {state' : State.TransactionState} {substate' : Substate}
     -- With any gas `g` of at least `B` and at least `cost`, the frame halts with `g - cost` gas.
     (h : ∀ g, B ≤ g → cost ≤ g →

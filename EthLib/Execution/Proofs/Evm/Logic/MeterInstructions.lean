@@ -476,9 +476,9 @@ theorem extcodehashStep_bridge : Bridge (fork := fork) 1 extcodehashStep extcode
 
 /-- SELFBALANCE runs alike under the state gas meter. -/
 theorem selfbalance_bridge :
-    -- The instruction is a bridge of width 1 between the two meters.
+    -- The instruction runs alike under both meters, and a success moves the counter by 1.
     Bridge (fork := fork) 1
-      -- Under one counter, it records the read of the current account and pushes its balance.
+      -- Under one counter, it records the read of the account, pays 5 and pushes its balance.
       (fun evm => readFrame OPCODE_SELFBALANCE
         (fun evm => (evm.state.getAccount evm.message.currentTarget).balance)
         (recordAccountRead evm evm.message.currentTarget))

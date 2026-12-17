@@ -68,7 +68,7 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory memory' 
 theorem pushJump {n : Fin 33} {entry : U256} {stack : List U256}
     -- The push has at least one byte of data, so it is no PUSH0.
     (hn : n.val ≠ 0)
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is PUSHn.
     (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
@@ -101,14 +101,14 @@ theorem pushJump {n : Fin 33} {entry : U256} {stack : List U256}
 
 /-- A call of a subroutine: PUSHn of the address of its block, then JUMP to it. -/
 theorem callSubroutine {n : Fin 33} {entry ret : U256} {args results rest : List U256}
-    -- The room and the gas of the block.
+    -- Take the room and the gas of the block.
     {room cost : Nat}
     -- The block at `entry` meets its specification as a subroutine.
     (h : Subroutine code message entry.toNat args results room cost memory memory' state state'
       substate substate' returnData returnData')
     -- The push has at least one byte of data, so it is no PUSH0.
     (hn : n.val ≠ 0)
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is PUSHn.
     (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
@@ -132,7 +132,7 @@ theorem callSubroutine {n : Fin 33} {entry ret : U256} {args results rest : List
     (hgas : 11 + cost ≤ gas) :
     -- From a frame with the arguments on top of the return address, the run goes on.
     Hoare fork (At code message pc (args ++ ret :: rest) memory gas state substate returnData)
-      -- It reaches the return address with the results of the block on the same stack.
+      -- It reaches the return address with the results of the block on the rest of the stack.
       (At code message ret.toNat (results ++ rest) memory' (gas - (11 + cost)) state'
         substate' returnData') := by
   have h3 := h ret rest (gas - 11) vret hroom (by omega)
@@ -164,18 +164,16 @@ def KnownSubroutine (code : ByteArray) (message : Message fork) (entry : Nat)
       (Known code message ret.toNat (results ++ rest) size' facts' (gas - cost) state' substate'
         returnData')
 
-/-- A call of a subroutine over frames that know ranges of memory: PUSHn of its address, then JUMP.
-
-It has the hypotheses of a call of a subroutine over exact memory. -/
+/-- A call of a subroutine over frames that know ranges of memory: PUSHn, then JUMP. -/
 theorem callKnownSubroutine {n : Fin 33} {entry ret : U256} {args results rest : List U256}
-    -- The room and the gas of the block, and the size and facts of memory before and after it.
+    -- Take the room and the gas of the block, and the size and facts of memory before and after it.
     {room cost size size' : Nat} {facts facts' : List (Nat × ByteArray)}
     -- The block at `entry` meets its specification over frames that know ranges of memory.
     (h : KnownSubroutine code message entry.toNat args results room cost size size' facts facts'
       state state' substate substate' returnData returnData')
     -- The push has at least one byte of data, so it is no PUSH0.
     (hn : n.val ≠ 0)
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is PUSHn.
     (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
@@ -200,7 +198,7 @@ theorem callKnownSubroutine {n : Fin 33} {entry ret : U256} {args results rest :
     -- From a frame with the arguments on top of the return address, the run goes on.
     Hoare fork (Known code message pc (args ++ ret :: rest) size facts gas state substate
         returnData)
-      -- It reaches the return address with the results of the block on the same stack.
+      -- It reaches the return address with the results of the block on the rest of the stack.
       (Known code message ret.toNat (results ++ rest) size' facts' (gas - (11 + cost)) state'
         substate' returnData') := by
   -- The push and the jump keep the size of memory and every fact.

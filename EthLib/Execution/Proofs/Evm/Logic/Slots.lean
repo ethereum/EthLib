@@ -282,14 +282,14 @@ theorem untouched_of_touch {fact' : SlotFact} {address : Address} {key : Bytes32
 
 /-- After an access that changes only the slot of `fact'`, the state still agrees with the base. -/
 theorem Agrees.touch {fact' : SlotFact} {moved remade : List Address}
-    -- The states before and after the access, and their accessed keys.
+    -- Take the states before and after the access, and their accessed keys.
     {state state' : TransactionState} {keys keys' : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)}
     -- Before the access, the state agrees with the base outside the slots of the facts.
     (h : Agrees (slots.map SlotFact.slot) moved remade base accessed state keys)
     -- Each word outside the slot of `fact'` reads the same in `state'` as in `state`.
     (hread : ∀ address key, fact'.address ≠ address ∨ U256.toBeBytes fact'.key ≠ key →
       state'.getStorage address key = state.getStorage address key)
-    -- Each key outside the slot of `fact'` is in `keys'` exactly when it is in `keys`.
+    -- Each other slot is warm in `keys'` exactly when it is warm in `keys`.
     (hwarm : ∀ address key, fact'.address ≠ address ∨ U256.toBeBytes fact'.key ≠ key →
       (key ∈ keys'.getD address ∅ ↔ key ∈ keys.getD address ∅))
     -- The words before the transaction stay.
@@ -321,7 +321,7 @@ theorem Agrees.touch {fact' : SlotFact} {moved remade : List Address}
 theorem sload_stored
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork) {fact : SlotFact} {rest : List U256}
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is SLOAD.
     (hbyte : code[pc] = 0x54)
@@ -379,7 +379,7 @@ theorem sstore_stored
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam) {fact : SlotFact} {new : U256} {rest : List U256}
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is SSTORE.
     (hbyte : code[pc] = 0x55)
@@ -466,7 +466,7 @@ theorem returndatasize_stored (hfork : .byzantium ≤ fork) (hlt : pc < code.siz
 theorem returndatacopy_stored
     -- The fork is Byzantium or later, which has RETURNDATACOPY.
     (hfork : .byzantium ≤ fork) {start offset length : U256} {rest : List U256}
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is RETURNDATACOPY.
     (hbyte : code[pc] = 0x3e)

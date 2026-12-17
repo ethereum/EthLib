@@ -47,8 +47,7 @@ def precompileEnd {Meter : Type} [GasMeter Meter] (fork : Fork) (address : Nat)
       (runPrecompile fork address evm).getD { evm with running := false } := by
   simp [precompileEnd, enabled]
 
-/-- A message to a precompile ends in the frame that the precompile stops in, from its entry frame.
--/
+/-- A message to a precompile ends in the frame that the precompile stops in. -/
 theorem processMessage_map_val_precompile {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     -- The message, the state and substate before it, and those it enters.
     {message : Message fork} {state entry : TransactionState} {substate entrySubstate : Substate}
@@ -118,16 +117,16 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteAr
 private theorem callKindPrecompile_route
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The kind of call, the byte at `pc` and its opcode.
+    -- Take the kind of call, the byte at `pc` and its opcode.
     {kind : CallKind} {byte : UInt8} {op : Op}
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- The code of `to` and the address of the precompile that `to` maps to.
+    -- Take the code of `to` and the address of the precompile that `to` maps to.
     {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -135,7 +134,7 @@ private theorem callKindPrecompile_route
     (hbyte : code[pc] = byte)
     -- That byte decodes to `op` at this fork.
     (decoded : Op.ofByte fork byte = some op)
-    -- The opcode has no instruction that sends no message.
+    -- The opcode has no plain instruction, since it is one that may send a message.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- It runs the step of a call of kind `kind`: CALL, CALLCODE, DELEGATECALL or STATICCALL.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
@@ -153,7 +152,7 @@ private theorem callKindPrecompile_route
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory and the gas of the message.
+    -- Name the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost
       (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)))
@@ -211,11 +210,12 @@ private theorem precompileEnd_startFrame_ok {msg : Message fork} {entry : Transa
     (enabled : msg.disablePrecompiles = false)
     -- The precompile returns `output` on the data and the gas of the message.
     (runs : Precompiles.run fork address msg.data msg.gas = some (.ok output)) :
-    -- The frame stops with that output and charges the price, which the gas covers.
+    -- The frame stops with that output, and its gas loses the price of the precompile.
     precompileEnd fork address (startFrame msg entry entrySubstate msg.gas) =
       { startFrame msg entry entrySubstate msg.gas with
         gas := msg.gas - (Precompiles.price fork address msg.data).getD 0, output,
         running := false } := by
+  -- The gas covers the price, since a precompile with less gas fails.
   have room : ¬msg.gas < (Precompiles.price fork address msg.data).getD 0 := by
     obtain ⟨cost, hcost, enough⟩ := Precompiles.run_ok_price runs
     simpa [hcost] using enough
@@ -246,16 +246,16 @@ private theorem exists_run_eq_error {address : Nat} {data : ByteArray} {gas : Na
 theorem callKindPrecompile
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The kind of call, the byte at `pc` and its opcode.
+    -- Take the kind of call, the byte at `pc` and its opcode.
     {kind : CallKind} {byte : UInt8} {op : Op}
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code, the precompile it maps to, and the output.
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -263,7 +263,7 @@ theorem callKindPrecompile
     (hbyte : code[pc] = byte)
     -- That byte decodes to `op` at this fork.
     (decoded : Op.ofByte fork byte = some op)
-    -- The opcode has no instruction that sends no message.
+    -- The opcode has no plain instruction, since it is one that may send a message.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- It runs the step of a call of kind `kind`: CALL, CALLCODE, DELEGATECALL or STATICCALL.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
@@ -283,13 +283,13 @@ theorem callKindPrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message, its data and the price of the precompile.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
-    -- Assume the precompile returns `output` on the gas of the message; that gas holds its price.
+    -- Assume the precompile returns `output` with the gas of the message.
     Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.ok output) →
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
@@ -304,7 +304,7 @@ theorem callKindPrecompile
         let child : Evm fork Nat :=
           { startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas with
             gas := msg.gas - price, output, running := false }
-        -- The frame `after` pushes 1, even if `output` says no, as an empty P256VERIFY output does.
+        -- The frame `after` is at `pc + 1` with 1 pushed, even if `output` means no (P256VERIFY).
         At code message (pc + 1) (1 :: rest)
           -- Memory grows, and the output range holds the start of `output`.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
@@ -338,16 +338,16 @@ theorem callKindPrecompile
 theorem callKindPrecompile_fails
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The kind of call, the byte at `pc` and its opcode.
+    -- Take the kind of call, the byte at `pc` and its opcode.
     {kind : CallKind} {byte : UInt8} {op : Op}
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code and the precompile it maps to.
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -355,7 +355,7 @@ theorem callKindPrecompile_fails
     (hbyte : code[pc] = byte)
     -- That byte decodes to `op` at this fork.
     (decoded : Op.ofByte fork byte = some op)
-    -- The opcode has no instruction that sends no message.
+    -- The opcode has no plain instruction, since it is one that may send a message.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- It runs the step of a call of kind `kind`: CALL, CALLCODE, DELEGATECALL or STATICCALL.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
@@ -433,14 +433,14 @@ theorem callKindPrecompile_fails
 theorem callPrecompile
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code, the precompile it maps to, and the output.
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -462,13 +462,13 @@ theorem callPrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message, its data and the price of the precompile.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
-    -- Assume the precompile returns `output` on the gas of the message; that gas holds its price.
+    -- Assume the precompile returns `output` with the gas of the message.
     Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.ok output) →
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
@@ -483,7 +483,7 @@ theorem callPrecompile
         let child : Evm fork Nat :=
           { startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas with
             gas := msg.gas - price, output, running := false }
-        -- The frame `after` pushes 1, even if `output` says no, as an empty P256VERIFY output does.
+        -- The frame `after` is at `pc + 1` with 1 pushed, even if `output` means no (P256VERIFY).
         At code message (pc + 1) (1 :: rest)
           -- Memory grows, and the output range holds the start of `output`.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
@@ -502,14 +502,14 @@ theorem callPrecompile
 theorem callPrecompile_fails
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code and the precompile it maps to.
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -585,14 +585,14 @@ private theorem getAccount_startState (message : Message fork) (state : Transact
 private theorem callValuePrecompile_route
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code and the precompile it maps to.
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -624,7 +624,7 @@ private theorem callValuePrecompile_route
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory and the gas of the message.
+    -- Name the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -712,14 +712,14 @@ private theorem callValuePrecompile_route
 theorem callValuePrecompile
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code, the precompile it maps to, and the output.
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -751,7 +751,7 @@ theorem callValuePrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message, its data and the price of the precompile.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -789,7 +789,7 @@ theorem callValuePrecompile
           msg.isStatic = false ∧ msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
           -- It keeps the environment of the transaction.
           msg.txEnv = message.txEnv) ∧
-        -- The frame starts after the move of `v` to `to`, which from Glamsterdam logs, by EIP-7708.
+        -- The frame starts after `v` moves; from Glamsterdam a move to another account logs it.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
         -- The frame of the precompile stops with its output and the gas its price leaves.
         let child : Evm fork Nat :=
@@ -827,14 +827,14 @@ theorem callValuePrecompile
 theorem callValuePrecompile_fails
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code and the precompile it maps to.
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -946,14 +946,14 @@ theorem callValuePrecompile_fails
 private theorem callcodeValuePrecompile_route
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code and the precompile it maps to.
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -979,7 +979,7 @@ private theorem callcodeValuePrecompile_route
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory and the gas of the message.
+    -- Name the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -1059,14 +1059,14 @@ private theorem callcodeValuePrecompile_route
 theorem callcodeValuePrecompile
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code, the precompile it maps to, and the output.
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1092,7 +1092,7 @@ theorem callcodeValuePrecompile
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
     -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message, its data and the price of the precompile.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -1167,14 +1167,14 @@ theorem callcodeValuePrecompile
 theorem callcodeValuePrecompile_fails
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
-    -- The operands of the call and the rest of the stack.
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether `to` is cold, its code and the precompile it maps to.
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
     -- The counter is inside the code.
     (hlt : pc < code.size)

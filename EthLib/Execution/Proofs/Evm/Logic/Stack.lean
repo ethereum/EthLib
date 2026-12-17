@@ -236,7 +236,7 @@ theorem swap (n : Fin 16) {top x : U256} {rest : List U256} (hlt : pc < code.siz
 
 /-- EXP puts `base` to the power `exponent` in place of both. -/
 theorem expGA {base exponent : U256} {rest : List U256}
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is EXP.
     (hbyte : code[pc] = 0x0a)
@@ -260,7 +260,7 @@ theorem expGA {base exponent : U256} {rest : List U256}
 
 /-- EXP puts `base` to the power `exponent` in place of both. -/
 theorem expG {base exponent : U256} {rest : List U256}
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is EXP.
     (hbyte : code[pc] = 0x0a)
@@ -278,7 +278,7 @@ theorem expG {base exponent : U256} {rest : List U256}
 
 /-- EXP puts `base` to the power `exponent` in place of both. -/
 theorem exp {base exponent : U256} {rest : List U256}
-    -- The program counter is within the code.
+    -- The counter is inside the code.
     (hlt : pc < code.size)
     -- The byte there is EXP.
     (hbyte : code[pc] = 0x0a)

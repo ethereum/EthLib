@@ -304,7 +304,7 @@ theorem calldataload {start : U256} {rest : List U256} (hlt : pc < code.size)
 
 /-- An opcode whose instruction reads the frame pushes the word it reads, and pays its price. -/
 theorem push_of_readFrameGA {byte : UInt8} {op : Op} {cost : Nat} {f : Evm fork Nat → U256}
-    -- The word that the read gives.
+    -- Let `word` be the word that the read gives.
     {word : U256}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -340,7 +340,7 @@ theorem push_of_readFrameGA {byte : UInt8} {op : Op} {cost : Nat} {f : Evm fork 
 
 /-- An opcode whose instruction reads the frame pushes the word it reads, and pays its price. -/
 theorem push_of_readFrameG {byte : UInt8} {op : Op} {cost : Nat} {f : Evm fork Nat → U256}
-    -- The word that the read gives.
+    -- Let `word` be the word that the read gives.
     {word : U256}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -367,7 +367,7 @@ theorem push_of_readFrameG {byte : UInt8} {op : Op} {cost : Nat} {f : Evm fork N
 
 /-- An opcode whose instruction reads the frame pushes the word it reads, and pays its price. -/
 theorem push_of_readFrame {byte : UInt8} {op : Op} {cost : Nat} {f : Evm fork Nat → U256}
-    -- The word that the read gives.
+    -- Let `word` be the word that the read gives.
     {word : U256}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -398,7 +398,7 @@ private theorem readNumber_of_lt {Meter : Type} [GasMeter Meter] {cost : Nat}
 
 /-- An opcode whose instruction reads a number pushes it as a word, and pays its price. -/
 theorem push_of_readNumberG {byte : UInt8} {op : Op} {cost : Nat} {value : Evm fork Nat → Nat}
-    -- The number that the read gives.
+    -- Let `n` be the number that the read gives.
     {n : Nat}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -443,7 +443,7 @@ theorem push_of_readNumberG {byte : UInt8} {op : Op} {cost : Nat} {value : Evm f
 
 /-- An opcode whose instruction reads a number pushes it as a word, and pays its price. -/
 theorem push_of_readNumber {byte : UInt8} {op : Op} {cost : Nat} {value : Evm fork Nat → Nat}
-    -- The number that the read gives.
+    -- Let `n` be the number that the read gives.
     {n : Nat}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1360,7 +1360,7 @@ theorem sloadCost_of_berlin (h : .berlin ≤ fork) (cold : Bool) :
 theorem sloadGA
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The key, the rest of the stack, and whether the slot is cold.
+    -- Take the key, the rest of the stack, and whether the slot is cold.
     {key : U256} {rest : List U256} {cold : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1404,7 +1404,7 @@ theorem sloadGA
 theorem sloadG
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The key, the rest of the stack, and whether the slot is cold.
+    -- Take the key, the rest of the stack, and whether the slot is cold.
     {key : U256} {rest : List U256} {cold : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1438,7 +1438,7 @@ theorem sloadG
 theorem sload
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The key, the rest of the stack, and whether the slot is cold.
+    -- Take the key, the rest of the stack, and whether the slot is cold.
     {key : U256} {rest : List U256} {cold : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1562,7 +1562,7 @@ theorem «return» {start size : U256} {rest : List U256} (hlt : pc < code.size)
 theorem revertGA
     -- The fork is Byzantium or later.
     (hfork : .byzantium ≤ fork)
-    -- The start and the size of the range, and the rest of the stack.
+    -- Take the start and the size of the range, and the rest of the stack.
     {start size : U256} {rest : List U256}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1570,7 +1570,7 @@ theorem revertGA
     (hbyte : code[pc] = 0xfd)
     -- The frame holds the price of the growth of memory to cover the range.
     (hgas : (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    -- It holds over the steps from frames monotone in gas that never abort with less gas.
+    -- The specification is over steps from frames monotone in gas that never abort with less gas.
     SpecGA fork
       -- From the running frame with the start and the size on top, the steps reach a stopped frame.
       (At code message pc (start :: size :: rest) memory gas state substate returnData)
@@ -1596,7 +1596,7 @@ theorem revertGA
 theorem revertG
     -- The fork is Byzantium or later.
     (hfork : .byzantium ≤ fork)
-    -- The start and the size of the range, and the rest of the stack.
+    -- Take the start and the size of the range, and the rest of the stack.
     {start size : U256} {rest : List U256}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1604,7 +1604,7 @@ theorem revertG
     (hbyte : code[pc] = 0xfd)
     -- The frame holds the price of the growth of memory to cover the range.
     (hgas : (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    -- It holds over the steps from frames that are monotone in gas.
+    -- The specification is over the steps from frames that are monotone in gas.
     SpecG fork
       -- From the running frame with the start and the size on top, the steps reach a stopped frame.
       (At code message pc (start :: size :: rest) memory gas state substate returnData)
@@ -1623,7 +1623,7 @@ theorem revertG
 theorem revert
     -- The fork is Byzantium or later.
     (hfork : .byzantium ≤ fork)
-    -- The start and the size of the range, and the rest of the stack.
+    -- Take the start and the size of the range, and the rest of the stack.
     {start size : U256} {rest : List U256}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1662,7 +1662,7 @@ theorem instruction_sstore : instruction (Meter := Nat) fork .sstore = some ssto
 theorem sstoreStep_eq
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The frame, the key, the new word, the rest of the stack and the state after the write.
+    -- Take the frame, the key, the new word, the rest of the stack and the state after the write.
     {evm : Evm fork Nat} {key new : U256} {rest : List U256} {state' : State.TransactionState}
     -- The stack holds the key and the new word on top.
     (hst : evm.stack.val = key :: new :: rest)
@@ -1681,8 +1681,9 @@ theorem sstoreStep_eq
       evm.message.currentTarget (U256.toBeBytes key) new = .ok state') :
     -- The step succeeds with a frame `after`.
     ∃ after, sstoreStep evm = .ok after ∧
-      -- The code, its jump destinations and the message stay.
+      -- The code and its jump destinations stay.
       after.code = evm.code ∧ after.validJumpDestinations = evm.validJumpDestinations ∧
+      -- The message stays.
       after.message = evm.message ∧
       -- The counter moves to the next instruction.
       after.pc = evm.pc + 1 ∧
@@ -1690,7 +1691,7 @@ theorem sstoreStep_eq
       after.stack.val = rest ∧
       -- Memory stays.
       after.memory = evm.memory ∧
-      -- The frame pays execution gas, and from Glamsterdam also the state gas of EIP-8037.
+      -- The frame pays execution gas, of EIP-8038 from Glamsterdam, and the state gas of EIP-8037.
       after.gas = evm.gas - sstoreTotalCost fork
         -- The price comes from the original, current and new words, and from the cold flag.
         (evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes key))
@@ -1706,13 +1707,13 @@ theorem sstoreStep_eq
         accessedStorageKeys := evm.substate.accessedStorageKeys.insert evm.message.currentTarget
           ((evm.substate.accessedStorageKeys.getD evm.message.currentTarget ∅).insert
             (U256.toBeBytes key))
-        -- It adds the refund of the write, whose refund to clear a slot is EIP-3529's from London.
+        -- It adds the refund of the write, which EIP-3529 and then EIP-8038 change.
         refundCounter := evm.substate.refundCounter + sstoreRefund fork
           (evm.state.getStorageOriginal evm.message.currentTarget (U256.toBeBytes key))
           (evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key)) new } ∧
       -- The frame keeps its return data.
       after.returnData = evm.returnData := by
-  -- From Glamsterdam, EIP-8038 sets price and refund, and the counter ignores the state gas refill.
+  -- From Glamsterdam, the counter ignores the refill of state gas.
   have hist : Fork.istanbul ≤ fork := Nat.le_trans (by decide) hfork
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
@@ -1739,7 +1740,7 @@ theorem sstoreStep_eq
 theorem sstoreG
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The key, the new word, the rest of the stack, whether the slot is cold, and the state after.
+    -- Take the key, the new word, the rest, whether the slot is cold, and the state after.
     {key new : U256} {rest : List U256} {cold : Bool} {state' : State.TransactionState}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1793,7 +1794,7 @@ theorem sstoreG
 theorem sstore
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The key, the new word, the rest of the stack, whether the slot is cold, and the state after.
+    -- Take the key, the new word, the rest, whether the slot is cold, and the state after.
     {key new : U256} {rest : List U256} {cold : Bool} {state' : State.TransactionState}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1838,7 +1839,7 @@ theorem sstore
 theorem sstore_of_accountG
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The key, the new word, the rest of the stack, and whether the slot is cold.
+    -- Take the key, the new word, the rest of the stack, and whether the slot is cold.
     {key new : U256} {rest : List U256} {cold : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -1918,7 +1919,7 @@ theorem sstore_of_accountG
 theorem sstore_of_account
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The key, the new word, the rest of the stack, and whether the slot is cold.
+    -- Take the key, the new word, the rest of the stack, and whether the slot is cold.
     {key new : U256} {rest : List U256} {cold : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -2048,7 +2049,7 @@ theorem externalBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .g
 theorem extcodesize_of_berlin_leG
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The word, the rest of the stack, whether the address is cold, and the code of the account.
+    -- Take the word, the rest of the stack, whether the address is cold, and its code `c`.
     {word : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -2058,7 +2059,7 @@ theorem extcodesize_of_berlin_leG
     (hcode : state.getCode (state.getAccount (Base.toAddressMasked word)).codeHash = .ok c)
     -- The address is cold when the transaction has not accessed it yet, by EIP-2929.
     (hcold : decide (Base.toAddressMasked word ∉ substate.accessedAddresses) = cold)
-    -- The frame holds 2600 gas cold or 100 warm, or from Glamsterdam the price of EIP-8038.
+    -- The frame holds the access price, and from Glamsterdam a warm access to read the code.
     (hgas : externalBaseCost fork cold ≤ gas) :
     -- The triple is over the steps from frames that are monotone in gas.
     HoareG fork
@@ -2066,7 +2067,7 @@ theorem extcodesize_of_berlin_leG
       (At code message pc (word :: rest) memory gas state substate returnData)
       -- That frame is at the next instruction, with the size of `c` in place of the word.
       (At code message (pc + 1) (BitVec.ofNat 256 c.size :: rest) memory
-        -- The frame pays the price of the access.
+        -- The frame pays the access price, and from Glamsterdam a warm access to read the code.
         (gas - externalBaseCost fork cold)
         -- The state records the read of the account.
         (state.recordAccountRead (Base.toAddressMasked word))
@@ -2088,7 +2089,7 @@ theorem extcodesize_of_berlin_leG
 theorem extcodesize_of_berlin_le
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
-    -- The word, the rest of the stack, whether the address is cold, and the code of the account.
+    -- Take the word, the rest of the stack, whether the address is cold, and its code `c`.
     {word : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -2098,13 +2099,13 @@ theorem extcodesize_of_berlin_le
     (hcode : state.getCode (state.getAccount (Base.toAddressMasked word)).codeHash = .ok c)
     -- The address is cold when the transaction has not accessed it yet, by EIP-2929.
     (hcold : decide (Base.toAddressMasked word ∉ substate.accessedAddresses) = cold)
-    -- The frame holds 2600 gas cold or 100 warm, or from Glamsterdam the price of EIP-8038.
+    -- The frame holds the access price, and from Glamsterdam a warm access to read the code.
     (hgas : externalBaseCost fork cold ≤ gas) :
     -- From the running frame with the word on top of the stack, the steps reach a frame.
     Hoare fork (At code message pc (word :: rest) memory gas state substate returnData)
       -- That frame is at the next instruction, with the size of `c` in place of the word.
       (At code message (pc + 1) (BitVec.ofNat 256 c.size :: rest) memory
-        -- The frame pays the price of the access.
+        -- The frame pays the access price, and from Glamsterdam a warm access to read the code.
         (gas - externalBaseCost fork cold)
         -- The state records the read of the account.
         (state.recordAccountRead (Base.toAddressMasked word))
@@ -2120,7 +2121,7 @@ theorem extcodesizeG
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam)
-    -- The word, the rest of the stack, whether the address is cold, and the code of the account.
+    -- Take the word, the rest of the stack, whether the address is cold, and its code `c`.
     {word : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -2155,7 +2156,7 @@ theorem extcodesize
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam)
-    -- The word, the rest of the stack, whether the address is cold, and the code of the account.
+    -- Take the word, the rest of the stack, whether the address is cold, and its code `c`.
     {word : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
     -- The counter is inside the code.
     (hlt : pc < code.size)

@@ -58,11 +58,11 @@ variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
 
 /-- A call that has paid more than the gas of its message sends it, and resumes its caller. -/
 theorem finishCall_child_lt {kind : CallKind} {call : CallOperands} {callee : Callee}
-    -- The gas of the message, the new-account and memory amounts, the payment, and three frames.
+    -- Take the gas passed on, the state gas of a new account, the growth, the payment and frames.
     {subCall newAccount expandBy cost : Nat} {before evm caller : Evm fork Meter}
-    -- The message and the resume of the caller.
+    -- Take the message and the resume of the caller.
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- The frame `evm` holds at least `cost` less gas than the frame `before`.
+    -- The frame `evm` holds at least `cost` less gas than `before`, and runs as it does.
     (paid : Pays cost before evm)
     -- The gas of the message is less than that payment.
     (lt : subCall < cost)
@@ -261,7 +261,7 @@ def JointReady (p : Evm fork Nat × Evm fork StateGasMeter) : Prop :=
 
 /-- From a ready pair whose first frame sends a message, the second sends a covering message. -/
 theorem JointReady.sends {low caller : Evm fork Nat} {high : Evm fork StateGasMeter}
-    -- The message of the frame under one counter and the resume of its caller.
+    -- Take the message of the frame under one counter and the resume of its caller.
     {message : Message fork} {resume : Evm fork Nat → Except EvmError (Evm fork Nat)}
     -- The pair of `low` and `high` is ready.
     (ready : JointReady bound (low, high))
@@ -277,9 +277,11 @@ theorem JointReady.sends {low caller : Evm fork Nat} {high : Evm fork StateGasMe
       FollowsMeter caller caller' ∧
       -- Its message covers the message under one counter.
       MessageCovers message message' ∧
-      -- The two callers resume alike, from frames that follow each other with one target.
+      -- Take two children that follow each other, apart from their messages.
       ∀ child child', FollowsMeter child { child' with message := child.message } →
+        -- Their messages have the same current target.
         child'.message.currentTarget = child.message.currentTarget →
+        -- The two callers then resume alike from them, at the next instruction.
         Lifts low (low.pc + 1) (resume child) (resume' child') := by
   have covers : MeterCovers low high := ready.2.1 (.inl (ready.1.2 running))
   have lowReady : MeterReady low := ready.1.1
@@ -365,9 +367,9 @@ theorem jointEvent_before {p q : Evm fork Nat × Evm fork StateGasMeter}
 
 /-- Two pairs of the joint run that send the same message from the same caller are one pair. -/
 theorem jointEvent_unique {start p q : Evm fork Nat × Evm fork StateGasMeter}
-    -- The caller and the message that both pairs send.
+    -- Take the caller and the message that both pairs send.
     {caller : Evm fork Nat} {message : Message fork}
-    -- The resumes of the two pairs.
+    -- Take the resumes of the two pairs.
     {resume resume₂ : Evm fork Nat → Except EvmError (Evm fork Nat)}
     -- The first pair of the joint run is ready.
     (startReady : JointReady bound start)
@@ -421,11 +423,11 @@ noncomputable def tableRunner (start : Evm fork Nat × Evm fork StateGasMeter) (
 
 /-- On a message of a pair of the joint run, the runner under one counter ends the other message. -/
 theorem tableRunner_eq {start : Evm fork Nat × Evm fork StateGasMeter} {boundLow : Nat}
-    -- The frames and callers of the pair, under one counter and under the state gas meter.
+    -- Take the frames and callers of the pair, under one counter and under the state gas meter.
     {low caller : Evm fork Nat} {high caller' : Evm fork StateGasMeter}
-    -- The two messages and the resume under one counter.
+    -- Take the two messages and the resume under one counter.
     {message message' : Message fork} {resume : Evm fork Nat → Except EvmError (Evm fork Nat)}
-    -- The resume under the state gas meter.
+    -- Take the resume under the state gas meter.
     {resume' : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
     -- The first pair of the joint run is ready.
     (startReady : JointReady bound start)
@@ -519,15 +521,15 @@ theorem tableRunner_error {start : Evm fork Nat × Evm fork StateGasMeter} {boun
 
 /-- The runner under one counter meets the assumption under one counter. -/
 theorem tableRunner_meets {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The assumption on the frames that end messages under the state gas meter.
+    -- Take the assumption on the frames that end messages under the state gas meter.
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
-    -- The first pair of the joint run and the bound under one counter.
+    -- Take the first pair of the joint run and the bound under one counter.
     {start : Evm fork Nat × Evm fork StateGasMeter} {boundLow : Nat}
     -- The first pair is ready.
     (startReady : JointReady bound start)
     -- The runner of the state gas meter meets its own assumption.
     (meets : Meets calleeH runChild)
-    -- That assumption on a frame that ends a covering message gives the other, gas capped.
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
     (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
       MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
       callee caller message (lowerMeter child message)) :
@@ -553,13 +555,13 @@ theorem tableRunner_meets {callee : Evm fork Nat → Message fork → Evm fork N
 
 /-- A reach under the runner of one counter, from a pair of the joint run, carries. -/
 theorem tableRunner_lift {Q : Evm fork Nat → Prop} {start : Evm fork Nat × Evm fork StateGasMeter}
-    -- The bound under one counter.
+    -- Take the bound under one counter.
     {boundLow : Nat}
     -- The first pair of the joint run is ready.
     (startReady : JointReady bound start)
     -- Each frame of `Q` has no error, or a revert.
     (ends : ∀ low, Q low → Carried low.error)
-    -- Two frames under one counter.
+    -- Take two frames under one counter.
     {low last : Evm fork Nat}
     -- Under the runner of one counter, `low` reaches `last`.
     (r : Reaches (StepBy fork boundLow (tableRunner runChild start boundLow)) low last)
@@ -635,9 +637,9 @@ end Joint
 
 /-- A triple under an assumption, over checked code, holds under the state gas meter. -/
 theorem HoareUnder.meterCovers {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The assumption on the frames that end messages under the state gas meter.
+    -- Take the assumption on the frames that end messages under the state gas meter.
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
-    -- The pre- and postcondition, and the triple under one counter.
+    -- Take the pre- and postcondition, and the triple under one counter.
     {P Q : Evm fork Nat → Prop} (h : HoareUnder fork callee P Q)
     -- Each frame of the precondition has checked code.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
@@ -667,9 +669,9 @@ theorem HoareUnder.meterCovers {callee : Evm fork Nat → Message fork → Evm f
 
 /-- A specification under an assumption, over checked code, holds under the state gas meter. -/
 theorem SpecUnder.covered {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The assumption on the frames that end messages under the state gas meter.
+    -- Take the assumption on the frames that end messages under the state gas meter.
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
-    -- The pre- and postcondition, and the specification under one counter.
+    -- Take the pre- and postcondition, and the specification under one counter.
     {P Q : Evm fork Nat → Prop} (h : SpecUnder fork callee P Q)
     -- Each frame of the precondition has checked code.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
@@ -685,7 +687,7 @@ theorem SpecUnder.covered {callee : Evm fork Nat → Message fork → Evm fork N
     (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
       MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
       callee caller message (lowerMeter child message)) :
-    -- Under the state gas meter, the specification holds from frames covering `P` to `Q` covered.
+    -- Under the state gas meter, it holds from frames covering `P` to frames covering `Q`.
     SpecUnder (Meter := StateGasMeter) fork calleeH (Covered P) (Covered Q) :=
   (HoareUnder.meterCovers h ready (fun low hq => ends low hq.2) compat).consequence
     (fun _ hp => hp) fun _ ⟨low, ⟨stopped, hq⟩, covers⟩ => by

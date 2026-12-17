@@ -101,7 +101,7 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {size : Nat}
 
 /-- Once the nonce of the creator grows, the state agrees with the old one outside the creator. -/
 private theorem agrees_incrementNonce {state caller : TransactionState} {address : Address}
-    -- The accessed keys, the same before and after.
+    -- Take the accessed keys, the same before and after.
     (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
     -- After reads of the creator and of the new address, the nonce of the creator grows.
     (hinc : ((state.recordAccountRead message.currentTarget).recordAccountRead
@@ -125,7 +125,7 @@ private theorem agrees_incrementNonce {state caller : TransactionState} {address
 
 /-- The frame after a creation, from the frame that it resumes with the effect of its callee. -/
 private theorem afterCreate_of_at {evm caller child final : Evm fork Nat} {rest : List U256}
-    -- The price, the new address, the change and whether it surely succeeds.
+    -- Take the price, the new address, the change and whether it surely succeeds.
     {cost : Nat} {address : Address} {change : Change} {sure : Bool}
     -- The memory of the frame `evm` before the creation has the size `size`.
     (hsize : evm.memory.size = size)
@@ -216,13 +216,13 @@ theorem createKind_stored
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam)
-    -- Whether the creation is CREATE2, the byte at `pc` and its opcode.
+    -- Take whether the creation is CREATE2, the byte at `pc` and its opcode.
     {create2 : Bool} {byte : UInt8} {op : Op}
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The operands, the rest of the stack, the init code and the new address.
+    -- Take the operands, the rest of the stack, the init code and the new address.
     {value start len salt : U256} {rest : List U256} {init : ByteArray} {address : Address}
-    -- The change that the message makes, and whether it surely succeeds.
+    -- Take the change that the message makes, and whether it surely succeeds.
     {change : Change} {sure : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -259,7 +259,7 @@ theorem createKind_stored
         (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount len.toNat else 0) +
         -- From Shapella, the price adds 2 gas per word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost len.toNat else 0) ≤ gas)
-    -- Each frame that ends the message has an effect, which may remake accounts, the new one too.
+    -- The init code is arbitrary, so each frame that ends the message has an assumed effect.
     (heffect : ∀ caller msg child, callee caller msg child →
       -- The creation passes on all but one 64th of the gas left, by EIP-150.
       CreateMessage message address init value (createMessageGas fork (gas -
@@ -275,7 +275,7 @@ theorem createKind_stored
       caller.state.getAccountOptional message.currentTarget =
         some { base.getAccount message.currentTarget with
           nonce := (base.getAccount message.currentTarget).nonce + 1 } →
-      -- Such a frame has the effect of the change, which may give facts of accounts.
+      -- Such a frame has the effect of the change, which may remake accounts and give facts.
       Effects change caller child ∧
         -- When `sure` is true, such a frame ends with no error.
         (sure = true → child.error = none) ∧
@@ -283,7 +283,7 @@ theorem createKind_stored
         (child.error ≠ none → failed child.output)) :
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
-      -- The frame of slots holds the value, the start, the size, the salt of CREATE2, and the rest.
+      -- It starts from a frame of slots whose stack holds value, start, size, CREATE2 salt, rest.
       (Stored code message pc (value :: start :: len :: ((if create2 then [salt] else []) ++ rest))
         size facts gas slots refund base accessed returnData)
       -- It reaches a frame of the creation after its message, with the gas the callee leaves.
@@ -346,11 +346,11 @@ theorem create_stored
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The operands, the rest of the stack, the init code and the new address.
+    -- Take the operands, the rest of the stack, the init code and the new address.
     {value start len : U256} {rest : List U256} {init : ByteArray} {address : Address}
-    -- The change that the message makes, and whether it surely succeeds.
+    -- Take the change that the message makes, and whether it surely succeeds.
     {change : Change} {sure : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -377,7 +377,7 @@ theorem create_stored
     (hdeploy : base.accountDeployable address = true)
     -- The frame has the price of the creation, with the price of init code from Shapella.
     (hgas : createBaseCost fork + (if fork ≥ .shapella then initCodeCost len.toNat else 0) ≤ gas)
-    -- Each frame that ends the message has an effect, which may remake accounts, the new one too.
+    -- The init code is arbitrary, so each frame that ends the message has an assumed effect.
     (heffect : ∀ caller msg child, callee caller msg child →
       -- The creation passes on all but one 64th of the gas left, by EIP-150.
       CreateMessage message address init value (createMessageGas fork (gas -
@@ -391,7 +391,7 @@ theorem create_stored
       caller.state.getAccountOptional message.currentTarget =
         some { base.getAccount message.currentTarget with
           nonce := (base.getAccount message.currentTarget).nonce + 1 } →
-      -- Such a frame has the effect of the change, which may give facts of accounts.
+      -- Such a frame has the effect of the change, which may remake accounts and give facts.
       Effects change caller child ∧
         -- When `sure` is true, such a frame ends with no error.
         (sure = true → child.error = none) ∧
@@ -399,7 +399,7 @@ theorem create_stored
         (child.error ≠ none → failed child.output)) :
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
-      -- The frame of slots holds the value, the start and the size of the init code.
+      -- It starts from a frame of slots whose stack holds value, start and size of the init code.
       (Stored code message pc (value :: start :: len :: rest) size facts gas slots refund base
         accessed returnData)
       -- It reaches a frame of the creation after its message, with the gas the callee leaves.
@@ -418,11 +418,11 @@ theorem create2_stored
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam)
-    -- The assumption on the frames that end messages.
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The operands, the rest of the stack, the init code and the new address.
+    -- Take the operands, the rest of the stack, the init code and the new address.
     {value start len salt : U256} {rest : List U256} {init : ByteArray} {address : Address}
-    -- The change that the message makes, and whether it surely succeeds.
+    -- Take the change that the message makes, and whether it surely succeeds.
     {change : Change} {sure : Bool}
     -- The counter is inside the code.
     (hlt : pc < code.size)
@@ -451,7 +451,7 @@ theorem create2_stored
     (hgas : createBaseCost fork + OPCODE_KECCAK256_PER_WORD * wordCount len.toNat +
         -- From Shapella, the price adds 2 gas per word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost len.toNat else 0) ≤ gas)
-    -- Each frame that ends the message has an effect, which may remake accounts, the new one too.
+    -- The init code is arbitrary, so each frame that ends the message has an assumed effect.
     (heffect : ∀ caller msg child, callee caller msg child →
       -- The creation passes on all but one 64th of the gas left, by EIP-150.
       CreateMessage message address init value (createMessageGas fork (gas -
@@ -466,7 +466,7 @@ theorem create2_stored
       caller.state.getAccountOptional message.currentTarget =
         some { base.getAccount message.currentTarget with
           nonce := (base.getAccount message.currentTarget).nonce + 1 } →
-      -- Such a frame has the effect of the change, which may give facts of accounts.
+      -- Such a frame has the effect of the change, which may remake accounts and give facts.
       Effects change caller child ∧
         -- When `sure` is true, such a frame ends with no error.
         (sure = true → child.error = none) ∧
@@ -474,7 +474,7 @@ theorem create2_stored
         (child.error ≠ none → failed child.output)) :
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
-      -- The frame of slots holds the value, the start and the size of the init code, then the salt.
+      -- It starts from a frame of slots whose stack holds value, start, size of the code, salt.
       (Stored code message pc (value :: start :: len :: salt :: rest) size facts gas slots refund
         base accessed returnData)
       -- It reaches a frame of the creation after its message, with the gas the callee leaves.

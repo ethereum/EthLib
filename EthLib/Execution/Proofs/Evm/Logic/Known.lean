@@ -318,7 +318,7 @@ theorem Known.of_at
 
 /-- A frame after a write to memory, which grew first for some ranges, is known. -/
 theorem known_of_write {memory value : ByteArray} {start length : U256}
-    -- The ranges that memory grew for, and the frame.
+    -- Take the ranges that memory grew for, and the frame.
     {ranges : List (U256 × U256)} {evm : Evm fork Nat}
     -- The written range has some bytes, since a write of no bytes touches no range.
     (hz : length ≠ 0)
@@ -626,7 +626,7 @@ theorem Known.append_memory {evm : Evm fork Nat}
 theorem mcopy_known
     -- The fork is Dencun or later, so MCOPY exists.
     (hfork : .dencun ≤ fork)
-    -- The operands of the copy, the bytes of the fact and the rest of the stack.
+    -- Take the operands of the copy, the bytes of the fact and the rest of the stack.
     {destination source length : U256} {bytes : ByteArray} {rest : List U256}
     -- The counter is within the code.
     (hlt : pc < code.size)
@@ -668,7 +668,7 @@ theorem mcopy_known
 theorem mcopy_known_within
     -- The fork is Dencun or later, so MCOPY exists.
     (hfork : .dencun ≤ fork)
-    -- The operands of the copy, the start and the bytes of the fact, and the rest of the stack.
+    -- Take the operands of the copy, the start and bytes of the fact, and the rest of the stack.
     {destination source length : U256} {base : Nat} {bytes : ByteArray} {rest : List U256}
     -- The counter is within the code.
     (hlt : pc < code.size)
@@ -796,7 +796,7 @@ theorem codecopy_known {start offset length : U256} {rest : List U256}
 theorem returndatacopy_known
     -- The fork is Byzantium or later, so RETURNDATACOPY exists.
     (hfork : .byzantium ≤ fork)
-    -- The operands of the copy and the rest of the stack.
+    -- Take the operands of the copy and the rest of the stack.
     {start offset length : U256} {rest : List U256}
     -- The counter is within the code.
     (hlt : pc < code.size)

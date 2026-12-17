@@ -393,7 +393,7 @@ theorem chargeCall
     (t : Tracks start meter low high)
     -- The value of the call, and the gas that each frame asks for.
     (value : U256) {asked asked' : Nat}
-    -- The price of the growth of memory, and the extra price of the call.
+    -- Take the price of the growth of memory, and the extra price of the call.
     (memoryCost extraGas : Nat)
     -- The call under the state gas meter may ask for more gas.
     (asks : asked ≤ asked')
@@ -445,13 +445,13 @@ theorem chargeCall
 theorem payCall
     -- The high frame tracks the low frame from `start`, with the meter `meter` of `start`.
     (t : Tracks start meter low high)
-    -- The kind and the operands of the call.
+    -- Take the kind and the operands of the call.
     (kind : CallKind) (call : CallOperands)
     -- The call under the state gas meter asks for at least the gas of the operands, as `asked`.
     {asked : U256} (asks : call.gas.toNat ≤ asked.toNat)
     -- It asks for more by at most its excess of execution gas over the counter.
     (ahead : low.gas + (asked.toNat - call.gas.toNat) ≤ high.gas.gasLeft)
-    -- The price of the growth of memory, the extra price, and the state gas of a new account.
+    -- Take the price of the growth of memory, the extra price, and the state gas of a new account.
     (memoryCost extraGas newAccount : Nat) :
     -- The low payment never reverts, and each of its successes has a related success of the other.
     Sim (fun p q =>
@@ -605,11 +605,11 @@ theorem skipCall_lifts {start low : Evm fork Nat} {meter : StateGasMeter}
 
 /-- The end of a call once it has paid lifts, when it passes on more gas. -/
 private theorem finishCall_kept
-    -- The first frame `start`, the low frame, the meter of `start` and the high frame.
+    -- Take the first frame `start`, the low frame, the meter of `start` and the high frame.
     {start low : Evm fork Nat} {meter : StateGasMeter} {high : Evm fork StateGasMeter}
     -- The high frame tracks the low frame from `start`, by a bound that starts from no meter.
     (t : Tracks start (StateGasMeter.start 0 0) low high)
-    -- The kind, the operands and the callee of the call.
+    -- Take the kind, the operands and the callee of the call.
     {kind : CallKind} {call : CallOperands} {callee : Callee}
     -- The gas that each frame passes on, the state gas of a new account and the growth of memory.
     {subCall subCall' newAccount expandBy : Nat}
@@ -850,13 +850,13 @@ theorem instruction_gas {Meter : Type} [GasMeter Meter] :
 theorem gasStep {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
     -- The instruction of GAS under one counter is `run`.
     (dispatch : instruction fork .gas = some run)
-    -- A frame under one counter.
+    -- Take a frame `low` under one counter.
     (low : Evm fork Nat) :
     -- GAS on `low` does not fail with a revert.
     run low ≠ .error .revert ∧
       -- Each success `after` of GAS on `low` has the facts below.
       ∀ after, run low = .ok after →
-        -- It keeps the fields of `low`, with the next instruction as the next counter.
+        -- It keeps the code and jump destinations of `low`, and the error of `low` while it runs.
         MeterFields low after (low.pc + 1) ∧
         -- It moves on to the next instruction.
         after.pc = low.pc + 1 ∧
@@ -867,7 +867,7 @@ theorem gasStep {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
           -- GAS on `low` under that meter succeeds with a frame `high`.
           (readFrame OPCODE_GAS fun evm => .ofNat 256 (GasMeter.gasLeft evm.gas))
             (withStateGas low meter) = .ok high ∧
-          -- Each of `after` and `high` has pushed its execution gas left, which fits a word.
+          -- Each of `after` and `high` pushed its gas left, and `high` otherwise matches `after`.
           GasPending after high := by
   rw [instruction_gas] at dispatch
   cases dispatch

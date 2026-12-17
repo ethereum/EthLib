@@ -89,7 +89,7 @@ theorem runFrame_of_processMessage [LawfulGasMeter Meter] {message : Message for
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The gas that the meter holds is at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- The result `ended` of the message, and a frame `start`.
+    -- Take the result `ended` of the message, and a frame `start`.
     {ended} {start : Evm fork Meter}
     -- The message, to code, runs from the state, the substate and the meter to `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
@@ -141,7 +141,7 @@ theorem runFrame_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The gas that the meter holds is at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- The result `ended` of the message, and a frame `start`.
+    -- Take the result `ended` of the message, and a frame `start`.
     {ended} {start : Evm fork Meter}
     -- The call or the creation runs from the state, the substate and the meter to `ended`.
     (h : (match message.target with
@@ -227,7 +227,7 @@ theorem toDeleteLe_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The gas that the meter holds is at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- The result `ended` of the message, and frames `start` and `inner`.
+    -- Take the result `ended` of the message, and frames `start` and `inner`.
     {ended} {start inner : Evm fork Meter}
     -- The call or the creation runs from the state, the substate and the meter to `ended`.
     (h : (match message.target with
