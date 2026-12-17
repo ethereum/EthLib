@@ -226,23 +226,25 @@ theorem attestationVotes_eq_of_eq {other : BeaconState preset fork}
 
 /-! ## Blocks -/
 
-/-- A list of attestations adds the votes that each casts in the state where the list starts.
-
-The fact must grow with the votes, and each attestation must add the votes that it casts.
-
-Each attestation keeps the registry and the mixes, so it casts the votes it casts at the start. -/
+/-- A list of attestations adds the votes that each casts in the state where the list starts. -/
 theorem foldlM_processAttestation_votes {parentSlot : Slot}
+    -- A fact about a set of votes and a state.
     (holds : Set (ValidatorIndex × AttestationData) → BeaconState preset fork → Prop)
+    -- The fact grows with the votes.
     (mono : ∀ {votes votes' : Set (ValidatorIndex × AttestationData)} {mid},
       holds votes mid → votes ⊆ votes' → holds votes' mid)
+    -- Each attestation adds the votes that it casts.
     (step : ∀ {votes : Set (ValidatorIndex × AttestationData)} {mid next}
       {attestation : Attestation preset fork}, holds votes mid →
         processAttestation config checks mid parentSlot attestation = .ok next →
           holds (votes ∪ attestationVotes mid attestation) next) :
+    -- For attestations, votes and two states, the fact holds of the votes at `first`.
     ∀ {attestations : List (Attestation preset fork)}
       {votes : Set (ValidatorIndex × AttestationData)} {first last : BeaconState preset fork},
       holds votes first →
+      -- The attestations, in turn, take `first` to `last`.
       attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok last →
+        -- The fact holds of those votes and the votes each attestation casts at `first`.
         holds (votes ∪ {vote | ∃ attestation ∈ attestations,
           vote ∈ attestationVotes first attestation}) last
   | [], _, _, _, start, computed => by
@@ -252,6 +254,7 @@ theorem foldlM_processAttestation_votes {parentSlot : Slot}
   | attestation :: rest, votes, first, last, start, computed => by
     rw [List.foldlM_cons, bind_ok_iff] at computed
     obtain ⟨mid, stepOk, computed⟩ := computed
+    -- Each attestation keeps the registry and mixes, so it casts at the start the votes it casts.
     have registry := processAttestation_registry stepOk
     have more := foldlM_processAttestation_votes holds mono step (step start stepOk) computed
     refine mono more fun vote chosen => ?_
