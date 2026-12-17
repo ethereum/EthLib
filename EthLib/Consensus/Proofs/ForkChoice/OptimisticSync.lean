@@ -52,18 +52,24 @@ theorem isExecutionBlock_of_glamsterdam (gloas : .glamsterdam ≤ fork)
         Vector.replicate 32 0) := by
   simp [isExecutionBlock, gloas]
 
-/-- A block may be imported optimistically exactly when its known parent allows it.
-
-The parent carries a payload, or the slot of the block is far enough before the clock.
-
-The sum of the slot and the number of slots is computed only for a parent without a payload. -/
-theorem OptimisticStore.isOptimisticCandidateBlock_eq_ok_iff {store : OptimisticStore preset fork}
+/-- A block may be imported optimistically exactly when its known parent allows it. -/
+theorem OptimisticStore.isOptimisticCandidateBlock_eq_ok_iff
+    -- The optimistic store, the slot of the clock, the count of safe slots, the block, the answer.
+    {store : OptimisticStore preset fork}
     {currentSlot safeSlots : Slot} {block : BeaconBlock preset fork} {answer : Bool} :
+    -- The check gives `answer` exactly when the facts below hold.
     store.isOptimisticCandidateBlock currentSlot block safeSlots = .ok answer ↔
+      -- The parent of the block is known.
       ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
-        ((isExecutionBlock parent = true ∧ answer = true) ∨
+        -- In the first case the parent carries a payload that is not empty.
+        ((isExecutionBlock parent = true ∧
+          -- In that case the answer is true.
+          answer = true) ∨
+          -- In the second case the parent carries no payload, or the empty one.
           (isExecutionBlock parent = false ∧ ∃ enough,
+            -- The slot of the block plus the count does not overflow, and the sum is `enough`.
             Uint64.addChecked block.slot safeSlots = .ok enough ∧
+              -- The answer is whether `enough` is at most the slot of the clock.
               answer = decide (enough ≤ currentSlot))) := by
   unfold isOptimisticCandidateBlock
   cases found : store.blocks[block.parentRoot]? with
@@ -485,12 +491,23 @@ private theorem payloadsOnChain_some_head (gloas : .glamsterdam ≤ fork) {hash 
       · exact ih filtered
 
 /-- When the filter keeps a root that a list holds once, it goes on as from that root alone. -/
-private theorem payloadsOnChain_split (gloas : .glamsterdam ≤ fork) {root : Root}
-    {block : BeaconBlock preset fork} (known : store.blocks[root]? = some block)
-    {before after : List Root} (distinct : (before ++ root :: after).Nodup)
+private theorem payloadsOnChain_split
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {root : Root} {block : BeaconBlock preset fork}
+    -- The block of `root` is known.
+    (known : store.blocks[root]? = some block)
+    -- The roots before and after `root` in the list.
+    {before after : List Root}
+    -- The list holds no root twice.
+    (distinct : (before ++ root :: after).Nodup)
+    -- The hash that the first kept payload must have, if any.
     (expected : Option Hash32)
+    -- The filter keeps `root`.
     (member : root ∈ store.payloadsOnChain gloas expected (before ++ root :: after)) :
+    -- The filter gives some roots `kept`, then `root`, then the filter of the roots after it.
     ∃ kept, store.payloadsOnChain gloas expected (before ++ root :: after) =
+      -- That last filter expects the parent block hash of the bid of the block.
       kept ++ root :: store.payloadsOnChain gloas
         (some (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) after := by
   induction before generalizing expected with
@@ -714,16 +731,25 @@ private theorem payloadsOnChain_some (gloas : .glamsterdam ≤ fork) (hash : Has
       · simpa [payloadsOnChain, known, named, Ne.symm named] using ih
 
 /-- From Gloas, the payload chain of a block continues at the first root of its chain that it names.
-
-That root is the first ancestor whose bid names the parent block hash of the bid of the block. -/
-private theorem payloadChain_eq_cons (gloas : .glamsterdam ≤ fork) {root : Root}
-    {block : BeaconBlock preset fork} {all : List Root}
-    (found : store.blocks[root]? = some block) (chained : store.chain root = .ok (root :: all)) :
+-/
+private theorem payloadChain_eq_cons
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The root, its block and the ancestors on its chain.
+    {root : Root} {block : BeaconBlock preset fork} {all : List Root}
+    -- The block of `root` is known.
+    (found : store.blocks[root]? = some block)
+    -- The chain of `root` is `root`, then `all`.
+    (chained : store.chain root = .ok (root :: all)) :
+    -- The payload chain of `root` is `root`, then what follows.
     store.payloadChain root = .ok (root ::
+      -- The first ancestor whose bid names the block hash that the block builds on decides.
       match all.find? (fun ancestor => (store.blocks[ancestor]?).any fun known =>
           (known.body.signedExecutionPayloadBid gloas).message.blockHash ==
             (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) with
+      -- Without such an ancestor, nothing follows.
       | none => []
+      -- With such an ancestor, its payload chain follows, or nothing when that fails.
       | some next => (store.payloadChain next).toOption.getD []) := by
   rw [payloadChain_of_glamsterdam store gloas, chained]
   show Except.ok (store.payloadsOnChain gloas none (root :: all)) = _
@@ -744,19 +770,26 @@ private theorem payloadChain_eq_cons (gloas : .glamsterdam ≤ fork) {root : Roo
     rw [suffix_eq_of_nodup distinct whole, payloadChain_of_glamsterdam store gloas, restOk]
     rfl
 
-/-- From Gloas, the payload chain of a block goes on at the first ancestor that its bid names.
-
-That ancestor is the first root of the chain below the block whose bid names the parent block hash.
-
-Its chain and its payload chain are found, and the payload chain of the block is the block on it. -/
-theorem payloadChain_of_find?_some (gloas : .glamsterdam ≤ fork) {root next : Root}
-    {block : BeaconBlock preset fork} {all : List Root}
-    (found : store.blocks[root]? = some block) (chained : store.chain root = .ok (root :: all))
+/-- From Gloas, the payload chain of a block goes on at the first ancestor that its bid names. -/
+theorem payloadChain_of_find?_some
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The root, the ancestor `next`, the block and the ancestors on the chain.
+    {root next : Root} {block : BeaconBlock preset fork} {all : List Root}
+    -- The block of `root` is known.
+    (found : store.blocks[root]? = some block)
+    -- The chain of `root` is `root`, then `all`.
+    (chained : store.chain root = .ok (root :: all))
+    -- The first root of `all` whose bid names the block hash that the block builds on is `next`.
     (named : all.find? (store.namesBlockHash gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) = some next) :
+    -- The block of `next` is known.
     ∃ nextBlock rest, store.blocks[next]? = some nextBlock ∧
+      -- The chain of `next` is `next`, then `rest`.
       store.chain next = .ok (next :: rest) ∧
+      -- The payload chain of `next` is found, as `tail`.
       ∃ tail, store.payloadChain next = .ok tail ∧
+        -- The payload chain of `root` is `root`, then `tail`.
         store.payloadChain root = .ok (root :: tail) := by
   have member : next ∈ root :: all := List.mem_cons_of_mem _ (List.mem_of_find?_eq_some named)
   obtain ⟨-, rest, restOk, -⟩ := chain_suffix store chained member
@@ -1005,21 +1038,32 @@ theorem latestVerifiedNode_of_full_optimistic (gloas : .glamsterdam ≤ fork)
       subst againFound
       simp [full, optimistic]
 
-/-- From Gloas, an optimistic node that is not full climbs to the node of its parent.
-
-The block is not of genesis, and the store knows the payload it builds on and the parent. -/
-theorem latestVerifiedNode_climb (gloas : .glamsterdam ≤ fork) {node : ForkChoiceNode}
-    {block parent : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block)
+/-- From Gloas, an optimistic node that is not full climbs to the node of its parent. -/
+theorem latestVerifiedNode_climb
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The node, its block and the parent of that block.
+    {node : ForkChoiceNode} {block parent : BeaconBlock preset fork}
+    -- The block of the node is known.
+    (found : store.blocks[node.root]? = some block)
+    -- The node is not full.
     (notFull : node.payloadStatus ≠ .full)
+    -- The parent root of the block is not zero, so the block is not of genesis.
     (notGenesis : block.parentRoot ≠ Vector.replicate 32 0)
+    -- A known block names the payload that the block builds on.
     (known : store.knowsPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true)
+    -- That payload is optimistic.
     (optimistic : store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true)
+    -- The parent of the block is known.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent sits at a lower slot than the block.
     (lower : parent.slot < block.slot) :
+    -- The walk from the node gives what the walk from the node of the parent gives.
     store.latestVerifiedNode gloas node =
       store.latestVerifiedNode gloas
+        -- That parent node has the payload status on which the block builds.
         ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩ := by
   conv_lhs => rw [latestVerifiedNode]
   split
@@ -1104,19 +1148,23 @@ theorem isHeadOptimistic_of_full {config : Config} (gloas : .glamsterdam ≤ for
   simp only [isNodeOptimistic, found, full]
   rfl
 
-/-- From Gloas, an empty or pending head is optimistic exactly when the payload it builds on is.
-
-That payload is the one whose block hash is the parent block hash of the bid of the head.
-
-A known block must name it.
-
-The store and the head block, by the epoch of its slot, are from Gloas. -/
-theorem isHeadOptimistic_of_not_full {config : Config} (gloas : .glamsterdam ≤ fork)
-    (notFull : store.head.payloadStatus ≠ .full) {block : BeaconBlock preset fork}
+/-- From Gloas, an empty or pending head is optimistic exactly when the payload it builds on is. -/
+theorem isHeadOptimistic_of_not_full
+    -- The configuration.
+    {config : Config}
+    -- The store is from Gloas.
+    (gloas : .glamsterdam ≤ fork)
+    -- The head is not full, so it is empty or pending.
+    (notFull : store.head.payloadStatus ≠ .full)
+    {block : BeaconBlock preset fork}
+    -- The block of the head is known.
     (found : store.blocks[store.head.root]? = some block)
+    -- The head block is from Gloas, by the epoch of its slot.
     (late : .glamsterdam ≤ blockFork config block)
+    -- A known block names the payload that the head builds on, by the parent block hash of its bid.
     (known : store.knowsPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true) :
+    -- The check of the head gives whether that payload is optimistic.
     store.isHeadOptimistic config = .ok (store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
   rw [isHeadOptimistic, store.isNodeOptimisticAtFork_of_gloas gloas found late]
@@ -1850,16 +1898,28 @@ theorem AncestorClosed.removeFullDescendants (gloas : .glamsterdam ≤ fork)
       (closed.parents _ _ _ (fromBefore _ _ found) (same ▸ parentFound))⟩
 
 variable {store} in
-/-- From Gloas, the fork choice store knows each optimistic root that stays after both removals.
-
-It must know each optimistic root before them, be ancestor closed, and have linked bids. -/
-theorem contains_of_removeFullDescendants (gloas : .glamsterdam ≤ fork)
-    {forkChoice : Store preset fork} (closed : store.AncestorClosed forkChoice)
+/-- From Gloas, the fork choice store knows each optimistic root that stays after both removals. -/
+theorem contains_of_removeFullDescendants
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The store of the fork choice.
+    {forkChoice : Store preset fork}
+    -- Its blocks are blocks of the optimistic store, and keep the parents known there.
+    (closed : store.AncestorClosed forkChoice)
+    -- The fork choice store has linked bids.
     (linked : forkChoice.LinkedBids)
-    (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root) {first : Root}
-    {kept : OptimisticStore preset fork} (invalidated : store.onInvalidatedPayload first = .ok kept)
+    -- The fork choice store knows each optimistic root before the removals.
+    (tracked : ∀ root ∈ store.optimisticRoots, forkChoice.blocks.contains root)
+    -- The first invalid block and the optimistic store after.
+    {first : Root}
+    {kept : OptimisticStore preset fork}
+    -- The optimistic store drops the roots whose payload chain holds `first`, giving `kept`.
+    (invalidated : store.onInvalidatedPayload first = .ok kept)
+    -- The fork choice store after.
     {after : Store preset fork}
+    -- The removal from Gloas of the payload of `first` gives `after`.
     (removed : forkChoice.removeFullDescendants gloas first = .ok after) :
+    -- The fork choice store after knows each optimistic root that stays.
     ∀ root ∈ kept.optimisticRoots, after.blocks.contains root := fun root stays => by
   -- An optimistic root that stays is one that the fork choice keeps.
   have optimistic := ((onInvalidatedPayload_spec store invalidated).1 root |>.mp stays).1

@@ -262,16 +262,22 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
     Except.pure, Except.ok.injEq] at boost
   rw [← boost]
 
-/-- No held block builds on a held block of the current slot, in a store with a forward clock.
-
-Each held block is at or before the current slot, and each child is after its parent. -/
+/-- No held block builds on a held block of the current slot, in a store with a forward clock. -/
 theorem ForwardReachable.not_parentRoot_of_current {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork}
+    -- The handlers build the store from the anchor, and no tick sets its time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
-    (positive : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Slots last a positive time.
+    (positive : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each held block whose parent is held sits at a later slot than its parent.
     (lower : store.ParentsBelow) {root : Root} {block : BeaconBlock preset fork}
+    -- The store holds `block` under `root`.
     (found : store.blocks[root]? = some block)
+    -- The current slot of the store is the slot of that block.
     (current : store.getCurrentSlot config = .ok block.slot) :
+    -- No block that the store holds names `root` as its parent.
     ∀ (child : Root) (other : BeaconBlock preset fork), store.blocks[child]? = some other →
       other.parentRoot ≠ root := by
   intro child other childFound builds
@@ -506,19 +512,24 @@ private theorem Handles.recordsTimely {initial : Store preset fork}
       simp [early]
     · exact absurd (Std.TreeMap.contains_eq_isSome_getElem?.trans (by simp [held])) old
 
-/-- A store records as timely each held block of the slot of its clock, before the deadline.
-
-The deadline is the time into the slot at which the attestations are due.
-
-The store must not hold the block at the start of the execution. -/
+/-- A store records as timely each held block of the slot of its clock, before the deadline. -/
 theorem Execution.blockTimeliness_eq_true
+    -- An execution of the fork choice, a node `u` and an event count `n`.
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν} {n : ℕ}
     {root : Root} {block : BeaconBlock preset fork} {elapsed due : UInt64}
+    -- The store of `u` at the start of the execution does not hold `root`.
     (fresh : (e.start u).blocks[root]? = none)
+    -- At event `n`, the store of `u` holds `block` under `root`.
     (held : ((e.world n).state u).blocks[root]? = some block)
+    -- Its current slot there is the slot of the block.
     (current : ((e.world n).state u).getCurrentSlot config = .ok block.slot)
+    -- The time into the slot there is `elapsed`.
     (into : ((e.world n).state u).getTimeIntoSlotMs config = .ok elapsed)
-    (dueOk : getAttestationDueMs config fork = .ok due) (early : elapsed < due) :
+    -- The attestations of a slot are due at the time `due` into it.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- The time into the slot is less than `due`.
+    (early : elapsed < due) :
+    -- The store there records the block as timely.
     ((e.world n).state u).blockTimeliness[root]? = some true := by
   -- The block entered the store at an earlier event, since the store did not hold it at the start.
   --

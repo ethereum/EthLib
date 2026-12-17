@@ -279,17 +279,25 @@ private theorem KeepsRoots.processSlot {cached : BeaconState preset fork}
   rw [Nat.sub_mul, Nat.one_mul] at lo
   exact Nat.mod_ne_of_sub_lt (by omega) (by omega) same'
 
-/-- The slots up to the first slot of the next epoch end as justification on the original state.
-
-The last of them runs the epoch transition, on a state that reads the same values. -/
+/-- The slots up to the first slot of the next epoch end as justification on the original state. -/
 private theorem advanceSlots_outcome
+    -- The ring of block roots holds at least two epochs of slots.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Justification and finalization on `state` give `tip`.
     (pulled : processJustificationAndFinalization state = .ok tip) :
+    -- For a count and two states, `moved` is `state` but for its slot and the fields a slot caches.
     ∀ {count : Nat} {moved after : BeaconState preset fork}, Moved state moved →
-      KeepsRoots state moved → state.slot.toNat ≤ moved.slot.toNat →
+      -- It reads the block roots of `state` at slots before its slot, from the previous epoch on.
+      KeepsRoots state moved →
+      -- Its slot is the slot of `state` or later.
+      state.slot.toNat ≤ moved.slot.toNat →
+      -- Its slot plus `count + 1` is the first slot of the next epoch of `state`.
       moved.slot.toNat + count + 1 =
         ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat →
-      advanceSlots config checks (count + 1) moved = .ok after → SameOutcome tip after
+      -- Advancing it by `count + 1` slots gives `after`.
+      advanceSlots config checks (count + 1) moved = .ok after →
+      -- The state `after` has the three checkpoints and the justification bits of `tip`.
+      SameOutcome tip after
   | count, moved, after, same, keeps, low, total, computed => by
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨stepped, steppedOk, rest⟩ := computed
@@ -304,6 +312,7 @@ private theorem advanceSlots_outcome
       apply UInt64.toNat_inj.mp
       rw [getCurrentEpoch_toNat run.cached, cachedSlot]
       exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.add_mul, Nat.one_mul]; omega)
+    -- The last slot runs the epoch transition, on a state that reads the same values.
     cases count with
     | zero =>
       simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at rest

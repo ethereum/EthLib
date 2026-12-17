@@ -271,18 +271,20 @@ structure ReachableRules (config : Config) (allowed : SignatureChecks → Prop)
   /-- A quiet step keeps the property. -/
   quiet : ∀ {store after : Store preset fork}, P store → QuietStep store after → P after
 
-/-- Rules for a property that reads only the blocks and their states.
-
-A quiet step keeps both maps, so it keeps the property. -/
+/-- Rules for a property that reads only the blocks and their states. -/
 theorem ReachableRules.of_maps {allowed : SignatureChecks → Prop} {P : Store preset fork → Prop}
+    -- The property holds at the store built from the anchor.
     (anchor : ∀ {store : Store preset fork},
       getForkchoiceStore config anchorState anchorBlock = .ok store → P store)
+    -- A block with allowed checks keeps the property, from a reachable store.
     (block : ∀ {store after : Store preset fork} {checks : SignatureChecks}
         {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork},
       allowed checks → Reachable config anchorState anchorBlock store → P store →
         store.onBlock config checks sources signed = .ok after → P after)
+    -- The property passes to any store with the same blocks and the same states.
     (maps : ∀ {store after : Store preset fork}, P store → after.blocks = store.blocks →
       after.blockStates = store.blockStates → P after) :
+    -- The property meets the rules, since a quiet step keeps both maps.
     ReachableRules config allowed anchorState anchorBlock P :=
   ⟨anchor, block, fun holds step => maps holds step.blocks step.blockStates⟩
 

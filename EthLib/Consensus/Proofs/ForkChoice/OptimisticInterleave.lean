@@ -108,13 +108,22 @@ variable {config : Config} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork}
 
 /-- A new block in both stores keeps the facts. -/
-private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore preset fork}
+private theorem InterleavedHolds.importBlock
+    -- The two stores, the store after, the orphan parent, the inputs of the block and its root.
+    {optimistic : OptimisticStore preset fork}
     {store after : Store preset fork} {orphanParent : Root} {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} {root : Root}
+    -- The two stores keep the facts, with the given orphan parent.
     (holds : InterleavedHolds optimistic store orphanParent)
-    (rooted : SszType.hashTreeRoot signed.message = .ok root) (fresh : store.blocks[root]? = none)
+    -- The new block has the root `root`.
+    (rooted : SszType.hashTreeRoot signed.message = .ok root)
+    -- The store does not know that root.
+    (fresh : store.blocks[root]? = none)
+    -- The block handler takes the signed block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- The root differs from the orphan parent.
     (notOrphanParent : root ≠ orphanParent) :
+    -- The optimistic store with the new block at its root and the store after keep the facts.
     InterleavedHolds { optimistic with blocks := optimistic.blocks.insert root signed.message }
       after orphanParent := by
   obtain ⟨closed, linked, unknownBefore, hashes, bids, tracked, orphansLe⟩ := holds
@@ -203,17 +212,24 @@ private theorem InterleavedHolds.importBlock {optimistic : OptimisticStore prese
     · exact orphansLe r o b ob before orphanBefore otherFound
 
 /-- A store that keeps only blocks of a store keeps its unknown orphan parent and its orphan order.
-
-The store after must be linked with that orphan parent. -/
-private theorem InterleavedHolds.orphans_of_blocks {store after : Store preset fork}
-    {orphanParent : Root} (unknown : store.blocks[orphanParent]? = none)
+-/
+private theorem InterleavedHolds.orphans_of_blocks
+    -- The store, the store after and the orphan parent.
+    {store after : Store preset fork} {orphanParent : Root}
+    -- The store does not know the orphan parent.
+    (unknown : store.blocks[orphanParent]? = none)
+    -- In the store, each known block with an unknown parent sits at or below every known block.
     (orphansLe : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
       store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot)
+    -- Each block of the store after is a block of the store, at the same root.
     (kept : ∀ (root : Root) (block : BeaconBlock preset fork),
       after.blocks[root]? = some block → store.blocks[root]? = some block)
+    -- The store after is linked with that orphan parent.
     (linked : after.Linked orphanParent) :
+    -- The store after does not know the orphan parent.
     after.blocks[orphanParent]? = none ∧
+      -- There, each known block with an unknown parent sits at or below every known block.
       ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
         after.blocks[root]? = some block → after.blocks[block.parentRoot]? = none →
         after.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot := by
@@ -229,19 +245,27 @@ private theorem InterleavedHolds.orphans_of_blocks {store after : Store preset f
     exact orphansLe r o b ob (kept _ _ found) (named ▸ unknown) (kept _ _ otherFound)
 
 /-- The steps keep the facts, with the parent root of the anchor as the orphan parent. -/
-private theorem Interleaved.holds {optimistic : OptimisticStore preset fork}
+private theorem Interleaved.holds
+    -- The optimistic store and the store of the fork choice.
+    {optimistic : OptimisticStore preset fork}
     {store : Store preset fork}
+    -- The two stores come from the anchor through the steps, in any order.
     (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    -- The anchor block sits at or below the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- From Gloas, two hashes of the anchor state come from the bid of the anchor block.
     (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      -- The latest block hash of the state is the block hash or the parent block hash of the bid.
       (anchorState.latestBlockHash gloas =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         anchorState.latestBlockHash gloas =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      -- The latest bid of the state has the block hash or the parent block hash of the bid.
       ((anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         (anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash)) :
+    -- The two stores keep the facts, with the parent root of the anchor as the orphan parent.
     InterleavedHolds optimistic store anchorBlock.parentRoot := by
   induction interleaved with
   | start reachable unknown same tracked =>

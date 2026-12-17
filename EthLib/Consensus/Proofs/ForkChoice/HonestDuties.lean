@@ -297,20 +297,32 @@ private theorem computeSlotAtTimeMs_inside {config : Config} {genesisTimeMs due 
     (by simp [computeTimeAtSlotMs, Uint64.mulChecked, Uint64.addChecked,
       bind, Except.bind, genesisTimeMs.toNat_lt]) round inSlot
 
-/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head.
-
-The clock of the store is in epoch zero, and both checkpoints are the anchor. -/
+/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head. -/
 theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
+    -- The anchor state, the anchor block and its root.
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {anchorRoot : Root} (before : fork < .glamsterdam)
+    {anchorRoot : Root}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The blocks of the store are the anchor block alone, under its root.
     (blocks : store.blocks =
       (∅ : Std.TreeMap Root (BeaconBlock preset fork)).insert anchorRoot anchorBlock)
+    -- The block states of the store are the anchor state alone, under that root.
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
+    -- The justified checkpoint is the anchor root at the current epoch of the anchor state.
     (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    -- The finalized checkpoint is that same checkpoint.
     (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
-    (epoch : store.getCurrentStoreEpoch config = .ok 0) (stateZero : anchorState.slot = 0)
-    (blockZero : anchorBlock.slot = 0) (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The clock of the store is in epoch zero.
+    (epoch : store.getCurrentStoreEpoch config = .ok 0)
+    -- The anchor state sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The anchor block sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
+    -- The parent root of the anchor block is not the anchor root.
+    (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The head is the pending node of the anchor block.
     store.getHead config = .ok ⟨anchorRoot, .pending⟩ := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   have epochZero : getCurrentEpoch anchorState = 0 := by
@@ -339,40 +351,64 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
   rw [Store.getHeadFrom, none]
   rfl
 
-/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head.
-
-The clock of the store is at slot zero, and both checkpoints are the anchor. -/
+/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head. -/
 theorem getHead_anchor {config : Config} {store : Store preset fork}
+    -- The anchor state, the anchor block and its root.
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {anchorRoot : Root} (before : fork < .glamsterdam)
+    {anchorRoot : Root}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The blocks of the store are the anchor block alone, under its root.
     (blocks : store.blocks =
       (∅ : Std.TreeMap Root (BeaconBlock preset fork)).insert anchorRoot anchorBlock)
+    -- The block states of the store are the anchor state alone, under that root.
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (BeaconState preset fork)).insert anchorRoot anchorState)
+    -- The justified checkpoint is the anchor root at the current epoch of the anchor state.
     (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
+    -- The finalized checkpoint is that same checkpoint.
     (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
-    (current : store.getCurrentSlot config = .ok 0) (stateZero : anchorState.slot = 0)
-    (blockZero : anchorBlock.slot = 0) (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The clock of the store is at slot zero.
+    (current : store.getCurrentSlot config = .ok 0)
+    -- The anchor state sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The anchor block sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
+    -- The parent root of the anchor block is not the anchor root.
+    (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The head is the pending node of the anchor block.
     store.getHead config = .ok ⟨anchorRoot, .pending⟩ :=
   -- Slot zero is in epoch zero.
   getHead_anchor_of_epoch before blocks states justified finalized
     (by simp [Store.getCurrentStoreEpoch, current, computeEpochAtSlot, bind, Except.bind, pure,
       Except.pure]) stateZero blockZero parent
 
-/-- Before Electra, a store reads a vote with the first seat of a committee as that seat alone.
-
-The store holds the state of the target, and the committee is that of the data there. -/
+/-- Before Electra, a store reads a vote with the first seat of a committee as that seat alone. -/
 private theorem readsAttestation_firstSeat {config : Config} {store : Store preset fork}
-    {state : BeaconState preset fork} (before : fork < .pectra)
+    -- A beacon state.
+    {state : BeaconState preset fork}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- An attestation.
     {attestation : Attestation preset fork}
+    -- The store holds `state` as the state of the target of the attestation.
     (stored : store.checkpointStates[attestation.data.target]? = some state)
+    -- A committee.
     {committee : Array ValidatorIndex}
+    -- The committee is the committee of index zero at slot zero, in `state`.
     (committeeOk : getBeaconCommittee state 0 0 = .ok committee)
-    (slotZero : attestation.data.slot = 0) (indexZero : attestation.data.index = 0)
+    -- The attestation names slot zero.
+    (slotZero : attestation.data.slot = 0)
+    -- The attestation names committee index zero.
+    (indexZero : attestation.data.index = 0)
+    -- The validator `v` holds the first seat of the committee.
     {v : ValidatorIndex} (first : committee[0]? = some v)
+    -- The aggregation bits have one bit per seat, set for the first seat alone.
     (bits : attestation.aggregationBits.bits =
       Array.ofFn fun seat : Fin committee.size => decide (seat.val = 0)) :
+    -- With signature checks that accept all, the store reads an indexed attestation.
     ∃ indexed, ReadsAttestation config .acceptAll store attestation indexed ∧
+      -- Its attesting indices are `v` alone.
       indexed.attestingIndices.data.toList = [v] := by
   have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
   have notGloas : fork < .glamsterdam := Nat.lt_trans before (by decide)

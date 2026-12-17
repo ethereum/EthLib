@@ -45,13 +45,22 @@ theorem Execution.exists_maySign_of_signed {n : ℕ} {m : Message preset fork}
 
 /-- One attestation witnesses both the signature and the accepted origin of a latest vote. -/
 theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) {u : ValidatorIndex} (receiver : u ∈ J) {n : ℕ}
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The receiver `u` is honest.
+    {u : ValidatorIndex} (receiver : u ∈ J) {n : ℕ}
     {v : ValidatorIndex} {message : LatestMessage fork}
+    -- At event `n`, the store of `u` holds `message` as the latest message of `v`.
     (found : ((e.world n).state u).latestMessages[v]? = some message) :
+    -- Some attestation and some message `m` of the view of `u` there exist.
     ∃ attestation : Attestation preset fork, ∃ m ∈ (e.world n).view u,
+      -- The latest message is the vote of the attestation.
       message = LatestMessage.ofAttestation attestation ∧
+      -- The message `m` signs the data of the attestation for `v`.
       (v, attestation.data) ∈ statements config checks anchorState anchorBlock m ∧
+      -- The store holds the facts behind the vote of `v` from that attestation.
       ((e.world n).state u).VoteOrigin config v attestation := by
   let Origin := fun (view : Set (Message preset fork)) (store : Store preset fork) =>
     ∀ (v : ValidatorIndex) (message : LatestMessage fork),
