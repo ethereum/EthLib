@@ -322,7 +322,9 @@ theorem validatePayloadAttestationMessage_eq_accept
 
 The committee is read in the state after the voted block, which is at that slot.
 
-The vote also carries a valid signature of that member, under the attester domain of the slot. -/
+The signature checks accept the vote's signature by that member.
+
+They check it under the committee's domain at the epoch of the slot. -/
 theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
     (accepted : validatePayloadAttestationMessage config checks seen store gloas message
       currentTimeMs = .ok accept) :

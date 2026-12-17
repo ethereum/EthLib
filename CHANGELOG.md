@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, a payload attestation that gossip accepts names a member of the payload timeliness committee of its slot ([#6494](https://github.com/ethereum/EthLib/pull/6494)).
   Its block is at that slot, and the committee is read in the state after that block.
-  The vote carries a valid signature of that member.
+  The signature checks accept the vote's signature by that member, under the committee's domain at the epoch of the slot.
   `exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (new, `Consensus/Proofs/Gossip/Payload.lean`) states it.
   No existing statement changes.
 
