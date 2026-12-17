@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
+- In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#6535](https://github.com/ethereum/EthLib/pull/6535), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
   `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
   A number is hex after `0x`, decimal, or a JSON number; a missing beneficiary, mix hash, base fee or excess blob gas takes its default.
   `ofEntries_isOk_iff`, `ofEntries_accounts`, `ofEntries_storage` and `mem_accounts_ofEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and what that state holds.
@@ -4849,7 +4849,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `Entry` and `ofEntries` move from `Execution/Exports/State.lean` to `Execution/State/Alloc.lean`, so the genesis reader shares them ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- In Lean, `Entry` and `ofEntries` move from `Execution/Exports/State.lean` to `Execution/State/Alloc.lean`, so the genesis reader shares them ([#6535](https://github.com/ethereum/EthLib/pull/6535)).
   Their namespace is now `EthLib.Execution.State` in place of `EthLib.Execution.State.Exports`, and the fold step is the new `addEntry`.
   Migration: write `State.Entry` and `State.ofEntries`.
 
