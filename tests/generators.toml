@@ -269,6 +269,11 @@ computes = "nothing: the error groups of execution-apis, written by its authors"
 version = "execution-apis 074c220c6a19b89f5c75642c23a44e036c35a60c"
 source = "https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups"
 
+[generators."EIP-7643 text"]
+computes = "nothing: the accumulator root and the epoch roots in the text of EIP-7643, copied by its authors"
+version = "EIP-7643 at EIPs edba685d"
+source = "bindings/python/tests/history/eip7643/eip-7643.md.txt"
+
 [generators."EIP-779 text"]
 computes = "nothing: the list of accounts in the text of EIP-779, copied by its author"
 version = "EIP-779 at EIPs edba685d"
@@ -727,6 +732,15 @@ cases = ["eip7951_cases.json"]
 subset = "the three cases whose Name has no wycheproof/ prefix: two invalid public keys and the reference point"
 generator = "not established"
 checked = "the Name of each case, and ethereum/EIPs#9833, which adds the asset with no description"
+
+[[directories."bindings/python/tests/history/eip7643"]]
+cases = ["**"]
+generator = "EIP-7643 text"
+
+[[directories."bindings/python/tests/history/header_proofs"]]
+cases = ["**"]
+generator = "not established"
+checked = "the headers with proofs of mainnet and the beacon data they reach; portal-spec-tests names no exporting tool"
 
 [[directories."bindings/python/tests/state/dao"]]
 cases = ["**"]

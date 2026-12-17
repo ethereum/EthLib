@@ -2272,6 +2272,29 @@ def bindings : List Binding := [
   ⟨"ere_file_name", `EthLib.Execution.History.Exports.ereFileNameOf,
     "(network: str, data: bytes) -> str",
     [`EthLib.Execution.History.EreError], some "EreError"⟩,
+  ⟨"history_frozen_accumulator_root",
+    `EthLib.Execution.History.Exports.frozenAccumulatorRootOf,
+    "(epochs: list[bytes]) -> bytes",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_check_mainnet_epoch_roots", `EthLib.Execution.History.checkMainnetEpochRoots,
+    "(epochs: list[bytes]) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_verify_header_proof", `EthLib.Execution.History.verifyHeaderProof,
+    "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
+      "block_summary_roots: list[bytes], header: bytes, proof_type: int, proof: bytes) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_verify_ere_proof", `EthLib.Execution.History.verifyEreProof,
+    "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
+      "block_summary_roots: list[bytes], header: bytes, " ++
+      "proof: tuple[int | None, bytes] | None) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_verify_e2hs_proof", `EthLib.Execution.History.verifyE2hsProof,
+    "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
+      "block_summary_roots: list[bytes], header: bytes, proof: bytes) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_check_epoch_root", `EthLib.Execution.History.checkEpochRoot,
+    "(epoch_roots: list[bytes], starting_number: int, accumulator: bytes) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
   ⟨"era_decode", `EthLib.Consensus.History.Exports.decodeEraOf,
     "(name: str, config: dict[str, Any] | None, data: bytes) -> " ++
       "tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, " ++

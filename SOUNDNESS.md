@@ -4960,10 +4960,10 @@ No block of nonzero difficulty comes after one of zero difficulty, so the blocks
 The document defines the accumulator only for files with history before the Merge, so EthLib rejects one without total difficulties.
 An accumulator covers the blocks of nonzero difficulty (`decodeEre_accumulator`).
 The document says that the proof of block 0 must be ignored on a network that starts with proof of stake.
-A file does not name its network, so EthLib ignores the proof of block 0 in every file, and keeps its record unread.
-So EthLib accepts any bytes there, also on a network with a history before the Merge.
+A file does not name its network, so the decoder keeps the proof record of block 0 unread and accepts any bytes there.
+The header proof check reads it when the configuration puts block 0 before the Merge, as the section on header proofs says.
 The chain checks of the numbers, the parent hashes and the total difficulties are EthLib's, as for era1 files.
-EthLib reads the type of each proof, but not the proof itself, and reads each receipt list only as one RLP item.
+EthLib reads each receipt list only as one RLP item; [the header proofs of history files](#the-header-proofs-of-history-files) covers the proofs.
 
 ### The block index of an e2hs file
 
@@ -4978,10 +4978,63 @@ A reader that follows the BlockIndex text looks for each header at the wrong pos
 
 The document says that every file holds 8192 blocks in a row, and EthLib reads that as exactly 8192 (`decodeE2hs_blocks_length`).
 The chain checks of the numbers and the parent hashes are EthLib's, as for era1 files.
-EthLib reads the header with its proof as the SSZ container of the Portal network, but not the proof itself.
+EthLib reads the header with its proof as the SSZ container of the Portal network; the next section covers the proof.
 It reads the body and the receipts only as one RLP item each (`decodeE2hs_parts`).
 It reads the grammar so that no other record takes a type of the document (`decodeE2hs_others`).
 The document does not require the first number to be a multiple of 8192, and EthLib does, as the published files and their names do.
+
+### The header proofs of history files
+
+A header proof ties a header of a history file to the canonical chain, through roots that the verifier trusts.
+The [Portal history network](https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header) defines five proofs, which the ere document numbers 0 to 4.
+Before the Merge, the block hash climbs a branch of 15 nodes to the root of its epoch in the accumulator of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643).
+After it, the block hash climbs to the root of a beacon block, and that root climbs to a historical root, or from Capella to a block summary root.
+From Gloas, the leaf is the parent block hash of the bid of the next beacon block, which only a revealed payload sets.
+`verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
+`verifyHeaderProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that check as the fork of the header, then the climbs of the proof object.
+`verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (`Execution/Proofs/History/HeaderProof.lean`) state that two accepted climbs of one place open one block hash, or a search over the two climbs names a SHA-256 collision.
+The binding theorems of `verifyProofObject` and `verifyE2hsSummaries` (same file) carry this to each proof type: two proof objects of one type that pass for one block number, or for one slot from the Merge, open one block hash, or a search names a collision.
+`accumulatorProofIndex_gindex` ties the place of the accumulator climb to the hash field of the record of the block.
+These theorems show that two proofs that pass agree; they do not show that the honest proof of a canonical block passes.
+That needs the node of the block hash in a real beacon block to be the hash of its payload, which `BeaconBlockBody.nodeRoot_executionBlockHash` (`Consensus/Proofs/LightClient/Execution.lean`) shows for the node of the body from Capella until Gloas, `BeaconBlockBody.nodeRoot_parentBlockHash` (same file) from Gloas, and nothing yet for Bellatrix.
+The Python suite checks it on the published mainnet e2hs file of era 0 and on the pinned Portal vectors.
+The test of the proof from the historical roots computes its one root from the pinned historical batch, and no vector yet holds a proof from Gloas.
+
+Each proof type fixes the node of the block hash in the beacon block of its fork, but the slot of the proof is not checked against that fork.
+A slot of another fork names a node that holds another field there, such as a fixed zero subtree or a deposit.
+A proof that passes at such a slot needs a header whose Keccak-256 hash is that node.
+When the node lies below a leaf chunk, it needs a SHA-256 preimage of that chunk, or, when the chunk is a public root, of a lower node.
+EthLib assumes both infeasible.
+The verifier also must pass every historical root: with one root missing, each summary is read one period off, so the proofs from Capella fail.
+
+The generalized index of the leaf in a beacon block is a number in EthLib, since the execution layer does not import the beacon containers.
+Each number has its derivation in a comment, from the field positions of the beacon block, its body and its payload or bid.
+`executionProofGindex_eq` and the two theorems after it (`Engine/Proofs/HeaderProofGindex.lean`) tie each number to the path of the leaf in the beacon block containers, at every preset.
+The same file ties the depths of the climb above the beacon block, 14 and 13, to the historical batch and the block roots of the mainnet preset.
+
+The Portal text computes the index of a historical summary "from the slot" and gives no formula.
+EthLib takes the period of the slot less the number of historical roots, which froze at Capella with one root per period before it.
+`blockSummaryRootAt_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that reading.
+That reading holds even when Capella starts within a period.
+A block before Capella in that period has no historical root, so no proof of it passes; mainnet and Sepolia start Capella at a period boundary.
+
+The e2hs document pins an [earlier Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header).
+There the proof from Capella holds the branch in the beacon block as a list of at most 12 nodes, with an offset, and that text has no proof from Gloas.
+The later text makes it a vector of 11 nodes for Capella and of 12 for Deneb, which the ere document uses.
+`verifyE2hsProof` follows the text that the e2hs document pins, and asks the list to hold the depth of the fork of the header.
+`verifyE2hsProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states the check of an e2hs proof, fork by fork.
+Whether published e2hs files after Capella use that form is open.
+
+The accumulator is trusted through its root: `frozenAccumulatorRoot` gives the root of a list of epoch roots, and `checkMainnetEpochRoots` compares it with the mainnet root that EIP-7643 fixes.
+`checkEpochRoot` compares the accumulator of an era1 or ere file with the trusted root of its epoch.
+
+The ere reader keeps the proof record of block 0 unread, since a file does not name its network.
+`verifyEreProof` reads it when the configuration puts block 0 before the Merge, where the accumulator covers it.
+`verifyEreProof_genesis_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that rule.
+On a network that starts with proof of stake, block 0 has no proof.
+There `verifyEreProof` rejects it with an error that asks for a check of the genesis block instead, as the ere document requires.
+`verifyE2hsProof` does the same; the e2hs document is silent, and EthLib applies the ere rule.
+The trusted roots after the Merge come from a beacon state; EthLib reads them as plain lists and does not check them.
 
 ### Weak subjectivity
 
@@ -12861,12 +12914,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 584 operations and 27 size constants.
-The Python extension calls 584 of the operations and 27 of the constants.
+Lean exports 590 operations and 27 size constants.
+The Python extension calls 590 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12293 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1489), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (97), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (889), `x25519.c` (21).
+12365 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1497), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (97), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (896), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

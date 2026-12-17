@@ -17,6 +17,7 @@ from ethlib.errors import (
     EthWireError,
     EvmError,
     FeesError,
+    HeaderProofError,
     JwtError,
     PrecompileError,
     ProposerError,
@@ -315,6 +316,17 @@ ACCOUNT_ANSWER = {
             ),
             lambda: history.decode_ere(b""),
             id="ere",
+        ),
+        # A file of history starts at a multiple of 8192.
+        pytest.param(
+            HeaderProofError,
+            13,
+            (
+                "accumulator rejected: "
+                "EthLib.Execution.History.HeaderProofError.startingNumber (number := 100)"
+            ),
+            lambda: history.check_epoch_root([], 100, bytes(32)),
+            id="header_proof",
         ),
         # 0x80 is the type of no transaction.
         pytest.param(

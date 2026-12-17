@@ -89,6 +89,20 @@ Not yet released.
   They leave the namespace `Security`, so a caller writes `Bls.G1.ofFr_injective` for `Bls.Security.G1.ofFr_injective`; no module of EthLib and no file of `tests/downstream` names the old form.
   `G2.Represents.unique` (new, same file) is the `G2` form of the uniqueness of a represented scalar, and both forms follow from these two theorems.
   The Python function `bls.batch_verify` takes the keys, messages, signatures and 32-byte scalars; the tests run the four `batch_verify` cases of `ethereum/bls12-381-tests` v0.1.2 with drawn scalars.
+- In Lean, the header proofs of history files are decoded and checked against the roots that a verifier trusts ([#6527](https://github.com/ethereum/EthLib/pull/6527)).
+  `verifyHeaderProof` (new, `Execution/History/HeaderProof.lean`) checks the five typed proofs of ere files, and `verifyEreProof` the proof of an ere block, block 0 before the Merge included.
+  `verifyE2hsProof` checks the proof of an e2hs header, in the form of the [Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header) that the e2hs document pins.
+  `checkEpochRoot` checks the accumulator of an era1 or ere file against the epoch roots of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643), and `checkMainnetEpochRoots` checks those epoch roots against the root that EIP-7643 fixes.
+  `verifyHeaderProof_eq_ok_iff` (new, `Execution/Proofs/History/HeaderProof.lean`) splits a typed check into the fork of the header and the climbs of its proof.
+  `verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (new, same file) state that two accepted climbs of one place open one block hash, or a search names a SHA-256 collision.
+  `verifyProofObject_accumulator_binding`, `verifyProofObject_historicalRoots_binding`, `verifyProofObject_summaries_binding` and `verifyE2hsSummaries_binding` (new, same file) state it for each proof type, and `accumulatorProofIndex_gindex` ties the accumulator climb to the hash of the record.
+  `verifyE2hsProof_eq_ok_iff`, `verifyEreProof_genesis_eq_ok_iff` and `blockSummaryRootAt_eq_ok_iff` (new, same file) state the checks of e2hs and ere blocks, and where a block summary root is read.
+  `verifyAccumulatorProof_eq_ok_iff`, `verifyBeaconProof_eq_ok_iff`, `verifyProofObject_summaries_eq_ok_iff` and `checkEpochRoot_eq_ok_iff` (new, same file) state each other check as its conditions, `verifyEreProof_none` and `verifyEreProof_typed` rewrite the check of an ere block, and `HeaderProofError.code_injective` keeps the error codes distinct.
+  `executionProofGindex_eq`, its Deneb and Gloas forms, and the theorems that tie the period roots and their 8192 slots to the mainnet preset (new, `Engine/Proofs/HeaderProofGindex.lean`) tie the nodes that the proofs open to the beacon containers.
+  `BranchCollision` (new, `Serialization/Proofs/Ssz/Merkle/Branch.lean`) names the collision that the search over two climbs returns, and `isValidMerkleBranch_findBranchCollision` now states its result with it.
+  `headerTimestamp` (new, `Execution/Network/Blocks.lean`) reads the timestamp of a header.
+  `executionBlockHashGindex_eq_of_lt` and the field lemmas under it (`Consensus/Proofs/LightClient/Containers.lean`) now hold from the Merge, not only from Capella, and `BeaconBlock.getGeneralizedIndex_body` (new, `Consensus/Proofs/Containers/Block.lean`) reads a node of the body from the block.
+  In Python, `frozen_accumulator_root`, `check_mainnet_epoch_roots`, `verify_header_proof`, `verify_ere_proof`, `verify_e2hs_proof` and `check_epoch_root` (`ethlib.execution.history`) expose them, and raise `HeaderProofError`.
 
 - In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALLCODE with a value ([#6499](https://github.com/ethereum/EthLib/pull/6499)).
   `callcodeValue` (new, `Execution/Proofs/Evm/Logic/Call.lean`) runs the code of the callee on the current account, for any value that this account holds, 0 included.

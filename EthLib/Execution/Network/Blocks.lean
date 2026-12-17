@@ -167,6 +167,17 @@ def headerDifficulty (header : Item) : Except RlpError Nat := do
   | some d => Codec.ofItem d
   | none => throw (.wrongFieldCount (HEADER_DIFFICULTY_INDEX + 1) fields.length)
 
+/-- The index of the timestamp in a header, the twelfth field at every fork. -/
+def HEADER_TIMESTAMP_INDEX : Nat := 11
+
+/-- The timestamp of a header, its twelfth field. -/
+def headerTimestamp (header : Item) : Except RlpError Nat := do
+  -- `timestamp: P`, the twelfth field.
+  let fields ← header.toItems
+  match fields[HEADER_TIMESTAMP_INDEX]? with
+  | some t => Codec.ofItem t
+  | none => throw (.wrongFieldCount (HEADER_TIMESTAMP_INDEX + 1) fields.length)
+
 /-- The parent hash of a header, its first field. -/
 def headerParent (header : Item) : Except RlpError Hash32 := do
   -- `parent-hash: B_32`, the first field.

@@ -106,9 +106,13 @@ commit = "09453d5c20b769042492a7a19bca9d73ada3d5ad"
 commit = "9a2eb4d5b9f652063eb28e55753fb877a311e07d"
 
 # A mainnet block after Shapella, which the check of a received body reads.
+# Headers of mainnet with their proofs, which the check of header proofs reads.
 [repositories."ethereum/portal-spec-tests"]
 commit = "938744a83d4f85dcdcf9bac12b798e15f2eac2b1"
-directories = ["bindings/python/tests/eth/portal_block_data"]
+directories = [
+  "bindings/python/tests/eth/portal_block_data",
+  "bindings/python/tests/history/header_proofs",
+]
 
 [repositories."bitcoinjs/tiny-secp256k1"]
 commit = "e1fd7a77bb0ca87fb4726fb1fd4f424f30a04db9"
@@ -118,6 +122,7 @@ directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 commit = "edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d"
 directories = [
   "bindings/python/tests/consensus/deposit_tree",
+  "bindings/python/tests/history/eip7643",
   "bindings/python/tests/precompile/eips",
   "bindings/python/tests/state/dao",
 ]
