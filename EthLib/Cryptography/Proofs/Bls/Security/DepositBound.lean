@@ -201,13 +201,22 @@ private def DummyInv (pk : G₁) (t : F) (st : DummyState F G₁ D M) : Prop :=
 
 omit [DecidableEq M] [AddCommGroup G₁] [Module F G₁] in
 /-- One deposit hash keeps the invariant and grows each table by at most one entry. -/
-private theorem mem_support_dummyDepHash {g₂ : G₂} {p : G₁ × D} {st : DummyState F G₁ D M}
-    {w : G₂ × DummyState F G₁ D M} (hw : w ∈ support (dummyDepHash g₂ p st)) :
+private theorem mem_support_dummyDepHash
+    -- The base point `g₂`, a deposit pair `p` of a key and data, a state `st` and an outcome `w`.
+    {g₂ : G₂} {p : G₁ × D} {st : DummyState F G₁ D M} {w : G₂ × DummyState F G₁ D M}
+    -- `w` is a possible outcome of one deposit hash of `p` from `st`.
+    (hw : w ∈ support (dummyDepHash g₂ p st)) :
+    -- Either both tables stay.
     (w.2.dep.dep.table = st.dep.dep.table ∧ w.2.key.table = st.key.table ∧
+      -- And the count of deposit hash calls goes up by one.
       w.2.dep.dep.calls = st.dep.dep.calls + 1) ∨
+    -- Or the deposit table gains the pair `p` with a scalar `r`.
     (∃ r, w.2.dep.dep.table = st.dep.dep.table ++ [(p, r)] ∧
+      -- The count of deposit hash calls goes up by one.
       w.2.dep.dep.calls = st.dep.dep.calls + 1 ∧
+      -- The key table stays, and the key of `p` is already in it.
       ((w.2.key.table = st.key.table ∧ ∃ i s, lookup p.1 st.key.table = some (i, s)) ∨
+        -- Or the key of `p` is new, and the key table gains it with a scalar `s`.
         (∃ s, w.2.key.table = st.key.table ++ [(p.1, s)] ∧ lookup p.1 st.key.table = none))) := by
   unfold dummyDepHash at hw
   split at hw
@@ -317,16 +326,27 @@ private theorem dummyImpl_preservesInv_zeroKeyAll (g₂ : G₂) (a : F) (pk : G�
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- A size and a bad event that only deposit hashes move: the deposit step decides the bound. -/
-private theorem badOnGrowth_dummyImpl {size : DummyState F G₁ D M → ℕ}
-    {bad : DummyState F G₁ D M → Prop} {ε : ℝ≥0∞} (g₂ : G₂) (a : F) (pk : G₁)
+private theorem badOnGrowth_dummyImpl
+    -- A size and a bad event on states, and a bound `ε`.
+    {size : DummyState F G₁ D M → ℕ} {bad : DummyState F G₁ D M → Prop} {ε : ℝ≥0∞}
+    -- The base point `g₂`, the signing scalar `a` and the honest key `pk`.
+    (g₂ : G₂) (a : F) (pk : G₁)
+    -- A new state of the message oracles keeps the size.
     (hmsg : ∀ (s : DummyState F G₁ D M) (msg : Security.State F M),
       size { s with dep := { s.dep with msg := msg } } = size s ∧
+        -- And it keeps the bad event.
         (bad { s with dep := { s.dep with msg := msg } } ↔ bad s))
+    -- No deposit hash shrinks the size.
     (hmono : ∀ p s, ∀ z ∈ support (dummyDepHash (M := M) g₂ p s), size s ≤ size z.2)
+    -- From a good state, a deposit hash takes one of two paths.
     (hstep : ∀ p s, ¬bad s →
+      -- It keeps the size and stays good.
       (∀ z ∈ support (dummyDepHash (M := M) g₂ p s), size z.2 = size s ∧ ¬bad z.2) ∨
+      -- Or it adds one to the size.
       ((∀ z ∈ support (dummyDepHash (M := M) g₂ p s), size z.2 = size s + 1) ∧
+        -- And it turns bad with probability at most `ε`.
         Pr{let z ← dummyDepHash g₂ p s}[bad z.2] ≤ ε)) :
+    -- No oracle step shrinks the size; only a growing step turns bad, with chance at most `ε`.
     BadOnGrowth (dummyImpl (M := M) (D := D) g₂ a pk) size bad ε := by
   refine ⟨fun q s z hz => ?_, fun q s hs => ?_⟩
   · rcases q with n | (m | p) | (m | d)
@@ -685,15 +705,25 @@ private theorem all_zip_map {α β γ : Type} (l : List α) (f : α → β) (g :
     exact ⟨h k (List.mem_cons_self ..), ih fun k' hk' => h k' (List.mem_cons_of_mem _ hk')⟩
 
 /-- A winning deposit-game run without zero scalars yields a winning proof-of-possession run. -/
-private theorem wins_toPop_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
-    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) {adversary : Adversary G₁ G₂ M D}
-    {a t : F}
+private theorem wins_toPop_of_wins
+    -- The test of the scheme decides co-Diffie-Hellman tuples.
+    {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+    -- Every element of `G1` is a multiple of `g1`.
+    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁)
+    -- An adversary, the secret scalar `a` and the hash scalar `t` of the honest key.
+    {adversary : Adversary G₁ G₂ M D} {a t : F}
+    -- An outcome of a run, with its state.
     {w : ((List (G₁ × D × G₂) × M × G₂) × G₂ × List G₂) × DummyState F G₁ D M}
+    -- `w` is a possible outcome of the deposit game with the dummy key table, for the key `a g1`.
     (hw : w ∈ support ((simulateQ (dummyImpl scheme.g₂ a (a • scheme.g₁))
       (run adversary (a • scheme.g₁))).run (DummyState.withKey (a • scheme.g₁) t)))
+    -- The adversary wins the deposit game in `w`.
     (hwin : wins scheme (a • scheme.g₁) w.2.dep.msg.signed w.1 = true)
+    -- No key scalar and no deposit scalar of the final state is 0.
     (hzk : ¬ZeroKeyAll w.2) (hzd : ¬ZeroDep w.2) :
+    -- `out` is the proof-of-possession output and state that `w` determines.
     let out := toPopOutcome scheme.g₂ (w.1, projectDummy scheme.g₂ w.2)
+    -- The adversary wins the proof-of-possession game in `out`.
     Pop.wins scheme (a • scheme.g₁) out.2.msg.signed out.1 = true := by
   have hinv : DummyInv (M := M) (D := D) (a • scheme.g₁) t w.2 :=
     simulateQ_run_preservesInv _ _ (dummyImpl_preservesInv scheme.g₂ a (a • scheme.g₁) t) _ _
@@ -941,20 +971,26 @@ theorem forgeAdvantage_le_pop (scheme : Scheme G₁ G₂) (hsound : scheme.Sound
       simp_rw [hinner]
       rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one, add_comm]
 
-/-- **Unforgeability of BLS aggregates registered by deposits, from co-CDH.**
-
-Assume at most `q >= 1` message and `qD` deposit hash calls, and `2 * qD + 1 <= ringChar F`.
-
-Assume the scheme is sound and every element of `G1` is a multiple of `g1`.
-
-Then the advantage is at most `q * coCdhAdvantage + (q + 4 * qD + 1) / |F|`. -/
-theorem forgeAdvantage_le [DecidableEq G₂] (scheme : Scheme G₁ G₂) (hsound : scheme.Sound F)
-    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) (adversary : Adversary G₁ G₂ M D)
-    {q qD : ℕ} (hq0 : 0 < q) (hchar : 2 * qD + 1 ≤ ringChar F)
+/-- **Unforgeability of BLS aggregates registered by deposits, from co-CDH.** -/
+theorem forgeAdvantage_le [DecidableEq G₂]
+    -- The scheme is sound: its test decides co-Diffie-Hellman tuples.
+    (scheme : Scheme G₁ G₂) (hsound : scheme.Sound F)
+    -- Every element of `G1` is a multiple of `g1`.
+    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁)
+    -- A deposit-game adversary.
+    (adversary : Adversary G₁ G₂ M D)
+    -- The budget `q` of message hash calls is at least 1.
+    {q qD : ℕ} (hq0 : 0 < q)
+    -- The characteristic of `F` is at least `2 * qD + 1`.
+    (hchar : 2 * qD + 1 ≤ ringChar F)
+    -- With signing and verification, every run makes at most `q` message and `qD` deposit hashes.
     (hq : HashCallBound F scheme adversary q qD) :
+    -- The forging advantage is at most the sum of two terms.
     forgeAdvantage F scheme adversary ≤
+      -- The first is `q` times the co-CDH advantage of the proof-of-possession reduction.
       q * coCdhAdvantage F scheme.g₁ scheme.g₂
         (Pop.reduction (F := F) scheme.g₂ (adversary.toPop F) q) +
+        -- The second is `(q + 4 * qD + 1) / |F|`.
         ((q + 4 * qD + 1 : ℕ) : ℝ≥0∞) * (Nat.card F : ℝ≥0∞)⁻¹ := by
   have h1 := forgeAdvantage_le_pop scheme hsound hgen adversary hq
   have h2 := Pop.forgeAdvantage_le scheme hsound hgen (adversary.toPop F) hq0 hchar

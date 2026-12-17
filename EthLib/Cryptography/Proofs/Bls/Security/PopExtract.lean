@@ -65,16 +65,24 @@ theorem sum_map_fst_eq_sum_smul (g₁ : G₁) (s : G₁ → F) {keys : List (G�
     rw [List.map_cons, List.sum_cons, ih fun k' hk' => hs k' (List.mem_cons_of_mem _ hk'),
       List.map_cons, List.sum_cons, add_smul, ← hs k List.mem_cons_self]
 
-/-- The sum of the secrets of the keys, times `Z`, splits into the honest copies and the others.
-
-The honest key `a • g1` has the secret `a`, and every other key `x` a valid proof on `r x • Z`. -/
-theorem sum_smul_eq_count_add_otherShare {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+/-- The sum of the secrets of the keys, times `Z`, splits into the honest copies and the others. -/
+theorem sum_smul_eq_count_add_otherShare
+    -- The test of the scheme decides co-Diffie-Hellman tuples.
+    {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+    -- The honest secret `a`, an element `Z`, key hash scalars `r`, secrets `s` and the keys.
     {a : F} {Z : G₂} {r : G₁ → F} {s : G₁ → F} {keys : List (G₁ × G₂)}
-    (hs : ∀ k ∈ keys, k.1 = s k.1 • scheme.g₁) (ha : s (a • scheme.g₁) = a)
+    -- Every key `x` of the list is `s x g1`.
+    (hs : ∀ k ∈ keys, k.1 = s k.1 • scheme.g₁)
+    -- The honest key `a g1` has the secret `a`.
+    (ha : s (a • scheme.g₁) = a)
+    -- Every other key `x` has a nonzero `r x` and a proof that verifies on `r x Z`.
     (hproofs : ∀ k ∈ keys, k.1 ≠ a • scheme.g₁ →
       r k.1 ≠ 0 ∧ scheme.isDh k.1 (r k.1 • Z) k.2 = true) :
+    -- The sum of the secrets of the keys, times `Z`, is the sum of two parts.
     (keys.map fun k => s k.1).sum • Z =
+      -- The first is the number of copies of the honest key, times `a Z`.
       ((keys.map Prod.fst).count (a • scheme.g₁) : F) • (a • Z) +
+        -- The second is the share of the other keys.
         otherShare (a • scheme.g₁) r keys := by
   induction keys with
   | nil => simp [otherShare]
@@ -103,22 +111,22 @@ theorem sum_smul_eq_count_add_otherShare {scheme : Scheme G₁ G₂} (hsound : s
         hshare]
       abel
 
-/-- The extraction step: a valid aggregate with valid proofs gives the reduction `a • Z`.
-
-The honest key is `a • g1`, and every key in the list is a multiple of `g1`.
-
-Every other key `x` carries a proof that verifies on `r x • Z`, with `r x ≠ 0`.
-
-The aggregate verifies on `Z` under the sum of the keys.
-
-The number of copies of the honest key among the keys is not zero in the scalars. -/
-theorem extractAggregate_eq {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F) {a : F}
-    {Z σ : G₂} {r : G₁ → F} {keys : List (G₁ × G₂)}
+/-- The extraction step: a valid aggregate with valid proofs gives the reduction `a • Z`. -/
+theorem extractAggregate_eq
+    -- The test of the scheme decides co-Diffie-Hellman tuples.
+    {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+    -- The honest secret `a`, an element `Z`, an aggregate `σ`, key hash scalars `r` and the keys.
+    {a : F} {Z σ : G₂} {r : G₁ → F} {keys : List (G₁ × G₂)}
+    -- Every key in the list is a multiple of `g1`.
     (hkeys : ∀ k ∈ keys, ∃ sk : F, k.1 = sk • scheme.g₁)
+    -- Every key `x` other than the honest key `a g1` has a nonzero `r x` and a proof on `r x Z`.
     (hproofs : ∀ k ∈ keys, k.1 ≠ a • scheme.g₁ →
       r k.1 ≠ 0 ∧ scheme.isDh k.1 (r k.1 • Z) k.2 = true)
+    -- The number of copies of the honest key among the keys is not 0 in the scalars.
     (hcount : ((keys.map Prod.fst).count (a • scheme.g₁) : F) ≠ 0)
+    -- The aggregate verifies on `Z` under the sum of the keys.
     (hagg : scheme.isDh (keys.map Prod.fst).sum Z σ = true) :
+    -- The answer of the reduction from `σ` is `a Z`.
     extractAggregate (a • scheme.g₁) r keys σ = a • Z := by
   -- The reduction programs the hash of the forged message to an element `Z`.
   --
@@ -150,20 +158,25 @@ theorem extractAggregate_eq {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F
 
 /-! ## The hypotheses can hold together -/
 
-/-- Honest keys meet the hypotheses of the extraction step on keys, proofs, count and aggregate.
-
-Each secret `sk` gives the key `sk • g1` and the proof `sk • (r (sk • g1) • Z)`.
-
-The sum of `sk • Z` over the secrets then verifies on `Z` under the sum of the keys.
-
-The honest secret `a` appears once among the secrets, so its key has a count of at least one. -/
-theorem hypotheses_of_secrets {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F) (a : F)
-    (r : G₁ → F) (Z : G₂) {sks : List F} (ha : a ∈ sks)
+/-- Honest keys meet the hypotheses of the extraction step on keys, proofs, count and aggregate. -/
+theorem hypotheses_of_secrets
+    -- The test of the scheme decides co-Diffie-Hellman tuples.
+    {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+    -- The honest secret `a`, key hash scalars `r`, an element `Z` and a list of secrets.
+    (a : F) (r : G₁ → F) (Z : G₂) {sks : List F}
+    -- The honest secret is among the secrets.
+    (ha : a ∈ sks)
+    -- The key `sk g1` of each secret has a nonzero scalar `r`.
     (hr : ∀ sk ∈ sks, r (sk • scheme.g₁) ≠ 0) :
+    -- Each secret `sk` gives the key `sk g1` and the proof `sk (r (sk g1) Z)`.
     let keys := sks.map fun sk => (sk • scheme.g₁, sk • (r (sk • scheme.g₁) • Z))
+    -- Every key is a multiple of `g1`.
     (∀ k ∈ keys, ∃ sk : F, k.1 = sk • scheme.g₁) ∧
+      -- Every key `x` has a nonzero `r x` and a proof that verifies on `r x Z`.
       (∀ k ∈ keys, r k.1 ≠ 0 ∧ scheme.isDh k.1 (r k.1 • Z) k.2 = true) ∧
+      -- The honest key `a g1` appears at least once among the keys.
       0 < (keys.map Prod.fst).count (a • scheme.g₁) ∧
+      -- The sum of `sk Z` over the secrets verifies on `Z` under the sum of the keys.
       scheme.isDh (keys.map Prod.fst).sum Z (sks.map (· • Z)).sum = true := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro k hk

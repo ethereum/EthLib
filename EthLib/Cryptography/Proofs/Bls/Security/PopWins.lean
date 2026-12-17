@@ -32,16 +32,24 @@ def honestCount (pk : G₁) (p : Output G₁ G₂ M × State F G₁ M) : ℕ :=
   (p.1.1.1.map Prod.fst).count pk
 
 omit [AddCommGroup G₁] [Module F G₁] in
-/-- The key hash calls of verification answer the table scalar of each key times `g2`.
-
-They keep the message part of the state, and make one key hash call per key. -/
-theorem mem_support_mapM_keyHash {g₂ : G₂} {a : F} {j : ℕ} {z : F} :
+/-- The key hash calls of verification answer the table scalar of each key times `g2`. -/
+theorem mem_support_mapM_keyHash
+    -- The base point, the secret scalar `a`, and the message scalar `z` fixed at position `j`.
+    {g₂ : G₂} {a : F} {j : ℕ} {z : F} :
+    -- For every list `l` of keys with proofs, state `st` and outcome `p`, it holds.
     ∀ (l : List (G₁ × G₂)) (st : State F G₁ M) (p : List G₂ × State F G₁ M),
+      -- `p` is a possible outcome of one key hash per key of `l`, from `st`.
       p ∈ support ((simulateQ (implAt g₂ a j z)
         (l.mapM fun k => query (spec := Spec M G₁ G₂) (.inr (.inr k.1)))).run st) →
+      -- Each answer is the scalar of its key in the new key table, times `g2`.
       p.1 = l.map (fun k => scalarLookup k.1 p.2.key.table • g₂) ∧
+        -- Every key of `l` has an entry in the new key table.
         (∀ k ∈ l, ∃ i s, lookup k.1 p.2.key.table = some (i, s)) ∧
-        (∃ r, p.2.key.table = st.key.table ++ r) ∧ p.2.msg = st.msg ∧
+        -- The key table only grows at its end.
+        (∃ r, p.2.key.table = st.key.table ++ r) ∧
+        -- The message part of the state stays.
+        p.2.msg = st.msg ∧
+        -- The count of key hash calls goes up by the length of `l`.
         p.2.key.calls = st.key.calls + l.length :=
   mem_support_mapM_hash (implAt g₂ a j z)
     (fun k => query (spec := Spec M G₁ G₂) (.inr (.inr k.1))) Prod.fst g₂
@@ -51,14 +59,20 @@ theorem mem_support_mapM_keyHash {g₂ : G₂} {a : F} {j : ℕ} {z : F} :
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- A reachable output comes from the adversary's run, the message hash, then one key hash per key.
-
-The adversary's run never lowers the number of key hash calls. -/
-theorem mem_support_run_implAt {g₂ : G₂} {a : F} {j : ℕ} {z : F}
+-/
+theorem mem_support_run_implAt
+    -- The base point, the secret scalar `a`, and the message scalar `z` fixed at position `j`.
+    {g₂ : G₂} {a : F} {j : ℕ} {z : F}
+    -- An adversary, a key `pk` with its proof, a start state `st₀` and an outcome `p`.
     {adversary : Adversary G₁ G₂ M} {pk : G₁} {proof : G₂} {st₀ : State F G₁ M}
     {p : Output G₁ G₂ M × State F G₁ M}
+    -- `p` is a possible outcome of the run with its verification hashes, from `st₀`.
     (hp : p ∈ support ((simulateQ (implAt g₂ a j z) (run adversary pk proof)).run st₀)) :
+    -- Some state `st₁` has at least as many key hash calls as `st₀`.
     ∃ st₁ : State F G₁ M, st₀.key.calls ≤ st₁.key.calls ∧
+      -- The hash of the message from `st₁` has an outcome `w`, whose answer is the hash in `p`.
       ∃ w ∈ support (hashAt g₂ j z p.1.1.2.1 st₁.msg), p.1.2.1 = w.1 ∧
+        -- One key hash per key, after `w`, gives the key hashes and the final state of `p`.
         (p.1.2.2, p.2) ∈ support ((simulateQ (implAt g₂ a j z)
           (p.1.1.1.mapM fun k => query (spec := Spec M G₁ G₂) (.inr (.inr k.1)))).run
             { st₁ with msg := w.2 }) := by
@@ -111,28 +125,35 @@ theorem keyCalls_of_mem_support {g₂ : G₂} {a : F} {j : ℕ} {z : F}
   have h₃ : p.2.key.calls = st₁.key.calls + p.1.1.1.length := h₂
   omega
 
-/-- A winning run whose forged message sits at position `j` gives the reduction `(a * z) • g2`.
-
-Assume the scheme is sound: it accepts exactly the co-Diffie-Hellman tuples.
-
-Assume every element of `G1` is a multiple of `g1`, and let `z ≠ 0`.
-
-Assume also that no key other than the honest one has the scalar 0.
-
-Assume the number of copies of the honest key is not zero in the scalars.
-
-The run never signed the message at `j`, so it is before the bad event of the coupling. -/
-theorem extract_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
-    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) {adversary : Adversary G₁ G₂ M}
-    {a z t : F} (hz : z ≠ 0) {j : ℕ} {p : Output G₁ G₂ M × State F G₁ M}
+/-- A winning run whose forged message sits at position `j` gives the reduction `(a * z) • g2`. -/
+theorem extract_of_wins
+    -- The scheme is sound: it accepts exactly the co-Diffie-Hellman tuples.
+    {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+    -- Every element of `G1` is a multiple of `g1`.
+    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁)
+    -- An adversary, the honest secret `a`, the message scalar `z` and the honest key scalar `t`.
+    {adversary : Adversary G₁ G₂ M} {a z t : F}
+    -- The message scalar is not 0.
+    (hz : z ≠ 0)
+    -- A position `j` and an outcome `p`.
+    {j : ℕ} {p : Output G₁ G₂ M × State F G₁ M}
+    -- `p` is a possible outcome of the game with `z` fixed at `j`, after the honest key hash.
     (hp : p ∈ support ((simulateQ (implAt scheme.g₂ a j z)
       (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
         (State.withKey (a • scheme.g₁) t)))
-    (hwin : wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true) (hj : At j p)
+    -- The adversary wins in `p`.
+    (hwin : wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true)
+    -- The forged message sits at position `j` of the message table.
+    (hj : At j p)
+    -- No key other than the honest one has the scalar 0.
     (hzero : ¬ZeroKey (a • scheme.g₁) p.2)
+    -- The number of copies of the honest key is not 0 in the scalars.
     (hcount : (honestCount (a • scheme.g₁) p : F) ≠ 0) :
+    -- The answer of the reduction on the projected state is `(a * z) g2`.
     extract (a • scheme.g₁) j p.1 (projectState (a • scheme.g₁) j z p.2) =
-        (a * z) • scheme.g₂ ∧ ¬Bad j p.2.msg := by
+        (a * z) • scheme.g₂ ∧
+      -- The message at position `j` of the table is not among the signed messages.
+      ¬Bad j p.2.msg := by
   -- Take a run that wins with its forged message at position `j`.
   --
   -- The message hash is then `z • g2`.
@@ -180,25 +201,33 @@ theorem extract_of_wins {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
     exact hs
 
 /-- **A winning run at `j` is at most as likely as a success of the reduction with the guess `j`.**
-
-The game fixes the message scalar `z ≠ 0` at `j`, and the honest key scalar `t`.
-
-The reduction gets `X2 = a • g2` and the challenge `Y = z • g2`, and uses `t` for the honest key.
-
-The event also asks that no other key has the scalar 0, and that the honest count is not zero.
-
-The scheme is assumed sound, and every element of `G1` a multiple of `g1`. -/
-theorem prEvent_wins_le_extract {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
-    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) (adversary : Adversary G₁ G₂ M)
-    (a t : F) {z : F} (hz : z ≠ 0) (j : ℕ) :
+-/
+theorem prEvent_wins_le_extract
+    -- The scheme is sound: it accepts exactly the co-Diffie-Hellman tuples.
+    {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+    -- Every element of `G1` is a multiple of `g1`.
+    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁)
+    -- An adversary.
+    (adversary : Adversary G₁ G₂ M)
+    -- The honest secret `a` and the honest key scalar `t`.
+    (a t : F)
+    -- The message scalar `z` is not 0.
+    {z : F} (hz : z ≠ 0)
+    -- The guessed position `j`.
+    (j : ℕ) :
+    -- Take the chance of the event below, in the game with `z` at `j` after the honest key hash.
     Pr{let p ← (simulateQ (implAt scheme.g₂ a j z)
         (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
           (State.withKey (a • scheme.g₁) t)}[
+        -- The forged message sits at position `j`, and the adversary wins.
         At j p ∧ wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true ∧
+          -- No other key has the scalar 0, and the honest count is not 0 in the scalars.
           ¬ZeroKey (a • scheme.g₁) p.2 ∧ (honestCount (a • scheme.g₁) p : F) ≠ 0] ≤
+      -- The reduction runs with `X2 = a g2`, the challenge `Y = z g2`, and `t` for the honest key.
       Pr{let p ← (simulateQ (embedImpl scheme.g₂ (a • scheme.g₂) (z • scheme.g₂)
           (a • scheme.g₁) j) (run adversary (a • scheme.g₁) (t • (a • scheme.g₂)))).run
             (State.withKey (a • scheme.g₁) t)}[
+        -- The bound is the chance that it answers `(a * z) g2`.
         extract (a • scheme.g₁) j p.1 p.2 = (a * z) • scheme.g₂] := by
   conv_rhs => rw [smul_comm t a, ← projectState_withKey (a • scheme.g₁) j z t]
   exact (prEvent_mono_of_support _ _ _ fun p hp ⟨hj, hw, hzk, hc⟩ =>
