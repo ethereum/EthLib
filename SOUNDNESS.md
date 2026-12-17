@@ -4805,6 +4805,25 @@ EthLib keeps the exact product, so the request type for blob sidecars by root is
 `mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars` (`Consensus/Proofs/DataAvailability/Blob.lean`) and `mulChecked_eq_ok_iff_computeMaxRequestDataColumnSidecars` (`Consensus/Proofs/DataAvailability/ColumnReads.lean`) show that the checked 64-bit product succeeds exactly below `2^64`, with the value of the limit.
 No published config reaches that bound: mainnet gives 768, 1152 and 16384.
 
+### The verdict of the status handshake
+
+The networking specification of the consensus layer, Phase 0, says that a node SHOULD disconnect after the status handshake in two cases.
+The fork digest of the peer is not the local one, or the finalized checkpoint of the peer is not in the local chain at its epoch.
+`statusVerdict` (`Consensus/ReqResp/Handshake.lean`) gives the verdict, with the fork choice store as the local chain.
+The source does not say which chain is the local one, nor what a node does when it cannot tell.
+EthLib reads the local chain as the chain of the local finalized block, which the head of the fork choice descends from.
+It keeps a peer whose finalized epoch is after the local one, since the local finalized chain does not reach that epoch yet.
+It keeps a peer whose checkpoint block it does not hold, as after a checkpoint sync, since the source asks to disconnect only when the node knows the chains are disjoint.
+A store that lacks its own finalized block is malformed, and the verdict fails on it.
+At the genesis epoch, a peer sends the zero root, as the source notes, and EthLib keeps it.
+`statusVerdict_eq_otherFinalized_iff` (`Consensus/Proofs/ReqResp/Handshake.lean`) shows that a disconnect for another finalized block happens exactly when the local chain holds another block at that epoch, and names it.
+`statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` state the two other cases that keep a peer.
+`statusVerdict_of_own` shows that a peer that sends the local digest and the local finalized checkpoint is kept, when the local finalized block is at or before the start of its epoch.
+The local fork digest comes from the epoch of the wall clock, so two nodes whose clocks disagree at a fork boundary disconnect, as the source requires.
+EthLib does not compare a peer's later finalized block with the local chain, as the source does not.
+A node that holds that block on a branch which conflicts with its own finalized block keeps the peer, and the sync rule then requests blocks that the fork choice rejects.
+`shouldSyncFrom` reads the rule that the side with the lower finalized epoch, or the lower head slot at equal epochs, requests blocks from a kept peer; `shouldSyncFrom_asymm` shows that at most one side syncs from the other.
+
 ### Serving blocks by range, and backfill
 
 `Consensus/ReqResp/Serving.lean` models the obligations of a node that serves blocks by range, from the networking specification of the consensus layer, Phase 0 and Fulu.

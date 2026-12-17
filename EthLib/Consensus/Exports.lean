@@ -30,6 +30,7 @@ public import EthLib.Consensus.Exports.ForkChoiceValues
 public import EthLib.Consensus.Exports.ForkDigest
 public import EthLib.Consensus.Exports.Genesis
 public import EthLib.Consensus.Exports.Gossip
+public import EthLib.Consensus.Exports.Handshake
 public import EthLib.Consensus.Exports.HonestAggregation
 public import EthLib.Consensus.Exports.HonestBuilder
 public import EthLib.Consensus.Exports.HonestProposer

@@ -104,6 +104,12 @@ Not yet released.
   `executionBlockHashGindex_eq_of_lt` and the field lemmas under it (`Consensus/Proofs/LightClient/Containers.lean`) now hold from the Merge, not only from Capella, and `BeaconBlock.getGeneralizedIndex_body` (new, `Consensus/Proofs/Containers/Block.lean`) reads a node of the body from the block.
   In Python, `frozen_accumulator_root`, `check_mainnet_epoch_roots`, `verify_header_proof`, `verify_ere_proof`, `verify_e2hs_proof` and `check_epoch_root` (`ethlib.execution.history`) expose them, and raise `HeaderProofError`.
 
+- In Lean, the verdict of the status handshake of the consensus layer: keep the peer, or disconnect for another fork or another finalized block ([#6551](https://github.com/ethereum/EthLib/pull/6551)).
+  `statusVerdict` and `shouldSyncFrom` (new, `Consensus/ReqResp/Handshake.lean`) read the two disconnect conditions and the sync rule of the Phase 0 networking text.
+  `statusVerdict_eq_otherFinalized_iff`, `statusVerdict_of_unknownBlock`, `statusVerdict_of_genesis`, `statusVerdict_of_own` and `shouldSyncFrom_asymm` (new, `Consensus/Proofs/ReqResp/Handshake.lean`) state when a node disconnects and what it names, that a peer with the local status is kept, and that at most one side syncs.
+  In Python, `status_verdict` (`ethlib.consensus`) gives the verdict against the store of a fork choice case.
+  No existing statement changes.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALLCODE with a value ([#6499](https://github.com/ethereum/EthLib/pull/6499)).
   `callcodeValue` (new, `Execution/Proofs/Evm/Logic/Call.lean`) runs the code of the callee on the current account, for any value that this account holds, 0 included.
   It also applies in a static frame.

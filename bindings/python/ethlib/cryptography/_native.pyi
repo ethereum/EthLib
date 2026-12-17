@@ -805,6 +805,10 @@ def consensus_api_fork_choice(name: str, fork: str, anchor_state: bytes, anchor_
     """The JSON response of the fork choice endpoint, as a `dict`."""
     ...
 
+def consensus_status_verdict(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, config: dict[str, Any] | None, local_digest: bytes, fork_digest: bytes, finalized_root: bytes, finalized_epoch: int, head_root: bytes, head_slot: int, /) -> tuple[str, bytes | None]:
+    """The verdict on the status of a peer, against the store after the steps of a fork choice case."""
+    ...
+
 def consensus_api_chain_heads(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None, /) -> dict[str, Any]:
     """The JSON response of the heads endpoint, as a `dict`."""
     ...
