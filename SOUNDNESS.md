@@ -2469,6 +2469,12 @@ After the call, the return data is the output of the frame that ends the message
 Its message runs the code of the address on the current account, with the sender and the value of the current message.
 `Logic.callcodeWith` is the rule for CALLCODE with no value at every fork from Berlin, with the one-counter meter.
 Its message runs the code of the address on the current account, as its sender.
+`Logic.callcodeValue` is the rule for CALLCODE with any value that the current account holds, 0 included, at every fork from Berlin, with the one-counter meter.
+At 0 it gives the rule for CALLCODE with no value, with more facts on the message.
+Its message carries the value, which moves from the current account to itself.
+It pays the access of EIP-2929, the price of the value and the growth of memory.
+It pays nothing for a new account, since CALLCODE creates none.
+The frame may be static, and the message is static when the frame is.
 `Logic.createStep_child` gives the step of CREATE or CREATE2 that sends its message, from Berlin to before Glamsterdam.
 It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
 `Logic.createKindWith` is the rule for such a creation, under an assumption on the frame that ends it.
@@ -2650,8 +2656,9 @@ From Glamsterdam, a move to another account also adds a log, by EIP-7708.
 The rules assume that the balance of `to` has room for the value when `to` is another account.
 A move that takes that balance to 2^256 or more aborts the whole run, though a total supply below 2^256 rules it out.
 When the precompile fails, its frame is rolled back to the state of the caller, so the value does not move.
-No rule reads a precompile from a CALLCODE that moves value, though `Logic.meets_runsPrecompile` covers its messages.
-All six rules take the map of the transaction from `to` to the precompile as a premise.
+`Logic.callcodeValuePrecompile` and `Logic.callcodeValuePrecompile_fails` are the two rules for CALLCODE with a value that is not 0, from Berlin and with the one-counter gas meter.
+The value moves from the current account to itself, so these rules need no room in a balance.
+All eight rules take the map of the transaction from `to` to the precompile as a premise.
 The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
 The pushed value reads only whether the frame halted with an error.
 P256VERIFY answers an invalid signature with an empty output and no error, so the caller then pushes 1.
