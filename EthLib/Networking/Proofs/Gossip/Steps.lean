@@ -13,6 +13,10 @@ The steps of `RouterStep` use a lawful choice for each join, publish and heartbe
 After an IDONTWANT within the cap, the peer gets no relayed message of its ID for the seen lifetime.
 
 This holds along steps whose heartbeats come within that lifetime.
+
+Along any steps, the extensions recorded for a peer stay those of its first RPC.
+
+From a start with one entry per peer, the record keeps one entry per peer.
 -/
 
 @[expose] public section
@@ -207,6 +211,92 @@ theorem steps_receiveRpc_forward_nodup (steps : List (RouterState → RouterStat
   obtain ⟨e, hd⟩ := steps_explicit steps hsteps (fun t q hq => by simp [peersOf, hm] at hq) hs
   exact Router.receiveRpc_forward_nodup p c backoffMs pruneBackoffMs standing msgId validate now
     src rpc s hp (steps_nodup_of_empty steps hsteps hm hf hk hs).1 (e ▸ hx) hd
+
+/-- One step keeps the recorded extensions, or adds the first ones of a peer that has none. -/
+private theorem step_peerExtensions_cases {f : RouterState → RouterState} (hf : RouterStep f)
+    (r : RouterState) :
+    (f r).peerExtensions = r.peerExtensions ∨ ∃ q e, r.peerExtensions.lookup q = none ∧
+      (f r).peerExtensions = (q, e) :: r.peerExtensions := by
+  cases hf with
+  | receive p c b pb st mi v now src rpc =>
+    dsimp only
+    rw [Router.receiveRpc_peerExtensions_eq]
+    split
+    · exact Or.inl rfl
+    · rename_i hl
+      exact Or.inr ⟨src, _, Option.not_isSome_iff_eq_none.1 hl, rfl⟩
+  | join p sel st now topic hsel =>
+    left
+    dsimp only
+    unfold EthLib.Networking.Gossip.join
+    split <;> rfl
+  | leave c now topic =>
+    left
+    dsimp only
+    unfold EthLib.Networking.Gossip.leave
+    split <;> rfl
+  | publish p c sel st mi now m hsel =>
+    left
+    dsimp only
+    unfold publish publishPeers
+    dsimp only
+    split
+    · rfl
+    · split
+      · rfl
+      · split <;> rfl
+  | heartbeat p c sel rank st now hsel => exact Or.inl rfl
+
+/-- One step keeps the extensions recorded for a peer, once the router has read its first RPC. -/
+private theorem step_peerExtensions {f : RouterState → RouterState} (hf : RouterStep f)
+    {r : RouterState} {q : PeerId} (h : (r.peerExtensions.lookup q).isSome) :
+    (f r).peerExtensions.lookup q = r.peerExtensions.lookup q := by
+  rcases step_peerExtensions_cases hf r with e | ⟨q', e', hl, e⟩ <;> rw [e]
+  have hq : (q == q') = false := by
+    rw [beq_eq_false_iff_ne]
+    rintro rfl
+    simp [hl] at h
+  simp [List.lookup, hq]
+
+/-- Along a run, the recorded extensions keep at most one entry per peer.
+
+Each step of the run must be a step of the router, and the start must hold one entry per peer. -/
+theorem steps_peerExtensions_nodup (steps : List (RouterState → RouterState))
+    (hsteps : ∀ f ∈ steps, RouterStep f) {s0 s : RouterState}
+    (h0 : (s0.peerExtensions.map (·.1)).Nodup) (hs : s = steps.foldl (fun r f => f r) s0) :
+    (s.peerExtensions.map (·.1)).Nodup := by
+  rw [hs]
+  refine Router.foldl_inv steps (fun r : RouterState => (r.peerExtensions.map (·.1)).Nodup)
+    (fun r f => f r) (fun r f hf hr => ?_) h0
+  rcases step_peerExtensions_cases (hsteps f hf) r with e | ⟨q, e', hl, e⟩ <;> rw [e]
+  · exact hr
+  · exact List.nodup_map_fst_cons_of_lookup_eq_none e' hl hr
+
+/-- The extensions recorded for a peer are those of its first RPC, along any later run. -/
+theorem steps_peerExtensions_first
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
+    (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
+    (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC and the state before it.
+    (now : Nat) (src : PeerId) (rpc : Rpc) (s : RouterState)
+    -- The RPC is the first of the sender, read or ignored.
+    (hfirst : s.peerExtensions.lookup src = none)
+    -- Each later step is a step of the router, from any peer; a disconnection is not one.
+    (steps : List (RouterState → RouterState)) (hsteps : ∀ f ∈ steps, RouterStep f)
+    -- The state after the RPC and the later steps.
+    {s' : RouterState} (hs' : s' = steps.foldl (fun r f => f r)
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1) :
+    -- The record of the sender holds the extensions of that RPC.
+    s'.peerExtensions.lookup src = some rpc.control.extensions := by
+  rw [hs']
+  exact Router.foldl_inv steps
+    (fun r : RouterState => r.peerExtensions.lookup src = some rpc.control.extensions)
+    (fun r f => f r)
+    (fun r f hf hr => (step_peerExtensions (hsteps f hf) (by simp [hr])).trans hr)
+    (Router.receiveRpc_peerExtensions_first p c backoffMs pruneBackoffMs standing msgId validate
+      now src rpc s hfirst)
 
 /-- A step that keeps an IDONTWANT recorded at a time: any RPC, join, leave or publish.
 

@@ -592,15 +592,16 @@ def gossipRouterStateRecord : PythonRecord := ⟨gossipTypesModule, "RouterState
     ("last_publish", "list[tuple[str, int]]"), ("backoff", "list[tuple[tuple[str, bytes], int]]"),
     ("outbound", "list[bytes]"), ("explicit", "list[bytes]"), ("mcache", "MessageCacheValue"),
     ("seen", "SeenCacheValue"), ("counts", "GossipCountsValue"),
-    ("dont_send", "list[tuple[bytes, SeenCacheValue]]")],
+    ("dont_send", "list[tuple[bytes, SeenCacheValue]]"),
+    ("peer_extensions", "list[tuple[bytes, ControlExtensionsValue | None]]")],
   some `EthLib.Networking.Gossip.RouterState⟩
 
 /-- The Python type of an event of the peer score that a router step names. -/
 def gossipScoreEventAlias : PythonAlias := ⟨gossipTypesModule, "ScoreEvent",
-  "A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.",
+  "A score event: a mesh change, a delivery, an early GRAFT, or extensions after the first RPC.",
   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | " ++
     "tuple[Literal['first'], str, bytes, ValidationResult] | " ++
-    "tuple[Literal['duplicate'], str, bytes]"⟩
+    "tuple[Literal['duplicate'], str, bytes] | Literal['extensions_after_first']"⟩
 
 /-- The Python type of what a router step sends and delivers at the gossip exports. -/
 def gossipOutRecord : PythonRecord := ⟨gossipTypesModule, "OutValue",
@@ -2551,6 +2552,9 @@ def bindings : List Binding := [
     "(params: GossipsubParametersValue, choices: ClientChoicesValue, ranking: list[bytes], " ++
       "standing: list[tuple[bytes, StandingValue]], now: int, state: RouterStateValue) -> " ++
       "tuple[RouterStateValue, OutValue]",
+    [], some "GossipError"⟩,
+  ⟨"gossip_disconnect", `EthLib.Networking.Gossip.Exports.disconnectOf,
+    "(peer: bytes, state: RouterStateValue) -> tuple[RouterStateValue, OutValue]",
     [], some "GossipError"⟩,
   ⟨"receipt_reencode", `EthLib.Execution.Blocks.Exports.receiptReencodeExport,
     "(fork: str, receipt: bytes) -> bytes",

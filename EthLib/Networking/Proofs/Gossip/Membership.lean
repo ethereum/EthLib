@@ -500,6 +500,16 @@ theorem disconnect_mesh (q : PeerId) (s : RouterState) (t : String) :
     q ∉ peersOf (disconnect q s).1.mesh t := by
   simp [disconnect, peersOf_map_filter]
 
+/-- A peer that disconnects has no recorded extensions after, so its next RPC is a first one. -/
+theorem disconnect_peerExtensions_lookup_self (q : PeerId) (s : RouterState) :
+    (disconnect q s).1.peerExtensions.lookup q = none :=
+  List.lookup_filter_bne_self s.peerExtensions q
+
+/-- A disconnection keeps the recorded extensions of every other peer. -/
+theorem disconnect_peerExtensions_lookup_ne {q q' : PeerId} (s : RouterState) (h : q' ≠ q) :
+    (disconnect q s).1.peerExtensions.lookup q' = s.peerExtensions.lookup q' :=
+  List.lookup_filter_bne_of_ne s.peerExtensions h
+
 /-- A peer that disconnects is named as leaving each mesh that held it, for the score. -/
 theorem disconnect_prune_event {q : PeerId} {s : RouterState} {t : String}
     (h : q ∈ peersOf s.mesh t) : (q, .prune t) ∈ (disconnect q s).2.events := by

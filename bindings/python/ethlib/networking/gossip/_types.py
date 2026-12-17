@@ -176,13 +176,15 @@ class RouterStateValue(TypedDict):
     seen: SeenCacheValue
     counts: GossipCountsValue
     dont_send: list[tuple[bytes, SeenCacheValue]]
+    peer_extensions: list[tuple[bytes, ControlExtensionsValue | None]]
 
 
-# A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.
+# A score event: a mesh change, a delivery, an early GRAFT, or extensions after the first RPC.
 ScoreEvent: TypeAlias = (
     tuple[Literal["graft", "prune", "graft_in_backoff"], str]
     | tuple[Literal["first"], str, bytes, ValidationResult]
     | tuple[Literal["duplicate"], str, bytes]
+    | Literal["extensions_after_first"]
 )
 
 

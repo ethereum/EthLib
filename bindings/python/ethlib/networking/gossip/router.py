@@ -1,4 +1,4 @@
-"""The gossipsub router: a received RPC, membership, publishing and the heartbeat."""
+"""The gossipsub router: a received RPC, membership, publishing, the heartbeat and disconnection."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -22,9 +22,12 @@ from ethlib.networking.gossip._types import (
 # The converters of the RPC module are private to the package, which this module is part of.
 from ethlib.networking.gossip.rpc import (
     Control,
+    ControlExtensions,
     Message,
     Rpc,
     _control,
+    _extensions,
+    _extensions_value,
     _message,
     _message_value,
     _rpc_value,
@@ -106,6 +109,8 @@ class RouterState:
     # Per peer: the IDs it does not want, each with the time of its last IDONTWANT for it.
     # The router returns one entry per peer, and its IDs in order, one entry per ID.
     dont_send: tuple[tuple[bytes, tuple[tuple[bytes, int], ...]], ...] = ()
+    # Per peer whose first RPC arrived, graylisted or not: its extensions, or None without them.
+    peer_extensions: tuple[tuple[bytes, ControlExtensions | None], ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -117,7 +122,9 @@ class Out:
     control: tuple[tuple[bytes, Control], ...] = ()
     delivered: tuple[Message, ...] = ()
     # The events of the peer score, each with the peer it concerns.
-    # An event is a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.
+    # An event is a mesh change, a first or repeated delivery, an early GRAFT, or late extensions.
+    # Late extensions are those after the first RPC, which gossipsub v1.3 forbids.
+    # Their event is the bare "extensions_after_first", unlike the others, which are tuples.
     events: tuple[tuple[bytes, ScoreEvent], ...] = ()
 
 
@@ -230,6 +237,9 @@ def _state_value(state: RouterState) -> RouterStateValue:
             "idontwants": list(state.idontwants),
         },
         "dont_send": _dont_send_value(state.dont_send),
+        "peer_extensions": [
+            (peer, _extensions_value(extensions)) for peer, extensions in state.peer_extensions
+        ],
     }
 
 
@@ -260,6 +270,9 @@ def _state(value: RouterStateValue) -> RouterState:
         answered=tuple(counts["answered"]),
         idontwants=tuple(counts["idontwants"]),
         dont_send=tuple((peer, tuple(ids["times"])) for peer, ids in value["dont_send"]),
+        peer_extensions=tuple(
+            (peer, _extensions(extensions)) for peer, extensions in value["peer_extensions"]
+        ),
     )
 
 
@@ -407,6 +420,13 @@ def heartbeat(
     return _state(new_state), _out(out)
 
 
+def disconnect(*, peer: bytes, state: RouterState) -> tuple[RouterState, Out]:
+    """The state after a peer disconnects, and its departure from each mesh that held it."""
+    # The router forgets the peer, so its next RPC counts as a first RPC again.
+    new_state, out = _native.gossip_disconnect(peer, _state_value(state))
+    return _state(new_state), _out(out)
+
+
 __all__ = [
     "ClientChoices",
     "GossipError",
@@ -416,6 +436,7 @@ __all__ = [
     "ScoreEvent",
     "Standing",
     "ValidationResult",
+    "disconnect",
     "heartbeat",
     "join",
     "leave",

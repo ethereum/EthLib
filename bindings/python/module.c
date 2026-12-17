@@ -1213,6 +1213,7 @@ static PyMethodDef methods[] = {
   {"gossip_leave", py_gossip_leave, METH_VARARGS, DOC_gossip_leave},
   {"gossip_publish", py_gossip_publish, METH_VARARGS, DOC_gossip_publish},
   {"gossip_heartbeat", py_gossip_heartbeat, METH_VARARGS, DOC_gossip_heartbeat},
+  {"gossip_disconnect", py_gossip_disconnect, METH_VARARGS, DOC_gossip_disconnect},
   {"receipt_reencode", py_receipt_reencode, METH_VARARGS, DOC_receipt_reencode},
   {"receipt_logs_bloom", py_receipt_logs_bloom, METH_VARARGS, DOC_receipt_logs_bloom},
   {"block_make_receipts", py_block_make_receipts, METH_VARARGS, DOC_block_make_receipts},

@@ -13,7 +13,7 @@ It also joins and leaves topics, publishes the messages of this node, and runs t
 
 Each step names the events of the peer score that it saw, for the score to count.
 
-The sources are these sections of gossipsub v1.0 and v1.1, and of the pubsub interface.
+The sources are these sections of gossipsub v1.0 to v1.3, and of the pubsub interface.
 
 - v1.0: [Message Processing][proc], [Topic Membership][member] and [Heartbeat][heartbeat].
 - v1.1: [Extended Validators][ext] and [Explicit Peering Agreements][explicit].
@@ -21,6 +21,8 @@ The sources are these sections of gossipsub v1.0 and v1.1, and of the pubsub int
 - v1.1: [Spam Protection Measures][spam], [Score Thresholds][thr] and [Flood Publishing][flood].
 - v1.1: [Heartbeat Maintenance][hbm] and [Adaptive Gossip Dissemination][adaptive].
 - v1.2: [Basic scenario][idontwant] of the IDONTWANT message.
+- v1.3: [The Extensions Control Message][extensions].
+- v1.3: [Peer Scoring on Protocol Violations][violations].
 - pubsub: [The RPC][rpc], for the subscriptions of a peer.
 
 The rules of v1.1 apply on top of those of v1.0.
@@ -43,6 +45,8 @@ Where the sources leave a case open, the comment says how EthLib reads it.
 [adaptive]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#adaptive-gossip-dissemination
 [rpc]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#the-rpc
 [idontwant]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#basic-scenario
+[extensions]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#the-extensions-control-message
+[violations]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#peer-scoring-on-protocol-violations
 -/
 
 @[expose] public section
@@ -130,9 +134,11 @@ structure RouterState where
   counts : GossipCounts := {}
   /-- For each peer, the IDs it does not want, each with the latest time of an IDONTWANT for it. -/
   dontSend : List (PeerId × SeenCache) := []
+  /-- For each peer whose first RPC arrived, read or ignored, the extensions of that RPC, if any. -/
+  peerExtensions : List (PeerId × Option ControlExtensions) := []
   deriving DecidableEq
 
-/-- What the router saw a peer do that the score of gossipsub v1.1 counts.
+/-- What the router saw a peer do that the score of gossipsub v1.1 and v1.3 counts.
 
 The router names each event, and the counters of the score follow from them. -/
 inductive ScoreEvent where
@@ -146,6 +152,8 @@ inductive ScoreEvent where
   | duplicate (topic : String) (id : MessageId)
   /-- The peer sent a GRAFT for a joined topic within its backoff. -/
   | graftInBackoff (topic : String)
+  /-- The peer sent the extensions it supports in an RPC after its first one. -/
+  | extensionsAfterFirst
   deriving DecidableEq, Repr
 
 /-- What the router sends, delivers and names for the score on one step, each list in order.
@@ -502,6 +510,28 @@ def receiveIDontWants (c : ClientChoices) (now : Nat) (src : PeerId) (ds : List 
       dontSend := (src, ids.foldl (fun cache id => cache.insert now id)
         (dontSendOf s.dontSend src)) :: s.dontSend.filter (·.1 != src) }
 
+/-- The extensions of each peer after one RPC from a peer, and the event of a late Extensions.
+
+The router records the extensions of the first RPC of a peer.
+
+It keeps them until the peer disconnects. -/
+def receiveExtensions (src : PeerId) (ext : Option ControlExtensions)
+    (known : List (PeerId × Option ControlExtensions)) :
+    List (PeerId × Option ControlExtensions) × List (PeerId × ScoreEvent) :=
+  match known.lookup src with
+  -- v1.3: a peer that supports extensions sends them in the first message on the stream.
+  --
+  -- EthLib reads the first RPC that arrives from a peer, read or ignored, as that first message.
+  --
+  -- The decoder already skips the unknown extensions, which v1.3 says to ignore.
+  | none => ((src, ext) :: known, [])
+  -- Extensions in a later RPC break a rule: the first RPC lacked them, or they come twice.
+  --
+  -- v1.3, Peer Scoring: the receiver should downscore the peer through `P₇`.
+  --
+  -- EthLib names one event for each such RPC, and keeps the extensions of the first RPC.
+  | some _ => (known, if ext.isSome then [(src, .extensionsAfterFirst)] else [])
+
 /-- What the router does with one RPC from a peer, at a time in milliseconds.
 
 The caller passes the client choices: the router reads their spam limits and pruning backoff.
@@ -512,15 +542,23 @@ They are the extension of a backoff, and the backoff of a PRUNE that carries non
 
 It also passes the standing of each peer, the message ID and the validation.
 
-So every result holds for every choice that a client makes for them. -/
+So every result holds for every choice that a client makes for them.
+
+The RPC also records the extensions of its sender, when it is the first RPC of the sender. -/
 def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
     (standing : PeerId → Standing)
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
     (src : PeerId) (rpc : Rpc) (s : RouterState) : RouterState × RouterOutput :=
+  -- v1.3: the extensions of the first RPC of the sender, or the event of a late Extensions.
+  let (peerExtensions, late) := receiveExtensions src rpc.control.extensions s.peerExtensions
   -- Score Thresholds: below the graylist threshold, the peer is graylisted and its RPCs ignored.
   --
   -- Explicit Peering Agreements: the RPCs of an explicit peer are always accepted.
-  if (standing src).belowGraylist ∧ src ∉ s.explicit then (s, {})
+  --
+  -- A peer sends its extensions once, so EthLib records them even from an ignored RPC.
+  --
+  -- The ignored RPC names no event, a late Extensions included.
+  if (standing src).belowGraylist ∧ src ∉ s.explicit then ({ s with peerExtensions }, {})
   else
     -- The RPC of pubsub: each subscription change updates the topics of the peer, in order.
     let s := { s with peerTopics := rpc.subscriptions.foldl (applySubscription src) s.peerTopics }
@@ -552,8 +590,10 @@ def receiveRpc (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBac
     -- v1.1 counts only IHAVE and IWANT as gossip.
     --
     -- The events of the PRUNEs follow those of the messages and GRAFTs.
-    (receiveIDontWants c now src rpc.control.idontwant { s with counts },
-      { out with events := out.events ++ pruned })
+    --
+    -- The event of a late Extensions comes last; the sources fix no order, so EthLib chooses it.
+    ({ receiveIDontWants c now src rpc.control.idontwant { s with counts } with peerExtensions },
+      { out with events := out.events ++ pruned ++ late })
 
 /-- The choice that a client makes among candidate peers, given how many it wants.
 
@@ -854,12 +894,15 @@ def disconnect (q : PeerId) (s : RouterState) : RouterState × RouterOutput :=
   -- The source does not say what a disconnection does; EthLib forgets the peer in all three.
   --
   -- It also drops its outbound connection and the IDs it does not want.
+  --
+  -- It forgets its extensions too, since a new connection opens a new stream.
   ({ s with
       mesh := s.mesh.map fun (t, peers) => (t, peers.filter (· != q))
       fanout := s.fanout.map fun (t, peers) => (t, peers.filter (· != q))
       peerTopics := s.peerTopics.filter (·.1 != q)
       outbound := s.outbound.filter (· != q)
-      dontSend := s.dontSend.filter (·.1 != q) },
+      dontSend := s.dontSend.filter (·.1 != q)
+      peerExtensions := s.peerExtensions.filter (·.1 != q) },
     -- The score reads its departure from each mesh that holds it.
     { events := (s.mesh.filter fun e => q ∈ e.2).map fun e => (q, .prune e.1) })
 

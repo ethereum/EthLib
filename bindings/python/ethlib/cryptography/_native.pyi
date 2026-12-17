@@ -2141,6 +2141,10 @@ def gossip_heartbeat(params: GossipsubParametersValue, choices: ClientChoicesVal
     """The router after one heartbeat, and the control messages it sends."""
     ...
 
+def gossip_disconnect(peer: bytes, state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
+    """The router after a peer disconnects, and the events of the score that it names."""
+    ...
+
 def receipt_reencode(fork: str, receipt: bytes, /) -> bytes:
     """The bytes of a receipt, decoded at the fork and encoded again with its transaction type."""
     ...

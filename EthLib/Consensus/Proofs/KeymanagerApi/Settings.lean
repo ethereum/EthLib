@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.KeymanagerApi.Settings
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the settings of a key through the Keymanager API
@@ -29,36 +30,6 @@ def Lawful (setting : Setting α) : Prop :=
     (setting.withMappings state mappings).localKeys = state.localKeys ∧
     (setting.withMappings state mappings).remoteKeys = state.remoteKeys
 
-/-- The value that the mappings give a key, after those of another key are filtered out. -/
-private theorem lookup_filter_ne {mappings : List (BLSPubkey × α)} (different : other ≠ pubkey) :
-    (mappings.filter (·.1 != pubkey)).lookup other = mappings.lookup other := by
-  induction mappings with
-  | nil => rfl
-  | cons head rest ih =>
-    obtain ⟨key, value⟩ := head
-    by_cases same : key = pubkey
-    · subst same
-      rw [List.filter_cons_of_neg (by simp), ih]
-      have : (other == key) = false := by simpa using different
-      simp [List.lookup_cons, this]
-    · rw [List.filter_cons_of_pos (by simpa using same)]
-      simp only [List.lookup_cons]
-      split <;> simp_all
-
-/-- The mappings give no value to a key whose mappings are filtered out. -/
-private theorem lookup_filter_self (mappings : List (BLSPubkey × α)) :
-    (mappings.filter (·.1 != pubkey)).lookup pubkey = none := by
-  induction mappings with
-  | nil => rfl
-  | cons head rest ih =>
-    obtain ⟨key, value⟩ := head
-    by_cases same : key = pubkey
-    · subst same
-      rw [List.filter_cons_of_neg (by simp), ih]
-    · rw [List.filter_cons_of_pos (by simpa using same)]
-      have : (pubkey == key) = false := beq_eq_false_iff_ne.mpr (Ne.symm same)
-      simp [List.lookup_cons, this, ih]
-
 /-- A set then a get of the key gives the value set. -/
 theorem get_set (lawful : setting.Lawful) (value : α) :
     setting.get config (setting.set state pubkey value) pubkey = value := by
@@ -70,7 +41,7 @@ theorem get_set_of_ne (lawful : setting.Lawful) (value : α) (different : other 
     setting.get config (setting.set state pubkey value) other = setting.get config state other := by
   have : (other == pubkey) = false := by simpa using different
   rw [get, set, (lawful _ _).1, get]
-  simp [List.lookup_cons, this, lookup_filter_ne different]
+  simp [List.lookup_cons, this, List.lookup_filter_bne_of_ne _ different]
 
 /-- A delete then a get of the key gives the default. -/
 theorem get_of_delete {after : KeyState} (lawful : setting.Lawful)
@@ -79,7 +50,7 @@ theorem get_of_delete {after : KeyState} (lawful : setting.Lawful)
   unfold delete at deleted
   split at deleted
   · cases deleted
-    rw [get, (lawful _ _).1, lookup_filter_self]
+    rw [get, (lawful _ _).1, List.lookup_filter_bne_self]
     rfl
   · cases deleted
 
@@ -90,7 +61,7 @@ theorem get_of_delete_of_ne {after : KeyState} (lawful : setting.Lawful)
   unfold delete at deleted
   split at deleted
   · cases deleted
-    rw [get, (lawful _ _).1, lookup_filter_ne different, get]
+    rw [get, (lawful _ _).1, List.lookup_filter_bne_of_ne _ different, get]
   · cases deleted
 
 /-- A delete on a key that the client does not manage gets HTTP 404. -/

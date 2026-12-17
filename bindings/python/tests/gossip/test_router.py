@@ -13,11 +13,13 @@ from ethlib.networking.gossip.router import (
     RouterState,
     Standing,
     ValidationResult,
+    disconnect,
     parameters,
     receive_rpc,
 )
 from ethlib.networking.gossip.rpc import (
     Control,
+    ControlExtensions,
     Graft,
     IDontWant,
     IHave,
@@ -36,6 +38,8 @@ from raising import raises
 # The next two are "Explicit Peering Agreements" and "Outbound Mesh Quotas".
 # The last two are "Spam Protection Measures" and "Score Thresholds".
 # IDONTWANT is "Basic scenario" of pubsub/gossipsub/gossipsub-v1.2.md.
+# The extensions follow two sections of pubsub/gossipsub/gossipsub-v1.3.md.
+# They are "The Extensions Control Message" and "Peer Scoring on Protocol Violations".
 # None of these documents publishes vectors, so each case below is built by hand.
 
 FORK = "fusaka"
@@ -152,6 +156,7 @@ FULL = RouterState(
     answered=(((A, M_ID), 1), ((B, OLD_ID), 2)),
     idontwants=((A, 1), (B, 2)),
     dont_send=((B, tuple(sorted(((UNSEEN, 5), (OLD_ID, 7))))), (A, ((OLD_ID, 9),))),
+    peer_extensions=((A, ControlExtensions(partial_messages=True)), (B, None)),
 )
 
 
@@ -182,7 +187,9 @@ def test_unsubscribe_of_a_fanout_peer_changes_only_its_topics() -> None:
     rpc = Rpc(subscriptions=(SubOpts(subscribe=False, topic_id=TOPIC),))
     new, out = _receive(C, rpc, state)
     # The topics of the sender move first, and the fanout still holds it.
-    assert new == replace(state, peer_topics=((C, (OTHER,)), (D, (TOPIC,))))
+    assert new == replace(
+        state, peer_topics=((C, (OTHER,)), (D, (TOPIC,))), peer_extensions=((C, None),)
+    )
     assert out == Out()
 
 
@@ -199,7 +206,12 @@ def test_idontwant_skips_the_peer_when_relaying() -> None:
     # v1.2, "Basic scenario": peers that sent IDONTWANT for the ID MUST be skipped.
     state, out = _receive(A, _idontwant(M_ID), JOINED)
     assert out == Out()
-    assert state == replace(JOINED, idontwants=((A, 1),), dont_send=((A, ((M_ID, 1_000),)),))
+    assert state == replace(
+        JOINED,
+        idontwants=((A, 1),),
+        dont_send=((A, ((M_ID, 1_000),)),),
+        peer_extensions=((A, None),),
+    )
     _, out = _receive(C, Rpc(publish=(M,)), state, now=2_000)
     assert out == Out(
         forward=((B, M),), delivered=(M,), events=((C, ("first", TOPIC, M_ID, "accept")),)
@@ -222,13 +234,21 @@ def test_idontwant_past_the_cap_is_ignored() -> None:
     assert _receive(C, Rpc(publish=(M,)), state)[1].forward == ((A, M), (B, M))
     # A cap of zero ignores every IDONTWANT, which v1.2 allows a receiver to do.
     none = replace(CHOICES, max_idontwant_messages=0)
-    assert _receive(A, _idontwant(M_ID), JOINED, choices=none) == (JOINED, Out())
+    assert _receive(A, _idontwant(M_ID), JOINED, choices=none) == (
+        replace(JOINED, peer_extensions=((A, None),)),
+        Out(),
+    )
 
 
 def test_idontwant_cap_counts_earlier_rpcs() -> None:
     # One IDONTWANT of A was read since the heartbeat, so one more is read, and the next ignored.
     state, _ = _receive(A, _idontwant(UNSEEN, M_ID), replace(JOINED, idontwants=((A, 1),)))
-    assert state == replace(JOINED, idontwants=((A, 2),), dont_send=((A, ((UNSEEN, 1_000),)),))
+    assert state == replace(
+        JOINED,
+        idontwants=((A, 2),),
+        dont_send=((A, ((UNSEEN, 1_000),)),),
+        peer_extensions=((A, None),),
+    )
 
 
 def test_idontwant_cap_counts_messages_not_ids() -> None:
@@ -263,7 +283,8 @@ def test_idontwant_is_read_below_the_gossip_threshold_but_not_when_graylisted() 
     below = _receive(A, _idontwant(M_ID), JOINED, standing={A: Standing(below_gossip=True)})[0]
     assert below.dont_send == ((A, ((M_ID, 1_000),)),)
     gray = _receive(A, _idontwant(M_ID), JOINED, standing={A: Standing(below_graylist=True)})[0]
-    assert gray == JOINED
+    # The router only records that A sent no extensions in its first RPC.
+    assert gray == replace(JOINED, peer_extensions=((A, None),))
 
 
 def test_idontwant_counts_an_id_of_another_size_but_records_nothing() -> None:
@@ -305,7 +326,8 @@ def test_seen_message_is_neither_validated_nor_forwarded() -> None:
     again, out = _receive(B, Rpc(publish=(M,)), state, validation={M_ID: ("reject", "bad")})
     # The score reads the repeated delivery, which the router names.
     assert out == Out(events=((B, ("duplicate", TOPIC, M_ID)),))
-    assert again == state
+    # The router only records that it read the first RPC of B.
+    assert again == replace(state, peer_extensions=((B, None), *state.peer_extensions))
 
 
 def test_seen_entry_expires_after_its_lifetime() -> None:
@@ -340,7 +362,7 @@ def test_message_on_unjoined_topic_is_dropped_before_the_seen_cache() -> None:
     other_id = gossip.message_id(FORK, OTHER.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
     state, out = _receive(A, Rpc(publish=(other,)), JOINED, validation={other_id: "accept"})
     assert out == Out()
-    assert state == JOINED
+    assert state == replace(JOINED, peer_extensions=((A, None),))
 
 
 def test_graft_below_high_bound_joins_the_mesh() -> None:
@@ -392,7 +414,7 @@ def test_prune_never_shortens_a_backoff() -> None:
 
 def test_prune_on_unjoined_topic_is_ignored() -> None:
     prune = Rpc(control=Control(prune=(Prune(topic_id=OTHER, backoff=60),)))
-    assert _receive(A, prune, JOINED) == (JOINED, Out())
+    assert _receive(A, prune, JOINED) == (replace(JOINED, peer_extensions=((A, None),)), Out())
 
 
 def test_graft_within_backoff_removes_a_mesh_peer() -> None:
@@ -410,7 +432,7 @@ def test_prune_without_backoff_takes_the_default() -> None:
 
 def test_graft_on_unjoined_topic_is_ignored() -> None:
     state, out = _receive(C, Rpc(control=Control(graft=(Graft(topic_id=OTHER),))), JOINED)
-    assert state == JOINED
+    assert state == replace(JOINED, peer_extensions=((C, None),))
     assert out == Out()
 
 
@@ -434,10 +456,10 @@ def test_explicit_peer_is_pruned_and_gets_every_message() -> None:
     assert out.forward == ((B, M), (X, M))
 
 
-def test_graylisted_peer_changes_nothing() -> None:
+def test_graylisted_peer_changes_only_its_extensions() -> None:
     rpc = Rpc(publish=(M,), control=Control(graft=(Graft(topic_id=TOPIC),)))
     state, out = _receive(C, rpc, JOINED, standing={C: Standing(below_graylist=True)})
-    assert state == JOINED
+    assert state == replace(JOINED, peer_extensions=((C, None),))
     assert out == Out()
 
 
@@ -478,7 +500,7 @@ def test_second_graft_from_negative_peer_falls_within_its_backoff() -> None:
 def test_explicit_peer_with_negative_score_gets_the_explicit_prune() -> None:
     state = replace(JOINED, explicit=(X,))
     after, out = _receive(X, GRAFT, state, standing={X: Standing(negative=True)})
-    assert after == state
+    assert after == replace(state, peer_extensions=((X, None),))
     assert out == Out(control=((X, Control(prune=(Prune(topic_id=TOPIC, backoff=0),))),))
 
 
@@ -646,3 +668,96 @@ def test_unknown_fork_is_rejected() -> None:
             rpc=Rpc(),
             state=JOINED,
         )
+
+
+PARTIAL = ControlExtensions(partial_messages=True)
+NO_PARTIAL = ControlExtensions(partial_messages=False)
+
+
+def _extensions_rpc(extensions: ControlExtensions | None) -> Rpc:
+    return Rpc(control=Control(extensions=extensions))
+
+
+def test_first_rpc_records_its_extensions() -> None:
+    # v1.3: a peer that supports extensions sends them in its first message on the stream.
+    state, out = _receive(A, _extensions_rpc(PARTIAL), JOINED)
+    assert state == replace(JOINED, peer_extensions=((A, PARTIAL),))
+    assert out == Out()
+
+
+def test_first_rpc_without_extensions_records_none() -> None:
+    # v1.3: a peer that supports no extensions may omit the message.
+    state, out = _receive(A, Rpc(publish=(M,)), JOINED)
+    assert state.peer_extensions == ((A, None),)
+    assert out.delivered == (M,)
+
+
+def test_extensions_twice_name_one_violation_and_keep_the_first() -> None:
+    # v1.3: an Extensions control message MUST NOT be sent more than once.
+    state, _ = _receive(A, _extensions_rpc(PARTIAL), JOINED)
+    again, out = _receive(A, _extensions_rpc(NO_PARTIAL), state)
+    assert again == state
+    assert out == Out(events=((A, "extensions_after_first"),))
+
+
+def test_extensions_after_a_first_rpc_without_them_name_one_violation() -> None:
+    # v1.3: the Extensions control message MUST be in the first message on the stream.
+    state, _ = _receive(A, Rpc(), JOINED)
+    again, out = _receive(A, _extensions_rpc(PARTIAL), state)
+    assert again.peer_extensions == ((A, None),)
+    assert out == Out(events=((A, "extensions_after_first"),))
+
+
+def test_violation_comes_after_the_other_events_of_the_rpc() -> None:
+    state, _ = _receive(A, Rpc(), JOINED)
+    rpc = Rpc(publish=(M,), control=Control(extensions=PARTIAL))
+    _, out = _receive(A, rpc, state)
+    assert out.events == ((A, ("first", TOPIC, M_ID, "accept")), (A, "extensions_after_first"))
+
+
+def test_later_rpc_without_extensions_changes_none() -> None:
+    state, _ = _receive(A, _extensions_rpc(PARTIAL), JOINED)
+    again, out = _receive(A, Rpc(), state)
+    assert (again, out) == (state, Out())
+
+
+def test_extensions_of_other_peers_stay() -> None:
+    known = replace(JOINED, peer_extensions=((A, PARTIAL),))
+    state, _ = _receive(B, _extensions_rpc(NO_PARTIAL), known)
+    assert state.peer_extensions == ((B, NO_PARTIAL), (A, PARTIAL))
+
+
+def test_graylisted_first_rpc_records_its_extensions() -> None:
+    # v1.1, "Score Thresholds": the RPC of a graylisted peer is ignored, but not its extensions.
+    # v1.3: a compliant peer sends them once, so dropping them would lose them for the connection.
+    gray = {A: Standing(below_graylist=True)}
+    state, out = _receive(A, _extensions_rpc(PARTIAL), JOINED, standing=gray)
+    assert (state, out) == (replace(JOINED, peer_extensions=((A, PARTIAL),)), Out())
+    # A second Extensions message while graylisted is ignored, and names no event.
+    again, out = _receive(A, _extensions_rpc(NO_PARTIAL), state, standing=gray)
+    assert (again, out) == (state, Out())
+    # Once the router reads its RPCs again, the second Extensions message names the event.
+    again, out = _receive(A, _extensions_rpc(NO_PARTIAL), state)
+    assert (again, out) == (state, Out(events=((A, "extensions_after_first"),)))
+
+
+def test_explicit_peer_below_the_graylist_records_and_scores_its_extensions() -> None:
+    # v1.1, "Explicit Peering Agreements": the RPCs of an explicit peer are always accepted.
+    known = replace(JOINED, explicit=(X,))
+    gray = {X: Standing(below_graylist=True)}
+    state, out = _receive(X, _extensions_rpc(PARTIAL), known, standing=gray)
+    assert (state, out) == (replace(known, peer_extensions=((X, PARTIAL),)), Out())
+    again, out = _receive(X, _extensions_rpc(NO_PARTIAL), state, standing=gray)
+    assert (again, out) == (state, Out(events=((X, "extensions_after_first"),)))
+
+
+def test_disconnect_then_reconnect_makes_the_next_rpc_first_again() -> None:
+    # v1.3 binds the rules to a stream; EthLib reads a disconnection as the end of the stream.
+    state, _ = _receive(A, _extensions_rpc(PARTIAL), replace(JOINED, peer_extensions=((B, None),)))
+    gone, out = disconnect(peer=A, state=state)
+    assert gone == RouterState(topics=(TOPIC,), mesh=((TOPIC, (B,)),), peer_extensions=((B, None),))
+    assert out == Out(events=((A, ("prune", TOPIC)),))
+    # After the reconnection, the next RPC records its extensions, with no event.
+    again, out = _receive(A, _extensions_rpc(NO_PARTIAL), gone)
+    assert again.peer_extensions == ((A, NO_PARTIAL), (B, None))
+    assert out == Out()

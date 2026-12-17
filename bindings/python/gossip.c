@@ -57,6 +57,11 @@ eth_gossip_heartbeat(
   lean_object* args
 );
 
+extern lean_object*
+eth_gossip_disconnect(
+  lean_object* args
+);
+
 /* ---- Wrappers --------------------------------------------------------- */
 
 /* The bytes of a `bytes` object, or NULL with a TypeError set. */
@@ -158,4 +163,12 @@ py_gossip_heartbeat(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_gossip_heartbeat, args, 6, GOSSIP_ERROR);
+}
+
+PyObject*
+py_gossip_disconnect(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_gossip_disconnect, args, 2, GOSSIP_ERROR);
 }

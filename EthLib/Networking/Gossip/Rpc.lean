@@ -451,8 +451,11 @@ def SubOpts.sendsPartial (s : SubOpts) : Bool :=
 
 /-- Whether only the first RPC of a stream carries extensions, if any does.
 
-Two extensions within one RPC are not seen here, since the decoder keeps the last one. -/
+The proofs make this check the specification of the router on the RPCs of one peer that it reads.
+-/
 def checkExtensionsOrder (rpcs : List Rpc) : Bool :=
+  -- Two extensions within one RPC are not seen here, since the decoder keeps the last one.
+  --
   -- v1.3: the Extensions control message is in the first message on the stream, and never again.
   rpcs.drop 1 |>.all (·.control.extensions.isNone)
 

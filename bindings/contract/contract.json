@@ -618,15 +618,17 @@
     {"type": "MessageCacheValue", "key": "mcache"},
     {"type": "SeenCacheValue", "key": "seen"},
     {"type": "GossipCountsValue", "key": "counts"},
-    {"type": "list[tuple[bytes, SeenCacheValue]]", "key": "dont_send"}],
+    {"type": "list[tuple[bytes, SeenCacheValue]]", "key": "dont_send"},
+    {"type": "list[tuple[bytes, ControlExtensionsValue | None]]",
+     "key": "peer_extensions"}],
    "doc":
    "The state of a router, with message IDs of 20 bytes and times in milliseconds."},
   {"type":
-   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | tuple[Literal['first'], str, bytes, ValidationResult] | tuple[Literal['duplicate'], str, bytes]",
+   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | tuple[Literal['first'], str, bytes, ValidationResult] | tuple[Literal['duplicate'], str, bytes] | Literal['extensions_after_first']",
    "name": "ScoreEvent",
    "module": "ethlib.networking.gossip._types",
    "doc":
-   "A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT."},
+   "A score event: a mesh change, a delivery, an early GRAFT, or extensions after the first RPC."},
   {"source": "EthLib.Networking.Gossip.RouterOutput",
    "name": "OutValue",
    "module": "ethlib.networking.gossip._types",
@@ -16794,6 +16796,17 @@
    "error_class": "GossipError",
    "docstring":
    "The router after one heartbeat, and the control messages it sends.\n\nThe arguments come in this order.\n\n- The parameters and the client choices.\n- The peers in the order of their score, the best first; the others come after them.\n- The standing of some peers, the time in milliseconds and the state.\n\nEvery choice among candidate peers takes the first ones, in the order of the candidates.\n\nClient choices outside the bounds of gossipsub v1.1 are rejected."},
+  {"summary":
+   "The router after a peer disconnects, and the events of the score that it names.",
+   "signature":
+   "(peer: bytes, state: RouterStateValue) -> tuple[RouterStateValue, OutValue]",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Gossip.Exports.disconnectOf",
+   "method": "gossip_disconnect",
+   "errors": [],
+   "error_class": "GossipError",
+   "docstring":
+   "The router after a peer disconnects, and the events of the score that it names.\n\nThe arguments are the peer and the state."},
   {"summary":
    "The bytes of a receipt, decoded at the fork and encoded again with its transaction type.",
    "signature": "(fork: str, receipt: bytes) -> bytes",
