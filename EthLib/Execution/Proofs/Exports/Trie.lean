@@ -22,12 +22,20 @@ open EthLib.Serialization.Rlp (Item)
 
 /-- With the pairs decoded, the export is the match on the root of their trie. -/
 private theorem rootExport_eq {secured : UInt8} {input : ByteArray} {items : List Item}
+    -- The list `pairs` holds the pairs of keys and values.
     {pairs : List (ByteArray × ByteArray)}
-    (hitems : readList input "pairs" = .ok items) (hpairs : items.mapM ofPairItem = .ok pairs) :
+    -- The input reads as an RLP list of the items `items`.
+    (hitems : readList input "pairs" = .ok items)
+    -- Each item reads as a key and a value, which give the pairs `pairs`.
+    (hpairs : items.mapM ofPairItem = .ok pairs) :
+    -- The export is the match on the root of the trie that sets the pairs in order.
     rootExport secured input =
       match root Cryptography.Hash.Keccak.keccak256
+          -- The trie hashes each key when `secured` is not 0.
           (⟨secured != 0, setPairs pairs⟩ : Trie) with
+      -- A root gives its 32 bytes.
       | .ok hash => return ⟨hash.toArray⟩
+      -- An error gives its code and a message that names it.
       | .error e => throw (e.code, s!"trie has no root: {repr e}") := by
   simp only [rootExport, hitems, hpairs, bind, Except.bind]
   -- The conversion of an error writes the same code and the same message.

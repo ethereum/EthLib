@@ -358,13 +358,17 @@ theorem calcExcessBlobGas_of_lt_fusaka
       = parentExcessBlobGas + parentBlobGasUsed - GAS_PER_BLOB * blobSchedule.target.toNat :=
   calcExcessBlobGas_eq_sub fun h => absurd h.1 (Nat.not_le_of_lt hFork)
 
-/-- From Fusaka, below the reserve price and from the target, the excess grows more slowly.
-
-It grows by `parentBlobGasUsed * (max - target) / max`. -/
+/-- From Fusaka, below the reserve price and from the target, the excess grows more slowly. -/
 theorem calcExcessBlobGas_of_below
-    {parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat} (hFork : fork ≥ .fusaka)
+    -- These are the parent's excess blob gas, blob gas used and base fee.
+    {parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat}
+    -- The fork is Fusaka or later.
+    (hFork : fork ≥ .fusaka)
+    -- The parent's excess plus its blob gas used is at least the target blob gas.
     (ht : GAS_PER_BLOB * blobSchedule.target.toNat ≤ parentExcessBlobGas + parentBlobGasUsed)
+    -- A blob costs less than the reserve price of EIP-7918, at the parent's base fee.
     (h : BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas) :
+    -- The excess is the parent's excess plus `parentBlobGasUsed * (max - target) / max`.
     calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
       = parentExcessBlobGas +
         parentBlobGasUsed * (blobSchedule.max.toNat - blobSchedule.target.toNat) /

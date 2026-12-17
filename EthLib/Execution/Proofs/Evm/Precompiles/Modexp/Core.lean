@@ -209,22 +209,21 @@ private theorem checkLengthsAt_eq_ok_iff {fork : Fork} {l : Lengths} :
       hn _ (checkLengthsAt_eq_error_iff.mpr (.inr (.inr ⟨hf, hb, he, hm, rfl⟩)))
     exact ⟨hb, he, hm⟩
 
-/--
-A call succeeds exactly when the lengths pass the bound of EIP-7823 and the gas covers the price.
-
-The bound applies from Fusaka only: each of the three lengths must then be at most 1024 bytes.
-
-The price is the one that the input sets at the fork.
-
-The output is then the computed one.
--/
+/-- A call succeeds exactly when its lengths pass EIP-7823 and its gas covers the price. -/
 theorem modexp_eq_ok_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray} :
+    -- The call returns the output `out`.
     modexp fork data gas = .ok out ↔
+      -- The bound of EIP-7823 applies from Fusaka only.
       (fork ≥ .fusaka →
+        -- The base length is then at most 1024 bytes.
         (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+          -- The exponent length is then at most 1024 bytes.
           (parseLengths data).exponent ≤ MAX_LENGTH_BYTES ∧
+          -- The modulus length is then at most 1024 bytes.
           (parseLengths data).modulus ≤ MAX_LENGTH_BYTES) ∧
+        -- The gas is at least the price that the input sets at the fork.
         requiredGas fork data (parseLengths data) ≤ gas ∧
+        -- The output is the computed one.
         out = compute data (parseLengths data) := by
   rw [← checkLengthsAt_eq_ok_iff]
   unfold modexp
@@ -236,31 +235,39 @@ theorem modexp_eq_ok_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out : Byt
     · simp [he, hg, Nat.not_le.mpr hg]
     · simp [he, Nat.not_lt.mp hg, hg, eq_comm]
 
-/--
-A call fails exactly in one of these ways, in the order the call checks them.
-
-From Fusaka, the first length above 1024 bytes fails, in the order base, exponent, modulus.
-
-EIP-7823 names no order, so the order fixes only which length the error reports.
-
-Otherwise the call fails when the gas is below the price.
--/
+/-- A call fails exactly when, from Fusaka, a length is over 1024 bytes, or its gas is too low. -/
 theorem modexp_eq_error_iff {fork : Fork} {data : ByteArray} {gas : Nat} {e : ModexpError} :
+    -- The call fails with `e`, the error of the first failed check.
     modexp fork data gas = .error e ↔
+      -- Either, from Fusaka, the base length is more than 1024 bytes.
       (fork ≥ .fusaka ∧ MAX_LENGTH_BYTES < (parseLengths data).base ∧
+        -- The error reports the base length.
         e = .lengthTooLarge .base (parseLengths data).base) ∨
+      -- Or, from Fusaka, the base length passes; EIP-7823 names no order, so it sets only `e`.
       (fork ≥ .fusaka ∧ (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+        -- The exponent length is more than 1024 bytes.
         MAX_LENGTH_BYTES < (parseLengths data).exponent ∧
+        -- The error reports the exponent length.
         e = .lengthTooLarge .exponent (parseLengths data).exponent) ∨
+      -- Or, from Fusaka, the base length is at most 1024 bytes.
       (fork ≥ .fusaka ∧ (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+        -- The exponent length is at most 1024 bytes.
         (parseLengths data).exponent ≤ MAX_LENGTH_BYTES ∧
+        -- The modulus length is more than 1024 bytes.
         MAX_LENGTH_BYTES < (parseLengths data).modulus ∧
+        -- The error reports the modulus length.
         e = .lengthTooLarge .modulus (parseLengths data).modulus) ∨
+      -- Or the lengths pass the bound, which applies from Fusaka only.
       ((fork ≥ .fusaka →
+        -- The base length is then at most 1024 bytes.
         (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+          -- The exponent length is then at most 1024 bytes.
           (parseLengths data).exponent ≤ MAX_LENGTH_BYTES ∧
+          -- The modulus length is then at most 1024 bytes.
           (parseLengths data).modulus ≤ MAX_LENGTH_BYTES) ∧
+        -- The gas is less than the price.
         gas < requiredGas fork data (parseLengths data) ∧
+        -- The error carries the price and the gas.
         e = .outOfGas (requiredGas fork data (parseLengths data)) gas) := by
   -- The three length errors are the errors of the bound, and the fourth is the gas.
   have regroup (a b c d : Prop) : (a ∨ b ∨ c ∨ d) ↔ ((a ∨ b ∨ c) ∨ d) := by simp only [or_assoc]

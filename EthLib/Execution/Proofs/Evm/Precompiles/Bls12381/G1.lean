@@ -42,19 +42,25 @@ theorem bls12G1Add_outOfGas {data : ByteArray} (hsize : data.size = 256) {gas : 
     bls12G1Add data gas = .error (.outOfGas GAS_G1ADD gas) := by
   simp [bls12G1Add, hsize, hgas, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- G1ADD succeeds exactly on 256 bytes, with at least its price in gas.
-
-Each 128-byte half must decode to a point, without the subgroup check.
-
-The output is the padded encoding of the sum of the two points. -/
+/-- G1ADD succeeds exactly on 256 bytes, with at least its price in gas. -/
 theorem bls12G1Add_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
+    -- G1ADD returns the output `out`.
     bls12G1Add data gas = .ok out ↔
-      data.size = 256 ∧ GAS_G1ADD ≤ gas ∧
+      -- The input is 256 bytes long.
+      data.size = 256 ∧
+      -- The gas is at least the price.
+      GAS_G1ADD ≤ gas ∧
+        -- There are raw bytes `raw0`, `raw1` and points `p0`, `p1` for the two halves.
         ∃ raw0 raw1 p0 p1,
+          -- The first 128-byte half has zero padding, and its raw bytes are `raw0`.
           unpadG1 (data.data.toList.take 128) = .ok raw0 ∧
+          -- The second half has zero padding, and its raw bytes are `raw1`.
           unpadG1 (data.data.toList.drop 128) = .ok raw1 ∧
+          -- The bytes `raw0` decode to a point `p0`, without the subgroup check.
           bytesToG1 raw0 false = .ok p0 ∧
+          -- The bytes `raw1` decode to a point `p1`, without the subgroup check.
           bytesToG1 raw1 false = .ok p1 ∧
+          -- The output is the padded encoding of the sum of the two points.
           out = ⟨(padG1 (g1ToBytes (G1.add p0 p1))).toArray⟩ := by
   by_cases hsize : data.size ≠ 256
   · simp [bls12G1Add_invalidInputLength hsize gas, hsize]
@@ -96,19 +102,23 @@ theorem bls12G1Msm_outOfGas {data : ByteArray} (hsize : ¬(data.size = 0 ∨ dat
   rw [ite_eq_left_of_eq_true _ _ (eq_true hgas)]
   rfl
 
-/-- G1MSM succeeds exactly on a whole, nonzero number `k` of 160-byte pairs, with its price in gas.
-
-The padding of every point must be zero, and the sum of the pairs must succeed.
-
-The output is the padded encoding of that sum. -/
+/-- G1MSM succeeds exactly on a nonzero whole number of 160-byte pairs, with its price in gas. -/
 theorem bls12G1Msm_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
+    -- G1MSM returns the output `out`.
     bls12G1Msm data gas = .ok out ↔
+      -- The input is not empty, and its length is a multiple of the 160-byte pair length.
       ¬(data.size = 0 ∨ data.size % LENGTH_PER_PAIR_G1 ≠ 0) ∧
+        -- The gas is at least the price for that number of pairs.
         bls12G1MsmGas (data.size / LENGTH_PER_PAIR_G1) ≤ gas ∧
+        -- There are raw pairs `pairs` and a sum `q`.
         ∃ pairs q,
+          -- Each point has zero padding, and `pairs` keeps its raw bytes with the 32-byte scalar.
           (chunks LENGTH_PER_PAIR_G1 (data.size / LENGTH_PER_PAIR_G1) data.data.toList).mapM
               (fun pair => do return (← unpadG1 (pair.take 128), pair.drop 128)) = .ok pairs ∧
-            g1Msm pairs = .ok q ∧ out = ⟨(padG1 (g1ToBytes q)).toArray⟩ := by
+            -- The multi-scalar multiplication of `pairs` succeeds with the point `q`.
+            g1Msm pairs = .ok q ∧
+            -- The output is the padded encoding of `q`.
+            out = ⟨(padG1 (g1ToBytes q)).toArray⟩ := by
   by_cases hsize : data.size = 0 ∨ data.size % LENGTH_PER_PAIR_G1 ≠ 0
   · rw [bls12G1Msm_invalidInputLength hsize gas]
     exact iff_of_false (by simp) fun h => h.1 hsize

@@ -42,24 +42,25 @@ theorem bls12Pairing_outOfGas {data : ByteArray} (hsize : ¬(data.size = 0 ∨ d
   rw [ite_eq_left_of_eq_true _ _ (eq_true hgas)]
   rfl
 
-/-- The pairing check succeeds exactly on a nonzero number `k` of 384-byte pairs, with its gas.
-
-The gas must be at least the price of `k` pairs.
-
-The padding of every point must be zero, and every point must decode with the subgroup check.
-
-The output is the word of the pairing check of the decoded pairs. -/
+/-- The pairing check succeeds exactly on a nonzero number `k` of 384-byte pairs, with its gas. -/
 theorem bls12Pairing_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
+    -- The pairing check returns the output `out`.
     bls12Pairing data gas = .ok out ↔
+      -- The input is not empty, and its length is a multiple of the 384-byte pair length.
       ¬(data.size = 0 ∨ data.size % LENGTH_PER_PAIRING_PAIR ≠ 0) ∧
+        -- The gas is at least the price of `k` pairs, where `k` is the input length over 384.
         bls12PairingGas (data.size / LENGTH_PER_PAIRING_PAIR) ≤ gas ∧
+        -- There are raw pairs `rawPairs` and decoded pairs `pairs`.
         ∃ rawPairs pairs,
+          -- The padding of every point is zero, and `rawPairs` holds the raw bytes of each pair.
           (chunks LENGTH_PER_PAIRING_PAIR (data.size / LENGTH_PER_PAIRING_PAIR)
               data.data.toList).mapM
               (fun pair => do return (← unpadG1 (pair.take 128), ← unpadG2 (pair.drop 128))) =
             .ok rawPairs ∧
+          -- Every point decodes with the subgroup check, and `pairs` holds the decoded pairs.
           rawPairs.mapM (fun (rawG1, rawG2) => do
               return (← bytesToG1 rawG1 true, ← bytesToG2 rawG2 true)) = .ok pairs ∧
+          -- The output is the word of the pairing check of the decoded pairs.
           out = ⟨(boolWord (pairingCheck pairs.toArray)).toArray⟩ := by
   by_cases hsize : data.size = 0 ∨ data.size % LENGTH_PER_PAIRING_PAIR ≠ 0
   · rw [bls12Pairing_invalidInputLength hsize gas]

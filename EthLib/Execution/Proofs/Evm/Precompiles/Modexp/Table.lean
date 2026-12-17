@@ -47,19 +47,23 @@ theorem run_eq {fork : Fork} (data : ByteArray) (gas : Nat)
     run fork 0x05 data gas = some ((modexp fork data gas).mapError .modexp) := by
   simp [run, active]
 
-/-- A call to `0x05` succeeds exactly when the fork is Byzantium or later and MODEXP succeeds.
-
-From Fusaka, each length is then at most 1024 bytes.
-
-The gas covers the price, and the output is the result that the precompile computes. -/
+/-- A call to `0x05` succeeds exactly when the fork is Byzantium or later and MODEXP succeeds. -/
 theorem run_eq_ok_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray} :
+    -- The call to `0x05` returns the output `out`.
     run fork 0x05 data gas = some (.ok out) ↔
+      -- The fork is Byzantium or later.
       fork ≥ .byzantium ∧
+      -- The bound on the lengths applies from Fusaka only.
       (fork ≥ .fusaka →
+        -- The base length is then at most 1024 bytes.
         (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+          -- The exponent length is then at most 1024 bytes.
           (parseLengths data).exponent ≤ MAX_LENGTH_BYTES ∧
+          -- The modulus length is then at most 1024 bytes.
           (parseLengths data).modulus ≤ MAX_LENGTH_BYTES) ∧
+      -- The gas is at least the price.
       requiredGas fork data (parseLengths data) ≤ gas ∧
+      -- The output is the result that the precompile computes.
       out = compute data (parseLengths data) := by
   by_cases hf : fork ≥ .byzantium
   -- From Byzantium, the call is that of MODEXP, with its errors wrapped.
@@ -76,32 +80,41 @@ theorem run_ok_size {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArra
   rw [(run_eq_ok_iff.mp h).2.2.2]
   exact compute_size _ _
 
-/-- A call to `0x05` fails exactly when the fork is Byzantium or later and MODEXP fails.
-
-From Fusaka, the first length above 1024 bytes fails, in the order base, exponent, modulus.
-
-EIP-7823 names no order, so the order fixes only which length the error reports.
-
-That check comes before the charge, so it fails whatever the gas.
-
-Otherwise the call fails when the gas is below the price. -/
+/-- A call to `0x05` fails exactly when the fork is Byzantium or later and MODEXP fails. -/
 theorem run_eq_error_iff {fork : Fork} {data : ByteArray} {gas : Nat} {e : PrecompileError} :
+    -- The call to `0x05` fails with `e`, the error of the first failed check.
     run fork 0x05 data gas = some (.error e) ↔
+      -- The fork is Byzantium or later.
       fork ≥ .byzantium ∧
+      -- Either, from Fusaka, the base length is more than 1024 bytes, whatever the gas.
       ((fork ≥ .fusaka ∧ MAX_LENGTH_BYTES < (parseLengths data).base ∧
+          -- The error reports the base length.
           e = .modexp (.lengthTooLarge .base (parseLengths data).base)) ∨
+        -- Or, from Fusaka, the base length passes; EIP-7823 names no order, so it sets only `e`.
         (fork ≥ .fusaka ∧ (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+          -- The exponent length is more than 1024 bytes.
           MAX_LENGTH_BYTES < (parseLengths data).exponent ∧
+          -- The error reports the exponent length.
           e = .modexp (.lengthTooLarge .exponent (parseLengths data).exponent)) ∨
+        -- Or, from Fusaka, the base length is at most 1024 bytes.
         (fork ≥ .fusaka ∧ (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+          -- The exponent length is at most 1024 bytes.
           (parseLengths data).exponent ≤ MAX_LENGTH_BYTES ∧
+          -- The modulus length is more than 1024 bytes.
           MAX_LENGTH_BYTES < (parseLengths data).modulus ∧
+          -- The error reports the modulus length.
           e = .modexp (.lengthTooLarge .modulus (parseLengths data).modulus)) ∨
+        -- Or the lengths pass the bound, which applies from Fusaka only.
         ((fork ≥ .fusaka →
+          -- The base length is then at most 1024 bytes.
           (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+            -- The exponent length is then at most 1024 bytes.
             (parseLengths data).exponent ≤ MAX_LENGTH_BYTES ∧
+            -- The modulus length is then at most 1024 bytes.
             (parseLengths data).modulus ≤ MAX_LENGTH_BYTES) ∧
+          -- The gas is less than the price.
           gas < requiredGas fork data (parseLengths data) ∧
+          -- The error carries the price and the gas.
           e = .modexp (.outOfGas (requiredGas fork data (parseLengths data)) gas))) := by
   by_cases hf : fork ≥ .byzantium
   -- From Byzantium, each error of MODEXP gives one error of the table, and back.

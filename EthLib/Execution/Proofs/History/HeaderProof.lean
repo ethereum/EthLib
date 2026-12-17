@@ -47,14 +47,17 @@ theorem verifyAccumulatorProof_eq_ok_iff {roots : HistoryRoots} {blockHash : Has
         (accumulatorProofIndex (number % EPOCH_SIZE)) root = true <;>
       simp [hroot, valid, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- Two proofs of one block number that pass against one set of roots open one block hash.
-
-Otherwise the search over the two climbs names a SHA-256 collision. -/
+/-- Two proofs of one block number that pass against one set of roots open one block hash. -/
 theorem verifyAccumulatorProof_binding {roots : HistoryRoots} {blockHash other : Hash32}
+    -- These are the block number and the two proofs.
     {number : Nat} {proof otherProof : BlockProofHistoricalHashesAccumulator}
+    -- The first proof passes for the hash `blockHash` at that number.
     (first : verifyAccumulatorProof roots blockHash number proof = .ok ())
+    -- The second proof passes for the hash `other` at that number.
     (second : verifyAccumulatorProof roots other number otherProof = .ok ()) :
+    -- The two proofs open one block hash.
     blockHash = other ∨
+      -- Or the search over the two climbs in the epoch names a SHA-256 collision.
       BranchCollision
         (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % EPOCH_SIZE))
         blockHash other proof.toList otherProof.toList := by
@@ -75,16 +78,18 @@ theorem verifyAccumulatorProof_binding {roots : HistoryRoots} {blockHash other :
   exact isValidMerkleBranch_findBranchCollision (by unfold ACCUMULATOR_PROOF_DEPTH; omega)
     (log2_two_pow_add below) valid valid'
 
-/-- The check through a beacon block passes exactly when both branches climb.
-
-The hash climbs to the root of the beacon block, and that root to the trusted root. -/
+/-- The check through a beacon block passes exactly when both branches climb. -/
 theorem verifyBeaconProof_eq_ok_iff {gindex beaconDepth slot : Nat} {trusted : Bytes32}
+    -- These are the block hash, the root of the beacon block, and the two branches.
     {blockHash : Hash32} {beaconBlockRoot : Bytes32} {executionBlockProof beaconBlockProof :
       List Bytes32} :
+    -- The check through the beacon block passes exactly when both branches climb.
     verifyBeaconProof gindex blockHash executionBlockProof beaconBlockRoot beaconBlockProof slot
         beaconDepth trusted = .ok () ↔
+      -- The hash climbs to the root of the beacon block, from the node `gindex`.
       isValidMerkleBranch blockHash executionBlockProof (Nat.log2 gindex)
           (gindex % 2 ^ Nat.log2 gindex) beaconBlockRoot = true ∧
+        -- That root climbs to the trusted root, from its slot within the period.
         isValidMerkleBranch beaconBlockRoot beaconBlockProof beaconDepth
           (slot % SLOTS_PER_HISTORICAL_ROOT) trusted = true := by
   unfold verifyBeaconProof
@@ -95,21 +100,26 @@ theorem verifyBeaconProof_eq_ok_iff {gindex beaconDepth slot : Nat} {trusted : B
     simp [inner, outer, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, bind,
       Except.bind]
 
-/-- Two proofs through beacon blocks of one slot, against one trusted root, open one hash.
-
-The generalized index is at least two, and the beacon branch has at least 13 levels.
-
-Otherwise the search over the climbs of one of the two branches names a SHA-256 collision. -/
+/-- Two proofs through beacon blocks of one slot, against one trusted root, open one hash. -/
 theorem verifyBeaconProof_binding {gindex beaconDepth slot : Nat} {trusted : Bytes32}
+    -- These are the two block hashes, the two roots of beacon blocks, and their branches.
     {blockHash other : Hash32} {beaconBlockRoot otherRoot : Bytes32}
     {executionBlockProof otherExecution beaconBlockProof otherBeacon : List Bytes32}
-    (named : 2 ≤ gindex) (deep : 13 ≤ beaconDepth)
+    -- The generalized index is at least 2.
+    (named : 2 ≤ gindex)
+    -- The beacon branch has at least 13 levels.
+    (deep : 13 ≤ beaconDepth)
+    -- The first proof passes for the hash `blockHash`.
     (first : verifyBeaconProof gindex blockHash executionBlockProof beaconBlockRoot
       beaconBlockProof slot beaconDepth trusted = .ok ())
+    -- The second proof passes for the hash `other`, at the same slot.
     (second : verifyBeaconProof gindex other otherExecution otherRoot otherBeacon slot beaconDepth
       trusted = .ok ()) :
+    -- The two proofs open one block hash.
     blockHash = other ∨
+      -- Or the search over the climbs in the beacon block names a SHA-256 collision.
       BranchCollision gindex blockHash other executionBlockProof otherExecution ∨
+      -- Or the search over the climbs in the period names a SHA-256 collision.
       BranchCollision (2 ^ beaconDepth + slot % SLOTS_PER_HISTORICAL_ROOT) beaconBlockRoot
         otherRoot beaconBlockProof otherBeacon := by
   obtain ⟨inner, outer⟩ := verifyBeaconProof_eq_ok_iff.mp first
@@ -156,18 +166,23 @@ theorem verifyHeaderProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots
       exact ⟨fun h => ⟨_, _, ⟨rfl, rfl⟩, h⟩, fun ⟨_, _, ⟨hb, hn⟩, h⟩ => hb ▸ hn ▸ h⟩
     · simp [same, Ne.symm same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- Two accumulator proofs that pass for one block number open one block hash.
-
-Otherwise the search over their climbs names a SHA-256 collision. -/
+/-- Two accumulator proofs that pass for one block number open one block hash. -/
 theorem verifyProofObject_accumulator_binding {roots : HistoryRoots} {blockHash other : Hash32}
+    -- These are the block number, the two proof objects, and the proofs that they read as.
     {number : Nat} {object otherObject : ByteArray}
     {proof otherProof : BlockProofHistoricalHashesAccumulator}
+    -- The first object reads as the proof `proof`.
     (decoded : SszType.decode object = .ok proof)
+    -- The second object reads as the proof `otherProof`.
     (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    -- The first object passes as an accumulator proof for the hash `blockHash`.
     (first : verifyProofObject roots blockHash number .historicalHashesAccumulator object = .ok ())
+    -- The second object passes as an accumulator proof for the hash `other`, at the same number.
     (second :
       verifyProofObject roots other number .historicalHashesAccumulator otherObject = .ok ()) :
+    -- The two proofs open one block hash.
     blockHash = other ∨
+      -- Or the search over the two climbs in the epoch names a SHA-256 collision.
       BranchCollision (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % EPOCH_SIZE))
         blockHash other proof.toList otherProof.toList := by
   have one : verifyAccumulatorProof roots blockHash number proof = .ok () := by
@@ -176,20 +191,27 @@ theorem verifyProofObject_accumulator_binding {roots : HistoryRoots} {blockHash 
     simpa [verifyProofObject, otherDecoded, Except.mapError, bind, Except.bind] using second
   exact verifyAccumulatorProof_binding one two
 
-/-- Two historical roots proofs that pass for one slot open one block hash.
-
-Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+/-- Two historical roots proofs that pass for one slot open one block hash. -/
 theorem verifyProofObject_historicalRoots_binding {roots : HistoryRoots}
+    -- These are the two block hashes, their numbers, the two proof objects, and their proofs.
     {blockHash other : Hash32} {number otherNumber : Nat} {object otherObject : ByteArray}
     {proof otherProof : BlockProofHistoricalRoots}
+    -- The first object reads as the proof `proof`.
     (decoded : SszType.decode object = .ok proof)
+    -- The second object reads as the proof `otherProof`.
     (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    -- The two proofs name one slot.
     (sameSlot : proof.slot = otherProof.slot)
+    -- The first object passes as a historical roots proof for the hash `blockHash`.
     (first : verifyProofObject roots blockHash number .historicalRoots object = .ok ())
+    -- The second object passes as a historical roots proof for the hash `other`.
     (second : verifyProofObject roots other otherNumber .historicalRoots otherObject = .ok ()) :
+    -- The two proofs open one block hash.
     blockHash = other ∨
+      -- Or the search over the climbs in the beacon block names a SHA-256 collision.
       BranchCollision EXECUTION_PROOF_GINDEX blockHash other proof.executionBlockProof.toList
         otherProof.executionBlockProof.toList ∨
+      -- Or the search over the climbs in the period names a SHA-256 collision.
       BranchCollision
         (2 ^ HISTORICAL_ROOTS_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
         proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
@@ -205,17 +227,24 @@ theorem verifyProofObject_historicalRoots_binding {roots : HistoryRoots}
   cases hroot'
   exact verifyBeaconProof_binding (by decide) (by decide) one two
 
-/-- Two summaries proofs of one node that pass for one slot open one block hash.
-
-Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+/-- Two summaries proofs of one node that pass for one slot open one block hash. -/
 theorem verifySummariesProof_binding {roots : HistoryRoots} {gindex : Nat}
+    -- These are the two block hashes and their summaries proofs.
     {blockHash other : Hash32} {proof otherProof : BlockProofHistoricalSummaries (Nat.log2 gindex)}
-    (named : 2 ≤ gindex) (sameSlot : proof.slot = otherProof.slot)
+    -- The generalized index is at least 2.
+    (named : 2 ≤ gindex)
+    -- The two proofs name one slot.
+    (sameSlot : proof.slot = otherProof.slot)
+    -- The first proof passes the summaries check for the hash `blockHash`.
     (first : verifySummariesProof roots gindex blockHash proof = .ok ())
+    -- The second proof passes the summaries check for the hash `other`.
     (second : verifySummariesProof roots gindex other otherProof = .ok ()) :
+    -- The two proofs open one block hash.
     blockHash = other ∨
+      -- Or the search over the climbs in the beacon block names a SHA-256 collision.
       BranchCollision gindex blockHash other proof.executionBlockProof.toList
         otherProof.executionBlockProof.toList ∨
+      -- Or the search over the climbs in the period names a SHA-256 collision.
       BranchCollision
         (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
         proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
@@ -227,17 +256,20 @@ theorem verifySummariesProof_binding {roots : HistoryRoots} {gindex : Nat}
   cases hroot'
   exact verifyBeaconProof_binding named (by decide) one two
 
-/-- A summaries proof of type 2, 3 or 4 passes exactly when it reads and passes the summaries check.
-
-It reads as the object of the node of its type. -/
+/-- A proof of type 2, 3 or 4 passes exactly when it reads and passes the summaries check. -/
 theorem verifyProofObject_summaries_eq_ok_iff {roots : HistoryRoots} {blockHash : Hash32}
+    -- These are the block number, the node, the type and the proof object.
     {number gindex : Nat} {proofType : ProofType} {object : ByteArray}
+    -- The type is 2, 3 or 4, and `gindex` is the node of the block hash for that type.
     (typed : proofType = .historicalSummariesCapella ∧ gindex = EXECUTION_PROOF_GINDEX ∨
       proofType = .historicalSummariesDeneb ∧ gindex = EXECUTION_PROOF_GINDEX_DENEB ∨
       proofType = .historicalSummariesGloas ∧ gindex = EXECUTION_PROOF_GINDEX_GLOAS) :
+    -- The object passes for its type exactly when it reads as a summaries proof that passes.
     verifyProofObject roots blockHash number proofType object = .ok () ↔
       ∃ proof : BlockProofHistoricalSummaries (Nat.log2 gindex),
+        -- The object reads as that proof, the object of the node of its type.
         SszType.decode object = .ok proof ∧
+          -- The proof passes the summaries check at that node.
           verifySummariesProof roots gindex blockHash proof = .ok () := by
   -- Each of the three types reads the object as a summaries proof, then checks it.
   have key : ∀ g : Nat, ((SszType.decode (α := BlockProofHistoricalSummaries (Nat.log2 g))
@@ -254,10 +286,15 @@ theorem verifyProofObject_summaries_eq_ok_iff {roots : HistoryRoots} {blockHash 
 
 /-- A passing e2hs summaries check has a trusted root that the beacon check accepts. -/
 private theorem verifyE2hsSummaries_ok {roots : HistoryRoots} {gindex : Nat} {blockHash : Hash32}
+    -- These are the proof object and the e2hs summaries proof that it reads as.
     {object : ByteArray} {proof : E2hsBlockProofHistoricalSummaries}
+    -- The object reads as the proof `proof`.
     (decoded : SszType.decode object = .ok proof)
+    -- The object passes the e2hs summaries check for the hash `blockHash`.
     (h : verifyE2hsSummaries roots gindex blockHash object = .ok ()) :
+    -- The period of the slot of the proof has a block summary root `trusted`.
     ∃ trusted, blockSummaryRootAt roots proof.slot.toNat = .ok trusted ∧
+      -- The check through the beacon block passes against that root.
       verifyBeaconProof gindex blockHash proof.executionBlockProof.data.toList
         proof.beaconBlockRoot proof.beaconBlockProof.toList proof.slot.toNat
         HISTORICAL_SUMMARIES_PROOF_DEPTH trusted = .ok () := by
@@ -266,21 +303,29 @@ private theorem verifyE2hsSummaries_ok {roots : HistoryRoots} {gindex : Nat} {bl
   · exact bind_ok_iff.mp h
   · simp at h
 
-/-- Two e2hs summaries proofs of one node that pass for one slot open one block hash.
-
-Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+/-- Two e2hs summaries proofs of one node that pass for one slot open one block hash. -/
 theorem verifyE2hsSummaries_binding {roots : HistoryRoots} {gindex : Nat}
+    -- These are the two block hashes, the two proof objects, and the proofs that they read as.
     {blockHash other : Hash32} {object otherObject : ByteArray}
     {proof otherProof : E2hsBlockProofHistoricalSummaries}
+    -- The generalized index is at least 2.
     (named : 2 ≤ gindex)
+    -- The first object reads as the proof `proof`.
     (decoded : SszType.decode object = .ok proof)
+    -- The second object reads as the proof `otherProof`.
     (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    -- The two proofs name one slot.
     (sameSlot : proof.slot = otherProof.slot)
+    -- The first object passes the e2hs summaries check for the hash `blockHash`.
     (first : verifyE2hsSummaries roots gindex blockHash object = .ok ())
+    -- The second object passes the e2hs summaries check for the hash `other`.
     (second : verifyE2hsSummaries roots gindex other otherObject = .ok ()) :
+    -- The two proofs open one block hash.
     blockHash = other ∨
+      -- Or the search over the climbs in the beacon block names a SHA-256 collision.
       BranchCollision gindex blockHash other proof.executionBlockProof.data.toList
         otherProof.executionBlockProof.data.toList ∨
+      -- Or the search over the climbs in the period names a SHA-256 collision.
       BranchCollision
         (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
         proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
@@ -356,23 +401,31 @@ theorem blockSummaryRootAt_eq_ok_iff {roots : HistoryRoots} {slot : Nat} {root :
     | some r =>
       simp [before, after, hget, pure, Except.pure, eq_comm]
 
-/-- Two summaries proof objects of one type, 2, 3 or 4, that pass for one slot open one hash.
-
-Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+/-- Two summaries proof objects of one type, 2, 3 or 4, that pass for one slot open one hash. -/
 theorem verifyProofObject_summaries_binding {roots : HistoryRoots} {blockHash other : Hash32}
+    -- These are the numbers, the node, the type, the two proof objects, and their proofs.
     {number otherNumber gindex : Nat} {proofType : ProofType} {object otherObject : ByteArray}
     {proof otherProof : BlockProofHistoricalSummaries (Nat.log2 gindex)}
+    -- The type is 2, 3 or 4, and `gindex` is the node of the block hash for that type.
     (typed : proofType = .historicalSummariesCapella ∧ gindex = EXECUTION_PROOF_GINDEX ∨
       proofType = .historicalSummariesDeneb ∧ gindex = EXECUTION_PROOF_GINDEX_DENEB ∨
       proofType = .historicalSummariesGloas ∧ gindex = EXECUTION_PROOF_GINDEX_GLOAS)
+    -- The first object reads as the proof `proof`.
     (decoded : SszType.decode object = .ok proof)
+    -- The second object reads as the proof `otherProof`.
     (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    -- The two proofs name one slot.
     (sameSlot : proof.slot = otherProof.slot)
+    -- The first object passes for its type and the hash `blockHash`.
     (first : verifyProofObject roots blockHash number proofType object = .ok ())
+    -- The second object passes for the same type and the hash `other`.
     (second : verifyProofObject roots other otherNumber proofType otherObject = .ok ()) :
+    -- The two proofs open one block hash.
     blockHash = other ∨
+      -- Or the search over the climbs in the beacon block names a SHA-256 collision.
       BranchCollision gindex blockHash other proof.executionBlockProof.toList
         otherProof.executionBlockProof.toList ∨
+      -- Or the search over the climbs in the period names a SHA-256 collision.
       BranchCollision
         (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
         proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
@@ -432,19 +485,24 @@ theorem verifyEreProof_genesis_eq_ok_iff {config : ChainConfig} {roots : History
           simp [hr, Except.mapError, bind, Except.bind]
     · simp [acc, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- An e2hs proof passes exactly when the header reads, and its object passes for its fork.
-
-Block 0 passes only before the Merge, and no proof of a header from Gloas passes. -/
+/-- An e2hs proof passes exactly when the header reads, and its object passes for its fork. -/
 theorem verifyE2hsProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
+    -- These are the header and its proof.
     {header proof : ByteArray} :
+    -- The check passes exactly when the header reads and its proof passes for its fork, not Gloas.
     verifyE2hsProof config roots header proof = .ok () ↔
       ∃ blockHash number expected,
+        -- The header reads to its hash, its number and the proof type of its fork.
         headerFacts config header = .ok (blockHash, number, expected) ∧
+        -- Block 0 has the accumulator type, so it passes only before the Merge.
         (number = 0 → expected = .historicalHashesAccumulator) ∧
+        -- The accumulator or historical roots type passes the check of its proof object.
         ((expected = .historicalHashesAccumulator ∨ expected = .historicalRoots) ∧
             verifyProofObject roots blockHash number expected proof = .ok () ∨
+          -- Or the Capella type passes the e2hs summaries check at the Capella node.
           expected = .historicalSummariesCapella ∧
             verifyE2hsSummaries roots EXECUTION_PROOF_GINDEX blockHash proof = .ok () ∨
+          -- Or the Deneb type passes the e2hs summaries check at the Deneb node.
           expected = .historicalSummariesDeneb ∧
             verifyE2hsSummaries roots EXECUTION_PROOF_GINDEX_DENEB blockHash proof = .ok ()) := by
   unfold verifyE2hsProof

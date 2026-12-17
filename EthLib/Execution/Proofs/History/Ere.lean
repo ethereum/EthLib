@@ -175,6 +175,7 @@ private theorem option_mapM_isSome {α β : Type} {f : α → Except EreError β
 
 /-- A block read alone has the parts of its records, the header decompressed from its record. -/
 theorem readEreBlock_spec {start i : Nat} {records : BlockRecords}
+    -- These are the block and the parent hash that the records read to.
     {block : EreBlock} {parent : Base.Hash32}
     -- The records read as a block, with the parent hash in its header.
     (h : readEreBlock start i records = .ok (block, parent)) :
@@ -188,7 +189,7 @@ theorem readEreBlock_spec {start i : Nat} {records : BlockRecords}
       block.proof.isSome = records.2.2.2.2.isSome ∧
       -- The header decodes to one RLP item.
       ∃ item, Rlp.decode block.header = .ok item ∧
-        -- Its number is the number of its place.
+        -- Its number is the first number plus `i`.
         Execution.Network.headerNumber item = .ok (start + i) ∧
         -- Its difficulty is the difficulty of the block.
         Execution.Network.headerDifficulty item = .ok block.difficulty ∧
@@ -217,6 +218,7 @@ private theorem option_mapM_some {α β : Type} {f : α → Except EreError β} 
 
 /-- A block read alone has the parts that its records read to. -/
 theorem readEreBlock_parts {start i : Nat} {records : BlockRecords}
+    -- These are the block and the parent hash that the records read to.
     {block : EreBlock} {parent : Base.Hash32}
     -- The records read as a block, with the parent hash in its header.
     (h : readEreBlock start i records = .ok (block, parent)) :
@@ -261,6 +263,7 @@ theorem readEreBlock_parts {start i : Nat} {records : BlockRecords}
 
 /-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
 theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
+    -- These are the first records, the records after them, and the blocks.
     {r : BlockRecords} {rest : List BlockRecords} {blocks : List EreBlock}
     -- The blocks read from the first records and the rest after them.
     (h : readEreBlocks start i before (r :: rest) = .ok blocks) :
@@ -271,7 +274,7 @@ theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Opti
         -- Where both have one, the total difficulty adds this difficulty to the one before.
         ∀ tb v, tdBefore = some tb → block.totalDifficulty = some v →
           v.toNat = tb + block.difficulty) ∧
-      -- A first block numbered 0 with no block before has its difficulty as total difficulty.
+      -- With no block before and a file from 0, its total difficulty, if any, is its difficulty.
       (before = none → start = 0 →
         ∀ v, block.totalDifficulty = some v → v.toNat = block.difficulty) ∧
       -- The rest read as the blocks after it, with its hash and total difficulty before them.
@@ -297,6 +300,7 @@ theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Opti
 
 /-- Reading blocks gives one block per tuple, whose header decompresses from its record. -/
 theorem readEreBlocks_spec {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
+    -- These are the tuples of records, one per block, and the blocks.
     {ts : List BlockRecords} {blocks : List EreBlock}
     -- The tuples of records read as the blocks.
     (h : readEreBlocks start i before ts = .ok blocks) :
@@ -370,32 +374,36 @@ private theorem checkMerge_spec : ∀ {i : Nat} {merged : Bool} {bs : List EreBl
             (by simpa using hk)
         | succ j => exact ih2 j k (by omega) (by simpa using hk) hj
 
-/-- Read blocks form a chain from the block before them.
-
-The header of each block decodes to one RLP item, with the number that its place asks for. -/
+/-- Read blocks form a chain from the block before them. -/
 private theorem readEreBlocks_chain {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
+    -- These are the tuples of records, one per block, and the blocks.
     {ts : List BlockRecords} {blocks : List EreBlock}
-    (h : readEreBlocks start i before ts = .ok blocks) {k : Nat} (hk : k < blocks.length) :
+    -- The tuples of records read as the blocks, from the block `i` on.
+    (h : readEreBlocks start i before ts = .ok blocks)
+    -- The place `k` is the place of one of the blocks.
+    {k : Nat} (hk : k < blocks.length) :
+    -- The header of the block at `k` decodes to one RLP item.
     ∃ item, Rlp.decode blocks[k].header = .ok item ∧
+      -- Its number is the first number plus `i + k`.
       Execution.Network.headerNumber item = .ok (start + (i + k)) ∧
+      -- Its difficulty is the difficulty of the block.
       Execution.Network.headerDifficulty item = .ok blocks[k].difficulty ∧
+      -- The first block links to the block before, or starts the chain.
       (k = 0 →
         -- When there is a block before, the first block names its hash as its parent.
-        --
-        -- Its total difficulty, if any, is the one before plus its difficulty.
         (∀ hash tdBefore, before = some (hash, tdBefore) →
           Execution.Network.headerParent item = .ok hash ∧
+            -- Where both are known, its total difficulty is the one before plus its difficulty.
             ∀ tb v, tdBefore = some tb → blocks[k].totalDifficulty = some v →
               v.toNat = tb + blocks[k].difficulty) ∧
-        -- With no block before and a first number of 0, its total difficulty is its difficulty.
+        -- With no block before and a file from 0, its total difficulty, if any, is its difficulty.
         (before = none → start = 0 →
           ∀ v, blocks[k].totalDifficulty = some v → v.toNat = blocks[k].difficulty)) ∧
       -- Each later block names the Keccak-256 hash of the header before as its parent.
-      --
-      -- Its total difficulty, if both are there, is the one before plus its difficulty.
       ∀ j (hj : k = j + 1),
         Execution.Network.headerParent item =
             .ok (Cryptography.Hash.Keccak.keccak256 (blocks[j]'(by omega)).header) ∧
+          -- Where both are known, its total difficulty is the one before plus its difficulty.
           ∀ tb v, (blocks[j]'(by omega)).totalDifficulty = some tb →
             blocks[k].totalDifficulty = some v → v.toNat = tb.toNat + blocks[k].difficulty := by
   induction ts generalizing i before blocks k with
@@ -468,16 +476,27 @@ private theorem checkPart_ok {type : UInt16} {run : List E2store.Record} {count 
 
 /-- The tuples of the blocks: one per header, with the parts that the file holds. -/
 private theorem parts_spec {headers bodies receipts tds proofs : List E2store.Record}
+    -- The tuples zip the headers, bodies and optional receipts, total difficulties and proofs.
     {parts : List BlockRecords} (hparts : parts = headers.zip (bodies.zip
       ((partOf receipts headers.length).zip ((partOf tds headers.length).zip
         (partOf proofs headers.length)))))
-    (hb : bodies.length = headers.length) (hr : receipts = [] ∨ receipts.length = headers.length)
+    -- There is one body per header.
+    (hb : bodies.length = headers.length)
+    -- There are no receipts records, or one per header.
+    (hr : receipts = [] ∨ receipts.length = headers.length)
+    -- There are no total difficulty records, or one per header.
     (ht : tds = [] ∨ tds.length = headers.length)
+    -- There are no proof records, or one per header.
     (hp : proofs = [] ∨ proofs.length = headers.length) :
+    -- There is one tuple per header.
     parts.length = headers.length ∧ ∀ k (hk : k < parts.length),
+      -- The tuple at `k` holds the header at `k`.
       ∃ hk' : k < headers.length, (parts[k]).1 = headers[k] ∧
+        -- It has a receipts record exactly when the file holds receipts.
         (parts[k]).2.2.1.isSome = !receipts.isEmpty ∧
+        -- It has a total difficulty record exactly when the file holds total difficulties.
         (parts[k]).2.2.2.1.isSome = !tds.isEmpty ∧
+        -- It has a proof record exactly when the file holds proofs.
         (parts[k]).2.2.2.2.isSome = !proofs.isEmpty := by
   subst hparts
   have lr := partOf_length hr
@@ -506,13 +525,21 @@ private theorem partOf_getElem {run : List E2store.Record} {count i : Nat}
 
 /-- The tuple of each block holds the records of its body and of the parts that the file holds. -/
 private theorem parts_records {headers bodies receipts tds proofs : List E2store.Record}
+    -- The tuples zip the headers, bodies and optional receipts, total difficulties and proofs.
     {parts : List BlockRecords} (hparts : parts = headers.zip (bodies.zip
       ((partOf receipts headers.length).zip ((partOf tds headers.length).zip
-        (partOf proofs headers.length))))) {k : Nat} (hk : k < parts.length)
+        (partOf proofs headers.length)))))
+    -- The place `k` is the place of one of the tuples.
+    {k : Nat} (hk : k < parts.length)
+    -- There is a body at `k`.
     (hb : k < bodies.length) :
+    -- The tuple at `k` holds the body at `k`.
     (parts[k]).2.1 = bodies[k] ∧
+      -- If there is a receipts record at `k`, the tuple holds it.
       (∀ h : k < receipts.length, (parts[k]).2.2.1 = some receipts[k]) ∧
+      -- If there is a total difficulty record at `k`, the tuple holds it.
       (∀ h : k < tds.length, (parts[k]).2.2.2.1 = some tds[k]) ∧
+      -- If there is a proof record at `k`, the tuple holds it.
       (∀ h : k < proofs.length, (parts[k]).2.2.2.2 = some proofs[k]) := by
   subst hparts
   simp only [List.getElem_zip]
@@ -531,28 +558,51 @@ private theorem componentTypes_zero (r t p : Bool) (h : 0 < (componentTypes r t 
     (componentTypes r t p)[0] = COMPRESSED_HEADER := by
   cases r <;> cases t <;> cases p <;> rfl
 
-/-- In the records of a file, the decoder finds each part of each block at a record of its type.
-
-The header part is the header record of the block. -/
+/-- In the records of a file, the decoder finds each part of each block at a record of its type. -/
 private theorem record_of_part {records : List E2store.Record} {version : E2store.Record}
+    -- These are the five runs, the rest, the places `i` and `j`, and the record type `ty`.
     {H B R P T rest : List E2store.Record} {i j : Nat} {ty : UInt16}
+    -- The records are the Version record, then the five runs in that order, then the rest.
     (hrec : records = version :: (H ++ (B ++ (R ++ (P ++ (T ++ rest))))))
-    (hi : i < H.length) (hb : B.length = H.length) (hr : R = [] ∨ R.length = H.length)
-    (hp : P = [] ∨ P.length = H.length) (ht : T = [] ∨ T.length = H.length)
-    (tH : ∀ r ∈ H, r.type = COMPRESSED_HEADER) (tB : ∀ r ∈ B, r.type = COMPRESSED_BODY)
-    (tR : ∀ r ∈ R, r.type = COMPRESSED_SLIM_RECEIPTS) (tP : ∀ r ∈ P, r.type = PROOF)
+    -- The block `i` is one of the blocks, one per header.
+    (hi : i < H.length)
+    -- There is one body per header.
+    (hb : B.length = H.length)
+    -- There are no receipts records, or one per header.
+    (hr : R = [] ∨ R.length = H.length)
+    -- There are no proof records, or one per header.
+    (hp : P = [] ∨ P.length = H.length)
+    -- There are no total difficulty records, or one per header.
+    (ht : T = [] ∨ T.length = H.length)
+    -- Each header record has the header type.
+    (tH : ∀ r ∈ H, r.type = COMPRESSED_HEADER)
+    -- Each body record has the body type.
+    (tB : ∀ r ∈ B, r.type = COMPRESSED_BODY)
+    -- Each receipts record has the receipts type.
+    (tR : ∀ r ∈ R, r.type = COMPRESSED_SLIM_RECEIPTS)
+    -- Each proof record has the proof type.
+    (tP : ∀ r ∈ P, r.type = PROOF)
+    -- Each total difficulty record has the total difficulty type.
     (tT : ∀ r ∈ T, r.type = TOTAL_DIFFICULTY)
+    -- The type `ty` is one of the types of the parts that the file holds.
     (hty : ty ∈ componentTypes (!R.isEmpty) (!T.isEmpty) (!P.isEmpty))
+    -- The place `j` is the place of the first record of the run of type `ty`, plus `i`.
     (hj : j = (if ty = COMPRESSED_HEADER then 1
         else if ty = COMPRESSED_BODY then 1 + H.length
         else if ty = COMPRESSED_SLIM_RECEIPTS then 1 + 2 * H.length
         else if ty = PROOF then 1 + 2 * H.length + R.length
         else 1 + 2 * H.length + R.length + P.length) + i) :
+    -- There is a record at `j`, and it has the type `ty`.
     ∃ hj' : j < records.length, records[j].type = ty ∧
+      -- The header part is the header record of the block.
       (ty = COMPRESSED_HEADER → records[j] = H[i]) ∧
+      -- The body part is the body record of the block.
       (ty = COMPRESSED_BODY → B[i]? = some records[j]) ∧
+      -- The receipts part is the receipts record of the block.
       (ty = COMPRESSED_SLIM_RECEIPTS → R[i]? = some records[j]) ∧
+      -- The total difficulty part is the total difficulty record of the block.
       (ty = TOTAL_DIFFICULTY → T[i]? = some records[j]) ∧
+      -- The proof part is the proof record of the block.
       (ty = PROOF → P[i]? = some records[j]) := by
   subst hrec
   -- An entry after a front list is the entry of the rest, and the record has the type of its run.
@@ -621,25 +671,55 @@ private theorem record_of_part {records : List E2store.Record} {version : E2stor
 /-! ### Accepted files -/
 
 /-- What an accepted file passed on its way: its runs of records, index, blocks, accumulator. -/
-private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre bytes = .ok ere) :
+private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere}
+    -- The bytes decode to the file `ere`.
+    (h : decodeEre bytes = .ok ere) :
+    -- There are records, the Version and index records, an optional accumulator, runs, an index.
     ∃ (records : List E2store.Record) (version idx : E2store.Record)
       (acc : Option E2store.Record)
       (headers bodies receipts proofs tds others : List E2store.Record) (index : DynamicIndex),
+      -- The bytes decode to the records.
       E2store.decode bytes = .ok records ∧
+      -- The records are the Version record, five runs, others, an optional accumulator, the index.
       records = version :: (headers ++ (bodies ++ (receipts ++ (proofs ++ (tds ++
         (others ++ (acc.toList ++ [idx]))))))) ∧
-      (∀ r ∈ headers, r.type = COMPRESSED_HEADER) ∧ (∀ r ∈ bodies, r.type = COMPRESSED_BODY) ∧
-      (∀ r ∈ receipts, r.type = COMPRESSED_SLIM_RECEIPTS) ∧ (∀ r ∈ proofs, r.type = PROOF) ∧
+      -- Each header record has the header type.
+      (∀ r ∈ headers, r.type = COMPRESSED_HEADER) ∧
+      -- Each body record has the body type.
+      (∀ r ∈ bodies, r.type = COMPRESSED_BODY) ∧
+      -- Each receipts record has the receipts type.
+      (∀ r ∈ receipts, r.type = COMPRESSED_SLIM_RECEIPTS) ∧
+      -- Each proof record has the proof type.
+      (∀ r ∈ proofs, r.type = PROOF) ∧
+      -- Each total difficulty record has the total difficulty type.
       (∀ r ∈ tds, r.type = TOTAL_DIFFICULTY) ∧
-      0 < headers.length ∧ headers.length ≤ MAX_ERA1_BLOCKS ∧
-      bodies.length = headers.length ∧ (receipts = [] ∨ receipts.length = headers.length) ∧
+      -- There is at least one header.
+      0 < headers.length ∧
+      -- There are at most 8192 headers.
+      headers.length ≤ MAX_ERA1_BLOCKS ∧
+      -- There is one body per header.
+      bodies.length = headers.length ∧
+      -- There are no receipts records, or one per header.
+      (receipts = [] ∨ receipts.length = headers.length) ∧
+      -- There are no proof records, or one per header.
       (proofs = [] ∨ proofs.length = headers.length) ∧
+      -- There are no total difficulty records, or one per header.
       (tds = [] ∨ tds.length = headers.length) ∧
+      -- The types of the parts of the file are those of the runs that are not empty.
       ere.components = componentTypes (!receipts.isEmpty) (!tds.isEmpty) (!proofs.isEmpty) ∧
+      -- The data of the index record reads to the index.
       readDynamicIndex idx.data = .ok index ∧
-      index.componentCount = ere.components.length ∧ index.offsets.length = headers.length ∧
+      -- The index counts as many parts per block as the file has types of parts.
+      index.componentCount = ere.components.length ∧
+      -- The index has one list of offsets per header.
+      index.offsets.length = headers.length ∧
+      -- The first number of the index is a multiple of 8192.
       index.start % MAX_ERA1_BLOCKS = 0 ∧
-      ere.offsets = index.offsets ∧ ere.startingNumber = index.start ∧
+      -- The file keeps the offsets of the index.
+      ere.offsets = index.offsets ∧
+      -- The file starts at the first number of the index.
+      ere.startingNumber = index.start ∧
+      -- From the start of the index record, offset `k` of block `i` is the start of its record.
       (∀ i < headers.length, ∀ k (hk : k < ere.components.length),
         ((bytes.size - 8 - idx.data.size : Nat) : Int) + (index.offsets.getD i []).getD k 0 =
           ((E2store.recordStarts 0 records).getD
@@ -648,14 +728,23 @@ private theorem decodeEre_facts {bytes : ByteArray} {ere : Ere} (h : decodeEre b
               else if ere.components[k] = COMPRESSED_SLIM_RECEIPTS then 1 + 2 * headers.length
               else if ere.components[k] = PROOF then 1 + 2 * headers.length + receipts.length
               else 1 + 2 * headers.length + receipts.length + proofs.length) + i) 0 : Nat)) ∧
+      -- The tuples of records of the blocks read as the blocks of the file, from its first number.
       readEreBlocks index.start 0 none (headers.zip (bodies.zip
         ((partOf receipts headers.length).zip ((partOf tds headers.length).zip
           (partOf proofs headers.length))))) = .ok ere.blocks ∧
+      -- Where the blocks tell, it holds total difficulties exactly when it holds pre-Merge history.
       checkTotalDifficulties (!tds.isEmpty) (preMergeHistory ere.startingNumber ere.blocks) =
         .ok () ∧
-      (∀ root, ere.accumulator = some root → tds ≠ [] ∧ preMergeRoot ere.blocks = .ok root) ∧
+      -- A file with an accumulator root holds total difficulties.
+      (∀ root, ere.accumulator = some root → tds ≠ [] ∧
+        -- That root is the root of the blocks before the Merge.
+        preMergeRoot ere.blocks = .ok root) ∧
+      -- No block of nonzero difficulty comes after a block of zero difficulty.
       checkMerge 0 false ere.blocks = .ok () ∧
-      ere.others = others ∧ (∀ r ∈ others, r.type ∉ ERE_TYPES) := by
+      -- The file keeps the other records.
+      ere.others = others ∧
+      -- No other record has a type of the ere document.
+      (∀ r ∈ others, r.type ∉ ERE_TYPES) := by
   unfold decodeEre at h
   rcases hf : E2store.decodeFile bytes with e | records
   · simp [hf, Except.mapError, bind, Except.bind] at h
@@ -901,20 +990,23 @@ def PartHolds (block : EreBlock) (i number : Nat) (type : UInt16) (data : ByteAr
       (number = 0 → proof = .genesis data) ∧ (number ≠ 0 → readProof i ⟨PROOF, data⟩ = .ok proof)
   else False
 
-/-- In an accepted file, the offset of each part of each block finds the record of that part.
-
-The offset counts from 32 bytes plus 8 bytes per offset before the end of the file.
-
-The decoder reads the index record, the last one, from there.
-
-The record has the type of the part, and its data holds that part of that block. -/
-theorem decodeEre_offset {bytes : ByteArray} {ere : Ere} (h : decodeEre bytes = .ok ere)
-    {i k : Nat} (hi : i < ere.blocks.length) (hk : k < ere.components.length) :
+/-- In an accepted file, the offset of each part of each block finds the record of that part. -/
+theorem decodeEre_offset {bytes : ByteArray} {ere : Ere}
+    -- The bytes decode to the file `ere`.
+    (h : decodeEre bytes = .ok ere)
+    -- The place `i` is the place of one of the blocks.
+    {i k : Nat} (hi : i < ere.blocks.length)
+    -- The place `k` is the place of one of the types of parts.
+    (hk : k < ere.components.length) :
+    -- There are a position and a length of the data of a record.
     ∃ pos length : Nat,
+      -- The offset counts from the index, the last record, 32 bytes plus 8 per offset from the end.
       (pos : Int) =
           ((bytes.size - (32 + 8 * (ere.components.length * ere.blocks.length)) : Nat) : Int) +
             (ere.offsets.getD i []).getD k 0 ∧
+        -- The record there has the type of the part `k` and that length of data.
         E2store.readHeader bytes pos = .ok ⟨ere.components[k], length⟩ ∧
+        -- Its data holds the part `k` of the block `i`, whose number is the first number plus `i`.
         PartHolds ere.blocks[i] i (ere.startingNumber + i) ere.components[k]
           (bytes.extract (pos + 8) (pos + 8 + length)) := by
   obtain ⟨records, version, idx, acc, headers, bodies, receipts, proofs, tds, others, index, hd,

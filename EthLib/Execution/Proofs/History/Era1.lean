@@ -122,16 +122,20 @@ private theorem readBlock_header {start i : Nat}
       | (simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; rfl)
       | cases h
 
-/-- A read block has a header that decodes to one RLP item, with the number its place asks.
-
-The difficulty and the parent hash that come back are those of that item. -/
+/-- A read block has a header that decodes to one RLP item, with the number its place asks. -/
 private theorem readBlock_item {start i : Nat}
+    -- These are the four records, the block read from them, its difficulty and its parent hash.
     {records : E2store.Record × E2store.Record × E2store.Record × E2store.Record}
     {block : Era1Block} {difficulty : Nat} {parent : Base.Hash32}
+    -- The four records read as block `i`, with the difficulty and the parent hash that come back.
     (h : readBlock start i records = .ok (block, difficulty, parent)) :
+    -- The header of the block decodes to one RLP item.
     ∃ item, Rlp.decode block.header = .ok item ∧
+      -- Its number is the first number plus `i`.
       Execution.Network.headerNumber item = .ok (start + i) ∧
+      -- Its difficulty is the one that comes back.
       Execution.Network.headerDifficulty item = .ok difficulty ∧
+      -- Its parent hash is the one that comes back.
       Execution.Network.headerParent item = .ok parent := by
   obtain ⟨hr, b, r, t⟩ := records
   unfold readBlock decompressRecord rlpItem at h
@@ -143,6 +147,7 @@ private theorem readBlock_item {start i : Nat}
 
 /-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
 theorem readBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Nat)}
+    -- These are the first four records, the tuples after them, and the blocks.
     {r : E2store.Record × E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List Era1Block}
@@ -150,10 +155,13 @@ theorem readBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Nat)}
     (h : readBlocks start i before (r :: rest) = .ok blocks) :
     -- The first four records read as block `i`, with its difficulty and its parent hash.
     ∃ block difficulty parent bs, readBlock start i r = .ok (block, difficulty, parent) ∧
-      -- The parent hash is the hash of the block before, and the total difficulty adds this one.
+      -- The two facts below hold when there is a block before.
       (∀ hash tdBefore, before = some (hash, tdBefore) →
-        parent = hash ∧ block.totalDifficulty.toNat = tdBefore + difficulty) ∧
-      -- A first block numbered 0 with no block before has its difficulty as total difficulty.
+        -- The parent hash is the hash of the block before.
+        parent = hash ∧
+          -- The total difficulty is the one before plus the difficulty of this block.
+          block.totalDifficulty.toNat = tdBefore + difficulty) ∧
+      -- With no block before and a first number of 0, its total difficulty is its difficulty.
       (before = none → start = 0 → block.totalDifficulty.toNat = difficulty) ∧
       -- The rest read as the blocks after it, with its hash and total difficulty before them.
       readBlocks start (i + 1)
@@ -193,31 +201,37 @@ private theorem readBlocks_spec {start i : Nat} {before : Option (Base.Hash32 ×
     | zero => exact readBlock_header hr
     | succ k => exact hk k (by simpa using hk1) (by simpa using hk2)
 
-/-- Read blocks form a chain from the block before them.
-
-The header of each block decodes to one RLP item, with the number that its place asks for. -/
+/-- Read blocks form a chain from the block before them. -/
 private theorem readBlocks_chain {start i : Nat} {before : Option (Base.Hash32 × Nat)}
+    -- These are the tuples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record × E2store.Record)}
-    {blocks : List Era1Block} (h : readBlocks start i before ts = .ok blocks)
+    {blocks : List Era1Block}
+    -- The tuples read as the blocks, from block `i` on.
+    (h : readBlocks start i before ts = .ok blocks)
+    -- The place `k` is that of a block.
     {k : Nat} (hk : k < blocks.length) :
+    -- The header of block `k` decodes to one RLP item, with a difficulty `difficulty`.
     ∃ item difficulty, Rlp.decode blocks[k].header = .ok item ∧
+      -- Its number is the first number plus `i + k`.
       Execution.Network.headerNumber item = .ok (start + (i + k)) ∧
+      -- Its difficulty is `difficulty`.
       Execution.Network.headerDifficulty item = .ok difficulty ∧
+      -- The two facts below hold for the first block.
       (k = 0 →
-        -- When there is a block before, the first block names its hash as its parent.
-        --
-        -- The total difficulty of the first block is the one before plus its difficulty.
+        -- The two facts below hold when there is a block before.
         (∀ hash tdBefore, before = some (hash, tdBefore) →
+          -- The first block names the hash of the block before as its parent.
           Execution.Network.headerParent item = .ok hash ∧
+            -- Its total difficulty is the one before plus its difficulty.
             blocks[k].totalDifficulty.toNat = tdBefore + difficulty) ∧
         -- With no block before and a first number of 0, its total difficulty is its difficulty.
         (before = none → start = 0 → blocks[k].totalDifficulty.toNat = difficulty)) ∧
-      -- Each later block names the Keccak-256 hash of the header before as its parent.
-      --
-      -- Its total difficulty is the one before plus its difficulty.
+      -- The two facts below hold for each later block, after block `j`.
       ∀ j (hj : k = j + 1),
+        -- It names the Keccak-256 hash of the header of block `j` as its parent.
         Execution.Network.headerParent item =
             .ok (Cryptography.Hash.Keccak.keccak256 (blocks[j]'(by omega)).header) ∧
+          -- Its total difficulty is that of block `j` plus its difficulty.
           blocks[k].totalDifficulty.toNat =
             (blocks[j]'(by omega)).totalDifficulty.toNat + difficulty := by
   induction ts generalizing i before blocks k with
@@ -248,8 +262,9 @@ private theorem readBlocks_chain {start i : Nat} {before : Option (Base.Hash32 �
 private theorem decodeEra1_facts {bytes : ByteArray} {era1 : Era1}
     -- The reader accepts the bytes as the file.
     (h : decodeEra1 bytes = .ok era1) :
-    -- The bytes split into records, and the file has an index record.
+    -- The file has records, an index record and an index.
     ∃ (records : List E2store.Record) (idx : E2store.Record) (index : E2store.Index),
+      -- The bytes split into those records.
       E2store.decode bytes = .ok records ∧
       -- The data of the index record reads as an index.
       E2store.readIndex idx.data = .ok index ∧
@@ -333,19 +348,20 @@ theorem decodeEra1_offsets_length {bytes : ByteArray} {era1 : Era1}
   obtain ⟨_, _, _, -, -, hlen, -, hrb, hoff, -⟩ := decodeEra1_facts h
   rw [hoff, hlen, (readBlocks_spec hrb).1]
 
-/-- In an accepted file, the offset of each block finds its header record.
-
-The offset counts from 24 bytes plus 8 bytes per block before the end of the file.
-
-The decoder reads the BlockIndex record, the last one, from there.
-
-The data of the header record decompresses to the header of the block. -/
-theorem decodeEra1_offset {bytes : ByteArray} {era1 : Era1} (h : decodeEra1 bytes = .ok era1)
+/-- In an accepted file, the offset of each block finds its header record. -/
+theorem decodeEra1_offset {bytes : ByteArray} {era1 : Era1}
+    -- The reader accepts the bytes as the file.
+    (h : decodeEra1 bytes = .ok era1)
+    -- The place `i` is that of a block.
     {i : Nat} (hi : i < era1.blocks.length) :
+    -- The position `pos` counts from the start of the file.
     ∃ pos length : Nat,
+      -- The offset counts from 24 bytes plus 8 per offset before the end of the file.
       (pos : Int) = ((bytes.size - (24 + 8 * era1.offsets.length) : Nat) : Int) +
         era1.offsets.getD i 0 ∧
+      -- A record of a compressed header starts there, with `length` bytes of data.
       E2store.readHeader bytes pos = .ok ⟨COMPRESSED_HEADER, length⟩ ∧
+      -- The data after its 8-byte record header decompresses to the header of block `i`.
       Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) =
         .ok era1.blocks[i].header := by
   obtain ⟨records, idx, index, hd, hidx, -, hpos, hrb, hoff, -⟩ := decodeEra1_facts h

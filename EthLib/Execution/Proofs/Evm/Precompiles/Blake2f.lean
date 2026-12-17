@@ -226,10 +226,9 @@ theorem writeState_byte (h : Vector UInt64 8) (i k : Fin 8) :
     rw [e2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
   rw [hi, hs, Nat.shiftRight_eq_div_pow]
 
-/-- Output word `i`, read back little-endian, is state word `i`.
-
-So the output words keep the little-endian encoding of the input words, EIP-152 Specification. -/
+/-- Output word `i`, read back little-endian, is state word `i`. -/
 theorem writeState_word (h : Vector UInt64 8) (i : Fin 8) :
+    -- The eight output bytes of word `i` are read little-endian: byte `8i + k` weighs `2^(8k)`.
     ((writeState h)[8 * i.val]'(by simp only [OUTPUT_BYTES]; omega)).toNat +
       2 ^ 8 * ((writeState h)[8 * i.val + 1]'(by simp only [OUTPUT_BYTES]; omega)).toNat +
       2 ^ 16 * ((writeState h)[8 * i.val + 2]'(by simp only [OUTPUT_BYTES]; omega)).toNat +
@@ -238,6 +237,7 @@ theorem writeState_word (h : Vector UInt64 8) (i : Fin 8) :
       2 ^ 40 * ((writeState h)[8 * i.val + 5]'(by simp only [OUTPUT_BYTES]; omega)).toNat +
       2 ^ 48 * ((writeState h)[8 * i.val + 6]'(by simp only [OUTPUT_BYTES]; omega)).toNat +
       2 ^ 56 * ((writeState h)[8 * i.val + 7]'(by simp only [OUTPUT_BYTES]; omega)).toNat =
+      -- The sum is state word `i`: the output words are little-endian, EIP-152, Specification.
       h[i].toNat := by
   -- The 8 bytes of the word, one by one.
   have b0 : ((writeState h)[8 * i.val]'(by simp only [OUTPUT_BYTES]; omega)).toNat =

@@ -187,20 +187,21 @@ theorem g1ToBytes_of_isZero {p : G1} (h : p.z.isZero = true) :
   simp only [g1ToBytes, G1.toAffine, h', ↓reduceIte, Fp.baseField_zero, Fp.val_zero]
   rfl
 
-/-- The G1 decoder reads two field elements `x` and `y`, and succeeds in exactly two cases.
-
-In the first, both are zero and the point is at infinity.
-
-In the second, `(x, y)` is on the curve and the point is `(x, y, 1)`.
-
-With the subgroup check, that point must also be in the subgroup. -/
+/-- The G1 decoder reads two field elements `x` and `y`, and succeeds in exactly two cases. -/
 theorem bytesToG1_eq_ok_iff {raw : List UInt8} {subgroupCheck : Bool} {p : G1} :
+    -- The decoder returns the point `p`, with or without the subgroup check.
     bytesToG1 raw subgroupCheck = .ok p ↔
+      -- The first 48 bytes decode to a field element `x`.
       ∃ x y, bytesToFieldElement (raw.take 48) = .ok x ∧
+        -- The rest decodes to a field element `y`.
         bytesToFieldElement (raw.drop 48) = .ok y ∧
+        -- In the first case, both are zero and the point is at infinity.
         ((x.val = 0 ∧ y.val = 0 ∧ p = G1.zero) ∨
+          -- In the second case, `(x, y)` is on the curve.
           (onCurveG1 x y = true ∧
+            -- With the subgroup check, the point `(x, y, 1)` is also in the subgroup.
             (subgroupCheck = true → G1.inSubgroup ⟨x, y, Fp.one⟩ = true) ∧
+            -- The point is then `(x, y, 1)`.
             p = ⟨x, y, Fp.one⟩)) := by
   -- Each step is rewritten, never reduced, so the kernel never evaluates field arithmetic.
   rw [bytesToG1]

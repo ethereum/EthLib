@@ -86,20 +86,27 @@ private theorem takeTriples_spec (rs : List E2store.Record) :
   | [] | [_] | [_, _] =>
     exact fun i hi => absurd hi (Nat.not_lt_zero _)
 
-/-- A block read from its three records comes from the header with proof of its first record.
-
-Its header decodes to one RLP item, with the number its place asks and the parent returned. -/
+/-- A block read from its three records comes from the header with proof of its first record. -/
 private theorem readE2hsBlock_spec {start i : Nat}
+    -- These are the three records, the block read from them and its parent hash.
     {records : E2store.Record × E2store.Record × E2store.Record}
     {block : E2hsBlock} {parent : Base.Hash32}
+    -- The three records read as block `i`, with the parent hash `parent`.
     (h : readE2hsBlock start i records = .ok (block, parent)) :
+    -- The first record decompresses to the bytes `data`.
     (∃ (data : ByteArray) (withProof : HeaderWithProof),
       Networking.Snappy.decodeFrames records.1.data = .ok data ∧
+        -- Those bytes are the SSZ of a header with its proof.
         Ssz.SszType.decode data = .ok withProof ∧
+        -- The header of the block is that header.
         withProof.header.data = block.header.data ∧
+        -- The proof of the block is that proof.
         withProof.proof.data = block.proof.data) ∧
+    -- The header of the block decodes to one RLP item.
     ∃ item, Rlp.decode block.header = .ok item ∧
+      -- Its number is the first number plus `i`.
       Execution.Network.headerNumber item = .ok (start + i) ∧
+      -- Its parent hash is `parent`.
       Execution.Network.headerParent item = .ok parent := by
   obtain ⟨hr, b, r⟩ := records
   unfold readE2hsBlock at h
@@ -156,16 +163,20 @@ private theorem recordStarts_succ (pos : Nat) (records : List E2store.Record) (k
       rw [E2store.recordStarts_cons, List.getD_cons_succ, List.getD_cons_succ,
         ih _ k (by simpa using hk), List.getElem_cons_succ]
 
-/-- A block read from its three records has the decompressed body and receipts records.
-
-Each of them is one RLP item. -/
+/-- A block read from its three records has the decompressed body and receipts records. -/
 private theorem readE2hsBlock_parts {start i : Nat}
+    -- These are the three records, the block read from them and its parent hash.
     {records : E2store.Record × E2store.Record × E2store.Record}
     {block : E2hsBlock} {parent : Base.Hash32}
+    -- The three records read as block `i`, with the parent hash `parent`.
     (h : readE2hsBlock start i records = .ok (block, parent)) :
+    -- The second record decompresses to the body of the block.
     Networking.Snappy.decodeFrames records.2.1.data = .ok block.body ∧
+      -- The third record decompresses to the receipts of the block.
       Networking.Snappy.decodeFrames records.2.2.data = .ok block.receipts ∧
+      -- The body is one RLP item.
       (∃ item, Rlp.decode block.body = .ok item) ∧
+      -- The receipts are one RLP item.
       (∃ item, Rlp.decode block.receipts = .ok item) := by
   obtain ⟨hr, b, r⟩ := records
   unfold readE2hsBlock at h
@@ -180,6 +191,7 @@ private theorem readE2hsBlock_parts {start i : Nat}
 
 /-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
 theorem readE2hsBlocks_link {start i : Nat} {before : Option Base.Hash32}
+    -- These are the first three records, the triples after them, and the blocks.
     {r : E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List E2hsBlock}
@@ -208,13 +220,23 @@ theorem readE2hsBlocks_link {start i : Nat} {before : Option Base.Hash32}
 
 /-- Reading blocks gives one block per triple, from the header with proof of its first record. -/
 private theorem readE2hsBlocks_spec {start i : Nat} {before : Option Base.Hash32}
+    -- These are the triples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record)}
-    {blocks : List E2hsBlock} (h : readE2hsBlocks start i before ts = .ok blocks) :
-    blocks.length = ts.length ∧ ∀ k (hk : k < blocks.length) (hk' : k < ts.length),
+    {blocks : List E2hsBlock}
+    -- The triples read as the blocks, from block `i` on.
+    (h : readE2hsBlocks start i before ts = .ok blocks) :
+    -- There are as many blocks as triples.
+    blocks.length = ts.length ∧
+      -- The facts below hold for each place `k` of a block and of a triple.
+      ∀ k (hk : k < blocks.length) (hk' : k < ts.length),
+      -- The first record of triple `k` decompresses to the bytes `data`.
       ∃ (data : ByteArray) (withProof : HeaderWithProof),
         Networking.Snappy.decodeFrames (ts[k]).1.data = .ok data ∧
+          -- Those bytes are the SSZ of a header with its proof.
           Ssz.SszType.decode data = .ok withProof ∧
+          -- The header of block `k` is that header.
           withProof.header.data = blocks[k].header.data ∧
+          -- The proof of block `k` is that proof.
           withProof.proof.data = blocks[k].proof.data := by
   induction ts generalizing i before blocks with
   | nil =>
@@ -229,16 +251,22 @@ private theorem readE2hsBlocks_spec {start i : Nat} {before : Option Base.Hash32
     | zero => exact (readE2hsBlock_spec hr).1
     | succ k => exact hk k (by simpa using hk1) (by simpa using hk2)
 
-/-- Reading blocks gives one block per triple, with the decompressed body and receipts.
-
-Each of them is one RLP item. -/
+/-- Reading blocks gives one block per triple, with the decompressed body and receipts. -/
 private theorem readE2hsBlocks_parts {start i : Nat} {before : Option Base.Hash32}
+    -- These are the triples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record)}
-    {blocks : List E2hsBlock} (h : readE2hsBlocks start i before ts = .ok blocks) :
+    {blocks : List E2hsBlock}
+    -- The triples read as the blocks, from block `i` on.
+    (h : readE2hsBlocks start i before ts = .ok blocks) :
+    -- The parts below hold for each place `k` of a block and of a triple.
     ∀ k (hk : k < blocks.length) (hk' : k < ts.length),
+      -- The second record of triple `k` decompresses to the body of block `k`.
       Networking.Snappy.decodeFrames (ts[k]).2.1.data = .ok blocks[k].body ∧
+        -- The third record of triple `k` decompresses to the receipts of block `k`.
         Networking.Snappy.decodeFrames (ts[k]).2.2.data = .ok blocks[k].receipts ∧
+        -- The body is one RLP item.
         (∃ item, Rlp.decode blocks[k].body = .ok item) ∧
+        -- The receipts are one RLP item.
         (∃ item, Rlp.decode blocks[k].receipts = .ok item) := by
   induction ts generalizing i before blocks with
   | nil => exact fun k _ hk' => absurd hk' (Nat.not_lt_zero _)
@@ -249,14 +277,18 @@ private theorem readE2hsBlocks_parts {start i : Nat} {before : Option Base.Hash3
     | zero => exact readE2hsBlock_parts hr
     | succ k => exact ih hbs k (by simpa using hk1) (by simpa using hk2)
 
-/-- Read blocks form a chain from the block before them.
-
-The header of each block decodes to one RLP item, with the number that its place asks for. -/
+/-- Read blocks form a chain from the block before them. -/
 private theorem readE2hsBlocks_chain {start i : Nat} {before : Option Base.Hash32}
+    -- These are the triples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record)}
-    {blocks : List E2hsBlock} (h : readE2hsBlocks start i before ts = .ok blocks)
+    {blocks : List E2hsBlock}
+    -- The triples read as the blocks, from block `i` on.
+    (h : readE2hsBlocks start i before ts = .ok blocks)
+    -- The place `k` is that of a block.
     {k : Nat} (hk : k < blocks.length) :
+    -- The header of block `k` decodes to one RLP item.
     ∃ item, Rlp.decode blocks[k].header = .ok item ∧
+      -- Its number is the first number plus `i + k`.
       Execution.Network.headerNumber item = .ok (start + (i + k)) ∧
       -- When there is a block before, the first block names its hash as its parent.
       (k = 0 → ∀ hash, before = some hash → Execution.Network.headerParent item = .ok hash) ∧
@@ -289,8 +321,9 @@ private theorem readE2hsBlocks_chain {start i : Nat} {before : Option Base.Hash3
 private theorem decodeE2hs_facts {bytes : ByteArray} {e2hs : E2hs}
     -- The reader accepts the bytes as the file.
     (h : decodeE2hs bytes = .ok e2hs) :
-    -- The bytes split into records, and the file has an index.
+    -- The file has records and an index.
     ∃ (records : List E2store.Record) (index : E2store.Index),
+      -- The bytes split into those records.
       E2store.decode bytes = .ok records ∧
       -- After the Version record, the records give 8192 blocks of three records.
       (takeTriples (records.drop 1)).1.length = E2HS_BLOCKS ∧
@@ -372,17 +405,25 @@ theorem decodeE2hs_blocks_length {bytes : ByteArray} {e2hs : E2hs}
   refine ⟨hbl.trans hlen, hstart ▸ hsn, ?_⟩
   rw [hoff, hol, hbl]
 
-/-- In an accepted file, the offset of each block finds its header record, from the file start.
-
-That record decompresses to the SSZ of a header with its proof: those of the block. -/
-theorem decodeE2hs_offset {bytes : ByteArray} {e2hs : E2hs} (h : decodeE2hs bytes = .ok e2hs)
+/-- In an accepted file, the offset of each block finds its header record, from the file start. -/
+theorem decodeE2hs_offset {bytes : ByteArray} {e2hs : E2hs}
+    -- The reader accepts the bytes as the file.
+    (h : decodeE2hs bytes = .ok e2hs)
+    -- The place `i` is that of a block.
     {i : Nat} (hi : i < e2hs.blocks.length) :
+    -- The position `pos` counts from the start of the file.
     ∃ (pos length : Nat) (data : ByteArray) (withProof : HeaderWithProof),
+      -- It is the offset of block `i`.
       (pos : Int) = e2hs.offsets.getD i 0 ∧
+        -- A record of a compressed header with proof starts there, with `length` bytes of data.
         E2store.readHeader bytes pos = .ok ⟨COMPRESSED_HEADER_WITH_PROOF, length⟩ ∧
+        -- The data after its 8-byte record header decompresses to the bytes `data`.
         Networking.Snappy.decodeFrames (bytes.extract (pos + 8) (pos + 8 + length)) = .ok data ∧
+        -- Those bytes are the SSZ of a header with its proof.
         Ssz.SszType.decode data = .ok withProof ∧
+        -- The header of block `i` is that header.
         withProof.header.data = e2hs.blocks[i].header.data ∧
+        -- The proof of block `i` is that proof.
         withProof.proof.data = e2hs.blocks[i].proof.data := by
   obtain ⟨records, index, hd, -, -, -, hpos, hrb, hoff, -, -⟩ := decodeE2hs_facts h
   obtain ⟨hbl, hhd⟩ := readE2hsBlocks_spec hrb
@@ -404,25 +445,35 @@ theorem decodeE2hs_offset {bytes : ByteArray} {e2hs : E2hs} (h : decodeE2hs byte
     rw [hx]
     exact hfr
 
-/-- In an accepted file, the body and receipts records of each block follow its header record.
-
-Each decompresses to that part of the block, which is one RLP item. -/
-theorem decodeE2hs_parts {bytes : ByteArray} {e2hs : E2hs} (h : decodeE2hs bytes = .ok e2hs)
+/-- In an accepted file, the body and receipts records of each block follow its header record. -/
+theorem decodeE2hs_parts {bytes : ByteArray} {e2hs : E2hs}
+    -- The reader accepts the bytes as the file.
+    (h : decodeE2hs bytes = .ok e2hs)
+    -- The place `i` is that of a block.
     {i : Nat} (hi : i < e2hs.blocks.length) :
+    -- The position `pos` counts from the start of the file.
     ∃ pos length bodyLength receiptsLength : Nat,
+      -- It is the offset of block `i`.
       (pos : Int) = e2hs.offsets.getD i 0 ∧
+        -- A record of a compressed header with proof starts there, with `length` bytes of data.
         E2store.readHeader bytes pos = .ok ⟨COMPRESSED_HEADER_WITH_PROOF, length⟩ ∧
+        -- A body record follows it, with `bodyLength` bytes of data.
         E2store.readHeader bytes (pos + 8 + length) = .ok ⟨COMPRESSED_BODY, bodyLength⟩ ∧
+        -- The data of the body record decompresses to the body of block `i`.
         Networking.Snappy.decodeFrames
             (bytes.extract (pos + 16 + length) (pos + 16 + length + bodyLength)) =
           .ok e2hs.blocks[i].body ∧
+        -- A receipts record follows it, with `receiptsLength` bytes of data.
         E2store.readHeader bytes (pos + 16 + length + bodyLength) =
           .ok ⟨COMPRESSED_RECEIPTS, receiptsLength⟩ ∧
+        -- The data of the receipts record decompresses to the receipts of block `i`.
         Networking.Snappy.decodeFrames
             (bytes.extract (pos + 24 + length + bodyLength)
               (pos + 24 + length + bodyLength + receiptsLength)) =
           .ok e2hs.blocks[i].receipts ∧
+        -- The body is one RLP item.
         (∃ item, Rlp.decode e2hs.blocks[i].body = .ok item) ∧
+        -- The receipts are one RLP item.
         (∃ item, Rlp.decode e2hs.blocks[i].receipts = .ok item) := by
   obtain ⟨records, index, hd, -, -, -, hpos, hrb, hoff, -, -⟩ := decodeE2hs_facts h
   obtain ⟨hbl, -⟩ := readE2hsBlocks_spec hrb
