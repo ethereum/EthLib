@@ -16,6 +16,7 @@ Not yet released.
   `cofactorOnto` (new, same file) is that map onto the group, `coe_cofactorOnto` (new) gives its value, and `cofactorOnto_surjective` (new) shows that it reaches every multiple of `g2`.
   `isGenAdmissible_cofactorOnto` (new, same file) makes it a 0-generalized admissible encoding, by the form of Lemma 13 of Brier et al. for any surjective group homomorphism; its sampler need not be efficient.
   The file also gives the instances that draw a uniform point of the twist and a uniform element of `G2Sub`.
+
 - In Lean, an honest vote of an anchored epoch has the anchored block as its target and keeps its justified source (Part 1 of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `link_of_anchored_duty` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root at the first slot of the epoch, after the anchor block, that covers every up-to-date honest head over a stretch, and no premise on the target of the vote.
   `HonestVoteData.target_read_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) and `Store.Reachable.lookahead_history_ancestor_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) read the target from a head that is not the anchor block, with no held-root premise.
