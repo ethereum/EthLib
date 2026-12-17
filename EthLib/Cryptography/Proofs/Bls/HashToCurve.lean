@@ -303,14 +303,23 @@ end SwuComplete
 -- The next three proofs hold for any base field, where no step can evaluate the constants.
 
 /-- A property of the output of the map follows from it on the named steps, over any base field. -/
-private theorem simpleSwu_cases {F : Type} [BaseField F] (u : Fp2 F)
+private theorem simpleSwu_cases
+    -- A base field and the input `u` of the map.
+    {F : Type} [BaseField F] (u : Fp2 F)
+    -- A property of a triple of `Fp2` elements.
     (P : Fp2 F × Fp2 F × Fp2 F → Prop)
+    -- The property holds on the output built from the values of the named steps.
     (h : ∀ tv1 tv2 tv3 tv4 gx1 tv6 : Fp2 F,
+      -- Steps 1 to 4: `tv1 = Z u^2` and `tv2 = tv1^2 + tv1`.
       tv1 = Z * FieldOps.square u → tv2 = FieldOps.square tv1 + tv1 →
+      -- Steps 5 to 8: `tv3 = B' (tv2 + 1)`, and `tv4` is `A' Z` if `tv2 = 0`, else `-A' tv2`.
       tv3 = Bprime * (tv2 + Fp2.one) → tv4 = Aprime * (if tv2.isZero then Z else -tv2) →
+      -- The value `gx1 = tv3^3 + A' tv3 tv4^2 + B' tv4^3`, which is `g(x1) tv4^3`.
       gx1 = (FieldOps.square tv3 + Aprime * FieldOps.square tv4) * tv3 +
         Bprime * (FieldOps.square tv4 * tv4) →
+      -- Step 14: `tv6 = tv4^3`.
       tv6 = FieldOps.square tv4 * tv4 →
+      -- The numerator of `x`, the denominator `tv4`, and `y` negated if its sign is not `u`'s.
       P (if (sqrtRatio gx1 tv6).1 then tv3 else tv1 * tv3, tv4,
         if Fp2.sgn0 u = Fp2.sgn0 (if (sqrtRatio gx1 tv6).1 then (sqrtRatio gx1 tv6).2
             else tv1 * u * (sqrtRatio gx1 tv6).2)
@@ -318,6 +327,7 @@ private theorem simpleSwu_cases {F : Type} [BaseField F] (u : Fp2 F)
             else tv1 * u * (sqrtRatio gx1 tv6).2)
         else -(if (sqrtRatio gx1 tv6).1 then (sqrtRatio gx1 tv6).2
             else tv1 * u * (sqrtRatio gx1 tv6).2))) :
+    -- The property holds on the output of the map.
     P (simpleSwu u) :=
   h _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl
 
@@ -456,11 +466,22 @@ private theorem sqrt_gx1_of_tv2_zero {u tv1 tv2 : Fp2}
   exact sqrt_of_norm_sq sqrtNormGx1Zero_sq
 
 /-- The map of §6.6.2 returns the point of the named steps of Appendix F.2. -/
-private theorem affine_eq_parts {u tv1 tv2 tv3 tv4 gx1 tv6 : Fp2}
-    (h1 : tv1 = Z * (u * u)) (h2 : tv2 = tv1 * tv1 + tv1) (h3 : tv3 = Bprime * (tv2 + 1))
+private theorem affine_eq_parts
+    -- The input `u` and the values of the named steps.
+    {u tv1 tv2 tv3 tv4 gx1 tv6 : Fp2}
+    -- Steps 1 and 2: `tv1 = Z u^2`.
+    (h1 : tv1 = Z * (u * u))
+    -- Steps 3 and 4: `tv2 = tv1^2 + tv1`.
+    (h2 : tv2 = tv1 * tv1 + tv1)
+    -- Steps 5 and 6: `tv3 = B' (tv2 + 1)`.
+    (h3 : tv3 = Bprime * (tv2 + 1))
+    -- Steps 7 and 8: `tv4` is `A' Z` if `tv2 = 0`, else `-A' tv2`.
     (h4 : tv4 = Aprime * (if tv2.isZero then Z else -tv2))
+    -- The value `gx1 = tv3^3 + A' tv3 tv4^2 + B' tv4^3`, which is `g(x1) tv4^3`.
     (hg : gx1 = (tv3 * tv3 + Aprime * (tv4 * tv4)) * tv3 + Bprime * (tv4 * tv4 * tv4))
+    -- Step 14: `tv6 = tv4^3`.
     (h6 : tv6 = tv4 * tv4 * tv4) :
+    -- The map returns the numerator of `x` over `tv4`, and `y` negated if its sign is not `u`'s.
     Affine.simpleSwu u =
       .ok ((if (sqrtRatio gx1 tv6).1 then tv3 else tv1 * tv3) / tv4,
         if Fp2.sgn0 u = Fp2.sgn0 (if (sqrtRatio gx1 tv6).1 then (sqrtRatio gx1 tv6).2

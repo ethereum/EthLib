@@ -241,23 +241,25 @@ private theorem sq_select_fp2 (yPos : Fp2) (P : Prop) [Decidable P] :
 
 -- The decoder's matchers are named on purpose: their equations select branches without evaluation.
 set_option linter.auxLemma false in
-/-- A successful decompression read a header byte with the compression flag set.
-
-The point is then the identity, read from the canonical infinity encoding, or `(x, y, 1)`.
-
-Here `x = c0 + c1 i`, and `c1` and `c0` decode from the input without its three flag bits.
-
-The square root of `x^3 + 4 (1 + i)` succeeds.
-
-The sign flag picks `y` as that root or its negation.
--/
-private theorem uncompress_ok_cases {b : Vector UInt8 96} {q : G2} (h : uncompress b = .ok q) :
+/-- A successful decompression read the identity or a point `(x, y, 1)` from its 96 bytes. -/
+private theorem uncompress_ok_cases
+    -- The 96 input bytes `b` and the point `q`.
+    {b : Vector UInt8 96} {q : G2}
+    -- Decompression of `b` returns `q`.
+    (h : uncompress b = .ok q) :
+    -- The compression flag of the header byte is set.
     (b[0] &&& 0x80) ≠ 0 ∧
+      -- Either the bytes are the canonical infinity encoding and `q` is the identity.
       ((b[0] = 0xc0 ∧ tailAllZero (bytesOfVector b) 1 = true ∧ q = G2.zero) ∨
+        -- Or the infinity flag is clear, with `x = c0 + c1 i` and a root `yPos`.
         ((b[0] &&& 0x40) = 0 ∧ ∃ (c1 c0 : Fp) (yPos : Fp2),
+          -- Without the three flag bits, the first 48 bytes decode to `c1`.
           Fp.fromBytesBE ((bytesOfVector (b.set 0 (b[0] &&& 0x1f))).extract 0 48) = .ok c1 ∧
+          -- The last 48 bytes decode to `c0`.
           Fp.fromBytesBE ((bytesOfVector (b.set 0 (b[0] &&& 0x1f))).extract 48 96) = .ok c0 ∧
+          -- The square root of `x^3 + 4 (1 + i)` succeeds with `yPos`.
           Fp2.sqrt ((⟨c0, c1⟩ : Fp2) * ⟨c0, c1⟩ * ⟨c0, c1⟩ + bTwist) = some yPos ∧
+          -- The point is `(x, y, 1)`, with `y` the root `yPos` or its negation by the sign flag.
           q = ⟨⟨c0, c1⟩,
             if (Fp2.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos,
             Fp2.one⟩)) := by
@@ -513,13 +515,23 @@ private theorem sign_recovery_fp2' {ya yPos : Fp2} {P : Prop} [Decidable P]
 
 -- The decoder's matchers are named on purpose: their equations select branches without evaluation.
 set_option linter.auxLemma false in
-private theorem uncompress_of_facts {xa ya yPos : Fp2} {cb : Vector UInt8 96}
+/-- Uncompress recovers `⟨xa, ya, 1⟩` from compressed bytes `cb` that meet the flag facts. -/
+private theorem uncompress_of_facts
+    -- The affine coordinates `xa` and `ya`, a root `yPos`, and the 96 input bytes `cb`.
+    {xa ya yPos : Fp2} {cb : Vector UInt8 96}
+    -- The compression flag of the first byte is set.
     (hc : ((bytesOfVector cb).get! 0 &&& 0x80) ≠ 0)
+    -- The infinity flag of the first byte is clear.
     (hi : ((bytesOfVector cb).get! 0 &&& 0x40) = 0)
+    -- The sign flag of the first byte is set exactly when `ya` has sign bit 1.
     (hsg : ((bytesOfVector cb).get! 0 &&& 0x20 ≠ 0) ↔ (Fp2.signBit ya = true))
+    -- Without its three flag bits, the bytes are the encoding of `xa`, `c1` then `c0`.
     (hmaskeq : (bytesOfVector cb).set! 0 ((bytesOfVector cb).get! 0 &&& 0x1f) = fp2ToBytes xa)
+    -- The square root of `xa^3 + 4 (1 + i)` succeeds with `yPos`.
     (hsqrt : Fp2.sqrt (xa * xa * xa + bTwist) = some yPos)
+    -- The squares of `yPos` and `ya` are equal.
     (hysq : yPos * yPos = ya * ya) :
+    -- Decompression returns the point `(xa, ya, 1)`.
     G2.uncompress cb = .ok ⟨xa, ya, Fp2.one⟩ := by
   rw [uncompress]
   -- The header byte of the vector is the first byte of its bytes.

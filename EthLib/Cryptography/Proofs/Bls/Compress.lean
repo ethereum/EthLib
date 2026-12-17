@@ -389,16 +389,23 @@ private theorem sign_recovery' {ya yPos : Fp} {P : Prop} [Decidable P]
   exact sign_recovery hsq
 
 set_option linter.auxLemma false in
-/-- Uncompress recovers `⟨xa, ya, 1⟩` from compressed bytes `cb`.
-
-The bytes must satisfy the flag- and coordinate-level facts. -/
-private theorem uncompress_of_facts {xa ya yPos : Fp} {cb : Vector UInt8 48}
+/-- Uncompress recovers `⟨xa, ya, 1⟩` from compressed bytes `cb` that meet the flag facts. -/
+private theorem uncompress_of_facts
+    -- The affine coordinates `xa` and `ya`, a root `yPos`, and the 48 input bytes `cb`.
+    {xa ya yPos : Fp} {cb : Vector UInt8 48}
+    -- The compression flag of the first byte is set.
     (hc : ((bytesOfVector cb).get! 0 &&& 0x80) ≠ 0)
+    -- The infinity flag of the first byte is clear.
     (hi : ((bytesOfVector cb).get! 0 &&& 0x40) = 0)
+    -- The sign flag of the first byte is set exactly when `ya` has sign bit 1.
     (hsg : ((bytesOfVector cb).get! 0 &&& 0x20 ≠ 0) ↔ (Fp.signBit ya = true))
+    -- Without its three flag bits, the bytes are the big-endian encoding of `xa`.
     (hmaskeq : (bytesOfVector cb).set! 0 ((bytesOfVector cb).get! 0 &&& 0x1f) = Fp.toBytesBE xa)
+    -- The square root of `xa^3 + 4` succeeds with `yPos`.
     (hsqrt : Fp.sqrt (xa * xa * xa + Fp.ofNat 4) = .ok yPos)
+    -- The squares of `yPos` and `ya` are equal.
     (hysq : yPos * yPos = ya * ya) :
+    -- Decompression returns the point `(xa, ya, 1)`.
     uncompress cb = .ok ⟨xa, ya, Fp.one⟩ := by
   rw [uncompress]
   -- The header byte of the vector is the first byte of its bytes.
@@ -663,20 +670,23 @@ private theorem sq_select {yPos : Fp} {P : Prop} [Decidable P] :
 
 -- Both matches use one matcher, named on purpose: its equations select a branch without evaluation.
 set_option linter.auxLemma false in
-/-- A successful decompression read 48 bytes with the compression flag set.
-
-The point is then the identity, read from the canonical infinity encoding, or `(x, y, 1)`.
-
-Here `x` decodes from the input without its three flag bits.
-
-The square root of `x^3 + 4` succeeds, and `y` is its root with the sign that the flag selects.
--/
-theorem uncompress_ok_cases {b : Vector UInt8 48} {q : G1} (h : uncompress b = .ok q) :
+/-- A successful decompression read the identity or a point `(x, y, 1)` from its 48 bytes. -/
+theorem uncompress_ok_cases
+    -- The 48 input bytes `b` and the point `q`.
+    {b : Vector UInt8 48} {q : G1}
+    -- Decompression of `b` returns `q`.
+    (h : uncompress b = .ok q) :
+    -- The compression flag of the first byte is set.
     (b[0] &&& 0x80) ≠ 0 ∧
+      -- Either the bytes are the canonical infinity encoding and `q` is the identity.
       ((b[0] = 0xc0 ∧ tailAllZero (bytesOfVector b) 1 = true ∧ q = zero) ∨
+        -- Or the infinity flag is clear, with a coordinate `x` and a root `yPos`.
         ((b[0] &&& 0x40) = 0 ∧ ∃ x yPos : Fp,
+          -- The input without its three flag bits decodes to `x`.
           Fp.fromBytesBE (bytesOfVector (b.set 0 (b[0] &&& 0x1f))) = .ok x ∧
+          -- The square root of `x^3 + 4` succeeds with `yPos`.
           Fp.sqrt (x * x * x + Fp.ofNat 4) = .ok yPos ∧
+          -- The point is `(x, y, 1)`, with `y` the root `yPos` or its negation by the sign flag.
           q = ⟨x, if (Fp.signBit yPos = true) = ((b[0] &&& 0x20) ≠ 0) then yPos else -yPos,
             Fp.one⟩)) := by
   rw [uncompress] at h
@@ -728,13 +738,24 @@ theorem uncompress_ok_cases {b : Vector UInt8 48} {q : G1} (h : uncompress b = .
         · simp only [y]
 
 /-- The cases of a successful decompression, read on the bytes `b` of the input. -/
-theorem uncompress_ok_cases_bytes {v : Vector UInt8 48} {b : ByteArray} (hv : bytesOfVector v = b)
+theorem uncompress_ok_cases_bytes
+    -- The 48 input bytes `v` and their byte array `b`.
+    {v : Vector UInt8 48} {b : ByteArray}
+    -- The byte array `b` holds the bytes of `v`.
+    (hv : bytesOfVector v = b)
+    -- Decompression of `v` returns the point `q`.
     {q : G1} (h : uncompress v = .ok q) :
+    -- The compression flag of the first byte is set.
     (b.get! 0 &&& 0x80) ≠ 0 ∧
+      -- Either the bytes are the canonical infinity encoding and `q` is the identity.
       ((b.get! 0 = 0xc0 ∧ tailAllZero b 1 = true ∧ q = zero) ∨
+        -- Or the infinity flag is clear, with a coordinate `x` and a root `yPos`.
         ((b.get! 0 &&& 0x40) = 0 ∧ ∃ x yPos : Fp,
+          -- The input without its three flag bits decodes to `x`.
           Fp.fromBytesBE (b.set! 0 (b.get! 0 &&& 0x1f)) = .ok x ∧
+          -- The square root of `x^3 + 4` succeeds with `yPos`.
           Fp.sqrt (x * x * x + Fp.ofNat 4) = .ok yPos ∧
+          -- The point is `(x, y, 1)`, with `y` the root `yPos` or its negation by the sign flag.
           q = ⟨x, if (Fp.signBit yPos = true) = ((b.get! 0 &&& 0x20) ≠ 0) then yPos else -yPos,
             Fp.one⟩)) := by
   subst hv

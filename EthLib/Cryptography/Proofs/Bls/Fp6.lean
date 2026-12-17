@@ -300,12 +300,17 @@ theorem norm_eq_zero_iff (a : Fp6) : norm a = 0 ↔ a = 0 := by
 theorem norm_ne_zero_iff (a : Fp6) : norm a ≠ 0 ↔ a ≠ 0 :=
   not_congr (norm_eq_zero_iff a)
 
-private theorem mul_inverse_c0_aux (a0 a1 a2 xi invDet : Fp2)
+private theorem mul_inverse_c0_aux
+    -- The coordinates of an element, the constant `xi` of `v^3`, and `invDet`.
+    (a0 a1 a2 xi invDet : Fp2)
+    -- The element `invDet` is the inverse of the determinant of the element.
     (hdet : (a0 * (a0 * a0 - a1 * a2 * xi) + a2 * (a2 * a2 * xi - a0 * a1) * xi +
       a1 * (a1 * a1 - a0 * a2) * xi) * invDet = 1) :
+    -- The three cofactors of the element.
     let t0 := a0 * a0 - a1 * a2 * xi
     let t1 := a2 * a2 * xi - a0 * a1
     let t2 := a1 * a1 - a0 * a2
+    -- The first coordinate of the element times its cofactors over the determinant is 1.
     ((a1 + a2) * (t1 * invDet + t2 * invDet) - a1 * (t1 * invDet) - a2 * (t2 * invDet)) * xi +
       a0 * (t0 * invDet) = 1 := by
   linear_combination hdet

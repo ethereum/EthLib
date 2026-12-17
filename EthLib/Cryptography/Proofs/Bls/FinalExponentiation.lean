@@ -109,16 +109,30 @@ attribute [local irreducible] frobeniusCoeff
 
 private def cyclotomicCoeff : Fp2 := (frobeniusCoeff : Fp2).conjugate * frobeniusCoeff
 
-private theorem frobenius2_certificate {R : Type*} [Field R] (c : R → R)
-    (hmul : ∀ x y, c (x * y) = c x * c y) (hinv : ∀ x, c (c x) = x)
+/-- Mapping each coordinate `z` at `w^k` to `c z * g^k` twice multiplies it by `(c g * g)^k`. -/
+private theorem frobenius2_certificate
+    -- A field and a map `c` on it, such as the conjugation of `Fp2`.
+    {R : Type*} [Field R] (c : R → R)
+    -- The map is multiplicative.
+    (hmul : ∀ x y, c (x * y) = c x * c y)
+    -- The map is an involution.
+    (hinv : ∀ x, c (c x) = x)
+    -- A coefficient `g` and six coordinates, `zk` at `w^k`.
     (g z0 z2 z4 z1 z3 z5 : R) :
+    -- The powers `g^2` and `g^3`.
     let g2 := g * g
     let g3 := g2 * g
+    -- At `w^0`, the coordinate comes back.
     c (c z0) = z0 ∧
+      -- At `w^2`, it is multiplied by `(c g * g)^2`.
       c (c z2 * g2) * g2 = z2 * (c g * g) ^ 2 ∧
+      -- At `w^4`, it is multiplied by `(c g * g)^4`.
       c (c z4 * (g2 * g2)) * (g2 * g2) = z4 * (c g * g) ^ 4 ∧
+      -- At `w^1`, it is multiplied by `c g * g`.
       c (c z1 * g) * g = z1 * (c g * g) ∧
+      -- At `w^3`, it is multiplied by `(c g * g)^3`.
       c (c z3 * g3) * g3 = z3 * (c g * g) ^ 3 ∧
+      -- At `w^5`, it is multiplied by `(c g * g)^5`.
       c (c z5 * (g3 * g2)) * (g3 * g2) = z5 * (c g * g) ^ 5 := by
   dsimp only
   repeat' constructor
@@ -170,11 +184,18 @@ private theorem quadratic_comp {K : Type} [Field K]
   · linear_combination a1 * hd
   · linear_combination a5 * hd
 
-private theorem coordinate_relations {K : Type} [Field K]
-    (d u a0 a1 a2 a3 a4 a5 : K) (hd : d ^ 2 - d + 1 = 0)
+/-- The relation `a^(p^4) * a = a^(p^2)`, expanded in coordinates, gives six relations. -/
+private theorem coordinate_relations
+    -- A field, a scalar `d`, the value `u` of `w^6`, and the coordinates `ai` at `w^i`.
+    {K : Type} [Field K]
+    (d u a0 a1 a2 a3 a4 a5 : K)
+    -- The scalar `d` is a root of `x^2 - x + 1`, as the coefficient of the `p^2`-th power is.
+    (hd : d ^ 2 - d + 1 = 0)
+    -- The relation at `w^0`, with `d` for that coefficient: the expanded product is `a0`.
     (h0 : ((-a2 * d + a4 * (d - 1)) * (a2 + a4) - -a2 * d * a2 - a4 * (d - 1) * a4) * u + a0 * a0 +
       ((a1 * (d - 1) + -a5 * d) * (a1 + a5) - a1 * (d - 1) * a1 - -a5 * d * a5 + a3 * a3) * u =
     a0)
+    -- The relation at `w^1`: the expanded product is `a1 * d`.
     (h1 : ((-a2 * d + a3 + (a4 * (d - 1) + -a5 * d)) * (a2 + a3 + (a4 + a5)) - (-a2 * d + a3) * (a2
       + a3) -
               (a4 * (d - 1) + -a5 * d) * (a4 + a5)) *
@@ -183,9 +204,11 @@ private theorem coordinate_relations {K : Type} [Field K]
         (((-a2 * d + a4 * (d - 1)) * (a2 + a4) - -a2 * d * a2 - a4 * (d - 1) * a4) * u + a0 * a0) -
       (((a3 + -a5 * d) * (a3 + a5) - a3 * a3 - -a5 * d * a5) * u + a1 * (d - 1) * a1) =
     a1 * d)
+    -- The relation at `w^2`: the expanded product is `a2 * (d - 1)`.
     (h2 : (a0 + -a2 * d) * (a0 + a2) - a0 * a0 - -a2 * d * a2 + a4 * (d - 1) * a4 * u +
       (((a3 + -a5 * d) * (a3 + a5) - a3 * a3 - -a5 * d * a5) * u + a1 * (d - 1) * a1) =
     a2 * (d - 1))
+    -- The relation at `w^3`: the expanded product is `-a3`.
     (h3 : (a0 + a1 * (d - 1) + (-a2 * d + a3)) * (a0 + a1 + (a2 + a3)) - (a0 + a1 * (d - 1)) * (a0 +
       a1) -
             (-a2 * d + a3) * (a2 + a3) +
@@ -193,9 +216,11 @@ private theorem coordinate_relations {K : Type} [Field K]
         ((a0 + -a2 * d) * (a0 + a2) - a0 * a0 - -a2 * d * a2 + a4 * (d - 1) * a4 * u) -
       ((a1 * (d - 1) + a3) * (a1 + a3) - a1 * (d - 1) * a1 - a3 * a3 + -a5 * d * a5 * u) =
     -a3)
+    -- The relation at `w^4`: the expanded product is `-a4 * d`.
     (h4 : (a0 + a4 * (d - 1)) * (a0 + a4) - a0 * a0 - a4 * (d - 1) * a4 + -a2 * d * a2 +
       ((a1 * (d - 1) + a3) * (a1 + a3) - a1 * (d - 1) * a1 - a3 * a3 + -a5 * d * a5 * u) =
     -a4 * d)
+    -- The relation at `w^5`: the expanded product is `a5 * (1 - d)`.
     (h5 : (a0 + a1 * (d - 1) + (a4 * (d - 1) + -a5 * d)) * (a0 + a1 + (a4 + a5)) - (a0 + a1 * (d -
       1)) * (a0 + a1) -
             (a4 * (d - 1) + -a5 * d) * (a4 + a5) +
@@ -203,11 +228,17 @@ private theorem coordinate_relations {K : Type} [Field K]
         ((a0 + a4 * (d - 1)) * (a0 + a4) - a0 * a0 - a4 * (d - 1) * a4 + -a2 * d * a2) -
       ((a1 * (d - 1) + -a5 * d) * (a1 + a5) - a1 * (d - 1) * a1 - -a5 * d * a5 + a3 * a3) =
     a5 * (1 - d)) :
+    -- The relation from the coordinate at `w^0`, free of `d`.
     a0 * a0 + u * a3 * a3 - a0 - u * a1 * a5 - u * a2 * a4 = 0 ∧
+      -- The relation from the coordinate at `w^1`, free of `d`.
       a0 * a1 - 2 * u * a2 * a5 + u * a3 * a4 - a1 = 0 ∧
+      -- The relation from the coordinate at `w^2`, free of `d`.
       -a0 * a2 + a1 * a1 - u * a3 * a5 + u * a4 * a4 - a2 = 0 ∧
+      -- The relation from the coordinate at `w^3`, free of `d`.
       2 * a0 * a3 - a1 * a2 - u * a4 * a5 + a3 = 0 ∧
+      -- The relation from the coordinate at `w^4`, free of `d`.
       a0 * a4 + a1 * a3 - a2 * a2 - u * a5 * a5 + a4 = 0 ∧
+      -- The relation from the coordinate at `w^5`, free of `d`.
       -a0 * a5 + 2 * a1 * a4 - a2 * a3 + a5 = 0 := by
   have r0 : a0 * a0 + u * a3 * a3 - a0 - u * a1 * a5 -
       u * a2 * a4 = 0 := by linear_combination h0
@@ -228,39 +259,54 @@ private theorem coordinate_relations {K : Type} [Field K]
   replace r5 := (mul_eq_zero.mp r5).resolve_left hd1
   exact ⟨r0, r1, r2, r3, r4, r5⟩
 
-private theorem square_coordinates {K : Type} [Field K] (u a0 a1 a2 a3 a4 a5 : K)
+/-- Under the six relations, the cyclotomic square formula agrees with the square. -/
+private theorem square_coordinates
+    -- A field, the value `u` of `w^6`, and the coordinates `ai` at `w^i`.
+    {K : Type} [Field K] (u a0 a1 a2 a3 a4 a5 : K)
+    -- The relation from the coordinate at `w^0`.
     (r0 : a0 * a0 + u * a3 * a3 - a0 - u * a1 * a5 - u * a2 * a4 = 0)
+    -- The relation from the coordinate at `w^1`.
     (r1 : a0 * a1 - 2 * u * a2 * a5 + u * a3 * a4 - a1 = 0)
+    -- The relation from the coordinate at `w^2`.
     (r2 : -a0 * a2 + a1 * a1 - u * a3 * a5 + u * a4 * a4 - a2 = 0)
+    -- The relation from the coordinate at `w^3`.
     (r3 : 2 * a0 * a3 - a1 * a2 - u * a4 * a5 + a3 = 0)
+    -- The relation from the coordinate at `w^4`.
     (r4 : a0 * a4 + a1 * a3 - a2 * a2 - u * a5 * a5 + a4 = 0)
+    -- The relation from the coordinate at `w^5`.
     (r5 : -a0 * a5 + 2 * a1 * a4 - a2 * a3 + a5 = 0)
+    -- At `w^0`, the cyclotomic square formula equals the expanded square.
     : ((a0 + a3 * u) * (a0 + a3) - a0 * a3 - a0 * a3 * u - a0 +
         ((a0 + a3 * u) * (a0 + a3) - a0 * a3 - a0 * a3 * u - a0) +
       ((a0 + a3 * u) * (a0 + a3) - a0 * a3 - a0 * a3 * u) =
     ((a2 + a4) * (a2 + a4) - a2 * a2 - a4 * a4) * u + a0 * a0 +
       ((a1 + a5) * (a1 + a5) - a1 * a1 - a5 * a5 + a3 * a3) * u) ∧
+    -- At `w^2`, the formula equals the expanded square.
     ((a1 + a4 * u) * (a1 + a4) - a1 * a4 - a1 * a4 * u - a2 +
         ((a1 + a4 * u) * (a1 + a4) - a1 * a4 - a1 * a4 * u - a2) +
       ((a1 + a4 * u) * (a1 + a4) - a1 * a4 - a1 * a4 * u) =
     (a0 + a2) * (a0 + a2) - a0 * a0 - a2 * a2 + a4 * a4 * u +
       (((a3 + a5) * (a3 + a5) - a3 * a3 - a5 * a5) * u + a1 * a1)) ∧
+    -- At `w^4`, the formula equals the expanded square.
     ((a2 + a5 * u) * (a2 + a5) - a2 * a5 - a2 * a5 * u - a4 +
         ((a2 + a5 * u) * (a2 + a5) - a2 * a5 - a2 * a5 * u - a4) +
       ((a2 + a5 * u) * (a2 + a5) - a2 * a5 - a2 * a5 * u) =
     (a0 + a4) * (a0 + a4) - a0 * a0 - a4 * a4 + a2 * a2 + ((a1 + a3) * (a1 + a3) - a1 * a1 - a3 * a3
       + a5 * a5 * u)) ∧
+    -- At `w^1`, the formula equals the expanded square.
     ((a2 * a5 + a2 * a5) * u + a1 + ((a2 * a5 + a2 * a5) * u + a1) + (a2 * a5 + a2 * a5) * u =
     ((a2 + a3 + (a4 + a5)) * (a2 + a3 + (a4 + a5)) - (a2 + a3) * (a2 + a3) - (a4 + a5) * (a4 + a5))
       * u +
           (a0 + a1) * (a0 + a1) -
         (((a2 + a4) * (a2 + a4) - a2 * a2 - a4 * a4) * u + a0 * a0) -
       (((a3 + a5) * (a3 + a5) - a3 * a3 - a5 * a5) * u + a1 * a1)) ∧
+    -- At `w^3`, the formula equals the expanded square.
     (a0 * a3 + a0 * a3 + a3 + (a0 * a3 + a0 * a3 + a3) + (a0 * a3 + a0 * a3) =
     (a0 + a1 + (a2 + a3)) * (a0 + a1 + (a2 + a3)) - (a0 + a1) * (a0 + a1) - (a2 + a3) * (a2 + a3) +
           (a4 + a5) * (a4 + a5) * u -
         ((a0 + a2) * (a0 + a2) - a0 * a0 - a2 * a2 + a4 * a4 * u) -
       ((a1 + a3) * (a1 + a3) - a1 * a1 - a3 * a3 + a5 * a5 * u)) ∧
+    -- At `w^5`, the formula equals the expanded square.
     (a1 * a4 + a1 * a4 + a5 + (a1 * a4 + a1 * a4 + a5) + (a1 * a4 + a1 * a4) =
     (a0 + a1 + (a4 + a5)) * (a0 + a1 + (a4 + a5)) - (a0 + a1) * (a0 + a1) - (a4 + a5) * (a4 + a5) +
           (a2 + a3) * (a2 + a3) -
@@ -294,15 +340,27 @@ private theorem frobenius2Form_comp (d : Fp2) (hd : d ^ 2 - d + 1 = 0) (a : Fp12
   · exact hc.2.2.2
 
 /-- The six relations between the coordinates, from the coordinate form of the relation. -/
-private theorem relations_of_coordinate_relation (d : Fp2) (hd : d ^ 2 - d + 1 = 0)
+private theorem relations_of_coordinate_relation
+    -- A scalar `d` of `Fp2`.
+    (d : Fp2)
+    -- The scalar `d` is a root of `x^2 - x + 1`, as the coefficient of the `p^2`-th power is.
+    (hd : d ^ 2 - d + 1 = 0)
+    -- The six coordinates of an element of `Fp12`, `ai` at `w^i`.
     {a0 a1 a2 a3 a4 a5 : Fp2}
+    -- The element times its `p^4`-th power form is its `p^2`-th power form, both built on `d`.
     (h : frobenius4Form d ⟨⟨a0, a2, a4⟩, ⟨a1, a3, a5⟩⟩ * ⟨⟨a0, a2, a4⟩, ⟨a1, a3, a5⟩⟩ =
       frobenius2Form d ⟨⟨a0, a2, a4⟩, ⟨a1, a3, a5⟩⟩) :
+    -- The relation from the coordinate at `w^0`, with `xi` for `w^6`.
     a0 * a0 + Fp2.xi * a3 * a3 - a0 - Fp2.xi * a1 * a5 - Fp2.xi * a2 * a4 = 0 ∧
+      -- The relation from the coordinate at `w^1`.
       a0 * a1 - 2 * Fp2.xi * a2 * a5 + Fp2.xi * a3 * a4 - a1 = 0 ∧
+      -- The relation from the coordinate at `w^2`.
       -a0 * a2 + a1 * a1 - Fp2.xi * a3 * a5 + Fp2.xi * a4 * a4 - a2 = 0 ∧
+      -- The relation from the coordinate at `w^3`.
       2 * a0 * a3 - a1 * a2 - Fp2.xi * a4 * a5 + a3 = 0 ∧
+      -- The relation from the coordinate at `w^4`.
       a0 * a4 + a1 * a3 - a2 * a2 - Fp2.xi * a5 * a5 + a4 = 0 ∧
+      -- The relation from the coordinate at `w^5`.
       -a0 * a5 + 2 * a1 * a4 - a2 * a3 + a5 = 0 := by
   have h0 := congrArg (fun z : Fp12 => z.c0.c0) h
   have h1 := congrArg (fun z : Fp12 => z.c1.c0) h

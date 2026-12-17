@@ -167,20 +167,28 @@ private theorem bI_toList (b0 dstPrime prev : ByteArray) (hb0 : b0.size = 32)
     Spec.block, ByteArray.data_append, ByteArray.data_append, Array.toList_append,
     Array.toList_append, i2osp_toList, strxor_toList, hp]
 
-/-- The loop of the code computes the blocks `b_1` to `b_(n + 1)` of the model.
-
-The buffer holds their bytes, and the second component is `b_(n + 1)`, which the next step reads.
--/
-private theorem foldl_bI (b0 dstPrime : ByteArray) (hb0 : b0.size = 32)
-    (hdp : dstPrime.size < 2 ^ 60) (n : Nat) (out prev : ByteArray)
+/-- The loop of the code computes the blocks `b_1` to `b_(n + 1)` of the model. -/
+private theorem foldl_bI
+    -- The block `b_0` and the padded tag `DST_prime`.
+    (b0 dstPrime : ByteArray)
+    -- The block `b_0` has 32 bytes.
+    (hb0 : b0.size = 32)
+    -- The padded tag has fewer than 2^60 bytes.
+    (hdp : dstPrime.size < 2 ^ 60)
+    -- The number `n` of steps, the starting buffer `out` and the starting block `prev`.
+    (n : Nat) (out prev : ByteArray)
+    -- The buffer starts with the bytes of `b_1`.
     (ho : out.data.toList = Spec.block b0.data.toList dstPrime.data.toList 1)
+    -- The block starts as `b_1`.
     (hp : prev.data.toList = Spec.block b0.data.toList dstPrime.data.toList 1) :
+    -- The buffer after the loop holds the bytes of `b_1` to `b_(n + 1)`, in order.
     (((List.range' 2 n).foldl
         (fun (r : ByteArray × ByteArray) i =>
           (r.1 ++ bI b0 dstPrime r.2 i, bI b0 dstPrime r.2 i)) (out, prev)).1.data.toList
         = (List.range (n + 1)).flatMap fun i =>
-          Spec.block b0.data.toList dstPrime.data.toList (i + 1))
-      ∧ ((List.range' 2 n).foldl
+          Spec.block b0.data.toList dstPrime.data.toList (i + 1)) ∧
+      -- The block after the loop is `b_(n + 1)`, which the next step reads.
+      ((List.range' 2 n).foldl
           (fun (r : ByteArray × ByteArray) i =>
             (r.1 ++ bI b0 dstPrime r.2 i, bI b0 dstPrime r.2 i)) (out, prev)).2.data.toList
         = Spec.block b0.data.toList dstPrime.data.toList (n + 1) := by

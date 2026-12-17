@@ -158,12 +158,20 @@ private theorem msmBuckets_eq_foldl {n nW : Nat} (pts : Vector G1 n)
       = (List.finRange n).foldl (bucketStep pts digits k) (Vector.replicate 256 zero) := rfl
 
 /-- The bucket fold over any list of indices: validity, and what each nonzero bucket gains. -/
-private theorem bucketFold_spec {n nW : Nat} (pts : Vector G1 n)
+private theorem bucketFold_spec
+    -- The `n` points, their base-256 digits over `nW` windows, and a window `k`.
+    {n nW : Nat} (pts : Vector G1 n)
     (digits : Vector (Vector (Fin 256) nW) n) (k : Fin nW)
-    (hval : ∀ j (hj : j < n), Valid pts[j]) (l : List (Fin n)) :
+    -- Each point is valid.
+    (hval : ∀ j (hj : j < n), Valid pts[j])
+    -- A list `l` of point indices.
+    (l : List (Fin n)) :
+    -- For any 256 starting buckets `bs` that are all valid.
     ∀ bs : Vector G1 256, (∀ v (hv : v < 256), Valid bs[v]) →
-      (∀ v (hv : v < 256), Valid (l.foldl (bucketStep pts digits k) bs)[v])
-      ∧ ∀ v (hv : v < 256), v ≠ 0 →
+      -- Each bucket after the fold over `l` is valid.
+      (∀ v (hv : v < 256), Valid (l.foldl (bucketStep pts digits k) bs)[v]) ∧
+      -- Each nonzero bucket `v` gains the points of `l` whose digit at window `k` is `v`.
+      ∀ v (hv : v < 256), v ≠ 0 →
         toPoint (l.foldl (bucketStep pts digits k) bs)[v]
           = toPoint bs[v] + (l.map fun j =>
               if (digits[j.val][k.val]).val = v then toPoint pts[j.val] else 0).sum := by
@@ -473,14 +481,17 @@ private theorem msmVecModel_spec {n : Nat} (pts : Vector G1 n) (vals : Vector Na
     refine ⟨hv, hsum.trans (Finset.sum_congr rfl fun j _ => ?_)⟩
     rw [Nat.sub_self, Nat.zero_mul, Nat.shiftRight_zero]
 
-/-- **Correctness of the spec's Pippenger MSM**.
-
-For valid points, `msm` computes `Σ_j [scalars[j]] points[j]` in the curve group. -/
-theorem toPoint_msm (points : Array G1) (scalars : Array Fr)
+/-- **Correctness of the spec's Pippenger MSM** on valid points. -/
+theorem toPoint_msm
+    -- The points and the scalars.
+    (points : Array G1) (scalars : Array Fr)
+    -- Each point below the shorter of the two lengths is valid.
     (hval : ∀ j, j < (if points.size ≤ scalars.size then points.size
       else scalars.size) → Valid points[j]!) :
-    Valid (msm points scalars)
-    ∧ toPoint (msm points scalars)
+    -- The result is a valid point.
+    Valid (msm points scalars) ∧
+      -- In the curve group it is `Σ_j [scalars[j]] points[j]`, over the shorter length.
+      toPoint (msm points scalars)
         = ∑ j ∈ range (if points.size ≤ scalars.size then points.size
             else scalars.size),
             (scalars[j]!).val • toPoint points[j]! := by
