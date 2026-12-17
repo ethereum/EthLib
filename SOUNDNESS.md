@@ -9784,6 +9784,7 @@ EthLib divides the tip paid to the coinbase by the gas used and rounds down to w
 Suppose the transaction passes the fee check and uses at most its maximum gas.
 Then the tip per gas is the tip credited at settlement divided by the gas used (`tipPerGas_frame`).
 The escrow and the maximum fee give the same tip there (`frameDisbursement_priorityFee_maxFee`).
+A frame transaction enters its block only if its fee check passes, and it then uses at most its maximum gas (`processFrameTransaction_gasUsed_le_of_inclusion`).
 
 The source leaves several points of the fee history open, and EthLib decides them.
 The source says only that the entries of the next block "can be derived from the newest block".

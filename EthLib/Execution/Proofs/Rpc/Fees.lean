@@ -16,8 +16,6 @@ In a valid view from London on, the last base fee of a history is the next block
 That is the base fee in the header of the next canonical block.
 
 The last blob base fee is also the next block's, when the history gives it its fork and schedule.
-
-The reward of a frame transaction is the tip that settlement credits, per unit of gas used.
 -/
 
 public section
@@ -389,13 +387,13 @@ The share is of the gas of all the sorted transactions. -/
 theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {config : ChainConfig}
     {ps : List Percentile} {k : Nat} (hk : k < ps.length)
     (hp : ps[k].num ≤ 100 * 10 ^ ps[k].exponent) (hne : r.sortedTips config ≠ []) :
-    let sorted := r.sortedTips config
-    ∃ (i : Nat) (hi : i < sorted.length),
-      (r.rewards config ps)[k]'(by simpa [rewards] using hk) = sorted[i].1 ∧
-      ps[k].num * (sorted.map Prod.snd).sum ≤
-        ((sorted.take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
-      ∀ j < i, ((sorted.take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
-        ps[k].num * (sorted.map Prod.snd).sum := by
+    ∃ (i : Nat) (hi : i < (r.sortedTips config).length),
+      (r.rewards config ps)[k]'(by simpa [rewards] using hk) = (r.sortedTips config)[i].1 ∧
+      ps[k].num * ((r.sortedTips config).map Prod.snd).sum ≤
+        (((r.sortedTips config).take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
+      ∀ j < i,
+        (((r.sortedTips config).take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
+          ps[k].num * ((r.sortedTips config).map Prod.snd).sum := by
   obtain ⟨i, hi, htip, hreach, hearlier⟩ :=
     tipAt_eq_first_reaching (before := 0) hp hne (Nat.zero_add _).symm
   exact ⟨i, hi, by simpa [rewards] using htip, by simpa using hreach,
