@@ -705,8 +705,10 @@ RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharp
 The hash to the field is the expansion of the message followed by `elementsFromUniform`, which reads `count` elements from the expanded bytes (`hashToFieldFp2_eq_map`).
 `discreteTVDist_elementsZMod_le` bounds by `count 2^-133` the distance from uniform of those elements, read from uniform bytes.
 `discreteTVDist_sampleUniformPreimage_elementsZMod_le` bounds the same way the sampler that RFC 9380 §10.5 sketches: it picks uniform bytes that read as `count` uniform elements.
-These bounds are one step toward the indifferentiability of the hash to G2 (#6534).
-No theorem yet bounds the distribution of its output, so the BLS bounds still model the whole hash to G2 as the oracle (A4).
+`range_cofactorHom` and `isGenAdmissible_cofactorOnto` (`Proofs/Bls/CofactorOnto.lean`) prove that the cofactor clearing maps the twist onto the multiples of `g2`, as a 0-generalized admissible encoding.
+`indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) composes the reading of the field elements and the cofactor clearing with the sum of the two maps, which is assumed close to uniform (A4).
+It gives the indifferentiability of the hash to G2 after the expansion, and `hashToG2_eq_encodeG2` links it to the hash.
+The BLS bounds model the whole hash to G2 as the oracle (A4), and none is carried through this theorem.
 
 `sign_ok` and `popProve_ok` (`Proofs/Bls/Signatures.lean`) prove that BLS signing never fails.
 `exists_aggregate_eq_error_iff` proves that aggregation fails exactly on an empty list, or on a signature that does not decode.
@@ -13001,7 +13003,16 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
 - BLS: the hash to G2 under the message tag is a random oracle onto the multiples of `g2`, and the hash under the key tag of the proof-of-possession scheme is an independent random oracle onto the same group.
   The two tags differ, as §3.3.1 of the BLS draft requires.
   [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380), §3, calls its `hash_to_curve` suitable where a random oracle onto the group is needed, and §8.8.2 gives the suite that encoding.
-  Nothing in EthLib proves that the hash behaves as such an oracle.
+  `indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) proves that the hash after the expansion is indifferentiable from a random oracle onto the multiples of `g2`, with bound `q (2^-132 + ε)` for `q` calls.
+  For each tag, it models the message expansion as a random oracle onto 256 bytes.
+  Using it for both hashes of A4 also needs the two oracles to be independent.
+  Its one hypothesis, which EthLib does not prove, is that the sum of the two maps to the curve sends a uniform pair to within statistical distance `ε` of uniform on the twist.
+  `isGenAdmissible_preimageSampler` (`Proofs/AdmissibleEncoding.lean`) turns that distance into a generalized admissible encoding with the same bound, with a sampler that need not be efficient.
+  [Farashahi et al.](https://doi.org/10.1090/S0025-5718-2012-02606-8) bound `ε` for a simplified SWU map only over fields of size 3 modulo 4, not for this map over `Fp2`.
+  For a nonempty tag, the expansion returns 256 bytes, and `hashToG2_eq_encodeG2` shows that the hash is the encoding of those bytes.
+  Running times are not modelled, and no BLS bound is carried from the oracle to the hash through this theorem.
+  A bound that rests on a computational assumption would also need an efficient sampler.
+  It would also need a single-stage game, as [Ristenpart, Shacham and Shrimpton](https://hovav.net/ucsd/dist/revindiff.pdf) show.
 - Light client: the one aggregate check that the client makes on an update accepts only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn` on `updateSignatureCall`, `Consensus/Proofs/LightClient/Authenticate.lean`).
   BLS signatures with proofs of possession are meant to make a forged aggregate unlikely, and EthLib proves only the bound below.
   `Pop.byteForgeAdvantage_le_coCdhAdvantage` bounds the forger of such aggregates on EthLib's bytes, with both hashes as random oracles.

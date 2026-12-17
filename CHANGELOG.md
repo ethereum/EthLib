@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the hash to `G2` is indifferentiable from a random oracle onto the multiples of `g2`, given a random oracle for the message expansion and a sum of the two maps to the curve close to uniform ([#6590](https://github.com/ethereum/EthLib/pull/6590), closes [#6534](https://github.com/ethereum/EthLib/issues/6534)).
+  `encodeG2` (new, `Cryptography/Proofs/Bls/HashToG2Indifferentiable.lean`) is the hash after the expansion: it reads two elements of `Fp2` from 256 bytes, maps each to the twist, adds them and clears the cofactor.
+  `hashToG2_eq_encodeG2` (new, same file) shows that the hash to `G2` is `encodeG2` of the expanded bytes, when the expansion succeeds.
+  `size_of_expandMessageXmd_eq_ok` (new, `Cryptography/Proofs/Bls/ExpandMessage.lean`) shows that the expansion returns as many bytes as asked.
+  `exists_expandMessageXmd_eq_vector` (new, `HashToG2Indifferentiable.lean`) shows that it returns 256 bytes for every nonempty tag, with `expandMessageXmd_256_ok` (`Cryptography/Proofs/Bls/HashToCurveValidity.lean`) now public.
+  `indifferentiableRo_encodeG2` (new, same file) bounds by `q (2^-132 + ε)` the gap between the chances of a game with `q` calls in the two worlds, when `mapToCurveSum`, the sum of the two maps, sends a uniform pair within `ε` of uniform; that hypothesis is not proved.
+  `isGenAdmissible_preimageSampler` (new, `Cryptography/Proofs/AdmissibleEncoding.lean`) makes any encoding generalized admissible with its distance from uniform as the bound, with a sampler that draws a uniform preimage and fails where none exists; `uniformPreimageSampler_eq_preimageSampler` (new) shows it is the earlier sampler on a surjective encoding.
+  `indifferentiableRo_encodeG2` composes three steps by Lemma 12 of Brier et al.: reading the two field elements, `mapToCurveSum` with that sampler, and the cofactor clearing by their Lemma 13.
+  Then it applies their Lemma 11.
+  `fp2EquivZMod` (new, `Cryptography/Proofs/Bls/HashToFieldUniform.lean`) is the equivalence between `Fp2` and pairs in `ZMod p` that the reading of the field elements and `mapToCurveSum` share; `elementsZMod` is now defined through it.
+  `SOUNDNESS.md` now states this in the BLS bullet of A4.
+
 - In Lean, `processSyncCommitteeUpdates_eq_error_iff` (new, `Consensus/Proofs/Transition/EpochParticipation.lean`) states each failure of the sync committee update, from Altair ([#6587](https://github.com/ethereum/EthLib/pull/6587)).
   The update fails with the overflow error when the current epoch is the largest 64-bit value.
   Otherwise it fails exactly when the next epoch starts a period of sync committees and the draw of the next committee fails.

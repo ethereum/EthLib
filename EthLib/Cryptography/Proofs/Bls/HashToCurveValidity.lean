@@ -186,7 +186,8 @@ theorem expandMessageXmd_of_size_eq_zero (msg dst : ByteArray) (lenInBytes : Nat
   simp only [hdst, ↓reduceIte]
   rfl
 
-private theorem expandMessageXmd_256_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
+/-- The message expansion succeeds on every message and nonempty tag, for 256 bytes. -/
+theorem expandMessageXmd_256_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ uniform, expandMessageXmd msg dst 256 = .ok uniform := by
   unfold expandMessageXmd
   dsimp only [bind, Except.bind, pure, Except.pure]

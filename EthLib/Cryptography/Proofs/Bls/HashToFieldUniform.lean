@@ -83,13 +83,19 @@ private theorem two_pow_512_mod_bound :
   rw [show 512 = 128 * 4 from rfl, pow_mul]
   decide
 
+/-- An element of `Fp2` as its two coordinates in `ZMod p`. -/
+noncomputable def fp2EquivZMod : Fp2 ≃ ZMod Fp.modulus × ZMod Fp.modulus where
+  toFun e := (Fp.toZMod e.c0, Fp.toZMod e.c1)
+  invFun e := ⟨Fp.toZMod.symm e.1, Fp.toZMod.symm e.2⟩
+  left_inv e := by simp only [RingEquiv.symm_apply_apply]
+  right_inv e := by simp only [RingEquiv.apply_symm_apply]
+
 /-- The elements read from `count * 128` bytes, each coordinate in `ZMod p`.
 
 The isomorphism from `Fp` to `ZMod p` carries each coordinate, so a bound here carries to `Fp2`. -/
 noncomputable def elementsZMod (count : Nat) (u : Vector UInt8 (count * 2 * 64)) :
     Vector (ZMod Fp.modulus × ZMod Fp.modulus) count :=
-  (elementsFromUniform (ByteArray.mk u.toArray) count).map fun e =>
-    (Fp.toZMod e.c0, Fp.toZMod e.c1)
+  (elementsFromUniform (ByteArray.mk u.toArray) count).map fp2EquivZMod
 
 /-- A coordinate read from 64 uniform bytes is at distance `b (p - b) / (p 2^512)` from uniform.
 
@@ -166,7 +172,7 @@ private theorem elementsZMod_eq (count : ℕ) (u : Vector UInt8 (count * 2 * 64)
     elementsZMod count u = pairUp count (fun ij => readFp (splitBytes count u ij)) := by
   apply Vector.ext
   intro i hi
-  simp only [elementsZMod, elementsFromUniform, Vector.map_ofFn, Vector.getElem_ofFn,
+  simp only [elementsZMod, fp2EquivZMod, elementsFromUniform, Vector.map_ofFn, Vector.getElem_ofFn,
     Function.comp_apply, pairUp, arrayVectorEquivFin, Equiv.symm_mk, Equiv.trans_apply,
     Equiv.curry_apply, Equiv.coe_fn_mk, Equiv.piCongrRight_apply, piFinTwoEquiv_apply, Fin.isValue,
     Pi.map_apply, Function.curry_apply, Prod.mk.injEq]

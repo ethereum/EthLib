@@ -46,6 +46,7 @@ public import EthLib.Cryptography.Proofs.Bls.CofactorSpan
 public import EthLib.Cryptography.Proofs.Bls.CofactorSubgroupLanding
 public import EthLib.Cryptography.Proofs.Bls.CofactorEffective
 public import EthLib.Cryptography.Proofs.Bls.CofactorOnto
+public import EthLib.Cryptography.Proofs.Bls.HashToG2Indifferentiable
 public import EthLib.Cryptography.Proofs.Bls.G2SubgroupSpan
 public import EthLib.Cryptography.Proofs.Bls.PairingCongr
 public import EthLib.Cryptography.Proofs.Bls.PairingFactor

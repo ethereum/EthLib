@@ -158,6 +158,37 @@ theorem IsGenAdmissible.comp {G : R → T} {F : S → R} {IG : T → ProbComp (O
   -- The triangle inequality through the middle law.
   exact (discreteTVDist.triangle _ _ _).trans (add_le_add h₂ h₁)
 
+open Classical in
+/-- The sampler that draws a uniform preimage, and fails on a point without one. -/
+noncomputable def preimageSampler (F : S → R) (r : R) : ProbComp (Option S) :=
+  if hr : Nonempty (Preimage F r) then some <$> sampleUniformPreimage F r hr else pure none
+
+/-- **Any encoding is generalized admissible, with a sampler of uniform preimages that may fail.**
+
+Its bound is the distance from uniform of the image of a uniform input. -/
+theorem isGenAdmissible_preimageSampler (F : S → R) :
+    IsGenAdmissible F (preimageSampler F) (discreteTVDist (F <$> ($ᵗ S)) ($ᵗ R)) := by
+  refine ⟨fun r s hs => ?_, ?_⟩
+  -- A uniform preimage of `r` is a preimage of `r`, and a failure returns no element.
+  · unfold preimageSampler at hs
+    split_ifs at hs with hr
+    · rw [support_map] at hs
+      obtain ⟨s', hs', hss'⟩ := hs
+      cases Option.some_injective _ hss'
+      exact mem_support_sampleUniformPreimage F r _ hs'
+    · simp at hs
+  -- A uniform element is a uniform preimage of its own image.
+  have hU : (F <$> ($ᵗ S)) >>= preimageSampler F =ᵈ some <$> ($ᵗ S) := by
+    let : MeasurableSpace S := ⊤
+    have hH : ∀ s, preimageSampler F (F s) =
+        some <$> sampleUniformPreimage F (F s) (preimage_apply_nonempty F s) := fun s =>
+      dite_eq_left (preimage_apply_nonempty F s)
+    simp only [bind_map_left, hH, ← map_bind]
+    exact (EvalDistEq.of_evalDist_eq (bind_sampleUniformPreimage_eq_uniform F)).map some
+  -- The sampler after a uniform point is within the regularity bound of it after the image.
+  exact (discreteTVDist.congr_evalDistEq .rfl hU.symm).trans_le
+    ((discreteTVDist.bind_le _ _ _).trans_eq (discreteTVDist.comm _ _))
+
 /-- The sampler that draws a uniform preimage, for a surjective encoding.
 
 It need not be efficient: drawing a preimage may mean inverting the encoding. -/
@@ -165,23 +196,23 @@ noncomputable def uniformPreimageSampler (F : S → R) (hF : Function.Surjective
     ProbComp (Option S) :=
   some <$> sampleUniformPreimage F r (preimage_nonempty F hF r)
 
+omit [SampleableType S] [SampleableType R] in
+/-- On a surjective encoding, the sampler that may fail is the uniform preimage sampler. -/
+theorem uniformPreimageSampler_eq_preimageSampler {F : S → R} (hF : Function.Surjective F) :
+    uniformPreimageSampler F hF = preimageSampler F := by
+  funext r
+  simp only [uniformPreimageSampler, preimageSampler]
+  split_ifs with h
+  · rfl
+  · exact absurd (preimage_nonempty F hF r) h
+
 /-- **A surjective encoding with its uniform preimage sampler is generalized admissible.**
 
 Its bound is the distance from uniform of the image of a uniform input. -/
 theorem isGenAdmissible_uniformPreimageSampler {F : S → R} (hF : Function.Surjective F) :
     IsGenAdmissible F (uniformPreimageSampler F hF)
-      (discreteTVDist (F <$> ($ᵗ S)) ($ᵗ R)) := by
-  refine ⟨fun r s hs => ?_, ?_⟩
-  -- A uniform preimage of `r` is a preimage of `r`.
-  · rw [uniformPreimageSampler, support_map] at hs
-    obtain ⟨s', hs', hss'⟩ := hs
-    cases Option.some_injective _ hss'
-    exact mem_support_sampleUniformPreimage F r _ hs'
-  -- Pull the outer `some` out, then drop it by data processing.
-  unfold uniformPreimageSampler
-  rw [← map_bind,
-    ← discreteTVDist_bind_sampleUniformPreimage_uniform_eq_discreteTVDist_map F hF]
-  exact discreteTVDist.map_le _ _ _
+      (discreteTVDist (F <$> ($ᵗ S)) ($ᵗ R)) :=
+  uniformPreimageSampler_eq_preimageSampler hF ▸ isGenAdmissible_preimageSampler F
 
 /-- **A surjective group homomorphism maps a uniform element to a uniform element.**
 
