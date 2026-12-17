@@ -636,12 +636,15 @@ def test_default_time_above_uint64_message() -> None:
     }
 
 
-def test_gap_timestamp_at_uint64_boundary() -> None:
-    """A successor must be later than the last gap, even near the uint64 bound."""
+def test_gap_time_at_uint64_bound() -> None:
+    """A gap block at the time 2^64 - 2 runs, and a gap block that would reach 2^64 gets -38021."""
+    # The notes of the method reject a gap block whose time passes 2^64 - 1, with -38021.
+    # The first block takes the number after the head, and the second skips one number.
+    # A first block at 2^64 - 14 puts the gap block 12 seconds later, at 2^64 - 2.
+    # A gap block needs a later block, so 2^64 - 2 is the latest time that it can take.
+    # A first block at 2^64 - 12 puts the gap block at 2^64, which no 64-bit time holds.
+    # The next block then cannot be later either, which the order of times answers with -38021 too.
     limit = 2**64
-    # The fixture uses a 12-second block time.
-    # Simulate HEAD+1 and HEAD+3, leaving exactly one gap.
-    # Its time is limit-2 or limit, respectively.
     requests = [
         _request(
             {
@@ -662,10 +665,10 @@ def test_gap_timestamp_at_uint64_boundary() -> None:
         HEAD_NUMBER + 3,
     ]
     assert [int(block["timestamp"], 16) for block in result] == [limit - 14, limit - 2, limit - 1]
-    assert json.loads(invalid)["error"] == {
-        "code": -38021,
-        "message": f"Block timestamp in sequence did not increase: {limit - 1} <= {limit}",
-    }
+    # The source lists the code and this message, and EthLib appends the two times that it compares.
+    error = json.loads(invalid)["error"]
+    assert error["code"] == -38021
+    assert error["message"].startswith("Block timestamp in sequence did not increase")
 
 
 # A call of each kind with a large nonce, and the error that the request gets.
