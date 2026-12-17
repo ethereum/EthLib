@@ -20,6 +20,9 @@ SOURCES = "tests/sources.toml"
 # The seconds that one socket operation may wait, so that a stalled API fails the check.
 TIMEOUT: Final = 30
 
+# Fail rather than report against a partial release history after this many pages.
+MAX_RELEASE_PAGES: Final = 100
+
 # The repositories whose releases the parity suites follow.
 WATCHED = ("ethereum/consensus-specs", "ethereum/execution-specs")
 
@@ -112,13 +115,21 @@ def unplaced(found: Mapping[tuple[str, str], Iterable[str]], known: Set[str]) ->
 
 
 def releases(repository: str) -> list[Release]:
-    """The published releases of a repository on GitHub, newest first, at most 100."""
-    entries = _get(f"repos/{repository}/releases?per_page=100")
-    return [
-        Release(entry["tag_name"], entry["published_at"], entry["prerelease"])
-        for entry in entries
-        if not entry["draft"] and entry["published_at"]
-    ]
+    """The published releases of a repository on GitHub, in API order."""
+    page_size = 100
+    published: list[Release] = []
+    for page in range(1, MAX_RELEASE_PAGES + 1):
+        entries = _get(f"repos/{repository}/releases?per_page={page_size}&page={page}")
+        published.extend(
+            Release(entry["tag_name"], entry["published_at"], entry["prerelease"])
+            for entry in entries
+            if not entry["draft"] and entry["published_at"]
+        )
+        if len(entries) < page_size:
+            return published
+    raise LookupError(
+        f"{repository}: release scan stopped at page {MAX_RELEASE_PAGES} before a short page"
+    )
 
 
 def newer(pinned: str, published: list[Release]) -> list[Release]:

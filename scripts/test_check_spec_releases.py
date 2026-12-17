@@ -51,6 +51,84 @@ class Newer(unittest.TestCase):
             check.newer("tests@v20.0.0", EXECUTION)
 
 
+class Releases(unittest.TestCase):
+    def test_a_pin_after_the_first_page_remains_visible(self):
+        first = [
+            {
+                "tag_name": f"tests@v21.0.{index}",
+                "published_at": "2026-10-26T16:29:51Z",
+                "prerelease": False,
+                "draft": False,
+            }
+            for index in range(1, 101)
+        ]
+        second = [
+            {
+                "tag_name": "tests@v21.0.0",
+                "published_at": "2026-10-08T14:23:12Z",
+                "prerelease": False,
+                "draft": False,
+            },
+            {
+                "tag_name": "tests@draft",
+                "published_at": "2026-10-27T12:00:00Z",
+                "prerelease": False,
+                "draft": True,
+            },
+            {
+                "tag_name": "tests@unpublished",
+                "published_at": None,
+                "prerelease": False,
+                "draft": False,
+            },
+        ]
+        with mock.patch.object(check, "_get", side_effect=[first, second]) as get:
+            releases = check.releases("ethereum/execution-specs")
+        self.assertEqual(
+            get.call_args_list,
+            [
+                mock.call("repos/ethereum/execution-specs/releases?per_page=100&page=1"),
+                mock.call("repos/ethereum/execution-specs/releases?per_page=100&page=2"),
+            ],
+        )
+        self.assertEqual(len(releases), 101)
+        self.assertEqual(len(check.newer("tests@v21.0.0", releases)), 100)
+
+    def test_an_empty_first_page_ends_the_scan(self):
+        with mock.patch.object(check, "_get", return_value=[]) as get:
+            self.assertEqual(check.releases("ethereum/consensus-specs"), [])
+        get.assert_called_once_with("repos/ethereum/consensus-specs/releases?per_page=100&page=1")
+
+    def test_a_full_page_followed_by_an_empty_page_ends_the_scan(self):
+        entry = {
+            "tag_name": "tests@v21.0.1",
+            "published_at": "2026-10-26T16:29:51Z",
+            "prerelease": False,
+            "draft": False,
+        }
+        with mock.patch.object(check, "_get", side_effect=[[entry] * 100, []]) as get:
+            self.assertEqual(len(check.releases("ethereum/execution-specs")), 100)
+        self.assertEqual(get.call_count, 2)
+
+    def test_a_full_last_allowed_page_refuses_a_partial_history(self):
+        entry = {
+            "tag_name": "tests@v21.0.1",
+            "published_at": "2026-10-26T16:29:51Z",
+            "prerelease": False,
+            "draft": False,
+        }
+        with (
+            mock.patch.object(check, "MAX_RELEASE_PAGES", 1),
+            mock.patch.object(check, "_get", return_value=[entry] * 100) as get,
+            self.assertRaisesRegex(
+                LookupError,
+                r"\Aethereum/execution-specs: release scan stopped at page 1 before a short page\Z",
+            ),
+        ):
+            check.releases("ethereum/execution-specs")
+        get.assert_called_once()
+
+
 class Pins(unittest.TestCase):
     def test_pins_read_repositories_and_archives(self):
         sources = """
