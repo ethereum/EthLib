@@ -10,7 +10,8 @@ from rlp_items import as_list
 
 from .chain import block_hash, replay_chain, request_text
 
-# Two pool arrivals: hashes the node reports, which no block needs to hold.
+# Pool arrivals: hashes the node reports, which no block needs to hold.
+_EARLY = bytes([3]) * 32
 _FIRST = bytes([1]) * 32
 _SECOND = bytes([2]) * 32
 
@@ -44,30 +45,35 @@ def test_filters_across_a_reorg() -> None:
     log_filter = {"fromBlock": "0x3a"}
     install, removed, added = _answers(
         [
+            # An arrival before the install is never reported.
             _step(
                 full,
-                [],
+                [_EARLY],
                 [
                     ("eth_newFilter", [log_filter]),
                     ("eth_newBlockFilter", []),
                     ("eth_newPendingTransactionFilter", []),
                     ("eth_getLogs", [log_filter]),
+                    ("eth_newFilter", [{"fromBlock": "0x3b"}]),
+                    ("eth_newFilter", [{"fromBlock": "0x3a", "toBlock": "0x3a"}]),
                 ],
             ),
             _step(
                 full - 3,
-                [_FIRST],
+                [_EARLY, _FIRST],
                 [
                     ("eth_getFilterChanges", ["0x0"]),
                     ("eth_getFilterChanges", ["0x1"]),
                     ("eth_getFilterChanges", ["0x2"]),
                     ("eth_getFilterLogs", ["0x0"]),
                     ("eth_getLogs", [log_filter]),
+                    ("eth_getFilterChanges", ["0x3"]),
+                    ("eth_getFilterChanges", ["0x4"]),
                 ],
             ),
             _step(
                 full,
-                [_FIRST, _SECOND],
+                [_EARLY, _FIRST, _SECOND],
                 [
                     ("eth_getFilterChanges", ["0x0"]),
                     ("eth_getFilterChanges", ["0x1"]),
@@ -92,6 +98,10 @@ def test_filters_across_a_reorg() -> None:
     assert removed[2]["result"] == ["0x" + _FIRST.hex()]
     # The logs of the filter are those of the same query, here past the head.
     assert removed[3]["error"] == removed[4]["error"]
+    # A number bound leaves out the blocks beyond it: block 58 holds the first log.
+    assert [answer["result"] for answer in install[4:]] == ["0x3", "0x4"]
+    assert removed[5]["result"] == [{**log, "removed": True} for log in logs[1:]]
+    assert removed[6]["result"] == [{**log, "removed": True} for log in logs[:1]]
     # The full chain again: the same logs, now added, and the three blocks that entered.
     hashes = ["0x" + block_hash(block).hex() for block in replay_chain().blocks[full - 3 :]]
     assert added[0]["result"] == logs

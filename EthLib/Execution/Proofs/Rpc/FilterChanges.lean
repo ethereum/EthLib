@@ -348,12 +348,6 @@ theorem dispatch_eq_of_error {s s' : FilterTable} {v : ChainView} {arrivals : Li
   case h_6 =>
     exact (Prod.mk.inj h).2.symm
 
-/-- An install returns the next identifier, and raises the next one above it. -/
-theorem install_next (s : FilterTable) (kind : FilterKind) (v : ChainView)
-    (arrivals : List Hash32) :
-    (s.install kind v arrivals).1 = s.next ∧ (s.install kind v arrivals).2.next = s.next + 1 :=
-  ⟨rfl, rfl⟩
-
 /-- A poll keeps the next identifier. -/
 theorem poll_next {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
     {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) : s'.next = s.next := by
@@ -393,6 +387,19 @@ theorem dispatch_next_le {s s' : FilterTable} {v : ChainView} {arrivals : List H
   case h_6 =>
     obtain ⟨-, rfl⟩ := Prod.mk.inj h
     exact Nat.le_refl _
+
+/-- A method that installs a filter and succeeds returns the next identifier, and raises it. -/
+theorem dispatch_install_ok {s s' : FilterTable} {v : ChainView} {arrivals : List Hash32}
+    {method : String} {params : List Lean.Json} {j : Lean.Json}
+    (hm : method = "eth_newFilter" ∨ method = "eth_newBlockFilter" ∨
+      method = "eth_newPendingTransactionFilter")
+    (h : s.dispatch v arrivals method params = some (.ok j, s')) :
+    j = quantityJson s.next ∧ s'.next = s.next + 1 := by
+  rcases hm with rfl | rfl | rfl <;>
+  · simp only [dispatch, Option.some.injEq] at h
+    split at h <;> obtain ⟨hj, rfl⟩ := Prod.mk.inj h
+    · cases hj; exact ⟨rfl, rfl⟩
+    · cases hj
 
 /-- Every answer of a node that keeps filters never lowers the next identifier. -/
 theorem answer_next_le (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
