@@ -394,13 +394,24 @@ theorem encode_decode {records : List Record} {bytes : ByteArray}
   rw [ByteArray.extract_zero_size] at he
   exact encode_eq_ok_iff.mpr ⟨hs, he⟩
 
-/-- Two byte strings that decode, joined, decode to their two record lists in order. -/
-theorem decode_append {x y : ByteArray} {left right : List Record}
-    (hx : decode x = .ok left) (hy : decode y = .ok right) :
-    decode (x ++ y) = .ok (left ++ right) := by
-  apply decode_encode
-  rw [encode_append, encode_decode hx, encode_decode hy]
-  rfl
+/-- After bytes that decode, more bytes decode to more records exactly when they decode alone. -/
+theorem decode_append_iff {x y : ByteArray} {left right : List Record}
+    (hx : decode x = .ok left) :
+    decode (x ++ y) = .ok (left ++ right) ↔ decode y = .ok right := by
+  refine ⟨fun joined => ?_, fun hy => ?_⟩
+  -- The joined records encode to the joined bytes, so the second encoding is the second bytes.
+  · have encoded := encode_decode joined
+    rw [encode_append, encode_decode hx] at encoded
+    cases hr : encode right with
+    | error => rw [hr] at encoded; cases encoded
+    | ok z =>
+      rw [hr] at encoded
+      have same : x ++ z = x ++ y := Except.ok.inj encoded
+      rw [ByteArray.append_right_inj] at same
+      exact same ▸ decode_encode hr
+  · apply decode_encode
+    rw [encode_append, encode_decode hx, encode_decode hy]
+    rfl
 
 /-- A file decodes exactly when its records start with a Version record.
 
@@ -441,7 +452,7 @@ theorem decodeFile_append {x y : ByteArray} {left right : List Record}
     decodeFile (x ++ y) = .ok (left ++ right) := by
   obtain ⟨hx, first, emptyLeft⟩ := decodeFile_eq_ok_iff.mp hx
   obtain ⟨hy, -, emptyRight⟩ := decodeFile_eq_ok_iff.mp hy
-  refine decodeFile_eq_ok_iff.mpr ⟨decode_append hx hy, ?_, ?_⟩
+  refine decodeFile_eq_ok_iff.mpr ⟨(decode_append_iff hx).mpr hy, ?_, ?_⟩
   -- The first file has a Version record, so it starts the joined records.
   · cases left with
     | nil => simp at first
