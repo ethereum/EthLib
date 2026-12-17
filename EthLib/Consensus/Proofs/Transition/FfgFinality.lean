@@ -75,11 +75,19 @@ structure SlackBits (V U : Models.Ffg.Checkpoint β → Finset ValidatorIndex)
 /-- A state with the same slot, roots, bits and justified checkpoints as another has its bits. -/
 theorem SlackBits.congr {block : Root → β} {epoch : ℕ} {fork post : Fork}
     {state : BeaconState preset fork} {other : BeaconState preset post}
-    (slot : other.slot = state.slot) (roots : other.blockRoots = state.blockRoots)
+    -- The state `other` has the slot of `state`.
+    (slot : other.slot = state.slot)
+    -- It has the block roots of `state`.
+    (roots : other.blockRoots = state.blockRoots)
+    -- It has the justification bits of `state`.
     (bitsEq : other.justificationBits = state.justificationBits)
+    -- It has the previous justified checkpoint of `state`.
     (previous : other.previousJustifiedCheckpoint = state.previousJustifiedCheckpoint)
+    -- It has the current justified checkpoint of `state`.
     (current : other.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint)
+    -- The two newest bits of `state` carry their facts for `epoch`.
     (holds : SlackBits V U W genesis votes block epoch state) :
+    -- The two newest bits of `other` carry them too.
     SlackBits V U W genesis votes block epoch other := by
   have rootEq : ∀ epoch, getBlockRoot other epoch = getBlockRoot state epoch := fun epoch => by
     simp only [getBlockRoot, getBlockRootAtSlot_congr slot roots]

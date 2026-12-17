@@ -484,25 +484,34 @@ theorem EpochPrefix.of_trace {config : Config} {checks : SignatureChecks}
     action_cases.mp scoredOk, action_cases.mp rewardedOk, action_cases.mp registeredOk,
     action_cases.mp slashedOk, action_cases.mp resetOk⟩⟩
 
-/-- Split an epoch trace after the effective balance updates.
-
-It names the state after each of the first ten stages, with the equation of each stage.
-
-The trace of the seven later stages follows. -/
+/-- Split an epoch trace after the effective balance updates. -/
 theorem EpochTrace.through_effectiveBalances {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
+    -- The stages of the epoch transition take `state` to `after`.
     (trace : EpochTrace (action config checks) epochStages state after) :
+    -- The first ten stages pass through ten named states.
     ∃ justified scored rewarded registered slashed reset deposited consolidated settled updated,
+      -- Justification and finalization give `justified`.
       action config checks .justification state = .ok justified ∧
+      -- The inactivity scores give `scored`.
       action config checks .inactivity justified = .ok scored ∧
+      -- The rewards and penalties give `rewarded`.
       action config checks .rewards scored = .ok rewarded ∧
+      -- The registry updates give `registered`.
       action config checks .registry rewarded = .ok registered ∧
+      -- The slashings give `slashed`.
       action config checks .slashings registered = .ok slashed ∧
+      -- The reset of the eth1 votes gives `reset`.
       action config checks .eth1Reset slashed = .ok reset ∧
+      -- The pending deposits give `deposited`.
       action config checks .pendingDeposits reset = .ok deposited ∧
+      -- The pending consolidations give `consolidated`.
       action config checks .pendingConsolidations deposited = .ok consolidated ∧
+      -- The builder payments give `settled`.
       action config checks .payments consolidated = .ok settled ∧
+      -- The effective balance updates give `updated`.
       action config checks .effectiveBalances settled = .ok updated ∧
+      -- The seven later stages take `updated` to `after`.
       EpochTrace (action config checks)
         [.slashingsReset, .randaoReset, .history, .participation, .syncCommittees,
           .proposerLookahead, .ptcWindow] updated after := by
@@ -604,15 +613,18 @@ theorem EpochTrace.through_payments {config : Config} {checks : SignatureChecks}
   exact ⟨⟨_, justifiedOk, _, scoredOk, _, rewardedOk, _, registeredOk, _, slashedOk, _, resetOk,
     _, depositedOk, _, consolidatedOk, paid, paidOk, settled, between, updated, updatedOk, tail⟩⟩
 
-/-- An epoch splits at its registry updates.
-
-The three stages before them come first, then the registry updates, then the rest of the epoch. -/
+/-- An epoch splits at its registry updates. -/
 theorem processEpoch_registryCut {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
+    -- The epoch transition takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- It passes through `ready` and `registered`.
     ∃ ready registered,
+      -- The three stages before the registry updates take `state` to `ready`.
       EpochTrace (action config checks) [.justification, .inactivity, .rewards] state ready ∧
+      -- The registry updates take `ready` to `registered`.
       processRegistryUpdates config ready = .ok registered ∧
+      -- The rest of the epoch takes `registered` to `after`.
       EpochTrace (action config checks)
         ([.slashings, .eth1Reset, .pendingDeposits, .pendingConsolidations] ++
           middleStages ++ tailStages) registered after := by
@@ -624,20 +636,27 @@ theorem processEpoch_registryCut {config : Config} {checks : SignatureChecks}
   cases rest with
   | cons registry suffix => exact ⟨ready, _, before, action_cases.mp registry, suffix⟩
 
-/-- The RANDAO reset separates the balance updates from history and rotation.
-
-After the reset, the equations of history, rotation and the three committee stages follow. -/
+/-- The RANDAO reset separates the balance updates from history and rotation. -/
 theorem processEpoch_randaoCut {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
+    -- The epoch transition takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- It passes through six named states.
     ∃ cleared mixed rooted rotated synced looked,
+      -- The stages up to the reset of the slashings take `state` to `cleared`.
       EpochTrace (action config checks)
         (prefixStages ++ [.payments, .effectiveBalances, .slashingsReset]) state cleared ∧
+      -- The RANDAO reset takes `cleared` to `mixed`.
       processRandaoMixesReset cleared = .ok mixed ∧
+      -- The history stage takes `mixed` to `rooted`.
       Edge config checks .history mixed rooted ∧
+      -- The rotation of participation takes `rooted` to `rotated`.
       Edge config checks .participation rooted rotated ∧
+      -- The sync committee stage takes `rotated` to `synced`.
       Edge config checks .syncCommittees rotated synced ∧
+      -- The proposer lookahead stage takes `synced` to `looked`.
       Edge config checks .proposerLookahead synced looked ∧
+      -- The PTC window stage takes `looked` to `after`.
       Edge config checks .ptcWindow looked after := by
   have trace := processEpoch_trace computed
   change EpochTrace _ ((prefixStages ++ [.payments, .effectiveBalances, .slashingsReset]) ++
@@ -653,27 +672,34 @@ theorem processEpoch_randaoCut {config : Config} {checks : SignatureChecks}
   exact ⟨cleared, _, _, _, _, _, head, reset, action_cases.mp history, action_cases.mp rotation,
     action_cases.mp sync, action_cases.mp lookahead, action_cases.mp window⟩
 
-/-- From Altair, the epoch transition first runs the steps that come before the payments.
-
-It then runs the rest of its steps in their order.
-
-So those first steps are a factor of the epoch transition, and not a second form of it. -/
+/-- From Altair, the epoch transition first runs the steps that come before the payments. -/
 theorem processEpochAltair_eq_epochBeforePayments_bind (config : Config) (checks : SignatureChecks)
+    -- A state at Altair or later.
     (state : BeaconState preset fork) (altair : .altair ≤ fork) :
+    -- The epoch transition is these steps, run in order.
     processEpochAltair config checks state altair = (do
+      -- The steps that come before the payments run first.
       let state ← epochBeforePayments config checks state
+      -- From Gloas, the builder pending payments run.
       let state ← (if gloas : .glamsterdam ≤ fork then
           liftAccessor (processBuilderPendingPayments state gloas)
         else pure state)
+      -- The effective balances update.
       let state ← processEffectiveBalanceUpdates state
+      -- The slashings reset.
       let state ← processSlashingsReset state
+      -- The RANDAO mixes reset.
       let state ← processRandaoMixesReset state
+      -- From Capella the historical summaries update, and before it the historical roots.
       let state ← if capella : .shapella ≤ fork then processHistoricalSummariesUpdate state capella
         else processHistoricalRootsUpdate state (Nat.lt_of_not_le capella)
+      -- The participation flags rotate, and the sync committees update.
       let state := processParticipationFlagUpdates state altair
       let state ← processSyncCommitteeUpdates state altair
+      -- From Fulu, the proposer lookahead updates.
       let state ← (if fulu : .fusaka ≤ fork then liftAccessor (processProposerLookahead state fulu)
         else pure state)
+      -- From Gloas, the PTC window updates last.
       if gloas : .glamsterdam ≤ fork then liftAccessor (processPtcWindow state gloas)
       else pure state) := by
   rw [processEpochAltair_eq_run, epochBeforePayments_eq_run]

@@ -49,14 +49,26 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- Index uniqueness turns matching tagged calls into an injection of charges into calls. -/
 private theorem departureCharges_inject {charges : List DepartureCharge}
-    {calls : List (IndexedDepartureCall preset config)} (unique : (charges.map (·.index)).Nodup)
+    {calls : List (IndexedDepartureCall preset config)}
+    -- No two charges have the same registry position.
+    (unique : (charges.map (·.index)).Nodup)
+    -- Each charge has a call in `calls`.
     (matched : ∀ charge ∈ charges, ∃ called ∈ calls,
-      called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
+      -- That call has the registry position of the charge.
+      called.index = some charge.index ∧
+      -- It has the exit epoch of the charge.
+      called.call.epoch.toNat = charge.epoch ∧
+      -- It has the amount of the charge.
       called.call.amount.toNat = charge.amount) :
+    -- Some map sends the positions of the charges to positions of the calls.
     ∃ injection : Fin charges.length → Fin calls.length,
+      -- The map is injective.
       Function.Injective injection ∧
+      -- Each charge goes to a call with its registry position.
       ∀ i, (calls[injection i]).index = some charges[i].index ∧
+        -- That call has the exit epoch of the charge.
         (calls[injection i]).call.epoch.toNat = charges[i].epoch ∧
+        -- That call has the amount of the charge.
         (calls[injection i]).call.amount.toNat = charges[i].amount := by
   classical
   have position (i : Fin charges.length) : ∃ j : Fin calls.length,
@@ -78,18 +90,27 @@ private theorem departureCharges_inject {charges : List DepartureCharge}
   exact unique.eq_of_getElem_eq (by simp) (by simp)
     (by simpa using indices)
 
-/-- An injection preserving completion epochs bounds each filtered charge sum by call weights.
-
-Each call weighs at least the amount of the charge that it matches. -/
+/-- An injection preserving completion epochs bounds each filtered charge sum by call weights. -/
 private theorem departureCharges_le_weights {charges : List DepartureCharge}
-    {calls : List (IndexedDepartureCall preset config)} (unique : (charges.map (·.index)).Nodup)
+    {calls : List (IndexedDepartureCall preset config)}
+    -- No two charges have the same registry position.
+    (unique : (charges.map (·.index)).Nodup)
+    -- Each charge has a call in `calls`.
     (matched : ∀ charge ∈ charges, ∃ called ∈ calls,
-      called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
+      -- That call has the registry position of the charge.
+      called.index = some charge.index ∧
+      -- It has the exit epoch of the charge.
+      called.call.epoch.toNat = charge.epoch ∧
+      -- It has the amount of the charge.
       called.call.amount.toNat = charge.amount)
+    -- A condition on exit epochs, and a weight for each call.
     (keep : Nat → Prop) [DecidablePred keep] (weight : IndexedDepartureCall preset config → Nat)
+    -- Each call weighs at least the amount of each charge that it matches.
     (covers : ∀ called ∈ calls, ∀ charge ∈ charges, called.index = some charge.index →
       called.call.amount.toNat = charge.amount → charge.amount ≤ weight called) :
+    -- The charges whose exit epoch meets the condition sum to at most a bound.
     ((charges.filter fun c => keep c.epoch).map (·.amount)).sum ≤
+      -- The bound is the weights of the calls whose exit epoch meets it.
       ((calls.filter fun c => keep c.call.epoch.toNat).map weight).sum := by
   classical
   obtain ⟨injection, injective, paired⟩ := departureCharges_inject unique matched
@@ -149,35 +170,57 @@ private theorem partials_entries_sum (calls : List (IndexedDepartureCall preset 
 
 /-- The departure calls in the window fit the queue budget with exit churn at most `exitCap`. -/
 private theorem exit_calls_le_window_electra_cap {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (high cap exitCap : Nat)
+    -- A run from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The run starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- A last epoch `high`, a cap `cap` on the consolidation churn and `exitCap` on the exit churn.
+    (high cap exitCap : Nat)
+    -- Each step of the run starts with registry positions that fit 64 bits.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- Each step of the run starts with an exit churn limit of at most `exitCap`.
     (exitSteps : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ExitRateBelow config exitCap u.state)
+    -- Each state that queues a consolidation has a consolidation churn limit of at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- Some queue calls witness the run.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- Each charge of the run has a call in `calls`.
       (∀ charge ∈ tail.departureCharges, ∃ called ∈ calls,
-        called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
+        -- That call has the registry position of the charge.
+        called.index = some charge.index ∧
+          -- It has the exit epoch of the charge.
+          called.call.epoch.toNat = charge.epoch ∧
+          -- It has the amount of the charge.
           called.call.amount.toNat = charge.amount) ∧
+      -- If `y` is at Electra or later, the run reads as many queue entries as it counts.
       (∀ targetElectra : .pectra ≤ y.fork,
         tail.partialsRemoved.length = tail.partialsTaken ∧
+        -- The entries read, then the queue of `y`, are the queue of `x`, then the entries queued.
         tail.partialsRemoved ++ (y.state.pendingPartialWithdrawals targetElectra).data.toList =
           (x.state.pendingPartialWithdrawals electra).data.toList ++
             calls.filterMap (·.entry)) ∧
+      -- The amounts read are at most the queue of `x` plus the calls with no index.
       (tail.partialsRemoved.map (·.amount.toNat)).sum ≤
         ((x.state.pendingPartialWithdrawals electra).data.toList.map (·.amount.toNat)).sum +
           ((calls.filter (·.index.isNone)).map (·.call.amount.toNat)).sum ∧
+      -- The calls that exit by `high + 1` spend at most a bound.
       ((calls.filter fun c => c.call.epoch.toNat ≤ high + 1).map
           fun c => c.call.amount.toNat).sum ≤
+        -- The bound has the exit churn left in `x`, if its epoch is at most `high + 1`.
         (if (x.state.earliestExitEpoch electra).toNat ≤ high + 1 then
           (x.state.exitBalanceToConsume electra).toNat else 0) +
+        -- It has the consolidation churn left in `x`, if its epoch is at most `high + 1`.
         (if (x.state.earliestConsolidationEpoch electra).toNat ≤ high + 1 then
           (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+        -- It has `exitCap` for each epoch to `high + 1` from the later of now and the exit epoch.
         (high + 2 - max (getCurrentEpoch x.state).toNat
           (x.state.earliestExitEpoch electra).toNat) *
           exitCap +
+        -- It has `cap` for each such epoch from the later of now and the consolidation epoch.
         (high + 2 - max (getCurrentEpoch x.state).toNat
           (x.state.earliestConsolidationEpoch electra).toNat) * cap := by
   have targetElectra := Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)
@@ -283,30 +326,37 @@ private theorem exit_calls_le_window_electra {x y : ForkedBeaconState preset}
       (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)))
     (tail.exitChurn_le_of_lt_glamsterdam early) rates
 
-/-- Post-Electra departures spend only carry-in capacity and eligible epochs in the window.
-
-The exit churn limit at the input of each step of the run is at most `exitCap`.
-
-The exit queue then adds at most `exitCap` for each epoch of the window.
-
-It holds at every fork from Electra when each step starts with 64-bit registry positions. -/
+/-- Post-Electra departures spend only carry-in capacity and eligible epochs in the window. -/
 theorem departure_charges_le_window_electra_cap {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (high cap exitCap : Nat)
+    -- A run from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The run starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- A last epoch `high`, a cap `cap` on the consolidation churn and `exitCap` on the exit churn.
+    (high cap exitCap : Nat)
+    -- Each step of the run starts with registry positions that fit 64 bits.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- Each step of the run starts with an exit churn limit of at most `exitCap`.
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- Each state that queues a consolidation has a consolidation churn limit of at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- The charges of the run with an exit epoch by `high + 1` sum to at most a bound.
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
+      -- The bound has the exit churn left in `x`, if its epoch is at most `high + 1`.
       (if (x.state.earliestExitEpoch electra).toNat ≤ high + 1 then
         (x.state.exitBalanceToConsume electra).toNat else 0) +
+      -- It has the consolidation churn left in `x`, if its epoch is at most `high + 1`.
       (if (x.state.earliestConsolidationEpoch electra).toNat ≤ high + 1 then
         (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+      -- It has `exitCap` for each epoch to `high + 1` from the later of now and the exit epoch.
       (high + 2 - max (getCurrentEpoch x.state).toNat (x.state.earliestExitEpoch electra).toNat) *
         exitCap +
+      -- It has `cap` for each such epoch from the later of now and the consolidation epoch.
       (high + 2 - max (getCurrentEpoch x.state).toNat
         (x.state.earliestConsolidationEpoch electra).toNat) * cap := by
   obtain ⟨calls, matched, -, -, bound⟩ :=
@@ -651,23 +701,30 @@ private theorem crossing_initialized {s t : ForkedBeaconState preset}
     obtain ⟨advanced, _, upgraded⟩ := bind_ok_iff.mp ok
     exact crossing_upgrades_initialized (s := ⟨s.fork, advanced⟩) before electra order upgraded
 
-/-- From a state `v` whose queues are initialized, the charges fit the caps from `v`'s epoch.
-
-The caps bound the churns where each step starts.
-
-Each step starts with 64-bit registry positions. -/
+/-- From a state `v` whose queues are initialized, the charges fit the caps from `v`'s epoch. -/
 private theorem initialized_charges_le_window {v y : ForkedBeaconState preset}
-    (post : Run config checks v y) (electra : .pectra ≤ v.fork) (high exitCap cap : Nat)
+    -- A run from `v` to `y`.
+    (post : Run config checks v y)
+    -- The run starts at Electra or later.
+    (electra : .pectra ≤ v.fork)
+    -- A last epoch `high`, a cap `exitCap` on the exit churn and `cap` on the consolidation churn.
+    (high exitCap cap : Nat)
+    -- Both queues of `v` open after its epoch and hold at most one churn of `v`.
     (initial : InitializedDepartureQueues (config := config) v electra)
+    -- Each step of the run starts with registry positions that fit 64 bits.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       post.Contains step → u.state.RegistryIndexable)
+    -- Each step of the run starts with an exit churn limit of at most `exitCap`.
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       post.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- Each step of the run starts with a consolidation churn limit of at most `cap`.
     (rates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       post.Contains step → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ cap) :
+    -- The charges with an exit epoch by `high + 1` sum to at most a bound.
     ((post.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
+      -- The bound is `exitCap + cap` for each epoch from that of `v` to `high + 1`.
       (high + 2 - (getCurrentEpoch v.state).toNat) * (exitCap + cap) := by
   rcases Run.first_step post with ⟨w, first, contained⟩ | empty
   · -- The first step starts at `v`, so each carry is at most the cap of its queue.
@@ -718,22 +775,24 @@ private theorem upgrades_electra_epoch {s t : ForkedBeaconState preset}
       rw [scheduled]
   | case2 s notDue => cases ok; exact initial
 
-/-- The queues carry bounded capacity at the end `y` of a run from a state `x` after genesis.
-
-The exit capacity at `y` is at most the largest per-epoch exit churn.
-
-The consolidation capacity at `y` is at most the larger of its capacity at `x` and `cap`.
-
-Here `cap` bounds the consolidation churn at each site of the run from `x`. -/
+/-- The queues carry bounded capacity at the end `y` of a run from a state `x` after genesis. -/
 theorem queueCarry_le_of_run {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from the genesis state `g`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run from `x` to `y`, which starts at Electra or later.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) (targetElectra : .pectra ≤ y.fork) (cap : Nat)
+    -- The state `y` is at Electra or later and before Gloas.
+    (early : y.fork < .glamsterdam) (targetElectra : .pectra ≤ y.fork)
+    -- A cap on the consolidation churn.
+    (cap : Nat)
+    -- Each state that queues a consolidation has a consolidation churn limit of at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- The exit capacity at `y` is at most the largest per-epoch activation and exit churn.
     (y.state.exitBalanceToConsume targetElectra).toNat ≤
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat ∧
+      -- The consolidation capacity at `y` is at most the larger of that at `x` and `cap`.
       (y.state.consolidationBalanceToConsume targetElectra).toNat ≤
         max (x.state.consolidationBalanceToConsume electra).toNat cap := by
   constructor
@@ -792,30 +851,28 @@ theorem reachable_electra_epoch {g y : ForkedBeaconState preset}
       have slot := (frame_processBlock blockRun.processedOk).slot
       simpa only [getCurrentEpoch, slot] using previous
 
-/-- The queues carry bounded capacity at the end `y` of a run from Electra, at every fork.
-
-The exit capacity at `y` is at most the larger of its capacity at `x` and `exitCap`.
-
-The consolidation capacity at `y` is at most the larger of its capacity at `x` and `cap`.
-
-Here `exitCap` bounds the exit churn where each step starts.
-
-`cap` bounds the consolidation churn at each site of the run.
-
-Each step starts with 64-bit registry positions. -/
+/-- The queues carry bounded capacity at the end `y` of a run from Electra, at every fork. -/
 theorem queueCarry_le_of_tail {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork) (cap exitCap : Nat)
+    -- A run from `x` to `y`, which starts at Electra or later.
+    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- A cap `cap` on the consolidation churn and a cap `exitCap` on the exit churn.
+    (cap exitCap : Nat)
+    -- Each step of the run starts with registry positions that fit 64 bits.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- Each step of the run starts with an exit churn limit of at most `exitCap`.
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- Each state that queues a consolidation has a consolidation churn limit of at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
       ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
+    -- The exit capacity at `y` is at most the larger of that at `x` and `exitCap`.
     (y.state.exitBalanceToConsume
         (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).toNat ≤
         max (x.state.exitBalanceToConsume electra).toNat exitCap ∧
+      -- The consolidation capacity at `y` is at most the larger of that at `x` and `cap`.
       (y.state.consolidationBalanceToConsume
         (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).toNat ≤
         max (x.state.consolidationBalanceToConsume electra).toNat cap := by
@@ -912,30 +969,45 @@ theorem epoch_lt_gloas_of_run {x y : ForkedBeaconState preset} (tail : Run confi
         (Nat.div_lt_iff_lt_mul positive).mpr (by rw [Nat.mul_comm]; omega)
       omega
 
-/-- A run that crosses into Electra charges the count churn before the crossing.
-
-After it, the run charges the caps from the first Electra state `v` on. -/
+/-- A run that crosses into Electra charges the count churn before the crossing, the caps after. -/
 private theorem crossing_charges_split {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from the genesis state `g`, and a run goes from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (high countBound exitCap cap : Nat)
+    -- The caps on effective balances are ordered.
+    (caps : CapOrder preset)
+    -- A last epoch `high`, a bound `countBound` on the active count, and caps `exitCap`, `cap`.
+    (high countBound exitCap cap : Nat)
+    -- Each step of the run starts with registry positions that fit 64 bits.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- Each step before Electra starts with at most `countBound` active validators.
     (counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.fork < .pectra → activeCount u.state ≤ countBound)
+    -- Each step from Electra starts with an exit churn limit of at most `exitCap`.
     (exitRates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- Each step from Electra starts with a consolidation churn limit of at most `cap`.
     (rates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ cap)
+    -- If the run reaches Gloas from before Electra, the churn constants of Gloas are in order.
     (order : x.fork < .pectra → .glamsterdam ≤ y.fork → GloasChurnOrder config)
+    -- The run starts before Electra and ends at Electra or later.
     (before : x.fork < .pectra) (targetElectra : .pectra ≤ y.fork) :
-    ∃ v : ForkedBeaconState preset, Nonempty (Run config checks g v) ∧ .pectra ≤ v.fork ∧
+    -- Some state `v` is reached from `g`.
+    ∃ v : ForkedBeaconState preset, Nonempty (Run config checks g v) ∧
+      -- The state `v` is at Electra or later.
+      .pectra ≤ v.fork ∧
+      -- The epoch of `v` is at or after that of `x`.
       (getCurrentEpoch x.state).toNat ≤ (getCurrentEpoch v.state).toNat ∧
+      -- The charges of the run with an exit epoch by `high + 1` sum to at most two terms.
       ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
+        -- From the epoch of `x`, each epoch to `high + 1` adds a count churn of full balances.
         (high + 2 - (getCurrentEpoch x.state).toNat) *
           (max 1 (cohortCap config countBound) * preset.MAX_EFFECTIVE_BALANCE.toNat) +
+        -- From the epoch of `v`, each epoch to `high + 1` adds `exitCap + cap`.
         (high + 2 - (getCurrentEpoch v.state).toNat) * (exitCap + cap) := by
   obtain ⟨u, v, pre, crossing, post, uBefore, vElectra, same⟩ :=
     split_electra_crossing tail before targetElectra
@@ -1295,16 +1367,20 @@ theorem _root_.EthLib.Consensus.Run.departureRise_le_credits {x y : ForkedBeacon
   List.sum_le_sum fun c member =>
     departureRise_charge_le tail c (List.mem_filter.mp member).1
 
-/-- After a state reached from genesis, the charged effective balances also stay within their caps.
-
-Each charge rises by at most its cap at the end less the charge, and its excess and increases. -/
+/-- After a state reached from genesis, charged effective balances also stay within their caps. -/
 theorem _root_.EthLib.Consensus.Run.departureRise_le {g x y : ForkedBeaconState preset}
+    -- A run reaches `x` from the genesis state `g`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (tail : Run config checks x y) (keep : Nat → Prop)
-    [DecidablePred keep] :
+    -- The caps on effective balances are ordered, and a run goes from `x` to `y`.
+    (caps : CapOrder preset) (tail : Run config checks x y)
+    -- A condition on exit epochs.
+    (keep : Nat → Prop) [DecidablePred keep] :
+    -- The rise of the charges whose exit epoch meets the condition is at most a sum over them.
     tail.departureRise keep ≤ ((tail.departureCharges.filter fun c => keep c.epoch).map fun c =>
+      -- Each charge adds at most its cap at `y` less the charge.
       min ((((y.state.validators.data[c.index]?).map fun v =>
           (maxEffectiveBalanceAtFork preset y.fork v).toNat).getD 0) - c.amount)
+        -- It adds at most its balance at `x` above the charge, plus its increases along the run.
         ((actualBalanceAt x c.index - c.amount) + pathCredits c.index tail.balancePath)).sum := by
   refine List.sum_le_sum fun c member => le_min ?_
     (departureRise_charge_le tail c (List.mem_filter.mp member).1)

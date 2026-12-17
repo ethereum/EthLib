@@ -165,17 +165,21 @@ theorem processSyncCommitteeUpdates_eq_of_inside {altair : .altair ≤ fork}
   Except.ok.inj (computed.symm.trans
     (processSyncCommitteeUpdates_inside (processSyncCommitteeUpdates_epoch computed) inside))
 
-/-- In the last epoch of a period, the update makes the next committee current.
-
-It stores as the next committee the draw from the state before the update. -/
+/-- In the last epoch of a period, the update makes the next committee current. -/
 theorem processSyncCommitteeUpdates_boundary {altair : .altair ≤ fork} {next : Epoch}
     {drawn : SyncCommittee preset}
+    -- The epoch after that of `state` is `next`, with no overflow.
     (nextOk : addChecked (getCurrentEpoch state) 1 = .ok next)
+    -- The epoch `next` starts a sync committee period.
     (boundary : next % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
+    -- The draw of the next sync committee from `state` is `drawn`.
     (drawOk : getNextSyncCommittee state = .ok drawn) :
+    -- The update succeeds and changes only the two committees.
     processSyncCommitteeUpdates state altair =
       .ok { state with
+        -- The next committee of `state` becomes the current committee.
         currentSyncCommittee := fun _ => state.nextSyncCommittee altair
+        -- The committee `drawn` becomes the next committee.
         nextSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn } := by
   -- The draw reads neither committee, so the new current committee does not change it.
   have sameDraw := getNextSyncCommittee_eq_of_eq (state := state)
@@ -322,16 +326,23 @@ theorem nextInactivityScore_leak {config : Config} {hit : Bool}
       obtain ⟨_, _, _, absurd, _⟩ := computed
       cases absurd
 
-/-- One score update sets the score of its validator from its mark and the leak test.
-
-The other scores stay. -/
+/-- One score update sets the score of its validator from its mark and the leak test. -/
 private theorem updateInactivityScore_getElem? {config : Config}
+    -- The marks `hit` of target hits, and the leak test `leaking`.
     {hit : Except TransitionError (Array Bool)} {leaking : Except TransitionError Bool}
+    -- The scores `scores` before and `scores'` after, and a validator index `index`.
     {scores scores' : InactivityScores preset fork} {index : ValidatorIndex}
+    -- The update of the score at `index` takes `scores` to `scores'`.
     (computed : updateInactivityScore config hit leaking scores index = .ok scores') :
-    (∃ marks score score', hit = .ok marks ∧ scores.data[index.toNat]? = some score ∧
+    -- The marks read as `marks`.
+    (∃ marks score score', hit = .ok marks ∧
+      -- The old score at `index` is `score`.
+      scores.data[index.toNat]? = some score ∧
+      -- The next score from the mark at `index`, the leak test and `score` is `score'`.
       nextInactivityScore config (marks.getD index.toNat false) leaking score = .ok score' ∧
+      -- The new score at `index` is `score'`.
       scores'.data[index.toNat]? = some score') ∧
+    -- The scores at the other positions stay.
     ∀ j, j ≠ index.toNat → scores'.data[j]? = scores.data[j]? := by
   simp only [updateInactivityScore, bind_ok_iff] at computed
   obtain ⟨marks, marked, computed⟩ := computed

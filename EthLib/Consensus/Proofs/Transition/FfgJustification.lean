@@ -76,28 +76,30 @@ def LinkWithChurn (state : BeaconState preset fork) (votes : Set (Vote Validator
         ((getActiveValidatorIndices state epoch).toFinset \
           (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
 
-/-- A vote of the set for the link of an epoch, by an active validator, is a voter of the model.
-
-The vote of the model goes from the justified checkpoint of the epoch to its checkpoint.
-
-The root of that checkpoint is the block root that the state records for its first slot.
-
-The voter belongs to the active set of that epoch. -/
+/-- A vote of the set for the link of an epoch, by an active validator, is a voter of the model. -/
 theorem mem_signers_of_linkVote {block : Root → β} {votes : Set (Vote ValidatorIndex β)}
+    -- The votes of the model that `attested` casts are in `votes`.
     (contains : ffgVotes block attested ⊆ votes)
     {current : Bool} {root : Root}
+    -- The block root of the current epoch if `current`, else of the previous one, is `root`.
     (rootOk : getBlockRoot state
       (if current then getCurrentEpoch state else getPreviousEpoch state) = .ok root)
     {index : ValidatorIndex}
+    -- The validator `index` is active in that epoch.
     (active : index ∈ getActiveValidatorIndices state
       (if current then getCurrentEpoch state else getPreviousEpoch state))
+    -- The vote `vote` of `index` is for the link of that epoch.
     {vote : ValidatorIndex × AttestationData} (link : LinkVote state current index.toNat vote)
+    -- The vote is in `attested`.
     (cast : vote ∈ attested) :
+    -- The validator is a voter of the model, from the active set of that epoch.
     index ∈ signers
       (getActiveValidatorIndices state
         (if current then getCurrentEpoch state else getPreviousEpoch state)).toFinset votes
+      -- The link goes from the justified checkpoint that the state holds for that epoch.
       ((if current then state.currentJustifiedCheckpoint
         else state.previousJustifiedCheckpoint).toFfg block)
+      -- The link goes to the checkpoint of that epoch and `root`.
       (Checkpoint.toFfg block
         ⟨if current then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
   obtain ⟨position, epoch, source, targetRoot⟩ := link
@@ -153,17 +155,21 @@ theorem exists_exitEpoch_eq_of_mem_sdiff_active (within : state.RegistryWithinLi
     simp at member
   · exact exists_exitEpoch_eq_of_mem_sdiff_active_next within.indexable (by omega) member
 
-/-- A participant of the previous epoch is outside the current active set exactly when it exits now.
-
-The registry must stay within the limit of the preset, so that an index names one validator. -/
-theorem mem_participating_sdiff_active_iff (within : state.RegistryWithinLimit)
+/-- A previous participant is outside the current active set exactly when it exits now. -/
+theorem mem_participating_sdiff_active_iff
+    -- The registry is within the limit of the preset.
+    (within : state.RegistryWithinLimit)
     {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
     {index : ValidatorIndex}
+    -- From Altair, the unslashed participants with the flag in the previous epoch are `indices`.
     (listed : getUnslashedParticipatingIndices state altair flagIndex
       (getPreviousEpoch state) = .ok indices) :
+    -- The left side says that `index` is in `indices` and not in the current active set.
     index ∈ indices.toFinset \
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ↔
+      -- That holds exactly when `index` is in `indices` and the registry holds a validator at it.
       index ∈ indices ∧ ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+        -- That validator exits at the current epoch.
         validator.exitEpoch = getCurrentEpoch state := by
   simp only [Finset.mem_sdiff, List.mem_toFinset]
   refine and_congr_right fun member => ⟨fun inactive => ?_, ?_⟩
@@ -179,22 +185,27 @@ theorem mem_participating_sdiff_active_iff (within : state.RegistryWithinLimit)
     simp only [isActiveValidator, exits, Bool.and_eq_true, decide_eq_true_eq,
       UInt64.lt_irrefl, and_false] at activeNow
 
-/-- The balance of previous-epoch participants is at most the active balance plus exiting stake.
-
-The exiting stake is that of the participants whose validators exit at the current epoch.
-
-The registry must stay within the limit of the preset, so that an index names one validator. -/
-theorem getTotalBalance_le_active_add_exiting (within : state.RegistryWithinLimit)
+/-- The balance of previous-epoch participants is at most the active balance plus exiting stake. -/
+theorem getTotalBalance_le_active_add_exiting
+    -- The registry is within the limit of the preset.
+    (within : state.RegistryWithinLimit)
     {altair : .altair ≤ fork} {flagIndex : UInt64} {indices : List ValidatorIndex}
     {participating total : Gwei}
+    -- From Altair, the unslashed participants with the flag in the previous epoch are `indices`.
     (listed : getUnslashedParticipatingIndices state altair flagIndex
       (getPreviousEpoch state) = .ok indices)
+    -- Their total balance is `participating`.
     (participatingOk : getTotalBalance state indices = .ok participating)
+    -- The total active balance is `total`.
     (activeOk : getTotalActiveBalance state = .ok total) :
+    -- The balance `participating` is at most `total` plus an exiting stake.
     participating.toNat ≤ total.toNat +
+      -- The exiting stake is the effective balance of some participants.
       stake (fun index => balanceAt state index.toNat)
+        -- They are the participants whose validator is in the registry.
         {index ∈ indices.toFinset | ∃ validator,
           state.validators.data[index.toNat]? = some validator ∧
+            -- That validator exits at the current epoch.
             validator.exitEpoch = getCurrentEpoch state} := by
   have bound := getTotalBalance_le_active_add_sdiff participatingOk activeOk
   -- The participants outside the current active set are those that exit at the current epoch.
@@ -307,34 +318,47 @@ theorem linkWithChurn_of_test (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.to
   obtain ⟨active, vote, link, signed⟩ := counted index (List.mem_toFinset.mp member)
   exact mem_signers_of_linkVote contains rootOk active link signed
 
-/-- The counted attesters of each epoch whose test passes are voters of the link of that epoch.
-
-The total is the active balance, and the two lists of attesters give the two target balances.
-
-Each attester of an epoch must be active then and have cast a vote of the set for its link. -/
-private theorem linkWithChurn_of_weigh (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
+/-- The counted attesters of each epoch whose test passes are voters of the link of that epoch. -/
+private theorem linkWithChurn_of_weigh
+    -- Three increments are less than twice the current active stake.
+    (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
+    -- A map `block` from roots to blocks of the model, and a set `votes` of votes of the model.
     (block : Root → β) {votes : Set (Vote ValidatorIndex β)}
+    -- The votes of the model that `attested` casts are in `votes`.
     (contains : ffgVotes block attested ⊆ votes)
     {total previousBalance currentBalance : Gwei} {previous current : List ValidatorIndex}
+    -- The total active balance is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- The total balance of the attesters `previous` is `previousBalance`.
     (previousOk : getTotalBalance state previous = .ok previousBalance)
+    -- The total balance of the attesters `current` is `currentBalance`.
     (currentOk : getTotalBalance state current = .ok currentBalance)
+    -- Each attester of an epoch, current if `recent` and else previous, is active then.
     (counted : ∀ (recent : Bool), ∀ index ∈ (if recent then current else previous),
       index ∈ getActiveValidatorIndices state
           (if recent then getCurrentEpoch state else getPreviousEpoch state) ∧
+        -- Each such attester cast a vote of `attested` for the link of that epoch.
         ∃ vote, LinkVote state recent index.toNat vote ∧ vote ∈ attested)
+    -- An epoch chosen by `recent`, two weights and a root.
     (recent : Bool) (threshold weight : Gwei) (root : Root)
+    -- The threshold is twice `total`, with no overflow.
     (thresholdOk : mulChecked total 2 = .ok threshold)
+    -- The weight is three times the target balance of the chosen epoch, with no overflow.
     (weightOk : mulChecked (if recent then currentBalance else previousBalance) 3 = .ok weight)
+    -- The test passes.
     (passed : threshold ≤ weight)
+    -- The block root of the chosen epoch is `root`.
     (rootOk : getBlockRoot state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root) :
+    -- The votes make a link, up to churn, at the chosen epoch.
     LinkWithChurn state votes
       (if recent then getCurrentEpoch state else getPreviousEpoch state)
+      -- The link goes from the justified checkpoint that the state holds for that epoch.
       ((if recent then state.currentJustifiedCheckpoint
         else state.previousJustifiedCheckpoint).toFfg block)
+      -- The link goes to the checkpoint of that epoch and `root`.
       (Checkpoint.toFfg block
         ⟨if recent then getCurrentEpoch state else getPreviousEpoch state, root⟩) := by
   have balanceOk : getTotalBalance state (if recent then current else previous) =
