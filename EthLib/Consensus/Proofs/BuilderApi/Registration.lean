@@ -91,22 +91,32 @@ theorem processRegistration_signature {config : Config} {checks : SignatureCheck
 
 /-- Once a registration passes and is kept, the time kept for its key has not gone back. -/
 theorem processRegistration_monotone {config : Config} {checks : SignatureChecks}
+    -- The builder's state and registry, the signed registration and the clock in seconds.
     {state : BeaconState preset fork} {registry : Registry}
     {signed : SignedValidatorRegistrationV1} {now : UInt64}
+    -- The registration passes.
     (kept : processRegistration config checks state registry signed now = .ok ())
+    -- The registry kept the registration `previous` for the key before.
     {previous : SignedValidatorRegistrationV1}
     (before : registry.find? signed.message.pubkey = some previous) :
+    -- Once kept, the registration is the one that the registry finds for its key.
     (registry.insert signed).find? signed.message.pubkey = some signed ∧
+      -- Its timestamp is not less than that of the previous registration.
       previous.message.timestamp ≤ signed.message.timestamp :=
   ⟨Registry.find?_insert_self _ _, (processRegistration_ok_iff.1 kept).2.2.2.1 previous before⟩
 
 /-- A validator that has activated and exited by the current epoch is refused as not eligible. -/
 theorem processRegistration_exited {config : Config} {checks : SignatureChecks}
+    -- The builder's state and registry, the signed registration and the clock in seconds.
     {state : BeaconState preset fork} {registry : Registry}
     {signed : SignedValidatorRegistrationV1} {now : UInt64} {validator : Validator}
+    -- The first validator of the state with the key of the registration is `validator`.
     (found : validatorOfPubkey? state signed.message.pubkey = some validator)
+    -- It has activated by the current epoch.
     (activated : validator.activationEpoch ≤ getCurrentEpoch state)
+    -- It has exited by the current epoch.
     (exited : validator.exitEpoch ≤ getCurrentEpoch state) :
+    -- The builder refuses the registration as not eligible, with the key and the current epoch.
     processRegistration config checks state registry signed now =
       .error (.notEligible signed.message.pubkey (getCurrentEpoch state)) := by
   have refused : isEligibleForRegistration state validator = false := by
