@@ -11817,7 +11817,11 @@ Here `S` is the supply before the block plus the ether it creates, and `t` is it
 It stays below `2^64` while `S / (t + 1)` stays below `2^63` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
 With a mainnet supply near `2^87` wei, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
-From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no bound below `2^64` is stated yet.
+From Glamsterdam, the gas used of the header counts the gas before the refunds, by EIP-7778, and the burn counts the gas after them.
+A refund is at most a fifth of the gas that a transaction uses, by EIP-3529.
+So the burn covers at least four fifths of the gas used of the header.
+So from Glamsterdam the same bounds hold with `5 S / 4` in place of `S` (`stateTransition_expectedBaseFee_le_of_glamsterdam`, `stateTransition_expectedBaseFee_lt_two_pow_64_of_glamsterdam`, same file).
+With the same supply, `5 S / 4 / (t + 1)` is below `2^63` from a target of about 21 million gas.
 A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
 From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
 A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
