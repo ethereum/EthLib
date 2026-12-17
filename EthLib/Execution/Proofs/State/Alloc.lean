@@ -8,6 +8,8 @@ public import EthLib.Execution.State.Alloc
 A list of accounts makes a state exactly when no address comes twice.
 
 The state then holds each account of the list, with the hash of its code, and its storage.
+
+It holds no other account.
 -/
 
 @[expose] public section
@@ -89,7 +91,7 @@ private theorem foldlM_addAllocEntry_isOk_iff (entries : List AllocEntry) (state
         · exact hnot ⟨x, hx, hxe.symm⟩
         · exact h x hx hx'
 
-/-- What a successful fold keeps, holds for each entry and has in its set of addresses. -/
+/-- A successful fold keeps the old accounts, holds each entry and adds no other address. -/
 private theorem foldlM_addAllocEntry_ok (entries : List AllocEntry) (state final : State)
     (h : entries.foldlM addAllocEntry state = .ok final) :
     (∀ a ∈ state.accounts,

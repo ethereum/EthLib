@@ -8,13 +8,13 @@ public import Lean.Data.Json
 /-!
 # `Blocks.GenesisFile`
 
-The genesis block of a chain, read from the JSON file that starts the chain.
+The fields of the genesis header and the genesis state, read from the JSON genesis file of a chain.
 
-The file gives the fields of the genesis header that the chain chooses, and the allocation.
+The allocation of the file maps each address to its balance, nonce, code and storage.
 
-The allocation maps each address to its balance, nonce, code and storage.
+The reader leaves out the configuration of the chain and every key that it does not name.
 
-The file also holds the configuration of the chain, which this reader leaves out.
+No EIP fixes the format of the file; the reader accepts the forms that published genesis files use.
 -/
 
 @[expose] public section
@@ -29,11 +29,11 @@ open EthLib.Execution.State (AllocEntry ofAllocEntries StateInputError)
 inductive Error where
   /-- The file is not a JSON object. -/
   | fileNotObject
-  /-- The value of the field `field` is not a JSON object. -/
+  /-- A field whose value is not a JSON object. -/
   | notObject (field : String)
-  /-- The required field `field` is missing. -/
+  /-- A required field that is missing. -/
   | missing (field : String)
-  /-- The value of the field `field` does not read, for the reason `reason`. -/
+  /-- A field whose value does not read, with the reason. -/
   | invalid (field : String) (reason : String)
   /-- The accounts of the allocation do not make a state. -/
   | alloc (e : StateInputError)
@@ -59,7 +59,7 @@ def bytesOfDigits (field : String) (digits : List Char) : Except Error ByteArray
     | some bytes => pure bytes
     | none => throw (.invalid field "not a hex digit")
 
-/-- A number, as hex digits after `0x`, as decimal digits, or as a JSON natural number.
+/-- A number: hex digits after `0x` or `0X`, decimal digits, or a JSON number without a fraction.
 
 Either case of hex digit counts, and leading zeros are allowed.
 
@@ -156,9 +156,12 @@ def readAccount (key : String) (account : Json) : Except Error AllocEntry := do
   let storage ← match optional account "storage" with
     | none => pure []
     | some (.obj slots) => slots.toList.mapM fun (slot, value) => do
-        return (← readSlot (field s!"storage.{slot}") (.str slot),
+        return (← readSlot (field s!"storage.{slot}.key") (.str slot),
           U256.fromBeBytes (← readSlot (field s!"storage.{slot}") value))
     | some _ => throw (.notObject (field "storage"))
+  -- Two strings such as `0x01` and `0x0001` can write the same key, which must come once.
+  let keys : Std.ExtTreeMap Bytes32 U256 := .ofList storage
+  if keys.size ≠ storage.length then throw (.invalid (field "storage") "a key is given twice")
   return ⟨address, nonce, balance, code, storage⟩
 
 /-- One account of the allocation, from its key and its value, which must be an object. -/
@@ -179,21 +182,27 @@ def readZero (file : Json) (field : String) : Except Error Unit := do
 
 /-- The fields of the genesis header that a genesis file chooses.
 
-Only the difficulty and the gas limit are required.
-
-A missing base fee is the initial base fee of EIP-1559, and every other missing field is 0.
-
-The number, the gas used, the blob gas used and the parent hash are 0 at genesis. -/
+Only the difficulty and the gas limit are required. -/
 def readParams (file : Json) : Except Error GenesisParams := do
-  -- The number, the gas used and the blob gas used of a genesis header are 0.
+  -- A nonzero number, gas used, blob gas used, parent hash or parent beacon block root is refused.
   readZero file "number"
   readZero file "gasUsed"
   readZero file "blobGasUsed"
   -- The genesis block has no parent, so its parent hash is 0.
   if let some j := optional file "parentHash" then
     if (← readFixed "parentHash" 32 j) ≠ 0 then throw (.invalid "parentHash" "not 0 at genesis")
-  -- The mix hash is spelled `mixHash` or `mixhash`.
+  -- It has no parent beacon block either, so that root is 0 too.
+  if let some j := optional file "parentBeaconBlockRoot" then
+    if (← readFixed "parentBeaconBlockRoot" 32 j) ≠ 0 then
+      throw (.invalid "parentBeaconBlockRoot" "not 0 at genesis")
+  -- The mix hash is spelled `mixHash` or `mixhash`, and two spellings must agree.
+  if let (some a, some b) := (optional file "mixHash", optional file "mixhash") then
+    if (← readFixed "mixHash" 32 a) ≠ (← readFixed "mixhash" 32 b) then
+      throw (.invalid "mixHash" "differs from mixhash")
   let mixHash := (optional file "mixHash").orElse fun _ => optional file "mixhash"
+  -- A missing base fee is the initial base fee of EIP-1559, and a missing extra data is empty.
+  --
+  -- Every other missing field is 0.
   return {
     coinbase := ← (optional file "coinbase").elim (pure 0) (readFixed "coinbase" 20)
     difficulty := ← readBounded "difficulty" 256 (← required file "difficulty")

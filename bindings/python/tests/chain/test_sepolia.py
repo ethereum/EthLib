@@ -102,6 +102,18 @@ def genesis_hash() -> bytes:
     return keccak256(rlp.encode(as_list(rlp.decode(block))[0]))
 
 
+# The genesis hash that the network publishes.
+#
+# File: README.md
+# Repository: eth-clients/sepolia
+# Commit: 7b1b9d9549787b6bbf538f943304c4cf84f7e39e
+PUBLISHED_GENESIS_HASH = "25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9"
+
+
+def test_genesis_hash_is_the_published_one() -> None:
+    assert genesis_hash().hex() == PUBLISHED_GENESIS_HASH
+
+
 def test_genesis_file_agrees_with_the_eips() -> None:
     config = GENESIS["config"]
     assert config["chainId"] == 11_155_111

@@ -594,6 +594,11 @@ checked = "the file holds the header, body and receipts of mainnet block 1942658
 cases = ["**"]
 generator = "go-ethereum default genesis"
 
+[[directories."tests/execution/hoodi"]]
+cases = ["genesis.json"]
+generator = "not established"
+checked = "the genesis file of Hoodi, written by its maintainers; the tests check that the genesis block it gives has the genesis hash that the network publishes, and the file records no generating tool"
+
 [[directories."tests/execution/sepolia"]]
 cases = ["genesis.json", "config.yaml"]
 generator = "not established"

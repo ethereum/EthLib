@@ -111,6 +111,15 @@ def test_file_with_code_storage_and_nonce() -> None:
         ({"extraData": "0xzz"}, "extraData: not a hex digit"),
         ({"number": "0x1"}, "number: not 0 at genesis"),
         ({"parentHash": "0x" + "01" * 32}, "parentHash: not 0 at genesis"),
+        (
+            {"parentBeaconBlockRoot": "0x" + "01" * 32},
+            "parentBeaconBlockRoot: not 0 at genesis",
+        ),
+        ({"mixhash": "0x" + "33" * 32}, "mixHash: differs from mixhash"),
+        (
+            {"alloc": {"0x" + "ab" * 20: {"storage": {"0x01": "0x05", "0x0001": "0x02"}}}},
+            "alloc.0x" + "ab" * 20 + ".storage: a key is given twice",
+        ),
         ({"gasLimit": "0x10000000000000000"}, "gasLimit: not below 2^64"),
         ({"nonce": "0x10000000000000000"}, "nonce: not below 2^64"),
         ({"gasLimit": "0xzz"}, "gasLimit: not a hex digit"),
@@ -132,7 +141,8 @@ def test_file_that_does_not_read(change: dict, message: str) -> None:
 
 
 def test_file_with_lenient_forms() -> None:
-    # Keys and words in hex without 0x, and missing nonce, timestamp and extra data, read as in SMALL.
+    # Keys and words in hex without 0x read as with it.
+    # A missing nonce, timestamp or extra data reads as 0 or empty.
     lenient = SMALL | {
         "nonce": None,
         "timestamp": None,

@@ -11,11 +11,12 @@ Not yet released.
 
 - In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#6535](https://github.com/ethereum/EthLib/pull/6535), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
   `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
-  A number is hex after `0x`, decimal, or a JSON number.
+  A number is hex after `0x` or `0X`, decimal, or a JSON number without a fraction.
   Only the difficulty, the gas limit and the allocation are required.
-  A missing base fee is the initial base fee of EIP-1559, and every other missing field is 0.
+  A missing base fee is the initial base fee of EIP-1559, a missing extra data is empty, and every other missing field is 0.
+  A nonzero number, gas used, blob gas used or parent hash is refused.
   `read_alloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) states that the state of a file that reads is the state of its allocation.
-  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and what that state holds.
+  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts and storage that state holds.
   `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account of each key, and no other.
 
 - In Lean, the bound on a chosen-message forger of ECDSA applies to the GenDSA scheme of P-256, the curve of P256VERIFY in EIP-7951 ([#6548](https://github.com/ethereum/EthLib/pull/6548)).
@@ -7384,7 +7385,7 @@ Not yet released.
 - In Python, the results with a fixed set of keys are `TypedDict` records, where they were `dict` or `dict[str, Any]`.
   `lake exe gen-bindings` writes them from the Lean table of bindings.
   `discv5.decode_packet` returns a `discv5.Packet`, told apart by its `flag`, `discv5.decode_message` a `discv5.Message`, told apart by its `type`, `discv5.read_whoareyou` a `discv5.Challenge` and `discv5.open_handshake` a `discv5.Handshake`.
-  `dnsdisc.parse_entry` returns a `dnsdisc.AllocEntry`, told apart by its `type`: a `RootEntry`, a `BranchEntry`, a `LinkEntry` or an `EnrEntry`.
+  `dnsdisc.parse_entry` returns a `dnsdisc.Entry`, told apart by its `type`: a `RootEntry`, a `BranchEntry`, a `LinkEntry` or an `EnrEntry`.
   `consensus.fork_choice` gives each read as a `consensus.StepRead`: a `StoreRead` or a `FastConfirmationRead`, which `consensus.is_store_read` tells apart.
   An `ApiAnswer` holds an `ApiRead`.
   `consensus.remote_signer_public_keys` returns `list[str]`, and the arguments that take any JSON value are typed `object`.
