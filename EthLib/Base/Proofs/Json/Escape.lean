@@ -143,15 +143,20 @@ theorem unicodeEscape_eq_of_not_surrogate {p q : text.Pos} {n : Nat}
   · simp [unicodeEscape, hh, bind, Option.bind, Nat.not_lt.mpr h,
       show ¬ (0xd800 ≤ n ∧ n < 0xdc00) from by omega] <;> omega
 
-/-- A high surrogate and an escaped low surrogate after it name one code point, RFC 8259 §7.
-
-The returned character has that code point, so the reader substitutes none. -/
+/-- A high surrogate and an escaped low surrogate after it name one code point, RFC 8259 §7. -/
 theorem unicodeEscape_eq_of_pair {p q r t : text.Pos} {hi lo : Nat}
-    (hh : hex4 p = some (hi, q)) (hq : after q = '\\' :: 'u' :: after r)
+    -- Four hex digits at `p` write the number `hi` and end at `q`.
+    (hh : hex4 p = some (hi, q))
+    -- The text at `q` is `\u`, then the text at `r`.
+    (hq : after q = '\\' :: 'u' :: after r)
+    -- Four hex digits at `r` write the number `lo` and end at `t`.
     (hl : hex4 r = some (lo, t))
+    -- The number `hi` is a high surrogate, and `lo` is a low surrogate.
     (h1 : 0xd800 ≤ hi) (h2 : hi < 0xdc00) (h3 : 0xdc00 ≤ lo) (h4 : lo < 0xe000) :
+    -- The escape reads the character of the pair and ends at `t`, after the low half.
     unicodeEscape p
         = some (Char.ofNat (0x10000 + 1024 * (hi - 0xd800) + (lo - 0xdc00)), t) ∧
+      -- The character keeps the code point of the pair, so the conversion does not give U+0000.
       (Char.ofNat (0x10000 + 1024 * (hi - 0xd800) + (lo - 0xdc00))).toNat
         = 0x10000 + 1024 * (hi - 0xd800) + (lo - 0xdc00) := by
   refine ⟨?_, toNat_ofNat (by omega)⟩
@@ -322,16 +327,24 @@ private theorem string_of_plain {fuel : Nat} {p : text.Pos} {acc : String}
 
 /-- At a character that needs an escape, the reader ends the string or reads one escape. -/
 private theorem string_of_not_plain {n : Nat} {p : text.Pos} {acc : String}
+    -- The text goes on at `p` with a character that a string may not hold as is.
     (hp : p ≠ text.endPos) (hc : plain (p.get hp) = false) :
+    -- The reader at `p`, with fuel `n + 1`, branches on that character.
     string (n + 1) p acc =
+      -- A quotation mark ends the string: the reader returns what it read and the position after.
       if p.get hp = '"' then some (acc, p.next hp)
+      -- A reverse solidus starts an escape.
       else if p.get hp = '\\' then
+        -- At the end of the text, the escape is cut short and the string is refused.
         if h : p.next hp = text.endPos then none
+        -- A `u` starts a Unicode escape, and the reader goes on after it with fuel `n`.
         else if (p.next hp).get h = 'u' then
           (unicodeEscape ((p.next hp).next h)).bind fun x => string n x.2 (acc.push x.1)
+        -- Any other character must be one of the two-character escapes, and the reader goes on.
         else
           (shortEscape ((p.next hp).get h)).bind fun d =>
             string n ((p.next hp).next h) (acc.push d)
+      -- Any other such character is a control character below `0x20`, and it is refused.
       else none := by
   have pe := plainEnd_of_not_plain hp hc
   have x := (extract_of_after [] (p := p) (q := p) (by simp)).2
@@ -361,13 +374,24 @@ private theorem hex4_of_hexDigits {p : text.Pos} {a b c d : Char} {t : List Char
 
 /-- A Unicode escape that is read is four hex digits outside the surrogates, or a pair. -/
 private theorem unicodeEscape_inv {p r : text.Pos} {ch : Char}
+    -- The escape at `p` reads the character `ch` and ends at `r`.
     (h : unicodeEscape p = some (ch, r)) :
-    (∃ a b c d n, after p = a :: b :: c :: d :: after r ∧ HexDigits a b c d n ∧
+    -- In the first case, the text from `p` to `r` is four characters.
+    (∃ a b c d n, after p = a :: b :: c :: d :: after r ∧
+        -- They are hex digits that write a number `n`.
+        HexDigits a b c d n ∧
+        -- The number is outside the surrogates, and `ch` is its character.
         (n < 0xd800 ∨ 0xe000 ≤ n) ∧ ch = Char.ofNat n) ∨
+      -- In the second case, the text from `p` to `r` is two groups of four, with `\u` between.
       (∃ a b c d w x y z hi lo,
         after p = a :: b :: c :: d :: '\\' :: 'u' :: w :: x :: y :: z :: after r ∧
-        HexDigits a b c d hi ∧ HexDigits w x y z lo ∧ 0xd800 ≤ hi ∧ hi < 0xdc00 ∧
+        -- The groups are hex digits that write the numbers `hi` and `lo`.
+        HexDigits a b c d hi ∧ HexDigits w x y z lo ∧
+        -- The number `hi` is a high surrogate.
+        0xd800 ≤ hi ∧ hi < 0xdc00 ∧
+        -- The number `lo` is a low surrogate.
         0xdc00 ≤ lo ∧ lo < 0xe000 ∧
+        -- The character `ch` has the code point of the pair.
         ch = Char.ofNat (0x10000 + 1024 * (hi - 0xd800) + (lo - 0xdc00))) := by
   cases hh : hex4 p with
   | none => simp [unicodeEscape_eq_none_of_hex4 hh] at h

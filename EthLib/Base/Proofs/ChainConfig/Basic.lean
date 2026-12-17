@@ -24,12 +24,18 @@ variable {config : ChainConfig} {n t : Nat} {f : Fork}
 
 /-- The active fork of a configuration with one more fork in front. -/
 private theorem activeFork_cons (id : UInt64) (d : Address) (g : Fork) (a : Activation)
+    -- The rest of the configuration is the forks `l` after `g` at `a`, and the blob schedules `bs`.
     (l : List (Fork × Activation)) (bs : List (Option Fork × Activation × BlobSchedule)) :
+    -- The active fork of the longer configuration at block `n` and time `t` is as follows.
     activeFork ⟨id, d, (g, a) :: l, bs⟩ n t =
+      -- When the block has reached `a`, the fork `g` competes with the active fork of `l`.
       if a.reached n t then
         match activeFork ⟨id, d, l, bs⟩ n t with
+        -- Of `g` and the active fork of `l`, the later one wins.
         | some other => if g ≤ other then some other else some g
+        -- With no active fork in `l`, the fork `g` is active.
         | none => some g
+      -- Otherwise the active fork is that of `l`.
       else activeFork ⟨id, d, l, bs⟩ n t := rfl
 
 /-- No fork is active exactly when the block has reached no activation. -/
