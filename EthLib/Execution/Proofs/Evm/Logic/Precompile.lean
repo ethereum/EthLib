@@ -15,8 +15,6 @@ The runner of the interpreter, with the one-counter gas meter, provably runs it 
 Two rules for a call that sends no value of its own read the result of a precompile from it.
 
 They cover CALL and CALLCODE with no value, STATICCALL and DELEGATECALL.
-
-Two more rules state them at CALL.
 -/
 
 @[expose] public section
