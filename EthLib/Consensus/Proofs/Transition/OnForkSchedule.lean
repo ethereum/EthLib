@@ -32,22 +32,24 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 def OnForkSchedule (config : Config) (forked : ForkedBeaconState preset) : Prop :=
   forked.fork = config.consensusForkAtEpoch (computeEpochAtSlot preset forked.state.slot)
 
-/--
-The upgrades at the first slot of an epoch reach the fork at that epoch.
-
-The state starts at a consensus fork at or before that fork.
-
-Every later consensus fork starts at that epoch or after it.
--/
-private theorem processUpgrades_onForkSchedule (ordered : config.ForkEpochsOrdered)
+/-- The upgrades at the first slot of an epoch reach the fork at that epoch. -/
+private theorem processUpgrades_onForkSchedule
+    -- The consensus forks of the config start in the order of the timeline.
+    (ordered : config.ForkEpochsOrdered)
     {forked after : ForkedBeaconState preset} {start : Epoch}
+    -- The upgrades take `forked` to `after`.
     (computed : processUpgrades config checks forked = .ok after)
+    -- The slot of the state is the first of an epoch.
     (first : forked.state.slot % preset.SLOTS_PER_EPOCH = 0)
+    -- The fork of the state starts at the epoch `start`.
     (current : config.activationEpoch forked.fork = some start)
+    -- The fork of the state is at or before the consensus fork at the epoch of its slot.
     (below : forked.fork ≤ config.consensusForkAtEpoch
       (computeEpochAtSlot preset forked.state.slot))
+    -- Every later consensus fork starts at the epoch of the slot or after it.
     (pending : ∀ fork begin, config.activationEpoch fork = some begin → forked.fork < fork →
       computeEpochAtSlot preset forked.state.slot ≤ begin) :
+    -- The fork of `after` is the fork at the epoch of its slot.
     OnForkSchedule config after := by
   -- Each due upgrade keeps the slot, and reaches a consensus fork at or before the scheduled one.
   obtain ⟨slot, atMost, begin, consensus⟩ := processUpgrades_induction_due

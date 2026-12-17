@@ -220,39 +220,62 @@ theorem leakEpoch_processEpoch (altair : .altair ≤ fork)
     exact Nat.le_trans lower
       (Nat.sub_le_sub_left (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_add_left _ _)) _)
 
-/-- The slot that ends an epoch of a leak, for one validator, from Altair.
-
-The slot after the state is the first of an epoch, so this slot runs the epoch transition.
-
-The conclusions of one leak epoch then hold between the states before and after the slot.
-
-The hypotheses are read on the state before the slot, and the finalized epoch on both states. -/
-theorem leakEpoch_advanceSlot (altair : .altair ≤ fork)
+/-- The slot that ends an epoch of a leak, for one validator, from Altair. -/
+theorem leakEpoch_advanceSlot
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The slot takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after)
+    -- The next slot is the first of an epoch.
     (ends : (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0)
-    (within : state.RegistryWithinLimit) (leak : isInInactivityLeak state = .ok true)
+    -- The registry of `state` is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The state before the slot is in an inactivity leak.
+    (leak : isInInactivityLeak state = .ok true)
+    -- The finalized epoch does not rise from `state` to `after`.
     (stalled : after.finalizedCheckpoint.epoch ≤ state.finalizedCheckpoint.epoch)
+    -- The registry of `state` holds `validator` at the position `index`.
     {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- From Electra, no pending deposit of `state` carries the public key of `validator`.
     (unnamed : ∀ electra : .pectra ≤ fork, ∀ deposit ∈ (state.pendingDeposits electra).data,
       deposit.pubkey ≠ validator.pubkey)
+    -- From Electra, no pending consolidation of `state` targets the position.
     (untargeted : ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ (state.pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ≠ index) :
+    -- Some balances, an effective balance and a validator record exist.
     ∃ balance settled effective now,
+      -- The balance at the position before the slot is `balance`.
       state.balances.data[index]? = some balance ∧
-      after.balances.data[index]? = some settled ∧ settled ≤ balance ∧
+      -- The balance at the position after the slot is `settled`.
+      after.balances.data[index]? = some settled ∧
+      -- The balance does not rise.
+      settled ≤ balance ∧
+      -- The update of the effective balance from `settled` gives `effective`.
       updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator) settled
         validator.effectiveBalance = .ok effective ∧
-      after.validators.data[index]? = some now ∧ now.effectiveBalance = effective ∧
+      -- The registry of `after` holds `now` at the position.
+      after.validators.data[index]? = some now ∧
+      -- The effective balance of `now` is `effective`.
+      now.effectiveBalance = effective ∧
+      -- The public key stays.
       now.pubkey = validator.pubkey ∧
+      -- The withdrawal credentials stay.
       now.withdrawalCredentials = validator.withdrawalCredentials ∧
+      -- Assume the validator is eligible for the previous epoch.
       (isEligibleValidator (getPreviousEpoch state) validator = .ok true →
+        -- Assume it has no target flag for the previous epoch.
         (∀ flags, (state.previousEpochParticipation altair).data[index]? = some flags →
           hasFlag flags TIMELY_TARGET_FLAG_INDEX = false) →
+        -- Then the validator has an inactivity score before and after the slot.
         ∃ score score',
+          -- The score before the slot is `score`.
           (state.inactivityScores altair).data[index]? = some score ∧
+          -- The score after the slot is `score'`.
           (after.inactivityScores altair).data[index]? = some score' ∧
+          -- The score rises by the bias.
           score'.toNat = score.toNat + config.INACTIVITY_SCORE_BIAS.toNat ∧
+          -- The balance after the slot is at most the balance before less the penalty of `score'`.
           settled.toNat ≤ balance.toNat - validator.effectiveBalance.toNat * score'.toNat /
             (config.INACTIVITY_SCORE_BIAS.toNat *
               (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)) := by

@@ -45,17 +45,20 @@ theorem stateTransition_forkVersions {fork : Fork} {engine : ExecutionEngine pre
   exact (frame_processBlock run.block.processedOk).forkVersions.trans
     (advanceSlots_forkVersions (processSlots_ok_iff.mp run.advancedOk).2)
 
-/-- One step of a chain keeps a property of the fork and of the fork versions.
-
-It needs each upgrade that is due to keep that property. -/
+/-- One step of a chain keeps a property of the fork and of the fork versions. -/
 theorem chainStep_forkVersions {property : Fork → ForkVersions → Prop}
+    -- Each upgrade that is due keeps the property, from the fork before it to the fork after it.
     (upgrade : ∀ {pre : ForkedBeaconState preset}
       {post : {post : ForkedBeaconState preset // pre.fork < post.fork}},
       upgradeNext config checks pre = .ok post → upgradeDue config pre = true →
       property pre.fork pre.state.forkVersions →
       property post.val.fork post.val.state.forkVersions)
-    {forked after : ForkedBeaconState preset} (step : ChainStep config checks forked after)
+    {forked after : ForkedBeaconState preset}
+    -- One step of a chain goes from `forked` to `after`.
+    (step : ChainStep config checks forked after)
+    -- The state before the step meets the property.
     (holds : property forked.fork forked.state.forkVersions) :
+    -- The state after the step meets it.
     property after.fork after.state.forkVersions := by
   cases step with
   | slot computed =>
@@ -74,18 +77,20 @@ theorem chainStep_forkVersions {property : Fork → ForkVersions → Prop}
     rw [(frame_processBlock blockOk).forkVersions]
     exact holds
 
-/-- Along a run of steps of a chain, a property of the fork and of the fork versions holds.
-
-It needs the first state to meet the property, and each upgrade that is due to keep it. -/
+/-- Along a run of steps of a chain, a property of the fork and of the fork versions holds. -/
 theorem chainSteps_forkVersions {property : Fork → ForkVersions → Prop}
+    -- Each upgrade that is due keeps the property, from the fork before it to the fork after it.
     (upgrade : ∀ {pre : ForkedBeaconState preset}
       {post : {post : ForkedBeaconState preset // pre.fork < post.fork}},
       upgradeNext config checks pre = .ok post → upgradeDue config pre = true →
       property pre.fork pre.state.forkVersions →
       property post.val.fork post.val.state.forkVersions)
     {first last : ForkedBeaconState preset}
+    -- Steps of a chain lead from `first` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- The first state meets the property.
     (holds : property first.fork first.state.forkVersions) :
+    -- The last state meets it.
     property last.fork last.state.forkVersions := by
   induction steps with
   | refl => exact holds
@@ -95,9 +100,11 @@ theorem chainSteps_forkVersions {property : Fork → ForkVersions → Prop}
 theorem initializeBeaconStateFromEth1_forkVersions {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {state : BeaconState preset fork}
     {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state) :
+    -- The versions of the genesis state are the genesis version twice, from the genesis epoch.
     state.forkVersions =
       ⟨config.GENESIS_FORK_VERSION, config.GENESIS_FORK_VERSION, GENESIS_EPOCH⟩ := by
   obtain ⟨_, _, activated, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
@@ -208,30 +215,34 @@ private theorem forkEntry_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : H
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
     {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- Steps of a chain lead from genesis to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
+    -- The last state holds the versions of the entry of its fork.
     ForkEntry config last.fork last.state.forkVersions :=
   chainSteps_forkVersions (property := ForkEntry config)
     (fun computed due holds => forkEntry_upgrade computed due holds) steps
     (.inl ⟨lt_altair_of_phase0 phase0, initializeBeaconStateFromEth1_forkVersions initialized⟩)
 
-/-- Two states that chains from one genesis of deposits reach at one fork hold the same versions.
-
-The genesis holds the genesis version twice.
-
-Each upgrade writes the current version before it, the version of its fork, and its epoch. -/
+/-- Two states that chains from one genesis of deposits reach at one fork hold the same versions. -/
 theorem forkVersions_eq_of_fork {fork0 : Fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {genesis : BeaconState preset fork0}
     {a b : ForkedBeaconState preset}
     {phase0 : fork0 = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- Steps of a chain lead from genesis to `a`.
     (toA : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesis⟩ a)
+    -- Steps of a chain lead from genesis to `b`.
     (toB : Relation.ReflTransGen (ChainStep config checks) ⟨fork0, genesis⟩ b)
+    -- The two states are at the same fork.
     (same : a.fork = b.fork) :
+    -- The states `a` and `b` hold the same versions.
     a.state.forkVersions = b.state.forkVersions := by
   have entryA := forkEntry_of_genesis_chainSteps initialized toA
   have entryB := forkEntry_of_genesis_chainSteps initialized toB
@@ -268,19 +279,18 @@ theorem ForkVersions.OfConfig.versionAt {versions : ForkVersions}
   · exact ofConfig.1
   · exact ofConfig.2
 
-/-- Along a chain from the genesis state of deposits, each state holds versions of the config.
-
-That genesis state holds the genesis version twice, which is the version of Phase 0.
-
-An upgrade moves the current version to the previous one, and writes the version of its fork. -/
+/-- Along a chain from the genesis state of deposits, each state holds versions of the config. -/
 theorem forkVersions_ofConfig_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
     {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- Steps of a chain lead from genesis to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
+    -- The two versions of the last state are versions of forks of the config.
     last.state.forkVersions.OfConfig config := by
   rcases forkEntry_of_genesis_chainSteps initialized steps with
     ⟨-, same⟩ | ⟨previous, _, -, same⟩
@@ -290,20 +300,24 @@ theorem forkVersions_ofConfig_of_genesis_chainSteps {fork : Fork} {eth1BlockHash
   · rw [same]
     exact ⟨⟨previous, rfl⟩, ⟨last.fork, rfl⟩⟩
 
-/-- Along a chain from the genesis state of deposits, each state reads one of two versions.
-
-At each epoch it reads the version of its fork, or that of the consensus fork before it. -/
+/-- Along a chain from the genesis state of deposits, each state reads one of two versions. -/
 theorem versionAt_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
     {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- Steps of a chain lead from genesis to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last)
+    -- Any epoch.
     (epoch : Epoch) :
+    -- At the epoch, the last state reads the version of its own fork.
     last.state.forkVersions.versionAt epoch = config.forkVersion last.fork ∨
+      -- Or a consensus fork `previous` comes just before the fork of the last state.
       ∃ previous first, config.nextConsensusFork previous = some (last.fork, first) ∧
+        -- At the epoch, the last state reads the version of `previous`.
         last.state.forkVersions.versionAt epoch = config.forkVersion previous := by
   rcases forkEntry_of_genesis_chainSteps initialized steps with
     ⟨early, same⟩ | ⟨previous, first, next, same⟩
@@ -325,9 +339,11 @@ theorem versionAt_ne_of_genesis_chainSteps {fork : Fork} {eth1BlockHash : Hash32
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
     {phase0 : fork = .phase0}
+    -- The genesis state is built at Phase 0 from an eth1 block and deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- Steps of a chain lead from genesis to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last)
     {version : Version}
     -- Assume the version is not that of the fork of the state.

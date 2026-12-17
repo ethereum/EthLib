@@ -315,22 +315,32 @@ theorem processRewardsAndPenalties_of_leak {config : Config} (altair : .altair �
     rw [sourceDelta.2, targetDelta.2, headDelta.2, inactivityDelta]
     split <;> split <;> omega
 
-/-- In a leak epoch from Altair, a validator with the source and target flags keeps its balance.
-
-This holds when both steps succeed, for a registry within its limit.
-
-The flags are those of the previous epoch, set by an unslashed active validator. -/
-theorem processRewardsAndPenalties_of_leak_voter {config : Config} (altair : .altair ≤ fork)
-    (within : state.RegistryWithinLimit) (leak : isInInactivityLeak state = .ok true)
+/-- In a leak epoch from Altair, a validator with the source and target flags keeps its balance. -/
+theorem processRewardsAndPenalties_of_leak_voter {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The state is in an inactivity leak.
+    (leak : isInInactivityLeak state = .ok true)
+    -- The inactivity updates take `state` to `scored`.
     (updated : processInactivityUpdates config state altair = .ok scored)
+    -- The rewards and penalties take `scored` to `after`.
     (computed : processRewardsAndPenalties config scored = .ok after)
     {source target : List ValidatorIndex}
+    -- The unslashed active validators with the source flag of the previous epoch are `source`.
     (sourced : getUnslashedParticipatingIndices state altair TIMELY_SOURCE_FLAG_INDEX
       (getPreviousEpoch state) = .ok source)
+    -- The unslashed active validators with the target flag of the previous epoch are `target`.
     (targeted : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
       (getPreviousEpoch state) = .ok target)
-    {j : Nat} (inside : j < state.validators.data.size) (voted : j.toUInt64 ∈ source)
+    -- The position `j` is in the registry.
+    {j : Nat} (inside : j < state.validators.data.size)
+    -- The validator at `j` has the source flag.
+    (voted : j.toUInt64 ∈ source)
+    -- The validator at `j` has the target flag.
     (hit : j.toUInt64 ∈ target) :
+    -- The balance at `j` after both steps is the balance before them.
     after.balances.data[j]? = state.balances.data[j]? := by
   obtain ⟨total, source', target', _, sourceOk, targetOk, facts⟩ :=
     processRewardsAndPenalties_of_leak altair within leak updated computed

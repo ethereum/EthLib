@@ -166,21 +166,32 @@ theorem buildersGrowAcross_of_chainSteps {first last : ForkedBeaconState preset}
     have middle := Nat.le_trans early (fork_le_of_chainSteps reach)
     exact Nat.le_trans (more middle) (step.buildersGrowAcross middle late)
 
-/-- From Gloas, chain steps extend a run of slots and blocks that pay, across forks.
-
-The facts on the payments must hold at the end of the run, and they then hold at the last state.
-
-Each registry must hold at most 2^40 entries at the last state. -/
-private theorem PaymentChain.extend (positive : preset.PaymentQuorumPositive)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {first start last : ForkedBeaconState preset}
+/-- From Gloas, chain steps extend a run of slots and blocks that pay, across forks. -/
+private theorem PaymentChain.extend
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The first state, the end of the run and the last state.
+    {first start last : ForkedBeaconState preset}
+    -- The slots of the payments released and the withdrawals queued so far.
     {released : List Slot} {queued : List BuilderPendingWithdrawal}
+    -- A run that pays goes from `first` to `start`.
     (chain : PaymentChain config checks first start released queued)
-    (early : .glamsterdam ≤ start.fork) (holds : ForkedPaymentFacts start)
+    -- The fork of `start` is Gloas or later.
+    (early : .glamsterdam ≤ start.fork)
+    -- The facts on the payments hold at `start`.
+    (holds : ForkedPaymentFacts start)
+    -- Steps of a chain lead from `start` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) start last)
+    -- The registry of `last` holds at most `2^40` validators.
     (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
+    -- From Gloas, the registry of builders of `last` holds at most `2^40` builders.
     (buildersFit : ∀ late : .glamsterdam ≤ last.fork,
       (last.state.builders late).data.size ≤ 2 ^ 40) :
+    -- The run extends to `last`, with more released slots and queued withdrawals.
     ∃ more extra, PaymentChain config checks first last (released ++ more) (queued ++ extra) ∧
+      -- The facts on the payments hold at `last`.
       ForkedPaymentFacts last := by
   induction steps with
   | refl => exact ⟨[], [], by simpa only [List.append_nil] using chain, holds⟩

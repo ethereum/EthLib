@@ -38,27 +38,34 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- From Gloas, one step of a chain grows the registries by bounded amounts, across forks.
-
-A slot keeps the header's slot and the number of builders, and adds validators only at epoch ends.
-
-A block adds no validator, and puts the latest block header at the slot of the state.
-
-It adds at most one payload's builder deposit requests of builders. -/
+/-- From Gloas, one step of a chain grows the registries by bounded amounts, across forks. -/
 private theorem ChainStep.registries_le {forked after : ForkedBeaconState preset}
-    (step : ChainStep config checks forked after) (early : .glamsterdam ≤ forked.fork)
+    -- One step of a chain goes from `forked` to `after`.
+    (step : ChainStep config checks forked after)
+    -- The fork of `forked` is Gloas or later.
+    (early : .glamsterdam ≤ forked.fork)
+    -- The fork of `after` is Gloas or later.
     (late : .glamsterdam ≤ after.fork) :
+    -- The current epoch does not fall.
     (getCurrentEpoch forked.state).toNat ≤ (getCurrentEpoch after.state).toNat ∧
+      -- The registry grows by at most the pending deposits of one epoch for each epoch passed.
       after.state.validators.data.size + (getCurrentEpoch forked.state).toNat *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤
         forked.state.validators.data.size + (getCurrentEpoch after.state).toNat *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
+      -- The slot does not fall.
       forked.state.slot.toNat ≤ after.state.slot.toNat ∧
+      -- The step keeps the slot of the latest block header.
       ((after.state.latestBlockHeader.slot = forked.state.latestBlockHeader.slot ∧
+          -- The step also keeps the number of builders.
           (after.state.builders late).data.size = (forked.state.builders early).data.size) ∨
+        -- Or the latest block header of `forked` is at an earlier slot than its state.
         (forked.state.latestBlockHeader.slot.toNat < forked.state.slot.toNat ∧
+          -- The latest block header of `after` is at its slot.
           after.state.latestBlockHeader.slot = after.state.slot ∧
+          -- The slot stays.
           after.state.slot = forked.state.slot ∧
+          -- The builders grow by at most the builder deposit requests of one payload.
           (after.state.builders late).data.size ≤ (forked.state.builders early).data.size +
             preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat)) := by
   cases step with
@@ -104,23 +111,20 @@ private theorem ChainStep.registries_le {forked after : ForkedBeaconState preset
     rw [← atSlot]
     exact UInt64.lt_iff_toNat_lt.mp newer
 
-/-- From Gloas, along a chain across forks, the registries grow by bounded amounts.
-
-The validators grow by at most one epoch's pending deposits for each epoch of the chain.
-
-The builders grow by at most one payload's builder deposit requests for each slot.
-
-Those slots run from just after the latest block of the first state to the slot of the last state.
-
-Each block is at a later slot than the one before, so a slot holds at most one block. -/
+/-- From Gloas, along a chain across forks, the registries grow by bounded amounts. -/
 theorem registries_le_of_chainSteps {first last : ForkedBeaconState preset}
+    -- Steps of a chain lead from `first` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- The fork of `first` is Gloas or later.
     (early : .glamsterdam ≤ first.fork) :
+    -- The validators grow by at most the pending deposits of one epoch per epoch.
     last.state.validators.data.size ≤ first.state.validators.data.size +
         ((getCurrentEpoch last.state).toNat - (getCurrentEpoch first.state).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
+      -- From Gloas, the builders grow by at most the requests of one payload per slot.
       ∀ late : .glamsterdam ≤ last.fork,
         (last.state.builders late).data.size ≤ (first.state.builders early).data.size +
+          -- The slots run from just after the latest block of `first` to the slot of `last`.
           (last.state.slot.toNat - first.state.latestBlockHeader.slot.toNat) *
             preset.MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD.toNat := by
   -- Each state of the chain is from Gloas on.

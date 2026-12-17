@@ -189,10 +189,13 @@ theorem processSlotsAcross_ok_iff {forked after : ForkedBeaconState preset} {slo
 theorem stateTransitionAcross_ok {fork : Fork} {engine : ExecutionEngine preset fork}
     {forked : ForkedBeaconState preset} {signed : SignedBeaconBlock preset fork}
     {validateResult : Bool} {after : BeaconState preset fork}
+    -- The transition across fork boundaries applies the block to `forked` and gives `after`.
     (computed :
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
+    -- The slots up to the slot of the block, with their upgrades, reach a state at its fork.
     ∃ advanced, processSlotsAcross config checks forked signed.message.slot =
         .ok ⟨fork, advanced⟩ ∧
+      -- The block applies to that state and gives `after`.
       applySignedBlock config checks engine advanced signed validateResult = .ok after := by
   simp only [stateTransitionAcross, bind_ok_iff] at computed
   obtain ⟨⟨fork', advanced⟩, slotsOk, applied⟩ := computed
