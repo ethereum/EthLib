@@ -115,23 +115,21 @@ private theorem length_filter_range_succ (f : Nat → Bool) (n : Nat) :
   split <;> simp
   omega
 
-/-- The siblings of a climb across some levels from a level, in full.
-
-The unused roots must number the set bits of the count at those levels.
-
-For a set bit, the sibling of a level is the next unused root, in list order.
-
-For a clear bit, it is the zero subtree of that level.
-
-Each set bit indexes a root below their number, so the default root is never read. -/
+/-- The siblings of a climb across some levels from a level, in full. -/
 theorem DepositTreeSnapshot.finalizedSiblings_eq_ok_iff {pending siblings : List Root}
     {size level levels : Nat} :
+    -- The siblings come out exactly when the two facts below hold.
     DepositTreeSnapshot.finalizedSiblings pending size level levels = .ok siblings ↔
+      -- The unused roots number the set bits of the count at those levels.
       pending.length = ((List.range levels).filter fun i => size.testBit (level + i)).length ∧
+        -- The siblings hold one root per level, in order.
         siblings = (List.range levels).map fun i =>
+          -- For a set bit, the sibling of a level is the next unused root, in list order.
           if size.testBit (level + i) then
+            -- Each set bit indexes a root below their number, so the default root is never read.
             pending.getD ((List.range i).filter fun j => size.testBit (level + j)).length
               (DepositMerkleTree.zeroNode 0)
+          -- For a clear bit, it is the zero subtree of that level.
           else DepositMerkleTree.zeroNode (level + i) := by
   induction levels generalizing pending siblings level with
   | zero => cases pending <;> simp [DepositTreeSnapshot.finalizedSiblings]
@@ -292,32 +290,32 @@ theorem DepositTreeSnapshot.calculateRoot_of_fromTreeParts {finalized : List Roo
     DepositTreeSnapshot.fromTreeParts_eq_ok_iff.mp made
   rw [DepositTreeSnapshot.calculateRoot, held, counted, computed, rooted]
 
-/-- A snapshot computes a root exactly when two conditions hold.
-
-Its count is below the number of leaves of the tree.
-
-Its finalized roots number the set bits of the count among the levels of the tree.
-
-The root then mixes the count, as a 32-byte little-endian word, into the climb from the zero leaf.
-
-For a set bit, a level of the climb takes the next finalized root, from the last one.
-
-For a clear bit, it takes the zero subtree of that level. -/
+/-- A snapshot computes a root exactly when two conditions hold. -/
 theorem DepositTreeSnapshot.calculateRoot_eq_ok_iff {snapshot : DepositTreeSnapshot}
+    -- The root that the snapshot may compute.
     {root : Root} :
+    -- The root comes out exactly when the facts below hold.
     snapshot.calculateRoot = .ok root ↔
+      -- The count of deposits in the snapshot.
       let count := snapshot.depositCount.toNat
+      -- The depth of the deposit tree.
       let depth := DEPOSIT_CONTRACT_TREE_DEPTH.toNat
+      -- The finalized roots, read from the last.
       let pending := snapshot.finalized.data.toList.reverse
+      -- The count is below the number of leaves of the tree.
       count < 2 ^ depth ∧
+        -- The finalized roots number the set bits of the count among the levels of the tree.
         pending.length = ((List.range depth).filter count.testBit).length ∧
+        -- The root mixes the count, as 32 little-endian bytes, into the climb from the zero leaf.
         (⟨root.toArray⟩ : ByteArray) = mixIn
           ⟨(Cryptography.Merkle.climb (m := Id) (fun _ => DepositMerkleTree.hashPair)
             ⟨0, count⟩ (DepositMerkleTree.zeroNode 0)
             ((List.range depth).map fun i =>
+              -- For a set bit, the level takes the next finalized root, counting from the last.
               if count.testBit i then
                 pending.getD ((List.range i).filter count.testBit).length
                   (DepositMerkleTree.zeroNode 0)
+              -- For a clear bit, it takes the zero subtree of that level.
               else DepositMerkleTree.zeroNode i)).run.toArray⟩
           (uintBytes bytesPerChunk count) := by
   have depth : DEPOSIT_CONTRACT_TREE_DEPTH.toNat = 32 := rfl
@@ -421,15 +419,17 @@ theorem calculateRootOf_eq_error_missingFinalized_iff {finalized : List Root}
       finalizedSiblings_eq_error_missingFinalized_iff]
     simp [fits]
 
-/-- Finalized roots are left over exactly when they outnumber the set bits of a count that fits.
-
-The error counts the roots left over. -/
+/-- Finalized roots are left over exactly when they outnumber the set bits of a count that fits. -/
 theorem calculateRootOf_eq_error_extraFinalized_iff {finalized : List Root}
     {count extra : Nat} :
+    -- The root fails on extra roots exactly when the three facts below hold.
     calculateRootOf finalized count = .error (.extraFinalized extra) ↔
+      -- The count fits the leaves of the tree.
       count < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ∧
+        -- The roots outnumber the set bits of the count among the levels of the tree.
         ((List.range DEPOSIT_CONTRACT_TREE_DEPTH.toNat).filter count.testBit).length <
           finalized.length ∧
+        -- The error counts the roots left over.
         extra = finalized.length -
           ((List.range DEPOSIT_CONTRACT_TREE_DEPTH.toNat).filter count.testBit).length := by
   by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat ≤ count
