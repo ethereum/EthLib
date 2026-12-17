@@ -380,7 +380,7 @@ generator = "not established"
 checked = "beacon-APIs at 64763d4 holds no program that writes the OpenAPI document or the types files, and the README names none"
 
 [[directories."tests/cryptography/bls"]]
-cases = ["sign/**", "verify/**", "aggregate/**", "fast_aggregate_verify/**", "aggregate_verify/**"]
+cases = ["sign/**", "verify/**", "aggregate/**", "fast_aggregate_verify/**", "aggregate_verify/**", "batch_verify/**"]
 generator = "bls12-381-tests v0.1.2"
 
 [[directories."tests/cryptography/bls"]]

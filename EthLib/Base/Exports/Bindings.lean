@@ -736,6 +736,10 @@ def bindings : List Binding := [
   ⟨"bls_aggregate_verify", `EthLib.Cryptography.Bls.Signatures.aggregateVerify,
     "(pubkeys: Sequence[bytes], messages: Sequence[bytes], signature: bytes) -> bool",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
+  ⟨"bls_batch_verify", `EthLib.Cryptography.Bls.Signatures.batchVerify,
+    "(pubkeys: Sequence[bytes], messages: Sequence[bytes], signatures: Sequence[bytes], " ++
+      "scalars: Sequence[bytes]) -> bool",
+    [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_fast_aggregate_verify", `EthLib.Cryptography.Bls.Signatures.fastAggregateVerify,
     "(pubkeys: Sequence[bytes], message: bytes, signature: bytes) -> bool",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,

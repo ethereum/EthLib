@@ -486,6 +486,7 @@ static PyMethodDef methods[] = {
   {"bls_verify", py_bls_verify, METH_VARARGS, DOC_bls_verify},
   {"bls_aggregate", py_bls_aggregate, METH_VARARGS, DOC_bls_aggregate},
   {"bls_aggregate_verify", py_bls_aggregate_verify, METH_VARARGS, DOC_bls_aggregate_verify},
+  {"bls_batch_verify", py_bls_batch_verify, METH_VARARGS, DOC_bls_batch_verify},
   {"bls_fast_aggregate_verify", py_bls_fast_aggregate_verify, METH_VARARGS, DOC_bls_fast_aggregate_verify},
   {"bls_pop_prove", py_bls_pop_prove, METH_VARARGS, DOC_bls_pop_prove},
   {"bls_pop_verify", py_bls_pop_verify, METH_VARARGS, DOC_bls_pop_verify},

@@ -989,6 +989,36 @@
    "docstring":
    "Verify an aggregate signature on several messages under the message tag.\n\nThe scheme does not require the messages to differ."},
   {"summary":
+   "Verify a batch of signature sets with one scalar `r_i` of `Fr` per set.",
+   "signature":
+   "(pubkeys: Sequence[bytes], messages: Sequence[bytes], signatures: Sequence[bytes], scalars: Sequence[bytes]) -> bool",
+   "sequence_reader": "sequence",
+   "operation": "EthLib.Cryptography.Bls.Signatures.batchVerify",
+   "method": "bls_batch_verify",
+   "errors":
+   [{"type": "EthLib.Cryptography.Bls.BlsError",
+     "codes":
+     [{"constructor": "emptyPubkeyList", "code": 1},
+      {"constructor": "badPubkeySize", "code": 2},
+      {"constructor": "invalidPubkey", "code": 3},
+      {"constructor": "invalidG1Point", "code": 4},
+      {"constructor": "invalidG2Point", "code": 5},
+      {"constructor": "pointAtInfinity", "code": 6},
+      {"constructor": "notInSubgroup", "code": 7},
+      {"constructor": "nonCanonicalFieldElement", "code": 8},
+      {"constructor": "notASquare", "code": 9},
+      {"constructor": "expandMessageOutputTooLong", "code": 10},
+      {"constructor": "expandMessageTooManyBlocks", "code": 11},
+      {"constructor": "emptySignatureList", "code": 12},
+      {"constructor": "invalidSecretKey", "code": 13},
+      {"constructor": "keyGenIkmTooShort", "code": 14},
+      {"constructor": "keyGenNoKey", "code": 15},
+      {"constructor": "keyGenHkdf", "code": 16},
+      {"constructor": "expandMessageEmptyDst", "code": 17}]}],
+   "error_class": "BlsError",
+   "docstring":
+   "Verify a batch of signature sets with one scalar `r_i` of `Fr` per set.\n\nIt checks `e(P, sum_i r_i * R_i) = prod_i e(r_i * xP_i, Q_i)`, with the checks of §2.7 on each set.\n\nEach set has one public key: for a set signed by several keys, the caller aggregates them first.\n\nThe scalars are the caller's randomness: the check is sound only when they are unpredictable."},
+  {"summary":
    "Sum the public keys, then verify the signature under the sum (§3.3.4).",
    "signature":
    "(pubkeys: Sequence[bytes], message: bytes, signature: bytes) -> bool",

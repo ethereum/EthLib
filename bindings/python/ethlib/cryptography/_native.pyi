@@ -105,6 +105,10 @@ def bls_aggregate_verify(pubkeys: Sequence[bytes], messages: Sequence[bytes], si
     """Verify an aggregate signature on several messages under the message tag."""
     ...
 
+def bls_batch_verify(pubkeys: Sequence[bytes], messages: Sequence[bytes], signatures: Sequence[bytes], scalars: Sequence[bytes], /) -> bool:
+    """Verify a batch of signature sets with one scalar `r_i` of `Fr` per set."""
+    ...
+
 def bls_fast_aggregate_verify(pubkeys: Sequence[bytes], message: bytes, signature: bytes, /) -> bool:
     """Sum the public keys, then verify the signature under the sum (§3.3.4)."""
     ...

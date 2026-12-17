@@ -37,7 +37,7 @@ SHA-256 follows FIPS 180-4 (`EthLib/Cryptography/Hash/Sha256.lean`).
 
 ## Operations
 
-A client calls the proof-of-possession scheme of the draft and the two Ethereum wrappers:
+A client calls the proof-of-possession scheme of the draft, the two Ethereum wrappers and the batch verification:
 
 | Source | Lean | C export |
 | --- | --- | --- |
@@ -53,10 +53,12 @@ A client calls the proof-of-possession scheme of the draft and the two Ethereum 
 | `PopVerify` | `popVerify` | `eth_bls_pop_verify` |
 | Ethereum key aggregation | `ethAggregatePubkeys` | `eth_bls_aggregate_pubkeys` |
 | Ethereum fast aggregate verification | `ethFastAggregateVerify` | `eth_bls_fast_aggregate_verify` |
+| Batch verification of signature sets | `batchVerify` | `eth_bls_batch_verify` |
 
 All of them but key generation and key validation live in `Signatures.lean`,
 on top of the core operations of the draft.
 Key validation and the subgroup checks live in `Compress.lean`.
+Batch verification lives in `BatchVerify.lean`; it runs the checks of the verification on each set, then one pairing check weighted by the caller's scalars.
 The exports `eth_bls_decode_g1` and `eth_bls_decode_g2` run that decoding and subgroup check alone, so a client can test them against published cases.
 The exports `eth_bls_bytes48_to_g1`, `eth_bls_g1_add` and `eth_bls_g1_neg` decode, add and negate compressed `G1` points without the subgroup check.
 They serve callers that pass `G1` points as their 48-byte compressed encodings.

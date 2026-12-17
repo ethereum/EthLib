@@ -116,7 +116,7 @@ class BlsTestsDigests(unittest.TestCase):
             with tarfile.open(archive, "w:gz") as tar:
                 for name, data in (
                     ("./sign/case_0.yaml", b"sign 0"),
-                    ("./batch_verify/case_0.yaml", b"not pinned"),
+                    ("./other_handler/case_0.yaml", b"not pinned"),
                 ):
                     info = tarfile.TarInfo(name)
                     info.size = len(data)

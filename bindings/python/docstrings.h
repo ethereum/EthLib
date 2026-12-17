@@ -38,6 +38,9 @@
 #define DOC_bls_aggregate_verify \
   "Verify an aggregate signature on several messages under the message tag."
 
+#define DOC_bls_batch_verify \
+  "Verify a batch of signature sets with one scalar `r_i` of `Fr` per set."
+
 #define DOC_bls_fast_aggregate_verify \
   "Sum the public keys, then verify the signature under the sum (§3.3.4)."
 

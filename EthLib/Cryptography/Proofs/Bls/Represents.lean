@@ -43,16 +43,16 @@ theorem Represents.mulAdd {P Q : G1} {a b : Fr} (hP : Represents P a) (hQ : Repr
   rw [toPoint_mulAdd hP.1 hQ.1 k l, hP.2, hQ.2, toPoint_mul_generator, toPoint_mul_generator,
     toPoint_mul_generator, ofFr_add, ofFr_mul, ofFr_mul]
 
+/-- Distinct scalars give distinct multiples of `g1`, because `g1` has order `r`. -/
+theorem ofFr_injective : Function.Injective ofFr := fun k k' h =>
+  Fr.ext (Nat.ModEq.eq_of_lt_of_lt (by
+    have hk := nsmul_eq_nsmul_iff_modEq.mp h
+    rwa [addOrderOf_toPoint_generator] at hk) (Fr.val_lt k) (Fr.val_lt k'))
+
 /-- A point represents at most one scalar, since the generator has order `r`. -/
 theorem Represents.unique {P : G1} {a b : Fr} (ha : Represents P a) (hb : Represents P b) :
-    a = b := by
-  have h : ofFr a = ofFr b := by
-    rw [← toPoint_mul_generator, ← toPoint_mul_generator, ← ha.2, ← hb.2]
-  have hfin : IsOfFinAddOrder (toPoint generator) :=
-    addOrderOf_pos_iff.mp (addOrderOf_toPoint_generator ▸ Fr.modulus_pos)
-  rw [ofFr, ofFr, hfin.nsmul_inj_mod, addOrderOf_toPoint_generator,
-    Nat.mod_eq_of_lt (Fr.val_lt a), Nat.mod_eq_of_lt (Fr.val_lt b)] at h
-  exact Fr.ext h
+    a = b :=
+  ofFr_injective (by rw [← toPoint_mul_generator, ← toPoint_mul_generator, ← ha.2, ← hb.2])
 
 /-- The point of a sum of products is the sum of the multiples of the points. -/
 theorem sum_nsmul_ofFr (n : Nat) (s a : Nat → Fr) :
@@ -96,6 +96,17 @@ theorem Represents.mul {Q : G2} {b : Fr} (hQ : Represents Q b) (s : Fr) :
     Represents (mul Q s) (s * b) := by
   refine ⟨valid_mul hQ.1 s, ?_⟩
   rw [toPoint_mul hQ.1 s, hQ.2, toPoint_mul_generator, toPoint_mul_generator, ofFr_mul]
+
+/-- Distinct scalars give distinct multiples of `g2`, because `g2` has order `r`. -/
+theorem ofFr_injective : Function.Injective ofFr := fun k k' h =>
+  Fr.ext (Nat.ModEq.eq_of_lt_of_lt (by
+    have hk := nsmul_eq_nsmul_iff_modEq.mp h
+    rwa [addOrderOf_toPoint_generator] at hk) (Fr.val_lt k) (Fr.val_lt k'))
+
+/-- A point represents at most one scalar, since the generator has order `r`. -/
+theorem Represents.unique {Q : G2} {a b : Fr} (ha : Represents Q a) (hb : Represents Q b) :
+    a = b :=
+  ofFr_injective (by rw [← toPoint_mul_generator, ← toPoint_mul_generator, ← ha.2, ← hb.2])
 
 end G2
 

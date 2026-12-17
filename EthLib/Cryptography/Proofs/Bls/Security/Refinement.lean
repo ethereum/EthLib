@@ -114,18 +114,6 @@ theorem G2Sub.exists_ofFr (x : G2Sub) : ∃ k : Fr, G2.ofFr k = x := by
   obtain ⟨i, hi, he⟩ := Finset.mem_image.mp hm
   exact ⟨Fr.ofNat i, by rw [G2.ofFr, Fr.val_ofNat_of_lt (Finset.mem_range.mp hi)]; exact he⟩
 
-/-- Distinct scalars give distinct multiples of `g1`, because `g1` has order `r`. -/
-theorem G1.ofFr_injective : Function.Injective G1.ofFr := fun k k' h =>
-  Fr.ext (Nat.ModEq.eq_of_lt_of_lt (by
-    have hk := nsmul_eq_nsmul_iff_modEq.mp h
-    rwa [G1.addOrderOf_toPoint_generator] at hk) (Fr.val_lt k) (Fr.val_lt k'))
-
-/-- Distinct scalars give distinct multiples of `g2`, because `g2` has order `r`. -/
-theorem G2.ofFr_injective : Function.Injective G2.ofFr := fun k k' h =>
-  Fr.ext (Nat.ModEq.eq_of_lt_of_lt (by
-    have hk := nsmul_eq_nsmul_iff_modEq.mp h
-    rwa [G2.addOrderOf_toPoint_generator] at hk) (Fr.val_lt k) (Fr.val_lt k'))
-
 /-- The scalar `k` of a multiple `k • g1`. -/
 noncomputable def G1Sub.dlog (x : G1Sub) : Scalar := Scalar.ofFr (G1Sub.exists_ofFr x).choose
 

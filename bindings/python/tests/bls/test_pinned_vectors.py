@@ -1,5 +1,6 @@
 """EthLib against the pinned BLS and hash-to-curve vectors."""
 
+import random
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from raising import raises
 
 # The BLS cases come from `ethereum/bls12-381-tests` v0.1.2.
 # They are `sign`, `verify`, `aggregate`, `fast_aggregate_verify` and `aggregate_verify`.
+# They also cover `batch_verify`, which gives no scalars, so the test draws them.
 # They also cover `deserialization_G1`, `deserialization_G2` and `hash_to_G2`.
 # The `eth_aggregate_pubkeys` and `eth_fast_aggregate_verify` cases have another source.
 # They come from the general tests of `ethereum/consensus-specs` v1.7.0-beta.6.
@@ -83,6 +85,80 @@ def test_aggregate_verify(case: JsonValue) -> None:
     pks = [b(as_str(pk)) for pk in as_list(i, "pubkeys")]
     msgs = [b(as_str(m)) for m in as_list(i, "messages")]
     assert bls.aggregate_verify(pks, msgs, b(as_str(i, "signature"))) == as_bool(case, "output")
+
+
+# The order `r` of the groups, and so of the scalars.
+R = 0x73EDA753299D7D483339D80809A1D80553BDA402FFFE5BFEFFFFFFFF00000001
+
+
+def scalars(rng: random.Random, count: int) -> list[bytes]:
+    """Nonzero 64-bit scalars, as 32 big-endian bytes."""
+    return [rng.randrange(1, 2**64).to_bytes(32, "big") for _ in range(count)]
+
+
+def batch_sets(case: JsonValue) -> tuple[list[bytes], list[bytes], list[bytes]]:
+    """The keys, the messages and the signatures of a batch case."""
+    i = as_object(case, "input")
+    pks = [b(as_str(x)) for x in as_list(i, "pubkeys")]
+    msgs = [b(as_str(x)) for x in as_list(i, "messages")]
+    sigs = [b(as_str(x)) for x in as_list(i, "signatures")]
+    return pks, msgs, sigs
+
+
+def batch_case(name: str) -> tuple[list[bytes], list[bytes], list[bytes]]:
+    """The sets of the batch case of that name."""
+    return batch_sets(dict(documents("bls", "batch_verify"))[name])
+
+
+@pytest.mark.parametrize("case", cases("bls", "batch_verify"))
+def test_batch_verify(case: JsonValue) -> None:
+    # The cases give no scalars, so each one runs with several seeded draws.
+    pks, msgs, sigs = batch_sets(case)
+    rng = random.Random(0)
+    for _ in range(4):
+        assert bls.batch_verify(pks, msgs, sigs, scalars(rng, len(pks))) == as_bool(case, "output")
+
+
+def test_batch_verify_forged_needs_scalars() -> None:
+    # The forged signatures `S1 + S'` and `S2 - S'` each fail alone.
+    #
+    # With every scalar equal to 1, the batch is the plain sum, and `S'` cancels.
+    pks, msgs, sigs = batch_case("batch_verify_invalid_forged_signature_set")
+    assert not any(bls.verify(*s) for s in zip(pks, msgs, sigs, strict=True))
+    one = (1).to_bytes(32, "big")
+    assert bls.batch_verify(pks, msgs, sigs, [one, one])
+    assert not bls.batch_verify(pks, msgs, sigs, [one, (2).to_bytes(32, "big")])
+
+
+def test_batch_verify_shapes() -> None:
+    # An empty batch, or lists of different lengths, does not verify.
+    pks, msgs, sigs = batch_case("batch_verify_valid_multiple_signature_set")
+    one = (1).to_bytes(32, "big")
+    assert bls.batch_verify(pks, msgs, sigs, [one, one])
+    assert not bls.batch_verify([], [], [], [])
+    assert not bls.batch_verify(pks, msgs, sigs, [one])
+    assert not bls.batch_verify(pks, msgs[:1], sigs, [one, one])
+    # A key, a signature or a scalar of the wrong size does not verify.
+    assert not bls.batch_verify([pks[0][:47], pks[1]], msgs, sigs, [one, one])
+    assert not bls.batch_verify(pks, msgs, [sigs[0], sigs[1][:95]], [one, one])
+    assert not bls.batch_verify(pks, msgs, sigs, [one, bytes(31)])
+    # A scalar of at least `r` is an error.
+    with raises(bls.BlsError, "non-canonical field element"):
+        bls.batch_verify(pks, msgs, sigs, [one, R.to_bytes(32, "big")])
+    # A set may appear twice in a batch.
+    assert bls.batch_verify(pks * 2, msgs * 2, sigs * 2, [one] * 4)
+
+
+def test_batch_verify_zero_scalar() -> None:
+    # A zero scalar would remove its set from the check, so the batch rejects it.
+    pks, msgs, sigs = batch_case("batch_verify_valid_multiple_signature_set")
+    one = (1).to_bytes(32, "big")
+    assert not bls.batch_verify(pks, msgs, sigs, [one, bytes(32)])
+    # The second set carries the signature of the first message, so it does not verify.
+    wrong = [sigs[0], sigs[0]]
+    assert not bls.verify(pks[1], msgs[1], wrong[1])
+    # A zero scalar on it would drop it from the check, and the batch would pass.
+    assert not bls.batch_verify(pks, msgs, wrong, [one, bytes(32)])
 
 
 # The error of each aggregation case without an output.
