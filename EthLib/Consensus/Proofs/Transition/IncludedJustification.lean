@@ -15,6 +15,8 @@ From Altair, a block of the epoch with a vote that names the root of the epoch f
 With two thirds of the active stake, the slot step that ends the epoch justifies its checkpoint.
 
 Other blocks of the epoch, honest or not, keep those flags.
+
+Two such epochs in a row finalize the first.
 -/
 
 @[expose] public section
@@ -369,5 +371,79 @@ theorem Run.currentJustified_of_included {first last after : ForkedBeaconState p
     (Run.counted_of_included apart run altair sameEpoch rootOk included unslashed) quorum
   rw [rootOk, Except.ok.injEq] at rootEq
   rw [rootEq, ← epoch]
+
+/-! ## Two epochs of included votes finalize the first -/
+
+/-- From Altair, two epochs of included votes with two thirds finalize the first at its root. -/
+theorem Run.finalized_of_included
+    {first last nextFirst nextLast after : ForkedBeaconState preset}
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- A first run, from Altair.
+    (run : Run config checks first last) (altair : .altair ≤ last.fork)
+    -- It stays in one epoch.
+    (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)
+    -- It ends at the last slot of that epoch.
+    (lastSlot : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- That epoch is past the first two.
+    (late : GENESIS_EPOCH + 1 < getCurrentEpoch last.state)
+    -- Its last state reads `root` as the block root of its epoch.
+    {root : Root} (rootOk : getBlockRoot last.state (getCurrentEpoch last.state) = .ok root)
+    -- Its blocks include a vote of each voter for that epoch at `root`.
+    {voters : Finset ValidatorIndex}
+    (included : ∀ v ∈ voters, run.IncludesTargetVote ⟨getCurrentEpoch last.state, root⟩ v)
+    -- No voter is slashed at its last state.
+    (unslashed : ∀ v ∈ voters,
+      (last.state.validators.data[v.toNat]?).map (·.slashed) = some false)
+    -- The voters hold two thirds of the active stake of the epoch, with effective balances.
+    (quorum : 2 * stake (fun index => balanceAt last.state index.toNat)
+        (getActiveValidatorIndices last.state (getCurrentEpoch last.state)).toFinset ≤
+      3 * stake (fun index => balanceAt last.state index.toNat) voters)
+    -- The slot step at its last slot starts the next epoch.
+    (advanced : advanceSlotAcross config checks last = .ok nextFirst)
+    -- A second run, from the state after that step.
+    (nextRun : Run config checks nextFirst nextLast)
+    -- It stays in that next epoch.
+    (nextSame : getCurrentEpoch nextFirst.state = getCurrentEpoch nextLast.state)
+    -- It ends at the last slot of the next epoch.
+    (nextLastSlot : (nextLast.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- Its last state reads `nextRoot` as the block root of its epoch.
+    {nextRoot : Root}
+    (nextRootOk : getBlockRoot nextLast.state (getCurrentEpoch nextLast.state) = .ok nextRoot)
+    -- Its blocks include a vote of each next voter for that epoch at `nextRoot`.
+    {nextVoters : Finset ValidatorIndex}
+    (nextIncluded : ∀ v ∈ nextVoters,
+      nextRun.IncludesTargetVote ⟨getCurrentEpoch nextLast.state, nextRoot⟩ v)
+    -- No next voter is slashed at its last state.
+    (nextUnslashed : ∀ v ∈ nextVoters,
+      (nextLast.state.validators.data[v.toNat]?).map (·.slashed) = some false)
+    -- The next voters hold two thirds of the active stake of that epoch, with effective balances.
+    (nextQuorum : 2 * stake (fun index => balanceAt nextLast.state index.toNat)
+        (getActiveValidatorIndices nextLast.state (getCurrentEpoch nextLast.state)).toFinset ≤
+      3 * stake (fun index => balanceAt nextLast.state index.toNat) nextVoters)
+    -- The slot step at its last slot ends the next epoch.
+    (nextAdvanced : advanceSlotAcross config checks nextLast = .ok after) :
+    -- The first epoch at `root` is finalized after it.
+    after.state.finalizedCheckpoint = ⟨getCurrentEpoch last.state, root⟩ := by
+  -- The slot step at the last slot of the first epoch starts the next epoch.
+  have next :
+      (getCurrentEpoch nextLast.state).toNat = (getCurrentEpoch last.state).toNat + 1 := by
+    rw [← nextSame, getCurrentEpoch_toNat, getCurrentEpoch_toNat,
+      (advanceSlotAcross_cases advanced).1]
+    exact Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero lastSlot)
+  -- The fork never moves back, so the second run is from Altair too.
+  have nextAltair : .altair ≤ nextLast.fork :=
+    Nat.le_trans altair (fork_le_of_chainSteps ((Run.nil.snoc (Step.slot advanced)).append
+      nextRun).chainSteps)
+  -- The second run keeps the checkpoint and the bits that the first slot step left.
+  obtain ⟨justifiedKept, bitsKept⟩ := Run.justification_of_same_epoch nextRun nextSame.symm
+  have firstJustified := Run.currentJustified_of_included apart run altair sameEpoch lastSlot late
+    rootOk included unslashed quorum advanced
+  obtain ⟨finalized, -, -⟩ := advanceSlotAcross_finalizesTwoEpochs altair nextAltair advanced
+    lastSlot late (Run.counted_of_included apart run altair sameEpoch rootOk included unslashed)
+    quorum justifiedKept bitsKept next nextAdvanced nextLastSlot
+    (Run.counted_of_included apart nextRun nextAltair nextSame nextRootOk nextIncluded
+      nextUnslashed) nextQuorum
+  exact finalized.trans firstJustified
 
 end EthLib.Consensus

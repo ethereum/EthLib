@@ -534,6 +534,27 @@ theorem Run.fork_eq_of_same_epoch {x y : ForkedBeaconState preset}
       obtain ⟨cached, next, -, rfl⟩ := advanceSlotAcross_of_same_epoch ok (same.trans midEpoch.symm)
       exact prior
 
+/-- A run inside one epoch keeps the current justified checkpoint and the justification bits. -/
+theorem Run.justification_of_same_epoch {x y : ForkedBeaconState preset}
+    (tail : Run config checks x y)
+    (same : getCurrentEpoch y.state = getCurrentEpoch x.state) :
+    y.state.currentJustifiedCheckpoint = x.state.currentJustifiedCheckpoint ∧
+      y.state.justificationBits = x.state.justificationBits :=
+  Run.induction_of_same_epoch
+    (motive := fun w _ => w.state.currentJustifiedCheckpoint = x.state.currentJustifiedCheckpoint ∧
+      w.state.justificationBits = x.state.justificationBits)
+    ⟨rfl, rfl⟩
+    (fun _ _ _ ok _ ih => by
+      obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
+      have frame := frame_processBlock run.processedOk
+      exact ⟨frame.currentJustified.trans ih.1, frame.justificationBits.trans ih.2⟩)
+    (fun _ _ lastEq cachedOk _ ih => by
+      subst lastEq
+      obtain ⟨_, cachedEq⟩ := processSlot_ok cachedOk
+      subst cachedEq
+      exact ih)
+    tail same
+
 /-- Inside one epoch, from Altair, the keys of the current sync committee stay.
 
 Blocks keep the committee, and slots inside the epoch only cache the slot. -/

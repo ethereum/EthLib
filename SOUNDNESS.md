@@ -5588,8 +5588,9 @@ So the premise that no pending deposit carries the key admits a switch that queu
 A switch from a balance at most the activation balance queues nothing.
 `twoThirds_of_leakRun` applies that run to each absent validator.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
-The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume; no theorem shows this.
-It reads the balance of the voters in the final state.
+The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
+`twoThirds_of_leakRun` reads the balance of the voters in the final state.
+From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of that epoch and of the next include votes for their own epoch from unslashed voters with two thirds of the active stake, read with effective balances at the end of each epoch; no theorem yet joins it to the leak.
 `PlausibleLivenessLeak.lean` covers the second case, from Altair (`finality_after_leakRun`).
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
@@ -5640,7 +5641,7 @@ The source holds since no epoch step runs from `C` to the vote: `Store.Reachable
 The cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
 The theorem also assumes that the anchor block is at the slot of the anchor state, that the blocks held up to the vote have nonzero state roots, and that the voter's block at `C` is at the first slot of `e`.
 `C` must sit at the first slot of `e`, where Gasper lets the boundary block of an epoch sit at an earlier slot; an epoch whose first proposer misses its slot is never anchored.
-No theorem yet shows that these votes justify the epoch, or that finality resumes.
+No theorem yet shows that these votes reach the blocks of the epoch; from included votes, `Run.currentJustified_of_included` and `Run.finalized_of_included` give justification and finality.
 
 ### Fast confirmation rule
 
@@ -8216,6 +8217,16 @@ The run may hold any other blocks, which keep the flags; it needs no honest prop
 A block accepts an attestation only when its source is the justified checkpoint that the state holds for its target epoch.
 The attesters of the last slot of `e` are not included in `e`, so the voters must hold two thirds without them, as above.
 No theorem yet derives from the network model that the honest attestations of an epoch reach the blocks of the run.
+
+`Run.finalized_of_included` (same file) chains two such epochs `e` and `e + 1`, the first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516).
+The run of `e + 1` starts at the state after the slot step that ends `e`.
+Its voters meet the same assumptions at its own last state, with its own root `C'`.
+The two sets of voters need not overlap, and each set and its active set are read at the last state of its own epoch.
+Then the slot step at the end of `e + 1` finalizes `(e, C)`.
+It applies the rule of the specification that finalizes the old current justified checkpoint when the last two epochs are justified.
+`Run.justification_of_same_epoch` (`Consensus/Proofs/Transition/EpochReads.lean`) shows that the run of `e + 1` keeps the justified checkpoint and the bits that the end of `e` left.
+In the specification, that rule finalizes `e` at the end of `e + 1` only if `e` was justified at the end of `e`; no theorem states this necessity.
+So the votes for `e` that blocks of `e + 1` include cannot replace the first quorum: they justify `e` only at the end of `e + 1`, and then `e` is not finalized at the end of `e + 1`.
 
 `quorum_of_stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) moves the two-thirds hypothesis of those steps to a starting state `x`.
 It takes a branch from `x` to a later state `w`, before Gloas, inside the window of the a priori drift and under its guard.
