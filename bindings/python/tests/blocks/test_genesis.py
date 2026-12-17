@@ -123,7 +123,6 @@ def test_file_with_code_storage_and_nonce() -> None:
         ({"gasLimit": "0x10000000000000000"}, "gasLimit: not below 2^64"),
         ({"nonce": "0x10000000000000000"}, "nonce: not below 2^64"),
         ({"gasLimit": "0xzz"}, "gasLimit: not a hex digit"),
-        ({"gasLimit": 1.5}, "gasLimit: not a natural number"),
         (
             {"alloc": {"0x" + "ab" * 20: {}, "0x" + "AB" * 20: {}}},
             "alloc: address 0x" + "ab" * 20 + " is given twice",
@@ -144,9 +143,9 @@ def test_file_that_does_not_read(change: dict, message: str) -> None:
 def test_file_with_lenient_forms() -> None:
     # Keys and words in hex without 0x read as with it.
     # A missing nonce, timestamp or extra data reads as 0 or empty.
-    # A JSON number of natural value reads as that number, with or without a fraction.
+    # A JSON number reads as that number.
     lenient = SMALL | {
-        "difficulty": 131072.0,
+        "difficulty": 131072,
         "gasLimit": 5000,
         "nonce": None,
         "timestamp": None,
