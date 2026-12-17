@@ -244,17 +244,21 @@ theorem spec_of_eq {r : Coords K} {x y : K} (h : (ShortWeierstrass.curve A B).No
   exact ⟨fun _ => he, by rw [toPoint_of_z_ne_zero (fun _ => he) hz]; simp [hx, hy]⟩
 
 omit [(ShortWeierstrass.curve A B).IsElliptic] in
-/-- Doubling over a field is formula (6) of Cohen, Miyaji and Ono, for every input.
-
-Each small multiple is a product. -/
-theorem double_eq_formula (a : K) (p : Coords K) :
+/-- Doubling over a field is formula (6) of Cohen, Miyaji and Ono, for every input. -/
+theorem double_eq_formula
+    -- The coefficient `a` of the curve, and a form `p`.
+    (a : K) (p : Coords K) :
+    -- Doubling `p` gives the form below.
     double a p =
+    -- The squares of `X`, `Y` and `Z`.
     let xx := p.x * p.x
     let yy := p.y * p.y
     let zz := p.z * p.z
+    -- `S = 4 X Y^2`, `L = 3 X^2 + a Z^4` and `T = L^2 - 2 S`, each small multiple a product.
     let s := 4 * p.x * yy
     let l := 3 * xx + a * zz * zz
     let t := l * l - 2 * s
+    -- The result is `(T, L (S - T) - 8 Y^4, 2 Y Z)`.
     ⟨t, l * (s - t) - 8 * yy * yy, 2 * p.y * p.z⟩ := by
   have hl : (if a = 0 then p.x * p.x + p.x * p.x + p.x * p.x else
       p.x * p.x + p.x * p.x + p.x * p.x + a * (p.z * p.z) * (p.z * p.z)) =
@@ -268,30 +272,40 @@ theorem double_eq_formula (a : K) (p : Coords K) :
   congr 1 <;> ring
 
 omit [(ShortWeierstrass.curve A B).IsElliptic] in
-/-- Addition over a field is formula (5) of Cohen, Miyaji and Ono, for every input.
-
-It has no shortcut for `Z = 1`. -/
-theorem add_eq_formula (a : K) (p q : Coords K) :
+/-- Addition over a field is formula (5) of Cohen, Miyaji and Ono, for every input. -/
+theorem add_eq_formula
+    -- The coefficient `a` of the curve, and two forms `p` and `q`.
+    (a : K) (p q : Coords K) :
+    -- Adding `p` and `q` gives the form below.
     add a p q =
+    -- With `p` at infinity, the sum is `q`.
     if p.z = 0 then q
+    -- With `q` at infinity, the sum is `p`.
     else if q.z = 0 then p
     else
+      -- The squares of `Z1` and `Z2`.
       let z1z1 := p.z * p.z
       let z2z2 := q.z * q.z
+      -- `U1 = X1 Z2^2` and `U2 = X2 Z1^2`, with no shortcut for `Z2 = 1`.
       let u1 := p.x * z2z2
       let u2 := q.x * z1z1
+      -- `S1 = Y1 Z2^3` and `S2 = Y2 Z1^3`.
       let s1 := p.y * q.z * z2z2
       let s2 := q.y * p.z * z1z1
+      -- `H = U2 - U1` and `R = S2 - S1`.
       let h := u2 - u1
       let r := s2 - s1
       if h = 0 then
         -- One `x`: the same point, or opposite points.
         if r = 0 then double a p else infinity
       else
+        -- `H^2`, `H^3` and `V = U1 H^2`.
         let hh := h * h
         let hhh := h * hh
         let v := u1 * hh
+        -- `X3 = R^2 - H^3 - 2 V`.
         let x3 := r * r - hhh - 2 * v
+        -- The result is `(X3, R (V - X3) - S1 H^3, Z1 Z2 H)`.
         ⟨x3, r * (v - x3) - s1 * hhh, p.z * q.z * h⟩ := by
   have hmixed : (if q.z = 1 then (p.x, p.y, p.z) else
       let z2z2 := q.z * q.z

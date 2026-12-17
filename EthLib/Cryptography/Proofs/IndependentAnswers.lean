@@ -319,20 +319,19 @@ theorem sum_range_natCast_div (Q : ℕ) (N : ℝ≥0∞) :
   simp only [div_eq_mul_inv]
   rw [← Finset.sum_mul, ← Nat.cast_sum, Finset.sum_range_id, Nat.choose_two_right]
 
-/-- **The birthday bound between a random permutation and independent answers.**
-
-A run asks the permutation, in either direction, at most `Q` times, from the empty cache.
-
-Under independent answers, only the runs that raise no flag count.
-
-An event is then at most `Q (Q - 1) / 2` over `|A|` more likely under the lazy permutation. -/
-theorem prEvent_lazyPermImpl_le_indepPermImpl {α : Type} (oa : PermComp A α) {Q : ℕ}
-    (hQ : IsQueryBoundP oa (·.isRight = true) Q) (P : α → Prop) :
+/-- **The birthday bound between a random permutation and independent answers.** -/
+theorem prEvent_lazyPermImpl_le_indepPermImpl
+    -- A run with a permutation oracle, and a bound `Q`.
+    {α : Type} (oa : PermComp A α) {Q : ℕ}
+    -- The run asks the permutation, in either direction, at most `Q` times.
+    (hQ : IsQueryBoundP oa (·.isRight = true) Q)
+    -- An event on the output of the run.
+    (P : α → Prop) :
+    -- The event under the lazy permutation, from the empty cache, is at most the sum below.
     Pr{let z ← (simulateQ lazyPermImpl oa).run' []}[P z] ≤
+      -- The event under independent answers, from the empty cache, in runs that raise no flag.
       Pr{let z ← (simulateQ indepPermImpl oa).run ([], false)}[P z.1 ∧ z.2.2 = false] +
-        -- The bound of the source is `Q^2 / 2^L`.
-        --
-        -- The bound here is half of it, or less.
+        -- Plus `Q (Q - 1) / 2` over `|A|`, at most half the bound `Q^2 / 2^L` of the source.
         (Q.choose 2 : ℝ≥0∞) / FinEnum.card A := by
   rw [StateT.run'_eq, prEvent_map]
   -- Until the flag rises, the lazy permutation puts at least as much mass on each outcome.

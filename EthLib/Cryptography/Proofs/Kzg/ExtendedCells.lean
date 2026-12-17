@@ -148,11 +148,15 @@ theorem getElem!_extendedEvaluations (polynomialCoeff : PolynomialCoeff)
       getElem_computeRootsOfUnity]
   rw [hdom]
 
-/-- Block `cellIndex` of `extendedEvaluations` equals `coset.map (evaluatePolynomialcoeff polynomialCoeff)`. -/
+/-- Block `cellIndex` of the extended evaluations holds the polynomial on the coset of the cell. -/
 theorem extract_extendedEvaluations_eq_coset_map
+    -- A polynomial in coefficient form, a cell and its coset.
     {polynomialCoeff : PolynomialCoeff} {cellIndex : CellIndex} {coset : Coset}
+    -- The polynomial has at most 8192 coefficients.
     (hp : polynomialCoeff.size ≤ FIELD_ELEMENTS_PER_EXT_BLOB)
+    -- The cell index is valid, with coset `coset`.
     (hcoset : cosetForCell cellIndex = .ok coset) :
+    -- The 64 extended evaluations of the cell are the values of the polynomial on the coset.
     (extendedEvaluations polynomialCoeff hp).extract
         (cellIndex * FIELD_ELEMENTS_PER_CELL)
         ((cellIndex + 1) * FIELD_ELEMENTS_PER_CELL) =
@@ -205,13 +209,21 @@ theorem getElem!_cellsOfExtendedEvaluations_extendedEvaluations
   rw [getElem!_pos _ cellIndex (by simp [hci]), Array.getElem_map, Array.getElem_range]
   rw [extract_extendedEvaluations_eq_coset_map hp hcoset]
 
-/-- On a valid blob, `computeCells` returns 128 cells matching the per-cell Horner encoding. -/
-theorem computeCells_ok_spec {blob : Blob} {poly : Polynomial}
+/-- On a valid blob, the cell computation returns 128 cells that match the Horner encoding. -/
+theorem computeCells_ok_spec
+    -- A blob and its decoded values.
+    {blob : Blob} {poly : Polynomial}
+    -- The blob decodes to `poly`.
     (hblob : blobToPolynomial blob = .ok poly) :
+    -- There is an array `cells` with the three facts below.
     ∃ cells,
+      -- The cell computation of the blob returns `cells`.
       computeCells blob = pure cells ∧
+      -- There are 128 cells.
       cells.size = CELLS_PER_EXT_BLOB ∧
+      -- For each valid cell index, with coset `coset`.
       ∀ cellIndex coset, cosetForCell cellIndex = .ok coset →
+        -- The cell encodes the values, by Horner's rule, of `poly` in coefficient form on `coset`.
         cells[cellIndex]! =
           cosetEvalsToCell (coset.map (evaluatePolynomialcoeff
             (polynomialEvalToCoeff poly (size_blobToPolynomial blob poly hblob)))) := by

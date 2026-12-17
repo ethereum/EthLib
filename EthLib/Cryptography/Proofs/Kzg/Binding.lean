@@ -173,21 +173,26 @@ theorem verifyKzgProof_eq_ok_true {s : TrustedSetup} {commitmentBytes proofBytes
           simp only [pure, Except.pure, Except.ok.injEq] at h
           exact ⟨C, P, z, y, rfl, rfl, rfl, rfl, h⟩
 
-/-- **Evaluation binding from bytes.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let the check accept one commitment at one point `z` with two values and two proofs.
-
-Then the values agree, or the search on the decoded openings returns a solution for `τ`. -/
-theorem findSdh_valid_bytes {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitmentBytes proofBytes proofBytes' : Bytes48}
+/-- **Evaluation binding from bytes.** -/
+theorem findSdh_valid_bytes
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- The bytes of one commitment, two proofs, one point `z` and two values.
+    {commitmentBytes proofBytes proofBytes' : Bytes48}
     {zBytes yBytes yBytes' : Bytes32}
+    -- The check accepts the commitment at `z` with the first value and the first proof.
     (h : verifyKzgProof s commitmentBytes zBytes yBytes proofBytes = .ok true)
+    -- The check accepts the commitment at `z` with the second value and the second proof.
     (h' : verifyKzgProof s commitmentBytes zBytes yBytes' proofBytes' = .ok true) :
+    -- The point and the first value decode to field elements `z` and `y`.
     ∃ z y y' P P', bytesToBlsField zBytes = .ok z ∧ bytesToBlsField yBytes = .ok y ∧
+      -- The second value decodes to `y'`, and the first proof to the point `P`.
       bytesToBlsField yBytes' = .ok y' ∧ validateKzgG1Point proofBytes = .ok P ∧
+      -- The second proof decodes to the point `P'`.
       validateKzgG1Point proofBytes' = .ok P' ∧
+      -- The values agree, or the search on the decoded openings returns a solution for `τ`.
       (y = y' ∨ ∃ sol, findSdh z y y' P P' = some sol ∧ IsSdhSolution τ sol) := by
   obtain ⟨C, P, z, y, hC, hP, hz, hy, hv⟩ := verifyKzgProof_eq_ok_true h
   obtain ⟨C', P', z', y', hC', hP', hz', hy', hv'⟩ := verifyKzgProof_eq_ok_true h'

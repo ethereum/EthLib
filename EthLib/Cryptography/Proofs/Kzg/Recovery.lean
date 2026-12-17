@@ -79,16 +79,20 @@ private theorem size_vanishing_extend (p : PolynomialCoeff) (k : Nat) :
   rw [← Array.toList_range, Array.foldl_toList,
     size_foldl_of_size_step _ _ _ (fun _ _ => size_set! _ _ _), Array.size_replicate]
 
-/-- After the writes of the first `k` coefficients, entry `j` is coefficient `j / 64` or zero.
-
-It is the coefficient when `j` is a multiple of 64 below `64 k`. -/
-private theorem getElem!_foldl_vanishing_extend (shortZeroPoly : PolynomialCoeff) (k j : Nat)
+/-- After the writes of the first `k` coefficients, entry `j` is coefficient `j / 64` or zero. -/
+private theorem getElem!_foldl_vanishing_extend
+    -- The short polynomial, a count `k` of writes, and an entry `j`.
+    (shortZeroPoly : PolynomialCoeff) (k j : Nat)
+    -- The entry `j` is below 8192.
     (hj : j < FIELD_ELEMENTS_PER_EXT_BLOB) :
+    -- Entry `j` after writing coefficient `i` at `64 i`, for each `i < k`, into 8192 zeros.
     ((List.range k).foldl
       (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
       (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero))[j]! =
+      -- It is coefficient `j / 64` when `j` is a multiple of 64 below `64 k`.
       if j % FIELD_ELEMENTS_PER_CELL = 0 ∧ j / FIELD_ELEMENTS_PER_CELL < k then
         shortZeroPoly[j / FIELD_ELEMENTS_PER_CELL]!
+      -- Otherwise it is zero.
       else Fr.zero := by
   have hc : FIELD_ELEMENTS_PER_CELL = 64 := rfl
   induction k with
@@ -114,12 +118,16 @@ private theorem getElem!_foldl_vanishing_extend (shortZeroPoly : PolynomialCoeff
           · exact absurd (by omega : j = k * 64) hjk)]
 
 /-- The extended vanishing polynomial written at once equals the writes of the model. -/
-private theorem ofFn_vanishing_extend_eq (shortZeroPoly : PolynomialCoeff) :
+private theorem ofFn_vanishing_extend_eq
+    -- The short polynomial.
+    (shortZeroPoly : PolynomialCoeff) :
+    -- The 8192 entries, each coefficient `j / 64` at a multiple `j` of 64 that has one, else zero.
     (Array.ofFn (n := FIELD_ELEMENTS_PER_EXT_BLOB) fun j =>
       if h : j.val % FIELD_ELEMENTS_PER_CELL = 0 ∧
           j.val / FIELD_ELEMENTS_PER_CELL < shortZeroPoly.size then
         shortZeroPoly[j.val / FIELD_ELEMENTS_PER_CELL]
       else Fr.zero) =
+    -- They equal the writes of each coefficient `i` at `64 i` into 8192 zeros.
     (Array.range shortZeroPoly.size).foldl
       (init := Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
       fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]! := by
@@ -247,13 +255,20 @@ theorem constructVanishingPolynomial_ok_iff
 
 /-- Entry `m` of the extension, in bounds or not, is coefficient `m / 64` or zero. -/
 private theorem foldl_vanishing_extend_getElem!_all
+    -- The short polynomial.
     (shortZeroPoly : PolynomialCoeff)
-    (k : Nat) (hk : k ≤ CELLS_PER_EXT_BLOB) (m : Nat) :
+    -- A count `k` of writes, at most 128.
+    (k : Nat) (hk : k ≤ CELLS_PER_EXT_BLOB)
+    -- An entry `m`, in bounds or not.
+    (m : Nat) :
+    -- Entry `m` after writing coefficient `i` at `64 i`, for each `i < k`, into 8192 zeros.
     ((List.range k).foldl
       (fun zeroPoly i => zeroPoly.set! (i * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[i]!)
       (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero))[m]! =
+      -- It is coefficient `m / 64` when `m` is a multiple of 64 below `64 k`.
       if m % FIELD_ELEMENTS_PER_CELL = 0 ∧ m / FIELD_ELEMENTS_PER_CELL < k then
         shortZeroPoly[m / FIELD_ELEMENTS_PER_CELL]!
+      -- Otherwise it is zero.
       else
         Fr.zero := by
   by_cases hm : m < FIELD_ELEMENTS_PER_EXT_BLOB
@@ -282,12 +297,21 @@ private theorem fr_powNat_mul (x : Fr) (c i : Nat) :
     rw [hpow_add, ih, Fr.mul_comm]
 
 private theorem evalCoeffPolyAux_extend_block
-    (shortZeroPoly : PolynomialCoeff) (k : Nat) (hk : k ≤ CELLS_PER_EXT_BLOB)
-    (x : Fr) (i : Nat) (hi : i < k) :
+    -- The short polynomial and a count `k` of written coefficients.
+    (shortZeroPoly : PolynomialCoeff) (k : Nat)
+    -- At most 128 coefficients are written.
+    (hk : k ≤ CELLS_PER_EXT_BLOB)
+    -- A point `x`.
+    (x : Fr)
+    -- A written coefficient `i`, below `k`.
+    (i : Nat) (hi : i < k) :
+    -- The extension `p`: coefficient `j` written at `64 j`, for each `j < k`, into 8192 zeros.
     let p := (List.range k).foldl
       (fun zeroPoly j => zeroPoly.set! (j * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[j]!)
       (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
+    -- For each `r` from 1 to 64.
     ∀ r : Nat, 1 ≤ r → r ≤ FIELD_ELEMENTS_PER_CELL →
+      -- The first `64 i + r` terms at `x` are the first `64 i` plus `shortZeroPoly[i] (x^64)^i`.
       evalCoeffPolyAux p x (i * FIELD_ELEMENTS_PER_CELL + r) =
         evalCoeffPolyAux p x (i * FIELD_ELEMENTS_PER_CELL) +
           shortZeroPoly[i]! * Fr.powNat (Fr.powNat x FIELD_ELEMENTS_PER_CELL) i := by
@@ -323,12 +347,19 @@ private theorem evalCoeffPolyAux_extend_block
     rw [hget, h0mul, hadd0]
 
 private theorem evalCoeffPolyAux_extend_prefix
-    (shortZeroPoly : PolynomialCoeff) (k : Nat) (hk : k ≤ CELLS_PER_EXT_BLOB)
+    -- The short polynomial and a count `k` of written coefficients.
+    (shortZeroPoly : PolynomialCoeff) (k : Nat)
+    -- At most 128 coefficients are written.
+    (hk : k ≤ CELLS_PER_EXT_BLOB)
+    -- A point `x`.
     (x : Fr) :
+    -- The extension `p`: coefficient `j` written at `64 j`, for each `j < k`, into 8192 zeros.
     let p := (List.range k).foldl
       (fun zeroPoly j => zeroPoly.set! (j * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[j]!)
       (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
+    -- For each `i` at most `k`.
     ∀ i ≤ k,
+      -- The first `64 i` terms of `p` at `x` are the first `i` of the short polynomial at `x^64`.
       evalCoeffPolyAux p x (i * FIELD_ELEMENTS_PER_CELL) =
         evalCoeffPolyAux shortZeroPoly (Fr.powNat x FIELD_ELEMENTS_PER_CELL) i := by
   intro p i
@@ -343,12 +374,19 @@ private theorem evalCoeffPolyAux_extend_prefix
         ih (by omega), evalCoeffPolyAux]
 
 private theorem evalCoeffPolyAux_extend_tail
-    (shortZeroPoly : PolynomialCoeff) (k : Nat) (hk : k ≤ CELLS_PER_EXT_BLOB)
+    -- The short polynomial and a count `k` of written coefficients.
+    (shortZeroPoly : PolynomialCoeff) (k : Nat)
+    -- At most 128 coefficients are written.
+    (hk : k ≤ CELLS_PER_EXT_BLOB)
+    -- A point `x`.
     (x : Fr) :
+    -- The extension `p`: coefficient `j` written at `64 j`, for each `j < k`, into 8192 zeros.
     let p := (List.range k).foldl
       (fun zeroPoly j => zeroPoly.set! (j * FIELD_ELEMENTS_PER_CELL) shortZeroPoly[j]!)
       (Array.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
+    -- For each `d`.
     ∀ d : Nat,
+      -- The terms of `p` at `x` past the first `64 k` add nothing.
       evalCoeffPolyAux p x (k * FIELD_ELEMENTS_PER_CELL + d) =
         evalCoeffPolyAux p x (k * FIELD_ELEMENTS_PER_CELL) := by
   intro p d
@@ -371,17 +409,20 @@ private theorem evalCoeffPolyAux_extend_tail
         p[k * FIELD_ELEMENTS_PER_CELL + d]! * x.powNat (k * FIELD_ELEMENTS_PER_CELL + d) = _
     rw [hget, h0mul, hadd0]
 
-/-- Let `p` be the extended vanishing polynomial constructed from `missingCellIndices`.
-
-Its value at `x` is the value of the reduced vanishing polynomial at `x ^ FIELD_ELEMENTS_PER_CELL`.
--/
+/-- The extended vanishing polynomial at `x` is the reduced vanishing polynomial at `x^64`. -/
 theorem evalPolyAt_constructVanishingPolynomial
+    -- The missing cell indices, and a polynomial `p`.
     {missingCellIndices : Array CellIndex} {p : PolynomialCoeff}
-    (h : constructVanishingPolynomial missingCellIndices = .ok p) (x : Fr) :
+    -- The extended vanishing polynomial of the missing cells is `p`.
+    (h : constructVanishingPolynomial missingCellIndices = .ok p)
+    -- A point `x`.
+    (x : Fr) :
+    -- The reduced vanishing polynomial, of the bit-reversed roots of the missing cells, succeeds.
     ∃ shortZeroPoly,
       vanishingPolynomialcoeff (missingCellIndices.map fun mci =>
         (computeRootsOfUnity CELLS_PER_EXT_BLOB)[BitReversal.reverseBits mci CELLS_PER_EXT_BLOB]!) =
           .ok shortZeroPoly ∧
+      -- The value of `p` at `x` is the value of the reduced polynomial at `x^64`.
       evalPolyAt p x = evalPolyAt shortZeroPoly (Fr.powNat x FIELD_ELEMENTS_PER_CELL) := by
   have hcell : FIELD_ELEMENTS_PER_CELL = 64 := rfl
   have hext : FIELD_ELEMENTS_PER_EXT_BLOB = 8192 := rfl
@@ -417,18 +458,20 @@ theorem evalPolyAt_constructVanishingPolynomial
           evalCoeffPolyAux_extend_prefix shortZeroPoly shortZeroPoly.size hk x
             shortZeroPoly.size (Nat.le_refl _)]
 
-/-- Take a missing cell index `mci ∈ missingCellIndices.toList`, and its bit-reversed root.
-
-`constructVanishingPolynomial missingCellIndices` vanishes at every point `x` of one kind.
-
-The `FIELD_ELEMENTS_PER_CELL`-th power of such an `x` is that root. -/
+/-- The extended vanishing polynomial is zero where the 64th power is the root of a missing cell. -/
 theorem constructVanishingPolynomial_eval_eq_zero
+    -- The missing cell indices, and a polynomial `p`.
     {missingCellIndices : Array CellIndex} {p : PolynomialCoeff}
+    -- The extended vanishing polynomial of the missing cells is `p`.
     (h : constructVanishingPolynomial missingCellIndices = .ok p)
+    -- A missing cell index `mci`.
     {mci : CellIndex} (hmci : mci ∈ missingCellIndices.toList)
+    -- A point `x`.
     {x : Fr}
+    -- The 64th power of `x` is `ω^rev(mci)`, for `ω` the root of unity of order 128.
     (hx : Fr.powNat x FIELD_ELEMENTS_PER_CELL =
       (computeRootsOfUnity CELLS_PER_EXT_BLOB)[BitReversal.reverseBits mci CELLS_PER_EXT_BLOB]!) :
+    -- The polynomial `p` is zero at `x`.
     evalPolyAt p x = Fr.zero := by
   obtain ⟨shortZeroPoly, hshort, heval⟩ := evalPolyAt_constructVanishingPolynomial h x
   rw [heval]
@@ -576,13 +619,20 @@ theorem recoverCellsAndKzgProofs_tooManyCells (setup : TrustedSetup)
       throw (.tooManyCells cellIndices.size) := by
   simp [recoverCellsAndKzgProofs, hlen, hmin, h, throw_bind]
 
-/-- `recoverCellsAndKzgProofs` rejects an out-of-bounds cell index, and names the first one. -/
-theorem recoverCellsAndKzgProofs_cellIndexOutOfBounds (setup : TrustedSetup)
+/-- Recovery rejects an out-of-bounds cell index, and names the first one. -/
+theorem recoverCellsAndKzgProofs_cellIndexOutOfBounds
+    -- A setup, cell indices, cells, and a cell index `index`.
+    (setup : TrustedSetup)
     {cellIndices : Array CellIndex} {cells : Array Cell} {index : CellIndex}
+    -- There are as many cells as cell indices.
     (hlen : cells.size = cellIndices.size)
+    -- There are at least 64 cell indices.
     (hmin : ¬cellIndices.size < CELLS_PER_EXT_BLOB / 2)
+    -- There are at most 128 cell indices.
     (hmax : ¬cellIndices.size > CELLS_PER_EXT_BLOB)
+    -- The first cell index that is at least 128 is `index`.
     (found : cellIndices.find? (· ≥ CELLS_PER_EXT_BLOB) = some index) :
+    -- Recovery fails with an out-of-bounds error that names `index`.
     recoverCellsAndKzgProofs setup cellIndices cells
       = throw (.cellIndexOutOfBounds index) := by
   have h : cellIndices.any (· ≥ CELLS_PER_EXT_BLOB) = true :=
@@ -607,17 +657,23 @@ theorem recoverCellsAndKzgProofs_cellIndexOutOfBounds (setup : TrustedSetup)
     rw [getElem!_pos a (i + 1) (by omega), getElem!_pos a i (by omega)] at h
     simpa [Nat.add_comm] using h
 
-/-- `recoverCellsAndKzgProofs` rejects cell indices that are not strictly ascending.
-
-It names the first pair of neighbours whose second index is not larger than the first. -/
-theorem recoverCellsAndKzgProofs_indicesNotAscending (setup : TrustedSetup)
+/-- Recovery rejects cell indices that are not strictly ascending. -/
+theorem recoverCellsAndKzgProofs_indicesNotAscending
+    -- A setup, cell indices, cells, and two cell indices `previous` and `next`.
+    (setup : TrustedSetup)
     {cellIndices : Array CellIndex} {cells : Array Cell} {previous next : CellIndex}
+    -- There are as many cells as cell indices.
     (hlen : cells.size = cellIndices.size)
+    -- There are at least 64 cell indices.
     (hmin : ¬cellIndices.size < CELLS_PER_EXT_BLOB / 2)
+    -- There are at most 128 cell indices.
     (hmax : ¬cellIndices.size > CELLS_PER_EXT_BLOB)
+    -- Every cell index is below 128.
     (hbound : cellIndices.any (· ≥ CELLS_PER_EXT_BLOB) = false)
+    -- The first pair of neighbours whose second index is at most the first is `(previous, next)`.
     (found : (cellIndices.zip (cellIndices.extract 1)).find? (fun p => p.2 ≤ p.1)
       = some (previous, next)) :
+    -- Recovery fails with an error that names that pair.
     recoverCellsAndKzgProofs setup cellIndices cells
       = throw (.indicesNotAscending previous next) := by
   have h : (cellIndices.zip (cellIndices.extract 1)).any (fun p => p.2 ≤ p.1) = true :=

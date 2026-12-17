@@ -136,13 +136,23 @@ theorem Matches.validated {out : List BlobOpening} {openings : List Opening}
       · exact ih h.2.2.2 (fun p hp => hv p (by simp [hp])) o ho
 
 /-- Repeated batch inputs have the same symbolic polynomial unless representations conflict. -/
-theorem batchError_eq_of_data_eq {out : List BlobOpening} {s : State}
-    (hc : Consistent out s) {left right : List Opening}
+theorem batchError_eq_of_data_eq
+    -- The final output of the adversary and the state of the oracle.
+    {out : List BlobOpening} {s : State}
+    -- Representations of a valid encoding agree across the transcript and the output.
+    (hc : Consistent out s)
+    -- Two batches of openings.
+    {left right : List Opening}
+    -- Each point of the first batch is in the transcript or the output.
     (hl : ∀ p ∈ Request.points (.batch left), p ∈ allPoints out s)
+    -- Each point of the second batch is in the transcript or the output.
     (hr : ∀ p ∈ Request.points (.batch right), p ∈ allPoints out s)
+    -- Each commitment and proof of the second batch is a valid encoding.
     (hv : ∀ o ∈ right, validateKzgG1 o.commitment.bytes = true ∧
       validateKzgG1 o.proof.bytes = true)
+    -- The two batches have the same protocol data.
     (heq : left.map Opening.data = right.map Opening.data) :
+    -- The two batches have the same symbolic error polynomial.
     batchError left = batchError right := by
   induction left generalizing right with
   | nil => cases right <;> simp_all

@@ -129,25 +129,24 @@ structure OpeningBatch where
   proofs : Array KZGProof
 deriving DecidableEq
 
-/-- **The bound for batches of at most `n` openings.**
-
-The hash of the batch check is a random oracle on its inputs.
-
-In a batch `x`, let commitment `i` represent `c x i`, and proof `i` represent `w x i`.
-
-The adversary makes `q` queries, then outputs a batch of at most `n` openings.
-
-The event is that the challenge of that batch is a root of its error polynomial, which is not zero.
-
-Its probability is at most `(q + 1) (n - 1) / r`. -/
-theorem prEvent_batchErrorPoly_root_le (τ : Fr) (c w : OpeningBatch → Nat → Fr) {n : Nat}
+/-- **The bound for batches of at most `n` openings.** -/
+theorem prEvent_batchErrorPoly_root_le
+    -- The secret, and in a batch `x` the scalar `c x i` of commitment `i` and `w x i` of proof `i`.
+    (τ : Fr) (c w : OpeningBatch → Nat → Fr) {n : Nat}
+    -- An adversary with the hash of the batch check as a random oracle on its inputs.
     (adversary : OracleComp (OpeningBatch →ₒ Fr) OpeningBatch) {q : Nat}
+    -- The adversary makes at most `q` queries.
     (hq : IsTotalQueryBound adversary q) :
+    -- The adversary outputs a batch, and the oracle, from an empty table, hashes it to `p.2`.
     Pr{let p ← (simulateQ randomOracle (batchRomExperiment adversary)).run' ∅}[
+        -- The batch has at most `n` openings.
         p.1.commitments.size ≤ n ∧
+        -- Its error polynomial is not zero.
         batchErrorPoly τ (c p.1) (p.1.ys[·]!) (w p.1) (p.1.zs[·]!) p.1.commitments.size ≠ 0 ∧
+        -- Its challenge is a root of that polynomial.
         (batchErrorPoly τ (c p.1) (p.1.ys[·]!) (w p.1) (p.1.zs[·]!)
           p.1.commitments.size).eval p.2 = 0] ≤
+      -- The probability is at most `(q + 1) (n - 1) / r`, for `r` the order of `Fr`.
       (q + 1) * ((n - 1 : Nat) / Fr.modulus) :=
   prEvent_batchRomRoot_le
     (fun x => batchErrorPoly τ (c x) (x.ys[·]!) (w x) (x.zs[·]!) x.commitments.size)
