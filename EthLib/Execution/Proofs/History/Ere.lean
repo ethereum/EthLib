@@ -175,7 +175,7 @@ private theorem option_mapM_isSome {α β : Type} {f : α → Except EreError β
 
 /-- A block read alone has the parts of its records, the header decompressed from its record. -/
 theorem readEreBlock_spec {start i : Nat} {records : BlockRecords}
-    -- The block and the parent hash that the records read to.
+    -- These are the block and the parent hash that the records read to.
     {block : EreBlock} {parent : Base.Hash32}
     -- The records read as a block, with the parent hash in its header.
     (h : readEreBlock start i records = .ok (block, parent)) :
@@ -189,7 +189,7 @@ theorem readEreBlock_spec {start i : Nat} {records : BlockRecords}
       block.proof.isSome = records.2.2.2.2.isSome ∧
       -- The header decodes to one RLP item.
       ∃ item, Rlp.decode block.header = .ok item ∧
-        -- Its number is the number of its place.
+        -- Its number is the first number plus `i`.
         Execution.Network.headerNumber item = .ok (start + i) ∧
         -- Its difficulty is the difficulty of the block.
         Execution.Network.headerDifficulty item = .ok block.difficulty ∧
@@ -218,7 +218,7 @@ private theorem option_mapM_some {α β : Type} {f : α → Except EreError β} 
 
 /-- A block read alone has the parts that its records read to. -/
 theorem readEreBlock_parts {start i : Nat} {records : BlockRecords}
-    -- The block and the parent hash that the records read to.
+    -- These are the block and the parent hash that the records read to.
     {block : EreBlock} {parent : Base.Hash32}
     -- The records read as a block, with the parent hash in its header.
     (h : readEreBlock start i records = .ok (block, parent)) :
@@ -263,7 +263,7 @@ theorem readEreBlock_parts {start i : Nat} {records : BlockRecords}
 
 /-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
 theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
-    -- The first records, the records after them, and the blocks.
+    -- These are the first records, the records after them, and the blocks.
     {r : BlockRecords} {rest : List BlockRecords} {blocks : List EreBlock}
     -- The blocks read from the first records and the rest after them.
     (h : readEreBlocks start i before (r :: rest) = .ok blocks) :
@@ -274,7 +274,7 @@ theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Opti
         -- Where both have one, the total difficulty adds this difficulty to the one before.
         ∀ tb v, tdBefore = some tb → block.totalDifficulty = some v →
           v.toNat = tb + block.difficulty) ∧
-      -- With no block before and a file that starts at 0, its total difficulty is its difficulty.
+      -- With no block before and a file from 0, its total difficulty, if any, is its difficulty.
       (before = none → start = 0 →
         ∀ v, block.totalDifficulty = some v → v.toNat = block.difficulty) ∧
       -- The rest read as the blocks after it, with its hash and total difficulty before them.
@@ -300,7 +300,7 @@ theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Opti
 
 /-- Reading blocks gives one block per tuple, whose header decompresses from its record. -/
 theorem readEreBlocks_spec {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
-    -- The tuples of records, one per block, and the blocks.
+    -- These are the tuples of records, one per block, and the blocks.
     {ts : List BlockRecords} {blocks : List EreBlock}
     -- The tuples of records read as the blocks.
     (h : readEreBlocks start i before ts = .ok blocks) :
@@ -376,7 +376,7 @@ private theorem checkMerge_spec : ∀ {i : Nat} {merged : Bool} {bs : List EreBl
 
 /-- Read blocks form a chain from the block before them. -/
 private theorem readEreBlocks_chain {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
-    -- The tuples of records, one per block, and the blocks.
+    -- These are the tuples of records, one per block, and the blocks.
     {ts : List BlockRecords} {blocks : List EreBlock}
     -- The tuples of records read as the blocks, from the block `i` on.
     (h : readEreBlocks start i before ts = .ok blocks)
@@ -384,7 +384,7 @@ private theorem readEreBlocks_chain {start i : Nat} {before : Option (Base.Hash3
     {k : Nat} (hk : k < blocks.length) :
     -- The header of the block at `k` decodes to one RLP item.
     ∃ item, Rlp.decode blocks[k].header = .ok item ∧
-      -- Its number is the number that its place asks for.
+      -- Its number is the first number plus `i + k`.
       Execution.Network.headerNumber item = .ok (start + (i + k)) ∧
       -- Its difficulty is the difficulty of the block.
       Execution.Network.headerDifficulty item = .ok blocks[k].difficulty ∧
@@ -393,17 +393,17 @@ private theorem readEreBlocks_chain {start i : Nat} {before : Option (Base.Hash3
         -- When there is a block before, the first block names its hash as its parent.
         (∀ hash tdBefore, before = some (hash, tdBefore) →
           Execution.Network.headerParent item = .ok hash ∧
-            -- Where both are there, its total difficulty is the one before plus its difficulty.
+            -- Where both are known, its total difficulty is the one before plus its difficulty.
             ∀ tb v, tdBefore = some tb → blocks[k].totalDifficulty = some v →
               v.toNat = tb + blocks[k].difficulty) ∧
-        -- With no block before and a file that starts at 0, its total difficulty is its difficulty.
+        -- With no block before and a file from 0, its total difficulty, if any, is its difficulty.
         (before = none → start = 0 →
           ∀ v, blocks[k].totalDifficulty = some v → v.toNat = blocks[k].difficulty)) ∧
       -- Each later block names the Keccak-256 hash of the header before as its parent.
       ∀ j (hj : k = j + 1),
         Execution.Network.headerParent item =
             .ok (Cryptography.Hash.Keccak.keccak256 (blocks[j]'(by omega)).header) ∧
-          -- Where both are there, its total difficulty is the one before plus its difficulty.
+          -- Where both are known, its total difficulty is the one before plus its difficulty.
           ∀ tb v, (blocks[j]'(by omega)).totalDifficulty = some tb →
             blocks[k].totalDifficulty = some v → v.toNat = tb.toNat + blocks[k].difficulty := by
   induction ts generalizing i before blocks k with
@@ -560,7 +560,7 @@ private theorem componentTypes_zero (r t p : Bool) (h : 0 < (componentTypes r t 
 
 /-- In the records of a file, the decoder finds each part of each block at a record of its type. -/
 private theorem record_of_part {records : List E2store.Record} {version : E2store.Record}
-    -- The runs of headers, bodies, receipts, proofs and total difficulties, the rest, and places.
+    -- These are the five runs, the rest, the places `i` and `j`, and the record type `ty`.
     {H B R P T rest : List E2store.Record} {i j : Nat} {ty : UInt16}
     -- The records are the Version record, then the five runs in that order, then the rest.
     (hrec : records = version :: (H ++ (B ++ (R ++ (P ++ (T ++ rest))))))

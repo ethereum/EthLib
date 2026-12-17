@@ -124,7 +124,7 @@ private theorem readBlock_header {start i : Nat}
 
 /-- A read block has a header that decodes to one RLP item, with the number its place asks. -/
 private theorem readBlock_item {start i : Nat}
-    -- The four records, the block read from them, its difficulty and its parent hash.
+    -- These are the four records, the block read from them, its difficulty and its parent hash.
     {records : E2store.Record × E2store.Record × E2store.Record × E2store.Record}
     {block : Era1Block} {difficulty : Nat} {parent : Base.Hash32}
     -- The four records read as block `i`, with the difficulty and the parent hash that come back.
@@ -147,7 +147,7 @@ private theorem readBlock_item {start i : Nat}
 
 /-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
 theorem readBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Nat)}
-    -- The first four records, the tuples after them, and the blocks.
+    -- These are the first four records, the tuples after them, and the blocks.
     {r : E2store.Record × E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List Era1Block}
@@ -161,7 +161,7 @@ theorem readBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Nat)}
         parent = hash ∧
           -- The total difficulty is the one before plus the difficulty of this block.
           block.totalDifficulty.toNat = tdBefore + difficulty) ∧
-      -- A first block numbered 0 with no block before has its difficulty as total difficulty.
+      -- With no block before and a first number of 0, its total difficulty is its difficulty.
       (before = none → start = 0 → block.totalDifficulty.toNat = difficulty) ∧
       -- The rest read as the blocks after it, with its hash and total difficulty before them.
       readBlocks start (i + 1)
@@ -203,7 +203,7 @@ private theorem readBlocks_spec {start i : Nat} {before : Option (Base.Hash32 ×
 
 /-- Read blocks form a chain from the block before them. -/
 private theorem readBlocks_chain {start i : Nat} {before : Option (Base.Hash32 × Nat)}
-    -- The tuples of records and the blocks read from them.
+    -- These are the tuples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List Era1Block}
     -- The tuples read as the blocks, from block `i` on.
@@ -356,7 +356,7 @@ theorem decodeEra1_offset {bytes : ByteArray} {era1 : Era1}
     {i : Nat} (hi : i < era1.blocks.length) :
     -- The position `pos` counts from the start of the file.
     ∃ pos length : Nat,
-      -- The offset counts from the BlockIndex, the last record, of 24 bytes plus 8 per offset.
+      -- The offset counts from 24 bytes plus 8 per offset before the end of the file.
       (pos : Int) = ((bytes.size - (24 + 8 * era1.offsets.length) : Nat) : Int) +
         era1.offsets.getD i 0 ∧
       -- A record of a compressed header starts there, with `length` bytes of data.

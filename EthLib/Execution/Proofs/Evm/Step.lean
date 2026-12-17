@@ -362,7 +362,7 @@ theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
 
 /-- A charge for gas and memory charges the price and the growth, then grows memory. -/
 theorem chargeGasAndMemory_eq_ok_iff {evm after : Evm fork Meter} {cost : Nat}
-    -- The ranges of memory that the charge covers.
+    -- The list `ranges` holds the ranges of memory that the charge covers.
     {ranges : List (U256 × U256)} :
     -- The charge for the price and for memory gives the frame `after` exactly in this case.
     chargeGasAndMemory evm cost ranges = .ok after ↔

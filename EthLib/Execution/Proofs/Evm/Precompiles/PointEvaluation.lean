@@ -43,7 +43,7 @@ theorem pointEvaluation_outOfGas {data : ByteArray} (hsize : data.size = INPUT_B
     pointEvaluation data gas = .error (.outOfGas GAS_POINT_EVALUATION gas) := by
   simp [pointEvaluation, hsize, hgas, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A call succeeds exactly when every check passes, and then returns `successOutput`. -/
+/-- A call succeeds exactly when every check passes, and then returns the success output. -/
 theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
     -- The call returns the output `out`.
     pointEvaluation data gas = .ok out ↔
@@ -101,7 +101,7 @@ theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArra
 
 /-- A successful call reads `z` and `y` as integers below `BLS_MODULUS`. -/
 theorem scalar_encodings_canonical_of_pointEvaluation_eq_ok
-    -- The call data, the gas and the output.
+    -- The call has the data `data`, the gas `gas` and the output `out`.
     {data : ByteArray} {gas : Nat} {out : ByteArray}
     -- The call succeeds with the output `out`.
     (h : pointEvaluation data gas = .ok out) :
@@ -183,11 +183,11 @@ theorem verifyKzgProof_eq_ok_iff {s : TrustedSetup} (hs : TrustedSetup.ofHex = .
           -- Both run the pairing check with point 1 of the `G2` setup as `[tau]_2`.
           simp only [pure, Except.pure, Cryptography.Kzg.verifyKzgProofImpl_eq, Except.ok.injEq]
 
-/-- On the embedded setup, a call succeeds exactly when the cryptography KZG check accepts. -/
+/-- On the embedded setup, a call succeeds exactly when the KZG check of cryptography accepts. -/
 theorem pointEvaluation_eq_ok_iff_kzg {s : TrustedSetup}
     -- The embedded trusted setup decodes to `s`.
     (hs : TrustedSetup.ofHex = .ok s)
-    -- The call data, the gas and the output.
+    -- The call has the data `data`, the gas `gas` and the output `out`.
     (data : ByteArray) (gas : Nat) (out : ByteArray) :
     -- The call returns the output `out`.
     pointEvaluation data gas = .ok out ↔
@@ -214,7 +214,7 @@ theorem pointEvaluation_opening {s : TrustedSetup} {τ : Fr}
     (hs : TrustedSetup.ofHex = .ok s)
     -- The setup `s` is well formed for the secret `τ` (assumption D3).
     (hw : s.WellFormed τ)
-    -- The call data, the gas and the output.
+    -- The call has the data `data`, the gas `gas` and the output `out`.
     {data : ByteArray} {gas : Nat} {out : ByteArray}
     -- The call succeeds with the output `out`.
     (h : pointEvaluation data gas = .ok out) :
@@ -350,7 +350,7 @@ theorem pointEvaluation_versionedHashMismatch {data : ByteArray} {gas : Nat}
 
 /-- A call reports the first error from its length, gas, hash or proof check. -/
 theorem pointEvaluation_eq_error_iff (data : ByteArray) (gas : Nat)
-    -- The error of the call.
+    -- The value `err` is an error of the call.
     (err : PointEvaluationError) :
     -- The call fails with `err`, the error of the first failed check.
     pointEvaluation data gas = .error err ↔
@@ -431,7 +431,7 @@ theorem pointEvaluation_eq_outOfGas_iff {data : ByteArray} {gas cost supplied : 
 
 /-- After the length and gas checks, the hash error gives both hashes exactly when they differ. -/
 theorem pointEvaluation_eq_versionedHashMismatch_iff {data : ByteArray} {gas : Nat}
-    -- The two hashes that the error reports.
+    -- The hashes `expected` and `actual` are the two that the error reports.
     {expected actual : VersionedHash} :
     -- The call fails with the hash mismatch on `expected` and `actual`.
     pointEvaluation data gas = .error (.versionedHashMismatch expected actual) ↔

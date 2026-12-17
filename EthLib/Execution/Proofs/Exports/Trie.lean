@@ -22,7 +22,7 @@ open EthLib.Serialization.Rlp (Item)
 
 /-- With the pairs decoded, the export is the match on the root of their trie. -/
 private theorem rootExport_eq {secured : UInt8} {input : ByteArray} {items : List Item}
-    -- The pairs of keys and values.
+    -- The list `pairs` holds the pairs of keys and values.
     {pairs : List (ByteArray × ByteArray)}
     -- The input reads as an RLP list of the items `items`.
     (hitems : readList input "pairs" = .ok items)

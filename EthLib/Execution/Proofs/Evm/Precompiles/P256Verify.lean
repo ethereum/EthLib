@@ -213,7 +213,7 @@ theorem p256Verify_callData_eq_ok_valid_iff {e r s qx qy : Nat}
     (hqx : qx < 2 ^ 256)
     -- The y-coordinate of the key fits in 32 bytes.
     (hqy : qy < 2 ^ 256)
-    -- The gas of the call.
+    -- The call is given `gas` gas.
     (gas : Nat) :
     -- The call on the five words returns the word 1.
     p256Verify (callData e r s qx qy) gas = .ok VALID ↔
@@ -270,7 +270,7 @@ theorem p256Verify_callData_sign (d k : Fn) {e : Nat}
     (hs : Fn.inv k * (Fin.ofNat _ e + Fin.ofNat _ (rx.val % Fn.modulus) * d) ≠ 0)
     -- `Q = d G` is the affine key `(qx, qy)`.
     (hQ : Point.mul d Point.generator = .affine qx qy)
-    -- The gas of the call.
+    -- The call is given `gas` gas.
     {gas : Nat}
     -- The call has at least 6900 gas.
     (hgas : GAS_P256VERIFY ≤ gas) :

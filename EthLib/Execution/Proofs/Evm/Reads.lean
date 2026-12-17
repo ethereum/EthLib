@@ -172,7 +172,7 @@ theorem reads_sloadStep {evm after : Evm fork Meter} {word : U256} {rest : List 
 
 /-- SSTORE adds its slot to the storage reads of the current account, even when it then halts. -/
 theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : List U256}
-    -- The stack holds the key, then the new value, on top.
+    -- The stack holds the key on top, then the new value.
     (hs : evm.stack.val = key :: new :: rest)
     -- The SSTORE step gives the frame `after`.
     (h : sstoreStep evm = .ok after) :
@@ -251,7 +251,7 @@ theorem mem_storageReads_sstoreStep {evm after : Evm fork Meter} {key new : U256
 omit [GasMeter Meter] in
 /-- Completing SELFDESTRUCT records its account reads, and from Paris some storage reads. -/
 theorem reads_finishSelfdestruct {beneficiary : Address} {refund : Nat}
-    -- The frames before and after.
+    -- The frames `evm` and `after` are the frames before and after.
     {evm after : Evm fork Meter}
     -- Completing SELFDESTRUCT gives the frame `after`.
     (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
@@ -286,7 +286,7 @@ theorem accountReads_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 
 /-- SELFDESTRUCT adds its beneficiary to the account reads, even when it then halts. -/
 theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
-    -- The rest of the stack.
+    -- The list `rest` is the rest of the stack.
     {rest : List U256}
     -- The stack holds the word of the beneficiary on top.
     (hs : evm.stack.val = word :: rest)
@@ -304,7 +304,7 @@ theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
             (Base.toAddressMasked word) ∧
         -- In that case the storage reads of each address follow the cases below.
         (∀ address, after.state.storageReads[address]? =
-          -- The first case needs Paris or later, and one of two accounts.
+          -- From Paris, the first case needs an account that the step empties, even for a moment.
           if fork ≥ .paris ∧
               -- One is the current account with no nonce and no code, which the transfer empties.
               ((address = evm.message.currentTarget ∧
@@ -335,7 +335,7 @@ theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
 
 /-- SELFDESTRUCT adds its beneficiary to the account reads, even when it then halts. -/
 theorem accountReads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
-    -- The rest of the stack.
+    -- The list `rest` is the rest of the stack.
     {rest : List U256}
     -- The stack holds the word of the beneficiary on top.
     (hs : evm.stack.val = word :: rest)
@@ -345,7 +345,7 @@ theorem accountReads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
     (after.state.accountReads = evm.state.accountReads.insert (Base.toAddressMasked word) ∧
         -- In that case the frame holds an error.
         ∃ e, after.error = some e) ∨
-      -- Or, as when it completes, the current account and the beneficiary join the account reads.
+      -- Or the current account and the beneficiary join the account reads, as on completion.
       after.state.accountReads =
         (evm.state.accountReads.insert evm.message.currentTarget).insert
           (Base.toAddressMasked word) := by

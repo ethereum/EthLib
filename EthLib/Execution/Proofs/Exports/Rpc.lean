@@ -30,7 +30,7 @@ private theorem toList_extract_recent (recent : Array RecentBlock) :
 
 /-- The next record, on recent blocks kept in an array, is the one on all the records before. -/
 private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRecord)
-    -- The recent blocks in an array, and the records so far.
+    -- The array `recent` holds recent blocks, and `records` holds the records so far.
     (recent : Array RecentBlock) (records : List BlockRecord)
     -- The array of recent blocks holds the recent block of each record, in order.
     (hrecent : recent.toList = records.map BlockRecord.recent)
@@ -68,14 +68,14 @@ private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest 
 
 /-- A run over records and their recent blocks in arrays is a run over the list of records. -/
 private theorem foldlM_records (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRecord)
-    -- A step of a run over the list of records.
+    -- The function `step` is a step of a run over the list of records.
     (step : List BlockRecord → String × ByteArray → Result (List BlockRecord))
     -- Each step appends the next record, on the recent blocks of all the records before it.
     (hstep : ∀ records block, step records block = (do
       let record ← nextRecord config checkSeal (records.map BlockRecord.recent).toArray
         (records.getLast?.getD lowest) block
       return records ++ [record]))
-    -- The blocks still to run, and the records and their recent blocks so far, in arrays.
+    -- The list `rest` holds the blocks still to run; the arrays hold the records and recent blocks.
     (rest : List (String × ByteArray)) (records : Array BlockRecord) (recent : Array RecentBlock)
     -- The array of recent blocks holds the recent block of each record, in order.
     (hrecent : recent.toList = records.toList.map BlockRecord.recent) :
@@ -103,7 +103,7 @@ private theorem foldlM_records (config : ChainConfig) (checkSeal : Bool) (lowest
 /-- The records of a view are those of a run over the list of all the records before each block.
 -/
 theorem recordsOf_eq (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRecord)
-    -- The blocks after the lowest, each the name of its fork and its RLP form.
+    -- The list `rest` holds the blocks after the lowest, each a fork name and an RLP form.
     (rest : List (String × ByteArray)) :
     -- The records of the view are those of a run that starts from the lowest record.
     recordsOf config checkSeal lowest rest =

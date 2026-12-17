@@ -133,9 +133,9 @@ private theorem core (e r s qx qy : ℕ) :
             Eip7951.point (Eip7951.Gx : ZMod Fp.modulus) (Eip7951.Gy : ZMod Fp.modulus) +
           (r * ((s : ZMod Fn.modulus)⁻¹).val) •
             Eip7951.point (qx : ZMod Fp.modulus) (qy : ZMod Fp.modulus)) r) =
-    -- It equals the valid word when the check of the code passes, and the empty output otherwise.
+    -- It is the valid output when the check that the code runs passes, and empty otherwise.
     if (if hx : qx < Fp.modulus then
-          -- The check needs `qx` less than `p`, then `qy` less than `p`.
+          -- With `qx` less than `p`, the check needs `qy` less than `p`.
           if hy : qy < Fp.modulus then
             -- It then needs a key other than `(0, 0)` under which the signature verifies.
             !decide (qx = 0 ∧ qy = 0) && verify (Point.affine ⟨qx, hx⟩ ⟨qy, hy⟩) e r s

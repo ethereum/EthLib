@@ -237,7 +237,7 @@ theorem writeState_word (h : Vector UInt64 8) (i : Fin 8) :
       2 ^ 40 * ((writeState h)[8 * i.val + 5]'(by simp only [OUTPUT_BYTES]; omega)).toNat +
       2 ^ 48 * ((writeState h)[8 * i.val + 6]'(by simp only [OUTPUT_BYTES]; omega)).toNat +
       2 ^ 56 * ((writeState h)[8 * i.val + 7]'(by simp only [OUTPUT_BYTES]; omega)).toNat =
-      -- The sum is state word `i`: the output words are little-endian, as EIP-152 specifies.
+      -- The sum is state word `i`: the output words are little-endian, EIP-152, Specification.
       h[i].toNat := by
   -- The 8 bytes of the word, one by one.
   have b0 : ((writeState h)[8 * i.val]'(by simp only [OUTPUT_BYTES]; omega)).toNat =

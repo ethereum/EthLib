@@ -88,7 +88,7 @@ private theorem takeTriples_spec (rs : List E2store.Record) :
 
 /-- A block read from its three records comes from the header with proof of its first record. -/
 private theorem readE2hsBlock_spec {start i : Nat}
-    -- The three records, the block read from them and its parent hash.
+    -- These are the three records, the block read from them and its parent hash.
     {records : E2store.Record × E2store.Record × E2store.Record}
     {block : E2hsBlock} {parent : Base.Hash32}
     -- The three records read as block `i`, with the parent hash `parent`.
@@ -165,7 +165,7 @@ private theorem recordStarts_succ (pos : Nat) (records : List E2store.Record) (k
 
 /-- A block read from its three records has the decompressed body and receipts records. -/
 private theorem readE2hsBlock_parts {start i : Nat}
-    -- The three records, the block read from them and its parent hash.
+    -- These are the three records, the block read from them and its parent hash.
     {records : E2store.Record × E2store.Record × E2store.Record}
     {block : E2hsBlock} {parent : Base.Hash32}
     -- The three records read as block `i`, with the parent hash `parent`.
@@ -191,7 +191,7 @@ private theorem readE2hsBlock_parts {start i : Nat}
 
 /-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
 theorem readE2hsBlocks_link {start i : Nat} {before : Option Base.Hash32}
-    -- The first three records, the triples after them, and the blocks.
+    -- These are the first three records, the triples after them, and the blocks.
     {r : E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List E2hsBlock}
@@ -220,7 +220,7 @@ theorem readE2hsBlocks_link {start i : Nat} {before : Option Base.Hash32}
 
 /-- Reading blocks gives one block per triple, from the header with proof of its first record. -/
 private theorem readE2hsBlocks_spec {start i : Nat} {before : Option Base.Hash32}
-    -- The triples of records and the blocks read from them.
+    -- These are the triples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List E2hsBlock}
     -- The triples read as the blocks, from block `i` on.
@@ -253,7 +253,7 @@ private theorem readE2hsBlocks_spec {start i : Nat} {before : Option Base.Hash32
 
 /-- Reading blocks gives one block per triple, with the decompressed body and receipts. -/
 private theorem readE2hsBlocks_parts {start i : Nat} {before : Option Base.Hash32}
-    -- The triples of records and the blocks read from them.
+    -- These are the triples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List E2hsBlock}
     -- The triples read as the blocks, from block `i` on.
@@ -279,7 +279,7 @@ private theorem readE2hsBlocks_parts {start i : Nat} {before : Option Base.Hash3
 
 /-- Read blocks form a chain from the block before them. -/
 private theorem readE2hsBlocks_chain {start i : Nat} {before : Option Base.Hash32}
-    -- The triples of records and the blocks read from them.
+    -- These are the triples of records and the blocks read from them.
     {ts : List (E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List E2hsBlock}
     -- The triples read as the blocks, from block `i` on.

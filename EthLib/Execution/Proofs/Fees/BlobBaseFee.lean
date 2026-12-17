@@ -360,7 +360,7 @@ theorem calcExcessBlobGas_of_lt_fusaka
 
 /-- From Fusaka, below the reserve price and from the target, the excess grows more slowly. -/
 theorem calcExcessBlobGas_of_below
-    -- The parent's excess blob gas, blob gas used and base fee.
+    -- These are the parent's excess blob gas, blob gas used and base fee.
     {parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat}
     -- The fork is Fusaka or later.
     (hFork : fork ≥ .fusaka)

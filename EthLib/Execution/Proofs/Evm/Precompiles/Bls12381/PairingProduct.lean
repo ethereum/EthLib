@@ -66,7 +66,7 @@ private theorem exists_lists {pairs : List (G1 × G2)}
 
 /-- Every pair that the pairing check decodes has a discrete logarithm for each point. -/
 theorem exists_represents_of_decodePairs {rawPairs : List (List UInt8 × List UInt8)}
-    -- The decoded pairs `(P_i, Q_i)`.
+    -- The list `pairs` holds the decoded pairs `(P_i, Q_i)`.
     {pairs : List (G1 × G2)}
     -- Every raw pair decodes with the subgroup check, and `pairs` holds the decoded pairs.
     (hdec : rawPairs.mapM (fun (rawG1, rawG2) => do
@@ -91,11 +91,11 @@ theorem exists_represents_of_decodePairs {rawPairs : List (List UInt8 × List UI
 
 /-- The pairing check returns the word 1 exactly when `sum_i a_i * b_i = 0`. -/
 theorem bls12Pairing_eq_one_iff {data : ByteArray} {gas : Nat}
-    -- The output of the call.
+    -- The bytes `out` are the output of the call.
     {out : ByteArray}
     -- The pairing check on `data` with `gas` succeeds with `out`.
     (h : bls12Pairing data gas = .ok out)
-    -- The raw pairs and the decoded pairs `(P_i, Q_i)`.
+    -- The lists hold the raw pairs and the decoded pairs `(P_i, Q_i)`.
     {rawPairs : List (List UInt8 × List UInt8)} {pairs : List (G1 × G2)}
     -- The padding of every point is zero, and `rawPairs` holds the raw bytes of each pair.
     (hraw : (chunks LENGTH_PER_PAIRING_PAIR (data.size / LENGTH_PER_PAIRING_PAIR)
@@ -105,7 +105,7 @@ theorem bls12Pairing_eq_one_iff {data : ByteArray} {gas : Nat}
     -- Every raw pair decodes with the subgroup check, and `pairs` holds the decoded pairs.
     (hdec : rawPairs.mapM (fun (rawG1, rawG2) => do
         return (← bytesToG1 rawG1 true, ← bytesToG2 rawG2 true)) = .ok pairs)
-    -- Two lists of scalars `a` and `b`; such lists exist for every decoded list of pairs.
+    -- The lists `a` and `b` hold scalars; such lists exist for every decoded list of pairs.
     {a b : List Fr}
     -- The list `a` is as long as `pairs`.
     (ha : a.length = pairs.length)
@@ -175,16 +175,16 @@ private theorem unpad_encodePairs :
 theorem bls12Pairing_encodePairs {pairs : List (G1 × G2)}
     -- There is at least one pair.
     (hne : pairs ≠ [])
-    -- Two lists of scalars `a` and `b`.
+    -- The lists `a` and `b` hold scalars.
     {a b : List Fr}
     -- The list `a` is as long as `pairs`.
     (ha : a.length = pairs.length)
     -- The list `b` is as long as `pairs`.
     (hb : b.length = pairs.length)
-    -- Each `P_i` represents `a_i • g1`, and each `Q_i` represents `b_i • g2`.
+    -- Each pair `(P_i, Q_i)` has `P_i` represent `a_i • g1` and `Q_i` represent `b_i • g2`.
     (hrep : ∀ i (hi : i < pairs.length),
       G1.Represents (pairs[i]).1 (a[i]'(ha ▸ hi)) ∧ G2.Represents (pairs[i]).2 (b[i]'(hb ▸ hi)))
-    -- The gas of the call.
+    -- The call is given `gas` gas.
     {gas : Nat}
     -- The gas is at least the price of all the pairs.
     (hgas : bls12PairingGas pairs.length ≤ gas) :

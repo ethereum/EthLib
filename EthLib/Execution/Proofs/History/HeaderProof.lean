@@ -49,7 +49,7 @@ theorem verifyAccumulatorProof_eq_ok_iff {roots : HistoryRoots} {blockHash : Has
 
 /-- Two proofs of one block number that pass against one set of roots open one block hash. -/
 theorem verifyAccumulatorProof_binding {roots : HistoryRoots} {blockHash other : Hash32}
-    -- The block number and the two proofs.
+    -- These are the block number and the two proofs.
     {number : Nat} {proof otherProof : BlockProofHistoricalHashesAccumulator}
     -- The first proof passes for the hash `blockHash` at that number.
     (first : verifyAccumulatorProof roots blockHash number proof = .ok ())
@@ -80,7 +80,7 @@ theorem verifyAccumulatorProof_binding {roots : HistoryRoots} {blockHash other :
 
 /-- The check through a beacon block passes exactly when both branches climb. -/
 theorem verifyBeaconProof_eq_ok_iff {gindex beaconDepth slot : Nat} {trusted : Bytes32}
-    -- The block hash, the root of the beacon block, and the two branches.
+    -- These are the block hash, the root of the beacon block, and the two branches.
     {blockHash : Hash32} {beaconBlockRoot : Bytes32} {executionBlockProof beaconBlockProof :
       List Bytes32} :
     -- The check through the beacon block passes exactly when both branches climb.
@@ -102,7 +102,7 @@ theorem verifyBeaconProof_eq_ok_iff {gindex beaconDepth slot : Nat} {trusted : B
 
 /-- Two proofs through beacon blocks of one slot, against one trusted root, open one hash. -/
 theorem verifyBeaconProof_binding {gindex beaconDepth slot : Nat} {trusted : Bytes32}
-    -- The two block hashes, the two roots of beacon blocks, and their branches.
+    -- These are the two block hashes, the two roots of beacon blocks, and their branches.
     {blockHash other : Hash32} {beaconBlockRoot otherRoot : Bytes32}
     {executionBlockProof otherExecution beaconBlockProof otherBeacon : List Bytes32}
     -- The generalized index is at least 2.
@@ -168,7 +168,7 @@ theorem verifyHeaderProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots
 
 /-- Two accumulator proofs that pass for one block number open one block hash. -/
 theorem verifyProofObject_accumulator_binding {roots : HistoryRoots} {blockHash other : Hash32}
-    -- The block number, the two proof objects, and the proofs that they read as.
+    -- These are the block number, the two proof objects, and the proofs that they read as.
     {number : Nat} {object otherObject : ByteArray}
     {proof otherProof : BlockProofHistoricalHashesAccumulator}
     -- The first object reads as the proof `proof`.
@@ -193,7 +193,7 @@ theorem verifyProofObject_accumulator_binding {roots : HistoryRoots} {blockHash 
 
 /-- Two historical roots proofs that pass for one slot open one block hash. -/
 theorem verifyProofObject_historicalRoots_binding {roots : HistoryRoots}
-    -- The two block hashes, their numbers, the two proof objects, and the proofs they read as.
+    -- These are the two block hashes, their numbers, the two proof objects, and their proofs.
     {blockHash other : Hash32} {number otherNumber : Nat} {object otherObject : ByteArray}
     {proof otherProof : BlockProofHistoricalRoots}
     -- The first object reads as the proof `proof`.
@@ -229,7 +229,7 @@ theorem verifyProofObject_historicalRoots_binding {roots : HistoryRoots}
 
 /-- Two summaries proofs of one node that pass for one slot open one block hash. -/
 theorem verifySummariesProof_binding {roots : HistoryRoots} {gindex : Nat}
-    -- The two block hashes and their summaries proofs.
+    -- These are the two block hashes and their summaries proofs.
     {blockHash other : Hash32} {proof otherProof : BlockProofHistoricalSummaries (Nat.log2 gindex)}
     -- The generalized index is at least 2.
     (named : 2 ≤ gindex)
@@ -258,7 +258,7 @@ theorem verifySummariesProof_binding {roots : HistoryRoots} {gindex : Nat}
 
 /-- A proof of type 2, 3 or 4 passes exactly when it reads and passes the summaries check. -/
 theorem verifyProofObject_summaries_eq_ok_iff {roots : HistoryRoots} {blockHash : Hash32}
-    -- The block number, the node, the type and the proof object.
+    -- These are the block number, the node, the type and the proof object.
     {number gindex : Nat} {proofType : ProofType} {object : ByteArray}
     -- The type is 2, 3 or 4, and `gindex` is the node of the block hash for that type.
     (typed : proofType = .historicalSummariesCapella ∧ gindex = EXECUTION_PROOF_GINDEX ∨
@@ -286,7 +286,7 @@ theorem verifyProofObject_summaries_eq_ok_iff {roots : HistoryRoots} {blockHash 
 
 /-- A passing e2hs summaries check has a trusted root that the beacon check accepts. -/
 private theorem verifyE2hsSummaries_ok {roots : HistoryRoots} {gindex : Nat} {blockHash : Hash32}
-    -- The proof object and the e2hs summaries proof that it reads as.
+    -- These are the proof object and the e2hs summaries proof that it reads as.
     {object : ByteArray} {proof : E2hsBlockProofHistoricalSummaries}
     -- The object reads as the proof `proof`.
     (decoded : SszType.decode object = .ok proof)
@@ -305,7 +305,7 @@ private theorem verifyE2hsSummaries_ok {roots : HistoryRoots} {gindex : Nat} {bl
 
 /-- Two e2hs summaries proofs of one node that pass for one slot open one block hash. -/
 theorem verifyE2hsSummaries_binding {roots : HistoryRoots} {gindex : Nat}
-    -- The two block hashes, the two proof objects, and the proofs that they read as.
+    -- These are the two block hashes, the two proof objects, and the proofs that they read as.
     {blockHash other : Hash32} {object otherObject : ByteArray}
     {proof otherProof : E2hsBlockProofHistoricalSummaries}
     -- The generalized index is at least 2.
@@ -403,7 +403,7 @@ theorem blockSummaryRootAt_eq_ok_iff {roots : HistoryRoots} {slot : Nat} {root :
 
 /-- Two summaries proof objects of one type, 2, 3 or 4, that pass for one slot open one hash. -/
 theorem verifyProofObject_summaries_binding {roots : HistoryRoots} {blockHash other : Hash32}
-    -- The numbers, the node, the type, the two proof objects, and the proofs that they read as.
+    -- These are the numbers, the node, the type, the two proof objects, and their proofs.
     {number otherNumber gindex : Nat} {proofType : ProofType} {object otherObject : ByteArray}
     {proof otherProof : BlockProofHistoricalSummaries (Nat.log2 gindex)}
     -- The type is 2, 3 or 4, and `gindex` is the node of the block hash for that type.
@@ -487,7 +487,7 @@ theorem verifyEreProof_genesis_eq_ok_iff {config : ChainConfig} {roots : History
 
 /-- An e2hs proof passes exactly when the header reads, and its object passes for its fork. -/
 theorem verifyE2hsProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
-    -- The header and its proof.
+    -- These are the header and its proof.
     {header proof : ByteArray} :
     -- The check passes exactly when the header reads and its proof passes for its fork, not Gloas.
     verifyE2hsProof config roots header proof = .ok () ↔

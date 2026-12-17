@@ -235,7 +235,7 @@ theorem modexp_eq_ok_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out : Byt
     · simp [he, hg, Nat.not_le.mpr hg]
     · simp [he, Nat.not_lt.mp hg, hg, eq_comm]
 
-/-- A call fails exactly in one of these ways, in the order the call checks them. -/
+/-- A call fails exactly when, from Fusaka, a length is over 1024 bytes, or its gas is too low. -/
 theorem modexp_eq_error_iff {fork : Fork} {data : ByteArray} {gas : Nat} {e : ModexpError} :
     -- The call fails with `e`, the error of the first failed check.
     modexp fork data gas = .error e ↔
@@ -243,7 +243,7 @@ theorem modexp_eq_error_iff {fork : Fork} {data : ByteArray} {gas : Nat} {e : Mo
       (fork ≥ .fusaka ∧ MAX_LENGTH_BYTES < (parseLengths data).base ∧
         -- The error reports the base length.
         e = .lengthTooLarge .base (parseLengths data).base) ∨
-      -- Or, from Fusaka, the base length is at most 1024 bytes (EIP-7823 names no order).
+      -- Or, from Fusaka, the base length passes; EIP-7823 names no order, so it sets only `e`.
       (fork ≥ .fusaka ∧ (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
         -- The exponent length is more than 1024 bytes.
         MAX_LENGTH_BYTES < (parseLengths data).exponent ∧
