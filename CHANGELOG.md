@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a fork choice that adds the sampling columns of a node requests each of them for every root ([#6484](https://github.com/ethereum/EthLib/pull/6484)).
+- In Lean, a node whose sampling columns are found and added to its fork choice sources requests each of them for every root ([#6484](https://github.com/ethereum/EthLib/pull/6484)).
   `BlockSources.mem_sampled_of_withSampling` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) states it.
 - In Lean, two gossip topic errors with one code come from one constructor ([#6483](https://github.com/ethereum/EthLib/pull/6483)).
   `TopicError.code_injective` (new, `Networking/Proofs/Gossip/Topic.lean`) states it, as its payload, RPC and subnet siblings do.
