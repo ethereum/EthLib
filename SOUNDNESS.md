@@ -13289,7 +13289,7 @@ For aggregate proofs, `SignatureChecks.leanVM_verifyAggregates` (`EthLib/Engine/
 Lean passes the proof bytes and every pair of public key and message from the claim-set model.
 The [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) checks exactly this set of leanXMSS claims, with duplicates counted once.
 The theorem holds for every verifier, including one that accepts every proof.
-Only the C binding supplies leanVM's verifier, and no Lean theorem relates that verifier to the claim-set model.
+Only the Python bindings supply leanVM's verifier, through a C callback into `ethlib.consensus._aggregate`, and no Lean theorem relates that verifier to the claim-set model.
 So the theorem proves neither the cryptographic soundness of leanVM nor the correctness of the native callback.
 
 [Draft EIP-8530, Keys and Signatures](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures) requires verifiers to reject signatures at leaves the message may not use.

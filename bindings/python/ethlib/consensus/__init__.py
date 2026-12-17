@@ -1049,8 +1049,8 @@ def fork_choice(
     A rejected block gives only its rejection, and its carried operations do not run.
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
 
-    At PQ, `verify=True` checks signatures, and the STARK proofs of blocks and attester slashings
-    through the `pq` extra.
+    At PQ, `verify=True` checks signatures, and STARK proofs through the `pq` extra.
+    The proofs are those of blocks and attester slashings.
     A PQ attestation step carries neither a signature nor a proof, so check its proof separately.
     """
     # A step is (kind, data), and its data is one of these:

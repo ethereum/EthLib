@@ -39,7 +39,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
   The caller supplies the check of aggregate STARK proofs and the prover.
   The Python bindings pass the Lean exports a verifier, a function from `PyValue` to `Bool`.
   It calls the [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) on the proof and the pairs of key and message.
-  Like the pinned reference, neither check enforces the [leaf rule of draft EIP-8530](README.md#pq-signature-checks-in-python).
+  Like the pinned reference, neither the individual signature check nor the aggregate check enforces the [leaf rule of draft EIP-8530](README.md#pq-signature-checks-in-python).
   The bindings run the leanSPHINCS verification of lean-sphincs for blocks and transactions, through one export.
 - The VRF tree of EIP-8530: a Keccak Merkle tree of secrets, with the check of a reveal against its root.
 

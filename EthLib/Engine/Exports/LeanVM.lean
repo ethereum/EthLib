@@ -34,7 +34,7 @@ Those exports check BLS signatures before PQ, and from PQ leanXMSS signatures wi
 
 For STARK proofs the caller supplies a verifier: the bindings pass [leanVM's][aggregate].
 
-Like the pinned reference, neither check enforces the leaf rule of [draft EIP-8530][leaves].
+Neither the signature nor the proof check enforces the leaf rule of [draft EIP-8530][leaves].
 
 Every export here accepts PQ, except that event, which the Beacon API gives only before Heze.
 
