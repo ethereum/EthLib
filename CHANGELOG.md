@@ -20,7 +20,7 @@ Not yet released.
   From Spurious Dragon until Paris, a fee of 0 wei to a fee recipient with balance 0 credits nothing.
   So these two theorems leave out those forks.
   `readsLe_settleGas` moves from `Execution/Proofs/Transactions/StorageAt.lean` to `Execution/Proofs/Transactions/NoninterferenceRun.lean`, which that file imports.
-  `sender_mem_processTransaction` keeps its statement, with the bound `.paris ≤ fork` that it no longer needs, so no existing statement changes.
+
 - In Lean, the hash to `G2` is indifferentiable from a random oracle onto the multiples of `g2`, given a random oracle for the message expansion and a sum of the two maps to the curve close to uniform ([#6590](https://github.com/ethereum/EthLib/pull/6590), closes [#6534](https://github.com/ethereum/EthLib/issues/6534)).
   `encodeG2` (new, `Cryptography/Proofs/Bls/HashToG2Indifferentiable.lean`) is the hash after the expansion: it reads two elements of `Fp2` from 256 bytes, maps each to the twist, adds them and clears the cofactor.
   `hashToG2_eq_encodeG2` (new, same file) shows that the hash to `G2` is `encodeG2` of the expanded bytes, when the expansion succeeds.
@@ -5157,6 +5157,7 @@ Not yet released.
 
 - In Lean, `sender_mem_processTransaction` (`Execution/Proofs/Transactions/NoninterferenceRun.lean`) holds at every fork, and no longer takes `.paris ≤ fork` ([#6589](https://github.com/ethereum/EthLib/pull/6589)).
   Migration: drop the bound from each call.
+
 - In Lean, `Snappy.declaredLength` (`Networking/Snappy/Block.lean`) now gives the error of the whole preamble, as decompression does ([#6588](https://github.com/ethereum/EthLib/pull/6588)).
   Five bytes with the continuation bit, then a sixth byte, give `preambleTooLong`.
   Before, it read only the first five bytes, so it could not see the sixth byte and gave `preambleTruncated`.
