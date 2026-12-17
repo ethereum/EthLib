@@ -165,7 +165,7 @@ theorem prEvent_foldIdeal_eq_ideal {α : Type}
 omit [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] in
 /-- **A differing answer on the ideal side is a bad end of the visible run and its end phase.** -/
 theorem prEvent_foldIdeal_diff_le_visRun {α : Type}
-    -- The game.
+    -- `oa` is the game, with its output of type `α`.
     (oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α)
     -- A bad event on a visible state and a cache.
     (bad : VState Dg E C Msg → ACache Msg Dg E C → Prop)
@@ -177,7 +177,7 @@ theorem prEvent_foldIdeal_diff_le_visRun {α : Type}
     -- The chance of a differing answer on the ideal side is at most this.
     Pr{let z ← (simulateQ (foldIdeal P iv) oa).run ((CState.init iv : CState Dg E C Msg), ∅)}[
       z.2.1.diff = true] ≤
-      -- The chance of the bad event after the visible run without path values, then the end phase.
+      -- The chance of the bad event after the visible run without the queries of path values.
       Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl
         (visRun P iv false oa (SimState.init iv, [], false))).run ∅}[bad z.1.2 z.2] := by
   refine (prEvent_mono_of_support _ _ _ hdiff).trans ?_

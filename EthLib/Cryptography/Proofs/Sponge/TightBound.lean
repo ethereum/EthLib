@@ -336,7 +336,7 @@ theorem endPot_skel_bind
     (hk : ∀ c', ¬ EndBad H K L c' →
       Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl k).run c'}[EndBad H K L z.2] ≤
         endPot H K L c' n) :
-    -- For the blocks `bs` after the path `pre`, and each cache `c` that is not bad:
+    -- Take the blocks `bs` after the path `pre`, and a cache `c` that is not bad.
     ∀ (bs pre : List (Dg × E)) (c : ACache Msg Dg E C), ¬ EndBad H K L c →
       -- The queries of path values along `bs`, then the rest, make the cache bad with this chance.
       Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl (skel (C := C) P pre bs)).run c >>=
@@ -898,7 +898,7 @@ theorem visEnd_le_visPot (b : ℕ) (s : VState Dg E C Msg × ACache Msg Dg E C) 
 open Classical in
 /-- **The collision bound of the tight sponge bound.** -/
 theorem prEvent_visRun_le_tight {α : Type}
-    -- The game.
+    -- `oa` is the game, with its output of type `α`.
     (oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α)
     -- The calls of the game cost at most `N` in total, on every run.
     {N : ℕ} (hN : WithinCost (fun m => (P.pad m).length) oa N) :

@@ -2143,7 +2143,7 @@ private theorem addColumnQuotient_zero (col : ProductColumn) : addColumnQuotient
 
 
 private theorem productWithQuotient_columns (a b : Raw) (q : Acc4) :
-    -- Columns 0 to 3 add the word products of `a` and `b` of each weight to the carries.
+    -- Columns 0 to 3 add the word products of `a` and `b` of each weight, on top of any carries.
     let c0 := ((⟨0,0,0⟩ : ProductColumn)).add (wordProduct a.w0 b.w0)
     let c1 := (c0.next.add (wordProduct a.w0 b.w1)).add (wordProduct a.w1 b.w0)
     let c2 :=
@@ -2152,7 +2152,7 @@ private theorem productWithQuotient_columns (a b : Raw) (q : Acc4) :
     let c3 :=
       ((((c2.next).add (wordProduct a.w0 b.w3)).add (wordProduct a.w1 b.w2)).add (wordProduct
         a.w2 b.w1)).add (wordProduct a.w3 b.w0)
-    -- Columns 4 to 7 also add the words of `q`, one to each.
+    -- Columns 4 to 7 add the remaining word products and one word of `q` each.
     let c4 :=
       addColumnQuotient ((((c3.next).add (wordProduct a.w1 b.w3)).add (wordProduct a.w2
         b.w2)).add (wordProduct a.w3 b.w1)) q.w0

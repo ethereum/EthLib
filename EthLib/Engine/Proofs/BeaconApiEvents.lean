@@ -50,13 +50,13 @@ theorem payloadAttributesEvent_fields (a : PayloadAttributes fork) :
 
 /-- The fields of the event of the payload attributes, read from the state and the update. -/
 theorem payloadAttributesEvent_spec
-    -- The state at the slot of the proposal.
+    -- The beacon state that the event reads.
     {state : BeaconState preset fork}
-    -- The fork is Bellatrix or later, and before Hegota.
+    -- The fork is Bellatrix or later, and before Heze.
     {forks : .bellatrix ≤ fork ∧ fork < .hegota}
     -- The forkchoice update, its attributes, and the number of the terminal block.
     {update : ForkchoiceState} {attributes : PayloadAttributes fork} {terminalNumber : UInt64}
-    -- The event.
+    -- `event` is an event of the payload attributes.
     {event : PayloadAttributesEvent fork}
     -- The event is made from the state, the update and the attributes.
     (made : payloadAttributesEvent state forks update attributes terminalNumber = .ok event) :
@@ -68,13 +68,13 @@ theorem payloadAttributesEvent_spec
       event.proposalSlot = state.slot ∧
       -- Its parent block hash is the head of the update.
       event.parentBlockHash = update.headBlockHash ∧
-      -- From Glamsterdam, its safe block hash is that of the update.
+      -- From Gloas, its safe block hash is that of the update.
       (∀ h, event.safeBlockHash h = update.safeBlockHash) ∧
-      -- From Glamsterdam, its finalized block hash is that of the update.
+      -- From Gloas, its finalized block hash is that of the update.
       (∀ h, event.finalizedBlockHash h = update.finalizedBlockHash) ∧
       -- Its attributes are those given.
       event.attributes = attributes ∧
-      -- Before Glamsterdam, its parent block number is the one that the state gives.
+      -- Before Gloas, its parent block number is the one that the state gives.
       ∀ h, event.parentBlockNumber h = parentBlockNumber state ⟨forks.1, h⟩ terminalNumber := by
   unfold payloadAttributesEvent at made
   rcases h1 : getBeaconProposerIndex state with _ | proposer <;>
@@ -86,15 +86,15 @@ theorem payloadAttributesEvent_spec
 
 /-- Before Gloas, the event of the update of a proposer and its attributes name one parent. -/
 theorem payloadAttributesEvent_prepareExecutionPayload {config : Config}
-    -- The state, and a fork from Bellatrix and before Glamsterdam.
+    -- The state, and a fork from Bellatrix and before Gloas.
     {state : BeaconState preset fork} {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
     -- The safe and finalized block hashes, and the fee recipient.
     {safeBlockHash finalizedBlockHash : Hash32} {suggestedFeeRecipient : ExecutionAddress}
     -- The proof-of-work chain, and the update and attributes of the proposer.
     {powChain : List PowBlock} {update : ForkchoiceState} {attributes : PayloadAttributes fork}
-    -- The fork is also before Hegota; the number of the terminal block.
+    -- The fork is also before Heze; the number of the terminal block.
     {forks : .bellatrix ≤ fork ∧ fork < .hegota} {terminalNumber : UInt64}
-    -- The event.
+    -- `event` is an event of the payload attributes.
     {event : PayloadAttributesEvent fork}
     -- The proposer prepares the update and its attributes.
     (prepared : prepareExecutionPayload config state bellatrix safeBlockHash finalizedBlockHash
@@ -104,7 +104,7 @@ theorem payloadAttributesEvent_prepareExecutionPayload {config : Config}
       .ok event) :
     -- The parent block hash of the event is the head that the proposer chose.
     payloadHeadBlockHash config state bellatrix powChain = .ok (some event.parentBlockHash) ∧
-      -- From Dencun, its parent root is the parent beacon block root of the attributes.
+      -- From Deneb, its parent root is the parent beacon block root of the attributes.
       (∀ h, attributes.parentBeaconBlockRoot h = event.parentBlockRoot) ∧
       -- Its slot gives the timestamp of the attributes.
       computeTimeAtSlot config state.genesisTime event.proposalSlot =
@@ -140,7 +140,7 @@ theorem payloadAttributesEvent_prepareExecutionPayload {config : Config}
 theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
     -- The signature checks, the store, and the head node.
     {checks : SignatureChecks} {store : Store preset fork} {head : ForkChoiceNode}
-    -- The state of the head, the state `base` that the attributes read, and a Glamsterdam fork.
+    -- The state of the head, the state `base` that the attributes read, and a fork from Gloas on.
     {state base : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     -- The inputs of the proposer: the safe and finalized hashes, fee recipient and gas target.
     {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
@@ -148,9 +148,9 @@ theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
     {update : ForkchoiceState} {attributes : PayloadAttributes fork}
     -- The withdrawals of the payload, and the hash of the execution block that is built on.
     {withdrawals : Array Consensus.Withdrawal} {parentHash : Hash32}
-    -- The fork is also before Hegota; the number of the terminal block.
+    -- The fork is also before Heze; the number of the terminal block.
     {forks : .bellatrix ≤ fork ∧ fork < .hegota} {terminalNumber : UInt64}
-    -- The event.
+    -- `event` is an event of the payload attributes.
     {event : PayloadAttributesEvent fork}
     -- The proposer prepares the update and its attributes.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
@@ -204,13 +204,13 @@ theorem proposalState_of_before {config : Config} {checks : SignatureChecks}
 theorem payloadAttributesEventOfHead_withdrawals_of_last {config : Config}
     -- The signature checks, the head, its two later states, and the next slot.
     {checks : SignatureChecks} {head cached after : BeaconState preset fork} {slot : Slot}
-    -- The fork is Bellatrix or later and before Glamsterdam; the hashes of the proposer.
+    -- The fork is Bellatrix or later and before Gloas; the hashes of the proposer.
     {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
     -- The fee recipient, the proof-of-work chain, and the number of the terminal block.
     {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {terminalNumber : UInt64}
-    -- The event.
+    -- `event` is an event of the payload attributes.
     {event : PayloadAttributesEvent fork}
-    -- The fork is Shapella or later.
+    -- The fork is Capella or later.
     (capella : .shapella ≤ fork)
     -- The fork is a consensus fork.
     (consensus : fork.consensus = fork)
@@ -266,7 +266,7 @@ theorem payloadAttributesEventOfHead_withdrawals_of_last {config : Config}
 theorem payloadAttributesEventOfHeadGloas_withdrawals {config : Config}
     -- The signature checks, the store, and the head node.
     {checks : SignatureChecks} {store : Store preset fork} {node : ForkChoiceNode}
-    -- The head state, the slot, and a fork from Glamsterdam and before Hegota.
+    -- The head state, the slot, and a fork from Gloas and before Heze.
     {head : ForkedBeaconState preset} {slot : Slot} {forks : .glamsterdam ≤ fork ∧ fork < .hegota}
     -- The inputs of the proposer: the safe and finalized hashes, fee recipient and gas target.
     {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}

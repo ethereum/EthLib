@@ -73,7 +73,7 @@ theorem allWalk_evalDistEq
     (used : List (Dg × E) → Bool) (pre : List (Dg × E))
     -- The state `s`, the pairs `A` of the full view, and the blocks `bs` still to absorb.
     (s : SpongeState Dg E C) (A : PermCache (SpongeState Dg E C)) (bs : List (Dg × E))
-    -- The cache of the random oracles, and the flag of the independent answers.
+    -- The cache of the random oracles, and the repeat flag of the independent answers.
     (c : ACache Msg Dg E C) (f : Bool)
     -- No answer that the value of a prefix along `bs` reads is cached, unless that prefix was used.
     (hfresh : ∀ i < bs.length, used (pre ++ bs.take (i + 1)) = false →

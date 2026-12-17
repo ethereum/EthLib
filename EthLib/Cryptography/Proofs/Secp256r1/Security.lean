@@ -103,17 +103,9 @@ theorem exists_signNonce_of_sign {d r s : Fn} {m : M} (h : Ecdsa.sign d (H m) = 
 
 variable [DecidableEq M]
 
-/-- **The bound on a chosen-message forger of P-256 ECDSA.**
-
-It is the bound of the game, with each hypothesis on the scheme proved for P-256.
-
-The search over the nonzero multiples of `g` is a test of the image, but not an efficient one.
-
-It reaches EthLib's verification only if the identity behaves as a bijective random oracle.
-
-The source notes in §1 that this heuristic fails at the bit level. -/
+/-- **The bound on a chosen-message forger of P-256 ECDSA.** -/
 theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256)]
-    -- The test of the inverse solver agrees with the search over the nonzero multiples of `g`.
+    -- The inverse solver's test agrees with the slow search over the nonzero multiples of `g`.
     {inImage : Bits256 → Bool} (hImage : ∀ α, inImage α = encodesPoint (ecdsaScheme H) α)
     -- The bound on the nonces that one signing query tries.
     (fuel : ℕ)
@@ -151,6 +143,9 @@ theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256
         collisionAdvantage scheme (collisionFinder scheme fuel adversary) +
         -- Add the bound on a conflict with a programmed value of `Π`.
         conflictBound (ZMod Fn.modulus) Bits256 fuel qPerm qSign :=
+  -- It covers EthLib's verifier only for a bijective random oracle identity, false bitwise (§1).
+
+  -- It is the bound of the game, with each hypothesis on the scheme proved for P-256.
   forgeAdvantage_curveScheme_le laws (by decide) id (ecdsaScheme_normalizeSign H) _ (by decide)
     toPoint_surjective hImage fuel adversary hPerm hSign
 

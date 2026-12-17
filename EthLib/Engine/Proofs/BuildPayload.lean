@@ -115,7 +115,7 @@ theorem stateTransition_of_buildPayload
     toNat_ofNat_timestamp attributes.timestamp]
   exact hA
 
-/-- A built block carries the fields of the attributes and of the builder's choices. -/
+/-- A built block carries fields of the attributes and of the builder's choices, and its parent. -/
 theorem buildPayload_fields
     -- The build succeeds with the payload `built`.
     (h : buildPayload chain attributes choices transactions = .ok built) :
@@ -141,8 +141,9 @@ theorem buildPayload_fields
         parent.header.hash = .ok built.block.header.parentHash ∧
         -- The number is one more than the parent's.
         built.block.header.number = parent.header.number + 1 ∧
-        -- The gas limit is closest to the target within a step of the parent's, doubled at London.
+        -- The gas limit is the one nearest the target within one step of the parent's limit.
         built.block.header.gasLimit = gasLimitToward
+          -- The parent's limit is doubled at the first London block.
           (Execution.Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit)
           (targetGasLimitOf attributes choices) := by
   obtain ⟨-, parent, parentHash, _, hP, -, hHash, -, -, -, hBlock, -, -⟩ := buildPayload_spec h
@@ -304,8 +305,7 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
         · simpa using txRun.includedOk
         · simpa using txRun.outOk
 
-/-- The value of a built block sums the priority fee of each transaction, at the gas its run uses.
--/
+/-- The value of a built block sums each transaction's priority fee, at the gas its run uses. -/
 theorem blockValue_of_buildPayload
     -- The build succeeds with the payload `built`.
     (h : buildPayload chain attributes choices transactions = .ok built) :
@@ -391,8 +391,9 @@ theorem buildPayload_of_buildPayloadOnChain {version : Nat}
           parent.header.timestamp.toNat, none⟩ decoded = .ok ⟨fork, attributes⟩ ∧
       -- The transactions are those that decode from the payload form, at `fork`.
       decodeTransactions fork 0 encoded = .ok transactions ∧
-      -- So the build of a payload from them gives `built`, and its theorems hold for it.
+      -- The build of a payload from them gives `built`.
       buildPayload chain attributes choices transactions = .ok built := by
+  -- So every theorem on that build holds for the payload that it returns.
   unfold buildPayloadOnChain at h
   split at h
   · rename_i parent hParent
@@ -506,8 +507,7 @@ theorem buildPayload_eq_error_of_checkBlock_eq_error {parent : RecentBlock} {par
     buildPayload chain attributes choices transactions = .error error := by
   simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, hc, bind, Except.bind, Except.mapError]
 
-/-- A build whose filled header disagrees with what its body gave fails with the first such error.
--/
+/-- A build whose filled header disagrees with its body's result fails with the first such error. -/
 theorem buildPayload_eq_error_of_outputChecks_eq_error {parent : RecentBlock} {parentHash : Hash32}
     -- The result of a body and an error of a block.
     {result : BodyResult fork} {error : BlockError}
@@ -529,12 +529,13 @@ theorem buildPayload_eq_error_of_outputChecks_eq_error {parent : RecentBlock} {p
     (hc : checkBlock chain.config false chain.recent
       ⟨fillHeader (buildHeader chain.config parent parentHash attributes choices) result.output
         result.roots, transactions, [], attributes.withdrawals⟩ = .ok ())
-    -- A check of the filled header against the body fails, first with the error `error`.
+    -- The first check of the filled header against the body that fails gives `error`.
     (hf : firstFailure (outputChecks
       (fillHeader (buildHeader chain.config parent parentHash attributes choices) result.output
         result.roots) result.output result.roots) = .error error) :
-    -- The build fails with that error, which only a blob gas used of 2^64 or more can cause.
+    -- The build fails with that error.
     buildPayload chain attributes choices transactions = .error error := by
+  -- After a body that runs, only a blob gas used of 2^64 or more makes the filled header disagree.
   simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, hc, hf, bind, Except.bind, Except.mapError]
 
 /-- A build on a chain with no recent block fails for a missing parent, with no head to apply. -/
