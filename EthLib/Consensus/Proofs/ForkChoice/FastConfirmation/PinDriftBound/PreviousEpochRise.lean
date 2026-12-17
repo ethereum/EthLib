@@ -1657,10 +1657,6 @@ private theorem previousOnlyKeys_uncharged_key
         -- Add an upward band for each due consolidation entry of the finalized state to `v`.
         Internal.bandX fin highC v.toNat) := by
   -- Its exit is assigned at the split.
-  --
-  -- From Electra its deposits on C's run are postponed, so only proposer credits count.
-  --
-  -- Before Electra a block deposit can top it up, and the cap that R's charge reads bounds it.
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨u, foundU, activeBefore, notNow⟩ := previousOnlyKeys_previous_only h member
   have exitU := ((previous_only_iff_exit counted u).mp ⟨activeBefore, notNow⟩).2
@@ -1673,6 +1669,7 @@ private theorem previousOnlyKeys_uncharged_key
     obtain ⟨c, listed, index, -⟩ := Internal.Run.charge_of_exit tailC v.toNat
       (fun w hw => absurd (Array.getElem?_eq_some_iff.mp hw).1 out) u foundU assignedU
     exact uncharged ⟨c, listed, index⟩
+  -- Before Electra a block deposit can top it up, and the cap that R's charge reads bounds it.
   by_cases electra : .pectra ≤ fork
   swap
   · -- before Electra the key's effective balance is at most the cap that R's charge reads
@@ -1689,6 +1686,7 @@ private theorem previousOnlyKeys_uncharged_key
     have eCeq : countedBalance counted v =
         effectiveAt (⟨fork, counted⟩ : ForkedBeaconState preset) v.toNat := rfl
     omega
+  -- From Electra its deposits on C's run are postponed, so only proposer credits count.
   have exitEq : exitingBalance pulled v = pulledBalance pulled v := by
     unfold exitingBalance
     simp only [electra, ↓reduceIte]
@@ -1938,8 +1936,6 @@ private theorem beyond_key
       -- Add an upward band for each due consolidation entry of the finalized state to `v`.
       Internal.bandX fin highC v.toNat := by
   -- The key is not in R's registry, so its flow gain is charged when the largest rate is low.
-  --
-  -- The low rate bounds how much the credits can compound.
   classical
   obtain ⟨toPulled⟩ := h.toPulled
   have grows : split.validators.data.size ≤ pulled.validators.data.size :=
@@ -1952,6 +1948,7 @@ private theorem beyond_key
     show v.toNat ∉ Finset.range pulled.validators.data.size
     rw [Finset.mem_range]
     omega
+  -- The low rate bounds how much the credits can compound.
   have lowGain : (pinTerms config pulled anc fin).gainHigh = false :=
     Bool.eq_false_iff.mpr fun high => gainHigh_eq_true_iff.mp high low
   exact Internal.created_key_ceiling h tail fromFin tailC highC endEpochC replayedC
@@ -1985,10 +1982,6 @@ theorem budget_csUnits
       ∑ v ∈ createdSlashed counted split,
         Internal.unitK (pinTerms config pulled anc fin) tailC highC eventsC events eventsF v.toNat
           := by
-  -- Each created slashed key was created by a deposit of C's run.
-  --
-  -- So its flows are positive and its unit is one.
-  --
   -- The reserve already counts a rounding unit for the deposit that creates the key.
   split_ifs
   · exact Nat.zero_le _
@@ -2001,6 +1994,7 @@ theorem budget_csUnits
   refine Finset.mem_filter.mpr ⟨inCS, ?_⟩
   obtain ⟨-, absent, -⟩ := Finset.mem_filter.mp inCS
   obtain ⟨w, found, live⟩ := isActiveAt_eq_true_iff.mp active
+  -- The key comes from a deposit of C's run, so its flows are positive and its unit is one.
   have deposit := Internal.created_deposit h fromFin replayedF tailC highC endEpochC
       replayedC
     ⟨w, found, Consensus.Internal.assigned_of_active live, activationLe_of_active live⟩ absent
@@ -2134,12 +2128,6 @@ private theorem whist_created
       0 < (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) i highC tailC) +
         Internal.topUpScan tailC highC i := by
   -- Its exit is assigned on C's run, so the run holds its departure charge.
-  --
-  -- The charge's step activates the key, and the activation is at most C's epoch.
-  --
-  -- A key created on C's branch and active at C has a deposit on that branch.
-  --
-  -- Before Electra it can be a block deposit.
   classical
   intro i member
   obtain ⟨toFin⟩ := h.toFin
@@ -2157,6 +2145,7 @@ private theorem whist_created
     cases found
   obtain ⟨c, cMember, cIndex, -⟩ := Internal.Run.charge_of_exit tailC i unset _
     foundC exitAssigned
+  -- The charge's step activates the key, and the activation is at most C's epoch.
   obtain ⟨a, b, pre, step, post, -, vv, ww, found, foundB, -, set, activated, -, -⟩ :=
     Internal.charge_activated (x := ⟨fork, split⟩) h.altair tailC c (tailC.departure_charge_site c
       cMember)
@@ -2193,6 +2182,7 @@ private theorem whist_created
   have actLe : counted.validators.data[i].activationEpoch ≤ getCurrentEpoch counted := by
     rw [actEq]
     exact UInt64.le_iff_toNat_le.mpr (Nat.le_trans (UInt64.le_iff_toNat_le.mp activated) epochLe)
+  -- A created key active at C has a deposit on C's branch, which can be a block one before Electra.
   have := Internal.created_deposit h fromFin replayedF' tailC highC endEpochC replayedC
     (v := UInt64.ofNat i)
     ⟨counted.validators.data[i], by rw [same]; exact foundC, by rw [actEq]; exact notFar, actLe⟩
@@ -2215,11 +2205,11 @@ private theorem whist_seat
     (T : Finset ℕ) :
     -- Over `T`, each key adds its rounding slack for a sync debit on `fromFin` or R's run.
     ∑ i ∈ T, (Internal.bandR (eventsF ++ events) i +
-      -- A key whose exit epoch at R is at most the finalized epoch may add more.
+      -- A key whose exit epoch at R is at most the epoch of `fin` may add more.
       if (pinTerms config pulled anc fin).exitBeforeFin i = true then
         -- It adds an upward band if it has a sync credit on `fromFin`.
         (if 0 < Internal.syncCr eventsF i then preset.upwardBand else 0) else 0) ≤
-      -- The bound is twice a product, whose first factor is the periods from `fin` to R, plus 2.
+      -- The bound is twice a product: first the epochs from `fin` to R's next in periods, plus 2.
       2 * (((pinTerms config pulled anc fin).depthFin /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
         -- Each period has a committee of seats.
@@ -2227,8 +2217,6 @@ private theorem whist_seat
           -- Each seat counts one increment plus the downward band.
           (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + preset.downwardBand)) := by
   -- A key with a band holds a seat on the run from the finalized state to R.
-  --
-  -- An exited key's shared credit is a gross credit of that run, and the key is no proposer on it.
   classical
   obtain ⟨toFin⟩ := h.toFin
   have finSplit : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
@@ -2265,6 +2253,7 @@ private theorem whist_seat
         have credit : 0 < Internal.syncCr eventsF i := by
           by_contra none
           simp [none] at nonzero
+        -- Its shared credit is gross on that run, and an exited key proposes nothing on it.
         have gross := Internal.syncCr_gross_shared fromFin tail high replayedF i credit
         rcases hBS i gross with proposer | seat
         · exfalso
@@ -2526,8 +2515,9 @@ private theorem flow_whist
               eventsC eventsF events fin i) :
     -- Some budget `WB` gives the pin's gain on its other credits, as follows.
     ∃ WB : ℕ, (pinTerms config pulled anc fin).otherGain =
-        -- Take 3 times `WB` plus the sync envelope at R's total for each seat of both windows.
+        -- Take 3 times `WB` plus the envelope at R's total per seat of each slot counted below.
         (3 * (WB + (((pinTerms config pulled anc fin).depth +
+          -- The slots are those of the depth and of the epochs from `fin` to R's next.
           ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat)) *
             preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *
               PinTerms.syncEnvelope preset
@@ -2542,11 +2532,8 @@ private theorem flow_whist
       -- The whistleblower credits of any set of keys on C's run are at most `WB`.
       ∀ keys : Finset ValidatorIndex, ∑ v ∈ keys, Internal.whistC tailC highC v.toNat ≤ WB := by
   -- The base reads each key of R's registry at its bound, once more for each slashing increment.
-  --
-  -- It reads each deposited or created key at the largest cap of the fork.
-  --
-  -- The reserve includes both the balance at the slashing and the slack in that bound.
   classical
+  -- It reads each deposited or created key at the largest cap of the fork.
   have count := Internal.whist_count h tailC highC replayedC
     (whist_created h fromFin high endEpoch replayedF tailC highC endEpochC replayedC)
   set t := pinTerms config pulled anc fin with ht
@@ -2562,6 +2549,7 @@ private theorem flow_whist
     ((getTotalActiveBalance pulled).toOption.getD 0).toNat
     with henv
   set W := (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat with hW
+  -- The reserve includes both the balance at the slashing and the slack in that bound.
   set Sx := ∑ i ∈ t.positions, max (max (max (t.ebUp i) (balanceAt pulled i + t.rise i)) (t.bF i))
     (PinTerms.exitedCap anc pulled i) with hSx
   -- The deposits charged at the cap are the deposit recipients of the window at the fork's cap.

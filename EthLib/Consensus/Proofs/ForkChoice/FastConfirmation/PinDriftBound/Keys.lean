@@ -366,7 +366,7 @@ private theorem effective_floor_update {f : Fork} {s t : BeaconState preset f}
 
 /-- One slot step keeps the lower bound, given the balance and the cap after it. -/
 private theorem effective_floor_slot {f : Fork} {s t : BeaconState preset f}
-    -- One slot step takes `s` to `t`; only its epoch transition can change an effective balance.
+    -- One slot step takes `s` to `t`.
     (ok : advanceSlot config checks s = .ok t) (i capLow low : ℕ)
     -- The key is in the registry of `s`.
     (inside : i < s.validators.data.size)
@@ -389,6 +389,7 @@ private theorem effective_floor_slot {f : Fork} {s t : BeaconState preset f}
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have advance := run.epochedOk
   rw [cachedEq] at advance
+  -- Only the epoch transition of the slot step can change an effective balance.
   obtain ⟨_, advance⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases advance
   · obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch advance
     have insideTail : i < run.epoched.validators.data.size := Nat.lt_of_lt_of_le inside life
@@ -1342,7 +1343,7 @@ theorem Run.effective_floor_rounded {x y : ForkedBeaconState preset}
     (balanceFloor : ∀ z ∈ tail.balancePath, floor ≤ actualBalanceAt z i)
     -- The key's cap is at least `capLow` at every state of the balance path of the run.
     (capFloor : ∀ z ∈ tail.balancePath, capLow ≤ PinTerms.capAt z i) :
-    -- The final effective balance is at least the least of the first, `capLow` and rounded `floor`.
+    -- The final effective balance is at least the least of the first, `capLow` and `floor` rounded.
     min (effectiveAt x i) (min capLow (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt y i :=
   (PinDrift.Internal.Run.effective_floor_pair tail indexable fits i inside floor capLow 0 0 0 0).1
@@ -1610,7 +1611,7 @@ private theorem blockReplay_invariant {f : Fork}
     -- An event of neither deposits nor consolidations keeps `P`; no block records the latter.
     (ordinary : ∀ (l : List (BalanceEvent preset)) (e : BalanceEvent preset),
       e.source ≠ .deposits → e.source ≠ .consolidations → P l → P (l ++ [e]))
-    -- The event of a deposit that takes `s` to `t` keeps `P`; only deposits record `.deposits`.
+    -- The event of a deposit that takes `s` to `t` keeps `P`, and only deposits record that source.
     (deposit : ∀ (l : List (BalanceEvent preset)) (s t : BeaconState preset f)
       (before : f < .hegota) (dep : Deposit) (credit debit : ℕ), P l →
       processDeposit config checks before s dep = .ok t →
@@ -1921,7 +1922,7 @@ theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x
     (electra : .pectra ≤ x.fork) (high : ℕ)
     -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
-    -- A deposit event raises no balance, or it is in the events of a slot step of the run.
+    -- A deposit event raises no balance, or a slot step records it and it spares exiting keys.
     (∀ e ∈ events, e.source = .deposits → PinDrift.Internal.Located tail e) ∧
       -- A consolidation event is in the events of a slot step of the run, as no block records one.
       (∀ e ∈ events, e.source = .consolidations →
@@ -2275,7 +2276,7 @@ private theorem pass_step_targets {x : ForkedBeaconState preset} {high : ℕ} {f
     -- For some count `r`, the queue at `t` has the shape past the first `n + r` entries of X's.
     ∃ r, Shape (x.state.pendingConsolidations facts.electraX).data.toList
         (getCurrentEpoch x.state) (n + r) t ∧
-      -- Each validator of `p` stays at its index in `t`, with its assigned epochs.
+      -- Each validator of `p` stays at its index in `t`, with its assigned epochs unchanged.
       RegistryLifecycle p t ∧
       -- The credits to `T` are at most the caps at X of the entries read whose target is in `T`.
       ∀ T : Finset ℕ, creditedAt T p t ≤
@@ -2657,7 +2658,7 @@ theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState prese
     (high : ℕ) {events : List (BalanceEvent preset)}
     -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events) (i : ℕ)
-    -- Before each deposit event of a slot step, the key has an exit and is not yet withdrawable.
+    -- Before each slot-step deposit, key `i` has an assigned exit and is not yet withdrawable.
     (exitedAt : ∀ {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w),
       tail.Contains (Step.slot ok) → ∀ {es : List (BalanceEvent preset)},
         (Step.slot ok : Step config checks u w).balanceEvents = .ok es →
@@ -3019,11 +3020,11 @@ private theorem step_arith_slash (b' b cap K band pass X sl Q Bq φt φt1 pen EB
     (seg : min b' cap ≤ b + pass + X + sl)
     -- The penalty is at most `EB / Q`.
     (hsl : Q * sl ≤ EB)
-    -- The effective balance `EB` lies within the band above the balance after the epoch.
+    -- The effective balance `EB` is at most the balance at the epoch's start plus the band.
     (hyst : EB ≤ b' + band)
     -- The effective balance `EB` is at most the cap.
     (hcapEB : EB ≤ cap)
-    -- The pass rate is at most `EB * (pen + 1) / φt`.
+    -- The pass is at most `EB * (pen + 1) / φt`.
     (pr : pass * φt ≤ EB * (pen + 1))
     -- Here `φt = φt1 + pen` is the floor before the epoch, and `φt1` the floor after it.
     (ph : φt = φt1 + pen)
@@ -3546,7 +3547,7 @@ private theorem Ctx.step_facts {g x m : ForkedBeaconState preset} {high : ℕ}
         (maxEffectiveBalanceAtFork preset m.fork val).toNat ∧
       -- The cap of `val` is at least the key's effective balance at `m`.
       effectiveAt m i ≤ (maxEffectiveBalanceAtFork preset m.fork val).toNat ∧
-      -- The charge covers the minimum stake plus the downward band after division by the quotient.
+      -- The quotient times the charge covers `MAX_EFFECTIVE_BALANCE` plus the downward band.
       preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand ≤
         (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           ((preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
@@ -3576,7 +3577,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
     (c : Ctx config checks g x high) (hm : Run config checks x m)
     -- The run `pre` goes from `m` to `z`, and a slot step takes `z` to `n`.
     (pre : Run config checks m z) (ok : advanceSlotAcross config checks z = .ok n)
-    -- The fork of `n` is at most the fork `top` of the context.
+    -- The fork of `n` is at most the top fork of the context.
     (below : n.fork ≤ c.top)
     -- The step ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
@@ -3761,7 +3762,7 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
 private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
     -- The context `c` holds for the window from X; the run `hm` reaches `m`, and `seg` then `n`.
     (c : Ctx config checks g x high) (hm : Run config checks x m) (seg : Run config checks m n)
-    -- The fork of `n` is at most the fork `top` of the context.
+    -- The fork of `n` is at most the top fork of the context.
     (below : n.fork ≤ c.top)
     -- The run ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
@@ -3936,7 +3937,7 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
     (c : Ctx config checks g x high) (hz : Run config checks x z) (rm : Run config checks z m)
     -- The run `ins` goes from `m` to `p`, and a slot step takes `p` to `n`.
     (ins : Run config checks m p) (ok : advanceSlotAcross config checks p = .ok n)
-    -- The fork of `n` is at most the fork `top` of the context.
+    -- The fork of `n` is at most the top fork of the context.
     (below : n.fork ≤ c.top)
     -- The step ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
@@ -4046,7 +4047,7 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
 private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high : ℕ}
     -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    -- The fork of the end `y` of the climb is at most the top fork of the context.
     (below : y.fork ≤ c.top)
     -- The climb ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -4124,7 +4125,7 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
 private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
     -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    -- The fork of the end `y` of the climb is at most the top fork of the context.
     (below : y.fork ≤ c.top)
     -- The climb ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -4233,7 +4234,7 @@ private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
 private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
     -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    -- The fork of the end `y` of the climb is at most the top fork of the context.
     (below : y.fork ≤ c.top)
     -- The climb ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -4256,7 +4257,7 @@ private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
     (lt : (getCurrentEpoch p.state).toNat < (getCurrentEpoch y.state).toNat) :
     -- The run `rp` replays to `events`, from its steps that start at an epoch at most `high + 1`.
     ∃ events, rp.balanceEvents high = .ok events ∧
-      -- The balance at `p` plus debits is at least `2/3` of the maximum less penalty, band and 1.
+      -- Its balance at `p` plus debits is at least `2/3` of the maximum, less its penalty, band, 1.
       2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4342,7 +4343,7 @@ private theorem keyDebits_le_of_prefix (i : ℕ) {a b : List (BalanceEvent prese
 private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : ℕ}
     -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    -- The fork of the end `y` of the climb is at most the top fork of the context.
     (below : y.fork ≤ c.top)
     -- The climb ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -4365,7 +4366,7 @@ private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : �
     (lt : (getCurrentEpoch p.state).toNat < (getCurrentEpoch y.state).toNat)
     -- The debits are those of the run `rp` then `rest`, which contains `p`, replayed to `Ef`.
     {Ef : List (BalanceEvent preset)} (hEf : (rp.append rest).balanceEvents high = .ok Ef) :
-    -- The balance at `p` plus debits is at least `2/3` of the maximum less penalty, band and 1.
+    -- Its balance at `p` plus debits is at least `2/3` of the maximum, less its penalty, band, 1.
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4382,7 +4383,7 @@ private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : �
 private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : ℕ}
     -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    -- The fork of the end `y` of the climb is at most the top fork of the context.
     (below : y.fork ≤ c.top)
     -- The climb ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -4408,7 +4409,7 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
     {Ef : List (BalanceEvent preset)}
     -- The run `pre0` and the step replay to `Ef`, from steps that start by epoch `high + 1`.
     (hEf : (pre0.snoc (Step.slot ok)).balanceEvents high = .ok Ef) :
-    -- The balance at `n` plus debits is at least `2/3` of the maximum less penalty, band and 1.
+    -- Its balance at `n` plus debits is at least `2/3` of the maximum, less its penalty, band, 1.
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4447,7 +4448,7 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
 private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ}
     -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    -- The fork of the end `y` of the climb is at most the top fork of the context.
     (below : y.fork ≤ c.top)
     -- The climb ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -4477,7 +4478,7 @@ private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ
     ∀ p ∈ (pre0.snoc (Step.slot ok)).balancePath,
       -- The key is in the registry at `p`.
       (∃ val, p.state.validators.data[i]? = some val) ∧
-        -- The balance at `p` plus debits is at least `2/3` of the maximum less penalty, band and 1.
+        -- Its balance at `p` plus debits is at least 2/3 of the maximum, less its penalty, band, 1.
         2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
           preset.MAX_EFFECTIVE_BALANCE.toNat /
             (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4567,6 +4568,7 @@ theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
     (caps : CapOrder preset)
     -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run `pre` goes from X to `z`.
     (pre : Run config checks x z)
     -- At `z`, the key `i` holds the validator `v0`.
     (i : ℕ) {v0 : Validator} (found0 : z.state.validators.data[i]? = some v0)

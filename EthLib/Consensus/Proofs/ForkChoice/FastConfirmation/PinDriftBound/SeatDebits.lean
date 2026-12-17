@@ -435,8 +435,6 @@ private theorem block_syncDebits_le {fork : Fork} {a t : BeaconState preset fork
       PinDrift.Internal.syncSeatMoves debited moving events ≤
         preset.SYNC_COMMITTEE_SIZE.toNat * PinTerms.syncEnvelope preset total) := by
   -- The sync pass is the last pass of the replay, and no other pass records a sync event.
-  --
-  -- It reads the total of the state after the block, since a sync aggregate changes only balances.
   obtain ⟨c, rest, aggregate, credit, debit, rfl, silent, silentCredit, synced⟩ :=
     PinDrift.Internal.blockStep_sync_split altair replayed
   obtain ⟨reward, proposer, rewardOk, proposerOk, -, debits, moves⟩ :=
@@ -452,6 +450,7 @@ private theorem block_syncDebits_le {fork : Fork} {a t : BeaconState preset fork
       0⟩)
       (DirectSafety.Apriori.Internal.keys_debits_le keys
         ⟨.sync, ⟨fork, c⟩, ⟨fork, t⟩, 0, 0⟩)).trans moves
+  -- It reads the total of the state after the block, since a sync aggregate changes only balances.
   obtain ⟨balances, rfl⟩ := processSyncAggregate_eq synced
   have reads := rewardOk
   simp only [syncParticipantReward, bind_ok_iff, liftAccessor_ok] at reads
@@ -609,11 +608,10 @@ theorem block_deposit_zero {f : Fork} {u w : BeaconState preset f}
     ((es.filter fun e => decide (e.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0
       := by
   -- In Electra, deposits are credited in the epoch processing, so in slot steps.
-  --
-  -- A block step only queues deposit requests.
   refine List.sum_eq_zero fun c member => ?_
   obtain ⟨e, inFilter, rfl⟩ := List.mem_map.mp member
   obtain ⟨inList, isDeposit⟩ := List.mem_filter.mp inFilter
+  -- A block step only queues deposit requests.
   have unconditional := PinDrift.Internal.blockStep_unconditional electra replayed e inList
     (of_decide_eq_true isDeposit) i
   unfold PinDrift.Internal.keyCredit

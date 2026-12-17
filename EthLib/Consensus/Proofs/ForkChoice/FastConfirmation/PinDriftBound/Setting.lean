@@ -141,7 +141,7 @@ theorem base0_of_found (config : Config) (pulled anc fin : BeaconState preset fo
 
 /-- The loss bound for a finalized key includes its starting shortfall and leak. -/
 theorem drop_of_found (config : Config)
-    -- The pulled-up state, the state of its target block and that block's finalized state.
+    -- The pulled state, the state of its target block and that block's finalized state.
     (pulled anc fin : BeaconState preset fork)
     -- A registry position and a validator.
     {i : ℕ} {val : Validator}
@@ -154,8 +154,9 @@ theorem drop_of_found (config : Config)
           (effectiveAt (⟨fork, fin⟩ : ForkedBeaconState preset) i -
             actualBalanceAt (⟨fork, fin⟩ : ForkedBeaconState preset) i +
             preset.EFFECTIVE_BALANCE_INCREMENT.toNat) i + 1) +
-        -- The second term is the depth times one more than the leak at its start plus an increment.
+        -- The second term has a factor for each epoch from `fin` to R's next.
         ((getCurrentEpoch pulled).toNat + 2 - (getCurrentEpoch fin).toNat) *
+          -- Each factor is one more than the leak at its start plus an increment.
           ((pinTerms config pulled anc fin).leakAt
             ((pinTerms config pulled anc fin).base0 i +
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat) i + 1) +
@@ -1033,7 +1034,7 @@ private theorem block_event_credit {g : ForkedBeaconState preset} {fork : Fork}
       (if e.source = .rewards ∨ e.source = .consolidations then Internal.keyCredit i e else 0) +
         -- The second term is its credit in a slashings event, and the third its sync credit.
         (if e.source = .slashings then Internal.keyCredit i e else 0) + Internal.syncCredit i e +
-        -- The fourth is its credit in a deposits event, nonzero only before Electra.
+        -- The fourth is its credit in a deposits event.
         (if e.source = .deposits then Internal.keyCredit i e else 0) := by
   intro e member
   obtain ⟨-, positive⟩ := Step.balanceEvents_credit_sources_any_fork
@@ -1047,6 +1048,7 @@ private theorem block_event_credit {g : ForkedBeaconState preset} {fork : Fork}
   · simp [sl]
   by_cases sy : e.source = .sync
   · simp [sy, Internal.syncCredit, Internal.keyCredit]
+  -- A deposits event of a block credits a key only before Electra.
   by_cases dp : e.source = .deposits
   · rw [ite_eq_left_of_eq_true _ _ (eq_true dp)]
     omega
@@ -1779,7 +1781,7 @@ private theorem PassCredits.record {f : Fork} {proposer : ℕ} {source : Balance
     {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
     -- The replay before and after the pass.
     {pre post : BalanceReplay preset f}
-    -- The earlier events credit no key but the proposer, from the sources that matter.
+    -- No earlier event is sync or consolidation, and rewards or slashings credit only the proposer.
     (held : PassCredits proposer pre.2)
     -- Recording the pass turns `pre` into `post`.
     (ok : recordBalance source limits action pre = .ok post)
@@ -1792,7 +1794,7 @@ private theorem PassCredits.record {f : Fork} {proposer : ℕ} {source : Balance
       ∀ i, proposer ≠ i →
         actualBalanceAt (⟨f, t⟩ : ForkedBeaconState preset) i ≤
           actualBalanceAt (⟨f, pre.1⟩ : ForkedBeaconState preset) i) :
-    -- The events after the pass credit no key but the proposer, from the sources that matter.
+    -- The same holds for the events after the pass.
     PassCredits proposer post.2 := by
   obtain ⟨_, _, _, computed, events⟩ := recordBalance_single ok
   rw [events]
@@ -2193,13 +2195,14 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
     -- There is a set `K` of at most one key.
     ∃ K : Finset ℕ, K.card ≤ 1 ∧
-      -- Each key of `K` is the proposer that `s` reads, whose sync credit may count here.
+      -- Each key of `K` is the proposer that `s` reads.
       (∀ k ∈ K, ∃ p, getBeaconProposerIndex s = .ok p ∧ p.toNat = k) ∧
-      -- Take a positive credit outside deposits, which credit their key at once before Electra.
+      -- Take a positive credit of a key in an event outside deposits.
       ∀ e ∈ events, e.source ≠ .deposits → ∀ i, 0 < Internal.keyCredit i e →
       -- The key is in `K`, or the event is sync and the key holds a seat of the committee in `t`.
       i ∈ K ∨ (e.source = .sync ∧ ∃ altair : .altair ≤ f, ∃ w, t.validators.data[i]? = some w ∧
         w.pubkey ∈ (t.currentSyncCommittee altair).value.pubkeys.toList) := by
+  -- Deposits are left out, since before Electra they credit their key at once.
   obtain ⟨c, rest, altair, aggregate, credit, debit, split, read, synced, passes, header⟩ :=
     blockStep_proposer_credits apart altair replayed
   have bounded := step_events_bounded shared genesis (Step.block engine signed due ok)
@@ -2208,6 +2211,7 @@ theorem block_gross_keys {g : ForkedBeaconState preset}
   have matchedT : BalancesMatch run.result :=
     (frame_processBlock run.processedOk).balancesMatch
       (run_justified_separated shared genesis).1.balancesMatch
+  -- The set holds the proposer, whose sync credit may count here.
   refine ⟨{signed.message.proposerIndex.toNat}, by simp,
     fun k hk => ⟨_, header, (Finset.mem_singleton.mp hk).symm⟩,
     fun e member notDeposit i positive => ?_⟩
@@ -3247,13 +3251,13 @@ private theorem position_in_prefix {f f' : Fork} {x : BeaconState preset f}
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The keys that a sync aggregate debits on both branches fit the committees of their periods. -/
 theorem seat_union_card
-    -- The states form the setting of the pin.
+    -- The setting of the pin's drift bound holds.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
-    -- R's run from the split to the pulled-up state.
+    -- R's run from the split to the pulled state.
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
-    -- C's run from the split to the counting state, and two epochs for the replays.
+    -- C's run from the split to the counted state, and two epochs for the replays.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (high highC : ℕ)
     -- Three lists of events.
     {events eventsF eventsC : List (BalanceEvent preset)}
@@ -3282,7 +3286,7 @@ theorem seat_union_card
       (((getCurrentEpoch pulled).toNat + 1) /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
         (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1 +
-      -- Add the depth from the finalized checkpoint, two epochs past the call, in whole periods.
+      -- Add the depth, from `anc`'s finalized checkpoint to two past R's epoch, in whole periods.
       ((getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat) /
         max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) := by
   -- The first two committees of R's run are the current and next ones at the split.
@@ -3605,7 +3609,7 @@ private theorem banded_keys_le (h : Setting config checks g split fin pulled anc
 
 /-- The keys that a run from the split credits. -/
 theorem credited_keys_le
-    -- The states form the setting of the pin.
+    -- The setting of the pin's drift bound holds.
     (h : Setting config checks g split fin pulled anc counted V)
     -- A run from the split to a state `x`, and an epoch `high`.
     {x : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, x⟩) (high : ℕ) :
