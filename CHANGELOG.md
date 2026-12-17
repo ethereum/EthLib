@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the header proofs of history files are decoded and checked against the roots that a verifier trusts.
+- In Lean, the header proofs of history files are decoded and checked against the roots that a verifier trusts ([#6527](https://github.com/ethereum/EthLib/pull/6527)).
   `verifyHeaderProof` (new, `Execution/History/HeaderProof.lean`) checks the five typed proofs of ere files, and `verifyEreBlock` the proof of an ere block.
   `verifyE2hsProof` checks the proof of an e2hs header, in the form of the [Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header) that the e2hs document pins.
   `checkEpochRoot` checks the accumulator of an era1 or ere file against the epoch roots of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643), and `frozenAccumulatorRoot` gives the root that EIP-7643 fixes.
