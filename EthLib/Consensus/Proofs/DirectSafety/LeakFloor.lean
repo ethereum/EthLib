@@ -264,7 +264,7 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
-    -- The key `i` holds the validator `v` at `x`.
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
@@ -321,7 +321,7 @@ private theorem retained_of_recent {g m : ForkedBeaconState preset}
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The key `i` holds the validator `u` at `m`.
+    -- The index `i` holds the validator `u` at `m`.
     {i : Nat} {u : Validator} (atM : m.state.validators.data[i]? = some u)
     -- That validator is active at the current or the previous epoch of `m`.
     (recentM : isActiveValidator u (getCurrentEpoch m.state) = true ∨
@@ -359,11 +359,11 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
-    -- The key `i` holds the validator `v` at `x`.
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
-    -- The floor `low` is at most the largest effective balance of that validator at `x`.
+    -- The floor `low` is at most the cap on the effective balance of that validator at `x`.
     (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
     -- Take an event that is not a slashing and starts in the recent support of the key.
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
@@ -426,7 +426,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
-    -- The key `i` holds the validator `v` at `x`.
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- That validator is active at the current epoch of `x`, and `low` is any floor.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) (low : Nat) :
@@ -434,7 +434,7 @@ private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
       -- For a withdrawal or excess event, `low` is at most the cap of the key before it.
       ((e.source = .withdrawals ∨ e.source = .excess) →
-        -- From Gloas the payload of the parent may raise that cap before the sweep.
+        -- The cap is read before the event, since from Gloas the parent payload may raise it.
         ∀ w, e.before.state.validators.data[i]? = some w →
           low ≤ (maxEffectiveBalanceAtFork preset e.before.fork w).toNat) →
       -- The balance after it plus its debits is at least the floor, or the balance before if lower.

@@ -921,7 +921,7 @@ theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
 private theorem CheckSite.deposited_after {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -953,7 +953,7 @@ private theorem CheckSite.deposited_after {g a : ForkedBeaconState preset}
 private theorem CheckSite.deposited {g a : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1003,7 +1003,7 @@ private theorem mem_validatorKeys_of_mapM_getValidator {fork : Fork}
 theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1039,7 +1039,7 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
 theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : Hash32}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1078,7 +1078,7 @@ theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : 
 theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1146,7 +1146,7 @@ private theorem syncAggregateChecks_currentSyncCommittee {g a : ForkedBeaconStat
 theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1179,7 +1179,7 @@ theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
 theorem syncAggregateChecks_aggregatePubkeys {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1202,7 +1202,7 @@ theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_S
     {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1237,7 +1237,7 @@ theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_S
 theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1247,19 +1247,20 @@ theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
     -- They are those of an accepted sync check by a block of the run.
     (hpair : pair ∈ syncAggregateChecks run)
-    -- The check reads the keys `keys`; with a sum of 0 they may encode the point at infinity.
+    -- The check reads the keys `keys`.
     {keys : Array BLSPubkey}
     (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys) :
     -- Their scalars sum to the scalars of the keys of the members whose bit is set.
     (keys.toList.map Signatures.keyScalar).sum =
       ((pair.1.participantKeys pair.2.syncCommitteeBits).toList.map Signatures.keyScalar).sum :=
+  -- When those sum to 0, the check may read the encoding of the point at infinity, of scalar 0.
   syncParticipantPubkeys_keyScalar_sum (syncAggregateChecks_aggregatePubkeys initialized hpair) ok
 
 /-- From Altair, the sum of the keys that a sync check reads represents its signers' keys. -/
 theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :
@@ -1284,7 +1285,7 @@ theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
 theorem syncAggregateCalls_deposited {g a : ForkedBeaconState preset}
     -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The first state is at Phase0.
+    -- The first state is at Phase 0.
     {phase0 : g.fork = .phase0}
     -- The first state is the genesis built from those deposits.
     (initialized :

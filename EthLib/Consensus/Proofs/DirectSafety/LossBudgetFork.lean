@@ -51,7 +51,7 @@ private theorem active_penalties_le {gloas : Bool} {g x y : ForkedBeaconState pr
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The state `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
-    -- The tail replays to the balance events `events`, for its steps up to `high + 1`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- Sum the penalty debits of the events over the keys active and unslashed at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
@@ -76,7 +76,7 @@ private theorem active_partials_le {gloas : Bool} {g x y : ForkedBeaconState pre
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The state `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
-    -- The tail replays to the balance events `events`, for its steps up to `high + 1`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- Sum the pending partial withdrawal debits of the events over the keys active at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>

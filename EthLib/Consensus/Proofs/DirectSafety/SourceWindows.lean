@@ -146,7 +146,7 @@ theorem funding_window_of_stepsWith {x y : ForkedBeaconState preset}
     (unique : PubkeysDistinct y.state)
     -- The run ends at an epoch of at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    -- The run replays to the balance events `events`.
+    -- The run records `events` for its steps that start by the epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     -- Each step after `x` that meets the flag, with its events `added`, meets the bound below.
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
@@ -186,7 +186,7 @@ theorem funding_window_of_steps {x y : ForkedBeaconState preset}
     (unique : PubkeysDistinct y.state)
     -- The run ends at an epoch of at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    -- The run replays to the balance events `events`.
+    -- The run records `events` for its steps that start by the epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     -- Each step after `x` that ends before Gloas, with its events `added`, meets the bound below.
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →

@@ -789,23 +789,23 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard
 /-- The linear step of the mainnet envelope rate, with each churn and constant as a number. -/
 private theorem mainnetRate_linear {least cap unit exit consolidation windowExit
     windowConsolidation share exitGrowth consolidationGrowth growth w : Nat}
-    -- Three times each of the two growth shares fits in `growth`.
+    -- Three exit and three consolidation growth shares together are at most `growth`.
     (shares : 3 * exitGrowth + 3 * consolidationGrowth ≤ growth)
-    -- The window exit churn, at least the least churn `least`, passes `exit` by a share and `unit`.
+    -- The window exit churn, floored at `least`, is at most `exit` plus a share and `unit`.
     (exits : max least windowExit ≤ exit + exitGrowth + unit)
-    -- The window consolidation churn passes `consolidation` by a share and the increment `unit`.
+    -- The window consolidation churn is at most `consolidation` plus a share and `unit`.
     (consolidations : windowConsolidation ≤ consolidation + consolidationGrowth + unit)
     -- The consolidation churn of the window is at most its exit churn.
     (electraExits : windowConsolidation ≤ windowExit)
     -- The share floored at `least`, less `cap`, is at most the window consolidation churn.
     (electraConsolidations : max least share - cap ≤ windowConsolidation)
-    -- The weighted churn `w` is `2E/3 + A/3 + C`, with `A` the exit churn up to the activation cap.
+    -- The weighted churn `w` is `2 * exit / 3 + min(cap, exit) / 3 + consolidation`.
     (value : w = 2 * exit / 3 + min cap exit / 3 + consolidation) :
     -- The first term is twice the exit churn of the window, the larger of its two forms.
     2 * max (min cap (max least windowConsolidation)) (max least windowExit) +
         -- The second term is the activation churn of the window, the larger of its two forms.
         max (min cap (max least windowConsolidation)) (min cap (max least windowExit)) +
-        -- The third term is three consolidation churns of the window, less `3 * w`.
+        -- The third term is three consolidation churns of the window; `3 * w` comes off the sum.
         3 * max (max least share - cap) windowConsolidation - 3 * w ≤
       -- The sum is at most `growth`, six increments `unit` and 4.
       growth + 6 * unit + 4 := by
@@ -817,7 +817,7 @@ private theorem mainnetRate_arith {s t stake w : Nat}
     (least : 1000000000 ≤ t)
     -- The funded window `s` passes `t` by at most as much as `stake` does.
     (grow : s - t ≤ stake - t)
-    -- The weighted churn `w` is `2E/3 + A/3 + C`, with the mainnet churns of the total `t`.
+    -- The weighted churn `w` is `2E/3 + A/3 + C`: exit, activation and consolidation churns of `t`.
     (value : w =
       2 * (max 128000000000 (t / 32768) - max 128000000000 (t / 32768) % 1000000000) / 3 +
         min 256000000000
@@ -829,7 +829,7 @@ private theorem mainnetRate_arith {s t stake w : Nat}
         -- The second term is the activation churn of `s`, the larger of its two forms.
         max (min 256000000000 (max 128000000000 (s / 65536 / 1000000000 * 1000000000)))
           (min 256000000000 (max 128000000000 (s / 32768 / 1000000000 * 1000000000))) +
-        -- The third term is three consolidation churns of `s`, less `3 * w`.
+        -- The third term is three consolidation churns of `s`; `3 * w` comes off the sum.
         3 * max (max 128000000000 (s / 65536) - 256000000000)
           (s / 65536 / 1000000000 * 1000000000) - 3 * w ≤
       -- The sum is at most `9/65536` of the growth of `stake` over `t`, six increments and 4.
@@ -869,14 +869,14 @@ theorem gloasEnvelopeRate_sub_le_mainnet {x : ForkedBeaconState Preset.mainnet}
     (totalOk : getTotalActiveBalance x.state = .ok total)
     -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn Config.mainnet x.state = .ok churn)
-    -- The last epoch `high` of the window and the balance events `events` of its replay.
+    -- An epoch `high` and any list `events` of balance events.
     (high : Nat) (events : List (BalanceEvent Preset.mainnet)) :
     -- The envelope rate passes three weighted churns by at most the excess below.
     gloasEnvelopeRate (config := Config.mainnet) x high events - 3 * churn.toNat ≤
       -- The excess is `9/65536` of the growth of the funded window over the total at `x`.
       9 * (activeStakeWindowWith (config := Config.mainnet) true x high events - total.toNat) /
         65536 +
-        -- Each of the six churns adds one increment of rounding, and the weighted churn 4 Gwei.
+        -- Six churns add one increment of rounding each, and the weighted churn up to 4 Gwei.
         6 * 10 ^ 9 + 4 := by
   -- The three churns at `x` follow from its total active balance.
   obtain ⟨exit, activation, consolidation, exitOk, activationOk, consolidationOk, -, -, value⟩ :=

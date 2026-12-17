@@ -327,8 +327,7 @@ theorem exists_winsOn_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery p
   · -- Translate EthLib's aggregate check to the byte check at the message hash point.
     simpa only [SignatureChecks.bls, byteFastAggregateVerify_hashPoint] using haccept
 
-/-- When EthLib's aggregate check accepts a forgery on two runs, some call wins at concrete hashes.
--/
+/-- If EthLib's aggregate check accepts a forgery on two runs, some call wins at concrete hashes. -/
 theorem exists_wins_of_not_bls_aggregateSoundOn
     -- The output of an aggregate forger.
     (f : TwoRunsAggregateForgery preset)

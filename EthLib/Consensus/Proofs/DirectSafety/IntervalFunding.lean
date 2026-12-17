@@ -1818,7 +1818,7 @@ theorem sync_bounds_combined {fork : Fork} {s t : BeaconState preset fork}
         preset.SYNC_COMMITTEE_SIZE.toNat * (reward.toNat + proposer.toNat) ∧
       -- The debits are at most the committee size times the reward.
       balanceDebits s t ≤ preset.SYNC_COMMITTEE_SIZE.toNat * reward.toNat ∧
-      -- The credits and the debits together are at most the committee size times both.
+      -- Together they are at most the committee size times the reward plus the share.
       balanceCredits s t + balanceDebits s t ≤
         preset.SYNC_COMMITTEE_SIZE.toNat * (reward.toNat + proposer.toNat) := by
   obtain ⟨run, rfl⟩ := processSyncAggregate_ok ok
@@ -4279,7 +4279,7 @@ private theorem funding_deposit_spending_churn {fork : Fork} {s t : BeaconState 
     ∃ nextEpoch churn available finalizedSlot pass,
       -- The epoch after the current one does not overflow, and it is `nextEpoch`.
       liftArith (Uint64.addChecked (getCurrentEpoch s) 1) = .ok nextEpoch ∧
-      -- The deposit churn at `s` is `churn`; from Gloas it is the churn of activations alone.
+      -- The deposit churn at `s` is `churn`.
       depositChurnLimitAtFork config s = .ok churn ∧
       -- The pass over the queue, from its front, succeeds with `pass`.
       passPendingDeposits config checks (depositWaits s finalizedSlot) nextEpoch available
@@ -4304,14 +4304,14 @@ private theorem funding_deposit_spending_churn {fork : Fork} {s t : BeaconState 
 private theorem funding_deposit_spending {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- A flag for Gloas, which may be false only before Gloas.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     -- The pending deposits pass succeeds from `s` with `t`.
     (ok : processPendingDeposits config checks s electra = .ok t) :
     ∃ nextEpoch churn available finalizedSlot pass,
       -- The epoch after the current one does not overflow, and it is `nextEpoch`.
       liftArith (Uint64.addChecked (getCurrentEpoch s) 1) = .ok nextEpoch ∧
-      -- The deposit churn at `s` is `churn`; from Gloas it is the churn of activations alone.
+      -- The deposit churn at `s` is `churn`.
       depositChurnLimitAtFork config s = .ok churn ∧
       -- The pass over the queue, from its front, succeeds with `pass`.
       passPendingDeposits config checks (depositWaits s finalizedSlot) nextEpoch available
@@ -4620,7 +4620,7 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
     -- The stop test, the next epoch, the churn available, a consolidation queue and a selection.
     {nextEpoch : Epoch} {available : Gwei} (queue : List PendingConsolidation)
     (indices : Finset Nat) :
-    -- For any deposits, state `s`, amount processed, count, postponed deposits and pass:
+    -- Take any deposits, state `s`, amount processed, count, postponed deposits and pass.
     ∀ {deposits : List PendingDeposit} {s : BeaconState preset fork} {processed : Gwei}
       {count : Nat} {postponed : Array PendingDeposit} {pass},
       -- The pass over the deposits succeeds with `pass`.
@@ -4728,7 +4728,7 @@ private theorem funding_pass_potential {fork : Fork} {stop : PendingDeposit → 
 private theorem funding_pending_potential {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- A flag for Gloas, which may be false only before Gloas.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     -- A queue of pending consolidations and a set of selected registry positions.
     (queue : List PendingConsolidation) (indices : Finset Nat)
@@ -4785,7 +4785,7 @@ private theorem funding_pending_potential {fork : Fork} {s t : BeaconState prese
 theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The flag of the deposit cap, which must be set from Gloas on.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     -- Each validator of `s` has one balance.
     (matched : BalancesMatch s)
@@ -4795,7 +4795,7 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
     -- Extra supports that the potential also counts.
     (extra : List PendingConsolidation)
-    -- No extra source can withdraw yet, so deposits to it apply, not postponed, within the churn.
+    -- No extra source is withdrawable yet, so its deposits are applied, not postponed.
     (later : ∀ d ∈ extra, ∀ v, s.validators.data[d.sourceIndex.toNat]? = some v →
       (getCurrentEpoch s).toNat < v.withdrawableEpoch.toNat)
     -- The pending deposits pass succeeds from `s` with `t`.
@@ -4806,7 +4806,7 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
       fundingPotential s (fundingSources s ++ extra) + (s.depositBalanceToConsume electra).toNat +
         -- It adds the deposit cap, which bounds one epoch of churn.
         Apriori.depositCapFor config gloas +
-        -- It adds the withdrawn credit, still over the sources of the own queue of the state.
+        -- It adds the withdrawn credit, still over the sources of the state's own queue.
         withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
   let indices := (Finset.range s.validators.data.size).filter fun i =>
     (s.validators.data[i]?.map fun v =>
@@ -4853,7 +4853,7 @@ theorem funding_pending_funded_extra {fork : Fork} {s t : BeaconState preset for
 private theorem funding_pending_funded {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The flag of the deposit cap, which must be set from Gloas on.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     -- Each validator of `s` has one balance.
     (matched : BalancesMatch s)
@@ -4879,7 +4879,7 @@ private theorem funding_pending_funded {fork : Fork} {s t : BeaconState preset f
 theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The flag of the deposit cap, which must be set from Gloas on.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
     -- The withdrawal delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
@@ -4889,7 +4889,7 @@ theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
     (ordered : ExitsOrdered s)
     -- Each validator of `s` activates no later than it exits.
     (activation : ActivationExitOrder s)
-    -- The pending sources are distinct, activated, and keep their exit and withdrawal delay.
+    -- The pending sources are distinct, activated, with an assigned exit and the withdrawal delay.
     (pending : PendingConsolidationInvariant config s)
     -- The pending balances pass succeeds from `s` with `t`.
     (ok : processPendingBalances config checks s = .ok t) :
@@ -4919,7 +4919,7 @@ theorem funding_pending_balances {fork : Fork} {s t : BeaconState preset fork}
 private theorem funding_pass_selected {fork : Fork} {stop : PendingDeposit → Bool}
     -- The stop test, the next epoch, the churn available and a set of selected positions.
     {nextEpoch : Epoch} {available : Gwei} (indices : Finset Nat) :
-    -- For any deposits, state `s`, amount processed, count, postponed deposits and pass:
+    -- Take any deposits, state `s`, amount processed, count, postponed deposits and pass.
     ∀ {deposits : List PendingDeposit} {s : BeaconState preset fork} {processed : Gwei}
       {count : Nat} {postponed : Array PendingDeposit} {pass},
       -- The pass over the deposits succeeds with `pass`.
@@ -5074,7 +5074,7 @@ private theorem funding_pending_capacity_le {fork : Fork} {s t : BeaconState pre
 private theorem funding_pending_capacity {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    -- The flag of the deposit cap, which must be set from Gloas on.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     {gloas : Bool} (flag : gloas = false → fork < .glamsterdam)
     -- The pending deposits pass succeeds from `s` with `t`.
     (ok : processPendingDeposits config checks s electra = .ok t)
@@ -5109,8 +5109,10 @@ theorem _root_.EthLib.Consensus.Run.unassigned_assignment_resources
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The fork of `x` is Electra or later.
     (electra : .pectra ≤ x.fork)
-    -- The flag is set when the window reaches Gloas; the cap then covers the Gloas activation cap.
-    (gloas : Bool) (flag : gloas = false → u.fork < .glamsterdam) :
+    -- Whether the deposit cap covers the Gloas activation cap.
+    (gloas : Bool)
+    -- The flag is set when the window reaches Gloas.
+    (flag : gloas = false → u.fork < .glamsterdam) :
     -- A candidate is a position with no activation epoch at `x`, or past the registry of `x`.
     let candidate := fun i : Nat =>
       (x.state.validators.data[i]?.map (·.activationEpoch)).getD FAR_FUTURE_EPOCH =
@@ -5556,13 +5558,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     (replayed : step.balanceEvents = .ok events)
     -- A rate of churn per epoch.
     (rate : Nat → Nat)
-    -- The pending deposits of the epoch that the step processes read their churn.
-    --
-    -- They read it after the six stages before them.
-    --
-    -- That state has the validators and the slot of that input.
-    --
-    -- This hypothesis bounds that churn by the rate of the input's epoch.
+    -- The deposit churn read six stages into the epoch of `x` is at most the rate of that epoch.
     (capOk : ∀ (cached reset : BeaconState preset x.fork) churn,
       cached.validators = x.state.validators → cached.slot = x.state.slot →
       EpochTrace (EpochStage.action config checks)
@@ -5593,6 +5589,7 @@ private theorem funding_step_capacity_rate {x y : ForkedBeaconState preset}
     have kept := depositCarry_processBlock blockRun.processedOk
     simp only [fundingCarry, kept]
     omega
+  -- The only step that changes the carry processes the epoch of its input.
   | slot ok =>
     obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
     obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
@@ -5716,7 +5713,7 @@ theorem funding_run_bound_of
     (spent gained : BalanceEvent preset → Nat) {x y : ForkedBeaconState preset}
     -- A run from `x` to `y`.
     (tail : Run config checks x y)
-    -- The flag of the deposit cap, which must be set from Gloas on.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     -- The window ends with the epoch `high + 1`, and the run ends within it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -5752,7 +5749,7 @@ theorem funding_run_bound
     (spent gained : BalanceEvent preset → Nat) {x y : ForkedBeaconState preset}
     -- A run from `x` to `y`.
     (tail : Run config checks x y)
-    -- The churn of each epoch is at most the deposit cap, whose flag must be set from Gloas on.
+    -- Whether the deposit cap covers the Gloas activation cap, as it must from Gloas on.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
     -- The window ends with the epoch `high + 1`, and the run ends within it.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
@@ -5788,13 +5785,7 @@ theorem funding_deposit_run_rate {g x y : ForkedBeaconState preset}
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     -- A rate of churn per epoch.
     (rate : Nat → Nat)
-    -- This bounds the churn that the pending deposits of an epoch read by the rate of that epoch.
-    --
-    -- They read it after the six stages before them.
-    --
-    -- That state has the validators and the slot of the epoch's input `a`.
-    --
-    -- The branch reaches `a` by `epoch a ≤ high + 1`, and a step of the branch starts there.
+    -- The deposit churn at each branch step that starts by epoch `high + 1` is at most its rate.
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
       a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
@@ -5833,7 +5824,7 @@ private theorem funding_deposit_run {g x y : ForkedBeaconState preset}
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     -- A rate of churn per epoch.
     (rate : Nat)
-    -- At each step of the branch in the window, the deposit churn of the epoch is at most `rate`.
+    -- The deposit churn at each branch step that starts by epoch `high + 1` is at most `rate`.
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
       a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →
@@ -5863,7 +5854,7 @@ theorem funding_deposit_capacity_rate {g x y : ForkedBeaconState preset}
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
     -- A rate of churn per epoch.
     (rate : Nat)
-    -- The deposits read the churn six stages after each step start `a`, and it is at most `rate`.
+    -- The deposit churn at each branch step that starts by epoch `high + 1` is at most `rate`.
     (capOk : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ step : Step config checks a b, tail.Contains step →
       a.fork ≤ y.fork → (getCurrentEpoch a.state).toNat ≤ high + 1 →

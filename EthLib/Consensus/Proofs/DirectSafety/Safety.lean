@@ -681,7 +681,7 @@ theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState prese
     (starts : x.state.slot.toNat ≤ j.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     -- The checkpoints are equal.
     j = k ∨
-      -- Or the direct-safety bound holds, or SHA-256 collides in a header root or a root is zero.
+      -- Or 3 accountable stakes and 2 drifts cover the unslashed stake, or a root collides or is 0.
       AccountableOrHashEvidence shared left right j.epoch.toNat := by
   classical
   by_cases same : j = k

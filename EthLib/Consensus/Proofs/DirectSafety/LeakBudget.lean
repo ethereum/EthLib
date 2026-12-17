@@ -70,9 +70,9 @@ private theorem keyLoss_le_debits {gloas : Bool} {g x y : ForkedBeaconState pres
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The increment is positive and at most the upward band.
     (bands : preset.IncrementWithinUpwardBand)
-    -- The tail replays to the balance events `events`, for its steps up to `high + 1`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
-    -- The key `i` holds the validator `v` at `x`.
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
@@ -84,7 +84,7 @@ private theorem keyLoss_le_debits {gloas : Bool} {g x y : ForkedBeaconState pres
           ((effectiveAt x i - actualBalanceAt x i) +
             (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
             (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum) +
-        -- The second term is those debits: an escape inside the downward band pays from them.
+        -- The second term is those debits: an escape inside the band pays its increment from them.
         ((events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
           (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum) := by
   obtain ⟨-, -, -, -, -, -, guard, -⟩ := id supported
@@ -185,7 +185,7 @@ private theorem active_penalties_le {g x y : ForkedBeaconState preset}
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The tail replays to the balance events `events`, for its steps up to `high + 1`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- Sum the penalty debits of the events over the keys active and unslashed at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
@@ -208,7 +208,7 @@ private theorem active_partials_le {g x y : ForkedBeaconState preset}
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The tail replays to the balance events `events`, for its steps up to `high + 1`.
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
     -- Sum the pending partial withdrawal debits of the events over the keys active at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>

@@ -98,8 +98,7 @@ theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_headerCalls
   f.exists_hasDeposit_of_left_or_right
     (hcall.imp (verifyCalls_deposited f.initialized ·) (verifyCalls_deposited f.initialized ·))
 
-/-- When EthLib's header check accepts a forgery on two runs, a signed call wins at concrete hashes.
--/
+/-- If EthLib's header check accepts a two-run forgery, a signed call wins at concrete hashes. -/
 theorem exists_winsOn_signedCalls_of_not_bls_verifySoundOn
     -- The output of an aggregate forger.
     (f : TwoRunsAggregateForgery preset)
@@ -111,7 +110,7 @@ theorem exists_winsOn_signedCalls_of_not_bls_verifySoundOn
     -- A header call of the two runs accepts, though its honest key never signed its message.
     (hfail : ¬SignatureChecks.bls.VerifySoundOn (· ∈ f.toTwoRuns.headerCalls)
       (HonestSigned pks signed)) :
-    -- Some signed call, the header call as the aggregate call of its one key, wins in its place.
+    -- Some signed call wins in place of the call of the forger.
     ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).WinsOn TwoRuns.signedCalls
       pks signed
       -- The message hash is the hash of its message to `G2`.
@@ -120,6 +119,7 @@ theorem exists_winsOn_signedCalls_of_not_bls_verifySoundOn
       ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints := by
   obtain ⟨c, hmem, ⟨j, hj⟩, hfresh, hverify⟩ := exists_wins_of_not_bls_verifySoundOn
     ({ f.toTwoRuns with call := default } : TwoRunsForgery preset) pks signed hfail
+  -- The winner is the header call as the aggregate call of its one key.
   let f' : TwoRunsAggregateForgery preset := { f with call := headerAggregateCall c }
   -- The key of the header call has an accepted deposit, which passes the byte check.
   have deposit : byteVerify (f'.depositOf c.1).1 (f'.depositOf c.1).2.2
@@ -133,8 +133,7 @@ theorem exists_winsOn_signedCalls_of_not_bls_verifySoundOn
   · -- Fast aggregate verification of one key is the header check under that key.
     simpa [headerAggregateCall, byteFastAggregateVerify_singleton] using hverify
 
-/-- When either EthLib check fails on the calls of two runs, a signed call wins at concrete hashes.
--/
+/-- If either EthLib check fails on the calls of two runs, a signed call wins at concrete hashes. -/
 theorem exists_winsOn_signedCalls_of_not_bls
     -- The output of an aggregate forger.
     (f : TwoRunsAggregateForgery preset)
@@ -170,8 +169,7 @@ theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_payloadAttestationCalls
     (payloadAttestationCalls_deposited f.initialized · hkey)
     (payloadAttestationCalls_deposited f.initialized · hkey))
 
-/-- When an EthLib check fails on the calls of two runs, a signed or payload attestation call wins.
--/
+/-- If an EthLib check fails on the calls of two runs, a signed or payload attestation call wins. -/
 theorem exists_winsOn_signedPayloadCalls_of_not_bls
     -- The output of an aggregate forger.
     (f : TwoRunsAggregateForgery preset)
@@ -186,7 +184,7 @@ theorem exists_winsOn_signedPayloadCalls_of_not_bls
       -- Or a header call of the runs accepts, and its honest key never signed its message.
       ¬SignatureChecks.bls.VerifySoundOn (· ∈ f.toTwoRuns.headerCalls)
         (HonestSigned pks signed) ∨
-      -- Or, from Gloas, such a payload attestation call of the runs accepts.
+      -- Or a payload attestation call of the runs accepts, and an honest key in it never signed.
       ¬SignatureChecks.bls.AggregateSoundOn (· ∈ f.toTwoRuns.payloadAttestationCalls)
         (HonestSigned pks signed)) :
     -- Some signed or payload attestation call wins in place of the call of the forger.
@@ -213,8 +211,7 @@ theorem TwoRunsAggregateForgery.exists_hasDeposit_of_mem_syncAggregateCalls
     (syncAggregateCalls_deposited f.initialized · hkey)
     (syncAggregateCalls_deposited f.initialized · hkey))
 
-/-- When an EthLib check fails on the calls of two runs, one of those calls wins at concrete hashes.
--/
+/-- If an EthLib check fails on the calls of two runs, one such call wins at concrete hashes. -/
 theorem exists_winsOn_signedSyncCalls_of_not_bls
     -- The output of an aggregate forger.
     (f : TwoRunsAggregateForgery preset)
@@ -229,10 +226,10 @@ theorem exists_winsOn_signedSyncCalls_of_not_bls
       -- Or a header call of the runs accepts, and its honest key never signed its message.
       ¬SignatureChecks.bls.VerifySoundOn (· ∈ f.toTwoRuns.headerCalls)
         (HonestSigned pks signed) ∨
-      -- Or, from Gloas, such a payload attestation call of the runs accepts.
+      -- Or a payload attestation call of the runs accepts, and an honest key in it never signed.
       ¬SignatureChecks.bls.AggregateSoundOn (· ∈ f.toTwoRuns.payloadAttestationCalls)
         (HonestSigned pks signed) ∨
-      -- Or, from Altair, such a sync aggregate call of the runs accepts.
+      -- Or a sync aggregate call of the runs accepts, and an honest key in it never signed.
       ¬SignatureChecks.bls.AggregateSoundOn (· ∈ f.toTwoRuns.syncAggregateCalls)
         (HonestSigned pks signed)) :
     -- A signed, payload attestation or sync aggregate call wins in place of the call of the forger.
@@ -327,11 +324,11 @@ theorem TwoRunsAggregateForgery.signedPayloadCallList_bounds
     (f : TwoRunsAggregateForgery preset)
     -- Its shared, left and right runs have at most `B` blocks in all.
     {B : ℕ} (blocks : f.shared.blockCount + f.left.blockCount + f.right.blockCount ≤ B) :
-    -- Per block: the aggregate calls, two header calls per proposer slashing, the payload calls.
+    -- The list has at most `B` times a block's aggregate, header and payload attestation calls.
     f.signedPayloadCallList.length ≤
         B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat +
           preset.MAX_PAYLOAD_ATTESTATIONS.toNat) ∧
-      -- The keys, counted with repeats, obey the matching bound, each call kind by its key limit.
+      -- The keys, counted with repeats, are at most `B` times the keys a block's calls can list.
       (f.signedPayloadCallList.map fun call => call.1.size).sum ≤
         B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
           B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
@@ -371,11 +368,11 @@ theorem TwoRunsAggregateForgery.signedSyncCallList_bounds
     (f : TwoRunsAggregateForgery preset)
     -- Its shared, left and right runs have at most `B` blocks in all.
     {B : ℕ} (blocks : f.shared.blockCount + f.left.blockCount + f.right.blockCount ≤ B) :
-    -- Per block: the aggregate, header and payload attestation calls, and one sync aggregate call.
+    -- The list has at most `B` times a block's aggregate, header, payload and one sync call.
     f.signedSyncCallList.length ≤
         B * (preset.largestAggregateCallsPerBlock + 2 * preset.MAX_PROPOSER_SLASHINGS.toNat +
           preset.MAX_PAYLOAD_ATTESTATIONS.toNat + 1) ∧
-      -- The keys, counted with repeats, obey the matching bound, each call kind by its key limit.
+      -- The keys, counted with repeats, are at most `B` times the keys a block's calls can list.
       (f.signedSyncCallList.map fun call => call.1.size).sum ≤
         B * preset.largestAggregateCallsPerBlock * preset.largestAttesters +
           B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) +
