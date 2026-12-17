@@ -183,20 +183,26 @@ theorem size_le_sizeLimit_of_decodePayload {limit bound : UInt64} {data payload 
     UInt64.le_iff_toNat_le.mp (UInt64.le_trans Std.min_le_left Std.min_le_right)
   omega
 
-/-- A message that a node serializes, within the payload cap, passes the decoder once compressed.
-
-It must also be within the size limit of its topic, if the topic has one.
-
-Its payload then reads back as the message. -/
+/-- A message that a node serializes passes the gossip decoder once compressed, and reads back. -/
 theorem decodePayload_message {α : Type} [SszType α] [LawfulSszType α] {a : α}
+    -- The bytes that the node writes.
     {data : ByteArray}
+    -- The payload cap is at most the largest length that a Snappy block may declare.
     (hcap : config.MAX_PAYLOAD_SIZE.toNat ≤ Networking.Snappy.maxUncompressedLength)
+    -- The fork lists the topic, and its message has the SSZ type of `a`.
     (h : topicMessageDesc preset config fork topic = some (SszType.desc α))
-    (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The node serializes the message `a` to `data`.
+    (wrote : SszType.serialize a = .ok data)
+    -- The serialized message is within the payload cap.
+    (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- If the topic has a size limit, the serialized message is within it.
     (hlimit : ∀ limit, topic.sizeLimit preset config fork = some limit → data.size ≤ limit.toNat) :
+    -- The topic has a payload bound `bound`.
     ∃ bound, topicPayloadBound preset config fork topic = some bound ∧
+      -- At that bound, the decoder accepts the compressed bytes and returns `data`.
       Networking.Gossip.decodePayload config.MAX_PAYLOAD_SIZE bound
         (Networking.Snappy.compress data) = .ok data ∧
+      -- The bytes deserialize back to the message `a`.
       SszType.deserialize α data = .ok a := by
   have untyped := SszType.serialize_ok_iff.mp wrote
   have hsize : data.size = data.data.size := rfl

@@ -104,38 +104,36 @@ theorem lt_value_of_validateExecutionPayloadBid_eq_accept {best : Gwei}
 
 /-! ## The head branch -/
 
-/-- The check of the head branch, once the head and its block are known.
-
-A bid on the parent of the head block, and on the payload that the head block builds on, reorgs it.
-
-It passes exactly when its slot follows the head's and the head is late or its proposer equivocated.
-
-A failure of the slot addition, of the lateness test or of the equivocation test fails the check.
-
-Otherwise a bid on a block other than the head block fails.
-
-Otherwise a bid on the head block needs the decision whether to build on the full head.
-
-If it would, the bid passes exactly when its parent payload is the head's own payload.
-
-If not, it passes exactly when that parent payload is the one that the head block builds on.
-
-A failure of that decision is a failure of the check. -/
+/-- The result of the check of the head branch, once the head and its block are known. -/
 theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork}
+    -- A head node, its block and a result of the check.
     {head : ForkChoiceNode} {headBlock : BeaconBlock preset fork} {compatible : Bool}
+    -- The fork choice gives the head `head`.
     (chosen : store.getHead config = .ok head)
+    -- The store holds the block `headBlock` at the root of the head.
     (stored : store.blocks[head.root]? = some headBlock) :
+    -- The check gives `compatible` exactly when the following holds.
     store.isBidCompatibleWithHead config gloas bid = .ok compatible ↔
+      -- A bid on the parent of the head block, and on the payload it builds on, reorgs the head.
       if bid.parentBlockRoot = headBlock.parentRoot ∧ bid.parentBlockHash =
           (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash then
+        -- Then the slot after the head block is `next`, with no overflow.
         ∃ next late equivocated, addChecked headBlock.slot 1 = .ok next ∧
+          -- The test whether the head is late succeeds, with the answer `late`.
           store.isHeadLate head.root = .ok late ∧
+          -- The test whether its proposer equivocated succeeds, with the answer `equivocated`.
           store.isProposerEquivocation head.root = .ok equivocated ∧
+          -- The bid passes exactly when its slot is `next` and one of those answers is yes.
           (compatible = true ↔ next = bid.slot ∧ (late = true ∨ equivocated = true))
+      -- Otherwise a bid on a block other than the head block fails.
       else if bid.parentBlockRoot ≠ head.root then compatible = false
+      -- Otherwise the decision whether to build on the full head succeeds, with the answer `full`.
       else ∃ full, store.shouldBuildOnFull gloas head bid.slot = .ok full ∧
+        -- The bid passes exactly when its parent payload is the one below.
         (compatible = true ↔ bid.parentBlockHash =
+          -- With `full`, it is the payload of the head block.
           if full then (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash
+          -- Otherwise it is the payload that the head block builds on.
           else (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
   simp only [Store.isBidCompatibleWithHead, chosen, Store.block, stored, bind, Except.bind, pure,
     Except.pure]
@@ -168,29 +166,34 @@ theorem isBidCompatibleWithHead_eq_ok_iff {bid : ExecutionPayloadBid preset fork
       | ok full => cases full <;> cases compatible <;> simp [onHead]
     · cases compatible <;> simp [onHead]
 
-/-- A bid on the head branch builds on the head block, or on the parent of the head block.
-
-On the head block, its parent payload is the head's own payload or the one the head builds on.
-
-On the parent, its parent payload is the one that the head block builds on.
-
-Its slot is then the slot after the head block, and the head is late or its proposer equivocated.
-
-The head and its block are then known. -/
+/-- A bid on the head branch builds on the head block, or on the parent of the head block. -/
 theorem exists_head_of_isBidCompatibleWithHead {bid : ExecutionPayloadBid preset fork}
+    -- The bid passes the check of the head branch.
     (compatible : store.isBidCompatibleWithHead config gloas bid = .ok true) :
-    ∃ head headBlock, store.getHead config = .ok head ∧ store.blocks[head.root]? = some headBlock ∧
+    -- The fork choice gives a head `head`.
+    ∃ head headBlock, store.getHead config = .ok head ∧
+      -- The store holds the block `headBlock` at the root of the head.
+      store.blocks[head.root]? = some headBlock ∧
+      -- Either the bid builds on the head block.
       (bid.parentBlockRoot = head.root ∧
+          -- Its parent payload is then the payload of the head block.
           (bid.parentBlockHash =
               (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+            -- Or its parent payload is the one that the head block builds on.
             bid.parentBlockHash =
               (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∨
+        -- Or the bid builds on the parent of the head block.
         bid.parentBlockRoot = headBlock.parentRoot ∧
+          -- Its parent payload is then the one that the head block builds on.
           bid.parentBlockHash =
             (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash ∧
+          -- Its slot is the slot after the head block, with no overflow.
           addChecked headBlock.slot 1 = .ok bid.slot ∧
+          -- The test whether the head is late succeeds, with the answer `late`.
           ∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+            -- The test whether its proposer equivocated succeeds, with the answer `equivocated`.
             store.isProposerEquivocation head.root = .ok equivocated ∧
+            -- The head is late or its proposer equivocated.
             (late = true ∨ equivocated = true)) := by
   cases chosen : store.getHead config with
   | error e => simp [Store.isBidCompatibleWithHead, chosen, bind, Except.bind] at compatible
@@ -241,50 +244,60 @@ theorem isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept
     repeat' split at valid
     all_goals simp at valid
 
-/-- A valid bid builds on the head block, or on the parent of the head block.
-
-On the head block, its parent payload is the head's own payload or the one the head builds on.
-
-On the parent, its parent payload is the one that the head block builds on.
-
-Its slot is then the slot after the head block, and the head is late or its proposer equivocated. -/
+/-- A valid bid builds on the head block, or on the parent of the head block. -/
 theorem exists_head_of_validateExecutionPayloadBid_eq_accept
+    -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
-    ∃ head headBlock, store.getHead config = .ok head ∧ store.blocks[head.root]? = some headBlock ∧
+    -- The fork choice gives a head `head`.
+    ∃ head headBlock, store.getHead config = .ok head ∧
+      -- The store holds the block `headBlock` at the root of the head.
+      store.blocks[head.root]? = some headBlock ∧
+      -- Either the bid builds on the head block.
       (signed.message.parentBlockRoot = head.root ∧
+          -- Its parent payload is then the payload of the head block.
           (signed.message.parentBlockHash =
               (headBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+            -- Or its parent payload is the one that the head block builds on.
             signed.message.parentBlockHash =
               (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∨
+        -- Or the bid builds on the parent of the head block.
         signed.message.parentBlockRoot = headBlock.parentRoot ∧
+          -- Its parent payload is then the one that the head block builds on.
           signed.message.parentBlockHash =
             (headBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash ∧
+          -- Its slot is the slot after the head block, with no overflow.
           addChecked headBlock.slot 1 = .ok signed.message.slot ∧
+          -- The test whether the head is late succeeds, with the answer `late`.
           ∃ late equivocated, store.isHeadLate head.root = .ok late ∧
+            -- The test whether its proposer equivocated succeeds, with the answer `equivocated`.
             store.isProposerEquivocation head.root = .ok equivocated ∧
+            -- The head is late or its proposer equivocated.
             (late = true ∨ equivocated = true)) :=
   exists_head_of_isBidCompatibleWithHead
     (isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept valid)
 
 /-! ## The exit of the builder -/
 
-/-- The answer of the check whether the parent payload of a bid asks a builder to exit.
-
-A bid that does not build on the latest payload of the state gets the answer no.
-
-A bid on that payload needs the envelope that the store keeps for its parent block.
-
-The answer is then yes exactly when a request of that envelope has the builder's key and address.
--/
+/-- The answer of the check whether the parent payload of a bid asks a builder to exit. -/
 theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
+    -- A bid, a builder and an answer of the check.
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {exiting : Bool} :
+    -- The check answers `exiting` exactly when the following holds.
     builderMayExit store gloas state bid builder = .ok exiting ↔
+      -- If the bid builds on the block hash of the latest bid of the state, the following holds.
       if bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash then
+        -- The store keeps an envelope for the parent block of the bid.
         ∃ envelope, (store.payloads gloas)[bid.parentBlockRoot]? = some envelope ∧
+          -- The answer is yes exactly when that envelope holds a matching request.
           (exiting = true ↔
+            -- That request is one of the builder exit requests of the envelope.
             ∃ request ∈ (envelope.executionRequests.builderExits gloas).data,
-              request.pubkey = builder.pubkey ∧ request.sourceAddress = builder.executionAddress)
+              -- It has the key of the builder.
+              request.pubkey = builder.pubkey ∧
+                -- It comes from the execution address of the builder.
+                request.sourceAddress = builder.executionAddress)
+      -- A bid that does not build on the latest payload gets the answer no.
       else exiting = false := by
   unfold builderMayExit ExecutionRequests.exitsBuilder
   by_cases latest : bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash
@@ -317,19 +330,25 @@ theorem builderMayExit_eq_error_iff {state : BeaconState preset fork}
     | some envelope => simp [latest, pure, Except.pure]
   · simp [latest, pure, Except.pure]
 
-/-- A valid bid finds the parent state, that state advanced to its slot, its builder and its limit.
-
-The count of its key is below that limit, and the exit check answers no. -/
+/-- A valid bid finds its parent state, that state at its slot, its builder and its bid limit. -/
 private theorem steps_of_validateExecutionPayloadBid
+    -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
+    -- There are two states, a builder and a bid limit.
     ∃ state advanced builder limit,
+      -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
         processSlots config checks state signed.message.slot = .ok advanced ∧
+        -- The builder index of the bid names the builder `builder` in `advanced`.
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
+        -- The bid limit of that builder in `advanced` is `limit`.
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
+        -- The count of valid bids of the builder for the slot and parents is less than `limit`.
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat ∧
+        -- The check whether the parent payload asks the builder to exit answers no.
         builderMayExit store gloas advanced signed.message builder = .ok false := by
   unfold validateExecutionPayloadBid at valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
@@ -395,52 +414,59 @@ private theorem steps_of_validateExecutionPayloadBid
   · exact exit
   · simp at staying
 
-/-- For a valid bid, the exit check answers no.
-
-The check reads the state of the parent block, advanced to the slot of the bid.
-
-The builder is the one at the index of the bid in that state.
--/
+/-- For a valid bid, the exit check answers no. -/
 theorem builderMayExit_of_validateExecutionPayloadBid_eq_accept
+    -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
+    -- There are two states and a builder.
     ∃ state advanced builder,
+      -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
         processSlots config checks state signed.message.slot = .ok advanced ∧
+        -- The builder index of the bid names the builder `builder` in `advanced`.
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
+        -- The check whether the parent payload asks that builder to exit answers no.
         builderMayExit store gloas advanced signed.message builder = .ok false := by
   obtain ⟨state, advanced, builder, _, held, slots, found, _, _, exit⟩ :=
     steps_of_validateExecutionPayloadBid valid
   exact ⟨state, advanced, builder, held, slots, found, exit⟩
 
-/-- A valid bid finds its builder below its bid limit for its slot and parents.
-
-The limit is read in the state of the parent block, advanced to the slot of the bid.
-
-So once the count has reached the limit, no bid with that key is valid. -/
+/-- A valid bid finds its builder below its bid limit, so a full count admits no valid bid. -/
 theorem lt_limit_of_validateExecutionPayloadBid_eq_accept
+    -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
+    -- There are two states and a bid limit.
     ∃ state advanced limit,
+      -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
         processSlots config checks state signed.message.slot = .ok advanced ∧
+        -- The bid limit of the builder of the bid in `advanced` is `limit`.
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
+        -- The count of valid bids of the builder for the slot and parents is less than `limit`.
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat := by
   obtain ⟨state, advanced, _, limit, held, slots, _, bounded, under, _⟩ :=
     steps_of_validateExecutionPayloadBid valid
   exact ⟨state, advanced, limit, held, slots, bounded, under⟩
 
-/-- After a valid bid, the count of its builder for its slot and parents is at most its limit.
-
-So each valid bid keeps the count of its key within the limit. -/
+/-- After a valid bid, the count of its builder for its slot and parents is at most its limit. -/
 theorem executionPayloadBidCount_le_limit_of_validateExecutionPayloadBid_eq_accept
+    -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
+    -- There are two states and a bid limit.
     ∃ state advanced limit,
+      -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
         processSlots config checks state signed.message.slot = .ok advanced ∧
+        -- The bid limit of the builder of the bid in `advanced` is `limit`.
         getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit ∧
+        -- With the bid recorded, its builder has at most `limit` bids for its slot and parents.
         (seen.recordExecutionPayloadBid signed).executionPayloadBidCount (signed.message.slot,
           signed.message.parentBlockHash, signed.message.parentBlockRoot,
           signed.message.builderIndex) ≤ limit.toNat := by
@@ -450,22 +476,28 @@ theorem executionPayloadBidCount_le_limit_of_validateExecutionPayloadBid_eq_acce
   rw [executionPayloadBidCount_recordExecutionPayloadBid]
   omega
 
-/-- For a valid bid on the latest payload, the store holds the envelope of its parent block.
-
-No exit request of that envelope has both the key and the address of its builder.
-
-The state is that of the parent block at the slot of the bid, which the check reads. -/
+/-- For a valid bid on the latest payload, its parent envelope asks no exit of its builder. -/
 theorem exists_envelope_of_validateExecutionPayloadBid_eq_accept
+    -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
+    -- There are two states and a builder.
     ∃ state advanced builder,
+      -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
+        -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
         processSlots config checks state signed.message.slot = .ok advanced ∧
+        -- The builder index of the bid names the builder `builder` in `advanced`.
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
+        -- Suppose the bid builds on the block hash of the latest bid of `advanced`.
         (signed.message.parentBlockHash = (advanced.latestExecutionPayloadBid gloas).blockHash →
+          -- Then the store holds the envelope of the parent block of the bid.
           ∃ envelope, (store.payloads gloas)[signed.message.parentBlockRoot]? = some envelope ∧
+            -- Take any builder exit request of that envelope.
             ∀ request ∈ (envelope.executionRequests.builderExits gloas).data,
+              -- Suppose it has the key of the builder.
               request.pubkey = builder.pubkey →
+                -- Then it does not come from the execution address of the builder.
                 request.sourceAddress ≠ builder.executionAddress) := by
   obtain ⟨state, advanced, builder, held, slots, found, exit⟩ :=
     builderMayExit_of_validateExecutionPayloadBid_eq_accept valid
@@ -485,77 +517,106 @@ variable {timely onHead compatible active covered exiting valid : Bool}
   {lookahead : Epoch} {dependentRoot : Root} {preferences : ProposerPreferences}
   {parentGasLimit due : UInt64} {randao : Bytes32} {builder : Builder} {limit : UInt64}
 
-/-- The outcome of a bid is its chain of checks, in order.
-
-It holds once the clock, the deadline of the slot before, the parent block and its state are set.
-
-So must the lookahead and the dependent root.
-
-The preferences, the parent gas limit and the head test must be fixed too.
-
-So must the RANDAO mix, the advanced state, the builder and the tests on the builder. -/
+/-- The outcome of a bid is its chain of checks, in order, once its inputs are computed. -/
 theorem validateExecutionPayloadBid_eq
+    -- The test whether the clock is in the slot of the bid or the slot before gives `timely`.
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
+    -- The payload votes of the slot before the slot of the bid are due at `due` ms.
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
+    -- The store holds the parent block `parent` of the bid.
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
+    -- The store keeps the state `state` for the parent block.
     (held : store.blockStates[signed.message.parentBlockRoot]? = some state)
+    -- The current epoch of `state` plus `MIN_SEED_LOOKAHEAD` is `lookahead`, with no overflow.
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
+    -- The dependent root of the epoch of the bid, on the chain of the parent, is `dependentRoot`.
     (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
+    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
     (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
       some parentGasLimit)
+    -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
+    -- The check of the head branch gives `onHead`.
     (branch : store.isBidCompatibleWithHead config gloas signed.message = .ok onHead)
+    -- The RANDAO mix of the current epoch of `state` is `randao`.
     (mix : getRandaoMix state (getCurrentEpoch state) = .ok randao)
+    -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
     (slots : processSlots config checks state signed.message.slot = .ok advanced)
+    -- The builder index of the bid names the builder `builder` in `advanced`.
     (found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder)
+    -- The test whether that builder is active in `advanced` gives `active`.
     (activity : isActiveBuilder advanced gloas signed.message.builderIndex = .ok active)
+    -- The bid limit of that builder in `advanced` is `limit`.
     (bidLimit : getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit)
+    -- The test whether the balance of the builder covers the value of the bid gives `covered`.
     (funds : canBuilderCoverBid advanced gloas signed.message.builderIndex signed.message.value =
       .ok covered)
+    -- The check whether the parent payload asks the builder to exit gives `exiting`.
     (exit : builderMayExit store gloas advanced signed.message builder = .ok exiting)
+    -- The check of the signature of the builder on the bid gives `valid`.
     (signature : verifyExecutionPayloadBidSignature config checks advanced gloas signed =
       .ok valid) :
+    -- The topic gives the outcome of the checks below, in order.
     validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
+      -- IGNORE unless the value of the bid beats any best value seen for its slot and parents.
       .ok ((ignoreUnless ((seen.bestExecutionPayloadBidFor (signed.message.slot,
             signed.message.parentBlockHash, signed.message.parentBlockRoot)).all
             (· < signed.message.value))
           "bid is not the highest value bid seen for this slot and parent").andThen fun _ =>
+        -- IGNORE unless the clock is in the slot of the bid or in the slot before it.
         (ignoreUnless timely "bid's slot is not the current or next slot").andThen fun _ =>
+        -- IGNORE unless the clock is at or after `due`.
         (ignoreUnless (decide (due ≤ currentTimeMs))
           "bid is received before the payload attestation deadline").andThen fun _ =>
+        -- REJECT unless the execution payment of the bid is 0.
         (rejectUnless (signed.message.executionPayment == 0)
           "bid's execution payment must be zero").andThen fun _ =>
+        -- REJECT when the block hash of the bid is its parent block hash.
         (rejectUnless (signed.message.blockHash != signed.message.parentBlockHash)
           "bid's block hash equals its parent block hash").andThen fun _ =>
+        -- REJECT unless it commits to at most the most blobs per block at the epoch of the bid.
         (rejectUnless (signed.message.blobKzgCommitments.data.size ≤
             (config.getBlobParameters
               (computeEpochAtSlot preset signed.message.slot)).maxBlobsPerBlock.toNat)
           "too many blob kzg commitments").andThen fun _ =>
+        -- REJECT unless the parent block is at an earlier slot than the bid.
         (rejectUnless (parent.slot < signed.message.slot)
           "bid's slot is not higher than its parent's slot").andThen fun _ =>
+        -- IGNORE unless the epoch of the bid is at most `lookahead`.
         (ignoreUnless (computeEpochAtSlot preset signed.message.slot ≤ lookahead)
           "bid's slot is past the parent's proposer lookahead").andThen fun _ =>
+        -- IGNORE unless the fee recipient of the bid is the one of the preferences.
         (ignoreUnless (signed.message.feeRecipient == preferences.feeRecipient)
           "bid's fee recipient does not match the proposer's preference").andThen fun _ =>
+        -- IGNORE unless the gas limit is compatible with the target.
         (ignoreUnless compatible
           "bid's gas limit is not compatible with the proposer's target").andThen fun _ =>
+        -- IGNORE unless the bid builds on the branch of the head.
         (ignoreUnless onHead "bid is not compatible with the current head branch").andThen
           fun _ =>
+        -- REJECT unless the RANDAO mix of the bid is `randao`.
         (rejectUnless (signed.message.prevRandao == randao)
           "bid's previous randao is incorrect").andThen fun _ =>
+        -- REJECT unless the builder is a payload builder.
         (rejectUnless (builder.version == PAYLOAD_BUILDER_VERSION)
           "builder is not a payload builder").andThen fun _ =>
+        -- REJECT unless the builder is active.
         (rejectUnless active "builder is not active").andThen fun _ =>
+        -- IGNORE unless the builder has fewer valid bids for the slot and parents than `limit`.
         (ignoreUnless (decide (seen.executionPayloadBidCount (signed.message.slot,
             signed.message.parentBlockHash, signed.message.parentBlockRoot,
             signed.message.builderIndex) < limit.toNat))
           "builder has reached its bid limit for this slot and parent").andThen fun _ =>
+        -- IGNORE unless the balance of the builder covers the value of the bid.
         (ignoreUnless covered "builder cannot cover bid value").andThen fun _ =>
+        -- IGNORE when the parent payload asks to exit the builder.
         (ignoreUnless (!exiting) "builder may exit").andThen fun _ =>
+        -- REJECT unless the builder signed the bid.
         rejectUnless valid "invalid bid signature") := by
   unfold validateExecutionPayloadBid
   simp only [clock, deadline, known, held, reach, dependent, preferred, payload, gas, branch, mix,
@@ -566,47 +627,90 @@ theorem validateExecutionPayloadBid_eq
 
 /-- Once its inputs are computed, a bid is valid exactly when every check passes. -/
 theorem validateExecutionPayloadBid_eq_accept
+    -- The test whether the clock is in the slot of the bid or the slot before gives `timely`.
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
+    -- The payload votes of the slot before the slot of the bid are due at `due` ms.
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
+    -- The store holds the parent block `parent` of the bid.
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
+    -- The store keeps the state `state` for the parent block.
     (held : store.blockStates[signed.message.parentBlockRoot]? = some state)
+    -- The current epoch of `state` plus `MIN_SEED_LOOKAHEAD` is `lookahead`, with no overflow.
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
+    -- The dependent root of the epoch of the bid, on the chain of the parent, is `dependentRoot`.
     (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
+    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
     (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
       some parentGasLimit)
+    -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
+    -- The check of the head branch gives `onHead`.
     (branch : store.isBidCompatibleWithHead config gloas signed.message = .ok onHead)
+    -- The RANDAO mix of the current epoch of `state` is `randao`.
     (mix : getRandaoMix state (getCurrentEpoch state) = .ok randao)
+    -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
     (slots : processSlots config checks state signed.message.slot = .ok advanced)
+    -- The builder index of the bid names the builder `builder` in `advanced`.
     (found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder)
+    -- The test whether that builder is active in `advanced` gives `active`.
     (activity : isActiveBuilder advanced gloas signed.message.builderIndex = .ok active)
+    -- The bid limit of that builder in `advanced` is `limit`.
     (bidLimit : getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit)
+    -- The test whether the balance of the builder covers the value of the bid gives `covered`.
     (funds : canBuilderCoverBid advanced gloas signed.message.builderIndex signed.message.value =
       .ok covered)
+    -- The check whether the parent payload asks the builder to exit gives `exiting`.
     (exit : builderMayExit store gloas advanced signed.message builder = .ok exiting)
+    -- The check of the signature of the builder on the bid gives `valid`.
     (signature : verifyExecutionPayloadBidSignature config checks advanced gloas signed =
       .ok valid) :
+    -- The topic accepts the bid exactly when every check below passes.
     validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs = .ok accept ↔
+      -- The value of the bid beats the best value seen for its slot and parents, if any.
       (seen.bestExecutionPayloadBidFor (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot)).all (· < signed.message.value) = true ∧
-        timely = true ∧ due ≤ currentTimeMs ∧ signed.message.executionPayment = 0 ∧
+        -- The clock is in the slot of the bid or in the slot before it.
+        timely = true ∧
+        -- The clock is at or after `due`.
+        due ≤ currentTimeMs ∧
+        -- The execution payment of the bid is 0.
+        signed.message.executionPayment = 0 ∧
+        -- The block hash of the bid is not its parent block hash.
         signed.message.blockHash ≠ signed.message.parentBlockHash ∧
+        -- The bid commits to at most the most blobs per block at its epoch.
         signed.message.blobKzgCommitments.data.size ≤
           (config.getBlobParameters
             (computeEpochAtSlot preset signed.message.slot)).maxBlobsPerBlock.toNat ∧
+        -- The parent block is at an earlier slot than the bid.
         parent.slot < signed.message.slot ∧
+        -- The epoch of the bid is at most `lookahead`.
         computeEpochAtSlot preset signed.message.slot ≤ lookahead ∧
-        signed.message.feeRecipient = preferences.feeRecipient ∧ compatible = true ∧
-        onHead = true ∧ signed.message.prevRandao = randao ∧
-        builder.version = PAYLOAD_BUILDER_VERSION ∧ active = true ∧
+        -- The fee recipient of the bid is the one of the preferences.
+        signed.message.feeRecipient = preferences.feeRecipient ∧
+        -- The gas limit is compatible with the target.
+        compatible = true ∧
+        -- The bid builds on the branch of the head.
+        onHead = true ∧
+        -- The RANDAO mix of the bid is `randao`.
+        signed.message.prevRandao = randao ∧
+        -- The builder is a payload builder.
+        builder.version = PAYLOAD_BUILDER_VERSION ∧
+        -- The builder is active.
+        active = true ∧
+        -- The builder has fewer valid bids for the slot and parents than `limit`.
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat ∧
+        -- The balance of the builder covers the value of the bid.
         covered = true ∧
-        exiting = false ∧ valid = true := by
+        -- The parent payload does not ask to exit the builder.
+        exiting = false ∧
+        -- The builder signed the bid.
+        valid = true := by
   rw [validateExecutionPayloadBid_eq clock deadline known held reach dependent preferred payload gas
     branch mix slots found activity bidLimit funds exit signature]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
@@ -614,42 +718,74 @@ theorem validateExecutionPayloadBid_eq_accept
 
 /-- Once its inputs are computed, a bid is ignored only when an ignore check fails. -/
 theorem validateExecutionPayloadBid_ignored {reason : String}
+    -- The test whether the clock is in the slot of the bid or the slot before gives `timely`.
     (clock : store.isCurrentOrNextSlot config signed.message.slot currentTimeMs = .ok timely)
+    -- The payload votes of the slot before the slot of the bid are due at `due` ms.
     (deadline : store.previousPayloadAttestationDueMs config signed.message.slot = .ok due)
+    -- The store holds the parent block `parent` of the bid.
     (known : store.blocks[signed.message.parentBlockRoot]? = some parent)
+    -- The store keeps the state `state` for the parent block.
     (held : store.blockStates[signed.message.parentBlockRoot]? = some state)
+    -- The current epoch of `state` plus `MIN_SEED_LOOKAHEAD` is `lookahead`, with no overflow.
     (reach : addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD = .ok lookahead)
+    -- The dependent root of the epoch of the bid, on the chain of the parent, is `dependentRoot`.
     (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
+    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
     (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
       some parentGasLimit)
+    -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
+    -- The check of the head branch gives `onHead`.
     (branch : store.isBidCompatibleWithHead config gloas signed.message = .ok onHead)
+    -- The RANDAO mix of the current epoch of `state` is `randao`.
     (mix : getRandaoMix state (getCurrentEpoch state) = .ok randao)
+    -- Processing the slots up to the slot of the bid takes `state` to `advanced`.
     (slots : processSlots config checks state signed.message.slot = .ok advanced)
+    -- The builder index of the bid names the builder `builder` in `advanced`.
     (found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder)
+    -- The test whether that builder is active in `advanced` gives `active`.
     (activity : isActiveBuilder advanced gloas signed.message.builderIndex = .ok active)
+    -- The bid limit of that builder in `advanced` is `limit`.
     (bidLimit : getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit)
+    -- The test whether the balance of the builder covers the value of the bid gives `covered`.
     (funds : canBuilderCoverBid advanced gloas signed.message.builderIndex signed.message.value =
       .ok covered)
+    -- The check whether the parent payload asks the builder to exit gives `exiting`.
     (exit : builderMayExit store gloas advanced signed.message builder = .ok exiting)
+    -- The check of the signature of the builder on the bid gives `valid`.
     (signature : verifyExecutionPayloadBidSignature config checks advanced gloas signed =
       .ok valid)
+    -- The topic ignores the bid for `reason`.
     (ignored : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok (.ignore reason)) :
+    -- The value of the bid does not beat the best value seen for its slot and parents.
     (seen.bestExecutionPayloadBidFor (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot)).all (· < signed.message.value) = false ∨
-        timely = false ∨ currentTimeMs < due ∨
+        -- Or the clock is neither in the slot of the bid nor in the slot before it.
+        timely = false ∨
+        -- Or the clock is before `due`.
+        currentTimeMs < due ∨
+        -- Or the epoch of the bid is past `lookahead`.
         lookahead < computeEpochAtSlot preset signed.message.slot ∨
-        signed.message.feeRecipient ≠ preferences.feeRecipient ∨ compatible = false ∨
+        -- Or the fee recipient of the bid is not the one of the preferences.
+        signed.message.feeRecipient ≠ preferences.feeRecipient ∨
+        -- Or the gas limit is not compatible with the target.
+        compatible = false ∨
+        -- Or the bid does not build on the branch of the head.
         onHead = false ∨
+        -- Or the builder has at least `limit` valid bids for the slot and parents.
         limit.toNat ≤ seen.executionPayloadBidCount (signed.message.slot,
           signed.message.parentBlockHash, signed.message.parentBlockRoot,
           signed.message.builderIndex) ∨
-        covered = false ∨ exiting = true := by
+        -- Or the balance of the builder does not cover the value of the bid.
+        covered = false ∨
+        -- Or the parent payload asks to exit the builder.
+        exiting = true := by
   rw [validateExecutionPayloadBid_eq clock deadline known held reach dependent preferred payload gas
     branch mix slots found activity bidLimit funds exit signature] at ignored
   refine Classical.byContradiction fun none => ?_

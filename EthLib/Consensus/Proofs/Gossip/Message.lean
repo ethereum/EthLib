@@ -46,10 +46,13 @@ theorem validateGossipMessage_outcome {outcome : ValidationResult} {after : Seen
 
 /-- A message that its topic ignores or rejects leaves the messages seen as they were. -/
 theorem validateGossipMessage_of_not_accept {outcome : ValidationResult}
+    -- The rules of the topic give the outcome `outcome`.
     (validated : message.validate config checks setup blockHashOf seen store statuses currentTimeMs
         =
       .ok outcome)
+    -- The outcome is not an acceptance.
     (notAccepted : outcome.isAccept = false) :
+    -- The dispatch gives that outcome, and the messages seen stay `seen`.
     validateGossipMessage config checks setup blockHashOf seen store statuses currentTimeMs message
         =
       .ok (outcome, seen) := by
@@ -57,10 +60,13 @@ theorem validateGossipMessage_of_not_accept {outcome : ValidationResult}
 
 /-- A message that its topic accepts adds its keys to the messages seen. -/
 theorem validateGossipMessage_of_accept {after : Seen}
+    -- The rules of the topic accept the message.
     (validated : message.validate config checks setup blockHashOf seen store statuses currentTimeMs
         =
       .ok .accept)
+    -- Adding the keys of the message to `seen` gives `after`.
     (recorded : message.recordSeen config checks store seen = .ok after) :
+    -- The dispatch accepts the message, and the messages seen become `after`.
     validateGossipMessage config checks setup blockHashOf seen store statuses currentTimeMs message
         =
       .ok (.accept, after) := by
