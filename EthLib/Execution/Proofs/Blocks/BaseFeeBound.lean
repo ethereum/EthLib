@@ -14,7 +14,7 @@ The base fee rises only after a block above its target, so it is at most what th
 
 It stays below `2^64` when its own does and that supply is small for the target.
 
-From Glamsterdam the burn covers 4/5 of the header's gas, so a second form uses 5/4 of the supply.
+From Glamsterdam the burn covers at least 4/5 of the header's gas, so a form uses 5/4 of the supply.
 
 It stays below `2^256` when its own does: before a rise, a sender pays it from a balance in a word.
 
