@@ -2962,6 +2962,15 @@ theorem getBlockRootAtSlot_ok_iff {state : BeaconState preset fork}
     obtain ⟨_, thrown, _⟩ := computed
     cases thrown
 
+/-- A read of the root of an epoch reads a slot within the buffer of roots of the state. -/
+theorem getBlockRoot_le_window {state : BeaconState preset fork} {epoch : Epoch} {root : Root}
+    (computed : getBlockRoot state epoch = .ok root) :
+    state.slot.toNat ≤
+      epoch.toNat * preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
+  obtain ⟨start, startOk, read⟩ := getBlockRoot_ok_iff.mp computed
+  rw [← (mulChecked_ok_iff.mp startOk).2]
+  exact (getBlockRootAtSlot_ok_iff.mp read).2.2.1
+
 /-- A read of a recorded root fails only for a slot out of range.
 
 It needs the slot of the state plus the length of the buffer of roots to be at most `2^64`. -/

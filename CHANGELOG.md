@@ -84,6 +84,13 @@ Not yet released.
   `Store.Reachable.anchorSlot_le_of_blockState` and `Store.Reachable.anchorSlot_le` move from `BlockRuns.lean` to `BlockStates.lean`.
   `epoch_eq_of_between` (new, `Consensus/Proofs/Time.lean`): a slot between two slots of one epoch is in that epoch.
   No existing statement changes.
+- In Lean, from Altair, the attesters that the blocks of an epoch include for its target justify it with two thirds of the active stake (Part 2 of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  `Run.currentJustified_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) takes a run inside one epoch, with any other blocks, and makes the checkpoint of the epoch the current justified checkpoint after its last slot step.
+  `Run.counted_of_included` (new, same file) shows that those voters are among the target indices that justification counts.
+  `Run.IncludesTargetVote` (new, same file) states that a block of a run includes a vote for a target with a given attester.
+  `weighJustificationAndFinalization_currentPassed`, `processJustificationAndFinalization_justifiesCurrent` and `advanceSlotAcross_justifiesCurrent` (changed) also give the root of the new justified checkpoint: the block root of the epoch.
+  `processEpoch_slotsPerEpoch_le`, `getBlockRoot_le_window`, `getAttestationParticipationFlagIndices_rootOk`, `getAttestationParticipationFlagIndices_target_iff`, `AttestationAltairRun.recentParticipation_result`, `AttestationAltairRun.targetFlag_of_earned` (new) are the facts that these proofs share with the earlier ones.
+  `mem_getUnslashedParticipatingIndices_of_currentTargetFlag` (was the private `mem_currentTarget` of `LivenessVotes.lean`) and `foldlM_processAttestation_targetFlag` (was private in `HonestAttestationList.lean`) are now public.
 
 - In Lean, Casper FFG accountable safety on the beacon chain stated for a fork, under caller assumptions: two validated runs from a shared state `x`, at Electra or later, that finalize conflicting checkpoints ([#6526](https://github.com/ethereum/EthLib/pull/6526)).
   `accountable_safety_slack_of_forked_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives each branch its own weights and active sets, with no assumed run to each weight state; its caller bounds per branch are `RunWindowBounds` (new).

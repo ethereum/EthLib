@@ -112,37 +112,6 @@ private theorem eq_of_last_of_same_epoch {s v p : Nat} (same : s / p = v / p)
   rw [vLast, Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero vLast), ← same] at vSplit
   omega
 
-/-- From Altair, an active validator with the timely target flag of the current epoch is counted.
-
-The validator is not slashed, and the read of the participants of the epoch succeeds. -/
-private theorem mem_currentTarget {fork : Fork} {state : BeaconState preset fork}
-    (altair : .altair ≤ fork) {indices : List ValidatorIndex}
-    (computed : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
-      (getCurrentEpoch state) = .ok indices)
-    {index : ValidatorIndex}
-    (active : index ∈ getActiveValidatorIndices state (getCurrentEpoch state))
-    (unslashed : (state.validators.data[index.toNat]?).map (·.slashed) = some false)
-    (flagged : TargetFlagAt (state.currentEpochParticipation altair) index.toNat) :
-    index ∈ indices := by
-  obtain ⟨validator, found, clean⟩ := Option.map_eq_some_iff.mp unslashed
-  obtain ⟨flags, read, set⟩ := flagged
-  unfold getUnslashedParticipatingIndices at computed
-  dsimp only at computed
-  rw [ite_eq_left (Or.inr rfl)] at computed
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨activeIndices, checked, entries, entriesOk, rfl⟩ := computed
-  have member : index ∈ activeIndices :=
-    (getActiveValidatorIndicesChecked_ok checked).symm ▸ active
-  obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok entriesOk member
-  simp only [ite_true, read] at step
-  -- The read succeeds, so the flag index is below 8.
-  split at step
-  · cases step
-  simp only [getValidator_eq_ok_iff.mpr found, bind, Except.bind, Except.ok.injEq] at step
-  subst step
-  simp only [List.mem_map, List.mem_filter]
-  exact ⟨_, ⟨listed, by simp [set, clean]⟩, rfl⟩
-
 /-- From Altair, the target test of an epoch counts every honest validator outside its last slot.
 
 The state is at the last slot of its epoch, and the votes of its other slots are gathered.
@@ -238,8 +207,8 @@ theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset
     exists_mem_getBeaconCommittee indicesFit seedOk
       (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) slotsFit small
       rounds shuffleRoom epochActive
-  refine List.mem_toFinset.mpr (mem_currentTarget altair participating epochActive
-    (unslashed index isHonest) ?_)
+  refine List.mem_toFinset.mpr (mem_getUnslashedParticipatingIndices_of_currentTargetFlag altair
+    participating epochActive (unslashed index isHonest) ?_)
   by_cases lastSlot : (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0
   · -- A committee of the last slot is one of the committees read at the state.
     have sameNat := congrArg UInt64.toNat slotEpoch
