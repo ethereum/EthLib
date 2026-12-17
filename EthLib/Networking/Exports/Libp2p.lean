@@ -15,7 +15,7 @@ public import EthLib.Networking.Libp2p.YamuxSession
 
 C-ABI exports for the libp2p codecs, callable from the Python C extension.
 
-They cover multistream-select messages, mplex and yamux frames, and secp256k1 peer IDs.
+They cover multistream-select messages, mplex and yamux frames, and peer IDs and their text forms.
 
 They also run each peer of a multistream-select negotiation, and the upgrade of a TCP connection.
 
@@ -375,5 +375,32 @@ def peerIdExport (args : PyValue) : Result PyValue :=
 def decodePeerIdExport (args : PyValue) : Result PyValue :=
   pyExport (fun (id : ByteArray) => toResult "libp2p identity rejected" do
     return encodePublicKey (← decodePeerId id)) args
+
+/-- A rejected peer ID text reaches Python with its code, and its message is the printed error. -/
+instance : ExportError PeerIdTextError where
+  code := PeerIdTextError.code
+  message := reprStr
+
+/-- The legacy text of a peer ID: its multihash in base58btc. -/
+@[export eth_libp2p_peer_id_text]
+def peerIdTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (id : ByteArray) => pure (peerIdText id)) args
+
+/-- The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32. -/
+@[export eth_libp2p_peer_id_cid_text]
+def peerIdCidTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (id : ByteArray) => pure (peerIdCidText id)) args
+
+/-- The multihash that a peer ID text names, in either form, checked as a peer ID. -/
+@[export eth_libp2p_multihash_of_peer_id_text]
+def multihashOfPeerIdTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (text : String) => toResult "libp2p peer ID text rejected" do
+    multihashOfText text) args
+
+/-- The key protobuf that a secp256k1 peer ID names, in either text form. -/
+@[export eth_libp2p_decode_peer_id_text]
+def decodePeerIdTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (text : String) => toResult "libp2p peer ID text rejected" do
+    return encodePublicKey (← decodePeerIdText text)) args
 
 end EthLib.Networking.Libp2p.Exports

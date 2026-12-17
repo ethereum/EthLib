@@ -9,6 +9,37 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, EthLib reads and writes the two text forms of a peer ID: the legacy base58btc multihash and the CID in multibase ([#6565](https://github.com/ethereum/EthLib/pull/6565), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
+  `BaseX.Alphabet`, `BaseX.BaseXError`, `BaseX.digitsOnto`, `BaseX.digits`, `BaseX.value`, `BaseX.encodeList` and `BaseX.decodeList` (new, `Networking/Encoding/BaseX.lean`) write a byte string as one number in any radix after one zero digit for each leading zero byte, with one step per digit.
+  `Base58.encodeDigit`, `Base58.decodeDigit`, `Base58.alphabet`, `Base58.encode` and `Base58.decode` (new, `Networking/Encoding/Base58.lean`) are base58btc with the Bitcoin alphabet, and `Base36.encodeDigit`, `Base36.decodeDigit` and `Base36.alphabet` (new, `Networking/Encoding/Base36.lean`) are the lowercase base36 of multibase.
+  `Multibase.Base`, `Multibase.Base.prefixChar`, `Multibase.encodeData`, `Multibase.encode`, `Multibase.tablePrefixes`, `Multibase.MultibaseError` and `Multibase.decode` (new, `Networking/Encoding/Multibase.lean`) read and write the prefixes `b`, `B`, `z`, `f`, `F`, `k` and `K`, and refuse any other prefix of the table as unsupported.
+  `Multihash.MultihashError` and `Multihash.read` (new, `Networking/Encoding/Multihash.lean`) read the code, the digest size and the digest of a multihash.
+  `peerIdText` and `peerIdCidText` (new, `Networking/Libp2p/PeerId.lean`) write the legacy text and the CIDv1 of multicodec `libp2p-key` (`libp2pKeyCodec`, new) in lowercase base32.
+  `multihashOfCidText`, `multihashOfText` and `decodePeerIdText` (new, same file) read a text that starts with `1`, `Qm` or a supported multibase prefix, and reject any other with a `PeerIdTextError` (new, with `PeerIdTextError.ofMultibase`).
+  `isPeerIdMultihash` and `peerIdOfMultihash` (new, same file) require the multihash of a text to be a peer ID: an identity multihash of at most 42 bytes, or a SHA-256 multihash of 32 bytes.
+  `maxTextLength` (new) is 128: `multihashOfText` refuses a longer text before it reads a digit, since the longest text of a peer ID has 93 characters.
+  `PeerIdTextError.code` (new) gives the codes 101 to 112, and an error of the key keeps the code of `IdentityError`.
+  `decodePeerIdText_eq_ok_iff` (new) states that `decodePeerIdText` accepts a text exactly when its multihash is the peer ID of a point of the curve other than infinity, so the SHA-256 and Ed25519 examples of the specification are rejected after they are read.
+  `List.takeWhile_beq_eq_replicate` (new, `Base/Proofs/List.lean`) states that a leading run of copies of `a` is that many copies.
+  `Char.toLower_toUpper`, `Char.toUpper_toLower` and `Char.eq_toLower_or_eq_toUpper_toLower` (new, `Base/Proofs/Hex.lean`) state that a change of case after another depends only on the character, and that a character is its lowered form or the raised form of it.
+  `byteHexDigits_mul_add` and `map_toLower_of_hexBytesFrom?` (new, same file) state that hex digits that decode are, lowered, the digits of their bytes.
+  `BaseX.Alphabet.Lawful`, `BaseX.decodeList_encodeList`, `BaseX.encodeList_of_decodeList`, `BaseX.decodeList_eq_error`, `BaseX.exists_decodeList_eq_ok`, `BaseX.exists_of_mem_encodeList` and `BaseX.encodeList_cons_zero` (new, `Networking/Proofs/Encoding/BaseX.lean`) state that the encoding is a bijection between byte strings and texts of a lawful alphabet, and `BaseX.length_digits_le` and `BaseX.length_encodeList_le` (new) bound the length of a text.
+  `BaseX.digits_zero`, `BaseX.digits_of_ne_zero` and `BaseX.digits_div_pow_prefix` (new, same file) state that the digits of a number are those of its quotient by the radix, then its last digit, so they start with the digits of its quotient by any power of the radix.
+  `Base58.decodeDigit_encodeDigit`, `Base58.encodeDigit_of_decodeDigit`, `Base58.alphabet_lawful`, `Base58.decode_encode` and `Base58.encode_decode` (new, `Networking/Proofs/Encoding/Base58.lean`) apply them to base58.
+  `Base36.decodeDigit_encodeDigit`, `Base36.encodeDigit_of_decodeDigit`, `Base36.alphabet_lawful` and `Base36.toLower_of_mem_encodeList` (new, `Networking/Proofs/Encoding/Base36.lean`) apply them to base36, whose text lowers back from uppercase.
+  `Base32.toUpper_of_mem_encodeList` (new, `Networking/Proofs/Encoding/Base32.lean`) states that base32 text raises back from lowercase.
+  `Multibase.decode_encode` and `Multibase.encode_of_decode` (new, `Networking/Proofs/Encoding/Multibase.lean`) state that each base reads back what it writes, and that a text read is the encoding of its bytes up to the case of its letters.
+  `Multibase.decode_of_map_toLower` (new, same file) states the converse, so a text is read as bytes exactly when it is their base58btc encoding, or lowers to their base16, base32 or base36 encoding.
+  `Multihash.read_eq_ok_iff` (new, `Networking/Proofs/Encoding/Multihash.lean`) states that the reader accepts exactly the layout of a multihash.
+  `multihashOfCidText_encode`, `multihashOfText_peerIdText`, `multihashOfText_peerIdCidText`, `decodePeerIdText_peerIdText_peerId`, `decodePeerIdText_peerIdCidText_peerId`, `IdentityError.code_injective` and `PeerIdTextError.code_injective` (new, `Networking/Proofs/Libp2p/PeerId.lean`) state that the parser reads back what each printer writes, for every multihash that a peer ID can be.
+  `multihashOfText_peerIdText_sha256` (new, same file) states that a SHA-256 multihash reads back from its legacy text, which starts with `Qm`.
+  `multihashOfText_peerIdText_of_peerIdOfMultihash` (new, same file) states that every multihash that a peer ID can be reads back from its legacy text.
+  `size_le_of_multihashOfText` and `length_le_of_peerIdOfMultihash` (new, same file) state that every multihash read has at most 44 bytes, and that the bound on a text never refuses a text whose multihash a peer ID can be.
+  `isOnCurve_of_decodePublicKey` and `isOnCurve_of_decodePeerId` (new, same file) state that a decoded key is a point of the curve other than infinity.
+  `peerIdText_of_multihashOfText` and `eq_peerIdText_of_decodePeerIdText` (new, same file) state that a legacy text is the legacy text of the multihash it names, so the legacy text of a key is unique.
+  `peer_id_text`, `peer_id_cid_text`, `multihash_of_peer_id_text` and `decode_peer_id_text` (new, `ethlib.networking.libp2p.identity`) call them from Python, through `libp2p_peer_id_text`, `libp2p_peer_id_cid_text`, `libp2p_multihash_of_peer_id_text` and `libp2p_decode_peer_id_text` (new) of the extension.
+  No existing statement changes.
+
 - In Lean, the code of the builder deposit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella, and in the system call of a block from Glamsterdam ([#6577](https://github.com/ethereum/EthLib/pull/6577), fixes [#6504](https://github.com/ethereum/EthLib/issues/6504)).
   `Execution/Proofs/Blocks/SystemCall/BuilderDeposits.lean` (new) holds its 628 bytes of code, built from the reference implementation that the EIP cites.
   `spec_getFee` returns the fee or reverts; the fee adds to the excess the requests of the block so far above the target of 8.

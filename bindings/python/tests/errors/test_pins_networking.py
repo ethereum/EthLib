@@ -403,6 +403,14 @@ GENERATOR_XY = bytes.fromhex(
             lambda: identity.public_key(bytes(31)),
             id="libp2p-identity-argument",
         ),
+        # The empty text starts with no prefix of a peer ID.
+        pytest.param(
+            Libp2pIdentityError,
+            101,
+            "libp2p peer ID text rejected: EthLib.Networking.Libp2p.PeerIdTextError.unknownPrefix",
+            lambda: identity.decode_peer_id_text(""),
+            id="libp2p-peer-id-text",
+        ),
         # No fork has the name nofork.
         pytest.param(
             GossipError,

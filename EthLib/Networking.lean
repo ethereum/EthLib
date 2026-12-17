@@ -16,7 +16,12 @@ public import EthLib.Networking.Discv5.Node
 public import EthLib.Networking.Discv5.Packet
 public import EthLib.Networking.Discv5.Session
 public import EthLib.Networking.Encoding.Base32
+public import EthLib.Networking.Encoding.Base36
+public import EthLib.Networking.Encoding.Base58
+public import EthLib.Networking.Encoding.BaseX
 public import EthLib.Networking.Encoding.ByteReader
+public import EthLib.Networking.Encoding.Multibase
+public import EthLib.Networking.Encoding.Multihash
 public import EthLib.Networking.Encoding.Protobuf
 public import EthLib.Networking.Encoding.Uvarint
 public import EthLib.Networking.Encoding.Varint
