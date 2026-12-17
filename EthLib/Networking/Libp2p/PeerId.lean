@@ -14,6 +14,8 @@ Ethereum's libp2p identity uses the secp256k1 profile of [peer IDs][peerids].
 
 Its peer ID is an identity multihash, so it holds the key itself, and decodes back to it.
 
+It also reads and writes the two text forms of a peer ID.
+
 Message signatures have no transaction sighash byte.
 
 The profile cites BIP 62 for its DER and low-s rules.

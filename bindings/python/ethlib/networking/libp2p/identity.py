@@ -32,7 +32,7 @@ def peer_id_cid_text(peer_id: bytes) -> str:
 
 
 def multihash_of_peer_id_text(text: str) -> bytes:
-    """The multihash that a peer ID text names, in either form."""
+    """The multihash that a peer ID text names, in either form, checked as a peer ID."""
     return _native.libp2p_multihash_of_peer_id_text(text)
 
 

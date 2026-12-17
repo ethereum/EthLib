@@ -3944,9 +3944,11 @@ So the encoder follows the steps of the [multibase base36 RFC](https://github.co
 `Multibase.decode_of_map_toLower` proves that every text whose lowercase form is the base16, base32 or base36 encoding of bytes reads back as those bytes.
 Together they show that the decoder reads a text as bytes exactly when the text is their base58btc encoding, or lowers to their base16, base32 or base36 encoding.
 `Multihash.read_eq_ok_iff` (`Networking/Proofs/Encoding/Multihash.lean`) proves that the reader accepts exactly the layout of a multihash with a code and a size below 2^63.
-`multihashOfCidText_encode` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that the CID of a multihash, in each of those bases, reads back as that multihash.
+`multihashOfCidText_encode` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that the CID of any bytes, in each of those bases, reads back as those bytes.
 `multihashOfText_peerIdText` proves that a multihash that passes the checks above and starts with the byte 0, as every identity multihash, reads back from its legacy text.
 `multihashOfText_peerIdText_sha256` proves the same of every SHA-256 multihash with a 32-byte digest, whose legacy text starts with `Qm`.
+`multihashOfText_peerIdText_of_peerIdOfMultihash` joins the two: every multihash that a peer ID can be reads back from its legacy text.
+At this level the text names a multihash only: the identity multihash of `11`, with an empty digest, is read, and the reader of the key rejects it later.
 `multihashOfText_peerIdCidText` proves that every multihash that passes the checks reads back from its CID text.
 `decodePeerIdText_peerIdText_peerId` and `decodePeerIdText_peerIdCidText_peerId` add that both texts of the peer ID of a point name that point.
 `decodePeerIdText_eq_ok_iff` proves that a text names a point exactly when its multihash is the peer ID of that point, and the point is on the curve and not infinity.

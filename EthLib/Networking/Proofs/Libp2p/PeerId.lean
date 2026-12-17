@@ -177,7 +177,7 @@ theorem _root_.EthLib.Networking.Libp2p.PeerIdTextError.code_injective
       | rfl
       | (simp only [PeerIdTextError.code, IdentityError.code] at h; exact absurd h (by decide))
 
-/-- The CID of a multihash, in any base that EthLib writes, reads back as that multihash. -/
+/-- The CID of any bytes, in any base that EthLib writes, reads back as those bytes. -/
 theorem multihashOfCidText_encode (base : Multibase.Base) (id : List UInt8) :
     multihashOfCidText
       (Multibase.encode base (Uvarint.encode 1 ++ Uvarint.encode libp2pKeyCodec ++ id)) =
@@ -300,7 +300,7 @@ private theorem mapError_eq_ok {ε ε' α : Type} {f : ε → ε'} {x : Except �
   | error e => simp [Except.mapError] at h
   | ok b => simpa [Except.mapError] using h
 
-/-- A multihash that a text names has at most 44 bytes, so the bound on a text refuses no other. -/
+/-- A multihash that a text names has at most 44 bytes. -/
 theorem size_le_of_multihashOfText {text : String} {id : ByteArray}
     (h : multihashOfText text = .ok id) : id.size ≤ 44 := by
   unfold multihashOfText at h
@@ -429,6 +429,33 @@ theorem multihashOfText_peerIdText_sha256 {digest : List UInt8} (h : digest.leng
   simp only [Nat.not_lt.mpr hlength, ↓reduceIte]
   rw [htext]
   simp [hlist, hpeer, Except.mapError, bind, Except.bind]
+
+/-- Every multihash that a peer ID can be reads back from its legacy text. -/
+theorem multihashOfText_peerIdText_of_peerIdOfMultihash {bytes : List UInt8} {id : ByteArray}
+    (h : peerIdOfMultihash bytes = .ok id) : multihashOfText (peerIdText id) = .ok id := by
+  unfold peerIdOfMultihash at h
+  cases hr : Multihash.read bytes with
+  | error e => simp [hr, Except.mapError, bind, Except.bind] at h
+  | ok v =>
+    obtain ⟨code, digest⟩ := v
+    by_cases hv : isPeerIdMultihash code digest = true
+    · simp [hr, hv, Except.mapError, bind, Except.bind, pure, Except.pure] at h
+      subst h
+      obtain ⟨-, -, hbytes⟩ := Multihash.read_eq_ok_iff.mp hr
+      have hv' := hv
+      simp only [isPeerIdMultihash, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+        decide_eq_true_eq] at hv'
+      rcases hv' with ⟨rfl, -⟩ | ⟨rfl, hlen⟩
+      · refine multihashOfText_peerIdText ?_ (by simpa using hr) hv
+        rw [← hbytes]
+        simp [show Uvarint.encode 0 = [0] by decide]
+      · have hb : bytes = 0x12 :: 0x20 :: digest := by
+          rw [← hbytes, hlen]
+          rfl
+        subst hb
+        have := multihashOfText_peerIdText_sha256 hlen
+        simpa using this
+    · simp [hr, hv, Except.mapError, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
 
 /-- The peer ID of a point other than infinity is the identity multihash of its key protobuf. -/
 private theorem read_peerId {point : Point} (hinf : point ≠ .infinity) :

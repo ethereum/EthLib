@@ -33,6 +33,7 @@ Not yet released.
   `Multihash.read_eq_ok_iff` (new, `Networking/Proofs/Encoding/Multihash.lean`) states that the reader accepts exactly the layout of a multihash.
   `multihashOfCidText_encode`, `multihashOfText_peerIdText`, `multihashOfText_peerIdCidText`, `decodePeerIdText_peerIdText_peerId`, `decodePeerIdText_peerIdCidText_peerId`, `IdentityError.code_injective` and `PeerIdTextError.code_injective` (new, `Networking/Proofs/Libp2p/PeerId.lean`) state that the parser reads back what each printer writes, for every multihash that a peer ID can be.
   `multihashOfText_peerIdText_sha256` (new, same file) states that a SHA-256 multihash reads back from its legacy text, which starts with `Qm`.
+  `multihashOfText_peerIdText_of_peerIdOfMultihash` (new, same file) states that every multihash that a peer ID can be reads back from its legacy text.
   `size_le_of_multihashOfText` and `length_le_of_peerIdOfMultihash` (new, same file) state that every multihash read has at most 44 bytes, and that the bound on a text never refuses a text whose multihash a peer ID can be.
   `isOnCurve_of_decodePublicKey` and `isOnCurve_of_decodePeerId` (new, same file) state that a decoded key is a point of the curve other than infinity.
   `peerIdText_of_multihashOfText` and `eq_peerIdText_of_decodePeerIdText` (new, same file) state that a legacy text is the legacy text of the multihash it names, so the legacy text of a key is unique.
