@@ -250,7 +250,7 @@ theorem genericCall
     (rules : FrameStepRules fork R)
     -- A relation `C` of a caller, the message it sends and the frame that ends the message.
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
-    -- When `C` holds, the caller is related to itself once it takes in the frame that ends.
+    -- When `C` holds, `R` relates the caller to the caller that takes in the frame that ends.
     (inc : ∀ {caller message child}, C caller message child →
       R caller (incorporateChild fork caller child))
     -- The frame, the message, the state gas of a new account and the output range in memory.
@@ -276,7 +276,7 @@ theorem finishCall
     (rules : FrameStepRules fork R)
     -- A relation `C` of a caller, the message it sends and the frame that ends the message.
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
-    -- When `C` holds, the caller is related to itself once it takes in the frame that ends.
+    -- When `C` holds, `R` relates the caller to the caller that takes in the frame that ends.
     (inc : ∀ {caller message child}, C caller message child →
       R caller (incorporateChild fork caller child))
     -- The kind of call, its operands, the callee, the gas granted, and the frame.
@@ -690,7 +690,7 @@ private theorem sends_finishCall
       (evm.state.getAccount call.address).codeHash ≠ State.EMPTY_CODE_HASH)
     -- The state of the frame has read the called address.
     (hread : call.address ∈ evm.state.accountReads)
-    -- The callee runs the code of the called address when, from Pectra, it names no delegate.
+    -- The callee runs the code of the called address unless, from Pectra, that code delegates.
     (hcode : ∀ code, evm.state.getCode (evm.state.getAccount call.address).codeHash = .ok code →
       (if fork ≥ .pectra then delegatedAddress code else none) = none → callee.code = code)
     -- The paid call finishes with the result `result`.

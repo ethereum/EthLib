@@ -330,7 +330,7 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter]
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- The supply does not rise, created accounts stay, and the supply stays if none can burn.
+        -- The supply does not rise, created accounts stay, and it stays when no step can burn.
         SupplyLe fork state ended.val.state ∧
           -- The block of the state stays.
           ended.val.state.parent = state.parent) ∧
@@ -338,7 +338,7 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter]
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- The supply does not rise, created accounts stay, and the supply stays if none can burn.
+        -- The supply does not rise, created accounts stay, and it stays when no step can burn.
         SupplyLe fork state ended.val.state ∧
           -- The block of the state stays.
           ended.val.state.parent = state.parent) :=

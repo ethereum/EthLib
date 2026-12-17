@@ -77,6 +77,7 @@ theorem tloadStep_stack {evm after : Evm fork Meter} {key : U256} {rest : List U
 theorem tstoreStep_cons {evm : Evm fork Meter} {key value : U256} {rest : List U256}
     -- The stack holds the key and the value on top of `rest`.
     (stack : evm.stack.val = key :: value :: rest) :
+    -- TSTORE runs as below.
     tstoreStep evm = (do
       -- The step first charges the price of TSTORE.
       let gas ← GasMeter.charge evm.gas OPCODE_TSTORE

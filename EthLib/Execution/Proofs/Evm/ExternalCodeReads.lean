@@ -113,7 +113,7 @@ theorem extcodecopyStep_of_gasLeft_lt
     {word start offset size : U256} {rest : List U256}
     -- The stack holds the address, the memory start, the code offset and the size.
     (hs : evm.stack.val = word :: start :: offset :: size :: rest)
-    -- The gas left is less than the access, a warm access more, the copy and the memory growth.
+    -- The gas left is below the sum of the access, a warm access, the copy and the memory growth.
     (low : evm.gas.gasLeft < accountAccessCost fork
       (decide (toAddressMasked word ∉ evm.substate.accessedAddresses)) + WARM_ACCESS +
         OPCODE_COPY_PER_WORD * wordCount size.toNat +
@@ -159,7 +159,7 @@ theorem extcodecopyStep_paid
     price ≤ evm.gas.gasLeft ∧
       -- The step takes the price from the gas left.
       after.gas.gasLeft = evm.gas.gasLeft - price ∧
-      -- The step adds the address to the account reads.
+      -- The account reads hold the address after the step.
       toAddressMasked word ∈ after.state.accountReads := by
   have hb : fork ≥ .berlin := Nat.le_trans (by decide) h
   refine ⟨?_, ?_, ?_⟩

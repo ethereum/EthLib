@@ -35,9 +35,9 @@ variable {fork : Fork}
 theorem callStep_child
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The kind of the call: CALL, CALLCODE, DELEGATECALL or STATICCALL.
+    -- The kind of the call is CALL, CALLCODE, DELEGATECALL or STATICCALL.
     {kind : CallKind}
-    -- The frame, the operands, the rest of the stack and the code of the callee.
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
     {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
     (hst : evm.stack.val =
@@ -60,13 +60,11 @@ theorem callStep_child
       -- The call asks for `g` gas, sends no value, and has the access as its extra price.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
         (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)))
-      -- The calling frame and the message are those that every call builds after the payment.
+      -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
           stack
-          -- The frame pays the access and the growth of memory for both ranges.
-          --
-          -- It also pays the gas that it passes on.
+          -- The frame pays the access, the growth of memory and the gas that it passes on.
           gas := evm.gas - (callGas.cost + growth.cost)
           -- It accesses the address and records its read.
           state := evm.state.recordAccountRead (toAddressMasked a)
@@ -87,7 +85,7 @@ theorem callStep_child
 theorem callStep_call
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The frame, the operands, the rest of the stack and the code of the callee.
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
     {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- The stack holds the gas, the address, the value 0, the input range and the output range.
     (hst : evm.stack.val = g :: a :: 0 :: i :: isz :: o :: osz :: rest)
@@ -109,13 +107,11 @@ theorem callStep_call
       -- The call asks for `g` gas, sends no value, and has the access as its extra price.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
         (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)))
-      -- The calling frame and the message are those that every call builds after the payment.
+      -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
           stack
-          -- The frame pays the access and the growth of memory for both ranges.
-          --
-          -- It also pays the gas that it passes on.
+          -- The frame pays the access, the growth of memory and the gas that it passes on.
           gas := evm.gas - (callGas.cost + growth.cost)
           -- It accesses the address and records its read.
           state := evm.state.recordAccountRead (toAddressMasked a)
@@ -134,7 +130,7 @@ theorem callStep_call
 theorem callStep_staticcall
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The frame, the operands, the rest of the stack and the code of the callee.
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
     {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- The stack holds the gas, the address, the input range and the output range.
     (hst : evm.stack.val = g :: a :: i :: isz :: o :: osz :: rest)
@@ -156,13 +152,11 @@ theorem callStep_staticcall
       -- The call asks for `g` gas, sends no value, and has the access as its extra price.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
         (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)))
-      -- The calling frame and the message are those that every call builds after the payment.
+      -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
           stack
-          -- The frame pays the access and the growth of memory for both ranges.
-          --
-          -- It also pays the gas that it passes on.
+          -- The frame pays the access, the growth of memory and the gas that it passes on.
           gas := evm.gas - (callGas.cost + growth.cost)
           -- It accesses the address and records its read.
           state := evm.state.recordAccountRead (toAddressMasked a)
@@ -208,7 +202,7 @@ theorem callNewAccountGas_of_lt (hglam : fork < .glamsterdam) (state : State.Tra
 theorem callStep_value
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The frame, the operands, the rest of the stack and the code of the callee.
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
     {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- The stack holds the gas, the address, the value, the input range and the output range.
     (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
@@ -224,17 +218,7 @@ theorem callStep_value
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The frame has the gas for the extra price and the growth of memory.
-    --
-    -- The extra price is the access of EIP-2929, 2600 when cold and 100 when warm, from Berlin.
-    --
-    -- From Glamsterdam, a cold access costs 3000, by EIP-8038.
-    --
-    -- It adds 9000 for the value, from Frontier, and 11300 from Glamsterdam, by EIP-8038.
-    --
-    -- It adds 25000 when the callee is dead, by EIP-161 from Spurious Dragon.
-    --
-    -- From Glamsterdam, it adds the state gas of that new account instead, by EIP-8037.
+    -- The gas covers the access, the price of the value, any new account and the growth of memory.
     (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
@@ -248,13 +232,11 @@ theorem callStep_value
       let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
         (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v)
-      -- The calling frame and the message are those that every call builds after the payment.
+      -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
           stack
-          -- The frame pays the extra price and the growth of memory for both ranges.
-          --
-          -- It also pays the gas that it passes on.
+          -- The frame pays the extra price, the growth of memory and the gas that it passes on.
           gas := evm.gas - (callGas.cost + growth.cost)
           -- It accesses the address and records its read.
           state := evm.state.recordAccountRead (toAddressMasked a)
@@ -351,7 +333,7 @@ theorem callStep_value
 theorem callStep_value_low
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The frame, the operands, the rest of the stack and the code of the callee.
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
     {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- The stack holds the gas, the address, the value, the input range and the output range.
     (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
@@ -382,15 +364,13 @@ theorem callStep_value_low
       -- Memory grows to cover the input and the output ranges.
       after.memory = memoryExtend evm.memory
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).expandBy ∧
-      -- The frame pays the extra price and the growth of memory.
+      -- The frame pays the extra price, the gas it would pass on and the growth of memory.
       after.gas = evm.gas - ((messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
           (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
             callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v)).cost +
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) +
-        -- It gets back the gas it would pass on, with the stipend of 2300.
-        --
-        -- One counter gives back no state gas of a new account, unlike EIP-8037 from Glamsterdam.
+        -- It gets back the gas it would pass on and the stipend of 2300, but no state gas.
         (messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
           (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
@@ -483,12 +463,11 @@ theorem callStep_value_low
       hgas', Nat.not_lt.mpr hmin, hbal, skipCall, refillStateGas, GasMeter.refill, GasMeter.credit,
       pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
 
-/-- The step of CALLCODE with any value, 0 included, sends a message to run the code of the address.
--/
+/-- The step of CALLCODE with any value, 0 included, sends a message to run the code of `a`. -/
 theorem callStep_callcode_value
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The frame, the operands, the rest of the stack and the code of the callee.
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
     {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- The stack holds the gas, the address, the value, the input range and the output range.
     (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
@@ -500,11 +479,7 @@ theorem callStep_callcode_value
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The frame has the gas for the extra price and the growth of memory.
-    --
-    -- The extra price is the access of EIP-2929 and the price of the value.
-    --
-    -- CALLCODE creates no account, so it pays for none.
+    -- The gas covers the access, the price of the value and memory, but no new account.
     (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
@@ -518,13 +493,11 @@ theorem callStep_callcode_value
       let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
         (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callValueCost fork v)
-      -- The calling frame and the message are those that every call builds after the payment.
+      -- The calling frame is the one that every call builds once it has paid.
       let caller := callerFrame
         { evm with
           stack
-          -- The frame pays the extra price and the growth of memory for both ranges.
-          --
-          -- It also pays the gas that it passes on.
+          -- The frame pays the extra price, the growth of memory and the gas that it passes on.
           gas := evm.gas - (callGas.cost + growth.cost)
           -- It accesses the address and records its read.
           state := evm.state.recordAccountRead (toAddressMasked a)
@@ -532,9 +505,7 @@ theorem callStep_callcode_value
         growth.expandBy
       -- The step succeeds and sends a message from the calling frame.
       callStep .callcode evm = .ok (.child caller
-        -- The message gets the gas it passes on, with the stipend of a value, and no reservoir.
-        --
-        -- It carries the value, with the current account as its sender and its target.
+        -- The message runs on and from the current account, with `v` and no reservoir.
         (callMessage .callcode ⟨g, toAddressMasked a, v, i, isz, o, osz⟩
           ⟨toAddressMasked a, calleeCode, false, 0⟩ callGas.subCall 0 caller)
         -- The caller resumes with the output range, and refills no state gas.
@@ -675,13 +646,13 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteAr
 theorem callKindWith
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The kind of the call: CALL or CALLCODE with no value, STATICCALL or DELEGATECALL.
+    -- The call is CALL or CALLCODE with no value, STATICCALL or DELEGATECALL.
     {kind : CallKind}
-    -- The byte at the counter, its opcode, and the assumption on the frame that ends a message.
+    -- Take the byte at the counter, its opcode and the assumption on the frame that ends a message.
     {byte : UInt8} {op : Op} {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -695,15 +666,13 @@ theorem callKindWith
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    -- The access costs 2600 cold and 100 warm by EIP-2929, 3000 cold from Glamsterdam by EIP-8038.
-    --
-    -- It also pays the growth of memory for both ranges.
+    -- The frame has the gas for the access of EIP-2929 and the growth of memory.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas) :
@@ -713,7 +682,7 @@ theorem callKindWith
       (At code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
           inputStart :: inputSize :: outputStart :: outputSize :: rest))
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -723,19 +692,13 @@ theorem callKindWith
         -- Its substate adds `to` to the accessed addresses.
         caller.substate = { substate with
           accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
-        -- The call passes on the gas it asks for.
-        --
-        -- That is at most all but one 64th of the gas left, by EIP-150.
-        --
-        -- The gas left is counted after the access and the growth of memory.
+        -- The message gets the gas asked for, at most all but one 64th of what is left, by EIP-150.
         msg.gas = (messageCallGas fork 0 asked.toNat gas
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
           (callBaseCost fork cold)).subCall ∧
-        -- DELEGATECALL keeps the sender of the current message.
+        -- The sender is the current account, or the sender of the current message for DELEGATECALL.
         msg.caller = (if kind = .delegatecall then message.caller else message.currentTarget) ∧
-        -- CALL and STATICCALL run the code on `to`.
-        --
-        -- CALLCODE and DELEGATECALL run it on the current account.
+        -- CALL and STATICCALL run on `to`, and CALLCODE and DELEGATECALL on the current account.
         msg.currentTarget = (if kind = .call ∨ kind = .staticcall then toAddressMasked to
           else message.currentTarget) ∧
         -- The target of the message is that same account.
@@ -745,9 +708,7 @@ theorem callKindWith
         msg.codeAddress = some (toAddressMasked to) ∧
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
-        -- Memory grows for both ranges.
-        --
-        -- The message carries the bytes of the input range as its data.
+        -- The message carries the bytes of the input range, in the grown memory, as its data.
         msg.data = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
@@ -763,11 +724,7 @@ theorem callKindWith
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
               [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-            -- It writes the start of the output of the callee at the start of the output range.
-            --
-            -- It writes as many bytes as both the output and the range hold.
-            --
-            -- It leaves the rest of memory.
+            -- It writes as much of the start of the output as the output range holds.
             outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
@@ -775,11 +732,7 @@ theorem callKindWith
             (callBaseCost fork cold)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The callee may even call the caller again.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after := by
@@ -797,11 +750,11 @@ theorem callKindWith
 theorem callWith
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -809,7 +762,7 @@ theorem callWith
     (hbyte : code[pc] = 0xf1)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -825,7 +778,7 @@ theorem callWith
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -849,9 +802,7 @@ theorem callWith
         msg.codeAddress = some (toAddressMasked to) ∧
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
-        -- Memory grows for both ranges.
-        --
-        -- The message carries the bytes of the input range as its data.
+        -- The message carries the bytes of the input range, in the grown memory, as its data.
         msg.data = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
@@ -867,11 +818,7 @@ theorem callWith
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
               [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-            -- It writes the start of the output of the callee at the start of the output range.
-            --
-            -- It writes as many bytes as both the output and the range hold.
-            --
-            -- It leaves the rest of memory.
+            -- It writes as much of the start of the output as the output range holds.
             outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
@@ -879,9 +826,7 @@ theorem callWith
             (callBaseCost fork cold)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
@@ -889,16 +834,15 @@ theorem callWith
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
     messageInstruction_call hcode hdel hdepth hcold hgas
 
-/-- CALL with no value, to `to`, along the route `route`, with a range of input and one of output.
--/
+/-- CALL with no value, to `to`, along the route `route`, with ranges of input and output. -/
 theorem callRoute
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- The code of `to`, and the route from it to the code that runs.
+    -- Take the code of `to`, and the route from it to the code that runs.
     {calleeCode : ByteArray} {route : Route}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -917,18 +861,16 @@ theorem callRoute
         gas) :
     -- The rule holds under every runner whose frames that end messages meet `callee`.
     HoareOn fork callee
-      -- The runner may fail on that message, with any error, and then the run ends there.
+      -- The runner may fail on the message of this call, and then the run ends there.
       (CallSends .call message memory gas state substate asked to inputStart inputSize outputStart
         outputSize calleeCode route)
       -- The stack holds the operands of the call, with 0 as the value.
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- Otherwise the rule holds for every frame that ends the message and meets the assumption.
+      -- Otherwise there are a calling frame, a message and a frame that ends it, as follows.
       fun after => ∃ caller msg child,
-        -- The caller and the message are those of a call along the route.
-        --
-        -- So the message is static when the frame is.
+        -- The caller and the message are those of CALL along the route, static when the frame is.
         CallSends .call message memory gas state substate asked to inputStart inputSize outputStart
           outputSize calleeCode route caller msg ∧
         -- The frame that ends the message meets the assumption.
@@ -941,11 +883,7 @@ theorem callRoute
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
               [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-            -- It writes the start of the output of the callee at the start of the output range.
-            --
-            -- It writes as many bytes as both the output and the range hold.
-            --
-            -- It leaves the rest of memory.
+            -- It writes as much of the start of the output as the output range holds.
             outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
           -- The caller pays the call, the route and memory, and gets back what the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
@@ -954,7 +892,7 @@ theorem callRoute
               routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- Its state and substate come from the callee.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
@@ -966,11 +904,11 @@ theorem callRoute
 theorem call
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the starts of the ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the starts of the ranges and the rest of the stack.
     {asked to inputStart outputStart : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -978,7 +916,7 @@ theorem call
     (hbyte : code[pc] = 0xf1)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -991,7 +929,7 @@ theorem call
       -- The stack holds the operands of the call, with 0 as the value and as both sizes.
       (At code message pc (asked :: to :: 0 :: inputStart :: 0 :: outputStart :: 0 :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -1028,9 +966,7 @@ theorem call
           -- The caller pays the call, and gets back the gas that the callee leaves.
           (gas - (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork cold)).cost +
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after := by
@@ -1064,11 +1000,11 @@ theorem messageInstruction_staticcall (hfork : .byzantium ≤ fork) :
 theorem staticcallWith
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1076,7 +1012,7 @@ theorem staticcallWith
     (hbyte : code[pc] = 0xfa)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -1092,7 +1028,7 @@ theorem staticcallWith
       (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -1116,9 +1052,7 @@ theorem staticcallWith
         msg.codeAddress = some (toAddressMasked to) ∧
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
-        -- Memory grows for both ranges.
-        --
-        -- The message carries the bytes of the input range as its data.
+        -- The message carries the bytes of the input range, in the grown memory, as its data.
         msg.data = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
@@ -1134,11 +1068,7 @@ theorem staticcallWith
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
               [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-            -- It writes the start of the output of the callee at the start of the output range.
-            --
-            -- It writes as many bytes as both the output and the range hold.
-            --
-            -- It leaves the rest of memory.
+            -- It writes as much of the start of the output as the output range holds.
             outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
@@ -1146,9 +1076,7 @@ theorem staticcallWith
             (callBaseCost fork cold)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
@@ -1160,11 +1088,11 @@ theorem staticcallWith
 theorem staticcall
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the starts of the ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the starts of the ranges and the rest of the stack.
     {asked to inputStart outputStart : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1172,7 +1100,7 @@ theorem staticcall
     (hbyte : code[pc] = 0xfa)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -1185,7 +1113,7 @@ theorem staticcall
       -- The stack holds the operands of the call, with 0 as both sizes.
       (At code message pc (asked :: to :: inputStart :: 0 :: outputStart :: 0 :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -1222,9 +1150,7 @@ theorem staticcall
           -- The caller pays the call, and gets back the gas that the callee leaves.
           (gas - (messageCallGas fork 0 asked.toNat gas 0 (callBaseCost fork cold)).cost +
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after := by
@@ -1258,11 +1184,11 @@ theorem messageInstruction_delegatecall (hfork : .homestead ≤ fork) :
 theorem delegatecallWith
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1270,7 +1196,7 @@ theorem delegatecallWith
     (hbyte : code[pc] = 0xf4)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -1286,7 +1212,7 @@ theorem delegatecallWith
       (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -1302,7 +1228,7 @@ theorem delegatecallWith
           (callBaseCost fork cold)).subCall ∧
         -- The message keeps the sender of the current message.
         msg.caller = message.caller ∧
-        -- The message runs that code on the current account.
+        -- The message runs on the current account.
         msg.currentTarget = message.currentTarget ∧
         -- The target of the message is the current account.
         msg.target = some message.currentTarget ∧
@@ -1310,9 +1236,7 @@ theorem delegatecallWith
         msg.codeAddress = some (toAddressMasked to) ∧
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
-        -- Memory grows for both ranges.
-        --
-        -- The message carries the bytes of the input range as its data.
+        -- The message carries the bytes of the input range, in the grown memory, as its data.
         msg.data = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
@@ -1328,11 +1252,7 @@ theorem delegatecallWith
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
               [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-            -- It writes the start of the output of the callee at the start of the output range.
-            --
-            -- It writes as many bytes as both the output and the range hold.
-            --
-            -- It leaves the rest of memory.
+            -- It writes as much of the start of the output as the output range holds.
             outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
@@ -1340,9 +1260,7 @@ theorem delegatecallWith
             (callBaseCost fork cold)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
@@ -1366,11 +1284,11 @@ theorem messageInstruction_callcode :
 theorem callcodeWith
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1378,7 +1296,7 @@ theorem callcodeWith
     (hbyte : code[pc] = 0xf2)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
@@ -1394,7 +1312,7 @@ theorem callcodeWith
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -1410,7 +1328,7 @@ theorem callcodeWith
           (callBaseCost fork cold)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
-        -- The message runs that code on the current account.
+        -- The message runs on the current account.
         msg.currentTarget = message.currentTarget ∧
         -- The target of the message is the current account.
         msg.target = some message.currentTarget ∧
@@ -1418,9 +1336,7 @@ theorem callcodeWith
         msg.codeAddress = some (toAddressMasked to) ∧
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
-        -- Memory grows for both ranges.
-        --
-        -- The message carries the bytes of the input range as its data.
+        -- The message carries the bytes of the input range, in the grown memory, as its data.
         msg.data = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
@@ -1436,11 +1352,7 @@ theorem callcodeWith
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
               [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-            -- It writes the start of the output of the callee at the start of the output range.
-            --
-            -- It writes as many bytes as both the output and the range hold.
-            --
-            -- It leaves the rest of memory.
+            -- It writes as much of the start of the output as the output range holds.
             outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
           -- The caller pays the call and memory, and gets back the gas that the callee leaves.
           (gas - ((messageCallGas fork 0 asked.toNat gas
@@ -1448,9 +1360,7 @@ theorem callcodeWith
             (callBaseCost fork cold)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after :=
@@ -1462,11 +1372,11 @@ theorem callcodeWith
 theorem callcodeValue
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the value, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1476,17 +1386,13 @@ theorem callcodeValue
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    -- The call pays the access of EIP-2929, the price of the value and the growth of memory.
-    --
-    -- A value that is not 0 costs 9000, and 11300 from Glamsterdam, by EIP-8038.
-    --
-    -- CALLCODE creates no account, so it pays for none.
+    -- The gas covers the access, the price of the value and memory, but no new account.
     (hgas : (callBaseCost fork cold + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas) :
@@ -1496,7 +1402,7 @@ theorem callcodeValue
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -1552,7 +1458,7 @@ theorem callcodeValue
             (callBaseCost fork cold + callValueCost fork v)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- The rule says nothing of the state beyond what that frame gives.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after := by
@@ -1583,11 +1489,11 @@ theorem callcodeValue
 theorem callValue
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The assumption on the frame that ends the message.
+    -- `callee` is the assumption on the frame that ends the message.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The gas asked for, the address, the value, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1601,23 +1507,13 @@ theorem callValue
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the frame must leave room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    -- The call pays its extra price and the growth of memory.
-    --
-    -- Its extra price is the access of EIP-2929, 2600 when cold and 100 when warm, from Berlin.
-    --
-    -- From Glamsterdam, a cold access costs 3000, by EIP-8038.
-    --
-    -- It adds 9000 for the value, from Frontier, and 11300 from Glamsterdam, by EIP-8038.
-    --
-    -- It adds 25000 when the callee is dead, by EIP-161 from Spurious Dragon.
-    --
-    -- From Glamsterdam, it adds the state gas of that new account instead, by EIP-8037.
+    -- The gas covers the access, the price of the value, any new account and the growth of memory.
     (hgas : (callBaseCost fork cold +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
@@ -1628,7 +1524,7 @@ theorem callValue
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The rule holds for every frame that ends the message and meets the assumption.
+      -- There are a calling frame, a message and a frame that ends it, which meet the assumption.
       fun after => ∃ caller msg child, callee caller msg child ∧
         -- The callee leaves at most the gas of its message.
         child.gas ≤ msg.gas ∧
@@ -1638,11 +1534,7 @@ theorem callValue
         -- Its substate adds `to` to the accessed addresses.
         caller.substate = { substate with
           accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
-        -- The call passes on the gas it asks for.
-        --
-        -- That is at most all but one 64th of the gas left, by EIP-150.
-        --
-        -- The message gets that gas and the stipend of 2300.
+        -- The message gets the gas that EIP-150 allows, and the stipend of 2300.
         msg.gas = (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -1690,9 +1582,7 @@ theorem callValue
               callValueCost fork v)).cost +
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             child.gas)
-          -- The rule says nothing of the state beyond what that frame gives.
-          --
-          -- The rule for CALL with no value says no more either.
+          -- Its state and substate are those of the caller after it takes in the callee.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- Its return data is the output of the callee.
           child.output after := by
@@ -1722,9 +1612,9 @@ theorem callValue
 theorem callValueLow
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The gas asked for, the address, the value, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1738,11 +1628,11 @@ theorem callValueLow
     (hbal : (state.getAccount message.currentTarget).balance < v)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    -- The call pays as with enough value.
+    -- The gas covers the extra price of a call with value and the growth of memory.
     (hgas : (callBaseCost fork cold +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
@@ -1758,15 +1648,13 @@ theorem callValueLow
         -- The memory of the frame has grown for both ranges.
         (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-        -- The frame pays the extra price and the growth of memory.
+        -- The frame pays the extra price, the gas it would pass on and the growth of memory.
         (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
               callValueCost fork v)).cost +
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
-          -- The frame gets back the gas that it would pass on, with the stipend of 2300.
-          --
-          -- One counter gives back no state gas of a new account, unlike EIP-8037 from Glamsterdam.
+          -- The frame gets back the gas it would pass on and the stipend of 2300, but no state gas.
           (messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -1794,9 +1682,9 @@ theorem callValueLow
 theorem callcodeValueLow
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The gas asked for, the address, the value, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold, and the code of the callee.
+    -- `cold` says whether the access to `to` is cold, and `calleeCode` is the code of the callee.
     {cold : Bool} {calleeCode : ByteArray}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1806,11 +1694,11 @@ theorem callcodeValueLow
     (hbal : (state.getAccount message.currentTarget).balance < v)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The access is cold exactly when `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
-    -- The call pays as with enough value.
+    -- The gas covers the access, the price of the value and the growth of memory.
     (hgas : (callBaseCost fork cold + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas) :
@@ -1825,7 +1713,7 @@ theorem callcodeValueLow
         -- The memory of the frame has grown for both ranges.
         (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
-        -- The frame pays the extra price and the growth of memory.
+        -- The frame pays the extra price, the gas it would pass on and the growth of memory.
         (gas - ((messageCallGas fork v asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork cold + callValueCost fork v)).cost +
@@ -1938,9 +1826,9 @@ theorem meets_process_noCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Met
 theorem staticcall_noCode
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold.
+    -- `cold` says whether the access to `to` is cold.
     {cold : Bool}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -1959,15 +1847,13 @@ theorem staticcall_noCode
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas) :
-    -- Under the assumption that a call to no code ends with no error and no output.
+    -- The rule holds when a call to no code ends with no error and no output.
     HoareUnder fork NoCodeSucceeds
       -- The stack holds the operands of the call, with no value.
       (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The gas that the callee leaves, and the state and substate after the call, are left open.
-      --
-      -- The caller pushes 1.
+      -- For some gas left by the callee, state and substate, the caller pushes 1.
       fun after => ∃ childGas state' substate', At code message (pc + 1) (1 :: rest)
         -- Memory grows for both ranges, and the output range keeps its bytes.
         (memoryExtend memory
@@ -2010,9 +1896,9 @@ theorem staticcall_noCode
 theorem staticcall_noCode_returndatasize
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold.
+    -- `cold` says whether the access to `to` is cold.
     {cold : Bool}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
@@ -2040,15 +1926,13 @@ theorem staticcall_noCode_returndatasize
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost))
     -- The stack has room for the word of RETURNDATASIZE, as it always has after the call.
     (hstack : rest.length + 1 < STACK_LIMIT) :
-    -- Under the assumption that a call to no code ends with no error and no output.
+    -- The rule holds when a call to no code ends with no error and no output.
     HoareUnder fork NoCodeSucceeds
       -- The stack holds the operands of the call, with no value.
       (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
-      -- The stack then holds 0 above 1, and the return data is empty.
-      --
-      -- A check that the return data holds 32 bytes then compares 32 with 0, and fails.
+      -- The stack holds 0 above 1 and the return data is empty, so a check for 32 bytes fails.
       fun after => ∃ memory' gas' state' substate', At code message (pc + 2) (0 :: 1 :: rest)
         -- Memory, gas, state and substate are left open.
         memory' gas' state' substate' .empty after := by

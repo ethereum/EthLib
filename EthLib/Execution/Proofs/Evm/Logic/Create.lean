@@ -55,7 +55,7 @@ theorem createStep_child
     (hnonce : (evm.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE)
     -- The depth of the frame leaves room for one more frame.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The address hashes the sender and nonce, or for CREATE2 the sender, salt and init code.
+    -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
     (haddr : creationAddress evm.message.currentTarget
       (evm.state.getAccount evm.message.currentTarget).nonce
       (if create2 then some salt else none)
@@ -64,10 +64,13 @@ theorem createStep_child
         .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
     (hdeploy : evm.state.accountDeployable address = true)
-    -- Gas covers 32000, 6 a word to hash for CREATE2, 2 a word of init code from Shanghai, memory.
+    -- The gas covers the base price of 32000 and the terms below.
     (hgas : createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
         (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory evm.memory.size [(start, size)]).cost ≤ evm.gas) :
     -- The step sends a message `msg` from a frame `caller`, which resumes as creator of `address`.
     ∃ caller msg,
@@ -162,10 +165,13 @@ theorem createStep_skip {create2 : Bool}
     (hskip : (evm.state.getAccount evm.message.currentTarget).balance < value ∨
       (evm.state.getAccount evm.message.currentTarget).nonce = MAX_NONCE ∨
       STACK_DEPTH_LIMIT < evm.message.depth + 1)
-    -- The frame has the gas for the price, the hash of CREATE2, the init code and memory.
+    -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
         (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory evm.memory.size [(start, size)]).cost ≤ evm.gas) :
     -- The step succeeds and the frame goes on with a state `after`.
     ∃ after, createStep create2 evm = .ok (.next after) ∧
@@ -243,10 +249,13 @@ theorem createStep_collision {create2 : Bool}
         .ok address)
     -- The address holds code or a nonce; storage alone is no collision, as no fork has EIP-7610.
     (hclash : evm.state.accountDeployable address = false)
-    -- The frame has the gas for the price, the hash of CREATE2, the init code and memory.
+    -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
         (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory evm.memory.size [(start, size)]).cost ≤ evm.gas) :
     -- The step succeeds and the frame goes on with a state `after`.
     ∃ after, createStep create2 evm = .ok (.next after) ∧
@@ -416,17 +425,20 @@ theorem createKindWith
     (hnonce : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The address hashes the sender and nonce, or for CREATE2 the sender, salt and init code.
+    -- The new address hashes the sender and its nonce, or for CREATE2 the sender, salt and code.
     (haddr : creationAddress message.currentTarget (state.getAccount message.currentTarget).nonce
       (if create2 then some salt else none)
       (memoryReadBytes (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
     (hdeploy : state.accountDeployable address = true)
-    -- Gas covers 32000, 6 a word to hash for CREATE2, 2 a word of init code from Shanghai, memory.
+    -- The gas covers the base price of 32000 and the terms below.
     (hgas : createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
         (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
     -- The callee runs arbitrary init code, so the rule holds under an assumption on its frame.
     HoareUnder fork callee
@@ -472,7 +484,7 @@ theorem createKindWith
               (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost)) + child.gas)
-          -- Its state and substate are those that taking in the frame gives.
+          -- Its state and substate are those that taking in the frame gives; the rule says no more.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- The return data is empty on success, and the output of the frame otherwise.
           (if child.error.isNone then .empty else child.output) after := by
@@ -530,9 +542,11 @@ theorem createWith
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
     (hdeploy : state.accountDeployable address = true)
-    -- The frame has the gas for 32000, 2 gas a word of init code from Shanghai, and memory.
+    -- The gas covers the base price of 32000 and the terms below.
     (hgas : createBaseCost fork +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
     -- The callee runs arbitrary init code, so the rule holds under an assumption on its frame.
     HoareUnder fork callee
@@ -575,7 +589,7 @@ theorem createWith
             createMessageGas fork (gas - (createBaseCost fork +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost)) + child.gas)
-          -- Its state and substate are those that taking in the frame gives.
+          -- Its state and substate are those that taking in the frame gives; the rule says no more.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- The return data is empty on success, and the output of the frame otherwise.
           (if child.error.isNone then .empty else child.output) after :=
@@ -613,10 +627,13 @@ theorem create2With
         start.toNat size.toNat) = .ok address)
     -- The address must hold no code and a nonce of 0, as EIP-684 asks.
     (hdeploy : state.accountDeployable address = true)
-    -- Gas covers 32000, 6 a word to hash, 2 a word of init code from Shanghai, and memory.
+    -- The gas covers the base price of 32000 and the terms below.
     (hgas : createBaseCost fork +
+        -- It also pays 6 gas a word to hash the init code, by EIP-1014.
         OPCODE_KECCAK256_PER_WORD * wordCount size.toNat +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
     -- The callee runs arbitrary init code, so the rule holds under an assumption on its frame.
     HoareUnder fork callee
@@ -662,7 +679,7 @@ theorem create2With
               OPCODE_KECCAK256_PER_WORD * wordCount size.toNat +
               (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
             (extendMemory memory.size [(start, size)]).cost)) + child.gas)
-          -- Its state and substate are those that taking in the frame gives.
+          -- Its state and substate are those that taking in the frame gives; the rule says no more.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
           -- The return data is empty on success, and the output of the frame otherwise.
           (if child.error.isNone then .empty else child.output) after :=
@@ -693,12 +710,15 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
     (hskip : (state.getAccount message.currentTarget).balance < value ∨
       (state.getAccount message.currentTarget).nonce = MAX_NONCE ∨
       STACK_DEPTH_LIMIT < message.depth + 1)
-    -- The frame has the gas for the price, the hash of CREATE2, the init code and memory.
+    -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
         (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    -- One step goes from the first frame to the second.
+    -- From each frame of the first condition, the steps reach a frame of the second.
     Hoare fork
       -- The frame runs the creation, with its operands on the stack.
       (At code message pc (value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
@@ -758,12 +778,15 @@ theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
         start.toNat size.toNat) = .ok address)
     -- The address holds code or a nonce; storage alone is no collision, as no fork has EIP-7610.
     (hclash : state.accountDeployable address = false)
-    -- The frame has the gas for the price, the hash of CREATE2, the init code and memory.
+    -- The gas covers the base price of a creation in the fork and the terms below.
     (hgas : createBaseCost fork +
+        -- CREATE2 also pays 6 gas a word to hash the init code, by EIP-1014.
         (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount size.toNat else 0) +
+        -- From Shanghai, it also pays 2 gas a word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
+      -- It also pays the growth of memory.
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    -- One step goes from the first frame to a frame `after` of the postcondition.
+    -- From each frame of the first condition, the steps reach a frame `after` of the second.
     Hoare fork
       -- The frame runs the creation, with its operands on the stack.
       (At code message pc (value :: start :: size :: ((if create2 then [salt] else []) ++ rest))

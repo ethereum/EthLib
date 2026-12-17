@@ -111,7 +111,7 @@ theorem processMessage_of_spec {message : Message fork} {state : TransactionStat
     (noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0))
     -- The code address of the message is no precompile.
     (noPrecompile : precompileAddress fork message = none)
-    -- `P` holds of the frame that the message starts, with a new meter.
+    -- `P` holds of the frame that the message starts, with the gas and reservoir of the message.
     (start : P (startFrame message (startState fork message state) substate
       (GasMeter.start message.gas message.reservoir))) :
     -- Some stopped frame `stopped` meets `Q`.
@@ -299,7 +299,7 @@ theorem meets_of_spec {code : ByteArray}
         (Q message state substate))
     -- The bound on the gas of messages.
     (bound : Nat) :
-    -- The runner meets the assumption on calls of that code.
+    -- The runner meets the assumption on calls of that code, and fails only with errors that abort.
     Meets (RunsAs code G Q) (processRunner fork bound) :=
   meets_of_specUnder (A := fun _ _ _ => True)
     (fun message state substate hcode hg =>

@@ -287,7 +287,7 @@ theorem keptOrWipedEmpty_processMessage_of_away
     (away : RunsAway address (.call message state substate meter))
     -- A move of nonzero value from `address` starts where its account has a nonce above 0.
     (funded : SenderHasNonce address message state) :
-    -- The storage stays or is wiped from an account empty at the start; one empty at the end was.
+    -- `address` keeps or, if it began empty, wipes its storage, and ends empty only if it began so.
     KeptOrWipedEmpty address state ended.val.state ∧
       -- The call marks `address` for deletion only if it was marked at the start.
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by
@@ -309,7 +309,7 @@ theorem keptOrWipedEmpty_processCreateMessage_of_away
     (funded : SenderHasNonce address message state)
     -- The creation runs the code of no account.
     (creates : message.codeAddress = none) :
-    -- The storage stays or is wiped from an account empty at the start; one empty at the end was.
+    -- `address` keeps or, if it began empty, wipes its storage, and ends empty only if it began so.
     KeptOrWipedEmpty address state ended.val.state ∧
       -- The creation marks `address` for deletion only if it was marked at the start.
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by

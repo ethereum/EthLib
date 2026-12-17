@@ -417,7 +417,7 @@ theorem goodAt_runFrame
     -- The runner of the messages that the frame sends.
     {bound : Nat}
     {runChild : MessageRunner fork Meter bound}
-    -- The runner ends each call and creation as the relations of a good call and creation say.
+    -- Each call and creation that the runner ends meets the relation of a good call or creation.
     (runs : RunnerEnsures (ChildRelByKind (CallGood address code Inv)
       (CreateGood address code Inv)) runChild)
     -- The frame, whose gas is within the bound of the runner, and the frame at the end of its run.
@@ -521,8 +521,6 @@ theorem goodAt_depositCode
     (hd : depositCode fork state evm = .ok after) :
     -- After the deposit, the account at `address` holds `code`, and its storage meets `Inv`.
     GoodAt address code Inv after.state := by
-  -- The code that the deposit writes is `code`, or has another hash.
-  --
   -- A deposit after an error rolls the state back.
   by_cases herr : evm.error = none
   · rcases (depositCode_cases hd).2.2 with hs | hs | hs
@@ -530,6 +528,7 @@ theorem goodAt_depositCode
       exact good.of_keepsAt (keepsAt_restoreTxState hparent)
     · rw [hs]
       exact hgood
+    -- The code that the deposit writes is `code`, or has another hash.
     · have selected : precompileAddress fork message = none := by
         simp [precompileAddress, hcode]
       have hout := apart evm (run.reaches_of_call selected herr)
@@ -550,7 +549,7 @@ No frame of the run may output a code that collides with `code`. -/
 theorem goodAt_processMessage_induction
     -- The hash of `code` is not that of the empty code, and `code` names no delegate.
     (hyp : CodeHyp code)
-    -- A call that runs `code` at `address`, with no precompile or error, keeps `Inv` and the code.
+    -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
     (frames : FramesKeepCode address code fork Meter Inv)
     -- The gas of the message.
     (n : Nat) :
@@ -635,7 +634,7 @@ theorem goodAt_processMessage_induction
 theorem goodAt_processMessage
     -- The hash of `code` is not that of the empty code, and `code` names no delegate.
     (hyp : CodeHyp code)
-    -- A call that runs `code` at `address`, with no precompile or error, keeps `Inv` and the code.
+    -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
     (frames : FramesKeepCode address code fork Meter Inv)
     -- The message, the state and substate it starts from, and a meter that holds at most its gas.
     {message : Message fork}
@@ -660,7 +659,7 @@ It holds at every fork, whether or not the frame of the creation halts with an e
 theorem goodAt_processCreateMessage
     -- The hash of `code` is not that of the empty code, and `code` names no delegate.
     (hyp : CodeHyp code)
-    -- A call that runs `code` at `address`, with no precompile or error, keeps `Inv` and the code.
+    -- A frame that runs `code` at `address` and ends without error keeps `Inv` and the code.
     (frames : FramesKeepCode address code fork Meter Inv)
     -- The message, the state and substate it starts from, and a meter that holds at most its gas.
     {message : Message fork}

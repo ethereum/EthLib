@@ -582,7 +582,7 @@ theorem staticTouchStep_runFrame [LawfulGasMeter Meter]
       {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}, StaticFrame evm →
       step evm = .ok (.child caller message resume) →
       StaticTouchChild evm caller message resume)
-    -- The runner must end each static message of a static caller in a frame `c`.
+    -- Each static message of a static caller that the runner ends in a frame `c` meets the rest.
     (runs : ∀ {caller : Evm fork Meter} {message : Message fork} {lt : message.gas < bound}
       {c : Evm fork Meter} {used : GasMeter.gasHeld c.gas ≤ message.gas},
       StaticFrame caller → StaticMessage caller.state message →
@@ -646,7 +646,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
         ended.val.message = message ∧
         -- For a touched address, `ended` ends without error and the fork is before Paris.
         ∀ address ∈ touched, ended.val.error = none ∧ fork < .paris ∧
-          -- From Spurious Dragon the frame records it as touched, or it is the target.
+          -- From Spurious Dragon the frame records it as touched, or the message runs at it.
           ((.spuriousDragon ≤ fork → address ∈ ended.val.substate.touchedAccounts) ∨
             address = message.currentTarget) := by
   intro n
@@ -772,13 +772,7 @@ theorem processMessage_sameOutside_static [LawfulGasMeter Meter]
     -- The message, the state and substate it starts from, and a meter that holds at most its gas.
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- The message must be static and be a call, not a creation.
-    --
-    -- Its code, when it has any, runs at an account that holds code.
-    --
-    -- A value that it sends goes to its own sender, whose account holds code.
-    --
-    -- A message with no value, as STATICCALL sends, meets the last condition without a premise.
+    -- The message is a static message of the state.
     (hmsg : StaticMessage state message) {ended}
     -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended) :
@@ -798,7 +792,7 @@ theorem processMessage_touches_static [LawfulGasMeter Meter]
     (hmsg : StaticMessage state message) {ended}
     -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended) :
-    -- Only touches change the state: each from no account to the empty one; storage stays.
+    -- Only touches change the state, from no account to empty; storage and transient storage stay.
     ∃ touched, TouchesOnly touched state ended.val.state ∧
       -- The block stays as it was.
       ended.val.state.parent = state.parent ∧
@@ -820,7 +814,7 @@ theorem destroyTouchedEmptyAccounts_at
     (hfork : .spuriousDragon ≤ fork)
     -- The state, the list of addresses to delete, and the address looked at.
     (state : TransactionState) (toDelete : List Address) (address : Address) :
-    -- The address is listed and holds the empty account.
+    -- In the first case, the address is listed and holds the empty account.
     (if address ∈ toDelete ∧ state.getAccountOptional address = some EMPTY_ACCOUNT then
       -- Then it has no account after the deletion.
       (state.destroyTouchedEmptyAccounts fork toDelete).getAccountOptional address = none ∧
@@ -917,16 +911,12 @@ theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
       (∀ address key,
         (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).getTransientStorage
           address key = state.getTransientStorage address key) ∧
-      -- Each listed address that held the empty account before is deleted.
-      --
-      -- Every other address keeps its account, or its absence, even one that the call touched.
+      -- A listed address that held the empty account at the start loses it; others keep theirs.
       (∀ address,
         (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).getAccountOptional address =
           if address ∈ toDelete ∧ state.getAccountOptional address = some EMPTY_ACCOUNT then none
           else state.getAccountOptional address) ∧
-      -- The storage of a listed address that is empty when the message ends is zero.
-      --
-      -- All other storage is unchanged.
+      -- A listed address empty when the message ends has storage 0; all other storage stays.
       ∀ address key,
         (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).getStorage address key =
           if address ∈ toDelete ∧

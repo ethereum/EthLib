@@ -64,9 +64,7 @@ def RunsAll {ι : Type} (code : ι → ByteArray)
     (caller : Evm fork Nat) (message : Message fork) (child : Evm fork Nat) : Prop :=
   ∀ i, RunsFrom (code i) (G i) (Q i) caller message child
 
-/-- The runner of the interpreter meets the specifications of a family of codes.
-
-So a code may call another of the family, or itself, or a code that calls it back. -/
+/-- The runner of the interpreter meets the specifications of a family of codes. -/
 theorem meets_runsAll {ι : Type} {code : ι → ByteArray}
     -- The condition of each code of the family.
     {G : ι → Message fork → TransactionState → Substate → Prop}
@@ -82,8 +80,9 @@ theorem meets_runsAll {ι : Type} {code : ι → ByteArray}
       G i message state substate →
       -- The message starts from `entry`, after the move of its value if it has one.
       Entered fork message state substate entry entrySubstate →
-      -- A triple holds under the assumption that the whole family runs as specified, with `B`.
+      -- A triple holds if each code runs as specified; a code may call another, itself or a caller.
       SpecUnder fork (fun caller message child => RunsAll code G Q caller message child ∧
+          -- The frames that end messages also meet `B`.
           B caller message child)
         -- Its precondition is the start of the code, with an empty stack, memory and return data.
         (At (code i) message 0 [] .empty message.gas entry entrySubstate .empty)
@@ -333,7 +332,7 @@ private theorem agrees_modifyState_shape {tx tx' : TransactionState} {address : 
 
 /-- A move of a value that is not 0 between two accounts changes only their balances. -/
 theorem agrees_moveEther {state moved : TransactionState} {sender recipient : Address}
-    -- The amount, and the accessed keys of storage, the same before and after.
+    -- The amount, and the accessed keys of storage, which stay the same.
     {amount : U256} (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
     -- The move of `amount` from `sender` to `recipient` in `state` gives the state `moved`.
     (h : state.moveEther fork sender recipient amount = .ok moved)
@@ -520,9 +519,7 @@ private theorem extendMemory_call {memory data : ByteArray}
     · rw [List.mem_singleton.mp hp, hsize]
       exact houtput
 
-/-- The frame of a call, once it has recorded its accesses, keeps the facts of its slots.
-
-It also keeps the agreement with its base. -/
+/-- The frame of a call, once it has recorded its accesses, keeps the facts of its slots. -/
 private theorem stored_recordAccountRead {evm caller : Evm fork Nat} {address : Address}
     -- The frame `evm` holds the facts of the slots.
     (hslots : ∀ fact ∈ slots, fact.Holds evm.state evm.substate)
@@ -546,9 +543,9 @@ private theorem stored_recordAccountRead {evm caller : Evm fork Nat} {address : 
 
 /-- The frame after a call, from the frame that the call resumes with the effect of its callee. -/
 private theorem afterCall_of_at {evm caller child final : Evm fork Nat} {rest : List U256}
-    -- The output range, the value, the gas asked, the output on success and the failed outputs.
+    -- The output range, the value, the gas asked, and the output on success.
     {outputStart outputSize value asked : U256} {returned : ByteArray}
-    -- The extra price, the access, the change and whether the callee surely ends with no error.
+    -- The failed outputs, the extra price, the access, the change, and whether success is sure.
     {failed : ByteArray → Prop} {extra : Nat} {cold : Bool} {change : Change} {sure : Bool}
     -- The memory of `evm` has the size `size`.
     (hsize : evm.memory.size = size)
@@ -835,7 +832,7 @@ theorem staticcall_stored
     (hgas : callBaseCost fork true ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
     (heffect : ∀ caller msg child cold, callee caller msg child →
-      -- The message of STATICCALL is static and runs the code of `to` on `to`.
+      -- The static message of STATICCALL runs the code of `to` on `to`, from the current account.
       CallMessage .staticcall message (toAddressMasked to) calleeCode data
         (callGas fork 0 asked gas 0 cold) msg →
       -- The caller holds the facts of the slots.
@@ -1036,7 +1033,7 @@ theorem callValue_stored
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The depth of the message plus one is at most the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
-    -- The gas is at least the price of a cold access, of `v`, and of a new account if `to` is dead.
+    -- The gas covers a cold access, `v`, and a new account if `to` is dead in the base state.
     (hgas : callBaseCost fork true +
       (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) ≤ gas)
     -- The assumption `callee` says what each frame that ends such a message from the frame does.
@@ -1064,7 +1061,7 @@ theorem callValue_stored
       (Stored code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest) size
         facts gas slots refund base accessed returnData)
-      -- The frame after the call pushes 1 or 0, and gets back at most the gas passed and stipend.
+      -- The frame after the call pushes 1 or 0, and gets back at most the gas it passed on.
       (AfterCall code message pc rest size facts outputStart outputSize returned failed gas v asked
         (callNewAccountGas fork base (toAddressMasked to) v + callValueCost fork v) slots refund
         base accessed change sure) := by

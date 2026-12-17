@@ -254,7 +254,7 @@ theorem getAccount_selfdestructTransfer {state after : TransactionState}
           balance :=
             -- The first condition is that the originator is its own beneficiary.
             if originator = beneficiary ∧
-                -- It burns it before Dencun, and before Glamsterdam if the transaction created it.
+                -- It burns nothing: from Dencun, and from Glamsterdam if this transaction made it.
                 ¬(fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ state.createdAccounts)) then
               (state.getAccount originator).balance
             -- Otherwise its balance is 0.
@@ -353,8 +353,7 @@ theorem selfdestructTransfer_of_glamsterdam (h : fork ≥ .glamsterdam) (state :
   have : ¬fork < .glamsterdam := Nat.not_lt.mpr h
   simp only [selfdestructTransfer, dencun, this, false_and, ↓reduceIte, bind_pure]
 
-/-- From Glamsterdam, SELFDESTRUCT keeps the sum of the balances of the originator and beneficiary.
--/
+/-- From Glamsterdam, SELFDESTRUCT keeps the sum of the balances of originator and beneficiary. -/
 theorem selfdestructTransfer_balance_of_glamsterdam
     -- The fork is Glamsterdam or later.
     (h : fork ≥ .glamsterdam)
@@ -441,7 +440,7 @@ That price is what a CALL pays for the account that it creates. -/
 theorem selfdestructCost_selfdestructCreatesAccount
     -- The fork is before Glamsterdam.
     (hlt : fork < .glamsterdam)
-    -- Whether the access is cold, the state, the originator and the beneficiary.
+    -- Let `cold` say whether the access is cold, and take any state, originator and beneficiary.
     (cold : Bool) (state : TransactionState) (originator beneficiary : Address) :
     -- The price with the flag of a new account for the beneficiary is the following sum.
     selfdestructCost fork cold (selfdestructCreatesAccount fork state originator beneficiary) =
@@ -451,7 +450,7 @@ theorem selfdestructCost_selfdestructCreatesAccount
         if (gasSchedule fork).OPCODE_SELFDESTRUCT_BASE = 0 then 0
         -- Otherwise it pays what a CALL of the balance to the beneficiary pays for a new account.
         else callNewAccountCost fork state beneficiary
-          -- That is 25000 by EIP-150, and from Spurious Dragon only for ether to a dead account.
+          -- EIP-150, Specification, sets 25000; EIP-161 (b) keeps it for value to a dead account.
           (state.getAccount originator).balance := by
   have hg : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hlt
   unfold selfdestructCost selfdestructCreatesAccount callNewAccountCost
@@ -512,8 +511,7 @@ theorem accountReads_selfdestructTransfer {tx tx' : State.TransactionState}
     ext a
     simp [Std.ExtTreeSet.mem_insert, or_left_comm]
 
-/-- The transfer of SELFDESTRUCT can read the written keys of the originator and the beneficiary.
--/
+/-- The transfer of SELFDESTRUCT can read the written keys of the originator and beneficiary. -/
 theorem getElem?_storageReads_selfdestructTransfer {tx tx' : State.TransactionState}
     {originator beneficiary : Address}
     -- The transfer succeeds with the state `tx'`.
@@ -676,7 +674,7 @@ theorem reads_selfdestructTransfer {tx tx' : State.TransactionState}
             ((address = originator ∧
                 -- That holds even when the account is empty only for a moment.
                 { tx.getAccount originator with balance := 0 } = State.EMPTY_ACCOUNT) ∨
-              -- So it does for a beneficiary that it leaves empty.
+              -- It also reads the written keys of a beneficiary that it leaves empty.
               (address = beneficiary ∧ tx'.getAccount beneficiary = State.EMPTY_ACCOUNT)) then
           -- The reads are then those that a wipe of its storage gives, with its written keys.
           (tx.destroyStorage address).storageReads[address]?

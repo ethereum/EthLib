@@ -629,7 +629,7 @@ theorem mcopyStep_cons {evm : Evm fork Meter} {destination source length : U256}
             gas,
             -- Grown memory takes, at the destination, the bytes below.
             memory := memoryWrite memory destination.toNat
-              -- The source range is read in full from grown memory before the write.
+              -- Grown memory is read before the write, so overlapping ranges copy the old bytes.
               (memoryReadBytes memory source.toNat length.toNat),
             -- The program counter moves to the next opcode.
             pc := evm.pc + 1 } := by
@@ -913,7 +913,7 @@ theorem extendMemory_copyToMemory {base : Nat} {data : ByteArray}
 
 /-- KECCAK256 on the memory a copy left hashes the zero-padded source window of the copy. -/
 theorem keccak256Step_of_copyToMemory
-    -- The source is the message data for CALLDATACOPY or the executing code for CODECOPY.
+    -- Let `data` be the source, such as the call data or the code, and `base` its base price.
     {base : Nat} {data : ByteArray}
     {evm copied hashInput : Evm fork Meter} {start offset size : U256}
     {copyRest hashRest : List U256}
@@ -923,7 +923,7 @@ theorem keccak256Step_of_copyToMemory
     (hmod : evm.memory.size % 32 = 0)
     -- The copy succeeds with the frame `copied`.
     (copiedOk : copyToMemory base data evm = .ok copied)
-    -- The words below the start and the size may differ from those below the copy.
+    -- The stack of KECCAK256 holds the same start and size, on top of any words `hashRest`.
     (hashStack : hashInput.stack.val = start :: size :: hashRest)
     -- The frame of KECCAK256 has the memory the copy left.
     (sameMemory : hashInput.memory = copied.memory) :

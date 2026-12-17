@@ -126,7 +126,7 @@ theorem pushN_of_length_lt {n : Fin 33} {evm : Evm fork Meter}
 
 /-- EXP pays its base price and its price per byte of the exponent, which the fork sets. -/
 theorem expStep_of_cons {fork : Fork} {evm : Evm fork Meter} {base exponent : U256}
-    -- The words below the operands.
+    -- Let `rest` be the words below the operands.
     {rest : List U256}
     -- The stack holds the base and the exponent on top of `rest`.
     (h : evm.stack.val = base :: exponent :: rest) :
@@ -170,6 +170,7 @@ theorem expStep_cons {fork : Fork} (hfork : fork ≥ .spuriousDragon) {evm : Evm
 theorem keccak256Step_cons {evm : Evm fork Meter} {start size : U256} {rest : List U256}
     -- The stack holds the start and the size of the range on top of `rest`.
     (h : evm.stack.val = start :: size :: rest) :
+    -- KECCAK256 runs as below.
     keccak256Step evm =
       -- The step pays 30 gas, 6 gas per hashed word and the growth of memory.
       (GasMeter.charge evm.gas (keccak256Cost size +
@@ -198,12 +199,13 @@ theorem keccak256Step_cons {evm : Evm fork Meter} {start size : U256} {rest : Li
 
 /-- KECCAK256 on a range that needs no growth pays only its price and keeps memory. -/
 theorem keccak256Step_of_extendMemory_eq_zero {evm : Evm fork Meter} {start size : U256}
-    -- The words below the operands.
+    -- Let `rest` be the words below the operands.
     {rest : List U256}
     -- The stack holds the start and the size of the range on top of `rest`.
     (h : evm.stack.val = start :: size :: rest)
     -- The growth of memory for the range costs nothing and adds no bytes.
     (noGrowth : extendMemory evm.memory.size [(start, size)] = ⟨0, 0⟩) :
+    -- KECCAK256 runs as below.
     keccak256Step evm =
       -- The step pays 30 gas and 6 gas per hashed word, and on success gives the frame below.
       (GasMeter.charge evm.gas (keccak256Cost size)).map fun gas =>

@@ -119,7 +119,7 @@ theorem depositCode_of_maxCodeSize_lt {Meter : Type} [GasMeter Meter]
     (hprefix : evm.output[0]? ≠ some 0xef)
     -- The output holds more than 65536 bytes, the limit of EIP-7954.
     (hsize : 65536 < evm.output.size) :
-    -- The deposit gives the frame with the fields below, and charges nothing.
+    -- The deposit fails before it charges for the code, and gives the frame with the fields below.
     depositCode fork snapshot evm = .ok { evm with
       -- It has the state from before the creation, and its meter is exhausted.
       state := evm.state.restoreTxState snapshot, gas := GasMeter.exhaust evm.gas,

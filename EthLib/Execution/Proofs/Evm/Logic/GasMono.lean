@@ -145,9 +145,7 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
   {returnData : ByteArray}
 
-/-- The rule of an opcode whose instruction, on each frame of the rule, follows that with less gas.
-
-It comes from the instruction that its byte runs on a frame of the code. -/
+/-- The rule of an opcode whose instruction, on each frame of the rule, follows it with less gas. -/
 theorem At.ruleG_of_follows {byte : UInt8} {op : Op}
     -- The instruction of the opcode, and the postcondition.
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}

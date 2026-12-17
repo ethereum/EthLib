@@ -221,7 +221,7 @@ theorem createdAccounts_depositCode {snapshot : TransactionState} {evm after : E
 
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
 theorem deletesCreated_processMessage_induction [LawfulGasMeter Meter]
-    -- The fork is Dencun or later.
+    -- The fork is Cancun or later.
     (hfork : .dencun ≤ fork)
     -- The gas of the message.
     (n : Nat) :

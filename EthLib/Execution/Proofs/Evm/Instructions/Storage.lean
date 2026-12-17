@@ -34,8 +34,9 @@ private theorem istanbul_le_of_glamsterdam (h : fork ≥ .glamsterdam) : fork �
 
 /-- The price of SSTORE, fork by fork, from the three values of the slot. -/
 theorem sstoreCost_eq
-    -- The original, current and new values of the slot, and whether the slot is cold.
+    -- Let the slot hold `original` first and `current` now, take `new`, and be cold if `cold`.
     (original current new : U256) (cold : Bool) :
+    -- The price of SSTORE is as below.
     sstoreCost fork original current new cold =
       -- From Glamsterdam, the price starts with a cold or a warm access.
       if fork ≥ .glamsterdam then
@@ -66,8 +67,9 @@ theorem sstoreCost_eq
 
 /-- The change of the refund counter by SSTORE, fork by fork, from the three values. -/
 theorem sstoreRefund_eq
-    -- The original, current and new values of the slot.
+    -- Let the slot hold `original` at the start and `current` now, and take `new`.
     (original current new : U256) :
+    -- The refund of SSTORE is as below.
     sstoreRefund fork original current new =
       -- From Istanbul, a write of the current value changes no refund.
       if fork ≥ .istanbul then
@@ -234,7 +236,7 @@ theorem sstoreTotalCost_le (hfork : fork ≥ .berlin) (original current new : U2
 theorem sstore_restore_of_glamsterdam
     -- The fork is Glamsterdam or later.
     (h : fork ≥ .glamsterdam)
-    -- The original value, the value of the first write, and whether the slot starts cold.
+    -- Let the slot hold `original`, take `new` as its first write, and start cold if `cold`.
     (original new : U256) (cold : Bool) :
     -- Take the prices of the first write, maybe on a cold slot, and the second, on a warm one.
     ((sstoreCost fork original original new cold + sstoreCost fork original new original false :
@@ -330,6 +332,7 @@ variable [GasMeter Meter]
 theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
     -- The stack holds the key on top of `rest`.
     (h : evm.stack.val = word :: rest) :
+    -- SLOAD runs as below.
     sloadStep evm =
       -- The step pops the key and accesses the slot of the current account.
       let accessed := accessStorageKey { evm with stack := ⟨rest, by

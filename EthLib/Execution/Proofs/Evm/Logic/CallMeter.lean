@@ -64,21 +64,20 @@ def RunsAsMeter (code : ByteArray) (G : Message fork → TransactionState → Su
       stopped.gas ≤ meter.gasLeft ∧
       child = rollbackOnError caller.state (withStateGas stopped meter)
 
-/-- A frame that ends a covering message as a specification says ends the message under one counter.
--/
+/-- A frame that ends a covering message as specified ends the message under one counter. -/
 theorem RunsAsMeter.lowerMeter
-    -- The code of the callee.
+    -- `code` is the code of the callee.
     {code : ByteArray}
     -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
-    -- The specification: what holds of a stopped frame of such a message.
+    -- The specification `Q` says what holds of a stopped frame of such a message.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
     -- `G` must carry from a message to a covering one.
     (gCovers : ∀ message message' state substate, MessageCovers message message' →
       G message state substate → G message' state substate)
-    -- The frames and the messages under one counter, then under the state gas meter.
+    -- Take the frames and the messages under one counter, then under the state gas meter.
     {caller : Evm fork Nat} {caller' : Evm fork StateGasMeter} {message message' : Message fork}
-    -- The frame that ends the message under the state gas meter.
+    -- `child` is the frame that ends the message under the state gas meter.
     {child : Evm fork StateGasMeter}
     -- The calling frame under the meter follows the one under one counter.
     (follows : FollowsMeter caller caller')
@@ -116,15 +115,15 @@ theorem RunsAsMeter.lowerMeter
 
 /-- The runner of the state gas meter meets the assumption of a specification of a callee code. -/
 theorem meets_runsAsMeter
-    -- The code of the callee.
+    -- `code` is the code of the callee.
     {code : ByteArray}
     -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
-    -- The specification: what holds of a stopped frame of such a message.
+    -- The specification `Q` says what holds of a stopped frame of such a message.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
-    -- The assumption under one counter on the messages that the callee code sends.
+    -- `A` is the assumption under one counter on the frames that end the messages of the callee.
     {A : Evm fork Nat → Message fork → Evm fork Nat → Prop}
-    -- The assumption on those messages under the state gas meter.
+    -- `AH` is the assumption on those messages under the state gas meter.
     {AH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
     -- The callee code is checked code.
     (supported : SupportedCode code = true)
@@ -144,7 +143,7 @@ theorem meets_runsAsMeter
       A caller message (lowerMeter child message))
     -- The runner of the state gas meter must meet `AH` for every bound on the gas of messages.
     (meets : ∀ bound, Meets AH (processRunner (Meter := StateGasMeter) fork bound))
-    -- The bound on the gas of messages.
+    -- `bound` is the bound on the gas of messages.
     (bound : Nat) :
     -- That runner meets the assumption that a call runs as the specification says.
     Meets (RunsAsMeter code G Q) (processRunner (Meter := StateGasMeter) fork bound) := by
@@ -174,13 +173,13 @@ theorem meets_runsAsMeter
 
 /-- A triple under the assumption of a callee specification, over checked code, carries further. -/
 theorem HoareUnder.runsAsMeter
-    -- The code of the callee.
+    -- `code` is the code of the callee.
     {code : ByteArray}
     -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
-    -- The specification: what holds of a stopped frame of such a message.
+    -- The specification `Q` says what holds of a stopped frame of such a message.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
-    -- The precondition and the postcondition under one counter.
+    -- `P` and `R` are the precondition and the postcondition under one counter.
     {P R : Evm fork Nat → Prop}
     -- The triple holds under one counter, under the specification of the callee up to gas.
     (h : HoareUnder fork (RunsAsUpToGas code G Q) P R)
@@ -218,14 +217,13 @@ private theorem followsMeter_of_byte {low : Evm fork Nat} {high : Evm fork State
   rw [hc, before, byteAtOrZero, dite_eq_left hlt, hbyte]
   exact notGas
 
-/-- From Berlin, STATICCALL to no code and no precompile returns no data, under the state gas meter.
--/
+/-- From Berlin, STATICCALL to no code or precompile returns no data, under the state gas meter. -/
 theorem staticcall_noCode_meter
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold.
+    -- `cold` says whether the access to `to` is cold.
     {cold : Bool}
     -- The program counter is inside the code.
     (hlt : pc < code.size)
@@ -279,9 +277,9 @@ theorem staticcall_noCode_meter
 theorem staticcall_noCode_returndatasize_meter
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The gas asked for, the address, the two ranges and the rest of the stack.
+    -- Take the gas asked for, the address, the two ranges and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    -- Whether the access to `to` is cold.
+    -- `cold` says whether the access to `to` is cold.
     {cold : Bool}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
@@ -319,9 +317,7 @@ theorem staticcall_noCode_returndatasize_meter
       (Covered (At code message pc
         (asked :: to :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData))
-      -- Under one counter, the frame compares 32 with 0, and the check fails.
-      --
-      -- So a check that the call returned 32 bytes fails closed.
+      -- Under one counter, RETURNDATASIZE pushes 0, so a check for 32 bytes of return data fails.
       (Covered fun after => ∃ memory' gas' state' substate', At code message (pc + 2)
         -- The stack holds 0 above 1, and the return data is empty.
         (0 :: 1 :: rest) memory' gas' state' substate' .empty after) := by
@@ -340,15 +336,15 @@ theorem staticcall_noCode_returndatasize_meter
 theorem staticcall_returnsWord
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The code of the callee.
+    -- `calleeCode` is the code of the callee.
     {calleeCode : ByteArray}
     -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
-    -- The specification of the callee code, and the word that it returns.
+    -- `Q` is the specification of the callee code, and `word` is the word that it returns.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop} {word : U256}
-    -- The gas asked for, the address, the input range, the output start and the rest of the stack.
+    -- Take the gas asked for, the address, the input range, the output start and the stack below.
     {asked to inputStart inputSize outputStart : U256} {rest : List U256}
-    -- Whether the access to `to` is cold.
+    -- `cold` says whether the access to `to` is cold.
     {cold : Bool}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
@@ -358,7 +354,7 @@ theorem staticcall_returnsWord
     (hbyteNext : code[pc + 1] = 0x3d)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The transaction maps `to` to no precompile of the fork, so the callee is no precompile.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →
@@ -505,15 +501,15 @@ theorem staticcall_returnsWord
 theorem staticcall_returnsWord_meter
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
-    -- The code of the callee.
+    -- `calleeCode` is the code of the callee.
     {calleeCode : ByteArray}
     -- The condition on a message and the state and substate that it starts from.
     {G : Message fork → TransactionState → Substate → Prop}
-    -- The specification of the callee code, and the word that it returns.
+    -- `Q` is the specification of the callee code, and `word` is the word that it returns.
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop} {word : U256}
-    -- The gas asked for, the address, the input range, the output start and the rest of the stack.
+    -- Take the gas asked for, the address, the input range, the output start and the stack below.
     {asked to inputStart inputSize outputStart : U256} {rest : List U256}
-    -- Whether the access to `to` is cold.
+    -- `cold` says whether the access to `to` is cold.
     {cold : Bool}
     -- The code holds the byte after the program counter too.
     (hlt : pc + 1 < code.size)
@@ -523,7 +519,7 @@ theorem staticcall_returnsWord_meter
     (hbyteNext : code[pc + 1] = 0x3d)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- From Pectra, that code is no delegation.
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
     -- The transaction maps `to` to no precompile of the fork, so the callee is no precompile.
     (hpre : ∀ address, message.txEnv.precompiles (toAddressMasked to) = some address →

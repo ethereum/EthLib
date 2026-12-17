@@ -227,7 +227,7 @@ variable {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
 
 /-- The loop with no observer unfolds to one step of the loop in the monad of errors. -/
 theorem runFrame_unfold
-    -- A frame.
+    -- Let `evm` be a frame.
     (evm : Evm fork Meter)
     -- The frame holds at most `bound` gas.
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
@@ -325,9 +325,9 @@ theorem runFrame_of_step_eq_next {evm after : Evm fork Meter}
 
 /-- A step that sends a message, whose resume gives a frame, lets the loop go on from that frame. -/
 theorem runFrame_of_step_eq_child {evm caller after : Evm fork Meter} {message : Message fork}
-    -- The resume of the step, which goes on from the frame that the message gives.
+    -- Let `resume` go on from the frame that the message gives.
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- A frame `child` that holds at most the gas of the message.
+    -- Let `child` be a frame that holds at most the gas of the message.
     {child : { child : Evm fork Meter // GasMeter.gasHeld child.gas ≤ message.gas }}
     -- The frame holds at most `bound` gas.
     {within : GasMeter.gasHeld evm.gas ≤ bound}
@@ -359,13 +359,13 @@ theorem runFrame_of_step_eq_child {evm caller after : Evm fork Meter} {message :
 
 /-- A step that sends a message, whose resume fails with an error that does not abort, halts. -/
 theorem runFrame_of_step_eq_child_error {evm caller : Evm fork Meter} {message : Message fork}
-    -- The resume of the step, which goes on from the frame that the message gives.
+    -- Let `resume` go on from the frame that the message gives.
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- A frame `child` that holds at most the gas of the message.
+    -- Let `child` be a frame that holds at most the gas of the message.
     {child : { child : Evm fork Meter // GasMeter.gasHeld child.gas ≤ message.gas }}
     -- The frame holds at most `bound` gas.
     {within : GasMeter.gasHeld evm.gas ≤ bound}
-    -- An error `e`.
+    -- Let `e` be an error.
     {e : EvmError}
     -- The frame is running.
     (running : evm.running = true)
@@ -394,13 +394,13 @@ theorem runFrame_of_step_eq_child_error {evm caller : Evm fork Meter} {message :
 
 /-- A step that sends a message, whose resume fails with an aborting error, makes the run fail. -/
 theorem runFrame_of_step_eq_child_abort {evm caller : Evm fork Meter} {message : Message fork}
-    -- The resume of the step, which goes on from the frame that the message gives.
+    -- Let `resume` go on from the frame that the message gives.
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- A frame `child` that holds at most the gas of the message.
+    -- Let `child` be a frame that holds at most the gas of the message.
     {child : { child : Evm fork Meter // GasMeter.gasHeld child.gas ≤ message.gas }}
     -- The frame holds at most `bound` gas.
     {within : GasMeter.gasHeld evm.gas ≤ bound}
-    -- An error `e`.
+    -- Let `e` be an error.
     {e : EvmError}
     -- The frame is running.
     (running : evm.running = true)
@@ -444,7 +444,7 @@ theorem runFrame_of_runChild_eq_error {evm caller : Evm fork Meter} {message : M
 
 /-- Induction on the loop with no observer: its cases in order, each given the value of the run. -/
 theorem runFrame_induct
-    -- The property of a frame, its bound on held gas and the result of its run.
+    -- Let `motive` be a property of a frame, its bound on held gas and the result of its run.
     (motive : (evm : Evm fork Meter) → GasMeter.gasHeld evm.gas ≤ bound →
       Except EvmError (Evm fork Meter) → Prop)
     -- A step aborts.
@@ -499,7 +499,7 @@ theorem runFrame_induct
               (Nat.le_trans (gasHeld_le_of_measure_lt lower) within)))
     -- Or the frame is stopped.
     (case8 : ∀ evm within, ¬evm.running = true → motive evm within (.ok evm))
-    -- A frame.
+    -- Let `evm` be a frame.
     (evm : Evm fork Meter)
     -- The frame holds at most `bound` gas.
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
@@ -590,7 +590,7 @@ theorem size_runFrame_mod
       {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}, evm.memory.size % 32 = 0 →
       step evm = .ok (.child caller message resume) → resume child = .ok after →
       after.memory.size % 32 = 0)
-    -- The frame and the frame `after` that its run gives.
+    -- Let `evm` and `after` be frames.
     {evm after : Evm fork Meter}
     -- The frame holds at most `bound` gas.
     {within : GasMeter.gasHeld evm.gas ≤ bound}

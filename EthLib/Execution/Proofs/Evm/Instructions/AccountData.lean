@@ -75,7 +75,7 @@ theorem balanceStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256} {
       -- The step pops the word and accesses its address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
-      -- The step pays the cold or warm price of the access in the fork.
+      -- The step pays the price of the fork, cold or warm from Berlin.
       (GasMeter.charge accessed.2.gas (balanceCost fork accessed.1)).map fun gas =>
         -- The frame after the access changes in the fields below.
         { accessed.2 with
@@ -111,7 +111,7 @@ theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U25
       -- The step pops the word and accesses its address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
-      -- The step pays the cold or warm price of the access in the fork.
+      -- The step pays the price of the fork, cold or warm from Berlin.
       (GasMeter.charge accessed.2.gas (extcodehashCost fork accessed.1)).map fun gas =>
         -- The frame after the access changes in the fields below.
         { accessed.2 with
@@ -153,7 +153,7 @@ theorem aborts_of_accountCode {evm : Evm fork Meter} {address : Address} {e : Ev
 
 /-- EXTCODESIZE on an address word whose code is found: access, pay, push the size of the code. -/
 theorem extcodesizeStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter} {word : U256}
-    -- The rest of the stack and the code of the account.
+    -- Let `rest` be the rest of the stack and `code` the code of the account.
     {rest : List U256} {code : ByteArray}
     -- The stack holds the address word on top of `rest`.
     (h : evm.stack.val = word :: rest)
@@ -164,7 +164,7 @@ theorem extcodesizeStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter} {
       -- The step pops the word and accesses its address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
-      -- The step pays the cold or warm price of the access in the fork.
+      -- The step pays the price of the fork, cold or warm from Berlin.
       (GasMeter.charge accessed.2.gas (externalBaseCost fork accessed.1)).map fun gas =>
         -- The frame after the access changes in the fields below.
         { accessed.2 with
@@ -199,7 +199,7 @@ theorem extcodesizeStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter} {
 
 /-- EXTCODECOPY on an address word, a start, an offset and a size, whose code is found. -/
 theorem extcodecopyStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter}
-    -- The four operands, the rest of the stack and the code of the account.
+    -- Let the four operands be on top of the words `rest`, and `code` be the code of the account.
     {word start offset size : U256} {rest : List U256} {code : ByteArray}
     -- The stack holds the address, the memory start, the code offset and the size.
     (h : evm.stack.val = word :: start :: offset :: size :: rest)
@@ -207,12 +207,12 @@ theorem extcodecopyStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter}
     (found : accountCode evm (toAddressMasked word) = .ok code) :
     -- The step of EXTCODECOPY is the result below.
     extcodecopyStep evm =
-      -- The step accesses the address.
+      -- The step pops the four operands and accesses the address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
       -- Memory grows to cover the range from the start with the size.
       let growth := extendMemory evm.memory.size [(start, size)]
-      -- The step pays for the access, 3 gas a word and the growth of memory.
+      -- The step pays the base price of the fork, 3 gas a word and the growth of memory.
       (GasMeter.charge accessed.2.gas (externalBaseCost fork accessed.1 +
           GasCosts.OPCODE_COPY_PER_WORD * wordCount size.toNat + growth.cost)).map fun gas =>
         -- The frame after the access changes in the fields below.
@@ -221,9 +221,7 @@ theorem extcodecopyStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter}
           gas
           -- The step records the read of the account.
           state := accessed.2.state.recordAccountRead (toAddressMasked word)
-          -- The step writes the bytes of the code from the offset, with zeros past its end.
-          --
-          -- The write is made after memory has grown.
+          -- Grown memory takes, at the start, the code from the offset, with zeros past its end.
           memory := memoryWrite (memoryExtend evm.memory growth.expandBy) start.toNat
             ⟨(bufferRead code offset.toNat size.toNat).toArray⟩
           -- The counter moves to the next instruction.
@@ -269,10 +267,9 @@ theorem memory_accessAddress (evm : Evm fork Meter) (a : Address) :
   obtain ⟨_, h⟩ := accessAddress_snd evm a
   rw [h]
 
-/-- EXTCODECOPY sets each byte of its range to the byte of the code of the account from the offset.
--/
+/-- EXTCODECOPY sets each byte of its range to the byte of the account code from the offset. -/
 theorem byteAtOrZero_extcodecopyStep [GasMeter Meter] {evm after : Evm fork Meter}
-    -- The four operands and the rest of the stack.
+    -- Let the four operands be on top of the words `rest`.
     {word start offset size : U256} {rest : List U256}
     -- The stack holds the address, the memory start, the code offset and the size.
     (hstack : evm.stack.val = word :: start :: offset :: size :: rest)
@@ -286,7 +283,7 @@ theorem byteAtOrZero_extcodecopyStep [GasMeter Meter] {evm after : Evm fork Mete
       byteAtOrZero after.memory i =
         -- The byte `i` is in the range from the start with the size.
         if start.toNat ≤ i ∧ i < start.toNat + size.toNat then
-          -- Past the end of the code, the byte is zero.
+          -- It is the byte of the code as far from the offset, or zero past the end of the code.
           byteAtOrZero code (offset.toNat + (i - start.toNat))
         -- Every other byte stays.
         else byteAtOrZero evm.memory i := by

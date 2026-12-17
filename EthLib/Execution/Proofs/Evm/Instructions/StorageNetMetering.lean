@@ -103,7 +103,7 @@ theorem sstore_write_net (h : fork ≥ .glamsterdam) (original : U256)
 theorem sstore_clear_net
     -- The fork is Istanbul or later.
     (h : fork ≥ .istanbul)
-    -- The original value, and the writes, each a pair of a new value and a cold flag.
+    -- Let `original` be the original value, and each write a pair of a new value and a cold flag.
     (original : U256) (writes : List (U256 × Bool)) :
     -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, _) =>
@@ -134,7 +134,7 @@ theorem sstore_clear_net
 theorem sstore_net
     -- The fork is Glamsterdam or later.
     (h : fork ≥ .glamsterdam)
-    -- The original value of the slot.
+    -- Let `original` be the original value of the slot.
     (original : U256)
     -- Each write is a pair: the new value, and whether its access is cold.
     (writes : List (U256 × Bool)) :
@@ -174,7 +174,7 @@ theorem sstore_net_of_lt_glamsterdam
     (h : fork ≥ .istanbul)
     -- The fork is before Glamsterdam.
     (hlt : fork < .glamsterdam)
-    -- The original value of the slot.
+    -- Let `original` be the original value of the slot.
     (original : U256)
     -- Each write is a pair: the new value, and whether its access is cold.
     (writes : List (U256 × Bool)) :
@@ -219,13 +219,13 @@ theorem sstore_net_of_lt_glamsterdam
 theorem sstore_state_net
     -- The fork is Glamsterdam or later.
     (h : fork ≥ .glamsterdam)
-    -- The original value of the slot.
+    -- Let `original` be the original value of the slot.
     (original : U256)
     -- Each write is a pair: the new value, and whether its access is cold.
     (writes : List (U256 × Bool)) :
     -- Sum over the writes, each of which meets the original value or the value of the write before.
     (((original :: writes.map Prod.fst).zip writes).map fun (current, new, _) =>
-        -- A write that fills a zero slot adds the state gas of a new slot.
+        -- A nonzero write to a slot zero now and at the start adds the state gas of a new slot.
         (sstoreStateGas fork original current new : Int) -
           -- A write that clears that slot again subtracts the state gas it refills.
           sstoreStateRefill fork original current new).sum =

@@ -236,7 +236,7 @@ theorem returndatacopy
     -- The frame holds at least 3 gas, 3 gas a word and the growth of memory.
     (hgas : 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost ≤
       gas) :
-    -- One step goes from the first frame to the second.
+    -- From each frame of the first condition, the steps reach a frame of the second.
     Hoare fork
       -- The rule starts from a frame at the opcode, with the two offsets and the size on top.
       (At code message pc (start :: offset :: size :: rest) memory gas state substate returnData)
@@ -275,10 +275,10 @@ theorem extcodecopy_of_berlin_le
     (hcode : state.getCode (state.getAccount (Base.toAddressMasked word)).codeHash = .ok c)
     -- The address is cold when the transaction has not accessed it yet, by EIP-2929.
     (hcold : decide (Base.toAddressMasked word ∉ substate.accessedAddresses) = cold)
-    -- The frame holds the access price, with a warm read from Glamsterdam, 3 a word and memory.
+    -- The gas covers the access, a warm read from Glamsterdam by EIP-8038, 3 gas a word and memory.
     (hgas : externalBaseCost fork cold + 3 * wordCount size.toNat +
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    -- One step goes from the first frame to the second.
+    -- From each frame of the first condition, the steps reach a frame of the second.
     Hoare fork
       -- The rule starts from a frame at the opcode, with the address, two offsets and the size.
       (At code message pc (word :: start :: offset :: size :: rest) memory gas state substate
@@ -329,7 +329,7 @@ theorem extcodecopy
     -- The frame holds 2600 if cold or 100 if warm, by EIP-2929, 3 gas a word and memory growth.
     (hgas : (if cold then 2600 else 100) + 3 * wordCount size.toNat +
       (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    -- One step goes from the first frame to the second.
+    -- From each frame of the first condition, the steps reach a frame of the second.
     Hoare fork
       -- The rule starts from a frame at the opcode, with the address, two offsets and the size.
       (At code message pc (word :: start :: offset :: size :: rest) memory gas state substate
