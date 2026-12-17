@@ -164,15 +164,19 @@ theorem verifyKzgProof_computeKzgProof {s : TrustedSetup} {τ : Fr}
       exact verifyKzgProof_of_represents hs (represents_lagrange_msm hs hsize)
         (represents_quotient hs hQs hQv) hz (eval_interpolant_sub poly z τ)
 
-/-- For a blob that decodes, the proof computation accepts the commitment of the blob.
-
-It returns the compressed commitment to the quotient at the challenge of the blob. -/
-theorem computeBlobKzgProof_eq {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ) {blob : Blob}
-    {poly : Polynomial} (hblob : blobToPolynomial blob = .ok poly) :
+/-- For a blob that decodes, the proof computation accepts the commitment of the blob. -/
+theorem computeBlobKzgProof_eq
+    -- A setup that is well formed for a secret `τ`.
+    {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- A blob that decodes to the evaluations `poly`.
+    {blob : Blob} {poly : Polynomial} (hblob : blobToPolynomial blob = .ok poly) :
+    -- There are 4096 evaluations `Q`.
     ∃ Q : Polynomial, Q.size = FIELD_ELEMENTS_PER_BLOB ∧
+      -- On the domain, `Q` is the quotient of the interpolant of `poly` at the blob challenge.
       (∀ i : Fin FIELD_ELEMENTS_PER_BLOB, Q[i.val]! =
         (quotientPoly poly (computeChallenge blob
           ⟨compressG1 (G1.msm s.g1LagrangeBrp.toArray poly)⟩)).eval (evalDomain i)) ∧
+      -- Given the commitment of the blob, the computation returns the compressed commitment to `Q`.
       computeBlobKzgProof s blob (compressG1 (G1.msm s.g1LagrangeBrp.toArray poly)) =
         .ok ⟨compressG1 (G1.msm s.g1LagrangeBrp.toArray Q)⟩ := by
   have hsize := size_blobToPolynomial blob poly hblob

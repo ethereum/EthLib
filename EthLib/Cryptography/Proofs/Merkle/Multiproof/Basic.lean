@@ -918,19 +918,30 @@ section Monad
 variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
 
 /-- A rebuild above level 0: the node given, or the hash of its children rebuilt from each side. -/
-theorem rebuild_go_succ (nodes : List (Position × α)) (l j : Nat) :
+theorem rebuild_go_succ
+    -- The nodes given, and the level and index of a node above level 0.
+    (nodes : List (Position × α)) (l j : Nat) :
+    -- The rebuild of the node at level `l + 1` and index `j` is the step below.
     rebuild.go hash nodes (l + 1) j =
+      -- It looks the node up among the nodes given.
       (match nodes.lookup ⟨l + 1, j⟩ with
+      -- A node given there is the result.
       | some node => pure (some node)
+      -- Otherwise an empty list of nodes gives no result.
       | none =>
         if nodes.isEmpty then pure none else do
+          -- Else it rebuilds the left child from the nodes given at or below that child.
           match ← rebuild.go hash (nodes.filter fun e => (⟨l, 2 * j⟩ : Position).covers e.1)
               l (2 * j) with
+          -- With no left child, there is no result.
           | none => pure none
           | some a =>
+            -- With a left child `a`, it rebuilds the right child from the other nodes given.
             match ← rebuild.go hash
                 (nodes.filter fun e => !(⟨l, 2 * j⟩ : Position).covers e.1) l (2 * j + 1) with
+            -- With no right child, there is no result.
             | none => pure none
+            -- With a right child `b`, the result is the hash of `a` and `b` at the node.
             | some b => some <$> hash ⟨l + 1, j⟩ a b) := by
   rw [rebuild.go]
   simp only [List.partition_eq_filter_filter, Function.comp_def]

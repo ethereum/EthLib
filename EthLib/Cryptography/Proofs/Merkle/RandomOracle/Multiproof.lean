@@ -67,19 +67,23 @@ theorem isQueryBoundP_rebuild_go {ι : Type} {spec : OracleSpec ι} {p : ι → 
             | none => exact isQueryBoundP_pure _ _ _
             | some b => exact (isQueryBoundP_map_iff _ _ _).mpr (hhash _ _ _)
 
-/-- A rebuild that a partial table replays to the end is the rebuild with a full table.
-
-It also meets `Q` on every message that the recording rebuild with the full table appends.
-
-Each replayed node hash meets `Q` on its message and returns the node of the full table. -/
-theorem rebuild_go_of_replay {β ι : Type} {spec : OracleSpec ι} {impl : QueryImpl spec Option}
+/-- A rebuild that a partial table replays to the end is the rebuild with a full table. -/
+theorem rebuild_go_of_replay {β ι : Type} {spec : OracleSpec ι}
+    -- A partial table that answers each oracle call or fails.
+    {impl : QueryImpl spec Option}
+    -- A node hash that calls the oracle, and a full table of node hashes.
     {hash : Position → α → α → OracleComp spec α} {table : Position → α → α → Id α}
+    -- A message for each hashed pair, and a property of messages.
     {message : Position → α → α → β} {Q : β → Prop}
+    -- Each replayed node hash meets `Q` on its message and returns the node of the full table.
     (hstep : ∀ p a b v, simulateQ impl (hash p a b) = some v →
       Q (message p a b) ∧ v = (table p a b).run) :
+    -- The partial table replays the rebuild of a node to the end, with the result `result`.
     ∀ (l j : Nat) (nodes : List (Position × α)) (s : List β) {result : Option α},
       simulateQ impl (rebuild.go hash nodes l j) = some result →
+        -- The result is that of the rebuild with the full table.
         result = (rebuild.go table nodes l j).run ∧
+          -- Each message the full table records, from the record `s`, is in `s` or meets `Q`.
           ∀ x ∈ (((rebuild.go (recordingHash table message) nodes l j).run s).run).2,
             x ∈ s ∨ Q x := by
   intro l
