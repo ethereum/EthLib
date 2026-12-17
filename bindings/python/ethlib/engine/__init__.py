@@ -347,7 +347,11 @@ def prepare_execution_payload_gloas(
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Gloas to PQ: the forkchoice update and payload attributes of a proposer on a store."""
+    """
+    Gloas to PQ: the forkchoice update and payload attributes of a proposer on a store.
+
+    At PQ, replay with `verify=True` checks individual leanXMSS signatures but skips STARK proofs.
+    """
     # The steps take the form of those of `consensus.fork_choice`, which build the store.
     # The head status is 0 for empty, 1 for full and 2 for pending.
     # The finalized block hash is that of the store.
@@ -446,7 +450,11 @@ def finalized_execution_block_hash(
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """Bellatrix to PQ: the finalized block hash of an update on a store, or ForkChoiceError."""
+    """
+    Bellatrix to PQ: the finalized block hash of an update on a store, or ForkChoiceError.
+
+    At PQ, replay with `verify=True` checks individual leanXMSS signatures but skips STARK proofs.
+    """
     # The steps take the form of those of `consensus.fork_choice`, which build the store.
     return _native.engine_finalized_execution_block_hash(
         name, fork, anchor_state, anchor_block, list(steps), verify, config

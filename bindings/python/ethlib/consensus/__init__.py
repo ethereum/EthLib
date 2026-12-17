@@ -222,7 +222,13 @@ def validate_bid(
     *,
     verify: bool = True,
 ) -> str | None:
-    """From Gloas: None when a proposer accepts a bid, the rule refusing it, or ForkChoiceError."""
+    """
+    From Gloas: None when a proposer accepts a bid, the rule refusing it, or ForkChoiceError.
+
+    `verify` controls signature checks during fork choice replay only.
+    At PQ the replay skips STARK verification even with `verify=True`.
+    The proposer still checks the bid signature with `verify=False`.
+    """
     # The steps of the fork choice case build the proposer's store.
     return _native.consensus_validate_bid(
         name,
@@ -258,8 +264,12 @@ def submit_blinded_block_status(
 
 
 def submit_signed_block_status(name: str, fork: str, state: bytes, signed: bytes) -> int:
-    """The status of a Gloas Builder API request that submits a full signed block: 202 or 400."""
-    # The block is valid when it passes the state transition from the builder's state.
+    """
+    The status of a Gloas Builder API request that submits a full signed block: 202 or 400.
+
+    A 202 means the block passed the state transition from the builder's state.
+    At PQ the transition checks the proposer's leanXMSS signature but skips STARK verification.
+    """
     # A fork before Gloas raises SszError with code 0.
     return _native.consensus_submit_signed_block_status(name, fork, state, signed)
 
@@ -911,7 +921,13 @@ def process_operation(
     config: dict[str, Any] | None = None,
     execution_valid: bool = True,
 ) -> bytes:
-    """The SSZ bytes of a beacon state after one block operation, or TransitionError."""
+    """
+    The SSZ bytes of a beacon state after one block operation, or TransitionError.
+
+    At PQ, `verify=True` checks individual leanXMSS signatures where the operation requires them.
+    Neither setting of `verify` checks the two STARK proofs of an attester slashing.
+    The PQ `attestation` operation carries no proof of its own.
+    """
     return _native.consensus_process_operation(
         name, fork, handler, pre, operation, config, verify, execution_valid
     )
@@ -957,7 +973,14 @@ def state_transition(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """The SSZ bytes of a beacon state after a signed block, or TransitionError."""
+    """
+    The SSZ bytes of a beacon state after a signed block, or TransitionError.
+
+    At PQ, `verify=True` checks individual leanXMSS signatures, including the proposer's.
+    `verify=False` skips signature checks.
+    Neither setting verifies the STARK proofs of the block or its attester slashings.
+    Both check the state root and require an empty proof when the block has no attestations.
+    """
     return _native.consensus_state_transition(name, fork, pre, block, config, verify)
 
 
@@ -970,7 +993,12 @@ def state_transition_across(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """The SSZ bytes of a state after a block of the same or a later fork, or TransitionError."""
+    """
+    The SSZ bytes of a state after a block of the same or a later fork, or TransitionError.
+
+    As in `state_transition`, `verify=True` checks individual leanXMSS signatures at PQ.
+    Neither setting verifies STARK proofs.
+    """
     return _native.consensus_state_transition_across(
         name, fork, pre, block_fork, block, config, verify
     )
@@ -984,7 +1012,12 @@ def state_transitions(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """The SSZ bytes of a beacon state after signed blocks in order, or TransitionError."""
+    """
+    The SSZ bytes of a beacon state after signed blocks in order, or TransitionError.
+
+    Each block uses the checks of `state_transition`.
+    At PQ, `verify=True` checks individual leanXMSS signatures but skips STARK verification.
+    """
     return _native.consensus_state_transitions(name, fork, pre, list(blocks), config, verify)
 
 
@@ -997,7 +1030,12 @@ def state_transitions_across(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """The SSZ bytes of a state after blocks of the same or later forks, or TransitionError."""
+    """
+    The SSZ bytes of a state after blocks of the same or later forks, or TransitionError.
+
+    `verify=True` checks BLS signatures before PQ and individual leanXMSS signatures at PQ.
+    As in `state_transition`, neither setting verifies STARK proofs.
+    """
     return _native.consensus_state_transitions_across(
         name, fork, pre, block_forks, list(blocks), config, verify
     )
@@ -1015,6 +1053,10 @@ def fork_choice(
 ) -> list[list[StepRead | ForkChoiceError | None]]:
     """
     The handler outcomes of each step of a fork choice case, from an anchor state and block.
+
+    At PQ, `verify=True` checks individual leanXMSS signatures during replay.
+    Neither setting verifies the STARK proofs in blocks or attester slashings.
+    A PQ attestation step carries no proof, so verify its attesters' signatures separately.
 
     Each input gives a list of outcomes: a read as a dict, None for success, or the rejection.
     An admitted block gives its outcome, then those of its attestations and attester slashings.
@@ -1913,7 +1955,12 @@ def gossip_validation(
     | None = None,
     finalized: tuple[int, bytes] | None = None,
 ) -> list[tuple[str, str | None]]:
-    """The outcome of each gossip message of a topic, in turn, with the reason of a failure."""
+    """
+    The outcome of each gossip message of a topic, in turn, with the reason of a failure.
+
+    At PQ, `verify=True` checks individual leanXMSS signatures, including the aggregator's.
+    Neither setting verifies the STARK proofs in aggregates or attester slashings.
+    """
     # A block after the anchor is (1 if failed, 2 if pending, else 0; payload status; SSZ bytes).
     # Kind 3 gives a block that the store holds already, such as the anchor, for its envelope.
     # From Gloas the SSZ bytes of the signed envelope of its payload may follow, or None for none.
@@ -1957,7 +2004,11 @@ def api_post(
     | None = None,
     finalized: tuple[int, bytes] | None = None,
 ) -> list[tuple[int, list[tuple[int, str]], list[tuple[str, str]]]]:
-    """The status, the failed items and the events of each request to a pool or publish endpoint."""
+    """
+    The status, the failed items and the events of each request to a pool or publish endpoint.
+
+    At PQ, no validation level verifies STARK proofs, even with `verify=True`.
+    """
     # The store is built as for gossip_validation, from the anchor and the later blocks.
     # A request is (time in milliseconds, endpoint name such as "attestations", SSZ items).
     # A request to "blocks" or "execution_payload_envelopes" may add its level; None is gossip.
@@ -2434,7 +2485,12 @@ def compute_new_state_root(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """The 32-byte root of the state after a block, to set as the state root of that block."""
+    """
+    The 32-byte root of the state after a block, to set as the state root of that block.
+
+    `verify` applies to the operations of this unsigned block.
+    At PQ, `verify=True` checks individual leanXMSS signatures but skips STARK verification.
+    """
     return _native.consensus_compute_new_state_root(name, fork, state, block, config, verify)
 
 
