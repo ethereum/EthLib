@@ -8,7 +8,7 @@ public import EthLib.Execution.Transactions.SignedData
 
 Signed data is never one RLP item, so it is never the preimage of a transaction signing hash.
 
-A personal message is the only message whose signed data of version `0x45` it is.
+Two messages with the same signed data of version `0x45` are equal.
 -/
 
 @[expose] public section
