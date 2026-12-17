@@ -88,15 +88,19 @@ theorem resumeCall_gas_of_success [GasMeter Meter] {caller child after : Evm for
   cases h1
   simp only [advance, ok, Option.isNone_none, ite_true, incorporateChild_eq]
 
-/-- A call that lacks the value runs no message.
-
-The caller gets back `newAccount` state gas, then the gas and the reservoir of the message. -/
+/-- A call that lacks the value runs no message. -/
 theorem finishCall_of_balance_lt [GasMeter Meter] {kind : CallKind} {call : CallOperands}
+    -- The callee, the message gas, the state gas of a new account, the memory growth and the frame.
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
+    -- The result of the step that ends the call.
     {result : StepResult fork Meter}
+    -- The current account holds less than the value of the call.
     (low : (evm.state.getAccount evm.message.currentTarget).balance < call.value)
+    -- The end of the call succeeds with `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The frame goes on with a state `after`.
     ∃ after, result = .next after ∧
+      -- It drains the reservoir, refills `newAccount`, then credits `subCall` and the reservoir.
       after.gas = GasMeter.credit (GasMeter.refill (GasMeter.drain evm.gas) newAccount) subCall
         (GasMeter.reservoir evm.gas) := by
   unfold finishCall finishCallUsing at h
@@ -163,21 +167,22 @@ end StateGasMeter
 
 /-! ## The output in memory -/
 
-/-- The caller's memory after a call holds the start of the output of the child in its range.
-
-The copy has the smaller of `outputSize` and the size of the output as its size.
-
-The caller keeps every other byte.
-
-The output range must fit in the caller's memory when `outputSize` is not zero. -/
-theorem byteAtOrZero_resumeCall [GasMeter Meter] {caller child after : Evm fork Meter} {newAccount : Nat}
-    {outputStart outputSize : U256}
+/-- The caller's memory after a call holds the start of the output of the child in its range. -/
+theorem byteAtOrZero_resumeCall [GasMeter Meter] {caller child after : Evm fork Meter}
+    -- The state gas of a new account and the output range of the call.
+    {newAccount : Nat} {outputStart outputSize : U256}
+    -- The output range fits in the caller's memory when `outputSize` is not zero.
     (fit : outputSize ≠ 0 → outputStart.toNat + outputSize.toNat ≤ caller.memory.size)
+    -- The caller resumes after the child with the state `after`, and `i` is a memory position.
     (h : resumeCall fork caller newAccount outputStart outputSize child = .ok after) (i : Nat) :
+    -- The byte at `i` of the memory after the call is the following byte.
     byteAtOrZero after.memory i =
+      -- The copy starts at `outputStart`, with the smaller of `outputSize` and the output size.
       if outputStart.toNat ≤ i ∧
           i < outputStart.toNat + min outputSize.toNat child.output.size then
+        -- Inside the copy, it is the byte of the output at the same offset.
         byteAtOrZero child.output (i - outputStart.toNat)
+      -- The caller keeps every other byte.
       else byteAtOrZero caller.memory i := by
   obtain ⟨e, h1, h⟩ := Base.bind_ok_iff.mp h
   cases h
@@ -403,10 +408,13 @@ theorem payCall_message {kind : CallKind} {call : CallOperands}
 
 Each later error that does not abort the run gives a halted frame, not an error. -/
 theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmError}
+    -- The error `e` does not abort the run.
     (halts : e.aborts = false) :
+    -- The step of the call fails with `e` exactly when one of three cases holds.
     callStep kind evm = .error e ↔
       -- First, the stack holds fewer words than the call pops, and the error is an underflow.
       (evm.stack.val.length < (if kind.sendsValue then 7 else 6) ∧ e = .stackUnderflow) ∨
+      -- Otherwise the operands `call` pop, and `after` is the frame after the pop.
       ∃ call after, popCallOperands kind evm = .ok (call, after) ∧
         -- Second, from Glamsterdam, the call is CALL with value in a static frame.
         ((fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 ∧
@@ -547,26 +555,33 @@ theorem skipCall_eq_ok {evm after : Evm fork Meter} {gas reservoir : Nat}
   cases h1
   exact ⟨stack, (Stack.push_eq_ok_iff.mp hs).2, rfl⟩
 
-/-- A call that lacks the value, or that the depth limit stops, runs no message.
-
-The frame then pushes 0, moves the program counter, and empties the return data.
-
-It gets back `newAccount` state gas, then the gas it would pass on and its reservoir.
-
-Its memory grows, its state records a read of the current account, and its substate stays. -/
+/-- A call that lacks the value, or that the depth limit stops, runs no message. -/
 theorem finishCall_of_skip {kind : CallKind} {call : CallOperands}
+    -- The callee, the message gas, the state gas of a new account, the memory growth and the frame.
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
+    -- The result of the step that ends the call.
     {result : StepResult fork Meter}
+    -- The current account holds less than the value, or the call goes past the depth limit.
     (skip : (evm.state.getAccount evm.message.currentTarget).balance < call.value ∨
       evm.message.depth + 1 > STACK_DEPTH_LIMIT)
+    -- The end of the call succeeds with `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
-    ∃ after stack, result = .next after ∧ stack.val = 0 :: evm.stack.val ∧
+    -- The frame goes on with a state `after`.
+    ∃ after stack, result = .next after ∧
+      -- The new stack is the old one with 0 pushed.
+      stack.val = 0 :: evm.stack.val ∧
+      -- The frame moves the program counter, and its substate stays.
       after = advance { evm with
+        -- Its memory grows by `expandBy`.
         memory := memoryExtend evm.memory expandBy
+        -- It drains the reservoir, refills `newAccount`, then credits `subCall` and the reservoir.
         gas := GasMeter.credit (GasMeter.refill (GasMeter.drain evm.gas) newAccount) subCall
           (GasMeter.reservoir evm.gas)
+        -- Its state records a read of the current account.
         state := evm.state.recordAccountRead evm.message.currentTarget
+        -- Its return data is empty.
         returnData := .empty
+        -- It takes the new stack.
         stack } := by
   unfold finishCall finishCallUsing at h
   split at h
@@ -595,24 +610,30 @@ theorem finishCall_of_skip {kind : CallKind} {call : CallOperands}
 
 /-! ## The caller after a callee that fails -/
 
-/-- The caller after a callee that fails or reverts.
-
-The caller pushes 0, moves the program counter, and gets back `newAccount` state gas.
-
-It takes the state of the callee, and its substate changes only in the touched accounts.
-
-The output of the callee becomes the return data, and its start fills the output range. -/
+/-- The caller after a callee that fails or reverts. -/
 theorem resumeCall_of_error {caller child after : Evm fork Meter}
-    {newAccount : Nat} {outputStart outputSize : U256} (failed : child.error.isSome)
+    -- The state gas of a new account and the output range of the call.
+    {newAccount : Nat} {outputStart outputSize : U256}
+    -- The callee ended with an error.
+    (failed : child.error.isSome)
+    -- The caller resumes after the callee with the state `after`.
     (h : resumeCall fork caller newAccount outputStart outputSize child = .ok after) :
+    -- The new stack is the old one with 0 pushed.
     ∃ stack : Stack, stack.val = 0 :: caller.stack.val ∧
+      -- The caller moves the program counter.
       after = advance { caller with
+        -- It absorbs the failed meter of the callee and gets back `newAccount` state gas.
         gas := GasMeter.refill (GasMeter.absorb caller.gas child.gas false) newAccount
+        -- It takes the state of the callee.
         state := child.state
+        -- Its substate changes only in the touched accounts.
         substate := { caller.substate with
           touchedAccounts := touchedOnError fork caller child }
+        -- The output of the callee becomes the return data.
         returnData := child.output
+        -- It takes the new stack.
         stack
+        -- The start of the output fills the output range.
         memory := memoryWrite caller.memory outputStart.toNat
           (child.output.extract 0 (min outputSize.toNat child.output.size)) } := by
   have hn : child.error.isNone = false := by
@@ -627,19 +648,27 @@ theorem resumeCall_of_error {caller child after : Evm fork Meter}
   refine ⟨stack, hst, ?_⟩
   simp only [incorporateChild_eq, hn, Bool.false_eq_true, ite_false, refillStateGas]
 
-/-- After a message that fails, the caller has the writes of its state before the call.
-
-That state is a rollback to the state of the caller, with the reads of the state it rolls back. -/
+/-- After a message that fails, the caller has the writes of its state before the call. -/
 theorem resumeCall_processMessage_of_error [LawfulGasMeter Meter] {message : Message fork}
+    -- The substate the message starts from, the caller, the callee and the caller after the call.
     {substate : Substate} {caller child after : Evm fork Meter}
+    -- The callee holds at most the gas of the message.
     {used : GasMeter.gasHeld child.gas ≤ message.gas}
+    -- The state gas of a new account and the output range of the call.
     {newAccount : Nat} {outputStart outputSize : U256}
+    -- The message runs from the caller's state and ends with the frame `child`.
     (ran : processMessage fork message caller.state substate = .ok ⟨child, used⟩)
+    -- The callee ended with an error.
     (failed : child.error.isSome)
+    -- The caller resumes after the callee with the state `after`.
     (h : resumeCall fork caller newAccount outputStart outputSize child = .ok after) :
+    -- The state after is a rollback of a state `ended` to the state of the caller.
     ∃ ended : TransactionState, after.state = ended.restoreTxState caller.state ∧
+      -- The state after has the writes of the caller's state.
       SameWrites after.state caller.state ∧
+      -- The state after has the account reads of `ended`.
       after.state.accountReads = ended.accountReads ∧
+      -- The state after has the storage reads of `ended`.
       after.state.storageReads = ended.storageReads := by
   obtain ⟨ended, he⟩ := processMessage_state_of_error ran failed
   obtain ⟨stack, -, rfl⟩ := resumeCall_of_error failed h
@@ -812,21 +841,32 @@ theorem gas_accessDelegation [GasMeter Meter] {evm after : Evm fork Meter}
   · cases h
     rfl
 
-/-- A call delegated to an address that the transaction maps to a precompile runs no code.
-
-It ends with no error, no output and its meter. -/
+/-- A call delegated to an address that the transaction maps to a precompile runs no code. -/
 theorem processMessage_callMessage_of_delegatedPrecompile [GasMeter Meter] [LawfulGasMeter Meter]
+    -- The call, its callee, the gas and the reservoir it passes on, and the calling frame.
     {kind : CallKind} {call : CallOperands} {callee : Callee} {subCall reservoir : Nat}
+    -- The state, the substate and the meter that the message starts with.
     {evm : Evm fork Meter} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ (callMessage kind call callee subCall reservoir evm).gas}
+    -- The frame at the end of the message, which holds at most the gas of the message.
     {ended : { after : Evm fork Meter //
       GasMeter.gasHeld after.gas ≤ (callMessage kind call callee subCall reservoir evm).gas }}
+    -- The callee is a delegation, and `precompile` is an address.
     {precompile : Base.Address} (hdel : callee.delegated = true)
+    -- The transaction maps the code address of the callee to the address `precompile`.
     (hmap : evm.message.txEnv.precompiles callee.codeAddress = some precompile)
+    -- The address `precompile` is a precompile of the fork.
     (hpre : Precompiles.isPrecompile fork precompile.toU256.toNat = true)
+    -- The message of the call runs and ends with the frame `ended`.
     (h : processMessage fork (callMessage kind call callee subCall reservoir evm) state substate
       meter held = .ok ended) :
-    ended.val.error = none ∧ ended.val.output = .empty ∧ ended.val.gas = meter :=
+    -- The message ends with no error.
+    ended.val.error = none ∧
+      -- The output is empty.
+      ended.val.output = .empty ∧
+      -- The meter is the one it started with.
+      ended.val.gas = meter :=
   processMessage_of_disablePrecompiles (precompileAddress_of_precompiles rfl hmap hpre) hdel h
 
 end EthLib.Execution.Evm

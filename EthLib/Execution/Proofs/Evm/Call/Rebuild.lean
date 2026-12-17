@@ -467,15 +467,24 @@ theorem RebuildState.createEther {block : BlockState} {tx tx' : TransactionState
 
 /-- Changing an account that keeps a nonce or code keeps the rebuild property. -/
 private theorem RebuildState.modifyState_of_hasNonceOrCode {block : BlockState}
+    -- The states before and after the change, and the changed address.
     {tx tx' : TransactionState} {address : Address}
-    {f : Account → Except StateError Account} (valid : RebuildState block tx)
+    -- The change `f` of the account.
+    {f : Account → Except StateError Account}
+    -- The state before has the rebuild property.
+    (valid : RebuildState block tx)
+    -- Changing the account at `address` by `f` succeeds with `tx'`.
     (h : tx.modifyState fork address f = .ok tx')
+    -- The change does not lower the nonce of the account.
     (hnonce : ∀ account, f (tx.getAccount address) = .ok account →
       (tx.getAccount address).nonce ≤ account.nonce)
+    -- The changed account has a nonce of at least 1 or nonempty code.
     (hkeeps : ∀ account, f (tx.getAccount address) = .ok account →
       1 ≤ account.nonce ∨ account.codeHash ≠ EMPTY_CODE_HASH)
+    -- A changed account at nonce 0 keeps its code hash.
     (hcode : ∀ account, f (tx.getAccount address) = .ok account → account.nonce = 0 →
       account.codeHash = (tx.getAccount address).codeHash) :
+    -- The state after has the rebuild property.
     RebuildState block tx' := by
   obtain ⟨account, hf, htx'⟩ := modifyState_eq_of_hasNonceOrCode h hkeeps
   obtain ⟨acc', hf', hself, hother⟩ := TransactionState.modifyState_eq_ok h
@@ -920,18 +929,25 @@ private theorem rebuild_step_child {block : BlockState} {evm : Evm fork Meter}
         · exact .inl hv
       exact (hchild.2 vcaller hcode hval).2.1
 
-/-- From Spurious Dragon, by induction on gas, calls and creations keep the rebuild property.
-
-Each needs the conditions of the two theorems below. -/
+/-- From Spurious Dragon, by induction on gas, calls and creations keep the rebuild property. -/
 theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
-    (hfork : .spuriousDragon ≤ fork) {block : BlockState} (n : Nat) :
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
+    -- The block of the rebuild property, and the gas `n` of the message.
+    {block : BlockState} (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- Under its conditions, the call keeps its message, the rebuild property, nonces and codes.
         CallRebuild block message state substate meter ended.val) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- Under its conditions, the creation keeps the rebuild property, nonces and codes.
         CreateRebuild block message state substate meter ended.val) := by
   -- Each nonce or code that a step or a message keeps comes from the proof that messages keep them.
   have T := stepRules_keepsNonceOrCodeFrame (fork := fork) (Meter := Meter)
@@ -977,43 +993,51 @@ theorem processMessage_rebuildState_induction [LawfulGasMeter Meter]
       exact Nat.le_trans hnonce_prep (kevm.1 message.currentTarget)
     exact (vstate.depositCode vevm (kprep.trans kevm) hnonce_evm hdep).1
 
-/-- From Spurious Dragon, a call keeps the rebuild property.
-
-It lowers no nonce, and keeps a nonce or code wherever there was one.
-
-Its code must run only at a target with a nonce or code.
-
-Value must move only from a caller with a nonce or code. -/
+/-- From Spurious Dragon, a call keeps the rebuild property. -/
 theorem processMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
+    -- The block of the rebuild property, the message, and the state and substate it is sent from.
     {block : BlockState} {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- A meter that holds at most the gas of the message.
     {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The frame that ends the call.
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The state has the rebuild property.
     (valid : RebuildState block state)
+    -- A message with code has a target with a nonce or code.
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
+    -- The message moves no value, or its caller has a nonce or code.
     (hval : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) ∨
       HasNonceOrCode state message.caller)
+    -- The call ends with the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended) :
-    RebuildState block ended.val.state ∧ KeepsNonceOrCode state ended.val.state :=
+    -- The ended state has the rebuild property.
+    RebuildState block ended.val.state ∧
+    -- It lowers no nonce, and keeps a nonce or code wherever there was one.
+    KeepsNonceOrCode state ended.val.state :=
   ((processMessage_rebuildState_induction hfork message.gas).1 message state substate meter held
     rfl ended h valid hcode hval).2
 
-/-- From Spurious Dragon, a creation keeps the rebuild property.
-
-It lowers no nonce, and keeps a nonce or code wherever there was one.
-
-Its target must be deployable: nonce 0, no code and no storage.
-
-Value must move only from a caller with a nonce or code. -/
+/-- From Spurious Dragon, a creation keeps the rebuild property. -/
 theorem processCreateMessage_rebuildState [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
+    -- The block of the rebuild property, the message, and the state and substate it is sent from.
     {block : BlockState} {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- A meter that holds at most the gas of the message.
     {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The frame that ends the creation.
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The state has the rebuild property.
     (valid : RebuildState block state)
+    -- The target is deployable: nonce 0, no code and no storage.
     (hdeploy : state.accountDeployable message.currentTarget = true)
+    -- The message moves no value, or its caller has a nonce or code.
     (hval : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) ∨
       HasNonceOrCode state message.caller)
+    -- The creation ends with the frame `ended`.
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
-    RebuildState block ended.val.state ∧ KeepsNonceOrCode state ended.val.state :=
+    -- The ended state has the rebuild property.
+    RebuildState block ended.val.state ∧
+    -- It lowers no nonce, and keeps a nonce or code wherever there was one.
+    KeepsNonceOrCode state ended.val.state :=
   (processMessage_rebuildState_induction hfork message.gas).2 message state substate meter held
     rfl ended h valid hdeploy hval
 

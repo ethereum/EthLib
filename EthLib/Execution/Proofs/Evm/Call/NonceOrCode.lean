@@ -178,22 +178,27 @@ theorem keepsNonceOrCodeCreate_depositCode (hfork : .spuriousDragon ≤ fork)
       (congrArg (·.currentTarget) hm.2) hd,
     (parent_depositCode hd).trans (hm.1.2.trans (parent_prepareCreation hp))⟩
 
-/-- From Spurious Dragon, every call and creation keeps each nonce or code, whatever the state.
-
-That holds whether or not the message ends with an error.
-
-The proof needs no rebuild property of the state.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
+/-- From Spurious Dragon, every call and creation keeps each nonce or code, whatever the state. -/
 theorem processMessage_keepsNonceOrCode_induction [LawfulGasMeter Meter]
-    (hfork : .spuriousDragon ≤ fork) (n : Nat) :
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any substate and meter, and any state, with no rebuild property.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`, whether or not it ends with an error.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The state of `ended` lowers no nonce, and keeps a nonce or code wherever there is one.
         KeepsNonceOrCode state ended.val.state) ∧
+    -- Second, take a creation with any substate and meter, and any state.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`, whether or not it ends with an error.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The state of `ended` lowers no nonce, and keeps a nonce or code wherever there is one.
         KeepsNonceOrCode state ended.val.state) := by
   have T := stepRules_keepsNonceOrCodeFrame (fork := fork) (Meter := Meter)
   have both := processMessage_rel_byKind (fork := fork) (Meter := Meter)

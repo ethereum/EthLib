@@ -138,23 +138,41 @@ private theorem exceptionalHalt_prepend (evm : Evm fork Meter) (e : EvmError) :
 omit [GasMeter Meter] in
 /-- Each part of the frame but its simulated logs stays as it was. -/
 private theorem prepend_proj (evm : Evm fork Meter) :
+    -- The program counter stays.
     (evm.prependSimulatedLogs logs).pc = evm.pc ∧
+    -- The stack stays.
     (evm.prependSimulatedLogs logs).stack = evm.stack ∧
+    -- The memory stays.
     (evm.prependSimulatedLogs logs).memory = evm.memory ∧
+    -- The code stays.
     (evm.prependSimulatedLogs logs).code = evm.code ∧
+    -- The valid jump destinations stay.
     (evm.prependSimulatedLogs logs).validJumpDestinations = evm.validJumpDestinations ∧
+    -- The gas meter stays.
     (evm.prependSimulatedLogs logs).gas = evm.gas ∧
+    -- The running flag stays.
     (evm.prependSimulatedLogs logs).running = evm.running ∧
+    -- The message stays.
     (evm.prependSimulatedLogs logs).message = evm.message ∧
+    -- The output stays.
     (evm.prependSimulatedLogs logs).output = evm.output ∧
+    -- The return data stays.
     (evm.prependSimulatedLogs logs).returnData = evm.returnData ∧
+    -- The transaction state stays.
     (evm.prependSimulatedLogs logs).state = evm.state ∧
+    -- The error stays.
     (evm.prependSimulatedLogs logs).error = evm.error ∧
+    -- The accounts to delete stay.
     (evm.prependSimulatedLogs logs).substate.accountsToDelete = evm.substate.accountsToDelete ∧
+    -- The logs of the frame stay.
     (evm.prependSimulatedLogs logs).substate.logs = evm.substate.logs ∧
+    -- The touched accounts stay.
     (evm.prependSimulatedLogs logs).substate.touchedAccounts = evm.substate.touchedAccounts ∧
+    -- The refund counter stays.
     (evm.prependSimulatedLogs logs).substate.refundCounter = evm.substate.refundCounter ∧
+    -- The accessed addresses stay.
     (evm.prependSimulatedLogs logs).substate.accessedAddresses = evm.substate.accessedAddresses ∧
+    -- The accessed storage keys stay.
     (evm.prependSimulatedLogs logs).substate.accessedStorageKeys =
       evm.substate.accessedStorageKeys :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -201,11 +219,14 @@ private theorem keepReads_prepend {α : Type} (g : α → α) (halted halted' : 
 omit [GasMeter Meter] in
 /-- A frame built with the substate of a frame with logs in front has those logs in front. -/
 private theorem prepend_mk (evm : Evm fork Meter) (pc : Nat) (stack : Stack)
+    -- The parts of a frame other than its substate.
     (memory code : ByteArray) (valid : Array Bool) (gas : Meter) (running : Bool)
     (message : Message fork) (output returnData : ByteArray) (state : TransactionState)
     (error : Option EvmError) :
+    -- The frame built from these parts and the substate with the logs in front.
     (Evm.mk pc stack memory code valid gas running message output returnData state
         (evm.prependSimulatedLogs logs).substate error) =
+      -- It is the frame built from these parts and the plain substate, with the logs put in front.
       (Evm.mk pc stack memory code valid gas running message output returnData state
         evm.substate error).prependSimulatedLogs logs := rfl
 
@@ -821,17 +842,21 @@ private def prependEnded (logs : Array Blocks.Log) {bound : Nat}
     { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } :=
   ⟨after.val.prependSimulatedLogs logs, after.property⟩
 
-/-- A run of a frame with the logs in front ends with them in front.
-
-Each message that a step sends must run alike from callers that differ only in those logs. -/
+/-- A run of a frame with the logs in front ends with them in front. -/
 private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks.Log)
+    -- The gas bound, and the runner of the messages that the steps send.
     {bound : Nat} (runChild : MessageRunner fork Meter bound)
+    -- Each message runs alike from callers that differ only in the logs in front.
     (children : ∀ caller message lt,
       runChild (caller.prependSimulatedLogs logs) message lt = runChild caller message lt)
+    -- The start frame, which holds at most the gas bound.
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The frame with the logs in front holds at most the gas bound too.
     (within' : GasMeter.gasHeld (evm.prependSimulatedLogs logs).gas ≤ bound) :
+    -- The run of the frame with the logs in front.
     runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound runChild
         (evm.prependSimulatedLogs logs) within' =
+      -- It ends as the run of the plain frame, with the logs put in front.
       prependEnded logs <$>
         runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound runChild evm
           within := by
@@ -886,12 +911,15 @@ private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks
 omit [GasMeter Meter] in
 /-- The frame of a message starts with the logs in front when its substate does. -/
 private theorem startFrame_mk (logs : Array Blocks.Log) (message : Message fork)
+    -- The state, and the parts of the substate with `logs` in front of `rest`, and the meter.
     (state : TransactionState) (accountsToDelete : Std.ExtTreeSet Address)
     (logs' rest : Array Blocks.Log) (touched : Std.ExtTreeSet Address) (refund : Int)
     (addresses : Std.ExtTreeSet Address)
     (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) (meter : Meter) :
+    -- The frame of the message from the substate with `logs` in front of `rest`.
     startFrame message state
         (Substate.mk accountsToDelete logs' (logs ++ rest) touched refund addresses keys) meter =
+      -- It is the frame from the substate with `rest` alone, with `logs` put in front.
       (startFrame message state
         (Substate.mk accountsToDelete logs' rest touched refund addresses keys)
         meter).prependSimulatedLogs logs := rfl
@@ -1041,15 +1069,17 @@ private theorem processMessage_erase_empty [LawfulGasMeter Meter] (logs : Array 
   rw [h, Functor.map_map]
   rfl
 
-/-- A creation that starts with some simulated logs ends as the creation that starts with none.
-
-The frames are equal once their simulated logs are erased. -/
+/-- A creation that starts with some simulated logs ends as the creation that starts with none. -/
 private theorem processCreateMessage_erase_empty [LawfulGasMeter Meter]
+    -- The logs to start with, the message, and the state.
     (logs : Array Blocks.Log) (message : Message fork) (state : TransactionState)
+    -- The substate, and a meter that holds at most the gas of the message.
     (substate : Substate) (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas) :
+    -- The creation from the simulated logs `logs` gives an error, or a frame with them erased.
     (fun ended => ended.val.eraseSimulatedLogs) <$>
         processCreateMessage fork message state { substate with simulatedLogs := logs } meter
           held =
+      -- It gives the same as the creation from no simulated logs.
       (fun ended => ended.val.eraseSimulatedLogs) <$>
         processCreateMessage fork message state { substate with simulatedLogs := #[] } meter
           held := by
@@ -1072,15 +1102,17 @@ theorem processMessage_eraseSimulatedLogs [LawfulGasMeter Meter] (logs : Array B
   rw [processMessage_erase_empty]
   exact (processMessage_erase_empty substate.simulatedLogs message state substate meter held).symm
 
-/-- Two creations that differ only in their simulated logs at the start differ only in them.
-
-Both fail with the same error, or both end with frames equal but for their simulated logs. -/
+/-- Two creations that differ only in their simulated logs at the start differ only in them. -/
 theorem processCreateMessage_eraseSimulatedLogs [LawfulGasMeter Meter]
+    -- The logs to start with, the message, and the state.
     (logs : Array Blocks.Log) (message : Message fork) (state : TransactionState)
+    -- The substate, and a meter that holds at most the gas of the message.
     (substate : Substate) (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas) :
+    -- The creation from the simulated logs `logs` gives an error, or a frame with them erased.
     (fun ended => ended.val.eraseSimulatedLogs) <$>
         processCreateMessage fork message state { substate with simulatedLogs := logs } meter
           held =
+      -- It gives the same as the creation from the simulated logs of `substate`.
       (fun ended => ended.val.eraseSimulatedLogs) <$>
         processCreateMessage fork message state substate meter held := by
   rw [processCreateMessage_erase_empty]

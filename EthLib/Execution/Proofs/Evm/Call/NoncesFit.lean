@@ -259,20 +259,27 @@ private theorem noncesFit_prepareCreation_depositCode {state prepared : Transact
     exact hevm
   · exact NoncesFit.of_nonceLe (nonceLe_setCode_rev hs) hevm
 
-/-- Every call and creation that returns a frame keeps every nonce within the bound.
-
-A creation must start at an address whose nonce is below the greatest.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_noncesFit_induction [LawfulGasMeter Meter] (n : Nat) :
+/-- Every call and creation that returns a frame keeps every nonce within the bound. -/
+theorem processMessage_noncesFit_induction [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- If every nonce of the state is at most `2^64 - 1`, so is every nonce of `ended`.
         state.NoncesFit → ended.val.state.NoncesFit) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- Every nonce of the state is at most `2^64 - 1`, and that of the new address is less.
         state.NoncesFit → (state.getAccount message.currentTarget).nonce < MAX_NONCE →
+        -- Then every nonce of `ended` is at most `2^64 - 1`.
         ended.val.state.NoncesFit) := by
   have T := (stepRules_noncesFit (fork := fork) (Meter := Meter)).and stepRules_parent
   have steps : ∀ {evm : Evm fork Meter} {result : StepResult fork Meter}, True →

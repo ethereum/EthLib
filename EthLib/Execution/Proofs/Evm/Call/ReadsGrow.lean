@@ -179,20 +179,23 @@ theorem readsLe_depositCode {snapshot : TransactionState} {evm after : Evm fork 
     exact .refl _
   · exact readsLe_setCode hs
 
-/-- Every successful call and creation keeps every read of the state it is sent from.
-
-That holds at every fork, whether its frame ends with an error or not.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
+/-- At every fork, each call and creation that ends keeps every read of its starting state. -/
 theorem processMessage_readsLe [LawfulGasMeter Meter] (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call ends with the frame `ended`, with or without an error.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The ended state keeps every read of the state that the call is sent from.
         state.ReadsLe ended.val.state) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation ends with the frame `ended`, with or without an error.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The ended state keeps every read of the state that the creation is sent from.
         state.ReadsLe ended.val.state) :=
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   stepRules_readsLe.processMessage
     (M := fun _ state _ _ ended => state.ReadsLe ended.state)
     (fun hentry hrun => ((readsLe_entered hentry).trans hrun).trans (readsLe_rollbackOnError _ _))

@@ -100,10 +100,15 @@ private theorem incorporateChild_withState (caller child : Evm fork Meter)
     touchedOnSuccess_withState caller child s s' hempty]
 
 /-- A call resumes alike from a child with a replaced state, and keeps the state of the child. -/
-private theorem resumeCall_withState (caller child : Evm fork Meter) (s s' : TransactionState)
+private theorem resumeCall_withState
+    -- The calling frame, the child frame, and the states `s` and `s'` that replace theirs.
+    (caller child : Evm fork Meter) (s s' : TransactionState)
+    -- The account of the child exists and is empty in `s'` exactly when it does in the child.
     (hempty : s'.accountExistsAndIsEmpty child.message.currentTarget =
       child.state.accountExistsAndIsEmpty child.message.currentTarget)
+    -- The state gas paid for a new account, and the output range of the call.
     (newAccount : Nat) (outputStart outputSize : Base.U256) :
+    -- Resuming with the states `s` and `s'` gives the plain resume with the state `s'`.
     resumeCall fork { caller with state := s } newAccount outputStart outputSize
         { child with state := s' } =
       (fun a => { a with state := s' }) <$>
@@ -139,12 +144,16 @@ private theorem resumeCreate_withState (caller child : Evm fork Meter) (s s' : T
 omit [GasMeter Meter] in
 /-- A resume that moves a replaced state of the child through gives agreeing resumes. -/
 private theorem resumeAgrees_of_withState
+    -- A resume `k` of a caller from the frame that ends its message.
     {k : Evm fork Meter → Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- With the same emptiness of the child's account, replaced states give the result with `s'`.
     (hk : ∀ caller child s s', s'.accountExistsAndIsEmpty child.message.currentTarget =
         child.state.accountExistsAndIsEmpty child.message.currentTarget →
       k { caller with state := s } { child with state := s' } =
         (fun a => { a with state := s' }) <$> k caller child)
+    -- The two callers `c1` and `c2` are agreeing frames.
     {c1 c2 : Evm fork Meter} (hrel : FrameAgrees account slot code c1 c2) :
+    -- The resumes of the two callers agree.
     ResumeAgrees account slot code (k c1) (k c2) := by
   intro ch1 ch2 hch hcur
   obtain ⟨s, rfl⟩ : ∃ s, c2 = { c1 with state := s } := ⟨_, hrel.rest⟩
@@ -317,7 +326,10 @@ private def callResolve (kind : CallKind) (call : CallOperands) (cold : Bool)
   keepReads evm .next (callPay kind call cold memoryCost expandBy callee evm)
 
 /-- A call pops, checks, reads its address, then resolves its callee. -/
-private theorem callStep_eq_resolve (kind : CallKind) (evm : Evm fork Meter) :
+private theorem callStep_eq_resolve
+    -- The kind of call and the frame that runs it.
+    (kind : CallKind) (evm : Evm fork Meter) :
+    -- The step of the call is the sequence below, which ends with the resolution of the callee.
     callStep kind evm = (do
     let (call, evm) ← popCallOperands kind evm
     if fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 then
@@ -391,13 +403,26 @@ private theorem accountCode_eq {g1 g2 : Evm fork Meter}
 
 /-- The access to a delegate fails alike, or agrees when the sets hold the delegate. -/
 private theorem accessDelegation_rel {g1 g2 : Evm fork Meter}
-    (hrel : FrameAgrees account slot code g1 g2) {address : Address}
-    (ha : account address) (hcodes : CodesIn account code g1.state) (known : Nat) :
+    -- The frames `g1` and `g2` agree.
+    (hrel : FrameAgrees account slot code g1 g2)
+    -- The address of the callee.
+    {address : Address}
+    -- That address is in the first set.
+    (ha : account address)
+    -- Each account of the first set needs its code hash empty, written, or in the code set.
+    (hcodes : CodesIn account code g1.state)
+    -- The price that the call knows before it reads the state.
+    (known : Nat) :
+    -- A failure that does not abort the run is the same from both frames.
     (∀ err, accessDelegation g1 address known = .error err → err.aborts = false →
         accessDelegation g2 address known = .error err) ∧
+      -- Take a success from `g1` with a callee and a frame `g1'`.
       ∀ callee g1', accessDelegation g1 address known = .ok (callee, g1') →
+        -- Each account that `g1'` has read is in the first set.
         (∀ a, a ∈ g1'.state.accountReads → account a) →
+        -- Then `g2` succeeds with the same callee and a frame `g2'`.
         ∃ g2', accessDelegation g2 address known = .ok (callee, g2') ∧
+          -- The frames `g1'` and `g2'` agree.
           FrameAgrees account slot code g1' g2' := by
   have hcode := accountCode_eq hrel ha hcodes
   obtain ⟨s, rfl⟩ : ∃ s, g2 = { g1 with state := s } := ⟨_, hrel.rest⟩
@@ -959,10 +984,16 @@ private theorem createStep_sim {e1 e2 : Evm fork Meter}
     exact genericCreate_sim hframe hcur' _ _ _
 
 /-- Each call and creation gives agreeing results when it starts from agreeing frames. -/
-theorem messageInstruction_agrees {account : Address → Prop}
+theorem messageInstruction_agrees
+    -- The sets of addresses, slots and code hashes, the opcode, and its run.
+    {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop} {op : Op}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
-    (hrun : messageInstruction fork op = some run) {e1 e2 : Evm fork Meter}
+    -- The opcode is a call or a creation, and `run` is its step.
+    (hrun : messageInstruction fork op = some run)
+    -- The two frames.
+    {e1 e2 : Evm fork Meter}
+    -- The frames `e1` and `e2` agree.
     (hrel : FrameAgrees account slot code e1 e2)
     -- Each account of the first set needs its code hash empty, written, or in the code set.
     (hcodes : CodesIn account code e1.state)
@@ -972,6 +1003,7 @@ theorem messageInstruction_agrees {account : Address → Prop}
     (∀ err, run e1 = .error err → err.aborts = false → run e2 = .error err) ∧
       -- A success needs the reads of the frame it gives in the sets.
       ∀ r1, run e1 = .ok r1 → ReadsIn account slot r1.state →
+        -- Then the run from `e2` succeeds too, with an agreeing result.
         ∃ r2, run e2 = .ok r2 ∧ StepAgrees account slot code r1 r2 := by
   rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
   · exact callStep_sim hrel hcodes hcurrent _
@@ -980,13 +1012,21 @@ theorem messageInstruction_agrees {account : Address → Prop}
 /-- Each step gives agreeing results when it starts from agreeing frames.
 
 It covers every opcode: those of the instruction table, the calls and the creations. -/
-theorem step_agrees {account : Address → Prop}
+theorem step_agrees
+    -- The sets of addresses, slots and code hashes, and the two frames.
+    {account : Address → Prop}
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop} {e1 e2 : Evm fork Meter}
+    -- The frames `e1` and `e2` agree.
     (hrel : FrameAgrees account slot code e1 e2)
+    -- Each account of the first set needs its code hash empty, written, or in the code set.
     (hcodes : CodesIn account code e1.state)
+    -- The current account must be in the first set.
     (hcurrent : account e1.message.currentTarget) :
+    -- A failure that does not abort the run is the same in both frames.
     (∀ err, step fork e1 = .error err → err.aborts = false → step fork e2 = .error err) ∧
+      -- A success needs the reads of the frame it gives in the sets.
       ∀ r1, step fork e1 = .ok r1 → ReadsIn account slot r1.state →
+        -- Then the step from `e2` succeeds too, with an agreeing result.
         ∃ r2, step fork e2 = .ok r2 ∧ StepAgrees account slot code r1 r2 := by
   obtain ⟨s, rfl⟩ : ∃ s, e2 = { e1 with state := s } := ⟨_, hrel.rest⟩
   unfold step stepWith

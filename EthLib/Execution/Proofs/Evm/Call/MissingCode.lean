@@ -345,18 +345,20 @@ private theorem noMiss_resume [LawfulGasMeter Meter] {evm caller child : Evm for
   · simp only [resumeCreate]
     no_miss
 
-/-- A run of a frame from a state that holds every code never aborts for a missing code.
-
-Each message that the runner runs from such a state must never abort for a missing code.
-
-Each message that the runner completes must leave a state that holds every code. -/
+/-- A run of a frame from a state that holds every code never aborts for a missing code. -/
 private theorem runFrame_ne_missingCode [LawfulGasMeter Meter] {bound : Nat}
+    -- The runner of the messages that the frame sends.
     {runChild : MessageRunner fork Meter bound}
+    -- Each message that the runner runs from a state with every code never aborts for one.
     (never : ∀ caller message lt, HasCodes caller.state → NoMiss (runChild caller message lt))
+    -- Each message that the runner completes from such a state leaves a state with every code.
     (keeps : ∀ caller message lt ended, runChild caller message lt = .ok ended →
       HasCodes caller.state → HasCodes ended.val.state)
+    -- The frame holds at most `bound` gas.
     {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    -- The state of the frame holds every code.
     (available : HasCodes evm.state) :
+    -- The run of the frame never aborts for a missing code.
     NoMiss (runFrame (step fork) (step_decreases fork) bound runChild evm within) := by
   revert available
   refine runFrame_induct
@@ -383,16 +385,26 @@ private theorem runFrame_ne_missingCode [LawfulGasMeter Meter] {bound : Nat}
     exact keeps _ _ _ _ ran ((stepRules_hasCodes.step hstep).1.2.1 available)
   all_goals exact ErrorsMeet.ok _
 
-/-- No call or creation from a state that holds every code aborts for a missing code.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
+/-- No call or creation from a state that holds every code aborts for a missing code. -/
+theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → HasCodes state →
+      -- The meter holds at most the gas of the message, which has `n` gas.
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The state holds every code.
+      HasCodes state →
+      -- The call does not abort for a missing code, whatever its hash.
       ∀ codeHash, processMessage fork message state substate meter held ≠
         .error (.state (.missingCode codeHash))) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → HasCodes state →
+      -- The meter holds at most the gas of the message, which has `n` gas.
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The state holds every code.
+      HasCodes state →
+      -- The creation does not abort for a missing code, whatever its hash.
       ∀ codeHash, processCreateMessage fork message state substate meter held ≠
         .error (.state (.missingCode codeHash))) := by
   induction n using Nat.strongRecOn with

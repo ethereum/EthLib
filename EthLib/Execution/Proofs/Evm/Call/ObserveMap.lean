@@ -24,23 +24,30 @@ open EthLib.Execution.State (TransactionState)
 variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {σ τ : Type}
 
 /-- An observed run of a frame, with its state mapped, is the run of the observer it maps to.
-
-The map must send each record of the first observer to the record of the second.
-
-Each observed run of a message, with its state mapped, must be that of the second runner. -/
-theorem runFrameWith_map (h : σ → τ)
+ -/
+theorem runFrameWith_map
+    -- The map `h` of the states of the two observers.
+    (h : σ → τ)
+    -- The records `f` of the first observer and `g` of the second.
     (f : RunEvent fork Meter → σ → σ)
     (g : RunEvent fork Meter → τ → τ)
+    -- The map must send each record of the first observer to the record of the second.
     (hfg : ∀ event s, h (f event s) = g event (h s))
+    -- The step of a frame.
     {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
+    -- Each successful step of a running frame decreases its measure.
     {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
       result.Decreases evm}
+    -- The gas bound and the observed runners of messages of the two observers.
     {bound : Nat}
     {runChild : MessageRunnerIn (StateT σ (Except EvmError)) fork Meter bound}
     {runChild' : MessageRunnerIn (StateT τ (Except EvmError)) fork Meter bound}
+    -- Each observed run of a message, with its state mapped, must be that of the second runner.
     (children : ∀ caller message lt s,
       Prod.map id h <$> runChild caller message lt s = runChild' caller message lt (h s))
+    -- The frame, within the gas `bound`, and the starting state of the first observer.
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (s : σ) :
+    -- The first observed run, with its state mapped, is the run of the second observer.
     Prod.map id h <$> runFrameWith (fun event => modify (f event)) step decreases
         bound runChild evm within s =
       runFrameWith (fun event => modify (g event)) step decreases bound runChild'
@@ -112,19 +119,26 @@ private theorem map_map_of {α β : Type} (h : σ → τ) (k : α → β)
   rw [← hxy]
   cases x s <;> rfl
 
-/-- An observed run of a message or a creation, with its state mapped, is the mapped run.
-
-The message has gas `n`, the measure of the induction. -/
-private theorem process_map (h : σ → τ)
+/-- An observed run of a message or a creation, with its state mapped, is the mapped run. -/
+private theorem process_map
+    -- The map `h` of the states of the two observers.
+    (h : σ → τ)
+    -- The records `f` of the first observer and `g` of the second.
     (f : RunEvent fork Meter → σ → σ)
     (g : RunEvent fork Meter → τ → τ)
-    (hfg : ∀ event s, h (f event s) = g event (h s)) (n : Nat) :
+    -- The map must send each record of the first observer to the record of the second.
+    (hfg : ∀ event s, h (f event s) = g event (h s))
+    -- The gas of the message, the measure of the induction.
+    (n : Nat) :
+    -- Take a message with gas `n`.
     ∀ message : Message fork, message.gas = n →
+      -- From any start, the observed call with its state mapped is the call of the second observer.
       (∀ state substate (meter : Meter) held s,
         Prod.map id h <$> processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
         processMessageWith (M := StateT τ (Except EvmError)) fork
           (fun event => modify (g event)) message state substate meter held (h s)) ∧
+      -- In the same way, the mapped observed creation is the creation of the second observer.
       (∀ state substate (meter : Meter) held s,
         Prod.map id h <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
@@ -197,30 +211,40 @@ private theorem process_map (h : σ → τ)
   · rw [processCreateMessageWith_match_ok hd, processCreateMessageWith_match_ok hd]
     rfl
 
-/-- An observed run of a message, with its state mapped, is the run of the observer it maps to.
-
-The map must send each record of the first observer to the record of the second. -/
-theorem processMessageWith_map (h : σ → τ)
+/-- An observed run of a message, with its state mapped, is the run of the observer it maps to. -/
+theorem processMessageWith_map
+    -- The map `h` of the states of the two observers.
+    (h : σ → τ)
+    -- The records `f` of the first observer and `g` of the second.
     (f : RunEvent fork Meter → σ → σ)
     (g : RunEvent fork Meter → τ → τ)
+    -- The map must send each record of the first observer to the record of the second.
     (hfg : ∀ event s, h (f event s) = g event (h s))
+    -- The message, the state, the substate and the meter it starts from.
     (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+    -- The meter holds at most the gas of the message, and `s` starts the first observer.
     (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
+    -- The first observed run, with its state mapped, is the run of the second observer.
     Prod.map id h <$> processMessageWith (M := StateT σ (Except EvmError)) fork
         (fun event => modify (f event)) message state substate meter held s =
       processMessageWith (M := StateT τ (Except EvmError)) fork
         (fun event => modify (g event)) message state substate meter held (h s) :=
   (process_map h f g hfg _ message rfl).1 state substate meter held s
 
-/-- An observed run of a creation, with its state mapped, is the run of the observer it maps to.
-
-The map must send each record of the first observer to the record of the second. -/
-theorem processCreateMessageWith_map (h : σ → τ)
+/-- An observed run of a creation, with its state mapped, is the run of the observer it maps to. -/
+theorem processCreateMessageWith_map
+    -- The map `h` of the states of the two observers.
+    (h : σ → τ)
+    -- The records `f` of the first observer and `g` of the second.
     (f : RunEvent fork Meter → σ → σ)
     (g : RunEvent fork Meter → τ → τ)
+    -- The map must send each record of the first observer to the record of the second.
     (hfg : ∀ event s, h (f event s) = g event (h s))
+    -- The message, the state, the substate and the meter it starts from.
     (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+    -- The meter holds at most the gas of the message, and `s` starts the first observer.
     (held : GasMeter.gasHeld meter ≤ message.gas) (s : σ) :
+    -- The first observed run, with its state mapped, is the run of the second observer.
     Prod.map id h <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
         (fun event => modify (f event)) message state substate meter held s =
       processCreateMessageWith (M := StateT τ (Except EvmError)) fork

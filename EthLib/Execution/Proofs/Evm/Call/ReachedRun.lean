@@ -50,25 +50,33 @@ private theorem runBurns_of_processCreateMessageWith {f : RunEvent fork Meter �
   rw [BurnStart.child_eq_create target]
   exact (processMessage_runBurns _).2 _ _ _ _ _ rfl _ e.symm
 
-/-- In a run that succeeds, every frame that the observed run of a message steps is reached.
-
-It is reached from `top`, which reaches the start of the message. -/
-private theorem process_inv_of_reaches (top : BurnStart fork Meter) (inv : σ → Prop)
+/-- In a run that succeeds, every frame that the observed run of a message steps is reached. -/
+private theorem process_inv_of_reaches
+    -- The start `top` that the frames are reached from, and an invariant.
+    (top : BurnStart fork Meter) (inv : σ → Prop)
+    -- The record `f` of the observer at each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- The record keeps the invariant at each step of a frame reached from `top`.
     (keeps : ∀ evm result s, RunReaches fork Meter top evm → inv s →
       inv (f (.step evm result) s))
+    -- The record keeps the invariant at the end of every message.
     (ends : ∀ child s, inv s → inv (f (.ended child) s)) :
+    -- Take any message.
     ∀ message : Message fork,
+      -- Take a call that reaches only frames reached from `top`, with the invariant at the start.
       (∀ state substate (meter : Meter) held s r,
         (∀ x, RunReaches fork Meter (.call message state substate meter) x →
           RunReaches fork Meter top x) → inv s →
+        -- If its observed run succeeds, the invariant holds at the end.
         processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) ∧
+      -- Take a creation whose prepared calls reach only frames from `top`, with the invariant.
       (∀ state substate (meter : Meter) held s r,
         (∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
           ∀ x, RunReaches fork Meter (.call message prepared substate meter) x →
             RunReaches fork Meter top x) → inv s →
+        -- If its observed run succeeds, the invariant holds at the end.
         processCreateMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) :=
@@ -95,35 +103,58 @@ private theorem process_inv_of_reaches (top : BurnStart fork Meter) (inv : σ �
     (fun _ _ _ target h => runBurns_of_processMessageWith target h)
     (fun _ _ _ target h => runBurns_of_processCreateMessageWith target h)
 
-/-- In a call that succeeds, every frame that the observed run steps is reached from the call.
-
-So a record keeps an invariant that it keeps at each reached frame and at each end of a message. -/
-theorem processMessageWith_inv_of_reaches (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+/-- A record keeps an invariant over a successful call if it keeps it at each reached frame. -/
+theorem processMessageWith_inv_of_reaches
+    -- The invariant and the record `f` of the observer at each event of the run.
+    (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+    -- The message, and the state, the substate and the meter it starts from.
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The record keeps the invariant at each step of a frame reached from the call.
     (keeps : ∀ evm result s, RunReaches fork Meter (.call message state substate meter) evm →
       inv s → inv (f (.step evm result) s))
+    -- The record keeps the invariant at the end of every message.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas)
+    -- The starting state of the observer.
+    {s : σ}
+    -- The invariant holds at the start.
+    (start : inv s)
+    -- The end of the call: a frame within its gas, and the state of the observer.
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
+    -- The observed run of the call succeeds with `r`.
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
+    -- The invariant holds at the end, as each frame that the run steps is reached from the call.
     inv r.2 :=
   (process_inv_of_reaches _ inv f keeps ends message).1 state substate meter held s r
     (fun _ reached => reached) start run
 
-/-- In a creation that succeeds, every frame that the observed run steps is reached from it.
-
-So a record keeps an invariant that it keeps at each reached frame and at each end of a message. -/
-theorem processCreateMessageWith_inv_of_reaches (inv : σ → Prop)
-    (f : RunEvent fork Meter → σ → σ) {message : Message fork} {state : TransactionState}
+/-- A record keeps an invariant over a successful creation if it keeps it at each reached frame. -/
+theorem processCreateMessageWith_inv_of_reaches
+    -- The invariant and the record `f` of the observer at each event of the run.
+    (inv : σ → Prop)
+    (f : RunEvent fork Meter → σ → σ)
+    -- The message, and the state, the substate and the meter it starts from.
+    {message : Message fork} {state : TransactionState}
     {substate : Substate} {meter : Meter}
+    -- The record keeps the invariant at each step of a frame reached from the creation.
     (keeps : ∀ evm result s, RunReaches fork Meter (.create message state substate meter) evm →
       inv s → inv (f (.step evm result) s))
+    -- The record keeps the invariant at the end of every message.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas)
+    -- The starting state of the observer.
+    {s : σ}
+    -- The invariant holds at the start.
+    (start : inv s)
+    -- The end of the creation: a frame within its gas, and the state of the observer.
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
+    -- The observed run of the creation succeeds with `r`.
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
+    -- The invariant holds at the end, as each frame the run steps is reached from the creation.
     inv r.2 :=
   (process_inv_of_reaches _ inv f keeps ends message).2 state substate meter held s r
     (fun _ preparation _ reached => .create preparation reached) start run
