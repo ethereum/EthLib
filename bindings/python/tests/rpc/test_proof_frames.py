@@ -156,6 +156,7 @@ def _genesis() -> bytes:
         extra_data=b"",
         mix_hash=bytes(32),
         nonce=bytes(8),
+        # An excess equal to the update fraction gives a blob base fee of floor(e) = 2 wei.
         excess_blob_gas=BLOB_UPDATE_FRACTION,
     )
 
@@ -343,7 +344,7 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     # The proof costs its limit and VERIFY pays only the warm access to the sender.
     # Both totals exceed the calldata floor of 12000 + 64 * (162 + 11) gas.
     used = intrinsic + 10_000 + 100
-    # EIP-1559 lowers the base fee of the empty genesis block by one eighth.
+    # EIP-1559 sets the base fee one eighth below that of genesis, which used no gas.
     base_fee = 875_000_000
     # EIP-4844 gives fake_exponential(1, 2**21, 2**21) = 2 wei per blob gas.
     # The fork's default update fraction would give 1.
@@ -370,7 +371,7 @@ def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
     )
     assert balance is not None and history is not None
     # The type 2 call pays 3 wei per gas on 15000 gas (EIP-2780), two PUSH0s and LOG0.
-    # Its 15379 gas covers between 38 and 39 percent of the 39965 gas in both receipts.
+    # Its 15379 gas covers between 38 and 39 percent of the 39965 gas of the two receipts.
     assert int(as_str(json_values.parse(balance), "result"), 16) == paid + 3 * (15_000 + 4 + 375)
     result = as_object(json_values.parse(history), "result")
     assert json_values.as_list(result, "baseFeePerBlobGas")[0] == "0x2"

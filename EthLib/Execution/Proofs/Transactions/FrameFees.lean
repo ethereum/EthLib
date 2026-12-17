@@ -197,7 +197,7 @@ theorem frameDisbursement_priorityFee_le (tx : FrameTransaction)
       tx.fees.maxPriorityFeePerGas * gasUsed :=
   Nat.min_le_left _ _
 
-/-- With a passing budget and gas used within the maximum, escrow and maximum fee give one tip. -/
+/-- With a passing budget and gas used within the maximum, escrow and maximum fee tip the same. -/
 theorem frameDisbursement_priorityFee_maxFee {tx : FrameTransaction}
     {maxGas gasUsed baseFee blobBaseFee : Nat} {fees : FrameFees}
     (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees) (hUsed : gasUsed ≤ maxGas) :

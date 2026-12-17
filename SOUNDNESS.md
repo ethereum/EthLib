@@ -9782,7 +9782,8 @@ At [settlement](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965
 The schema requires an integer and leaves the rounding open.
 EthLib divides the tip paid to the coinbase by the gas used and rounds down to whole wei per gas.
 Suppose the transaction passes the fee check and uses at most its maximum gas.
-Then `tipPerGas_frame` proves that using the maximum fee in place of the escrow gives the same quotient.
+Then the tip per gas is the tip credited at settlement divided by the gas used (`tipPerGas_frame`).
+The escrow and the maximum fee give the same tip there (`frameDisbursement_priorityFee_maxFee`).
 
 The source leaves several points of the fee history open, and EthLib decides them.
 The source says only that the entries of the next block "can be derived from the newest block".

@@ -16,6 +16,8 @@ In a valid view from London on, the last base fee of a history is the next block
 That is the base fee in the header of the next canonical block.
 
 The last blob base fee is also the next block's, when the history gives it its fork and schedule.
+
+The reward of a frame transaction is the tip that settlement credits, per unit of gas used.
 -/
 
 public section
@@ -265,7 +267,7 @@ theorem tipPerGas_of_not_frame {tx : Transaction} (h : tx.isFrame = false)
     tipPerGas baseFee blobBaseFee tx gasUsed = effectiveGasPrice baseFee tx - baseFee := by
   cases tx <;> first | rfl | cases h
 
-/-- When the fee budget passes and the gas used is within its limit, the tip is the settled tip.
+/-- If the fee check passes and gas used is within the maximum, the tip is the settled tip per gas.
 
 EthLib divides the amount credited to the coinbase by the gas used and rounds down. -/
 theorem tipPerGas_frame {tx : FrameTransaction} {maxGas gasUsed baseFee blobBaseFee : Nat}

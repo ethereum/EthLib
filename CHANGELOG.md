@@ -5423,7 +5423,7 @@ Not yet released.
 
 - From Hegotá on the PQ branch, `eth_feeHistory` reports the tips that frame transactions pay at settlement ([#6643](https://github.com/ethereum/EthLib/pull/6643)).
   The method counted those tips as zero.
-  EthLib rounds the tip down to whole wei per gas after deducting the base fees for gas and blob gas.
+  EthLib divides the tip that settlement credits to the coinbase by the gas used and rounds down to whole wei per gas.
   In Lean, pass the chain configuration to `BlockRecord.tips`, `sortedTips` and `rewards` (`Execution/Rpc/Fees.lean`) for the blob price of the block.
   Pass it also to `rewards_nil` and `rewards_sorted`.
   `mem_rewards` and `getElem_rewards_eq_first_reaching` infer it from their hypotheses.
