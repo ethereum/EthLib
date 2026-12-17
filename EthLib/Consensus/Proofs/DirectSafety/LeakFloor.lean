@@ -42,14 +42,24 @@ private theorem runningDrop_eq_zero {debit credit : BalanceEvent preset → Nat}
 
 /-- Over linked events that keep the floor in a support never reentered, the debits pay the drop. -/
 private theorem walk (i low : Nat) :
-    ∀ (events : List (BalanceEvent preset)) (b c K : Nat), low ≤ b + K → Linked i b c events →
+    -- The events, the balances `b` and `c` of the key at their ends, and a slack `K`.
+    ∀ (events : List (BalanceEvent preset)) (b c K : Nat),
+      -- The floor `low` is at most `b + K`.
+      low ≤ b + K →
+      -- The events link the balances of the key from `b` to `c`.
+      Linked i b c events →
+      -- Once an event starts out of the recent support of the key, every later one does too.
       events.Pairwise (fun a d => ¬ Recent i a.before → ¬ Recent i d.before) →
+      -- Each event in the support and not a slashing keeps the floor, less its debits.
       (∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
         min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
           Apriori.Internal.floorPenaltyDebit i e +
             Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e) →
+      -- The escape drop of the key is at most `b + K - low` plus its debits.
       escapeDrop i events ≤ (b + K - low) +
+        -- It adds the penalty debits of the key over the events.
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key over the events.
         (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum
   | [], _, _, _, _, _, _, _ => Nat.zero_le _
   | e :: rest, b, c, K, floor, linked, order, each => by
@@ -242,12 +252,23 @@ private theorem step_event_epoch {g m n : ForkedBeaconState preset}
 
 /-- An event of a step is in the recent support of a key exactly when the step start is. -/
 private theorem step_recent {g x m n : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a run from `x` to `m`.
     (shared : Run config checks g x) (pre : Run config checks x m)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (step : Step config checks m n) (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- A step from `m` to `n`.
+    (step : Step config checks m n)
+    -- The step does not cross into Electra: it starts from Electra, or ends before it.
+    (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
+    -- Each event starts in the recent support of the key exactly when the step does.
     ∀ e ∈ events, (Recent i e.before ↔ Recent i m) := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
   intro e member
@@ -292,12 +313,20 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
 
 /-- Recent at the start of a step, a key cannot withdraw before the epoch after next. -/
 private theorem retained_of_recent {g m : ForkedBeaconState preset}
-    (reached : Run config checks g m) (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run from `g` to `m`.
+    (reached : Run config checks g m)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The index `i` holds the validator `u` at `m`.
     {i : Nat} {u : Validator} (atM : m.state.validators.data[i]? = some u)
+    -- That validator is active at the current or the previous epoch of `m`.
     (recentM : isActiveValidator u (getCurrentEpoch m.state) = true ∨
       isActiveValidator u (getPreviousEpoch m.state) = true) :
+    -- Its withdrawable epoch is after the epoch after the current one.
     (getCurrentEpoch m.state).toNat + 1 < u.withdrawableEpoch.toNat := by
   by_cases unset : u.exitEpoch = FAR_FUTURE_EPOCH
   · have order := reached.exitWithdrawableOrder genesis u (Array.mem_of_getElem? atM)
@@ -312,18 +341,33 @@ private theorem retained_of_recent {g m : ForkedBeaconState preset}
 
 /-- An event of a step in the recent support of a key keeps its floor, less its debits. -/
 private theorem step_floor {g x m n : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a run from `x` to `m`.
     (shared : Run config checks g x) (pre : Run config checks x m)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A step from `m` to `n`.
     (step : Step config checks m n)
+    -- From Gloas, the registry at `n` has at most `2^40` entries.
     (small : .glamsterdam ≤ n.fork → n.state.validators.data.size ≤ 2 ^ 40)
+    -- The step does not cross into Electra: it starts from Electra, or ends before it.
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The floor `low` is at most the cap on the effective balance of that validator at `x`.
     (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
+    -- Take an event that is not a slashing and starts in the recent support of the key.
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+      -- The balance after it plus its debits is at least the floor, or the balance before if lower.
       min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
         Apriori.Internal.floorPenaltyDebit i e +
           Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
@@ -362,24 +406,38 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
   rw [index] at floor
   omega
 
-/-- An event in the recent support of a key keeps any floor at most the caps of its sweeps.
-
-From Gloas the payload of the parent may raise the cap before the sweep. -/
+/-- An event in the recent support of a key keeps any floor at most the caps of its sweeps. -/
 private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a run from `x` to `m`.
     (shared : Run config checks g x) (pre : Run config checks x m)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A step from `m` to `n`.
     (step : Step config checks m n)
+    -- From Gloas, the registry at `n` has at most `2^40` entries.
     (small : .glamsterdam ≤ n.fork → n.state.validators.data.size ≤ 2 ^ 40)
+    -- The step does not cross into Electra: it starts from Electra, or ends before it.
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- That validator is active at the current epoch of `x`, and `low` is any floor.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) (low : Nat) :
+    -- Take an event that is not a slashing and starts in the recent support of the key.
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+      -- For a withdrawal or excess event, `low` is at most the cap of the key before it.
       ((e.source = .withdrawals ∨ e.source = .excess) →
+        -- The cap is read before the event, since from Gloas the parent payload may raise it.
         ∀ w, e.before.state.validators.data[i]? = some w →
           low ≤ (maxEffectiveBalanceAtFork preset e.before.fork w).toNat) →
+      -- The balance after it plus its debits is at least the floor, or the balance before if lower.
       min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
         Apriori.Internal.floorPenaltyDebit i e +
           Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by

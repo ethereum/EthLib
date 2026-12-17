@@ -117,17 +117,23 @@ noncomputable def TwoRunsOnlyAdversary.withCalls (adversary : TwoRunsOnlyAdversa
 
 /-! ## What the game records -/
 
-/-- The hash calls of a list answer the encoded hash of each item, read from the final table.
-
-The table holds every item, the signed list is kept, and each item adds one call. -/
-private theorem mem_support_hashCalls (a : Fin n → Scalar)
+/-- The hash calls of a list answer the encoded hash of each item, read from the final table. -/
+private theorem mem_support_hashCalls
+    -- The secret scalars, a list of calls, and a starting state of the oracle.
+    (a : Fin n → Scalar)
     (l : List (BLSPubkey × ByteArray × BLSSignature)) (st : MultiState n Scalar ByteArray)
+    -- An outcome of the hash calls of the list in the game, from that state.
     {p : List ByteArray × MultiState n Scalar ByteArray}
     (hp : p ∈ support ((simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n)
       (hashCalls (n := n) l))).run st)) :
+    -- It answers the encoded hash of the message of each call, read from the final table.
     p.1 = l.map (fun call => G2Sub.encode (p.2.tableHash g2 call.2.1)) ∧
+      -- The final table holds the message of every call.
       (∀ call ∈ l, ∃ i s, lookup call.2.1 p.2.table = some (i, s)) ∧
-      p.2.signed = st.signed ∧ p.2.calls = st.calls + l.length := by
+      -- The signed list is kept.
+      p.2.signed = st.signed ∧
+      -- Each call adds one hash call.
+      p.2.calls = st.calls + l.length := by
   have hmap : ∀ l' : List (BLSPubkey × ByteArray × BLSSignature),
       l'.mapM (fun call => G2Sub.encode <$>
         (query (spec := MultiSpec n ByteArray G2Sub) (.inr (.inl call.2.1)) :
@@ -164,15 +170,24 @@ private theorem mem_support_hashCalls (a : Fin n → Scalar)
 
 /-- When a listed call wins with the table's hash, the forger's pick is a listed call that wins.
 -/
-private theorem TwoRunsOnlyAdversary.pickCall_wins {pks : Fin n → ByteArray}
+private theorem TwoRunsOnlyAdversary.pickCall_wins
+    -- The honest keys, the listed calls of each pair of runs, and two runs.
+    {pks : Fin n → ByteArray}
     {calls : TwoRuns preset → List (BLSPubkey × ByteArray × BLSSignature)} {r : TwoRuns preset}
+    -- A log of queries, and a state of the oracle.
     {log : QueryLog (MultiSpec n ByteArray ByteArray)} {st : MultiState n Scalar ByteArray}
-    (hsig : MultiSpec.signRequests log = st.signed) {call : BLSPubkey × ByteArray × BLSSignature}
+    -- The signing requests of the log are the signed list of the state.
+    (hsig : MultiSpec.signRequests log = st.signed)
+    -- A listed call of the runs.
+    {call : BLSPubkey × ByteArray × BLSSignature}
     (hmem : call ∈ calls r)
+    -- That call wins at the hash of its message in the table of the state.
     (hw : ({ r with call := call } : TwoRunsForgery preset).Wins pks st.signed
       (st.tableHash g2 call.2.1)) :
+    -- The pick, from the log and the encoded table hash of each listed call, is a listed call.
     (pickCall pks calls ((r, log), (calls r).map fun c =>
         G2Sub.encode (st.tableHash g2 c.2.1))).call ∈ calls r ∧
+      -- The pick wins at the hash of its message in the table of the state.
       (pickCall pks calls ((r, log), (calls r).map fun c =>
         G2Sub.encode (st.tableHash g2 c.2.1))).Wins pks st.signed (st.tableHash g2
           (pickCall pks calls ((r, log), (calls r).map fun c =>

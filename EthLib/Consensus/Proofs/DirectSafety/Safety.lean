@@ -253,20 +253,33 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
 
 /-- The original reference set is one instance of the shared quorum transfer. -/
 private theorem view_pair_bound {g x a b : ForkedBeaconState preset}
+    -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- The state `x` is no later than the first slot of epoch `low`.
     {low high : Nat} (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
+    -- Each run's active stake exceeds 1.5 increments at epoch calls up to epoch `high + 1`.
     (enoughA : EnoughStake (shared.append left) high)
     (enoughB : EnoughStake (shared.append right) high)
+    -- The views of the last states, each with the stake floor that its step needs.
     {va : TerminalView a} {vb : TerminalView b} (terminalA : va.enough high)
     (terminalB : vb.enough high)
+    -- Each quorum is a quorum call of its run, or the test of the step of its view.
     (one : ViewQuorum (shared.append left) va) (two : ViewQuorum (shared.append right) vb)
+    -- Both quorums target epoch `low` or later.
     (lowerOne : low ≤ one.target.epoch.toNat) (lowerTwo : low ≤ two.target.epoch.toNat)
+    -- Both quorums target epoch `high` or earlier.
     (withinOne : one.target.epoch.toNat ≤ high) (withinTwo : two.target.epoch.toNat ≤ high)
+    -- Each key that voted in both quorums is slashable on the two runs.
     (overlap : ∀ key ∈ one.voters ∩ two.voters,
       Slashable (shared.append left) (shared.append right) key) :
+    -- The unslashed stake at `x` is at most three times the accountable stake plus two drifts.
     Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
       3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+      -- Each drift runs from `x` to the state of a quorum.
       stateDrift x one.state + stateDrift x two.state := by
   exact view_pair_reference_bound shared left right parameters genesis starts enoughA enoughB
     terminalA terminalB one two lowerOne lowerTwo withinOne withinTwo overlap
@@ -286,24 +299,40 @@ theorem conflict_starts {g x a b : ForkedBeaconState preset}
 open Classical in
 /-- The conflict's selected calls transfer a reference chosen from their target epochs. -/
 theorem accountable_safety_at_calls_reference {g x a b : ForkedBeaconState preset}
+    -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at a genesis built from deposits.
+    (genesis : Genesis config checks g)
     (j : Checkpoint)
+    -- Each run's active stake exceeds 1.5 increments at epoch calls up to epoch `j.epoch + 1`.
     (enoughA : EnoughStake (shared.append left) j.epoch.toNat)
     (enoughB : EnoughStake (shared.append right) j.epoch.toNat)
+    -- The checkpoint `j` is a justified field or the finalized field of `b`.
     (field : j = b.state.previousJustifiedCheckpoint ∨ j = b.state.currentJustifiedCheckpoint ∨
       j = b.state.finalizedCheckpoint)
+    -- It is at the finalized epoch of `a` or later.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ j.epoch)
+    -- The finalized field of `a` conflicts with `j` on the two runs.
     (conflict : Conflict (shared.append left) (shared.append right) a.state.finalizedCheckpoint j)
+    -- A reference set for each pair of target epochs, inside the unslashed keys at `x`.
     (reference : Nat → Nat → Finset BLSPubkey)
     (inside : ∀ e f, reference e f ⊆ unslashedKeys x.state) :
+    -- Either two quorum calls of the runs bound the reference set of their target epochs.
     (∃ one two : EitherCall (shared.append left) (shared.append right),
+      -- The first targets an epoch from the finalized epoch of `a` through the epoch of `j`.
       a.state.finalizedCheckpoint.epoch.toNat ≤ one.targetEpoch ∧ one.targetEpoch ≤ j.epoch.toNat ∧
+      -- The second targets an epoch in that range too.
       a.state.finalizedCheckpoint.epoch.toNat ≤ two.targetEpoch ∧ two.targetEpoch ≤ j.epoch.toNat ∧
+      -- The set `r` is the reference set of the two target epochs.
       let r := reference one.targetEpoch two.targetEpoch
+      -- The stake of `r` at `x` is at most three times its accountable stake plus two drifts.
       Models.stake (effectiveWeight x.state) r ≤
         3 * Models.stake (effectiveWeight x.state) (r.filter (Accountable shared left right)) +
+          -- Each drift is that of `r`, from `x` to the state of a call.
           stateDriftOn r x one.state + stateDriftOn r x two.state) ∨
+      -- Or the hash objects of the two runs hold hash evidence.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   rcases view_conflicting_fields_quorums (shared.append left) (shared.append right)
       parameters genesis .realized .realized j field ordered conflict with
@@ -627,24 +656,33 @@ theorem accountable_safety_justified {g x a b : ForkedBeaconState preset}
   accountable_safety_justified_terminal shared left right .realized .realized parameters genesis
     j enoughA enoughB trivial trivial field ordered conflict
 
-/-- Two justified fields of the views at one epoch are equal, or they bound the accountable stake.
-
-Three times the accountable stake plus twice the drift then covers the unslashed stake at `x`.
-
-Otherwise SHA-256 collides in a header root of the runs, or a header or state has root zero. -/
+/-- Two justified fields of the views at one epoch are equal, or bound the accountable stake. -/
 theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState preset}
+    -- A shared run from `g` to `x`, two tails from `x` to `a` and to `b`, and their views.
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b) (va : TerminalView a) (vb : TerminalView b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at a genesis built from deposits.
+    (genesis : Genesis config checks g)
     (j k : Checkpoint)
+    -- Each run's active stake exceeds 1.5 increments at epoch calls up to epoch `j.epoch + 1`.
     (enoughA : EnoughStake (shared.append left) j.epoch.toNat)
     (enoughB : EnoughStake (shared.append right) j.epoch.toNat)
+    -- Each view has the stake floor that its step needs, up to epoch `j.epoch + 1`.
     (terminalA : va.enough j.epoch.toNat) (terminalB : vb.enough j.epoch.toNat)
+    -- The checkpoint `j` is a justified field of the view of `a`.
     (fieldA : j = va.state.previousJustifiedCheckpoint ∨ j = va.state.currentJustifiedCheckpoint)
+    -- The checkpoint `k` is a justified field of the view of `b`.
     (fieldB : k = vb.state.previousJustifiedCheckpoint ∨ k = vb.state.currentJustifiedCheckpoint)
+    -- The two checkpoints have one epoch.
     (epoch : j.epoch = k.epoch)
+    -- The state `x` is no later than the first slot of that epoch.
     (starts : x.state.slot.toNat ≤ j.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    j = k ∨ AccountableOrHashEvidence shared left right j.epoch.toNat := by
+    -- The checkpoints are equal.
+    j = k ∨
+      -- Or 3 accountable stakes and 2 drifts cover the unslashed stake, or a root collides or is 0.
+      AccountableOrHashEvidence shared left right j.epoch.toNat := by
   classical
   by_cases same : j = k
   · exact .inl same

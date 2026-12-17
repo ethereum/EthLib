@@ -43,12 +43,20 @@ theorem lossBudget_eq_lossBudgetWith_false (x : ForkedBeaconState preset) (high 
 
 /-- From Electra, the penalties of the unslashed keys active at `x` fit the window. -/
 private theorem active_penalties_le {gloas : Bool} {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, with the Gloas flag `gloas`.
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Sum the penalty debits of the events over the keys active and unslashed at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (unslashedPenaltyDebit x i.toNat)).sum).sum ≤
+      -- That sum is at most the penalties of the window over the drift horizon plus one epoch.
       Apriori.windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) := by
   obtain ⟨-, -, -, -, -, endEpoch, -, -⟩ := id supported
   rw [sum_map_sum_comm _ events fun (i : ValidatorIndex) => unslashedPenaltyDebit x i.toNat]
@@ -60,12 +68,20 @@ private theorem active_penalties_le {gloas : Bool} {g x y : ForkedBeaconState pr
 
 /-- From Electra, the pending partials of the keys active at `x` fit the withdrawal budget. -/
 private theorem active_partials_le {gloas : Bool} {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, with the Gloas flag `gloas`.
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Sum the pending partial withdrawal debits of the events over the keys active at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i.toNat))).sum).sum ≤
+      -- That sum is at most the withdrawal budget of the window, with the Gloas flag.
       Apriori.withdrawalBudgetWith (config := config) gloas x high := by
   obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small⟩ := id supported
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable

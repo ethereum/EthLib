@@ -34,12 +34,18 @@ def riseCorrection (x y : ForkedBeaconState preset) : Nat :=
 
 /-- A counted index holds a recent key, not previous-only at `x`, whose term bounds its rise. -/
 private theorem counted_key {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The run starts at a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g) {i : Nat}
+    -- The index `i` holds a validator active at the current epoch of `y` and unslashed there.
     (counted : (isActiveAt y.state (getCurrentEpoch y.state) i &&
         (y.state.validators.data[i]?).any (!·.slashed)) = true) :
+    -- The index holds a validator `v` at `y`.
     ∃ v, y.state.validators.data[i]? = some v ∧
+      -- Its key is recent at `y`, and not active at the previous epoch of `x` alone.
       v.pubkey ∈ recentKeys y.state \ previousOnly x ∧
+      -- The rise is at most the weight of the key at `y`, less its active unslashed weight at `x`.
       effectiveAt y i - effectiveAt x i ≤ effectiveWeight y.state v.pubkey -
           Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey := by
   classical

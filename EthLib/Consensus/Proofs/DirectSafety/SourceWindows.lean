@@ -132,29 +132,35 @@ theorem consolidationRateWith_mono (gloas : Bool) {low high : Nat} (le : low ≤
 
 /-! ## The funded window -/
 
-/-- Active stake fits the funded window, with a withdrawal delay of at least two epochs.
-
-The active stake of `y` is at most the funded stake and the deposit carry of `x`.
-
-Each epoch up to `high + 1` adds the deposit cap, and the replay adds its funding credits.
-
-The flag of the cap must be set from Gloas on, and each step must meet the bound.
-
-The registry of `y` must fit 64-bit positions and its keys must be distinct. -/
+/-- Active stake fits the funded window, with a withdrawal delay of at least two epochs. -/
 theorem funding_window_of_stepsWith {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- A run from `x` to `y`, and the Gloas flag `gloas` of the deposit cap.
+    (tail : Run config checks x y) (gloas : Bool)
+    -- The flag must be set from Gloas on.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (indexable : y.state.RegistryIndexable) (unique : PubkeysDistinct y.state)
+    -- The registry of `y` fits 64-bit positions.
+    (indexable : y.state.RegistryIndexable)
+    -- The keys of the registry of `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The run ends at an epoch of at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The run records `events` for its steps that start by the epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- Each step after `x` that meets the flag, with its events `added`, meets the bound below.
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ (step : Step config checks a b), (gloas = false → b.fork < .glamsterdam) →
       ∀ added, step.balanceEvents = .ok added →
+      -- The funded stake and the deposit carry grow by at most a deposit cap per epoch passed.
       fundedStake b + fundingCarry b ≤ fundedStake a + fundingCarry a +
         ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
           Apriori.depositCapFor config gloas +
+        -- They may also grow by the funding credits of the step.
         (added.map fundingCredit).sum) :
+    -- The active stake of `y` is at most the window from the funded stake and carry of `x`.
     Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
+      -- The window adds a deposit cap per epoch up to `high + 1` and the funding credits.
       activeStakeWindowWith (config := config) gloas x high events := by
   have bound := funding_run_bound (fun s => fundedStake s + fundingCarry s) (fun _ => 0)
     fundingCredit tail gloas flag high endEpoch events replayed
@@ -170,19 +176,31 @@ theorem funding_window_of_stepsWith {x y : ForkedBeaconState preset}
 
 /-- Before Gloas, active stake fits the funded window of Electra. -/
 theorem funding_window_of_steps {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    -- A run from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The run ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The keys of the registry of `y` are distinct.
     (unique : PubkeysDistinct y.state)
+    -- The run ends at an epoch of at most `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The run records `events` for its steps that start by the epoch `high + 1`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
+    -- Each step after `x` that ends before Gloas, with its events `added`, meets the bound below.
     (stepBound : ∀ {a b : ForkedBeaconState preset}, Run config checks x a →
       ∀ (step : Step config checks a b), b.fork < .glamsterdam →
       ∀ added, step.balanceEvents = .ok added →
+      -- The funded stake and the deposit carry grow by at most a churn cap per epoch passed.
       fundedStake b + fundingCarry b ≤ fundedStake a + fundingCarry a +
         ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
           config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+        -- They may also grow by the funding credits of the step.
         (added.map fundingCredit).sum) :
+    -- The active stake of `y` is at most the window from the funded stake and carry of `x`.
     Models.stake (effectiveWeight y.state) (activeKeys y.state) ≤
+      -- The window adds a churn cap per epoch up to `high + 1` and the funding credits.
       activeStakeWindow (config := config) x high events :=
   funding_window_of_stepsWith tail false (fun _ => early) delay
     (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early)) unique high
