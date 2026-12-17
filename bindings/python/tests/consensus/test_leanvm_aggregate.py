@@ -92,15 +92,15 @@ def test_gossip_records_only_the_valid_slashing() -> None:
 
     first, second = votes()
     valid = slashing(first, second)
-    # The last byte of each indexed attestation belongs to its proof.
-    bad_first = slashing(flip(first, -1), second)
+    # The last two bytes of each indexed attestation belong to its proof.
+    unseen = slashing(flip(first, -2), second)
     messages = [
-        (0, 0, bad_first),
+        (0, 0, slashing(flip(first, -1), second)),
         (0, 0, slashing(first, flip(second, -1))),
         (0, 0, valid),
         (0, 0, valid),
-        # Gossip checks the recorded validator indices before it checks either proof.
-        (0, 0, bad_first),
+        # This message has new bytes and the same four validator indices.
+        (0, 0, unseen),
     ]
     # The outcomes follow reject_invalid_stark_1, reject_invalid_stark_2 and ignore_already_seen.
     assert consensus.gossip_validation(
@@ -112,6 +112,10 @@ def test_gossip_records_only_the_valid_slashing() -> None:
         ("ignore", "all attester slashing indices already seen"),
         ("ignore", "all attester slashing indices already seen"),
     ]
+    # Without the recorded indices, the same message must fail the first proof check.
+    assert consensus.gossip_validation(
+        "minimal", "pq", topic=meta["topic"], messages=[(0, 0, unseen)], **store
+    ) == [("reject", "invalid indexed attestation 1 stark")]
 
 
 @WITH_LEANVM
