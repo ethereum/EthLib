@@ -12,6 +12,8 @@ Not yet released.
 - In Lean, from Altair, the votes that the blocks of two epochs in a row include, from unslashed voters with two thirds of the active stake of each epoch, finalize the first epoch at its block root (first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516); the join with the inactivity leak stays open).
   `Run.finalized_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) takes a run inside each epoch, with any other blocks, and the slot steps that end them.
   `Run.justification_of_same_epoch` (new, `Consensus/Proofs/Transition/EpochReads.lean`) shows that a run inside one epoch keeps the current justified checkpoint and the bits of justification.
+  No existing statement changes.
+
 - In Lean, the block access list that a block commits to has an entry for each system contract that the block calls and for the sender of each transaction, from Glamsterdam until Hegotá ([#6589](https://github.com/ethereum/EthLib/pull/6589)).
   When the block has a transaction, the list also has an entry for the fee recipient.
   EIP-7928 asks for the first two in Scope and Inclusion, and for the fee recipient in Recording Semantics by Change Type, even with a priority fee of 0.
