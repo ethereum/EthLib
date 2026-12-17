@@ -1565,6 +1565,9 @@
 #define DOC_gossip_heartbeat \
   "The router after one heartbeat, and the control messages it sends."
 
+#define DOC_gossip_disconnect \
+  "The router after a peer disconnects, and the events of the score that it names."
+
 #define DOC_receipt_reencode \
   "The bytes of a receipt, decoded at the fork and encoded again with its transaction type."
 

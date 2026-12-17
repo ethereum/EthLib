@@ -5063,6 +5063,28 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, the gossipsub router records the extensions of gossipsub v1.3 that each peer advertises in its first RPC, and names a score event for an Extensions control message in a later RPC ([#6562](https://github.com/ethereum/EthLib/pull/6562), fixes [#6541](https://github.com/ethereum/EthLib/issues/6541)).
+  `RouterState.peerExtensions` (new, `Networking/Gossip/Router.lean`) holds them, and `receiveExtensions` (new) is the step of `receiveRpc` that fills it.
+  The first RPC records them even when the graylist makes the router ignore it, since a compliant peer sends them once; an ignored RPC names no event.
+  `ScoreEvent.extensionsAfterFirst` (new) is the event, and `ScoreState.apply` adds one to the behaviour penalty `P₇` for it.
+  `disconnect` forgets the extensions of the peer.
+  `receiveExtensions_fst`, `receiveRpc_peerExtensions_eq`, `receiveRpc_peerExtensions_first`, `receiveRpc_peerExtensions_of_isSome_lookup` and `receiveRpc_peerExtensions_lookup_ne` (new, `Networking/Proofs/Gossip/Router.lean`) state the exact record after an RPC: the first RPC records the extensions, read or ignored, and no later RPC changes them.
+  `receiveRpc_filter_extensionsAfterFirst` (new, same file) states that an RPC that the router reads names exactly one event for a late Extensions message, and `receiveRpcs_extensionsAfterFirst` (new) that along RPCs of one peer that the router reads, from no record, the router names it exactly when `checkExtensionsOrder` rejects them.
+  `receiveRpcs` (new, same file) reads those RPCs in turn, at one time and with one standing, and collects the events.
+  `steps_peerExtensions_first` and `steps_peerExtensions_nodup` (new, `Networking/Proofs/Gossip/Steps.lean`) keep the record along any later steps without a disconnection, and one entry per peer from a start that has one.
+  `disconnect_peerExtensions_lookup_self`, `disconnect_peerExtensions_lookup_ne` and `disconnect_peerExtensions_nodup` (new, `Networking/Proofs/Gossip/Membership.lean`) state that a disconnection drops the record of the peer and keeps the others.
+  `List.nodup_map_fst_cons_of_lookup_eq_none`, `List.lookup_filter_bne_self` and `List.lookup_filter_bne_of_ne` (new, `Base/Proofs/List.lean`) state the list facts behind these records.
+  They replace two private copies in `Consensus/Proofs/KeymanagerApi/Settings.lean` and one in `Networking/Proofs/Gossip/Router.lean`.
+  The public `lookup_filter_ne` of `Networking/Proofs/Gossip/Scoring.lean` is removed: use `List.lookup_filter_bne_of_ne`, which also replaces a private copy in `Execution/Proofs/Rpc/Trace.lean`.
+  `apply_extensionsAfterFirst`, `afterStep_receiveRpc_extensions_penalty` and `scored_receiveRpc_extensions_penalty` (new, `Networking/Proofs/Gossip/Scoring.lean`) state that the event raises the behaviour penalty of the sender.
+  The statement of `receiveRpc_graylist` (`Networking/Proofs/Gossip/Router.lean`) changes, since a graylisted RPC can now record extensions.
+  It was `receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = (s, {})`.
+  It is now `receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = ({ s with peerExtensions := if (s.peerExtensions.lookup src).isSome then s.peerExtensions else (src, rpc.control.extensions) :: s.peerExtensions }, {})`, with the same hypotheses.
+  A Lean `match` on `ScoreEvent` needs the new case, and a `RouterState` built by its anonymous constructor needs the new field.
+  In Python, `RouterState` gains `peer_extensions`, so the state after `receive_rpc` lists each peer whose first RPC arrived, graylisted or not, and an event can be the bare string `"extensions_after_first"`.
+  `disconnect` (new, `ethlib.networking.gossip.router`) runs the disconnection of a peer through the export `gossip_disconnect` (new), which `disconnectOf` (new, `Networking/Exports/Gossip.lean`) implements.
+  Migration: handle the new event, expect the new field in a state that `receive_rpc` returns, and replace a use of `receiveRpc_graylist` that needs the state unchanged by its new form.
+
 - In Lean, era1, e2hs and ere files can be written, and when contents that the reader accepted are written again, the bytes read back with the same contents and the offsets of the writer, if the written file has fewer than `2^63` bytes ([#6558](https://github.com/ethereum/EthLib/pull/6558)).
   `encodeEra1`, `encodeE2hs` and `encodeEre` (new, `Execution/History`) write the records and the index; `encodeEre` finds the parts that a file holds from its blocks.
   They copy the accumulator and check none of the rules of the reader, so a producer should read the written bytes back.

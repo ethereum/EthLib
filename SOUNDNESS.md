@@ -3943,12 +3943,14 @@ The model takes these readings.
 - The experimental extension fields are skipped, like any field the schema does not name.
 - `SubOpts.sendsPartial` reads a request for partial messages as support for sending them, as the schema says, and both flags count only in a subscription; `SubOpts.sendsPartial_of_asksPartial` and `SubOpts.partial_of_unsubscribe` prove both.
 - `checkExtensionsOrder` checks that only the first RPC of a stream carries extensions; the router does not call it.
-  Two extensions within one RPC are not seen there, since the decoder keeps the last one.
+  The router applies the same rule to each peer instead, as [The extensions of a gossipsub peer](#the-extensions-of-a-gossipsub-peer) says.
+  `receiveRpcs_extensionsAfterFirst` (`Networking/Proofs/Gossip/Router.lean`) proves that the two agree on the RPCs of one peer.
+  Two Extensions messages within one RPC are seen by neither, since the decoder keeps the last one.
 
 The sources leave these points open.
 
 - The consensus layer fixes the protocol ID `/meshsub/1.1.0`, while the extension belongs to `/meshsub/1.3.0`, and no fork document changes the ID.
-  EthLib adds the wire fields only.
+  EthLib adds the wire fields, and the router scores the extensions of each peer as if every peer spoke v1.3, as [The extensions of a gossipsub peer](#the-extensions-of-a-gossipsub-peer) says.
 - The partial columns document says that a peer sets "the `partial` field" of a subscription, while the schema names two fields, `requestsPartial` and `supportsSendingPartial`.
 - The partial messages document is a working draft, and gossipsub v1.3 a candidate recommendation.
   The partial columns document cites the extension through a pull request, not a pinned file.
@@ -4017,7 +4019,8 @@ The theorems state these properties.
 - An RPC from a peer with a negative score names no arrival in a mesh (`receiveRpc_graft_negative_event`).
 - No explicit peer enters a mesh.
 - An IWANT is answered only with messages that it named and that the message cache holds after the RPC.
-- A graylisted peer that is not explicit changes nothing, and names no event of the score.
+- The RPC of a graylisted peer that is not explicit makes the router send nothing and name no event of the score (`receiveRpc_graylist`).
+  Its RPC changes nothing but the record of its extensions, which it fills when it is the first RPC of the peer.
 - Every event of the score that an RPC names is about its sender (`receiveRpc_events_src`).
 - A peer that an RPC adds to a mesh is named as arriving there, and one that it removes as leaving it (`receiveRpc_graft_event`, `receiveRpc_prune_event`).
 - An RPC that the graylist does not drop names the first delivery of each of its messages on a joined topic whose ID is new (`receiveRpc_first_event`).
@@ -4156,6 +4159,64 @@ The sources leave these points open, and the router takes one reading of each.
   The tracking of IWANT promises and its `P₇` penalty are left out: the router names no event of the score for them.
 - The `peers.floodsub` set of v1.0 is left out: the consensus layer fixes `/meshsub/1.1.0` and names no floodsub peer.
 - A message ID that is not 20 bytes is never requested and never answered, since no consensus message has one.
+
+### The extensions of a gossipsub peer
+
+`receiveRpc` (`Networking/Gossip/Router.lean`) applies [gossipsub v1.3, "The Extensions Control Message"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#the-extensions-control-message) through `receiveExtensions`.
+The router state records, for each peer whose first RPC arrived, the extensions of that RPC, or none (`RouterState.peerExtensions`).
+An Extensions control message in a later RPC breaks one of the two rules of v1.3, under the reading below: it was not in the first message, or it comes a second time.
+Such an RPC that the router reads names one event of the score, `ScoreEvent.extensionsAfterFirst`, after its other events.
+The recorded extensions stay.
+[v1.3, "Peer Scoring on Protocol Violations"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#peer-scoring-on-protocol-violations) says that the receiver SHOULD downscore the peer through `P₇`, and the score adds one to its behaviour penalty (`apply_extensionsAfterFirst`).
+The theorems in `Networking/Proofs/Gossip/Router.lean` state these properties.
+
+- An RPC records the extensions that it carries when it is the first RPC of its sender, and else changes no record (`receiveRpc_peerExtensions_eq`).
+  This holds whether the router reads the RPC or ignores it.
+- So the first RPC of a peer records its extensions (`receiveRpc_peerExtensions_first`).
+- After it, no RPC of the peer changes the recorded extensions, with an Extensions message or without one (`receiveRpc_peerExtensions_of_isSome_lookup`).
+  No RPC changes those of another peer (`receiveRpc_peerExtensions_lookup_ne`).
+- Along any later steps of the router other than a disconnection, the extensions recorded for a peer stay those of its first RPC (`steps_peerExtensions_first`, `Networking/Proofs/Gossip/Steps.lean`).
+- From a start with one entry per peer, the record keeps one entry per peer along any steps of the router (`steps_peerExtensions_nodup`).
+- An RPC names exactly one such event, about its sender, when three conditions hold (`receiveRpc_filter_extensionsAfterFirst`).
+  The router reads the RPC, the first RPC of the sender came before, and the RPC carries extensions.
+  Otherwise it names none.
+- Along RPCs of one peer that the router reads, from no record, it names the event exactly when `checkExtensionsOrder` rejects them (`receiveRpcs_extensionsAfterFirst`).
+  The RPCs are read in turn at one time (`receiveRpcs`).
+- The event raises the behaviour penalty of the sender by at least one (`afterStep_receiveRpc_extensions_penalty`, `scored_receiveRpc_extensions_penalty`, `Networking/Proofs/Gossip/Scoring.lean`).
+- A disconnection drops the record of the peer, keeps the others, and keeps one entry per peer (`disconnect_peerExtensions_lookup_self`, `disconnect_peerExtensions_lookup_ne`, `disconnect_peerExtensions_nodup`, `Networking/Proofs/Gossip/Membership.lean`).
+
+The export `gossip_disconnect` applies `disconnect` to the peer and the state that it is given, so the last theorem holds for it.
+
+EthLib takes these assumptions.
+
+- EthLib models a router that speaks gossipsub v1.3 to every peer.
+  A peer that negotiated an earlier protocol ID and sends the extensions field is scored as if it spoke v1.3.
+  The consensus layer pins `/meshsub/1.1.0`, as an [open point of the gossip RPC](#the-gossip-rpc-and-the-partial-message-extension) says.
+- EthLib treats a disconnection as the only end of a stream.
+  A stream that the peer reopens without a disconnection is not modelled.
+  So a compliant peer that resets its stream and sends its extensions again as the first message on the new stream is penalised.
+  An implementer should clear the record of a peer on each new inbound stream from it.
+
+EthLib reads the sources this way.
+
+- The first message on the stream is the first RPC that arrives from the peer and decodes.
+  A frame that fails to decode is not an RPC, so its extensions are lost, and the next RPC that decodes is the first one.
+  A disconnection ends the stream, so the router forgets the record, and the next RPC of the peer is a first one again.
+- The RPC of a graylisted peer is ignored, as [v1.1, "Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds) says, but its extensions are still recorded.
+  A compliant peer sends its extensions once, so a router that dropped them would hold none for the whole connection.
+  The ignored RPC names no event, a late Extensions message included.
+- v1.3 says that the receiver SHOULD downscore.
+  The router names the event for each RPC that it reads, and the score always counts it, as for a GRAFT within the backoff.
+- A later Extensions message counts as a violation even when it advertises no extension.
+  v1.3 binds the first rule only to a peer that supports an extension, which an empty message does not show.
+  But the decoder drops unknown fields, so an empty message cannot be told apart from one that carries only unknown extensions, which does break the rule.
+  So EthLib penalises any later Extensions message, an empty one included.
+- Two Extensions messages within one RPC cannot be scored, since the decoder keeps the last one.
+  So an RPC names at most one event.
+- The MUST to ignore unknown extensions holds at the decoder, which skips the fields that the schema does not name.
+- v1.3 forbids a downscore for a message that the peer could have sent before it processed the latest subscription change of the receiver.
+  The two rules of the Extensions message do not depend on subscriptions, so no such message breaks them.
+- The extension rules of the partial message extension are not modelled here.
 
 ### The gossipsub heartbeat, topic membership and publishing
 
@@ -13226,12 +13287,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 601 operations and 27 size constants.
-The Python extension calls 601 of the operations and 27 of the constants.
+Lean exports 602 operations and 27 size constants.
+The Python extension calls 602 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12513 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1510), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (907), `x25519.c` (21).
+12528 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (174), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1511), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (908), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

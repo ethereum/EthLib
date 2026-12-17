@@ -17,6 +17,8 @@ C-ABI exports for the gossip message ID, payload, RPC and router.
 The Python C extension calls them.
 
 The router exports receive an RPC, join and leave a topic, publish, and run the heartbeat.
+
+Another router export disconnects a peer.
 -/
 
 public section
@@ -320,5 +322,17 @@ def heartbeatOf (args : GossipsubParameters × ClientChoices × List PeerId ×
 @[export eth_gossip_heartbeat]
 def heartbeatExport (args : PyValue) : Result PyValue :=
   pyExport heartbeatOf args
+
+/-- The router after a peer disconnects, and the events of the score that it names.
+
+The arguments are the peer and the state. -/
+def disconnectOf (args : PeerId × RouterState) : Result (RouterState × RouterOutput) := do
+  let (q, s) := args
+  return disconnect q s
+
+/-- The router after a peer disconnects, given the peer and the state. -/
+@[export eth_gossip_disconnect]
+def disconnectExport (args : PyValue) : Result PyValue :=
+  pyExport disconnectOf args
 
 end EthLib.Networking.Gossip.Exports

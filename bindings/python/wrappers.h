@@ -702,6 +702,7 @@ PyObject* py_gossip_join                                  (PyObject* self, PyObj
 PyObject* py_gossip_leave                                 (PyObject* self, PyObject* args);
 PyObject* py_gossip_publish                               (PyObject* self, PyObject* args);
 PyObject* py_gossip_heartbeat                             (PyObject* self, PyObject* args);
+PyObject* py_gossip_disconnect                            (PyObject* self, PyObject* args);
 
 PyObject* py_rlpx_ecies_encrypt                           (PyObject* self, PyObject* args);
 PyObject* py_rlpx_ecies_decrypt                           (PyObject* self, PyObject* args);

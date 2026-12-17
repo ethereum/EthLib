@@ -1255,47 +1255,75 @@ variable (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs
 
 /-- The RPC of a peer that is not ignored is the chain of its folds, then its IDONTWANTs. -/
 private theorem receiveRpc_eq_raw
+    -- The router reads the RPC: its sender is not graylisted, or it is explicit.
     (h : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit)) :
+    -- The states and outputs between the folds of the RPC.
     ∃ pt s1 a1 a2 s3 t,
+      -- The topics of the sender after its subscription changes.
       pt = rpc.subscriptions.foldl (applySubscription src) s.peerTopics ∧
+      -- The state with those topics.
       s1 = { s with peerTopics := pt } ∧
+      -- The state and output after the messages.
       a1 = rpc.publish.foldl (receiveMessage p msgId validate now src) (s1, {}) ∧
+      -- The state and output after the GRAFTs.
       a2 = rpc.control.graft.foldl
         (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative) a1 ∧
+      -- The state after the PRUNEs.
       s3 = (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).1 ∧
+      -- The counts and output after the IHAVEs and IWANTs, unless the sender is below gossip.
       t = (if (standing src).belowGossip = true ∧ src ∉ s3.explicit then (s3.counts, a2.2)
         else rpc.control.iwant.foldl (receiveIWant c src s3)
           (rpc.control.ihave.foldl (receiveIHave p c now src s3) (s3.counts, a2.2))) ∧
+      -- The state after the IDONTWANTs, with the extensions recorded from the RPC.
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1 =
-        receiveIDontWants c now src rpc.control.idontwant { s3 with counts := t.1 } ∧
+        { receiveIDontWants c now src rpc.control.idontwant { s3 with counts := t.1 } with
+          peerExtensions :=
+            (receiveExtensions src rpc.control.extensions s.peerExtensions).1 } ∧
+      -- The output, with the events of the PRUNEs and of a late Extensions last.
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2 =
         { t.2 with events := t.2.events ++
-          (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).2 } := by
+          (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).2 ++
+          (receiveExtensions src rpc.control.extensions s.peerExtensions).2 } := by
   refine ⟨_, _, _, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩ <;>
     simp only [receiveRpc, h, ite_false] <;> split <;> rfl
 
 /-- The RPC of a peer that is not ignored is the chain of its folds. -/
 private theorem receiveRpc_eq
+    -- The router reads the RPC: its sender is not graylisted, or it is explicit.
     (h : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit)) :
-    ∃ pt s1 a1 a2 s3 t dn k, pt = rpc.subscriptions.foldl (applySubscription src) s.peerTopics ∧
+    -- The states and outputs between the folds, and the IDONTWANT fields at the end.
+    ∃ pt s1 a1 a2 s3 t dn k,
+      -- The topics of the sender after its subscription changes.
+      pt = rpc.subscriptions.foldl (applySubscription src) s.peerTopics ∧
+      -- The state with those topics.
       s1 = { s with peerTopics := pt } ∧
+      -- The state and output after the messages.
       a1 = rpc.publish.foldl (receiveMessage p msgId validate now src) (s1, {}) ∧
+      -- The state and output after the GRAFTs.
       a2 = rpc.control.graft.foldl
         (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative) a1 ∧
+      -- The state after the PRUNEs.
       s3 = (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).1 ∧
+      -- The counts and output after the IHAVEs and IWANTs, unless the sender is below gossip.
       t = (if (standing src).belowGossip = true ∧ src ∉ s3.explicit then (s3.counts, a2.2)
         else rpc.control.iwant.foldl (receiveIWant c src s3)
           (rpc.control.ihave.foldl (receiveIHave p c now src s3) (s3.counts, a2.2))) ∧
+      -- The state after the PRUNEs, with the tail's counts, new IDONTWANT fields and extensions.
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1 =
-        { s3 with counts := { t.1 with idontwants := k }, dontSend := dn } ∧
+        { s3 with
+          counts := { t.1 with idontwants := k }
+          dontSend := dn
+          peerExtensions := (receiveExtensions src rpc.control.extensions s.peerExtensions).1 } ∧
+      -- The output, with the events of the PRUNEs and of a late Extensions last.
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2 =
         { t.2 with events := t.2.events ++
-          (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).2 } := by
+          (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).2 ++
+          (receiveExtensions src rpc.control.extensions s.peerExtensions).2 } := by
   have H := receiveRpc_eq_raw p c backoffMs pruneBackoffMs standing msgId validate now src rpc s h
   obtain ⟨pt, s1, a1, a2, s3, t, e1, e2, e3, e4, e5, e6, e7, e8⟩ := H
   obtain ⟨dn, k, hk⟩ := receiveIDontWants_fields c now src rpc.control.idontwant
     { s3 with counts := t.1 }
-  exact ⟨pt, s1, a1, a2, s3, t, dn, k, e1, e2, e3, e4, e5, e6, e7.trans hk, e8⟩
+  exact ⟨pt, s1, a1, a2, s3, t, dn, k, e1, e2, e3, e4, e5, e6, by rw [e7, hk], e8⟩
 
 /-- The tail of an RPC keeps the forwards and deliveries, drops no control, and answers an IWANT.
 
@@ -1646,10 +1674,26 @@ variable (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs
   (standing : PeerId → Standing) (msgId : Message → MessageId)
   (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc) (s : RouterState)
 
-/-- The RPC of a graylisted peer that is not explicit changes nothing and sends nothing. -/
+/-- The extensions of each peer after one RPC: those before, and the first ones of a new sender. -/
+theorem receiveExtensions_fst (src : PeerId) (ext : Option ControlExtensions)
+    (known : List (PeerId × Option ControlExtensions)) :
+    (receiveExtensions src ext known).1 =
+      if (known.lookup src).isSome then known else (src, ext) :: known := by
+  unfold receiveExtensions
+  split <;> rename_i hl <;> simp [hl]
+
+/-- The RPC of a graylisted peer that is not explicit sends nothing and names no event.
+
+It changes nothing but the recorded extensions, which it records when it is the first RPC. -/
 theorem receiveRpc_graylist (hg : (standing src).belowGraylist = true) (hx : src ∉ s.explicit) :
-    receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = (s, {}) := by
-  simp [receiveRpc, hg, hx]
+    receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s =
+      ({ s with peerExtensions :=
+          if (s.peerExtensions.lookup src).isSome then s.peerExtensions
+          else (src, rpc.control.extensions) :: s.peerExtensions }, {}) := by
+  rw [← receiveExtensions_fst]
+  unfold receiveRpc
+  cases receiveExtensions src rpc.control.extensions s.peerExtensions
+  simp [hg, hx]
 
 /-- Only a message of the RPC that its validation accepted is forwarded or delivered.
 
@@ -2200,19 +2244,6 @@ theorem receiveRpc_answered :
 
 section IDontWant
 
-/-- Filtering out the entries of one peer keeps the lookup of every other peer. -/
-private theorem lookup_filter_ne (l : List (PeerId × SeenCache)) {src q : PeerId} (h : q ≠ src) :
-    (l.filter (·.1 != src)).lookup q = l.lookup q := by
-  induction l with
-  | nil => rfl
-  | cons e l ih =>
-    obtain ⟨a, v⟩ := e
-    by_cases ha : a = src
-    · subst ha
-      have : (q == a) = false := by simpa using h
-      simp [List.lookup_cons, this, ih]
-    · simp [ha, List.lookup_cons, ih]
-
 /-- The looked-up IDs of a peer, after the IDs of one peer are replaced. -/
 private theorem dontSendOf_cons (l : List (PeerId × SeenCache)) (src q : PeerId) (x : SeenCache) :
     dontSendOf ((src, x) :: l.filter (·.1 != src)) q = if q = src then x else dontSendOf l q := by
@@ -2221,7 +2252,7 @@ private theorem dontSendOf_cons (l : List (PeerId × SeenCache)) (src q : PeerId
   · subst h
     simp
   · have hne : (q == src) = false := by simpa using h
-    simp only [List.lookup_cons, hne, h, ↓reduceIte, lookup_filter_ne l h]
+    simp only [List.lookup_cons, hne, h, ↓reduceIte, List.lookup_filter_bne_of_ne l h]
 
 /-- Inserting IDs keeps every ID that a cache holds, at its time or later. -/
 private theorem holds_foldl_insert (ids : List MessageId) (now : Nat) (x : SeenCache)
@@ -2341,7 +2372,10 @@ private theorem receiveRpc_idontwant_eq
   obtain ⟨⟨se, mc, e1, -⟩, -⟩ := message_fold p now src msgId validate { s with peerTopics := pt }
     rpc.publish
   rw [← ha1] at e1
-  refine ⟨{ s3 with counts := t.1 }, ?_, ?_, e⟩
+  refine ⟨{ s3 with
+    counts := t.1
+    peerExtensions := (receiveExtensions src rpc.control.extensions s.peerExtensions).1 },
+    ?_, ?_, ?_⟩
   · show s3.dontSend = s.dontSend
     rw [hs3, prune_dontSend, ha2, graft_dontSend, e1]
   · show t.1.idontwants = s.counts.idontwants
@@ -2350,6 +2384,10 @@ private theorem receiveRpc_idontwant_eq
     split
     · exact congrArg GossipCounts.idontwants hc3
     · rw [tail_idontwants, hc3]
+  · rw [e]
+    unfold receiveIDontWants
+    dsimp only
+    split <;> rfl
 
 /-- An RPC keeps every ID that a peer does not want, at its time or later. -/
 theorem receiveRpc_dontSend {q : PeerId} {id : MessageId} {t : Nat}
@@ -2479,6 +2517,15 @@ private theorem prune_events (a : RouterState × List (PeerId × ScoreEvent)) (q
   · refine ⟨_, rfl, fun e he => ?_⟩
     split at he <;> simp_all
 
+/-- The extensions of an RPC name only a late Extensions of its sender. -/
+private theorem receiveExtensions_events (ext : Option ControlExtensions)
+    (known : List (PeerId × Option ControlExtensions)) :
+    ∀ e ∈ (receiveExtensions src ext known).2, e = (src, .extensionsAfterFirst) := by
+  unfold receiveExtensions
+  split
+  · simp
+  · split <;> simp
+
 /-- An IHAVE or an IWANT adds no event. -/
 private theorem tail_events (cond : Prop) [Decidable cond] (o : RouterOutput) (s3 : RouterState)
     (ctrl : Control) :
@@ -2542,9 +2589,10 @@ theorem receiveRpc_events_src :
     rw [hr2]
     intro e he
     simp only [h4, e2, e3, List.nil_append, List.mem_append] at he
-    rcases he with he | he
+    rcases he with (he | he) | he
     · exact f2 e he
     · exact f3 e he
+    · rw [receiveExtensions_events src _ _ e he]
 
 /-- A GRAFT for a joined topic within the backoff of its sender names it for a penalty.
 
@@ -2615,7 +2663,7 @@ theorem receiveRpc_graft_penalty {g : Graft} (hg : g ∈ rpc.control.graft)
     exact tail_events p c now src _ _ _ _
   rw [hr2]
   simp only [h4]
-  exact List.mem_append_left _ G
+  exact List.mem_append_left _ (List.mem_append_left _ G)
 
 /-- The mesh changes from one map to another that a list of events names, peer by peer. -/
 private def Tracks (m0 m : List (String × List PeerId)) (ev : List (PeerId × ScoreEvent)) :
@@ -2751,8 +2799,8 @@ private theorem receiveRpc_tracks :
       exact tail_events p c now src _ _ _ _
     rw [hr1, hr2]
     simp only [h4]
-    exact (h2.mono fun x hx => List.mem_append_left _ hx).trans
-      (h3.mono fun x hx => List.mem_append_right _ hx) fun x hx => hx
+    exact (h2.mono fun x hx => List.mem_append_left _ (List.mem_append_left _ hx)).trans
+      (h3.mono fun x hx => List.mem_append_left _ (List.mem_append_right _ hx)) fun x hx => hx
 
 /-- A peer that an RPC adds to a mesh is named as arriving there, for the score. -/
 theorem receiveRpc_graft_event {t : String} {q : PeerId} (hold : q ∉ peersOf s.mesh t)
@@ -2841,7 +2889,7 @@ theorem receiveRpc_graft_negative_event (hn : (standing src).negative = true) (q
       exact tail_events p c now src _ _ _ _
     rw [hr2]
     simp only [h4, List.mem_append, not_or]
-    exact ⟨h2 q t, h3 q t⟩
+    exact ⟨⟨h2 q t, h3 q t⟩, fun h => by simpa using receiveExtensions_events src _ _ _ h⟩
 
 /-- A message names its first delivery when its ID is new, and seen IDs come from such names. -/
 private theorem message_first (a : RouterState × RouterOutput) (m : Message) :
@@ -2928,8 +2976,202 @@ theorem receiveRpc_first_event {m : Message} (hm : m ∈ rpc.publish)
   refine ⟨m', hm', e, ?_⟩
   rw [hr2]
   simp only [h4]
-  exact List.mem_append_left _ (About.sub src h2 _ hin)
+  exact List.mem_append_left _ (List.mem_append_left _ (About.sub src h2 _ hin))
 
 end Events
+
+section Extensions
+
+variable (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+  (standing : PeerId → Standing) (msgId : Message → MessageId)
+  (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc) (s : RouterState)
+
+/-- A list of events names no late Extensions. -/
+private def NoLate (l : List (PeerId × ScoreEvent)) : Prop :=
+  ∀ e ∈ l, e.2 ≠ .extensionsAfterFirst
+
+/-- A message names no late Extensions. -/
+private theorem message_no_late (a : RouterState × RouterOutput) (m : Message)
+    (h : NoLate a.2.events) : NoLate (receiveMessage p msgId validate now src a m).2.events := by
+  obtain ⟨s, o⟩ := a
+  unfold receiveMessage NoLate at *
+  dsimp only
+  split
+  · split <;> simpa [or_imp, forall_and] using h
+  · split <;> simpa [or_imp, forall_and] using h
+
+/-- A GRAFT names no late Extensions. -/
+private theorem graft_no_late (a : RouterState × RouterOutput) (g : Graft)
+    (h : NoLate a.2.events) :
+    NoLate (receiveGraft p c.pruneBackoffS backoffMs now src (standing src).negative a g).2.events
+    := by
+  obtain ⟨s, o⟩ := a
+  unfold NoLate at *
+  rcases graft_cases p c.pruneBackoffS backoffMs now src (standing src).negative s o g with
+    ⟨_, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> rw [e]
+  · exact h
+  · split <;> simpa [or_imp, forall_and] using h
+  · exact h
+  · simpa [or_imp, forall_and] using h
+  · exact h
+
+/-- A PRUNE names no late Extensions. -/
+private theorem prune_no_late (a : RouterState × List (PeerId × ScoreEvent)) (r : Prune)
+    (h : NoLate a.2) : NoLate (receivePrune pruneBackoffMs now src a r).2 := by
+  obtain ⟨s, l⟩ := a
+  unfold receivePrune NoLate at *
+  dsimp only
+  split
+  · exact h
+  · split <;> simpa [or_imp, forall_and] using h
+
+/-- An RPC names one late Extensions exactly when it is one; then the event is about its sender.
+
+The router reads the RPC, the first RPC of its sender came before, and the RPC carries extensions.
+
+It names none otherwise, so a first RPC with extensions names none. -/
+theorem receiveRpc_filter_extensionsAfterFirst :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.events.filter
+        (·.2 = .extensionsAfterFirst) =
+      if ¬((standing src).belowGraylist = true ∧ src ∉ s.explicit) ∧
+          (s.peerExtensions.lookup src).isSome ∧ rpc.control.extensions.isSome
+      then [(src, .extensionsAfterFirst)] else [] := by
+  by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
+  · rw [receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn.1
+      hn.2]
+    simp [hn]
+  · obtain ⟨pt, s1, a1, a2, s3, tl, _dn, _k, -, -, ha1, ha2, -, htl, -, hr2⟩ :=
+      receiveRpc_eq p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn
+    have h1 : NoLate a1.2.events := by
+      rw [ha1]
+      exact foldl_inv _ (fun a : RouterState × RouterOutput => NoLate a.2.events) _
+        (fun a m _ h => message_no_late p msgId validate now src a m h) (by simp [NoLate])
+    have h2 : NoLate a2.2.events := by
+      rw [ha2]
+      exact foldl_inv _ (fun a : RouterState × RouterOutput => NoLate a.2.events) _
+        (fun a g _ h => graft_no_late p c backoffMs standing now src a g h) h1
+    have h3 : NoLate (rpc.control.prune.foldl (receivePrune pruneBackoffMs now src) (a2.1, [])).2 :=
+      foldl_inv _ (fun a : RouterState × List (PeerId × ScoreEvent) => NoLate a.2) _
+        (fun a r _ h => prune_no_late pruneBackoffMs now src a r h) (by simp [NoLate])
+    have h4 : tl.2.events = a2.2.events := by
+      rw [htl]
+      exact tail_events p c now src _ _ _ _
+    rw [hr2]
+    simp only [h4, List.filter_append]
+    rw [List.filter_eq_nil_iff.2 fun e he => by simpa using h2 e he,
+      List.filter_eq_nil_iff.2 fun e he => by simpa using h3 e he]
+    unfold receiveExtensions
+    split <;> rename_i hl <;> simp [hn, hl] <;> split <;> simp_all
+
+/-- An RPC records its extensions when it is the first RPC of its sender, and else changes none.
+
+This holds whether the router reads the RPC or ignores it. -/
+theorem receiveRpc_peerExtensions_eq :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+      rpc s).1.peerExtensions =
+      if (s.peerExtensions.lookup src).isSome then s.peerExtensions
+      else (src, rpc.control.extensions) :: s.peerExtensions := by
+  by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
+  · rw [receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn.1
+      hn.2]
+  · obtain ⟨_, _, _, _, _, _, _, _, -, -, -, -, -, -, hr1, -⟩ :=
+      receiveRpc_eq p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn
+    rw [hr1, ← receiveExtensions_fst]
+
+/-- The first RPC of a peer records the extensions that it carries.
+
+They are none when the RPC carries no Extensions control message.
+
+This holds whether the router reads the RPC or ignores it. -/
+theorem receiveRpc_peerExtensions_first (hfirst : s.peerExtensions.lookup src = none) :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+      rpc s).1.peerExtensions.lookup src = some rpc.control.extensions := by
+  rw [receiveRpc_peerExtensions_eq]
+  simp [hfirst]
+
+/-- After the first RPC of a peer, no RPC of it changes the recorded extensions of any peer.
+
+This holds whatever the RPC carries, an Extensions control message or not. -/
+theorem receiveRpc_peerExtensions_of_isSome_lookup (h : (s.peerExtensions.lookup src).isSome) :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+      rpc s).1.peerExtensions = s.peerExtensions := by
+  rw [receiveRpc_peerExtensions_eq]
+  simp [h]
+
+/-- An RPC changes the recorded extensions of no peer other than its sender. -/
+theorem receiveRpc_peerExtensions_lookup_ne {q : PeerId} (hq : q ≠ src) :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+      rpc s).1.peerExtensions.lookup q = s.peerExtensions.lookup q := by
+  rw [receiveRpc_peerExtensions_eq]
+  have hb : (q == src) = false := by simpa using hq
+  split
+  · rfl
+  · simp [List.lookup, hb]
+
+/-- The state after RPCs from one peer, each read in turn, and the events named.
+
+The run fixes one time and one standing for all its RPCs, so no penalty in it graylists the peer. -/
+def receiveRpcs : List Rpc → RouterState → RouterState × List (PeerId × ScoreEvent)
+  | [], r => (r, [])
+  | x :: xs, r =>
+    let o := receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src x r
+    let t := receiveRpcs xs o.1
+    (t.1, o.2.events ++ t.2)
+
+/-- An RPC names a late Extensions exactly when the filter of its events holds one. -/
+private theorem mem_late_iff (l : List (PeerId × ScoreEvent)) :
+    (src, .extensionsAfterFirst) ∈ l ↔
+      (src, .extensionsAfterFirst) ∈ l.filter (·.2 = .extensionsAfterFirst) := by
+  simp [List.mem_filter]
+
+/-- Once a peer has a record, read RPCs name a late Extensions exactly when one carries some. -/
+private theorem receiveRpcs_late (rpcs : List Rpc) :
+    ∀ r : RouterState, (r.peerExtensions.lookup src).isSome →
+      ¬((standing src).belowGraylist = true ∧ src ∉ r.explicit) →
+      ((src, .extensionsAfterFirst) ∈
+          (receiveRpcs p c backoffMs pruneBackoffMs standing msgId validate now src rpcs r).2 ↔
+        ∃ x ∈ rpcs, x.control.extensions.isSome) := by
+  induction rpcs with
+  | nil => intro r _ _; simp [receiveRpcs]
+  | cons x xs ih =>
+    intro r hk hn
+    have hk' := receiveRpc_peerExtensions_of_isSome_lookup p c backoffMs pruneBackoffMs standing
+      msgId validate now src x r hk
+    have hx := receiveRpc_explicit_eq p c backoffMs pruneBackoffMs standing msgId validate now src
+      x r
+    have hf := receiveRpc_filter_extensionsAfterFirst p c backoffMs pruneBackoffMs standing msgId
+      validate now src x r
+    simp only [receiveRpcs]
+    rw [List.mem_append, ih _ (by rw [hk']; exact hk) (by rw [hx]; exact hn),
+      mem_late_iff src (receiveRpc _ _ _ _ _ _ _ _ _ _ _).2.events, hf]
+    by_cases he : x.control.extensions.isSome <;> simp [hn, hk, he]
+
+/-- The router names a late Extensions along RPCs of one peer exactly when they break the order. -/
+theorem receiveRpcs_extensionsAfterFirst (rpcs : List Rpc)
+    -- The router reads every RPC of the peer: it is not graylisted, or it is explicit.
+    (hn : ¬((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    -- The router has no extensions recorded for the peer at the start.
+    (hfirst : s.peerExtensions.lookup src = none) :
+    -- The events name a late Extensions of the peer.
+    (src, .extensionsAfterFirst) ∈
+        (receiveRpcs p c backoffMs pruneBackoffMs standing msgId validate now src rpcs s).2 ↔
+      -- An RPC after the first one carries extensions.
+      checkExtensionsOrder rpcs = false := by
+  cases rpcs with
+  | nil => simp [receiveRpcs, checkExtensionsOrder]
+  | cons x xs =>
+    have hk := receiveRpc_peerExtensions_first p c backoffMs pruneBackoffMs standing msgId validate
+      now src x s hfirst
+    have hx := receiveRpc_explicit_eq p c backoffMs pruneBackoffMs standing msgId validate now src
+      x s
+    have hf := receiveRpc_filter_extensionsAfterFirst p c backoffMs pruneBackoffMs standing msgId
+      validate now src x s
+    simp only [receiveRpcs]
+    rw [List.mem_append, receiveRpcs_late p c backoffMs pruneBackoffMs standing msgId validate now
+      src xs _ (by rw [hk]; rfl) (by rw [hx]; exact hn),
+      mem_late_iff src (receiveRpc _ _ _ _ _ _ _ _ _ _ _).2.events, hf]
+    simp [hfirst, checkExtensionsOrder, Option.isSome_iff_ne_none]
+
+end Extensions
 
 end EthLib.Networking.Proofs.Gossip.Router

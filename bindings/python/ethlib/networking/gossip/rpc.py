@@ -137,6 +137,12 @@ def _extensions(value: ControlExtensionsValue | None) -> ControlExtensions | Non
     return ControlExtensions(partial_messages=value["partial_messages"])
 
 
+def _extensions_value(extensions: ControlExtensions | None) -> ControlExtensionsValue | None:
+    if extensions is None:
+        return None
+    return {"partial_messages": extensions.partial_messages}
+
+
 def _control(value: ControlValue) -> Control:
     return Control(
         ihave=tuple(
@@ -162,7 +168,6 @@ def _control(value: ControlValue) -> Control:
 
 
 def _control_value(control: Control) -> ControlValue:
-    extensions = control.extensions
     return {
         "ihave": [
             {"topic_id": m.topic_id, "message_ids": list(m.message_ids)} for m in control.ihave
@@ -181,9 +186,7 @@ def _control_value(control: Control) -> ControlValue:
             for m in control.prune
         ],
         "idontwant": [{"message_ids": list(m.message_ids)} for m in control.idontwant],
-        "extensions": (
-            None if extensions is None else {"partial_messages": extensions.partial_messages}
-        ),
+        "extensions": _extensions_value(control.extensions),
     }
 
 
