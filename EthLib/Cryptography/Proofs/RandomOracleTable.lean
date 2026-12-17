@@ -41,15 +41,21 @@ theorem cache_eq_none_of_mem_support_run_randomOracle {ι α : Type} [DecidableE
       rw [QueryImpl.withCaching_run_eq_cacheQuery _ hw, QueryCache.cacheQuery_of_ne _ _ apart]
       exact hc x hx) hcache hz
 
-/-- Reads through a lazy random oracle equal cached answers, else reads of a uniform table.
-
-Two elements must query the same input exactly when they read the same cell. -/
-theorem run_mapM_query_evalDistEq {D R α β : Type} [DecidableEq D] [SampleableType R]
-    {N : Nat} [SampleableType (Fin N → R)] (q : α → D) (g : α → Fin N) (f : α → R → β)
+/-- Reads through a lazy random oracle equal cached answers, else reads of a uniform table. -/
+theorem run_mapM_query_evalDistEq
+    -- Inputs `D` and answers `R` of the oracle, and a table of `N` cells.
+    {D R α β : Type} [DecidableEq D] [SampleableType R]
+    {N : Nat} [SampleableType (Fin N → R)]
+    -- Each element `x` queries the input `q x`, reads the cell `g x` and maps the answer by `f x`.
+    (q : α → D) (g : α → Fin N) (f : α → R → β)
+    -- Two elements of the list query the same input exactly when they read the same cell.
     (L : List α) (same : ∀ x ∈ L, ∀ y ∈ L, q x = q y ↔ g x = g y)
+    -- The starting cache of the oracle.
     (cache : (D →ₒ R).QueryCache) :
+    -- The queries of the list, through the oracle from the cache, are distributed as follows.
     ((simulateQ (D →ₒ R).randomOracle
       (L.mapM fun x => f x <$> liftM ((D →ₒ R).query (q x)))).run' cache) =ᵈ
+      -- Each element reads its cached answer, else its cell of a uniform table.
       ((fun T : Fin N → R => L.map fun x => f x ((cache (q x)).getD (T (g x)))) <$>
         ($ᵗ (Fin N → R))) := by
   induction L generalizing cache with

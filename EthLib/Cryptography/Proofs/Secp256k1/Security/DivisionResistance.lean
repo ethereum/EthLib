@@ -241,23 +241,23 @@ private theorem prEvent_bind_eq_zero_of_support {β : Type} (mx : ProbComp β)
     (fun a ha => by rw [id_map', h a ha])
   rwa [id_map'] at this
 
-/-- **A fork whose two forgeries divide to the same scalar wins the game of division resistance.**
-
-Draw the key uniformly, and fork the key-only run at the forgery's query.
-
-Say the fork returns forgeries `(m, t, s)` and `(m', t', s')` with `H(m) / t = H(m') / t'`.
-
-That happens at most `q + 1` times as often as the reduction wins the game.
-
-Here `q` bounds only the fork index, so no bound on the queries of the forger is assumed. -/
-theorem prEvent_contextFork_div_eq_le_divisionAdvantage (scheme : Scheme F G A M)
-    (adversary : KeyOnlyAdversary F G A M) (q : ℕ) :
+/-- **A fork whose forgeries divide to the same scalar wins the game of division resistance.** -/
+theorem prEvent_contextFork_div_eq_le_divisionAdvantage
+    -- The scheme, and the key-only forger.
+    (scheme : Scheme F G A M)
+    (adversary : KeyOnlyAdversary F G A M)
+    -- The bound `q` on the fork index only, so no bound on the queries of the forger is assumed.
+    (q : ℕ) :
+    -- Draw the key uniformly, and fork the key-only run at the forgery's query.
     Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
        let r ← contextFork (keyOnlyOutsideRun scheme adversary (x • scheme.g)) (forkBound q)
          (.inr ()) (forkIndex scheme (x • scheme.g) q)}[
+      -- The fork returns two forgeries `(m, t, s)` and `(m', t', s')`.
       ∃ tr₁ tr₂, r = some (tr₁, tr₂) ∧
+        -- Their quotients are equal: `H(m) / t = H(m') / t'`.
         scheme.hash tr₁.forgery.1 / tr₁.forgery.2.1 =
           scheme.hash tr₂.forgery.1 / tr₂.forgery.2.1] ≤
+      -- That happens at most `q + 1` times as often as the reduction wins the game.
       (q + 1) * divisionAdvantage scheme (divisionReduction scheme adversary q) := by
   -- When `H(m) / t = H(m') / t'`, the fork fails to give the key.
   --

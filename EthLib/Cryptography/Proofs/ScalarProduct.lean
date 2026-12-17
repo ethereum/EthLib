@@ -131,10 +131,18 @@ private theorem addDigit_spec {p np : α} (hp : valid p) (hnp : valid np)
 include hd
 
 /-- The steps from `acc` give `2^n acc`, plus the digits read so far times `p` and `q`. -/
-private theorem jointSteps_spec {p np q nq : α} (hp : valid p) (hnp : valid np)
-    (hneg : toPoint np = -toPoint p) (hq : valid q) (hnq : valid nq)
-    (hnegq : toPoint nq = -toPoint q) (k h l h' n : Nat) {acc : α} (hacc : valid acc) :
+private theorem jointSteps_spec
+    -- The point `p` and its negation `np` are valid.
+    {p np q nq : α} (hp : valid p) (hnp : valid np)
+    (hneg : toPoint np = -toPoint p)
+    -- The point `q` and its negation `nq` are valid.
+    (hq : valid q) (hnq : valid nq)
+    (hnegq : toPoint nq = -toPoint q)
+    -- The numbers whose bits give the digits, the count `n` of steps, and a valid accumulator.
+    (k h l h' n : Nat) {acc : α} (hacc : valid acc) :
+    -- The steps give a valid point.
     valid (jointSteps double add p np q nq (limbs k) (limbs h) (limbs l) (limbs h') n acc) ∧
+      -- It is `2^n acc`, plus the digits `n` down to 1 of each pair times its point.
       toPoint (jointSteps double add p np q nq (limbs k) (limbs h) (limbs l) (limbs h') n acc) =
         (2 ^ n : ℤ) • toPoint acc +
         (quotDiff k h 1 - 2 ^ n * quotDiff k h (n + 1)) • toPoint p +

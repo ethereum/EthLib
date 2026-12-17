@@ -33,19 +33,24 @@ def isSignQuery : ℕ ⊕ A ⊕ A ⊕ M → Bool
   | .inr (.inr (.inr _)) => true
   | _ => false
 
-/-- Take a simulation where a query of a first kind costs at most one target query.
-
-A query of a second kind costs at most `w` more, and every other query costs none.
-
-Then `n` queries of the first kind and `k` of the second cost at most `n + w k`. -/
-theorem isQueryBoundP_simulateQ_run_of_weighted_step {ι ι' σ α : Type}
+/-- A simulation of `n` queries of a first kind and `k` of a second costs at most `n + w k`. -/
+theorem isQueryBoundP_simulateQ_run_of_weighted_step
+    -- The oracles of the program and of the simulation, and the two kinds `p` and `r`.
+    {ι ι' σ α : Type}
     {spec : OracleSpec ι} {spec' : OracleSpec ι'} {p r : ι → Prop} [DecidablePred p]
+    -- The target queries `q` of the simulation.
     [DecidablePred r] {q : ι' → Prop} [DecidablePred q]
+    -- The simulation, and the program.
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))} {oa : OracleComp spec α}
+    -- The program makes at most `n` queries of the first kind and `k` of the second.
     {n k w : ℕ} (hp : IsQueryBoundP oa p n) (hr : IsQueryBoundP oa r k)
+    -- A query costs at most 1 if of the first kind, plus `w` if of the second, and 0 otherwise.
     (hstep : ∀ t s, IsQueryBoundP ((impl t).run s) q
       ((if p t then 1 else 0) + (if r t then w else 0)))
-    (s : σ) : IsQueryBoundP ((simulateQ impl oa).run s) q (n + w * k) :=
+    -- A starting state.
+    (s : σ) :
+    -- The simulation of the program makes at most `n + w k` target queries.
+    IsQueryBoundP ((simulateQ impl oa).run s) q (n + w * k) :=
   -- The bound is the framework's bound on the queries of a program to some of its oracles.
   IsQueryBound.simulateQ_run_of_step (hp.and_isQueryBound_pair hr)
     (combine := (· + ·)) (mapBudget := fun b : ℕ × ℕ => b.1 + w * b.2) (B := ℕ × ℕ) (B' := ℕ)

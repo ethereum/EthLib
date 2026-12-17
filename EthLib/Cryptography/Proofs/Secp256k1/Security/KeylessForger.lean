@@ -64,18 +64,23 @@ private def NonceOrigin (scheme : Scheme F G A M) (X : G) (m : M) (σ : Option (
     ∃ c ≠ 0, a = scheme.encode (c⁻¹ • (scheme.hash m • scheme.g + scheme.reduce β • X)) ∧
       (scheme.reduce β ≠ 0 → σ = some (scheme.reduce β, scheme.normalize c))
 
-/-- A forgery that passes at a programmed point gives the key among the candidates.
-
-The pair at the point has its origin in a message of the signing cache.
-
-The forged message has no signature, and no signed message shares its hash. -/
-private theorem mem_keyCandidates [DecidableEq F] [DecidableEq M] {scheme : Scheme F G A M}
+/-- A forgery that passes at a programmed point gives the key among the candidates. -/
+private theorem mem_keyCandidates [DecidableEq F] [DecidableEq M]
+    -- The scheme.
+    {scheme : Scheme F G A M}
+    -- The base point is nonzero, the encoding semi-injective, and the normal form keeps or negates.
     (hg : scheme.g ≠ 0) (hsemi : scheme.SemiInjective) (hnorm : scheme.NormalizeSign)
+    -- The key `x`, the forgery `(m, t, s)`, a message `m'`, the signing cache, and `t` is nonzero.
     {x t s : F} {m m' : M} {cache : Cache F M} {σ' : Option (F × F)} {β : A} (ht : t ≠ 0)
+    -- The scalar `s` is nonzero, and so is `U = H(m) g + t x g`.
     (hs : s ≠ 0) (hU : scheme.hash m • scheme.g + t • x • scheme.g ≠ 0)
+    -- The map `ψ` takes `β` to `t`, and the signing cache answered `σ'` on `m'`.
     (hβ : scheme.reduce β = t) (hm' : cache.lookup m' = some σ')
+    -- The pair of the forgery's point and `β` has its origin in a nonce on `m'`.
     (ho : NonceOrigin scheme (x • scheme.g) m' σ' (forgeryPoint scheme (x • scheme.g) (m, t, s)) β)
+    -- The forged message has no signature, and no other signed message shares its hash.
     (hsig : signed cache m = false) (hcol : collisionOf scheme cache m = none) :
+    -- The key is among the candidates from the forgery and the cache.
     x ∈ keyCandidates scheme m t s cache := by
   have hmem : (m', σ') ∈ cache := by
     obtain ⟨l₁, l₂, rfl, -⟩ := List.lookup_eq_some_iff.1 hm'
@@ -400,15 +405,24 @@ private theorem preservesInv_keylessOrigin (scheme : Scheme F G A M) (X : G) (fu
 /-! ## The key from a forgery on a programmed point -/
 
 /-- **A win on one key is charged to the key-only forger and to the solver, on that key.** -/
-private theorem prEvent_win_le_of_key {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
-    (hsemi : scheme.SemiInjective) (hnorm : scheme.NormalizeSign) (fuel : ℕ)
+private theorem prEvent_win_le_of_key
+    -- The scheme, and its base point is nonzero.
+    {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
+    -- The encoding is semi-injective, and the normal form keeps or negates `s`.
+    (hsemi : scheme.SemiInjective) (hnorm : scheme.NormalizeSign)
+    -- The signer tries at most `fuel` nonces per message.
+    (fuel : ℕ)
+    -- The forger, and the key `x`.
     (adversary : Adversary F G A M) (x : F) :
+    -- The chance of a win with no collision, with the signer that has no key, on the key `x g`.
     Pr{let z ← (simulateQ (jointImpl overlayLazyOracle (keylessFresh scheme (x • scheme.g) fuel))
         (runWithCheck scheme adversary (x • scheme.g))).run ([], ([], []))}[
           ProgrammedWin scheme z] ≤
+      -- At most the chance that the key-only forger built from it passes the check on `x g`.
       Pr{let z ← (simulateQ lazyPermImpl
         (keyOnlyRunQ scheme (keylessForger scheme fuel adversary) (x • scheme.g))).run []}[
           z.1.2 = true] +
+      -- Plus the chance that the first candidate `c` with `c g = x g` is `x`, else 0 is `x`.
       Pr{let z ← (simulateQ (jointImpl overlayLazyOracle (keylessFresh scheme (x • scheme.g) fuel))
         (runWithCheck scheme adversary (x • scheme.g))).run ([], ([], []))}[
           ((keyCandidates scheme z.1.1.1 z.1.1.2.1 z.1.1.2.2 z.2.1).find?
