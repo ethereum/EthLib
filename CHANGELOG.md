@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the builder exit contract of EIP-8282 does what its EIP describes, from Shapella (fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
+  `Execution/Proofs/Blocks/SystemCall/BuilderExits.lean` (new) holds its 458 bytes of code, as the reference implementation of the EIP pins them.
+  `spec_getFee` gives the fee, which counts the requests of the block so far above the target of 2, or the revert.
+  `spec_add` and `spec_add_covered` add a request of the caller and a public key of 48 bytes, under each gas meter.
+  `spec_dequeue` takes at most 16 requests and resets the count.
+  An input sets the inhibitor; with no input, the call clears it or updates the excess.
+  `systemCall_dequeue` gives the system call of a block from Glamsterdam, for an input below `2^256` bytes.
+  `Execution/Proofs/Blocks/SystemCall/BuilderQueue.lean` (new) holds the fee and the excess of EIP-8282, and the pieces of code that the builder contracts share.
+  No statement of the EIP-7002 and EIP-7251 contracts changes.
 - In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#6535](https://github.com/ethereum/EthLib/pull/6535), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
   `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
   A number is hex after `0x` or `0X`, decimal, or a JSON number of natural value, and the empty string is 0.
@@ -4858,6 +4867,12 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the shared pieces of the request contracts take the offset of their bytes in the code, so the builder contracts of EIP-8282 reuse them (fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
+  `FeeLoopCode` and `AddPathCode` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`, `AddPath.lean`) take the offset `o` as an argument, which is 0 for the EIP-7002 and EIP-7251 contracts.
+  `RequestContract` has a field `after` for the storage after the system call, which defaults to the rule of EIP-7002.
+  `RequestContract.spec_dequeue` (`DequeueTail.lean`) takes the check of the caller as `SystemJumpCode c.code 1 system` (`RequestQueue.lean`), in place of the address of the revert.
+  `DequeueTailCode` (same file) reads the move of the head from a field `head : DequeueHeadCode code o`, which the builder contracts share.
 
 - In Lean, the list of accounts that the state input export decodes moves to `Execution/State/Alloc.lean`, so the genesis reader shares it ([#6535](https://github.com/ethereum/EthLib/pull/6535)).
   `State.Exports.Entry` becomes `State.AllocEntry`, and `State.Exports.ofEntries` becomes `State.ofAllocEntries`, whose step is the new `State.addAllocEntry`.

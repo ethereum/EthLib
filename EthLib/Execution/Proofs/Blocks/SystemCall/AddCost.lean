@@ -31,7 +31,7 @@ variable (c : RequestContract) {fork : Fork} {message : Message fork} {gas : Nat
 The bound is the fee path, for a loop of `m` steps, then the reads and writes of the storage. -/
 theorem costs_add {system revert n m : Nat}
     (hfee : FeePathCode c.code system c.feeFraction revert c.inputSize)
-    (hadd : AddPathCode c.code n c.inputSize)
+    (hadd : AddPathCode c.code 0 n c.inputSize)
     -- The loop of the code fixes the fee at an excess of 0 to 1 wei.
     (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)

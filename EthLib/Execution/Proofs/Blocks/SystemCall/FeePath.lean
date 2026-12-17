@@ -63,7 +63,7 @@ structure FeePathCode (code : ByteArray) (system fraction revert size : Nat) : P
   push126 : pushData code 126 2 = BitVec.ofNat 256 revert
   push139 : pushData code 139 2 = BitVec.ofNat 256 revert
   -- The loop of the fee runs from byte 69, and byte 136 is a valid jump destination.
-  loop : FeeLoopCode code
+  loop : FeeLoopCode code 0
   dest136 : isValidJumpDest (validJumpDestinations code) 136 = true
   -- From `revert`, JUMPDEST, PUSH0, PUSH0 and REVERT, where a jump may land.
   revert_lt : revert < 2 ^ 16
@@ -101,6 +101,19 @@ include hc
 theorem lt_size {i : Nat} (hi : i < 143) : i < code.size := by
   have := hc.size_le
   omega
+
+/-- The path starts with the check of the caller, whose PUSH1 gives `system`. -/
+theorem systemJump : SystemJumpCode code 1 system := by
+  have hb := hc.byte
+  have hl : ∀ i, i < 143 → i < code.size := fun _ h => hc.lt_size h
+  have hs := hc.system_lt
+  exact ⟨by have := hc.size_le; omega, by omega,
+    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER],
+    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER], hc.push1,
+    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER],
+    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER], hc.push23,
+    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER],
+    hc.dest_system⟩
 
 /-- From `revert`, the code reverts with no output and keeps the state. -/
 theorem revert_run {stack : List U256} (hfork : .shapella ≤ fork) (hstack : stack.length ≤ 6)

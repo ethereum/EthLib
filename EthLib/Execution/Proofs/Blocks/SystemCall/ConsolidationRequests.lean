@@ -156,8 +156,9 @@ theorem CODE_NUMBER_eq : CODE_NUMBER =
   decide +kernel
 
 /-- The code runs the loop of the fee from byte 69, as the withdrawal request contract does. -/
-theorem feeLoopCode_CODE : FeeLoopCode CODE :=
-  FeeLoopCode.of_ofNat (by decide) (by rw [CODE_NUMBER_eq, FEE_LOOP_NUMBER]; decide +kernel)
+theorem feeLoopCode_CODE : FeeLoopCode CODE 0 :=
+  FeeLoopCode.of_ofNat (by decide) (by decide) (by decide +kernel)
+    (by evm_code [CODE_NUMBER_eq]) (by evm_code [CODE_NUMBER_eq])
     (by evm_dest [CODE_NUMBER_eq]) (by evm_dest [CODE_NUMBER_eq])
 
 /-- The code runs the path of a call from another address, with the constants of EIP-7251. -/
@@ -209,19 +210,23 @@ theorem dequeueTailCode_CODE : DequeueTailCode CODE 297 1 116 where
   size_le := by simp [CODE, NatCode.size_ofNat]
   end_lt := by decide
   byte := DequeueTailCode.byte_ofNat (by decide +kernel)
-  push11 := by evm_code [CODE, CODE_NUMBER_eq]
-  push22 := by evm_code [CODE, CODE_NUMBER_eq]
-  push26 := by evm_code [CODE, CODE_NUMBER_eq]
+  head := {
+    size_le := by simp [CODE, NatCode.size_ofNat]
+    end_lt := by decide
+    byte := DequeueHeadCode.byte_ofNat (by decide +kernel)
+    push11 := by evm_code [CODE, CODE_NUMBER_eq]
+    push22 := by evm_code [CODE, CODE_NUMBER_eq]
+    push26 := by evm_code [CODE, CODE_NUMBER_eq]
+    push6 := by evm_code [CODE, CODE_NUMBER_eq]
+    push14 := by evm_code [CODE, CODE_NUMBER_eq]
+    dest18 := by evm_dest [CODE, CODE_NUMBER_eq]
+    dest29 := by evm_dest [CODE, CODE_NUMBER_eq] }
   push33 := by evm_code [CODE, CODE_NUMBER_eq]
   push75 := by evm_code [CODE, CODE_NUMBER_eq]
   push105 := by evm_code [CODE, CODE_NUMBER_eq]
-  push6 := by evm_code [CODE, CODE_NUMBER_eq]
-  push14 := by evm_code [CODE, CODE_NUMBER_eq]
   push68 := by evm_code [CODE, CODE_NUMBER_eq]
   push84 := by evm_code [CODE, CODE_NUMBER_eq]
   push91 := by evm_code [CODE, CODE_NUMBER_eq]
-  dest18 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest29 := by evm_dest [CODE, CODE_NUMBER_eq]
   dest74 := by evm_dest [CODE, CODE_NUMBER_eq]
   dest95 := by evm_dest [CODE, CODE_NUMBER_eq]
   dest101 := by evm_dest [CODE, CODE_NUMBER_eq]
@@ -232,11 +237,12 @@ theorem dequeueTailCode_CODE : DequeueTailCode CODE 297 1 116 where
   size_lt := by decide
 
 /-- From byte 143, the code adds a request of 3 input words, 96 bytes long. -/
-theorem addPathCode_CODE : AddPathCode CODE 3 96 where
+theorem addPathCode_CODE : AddPathCode CODE 0 3 96 where
   two_le := by decide
   log_lt := by decide
   size_le := by simp [CODE, NatCode.size_ofNat]
   head := fun i h h1 h2 h3 => by
+    simp only [Nat.zero_add] at h ⊢
     obtain ⟨k, rfl⟩ : ∃ k, i = 143 + k := ⟨i - 143, by omega⟩
     rw [Nat.add_sub_cancel_left]
     exact getElem_of_holdsExcept (skip := [14]) (by decide +kernel) h (by omega)
@@ -629,7 +635,8 @@ theorem spec_dequeue (hfork : .shapella ≤ fork)
         (afterDequeue MAX_CONSOLIDATION_REQUESTS_PER_BLOCK TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK
           (storageOf state message.currentTarget))
         state evm.state := by
-  exact CONSOLIDATION_REQUEST.spec_dequeue (rest := 140000) feePathCode_CODE dequeueStartCode_CODE
+  exact CONSOLIDATION_REQUEST.spec_dequeue (rest := 140000)
+    feePathCode_CODE.systemJump dequeueStartCode_CODE
     (fun _ _ _ _ hacc' hr hb hg => deq_rest hfork hstatic hacc' hr hb hg) hfork hcaller hacc
     hbounded (Nat.le_trans (Nat.mul_le_mul_right _ (by decide)) hgas)
 
