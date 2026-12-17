@@ -168,6 +168,15 @@ theorem encode_eq_ok_iff {records : List Record} {bytes : ByteArray} :
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty := by
   rw [encode, foldlM_encode_eq_ok, ByteArray.empty_append]
 
+/-- If both record lists encode, their concatenation encodes to the concatenation of their bytes. -/
+theorem encode_append_of_encode {left right : List Record} {x y : ByteArray}
+    (hLeft : encode left = .ok x) (hRight : encode right = .ok y) :
+    encode (left ++ right) = .ok (x ++ y) := by
+  obtain ⟨hSize, rfl⟩ := encode_eq_ok_iff.mp hRight
+  unfold encode at hLeft ⊢
+  rw [List.foldlM_append, hLeft]
+  exact (foldlM_encode_eq_ok right x _).mpr ⟨hSize, rfl⟩
+
 /-! ### Decoding -/
 
 /-- A record after a prefix has its header at the end of the prefix, and its data after it. -/
@@ -346,6 +355,12 @@ theorem decode_encode {records : List Record} {bytes : ByteArray}
   have := decodeFrom_foldr records .empty #[] hs
   rw [ByteArray.empty_append, ByteArray.size_empty, Array.toList_empty, List.nil_append] at this
   exact this
+
+/-- If both record lists encode, their concatenated bytes decode to the two lists in order. -/
+theorem decode_append_of_encode {left right : List Record} {x y : ByteArray}
+    (hLeft : encode left = .ok x) (hRight : encode right = .ok y) :
+    decode (x ++ y) = .ok (left ++ right) :=
+  decode_encode (encode_append_of_encode hLeft hRight)
 
 /-- Bytes that decode are the encoding of their records. -/
 theorem encode_decode {records : List Record} {bytes : ByteArray}
