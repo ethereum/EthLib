@@ -12,8 +12,6 @@ The definitions and lemmas are those of [Brier et al., CRYPTO 2010][bcimrt], §3
 
 Distances are total variation, half the sum of the gaps that Brier et al. bound.
 
-Running times are not modelled, so a sampler here need not be efficient.
-
 [bcimrt]: https://eprint.iacr.org/2009/340
 -/
 
@@ -82,6 +80,7 @@ theorem IsAdmissible.isGenAdmissible {F : S → R} {I : R → ProbComp S} {ε : 
     else preimageOrFail F I r
   have hε : 0 ≤ ε := (discreteTVDist.nonneg _ _).trans h.regular
   refine ⟨fun r s hs => ?_, ?_⟩
+  -- The filter returns `some s` only when `s` is a preimage of `r`.
   · rw [preimageOrFail, support_map] at hs
     obtain ⟨s', -, hs'⟩ := hs
     by_cases h' : F s' = r
@@ -109,10 +108,11 @@ theorem IsAdmissible.isGenAdmissible {F : S → R} {I : R → ProbComp S} {ε : 
   have h₂ : discreteTVDist (($ᵗ R) >>= H) (some <$> ($ᵗ S)) ≤ ε :=
     (discreteTVDist.congr_evalDistEq .rfl hU.symm).trans_le ((discreteTVDist.bind_le _ _ H).trans
       ((discreteTVDist.comm _ _).trans_le h.regular))
+  -- The triangle inequality through the hybrid.
   rw [two_mul]
   exact (discreteTVDist.triangle _ (($ᵗ R) >>= H) _).trans (add_le_add h₁ h₂)
 
-/-- The sampler of a composition: a preimage under `G`, then a preimage of it under `F`. -/
+/-- The sampler of a composition `G ∘ F`: a preimage under `G`, then one of it under `F`. -/
 def compSampler (IF : R → ProbComp (Option S)) (IG : T → ProbComp (Option R)) (t : T) :
     ProbComp (Option S) := do
   match ← IG t with
@@ -128,6 +128,7 @@ theorem IsGenAdmissible.comp {F : S → R} {G : R → T} {IF : R → ProbComp (O
     (hG : IsGenAdmissible G IG ε₂) :
     IsGenAdmissible (G ∘ F) (compSampler IF IG) (ε₁ + ε₂) := by
   refine ⟨fun t s hs => ?_, ?_⟩
+  -- A returned `s` maps under `F` to a returned `r`, which maps under `G` to `t`.
   · rw [compSampler, support_bind] at hs
     simp only [Set.mem_iUnion] at hs
     obtain ⟨o, ho, hs⟩ := hs
@@ -150,6 +151,7 @@ theorem IsGenAdmissible.comp {F : S → R} {G : R → T} {IF : R → ProbComp (O
     exact (discreteTVDist.bind_le _ _ k).trans hG.close
   have h₁ : discreteTVDist ((some <$> ($ᵗ R)) >>= k) (some <$> ($ᵗ S)) ≤ ε₁ :=
     hmid ▸ hF.close
+  -- The triangle inequality through the middle law.
   rw [add_comm ε₁]
   exact (discreteTVDist.triangle _ _ _).trans (add_le_add h₂ h₁)
 
@@ -167,6 +169,7 @@ theorem isGenAdmissible_uniformPreimageSampler {F : S → R} (hF : Function.Surj
     IsGenAdmissible F (uniformPreimageSampler F hF)
       (discreteTVDist (F <$> ($ᵗ S)) ($ᵗ R)) := by
   refine ⟨fun r s hs => ?_, ?_⟩
+  -- A uniform preimage of `r` is a preimage of `r`.
   · rw [uniformPreimageSampler, support_map] at hs
     obtain ⟨s', hs', hss'⟩ := hs
     cases Option.some_injective _ hss'
@@ -200,6 +203,13 @@ theorem discreteTVDist_map_addMonoidHom [AddGroup S] [AddGroup R] (φ : S →+ R
     Fintype.card_subtype, hfib, hS, ENNReal.toReal_mul, ENNReal.toReal_inv,
     ENNReal.toReal_natCast, Nat.cast_mul, mul_inv_rev, mul_inv_cancel_left₀ hk, sub_self,
     abs_zero, Finset.sum_const_zero, zero_div]
+
+/-- **A surjective group homomorphism is 0-generalized admissible**, with uniform preimages.
+
+This generalizes Lemma 13 of Brier et al. from multiplication by a cofactor. -/
+theorem isGenAdmissible_addMonoidHom [AddGroup S] [AddGroup R] (φ : S →+ R)
+    (hφ : Function.Surjective φ) : IsGenAdmissible φ (uniformPreimageSampler φ hφ) 0 :=
+  discreteTVDist_map_addMonoidHom φ hφ ▸ isGenAdmissible_uniformPreimageSampler hφ
 
 end Encoding
 

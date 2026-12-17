@@ -8,15 +8,15 @@ import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
 /-!
 # Proofs: hashing through an admissible encoding
 
-A hash onto a finite set `R` can be built as `F (h m)`, from a random oracle `h` onto `S`.
+Let `F : S → R` be generalized admissible, and `h` a random oracle onto `S`.
 
-When the encoding `F : S → R` is generalized admissible, that hash is indifferentiable.
+Then the hash `F (h m)` is indifferentiable from a random oracle onto `R`.
 
-This is Lemma 11 of [Brier et al., CRYPTO 2010][bcimrt], the form of their Theorem 1 that composes.
+This is Lemma 11 of [Brier et al., CRYPTO 2010, full version][bcimrt].
+
+It is their Theorem 1 for generalized admissible encodings.
 
 [RFC 9380 §10.1][rfc9380-10] cites it, among others, for the hash to a curve.
-
-Running times are not modelled: the simulator is bounded only in its calls to the random oracle.
 
 [bcimrt]: https://eprint.iacr.org/2009/340
 [rfc9380-10]: https://www.rfc-editor.org/rfc/rfc9380#section-10.1
@@ -30,37 +30,14 @@ open OracleComp OracleSpec ENNReal Indifferentiability
 
 variable {S R Msg : Type}
 
-/-- The oracles of a game: coins, a random oracle onto `S`, and the hash onto `R`. -/
-abbrev RoGameSpec (Msg S R : Type) := PrimGameSpec (Msg →ₒ S) Msg R
-
-/-- A call to the random oracle or to the hash: every call but a coin. -/
-def isCall : (ℕ ⊕ Msg) ⊕ Msg → Bool
-  | .inl (.inl _) => false
-  | _ => true
-
-/-- The real world: the random oracle `h` onto `S`, and the hash `F (h m)`. -/
-def realImplRo (F : S → R) : QueryImpl (RoGameSpec Msg S R) (OracleComp (RomSpec Msg S))
-  | .inl (.inl n) =>
-    (liftM ((RomSpec Msg S).query (.inl n)) : OracleComp (RomSpec Msg S) (Fin (n + 1)))
-  | .inl (.inr m) => (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
-  -- The hash asks the same random oracle, so it agrees with the primitive on every message.
-  | .inr m => F <$> (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
-
-/-- The chance that a game returns `true` in the real world.
-
-The random oracle onto `S` starts with no answer. -/
-noncomputable def realProbRo [DecidableEq Msg] [SampleableType S] (F : S → R)
-    (game : OracleComp (RoGameSpec Msg S R) Bool) : ℝ≥0∞ :=
-  romProb (simulateQ (realImplRo F) game)
-
-/-- **The simulator of Brier et al.**, proof of Theorem 1.
+/-- **The simulator of Brier et al.**, proof of Lemma 11.
 
 It keeps the answers given so far.
 
 On a new message `m` it asks the random oracle onto `R` for `r`, and returns a preimage from `I r`.
 
-When the sampler fails, a case the paper leaves open, it returns a uniform element. -/
-noncomputable def simulator [DecidableEq Msg] [SampleableType S] (I : R → ProbComp (Option S)) :
+When the sampler fails, it returns a uniform element, a case the proof of Lemma 11 leaves open. -/
+noncomputable def samplerSim [DecidableEq Msg] [SampleableType S] (I : R → ProbComp (Option S)) :
     QueryImpl (Msg →ₒ S) (StateT (Msg →ₒ S).QueryCache (OracleComp (RomSpec Msg R))) :=
   fun m => do
     match (← get) m with
@@ -75,10 +52,10 @@ noncomputable def simulator [DecidableEq Msg] [SampleableType S] (I : R → Prob
       pure s
 
 /-- The simulator asks the random oracle at most once per call. -/
-theorem asksOnce_simulator [DecidableEq Msg] [SampleableType S] (I : R → ProbComp (Option S)) :
-    AsksOnce (simulator (Msg := Msg) I) := by
+theorem asksOnce_samplerSim [DecidableEq Msg] [SampleableType S] (I : R → ProbComp (Option S)) :
+    AsksOnce (samplerSim (Msg := Msg) I) := by
   intro m c
-  simp only [simulator, StateT.run_bind, StateT.run_get, pure_bind]
+  simp only [samplerSim, StateT.run_bind, StateT.run_get, pure_bind]
   cases c.toFn m with
   | some s => exact isQueryBoundP_pure _ _ _
   | none =>
@@ -97,22 +74,6 @@ theorem asksOnce_simulator [DecidableEq Msg] [SampleableType S] (I : R → ProbC
           StateT.run_pure, bind_assoc, pure_bind]
         exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_isRight _) fun _ =>
           isQueryBoundP_pure _ _ _
-
-/-- **Indifferentiability from a random oracle onto `R`, with bound `ε` on the calls.**
-
-One simulator, which asks the random oracle onto `R` at most once per call, serves every game.
-
-A game with at most `q` calls tells the two worlds apart with chance at most `ε q`.
-
-Running times are not modelled, as in the indifferentiability of the permutation framework. -/
-def IndifferentiableRo (Msg : Type) [DecidableEq Msg] [SampleableType S] [SampleableType R]
-    (F : S → R) (ε : ℕ → ℝ≥0∞) : Prop :=
-  ∃ (σ : Type) (s₀ : σ) (Sim : QueryImpl (Msg →ₒ S) (StateT σ (OracleComp (RomSpec Msg R)))),
-    AsksOnce Sim ∧
-    ∀ (game : OracleComp (RoGameSpec Msg S R) Bool) (q : ℕ),
-      IsQueryBoundP game (isCall · = true) q →
-      realProbRo F game ≤ romProb (romGame Sim s₀ game) + ε q ∧
-        romProb (romGame Sim s₀ game) ≤ realProbRo F game + ε q
 
 /-! ## The law of one message
 
@@ -212,6 +173,7 @@ private theorem measureETVDist_eagerLook_le [DecidableEq Msg] (pair₁ pair₂ :
   let : MeasurableSpace ((S × R) × (Msg → Option (S × R))) := ⊤
   let : MeasurableSpace (S × R) := ⊤
   unfold eagerLook
+  -- A stored pair is the same in both worlds; a new one is a map of the two laws.
   cases e m with
   | some p => simp
   | none => exact (measureETVDist_map_le _ _ _ measurable_from_top).trans hδ
@@ -235,7 +197,7 @@ private theorem mem_support_eagerLook [DecidableEq Msg] {pair : ProbComp (S × R
 private theorem measureETVDist_eagerImpl_run_le [DecidableEq Msg] (pair₁ pair₂ : ProbComp (S × R))
     {δ : ℝ≥0∞} (hδ : letI : MeasurableSpace (S × R) := ⊤; measureETVDist pair₁ pair₂ ≤ δ)
     (game : OracleComp (RoGameSpec Msg S R) Bool) {q : ℕ}
-    (hq : IsQueryBoundP game (isCall · = true) q) (e : Msg → Option (S × R)) :
+    (hq : IsQueryBoundP game (isOracleCall · = true) q) (e : Msg → Option (S × R)) :
     letI : MeasurableSpace (Bool × (Msg → Option (S × R))) := ⊤
     measureETVDist ((simulateQ (eagerImpl pair₁) game).run e)
       ((simulateQ (eagerImpl pair₂) game).run e) ≤ q * δ := by
@@ -245,7 +207,7 @@ private theorem measureETVDist_eagerImpl_run_le [DecidableEq Msg] (pair₁ pair�
   -- Each call costs at most `δ`: a stored pair costs nothing, a new one the distance of the laws.
   · let : MeasurableSpace ((S × R) × (Msg → Option (S × R))) := ⊤
     rcases t with (n | m) | m
-    · simp [isCall] at ht
+    · simp [isOracleCall] at ht
     · let : MeasurableSpace
           ((RoGameSpec Msg S R).Range (.inl (.inr m)) × (Msg → Option (S × R))) := ⊤
       exact (measureETVDist_map_le _ _ _ measurable_from_top).trans
@@ -256,8 +218,8 @@ private theorem measureETVDist_eagerImpl_run_le [DecidableEq Msg] (pair₁ pair�
   -- Coins are the same in both worlds.
   · rcases t with (n | m) | m
     · rfl
-    · simp [isCall] at ht
-    · simp [isCall] at ht
+    · simp [isOracleCall] at ht
+    · simp [isOracleCall] at ht
 
 /-! ## The real world is the eager world of real pairs -/
 
@@ -267,7 +229,8 @@ private def toCacheS [DecidableEq Msg] (e : Msg → Option (S × R)) : (Msg →�
 
 /-- The cache entry of a message is the first part of its pair. -/
 private theorem toCacheS_apply [DecidableEq Msg] (e : Msg → Option (S × R)) (m : Msg) :
-    (toCacheS e).toFn m = (e m).map Prod.fst := rfl
+    (toCacheS e).toFn m = (e m).map Prod.fst :=
+  rfl
 
 /-- Storing a pair caches its first part. -/
 private theorem toCacheS_update [DecidableEq Msg] (e : Msg → Option (S × R)) (m : Msg)
@@ -284,6 +247,7 @@ private theorem run_eagerImpl_realPair [DecidableEq Msg] [SampleableType S] (F :
     (he : ∀ m p, e m = some p → p.2 = F p.1) :
     (fun z => (z.1, toCacheS z.2)) <$> (eagerImpl (realPair F) t).run e =
       (((Msg →ₒ S).romImpl ∘ₛ realImplRo F) t).run (toCacheS e) := by
+  -- A coin is the same; a new message draws `s` in both; a stored pair gives `s` and `F s`.
   rcases t with (n | m) | m
   · simp [eagerImpl, realImplRo]
     rfl
@@ -317,6 +281,7 @@ private theorem realProbRo_eq_eager [DecidableEq Msg] [SampleableType S] (F : S 
       · simp only [eagerImpl, StateT.run_mk, support_map, Set.mem_image] at hz
         obtain ⟨w, hw, rfl⟩ := hz
         exact (mem_support_eagerLook hw).imp id fun h => ⟨m, w.1, h⟩
+    -- A new pair `(s, F s)` keeps the invariant.
     rcases key with h | ⟨m, p, hp, h⟩
     · rw [h]
       exact he
@@ -331,6 +296,7 @@ private theorem realProbRo_eq_eager [DecidableEq Msg] [SampleableType S] (F : S 
         rfl
       · rw [Function.update_of_ne hmm] at hm'
         exact he m' p' hm'
+  -- Under the invariant, forgetting the second parts maps an eager step to a real step.
   have hint : QueryImpl.IntertwinesOn inv (fun e => (pure (toCacheS e) : ProbComp _))
       (eagerImpl (realPair F)) ((Msg →ₒ S).romImpl ∘ₛ realImplRo F) :=
     QueryImpl.IntertwinesOn.of_evalDistEq fun t e he => by
@@ -339,6 +305,7 @@ private theorem realProbRo_eq_eager [DecidableEq Msg] [SampleableType S] (F : S 
       rfl
   have key := hint.evalDist_simulateQ_run hinv game (fun _ => none) (by simp [inv])
     (fun b _ => (pure (b = true) : ProbComp Prop))
+  -- The empty store gives the empty cache, so both runs start alike.
   unfold realProbRo romProb
   rw [← QueryImpl.simulateQ_compose]
   have h0 : toCacheS (fun _ => none : Msg → Option (S × R)) = ∅ := rfl
@@ -391,7 +358,7 @@ private noncomputable def flatImpl [DecidableEq Msg] [SampleableType S] [Samplea
     QueryImpl (RoGameSpec Msg S R)
       (StateT ((Msg →ₒ R).QueryCache × (Msg →ₒ S).QueryCache) ProbComp) :=
   fun t => StateT.mk fun qs => (fun z => (z.1.1, (z.2, z.1.2))) <$>
-    (simulateQ (Msg →ₒ R).romImpl ((idealImpl (simulator I) t).run qs.2)).run qs.1
+    (simulateQ (Msg →ₒ R).romImpl ((idealImpl (samplerSim I) t).run qs.2)).run qs.1
 
 /-- The cache of the random oracle onto `R` and the simulator's cache that a list gives. -/
 private def lazyCaches [DecidableEq Msg] (L : List (Msg × R × Option S)) :
@@ -401,16 +368,19 @@ private def lazyCaches [DecidableEq Msg] (L : List (Msg × R × Option S)) :
 
 /-- The random oracle's cache entry of a message is its `r`. -/
 private theorem lazyCaches_fst_apply [DecidableEq Msg] (L : List (Msg × R × Option S))
-    (m : Msg) : (lazyCaches L).1.toFn m = (lazyFind m L).map Prod.fst := rfl
+    (m : Msg) : (lazyCaches L).1.toFn m = (lazyFind m L).map Prod.fst :=
+  rfl
 
 /-- The simulator's cache entry of a message is its `s`, if any. -/
 private theorem lazyCaches_snd_apply [DecidableEq Msg] (L : List (Msg × R × Option S))
-    (m : Msg) : (lazyCaches L).2.toFn m = (lazyFind m L).bind Prod.snd := rfl
+    (m : Msg) : (lazyCaches L).2.toFn m = (lazyFind m L).bind Prod.snd :=
+  rfl
 
 /-- The search looks at the head first. -/
 private theorem lazyFind_cons [DecidableEq Msg] (m k : Msg) (v : R × Option S)
     (L : List (Msg × R × Option S)) :
-    lazyFind m ((k, v) :: L) = if k = m then some v else lazyFind m L := rfl
+    lazyFind m ((k, v) :: L) = if k = m then some v else lazyFind m L :=
+  rfl
 
 /-- A new message with only its `r` caches `r` in the random oracle alone. -/
 private theorem lazyCaches_cons_none [DecidableEq Msg] {m : Msg} {L : List (Msg × R × Option S)}
@@ -485,9 +455,11 @@ private theorem run_lazyImpl_lazyCaches [DecidableEq Msg] [SampleableType S] [Sa
     (fun z => (z.1, lazyCaches z.2)) <$> (lazyImpl I t).run L =
       (flatImpl I t).run (lazyCaches L) := by
   rcases t with (n | m) | m
+  -- A coin is the same in both.
   · simp [lazyImpl, flatImpl, idealImpl]
     rfl
-  · simp [lazyImpl, flatImpl, idealImpl, simulator]
+  -- A call to the primitive: a new message, a hashed one, or one with its `s`.
+  · simp [lazyImpl, flatImpl, idealImpl, samplerSim]
     cases hf : lazyFind m L with
     | none =>
       simp [lazyCaches_snd_apply, lazyCaches_fst_apply, hf, StateT.run_bind,
@@ -509,6 +481,7 @@ private theorem run_lazyImpl_lazyCaches [DecidableEq Msg] [SampleableType S] [Sa
         | some s => simp [lazyCaches_lazySet hf]
         | none =>
           simp [lazyCaches_lazySet hf, StateT.run_bind, OracleSpec.simulateQ_romImpl_liftM_run]
+  -- A hash call: a new message draws `r`, a listed one returns its `r`.
   · simp [lazyImpl, flatImpl, idealImpl]
     cases hf : lazyFind m L with
     | none => simp [lazyCaches_fst_apply, hf, lazyCaches_cons_none hf]
@@ -601,6 +574,7 @@ private theorem run_lazyImpl_bind_lazyFill [DecidableEq Msg] [SampleableType S]
     ((lazyImpl I t).run L >>= fun z => lazyFill I z.2 >>= fun e => pure (z.1, e)) =ᵈ
       (lazyFill I L >>= fun e => (eagerImpl (idealPair I) t).run e) := by
   rcases t with (n | m) | m
+  -- A coin is independent of the draws.
   · simp only [lazyImpl, eagerImpl, StateT.run_mk, map_eq_bind_pure_comp, bind_assoc,
       Function.comp_apply, pure_bind]
     exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
@@ -620,6 +594,7 @@ private theorem run_lazyImpl_bind_lazyFill [DecidableEq Msg] [SampleableType S]
       obtain ⟨r, o⟩ := v
       cases o with
       | some s =>
+        -- A message with its `s`: both return the stored `s`.
         simp only [lazyImpl, eagerImpl, StateT.run_mk, hf, pure_bind]
         refine OracleComp.EvalDistEq.bind_congr_of_support _ fun e he => ?_
         obtain ⟨s', hs', hss⟩ := lazyFill_eq_some I hf he
@@ -639,6 +614,7 @@ private theorem run_lazyImpl_bind_lazyFill [DecidableEq Msg] [SampleableType S]
         obtain ⟨s', hs', hss⟩ := lazyFill_eq_some I hs he
         obtain rfl := hss s rfl
         simp [eagerImpl, eagerLook, hs']
+  -- A hash call: a new message draws its pair, a listed one returns its `r`.
   · cases hf : lazyFind m L with
     | none =>
       have h1 : (lazyFill I L >>= fun e => (eagerImpl (idealPair I) (.inr m)).run e) =ᵈ
@@ -660,11 +636,11 @@ private theorem run_lazyImpl_bind_lazyFill [DecidableEq Msg] [SampleableType S]
 /-- The ideal world wins as often as the eager world of ideal pairs. -/
 private theorem romProb_romGame_eq_eager [DecidableEq Msg] [SampleableType S] [SampleableType R]
     (I : R → ProbComp (Option S)) (game : OracleComp (RoGameSpec Msg S R) Bool) :
-    romProb (romGame (simulator I) ∅ game) =
+    romProb (romGame (samplerSim I) ∅ game) =
       Pr{let b ← (simulateQ (eagerImpl (idealPair I)) game).run' (fun _ => none)}[b = true] := by
   -- The nested ideal world is one handler on the pair of caches.
   have hflat := OracleComp.simulateQ_run_simulateQ_run_evalDistEq (Msg →ₒ R).romImpl
-    (idealImpl (simulator I)) (flatImpl I) (fun t s q => by
+    (idealImpl (samplerSim I)) (flatImpl I) (fun t s q => by
       simp only [flatImpl, StateT.run_mk, Functor.map_map]
       simp) game ∅ ∅
   -- The lazy world maps to it by its caches.
@@ -685,6 +661,7 @@ private theorem romProb_romGame_eq_eager [DecidableEq Msg] [SampleableType S] [S
   have h4 := (EvalDistEq.bind_right ((simulateQ (lazyImpl I) game).run []) fun z =>
     OracleComp.EvalDistEq.bind_const (lazyFill I z.2)
       (pure (z.1 = true) : ProbComp Prop)).evalDist_eq
+  -- The empty list gives the empty caches and the empty store.
   have h0 : lazyCaches ([] : List (Msg × R × Option S)) = (∅, ∅) := rfl
   simp only [h0, pure_bind, lazyFill] at h2 h3
   have h5 := hflat.prEvent_eq (fun z => z.1.1 = true)
@@ -695,28 +672,26 @@ private theorem romProb_romGame_eq_eager [DecidableEq Msg] [SampleableType S] [S
   simp only [map_eq_bind_pure_comp, Function.comp_def]
   rw [← h3, h4, h2]
 
-/-- **Against the simulator of Brier et al., a game wins about as often in both worlds.**
-
-A game with `q` calls has chances at most `q ε` apart, with the simulator built on the sampler.
-
-This is the proof of Lemma 11 of Brier et al., with the simulator named. -/
-theorem IsGenAdmissible.romProb_simulator_close [DecidableEq Msg] [SampleableType S]
+/-- Against the simulator built on the sampler, a game wins about as often in both worlds. -/
+private theorem IsGenAdmissible.romProb_samplerSim_close [DecidableEq Msg] [SampleableType S]
     [SampleableType R] [Fintype S] [DecidableEq R] {F : S → R} {I : R → ProbComp (Option S)}
     {ε : ℝ} (h : IsGenAdmissible F I ε) (game : OracleComp (RoGameSpec Msg S R) Bool) {q : ℕ}
-    (hq : IsQueryBoundP game (isCall · = true) q) :
-    realProbRo F game ≤ romProb (romGame (simulator I) ∅ game) + q * ENNReal.ofReal ε ∧
-      romProb (romGame (simulator I) ∅ game) ≤ realProbRo F game + q * ENNReal.ofReal ε := by
+    (hq : IsQueryBoundP game (isOracleCall · = true) q) :
+    realProbRo F game ≤ romProb (romGame (samplerSim I) ∅ game) + q * ENNReal.ofReal ε ∧
+      romProb (romGame (samplerSim I) ∅ game) ≤ realProbRo F game + q * ENNReal.ofReal ε := by
   rw [realProbRo_eq_eager, romProb_romGame_eq_eager]
   let : MeasurableSpace (Bool × (Msg → Option (S × R))) := ⊤
   -- The two eager worlds differ by at most `ε` on each call.
   have htv := measureETVDist_eagerImpl_run_le (realPair F) (idealPair I)
     (measureETVDist_realPair_idealPair_le h) game hq (fun _ => none)
+  -- The chance of `true` reads the bit of the run, with its final state dropped.
   have hrun : ∀ pair : ProbComp (S × R),
       Pr{let b ← (simulateQ (eagerImpl pair) game).run' (fun _ => none)}[b = true] =
         Pr{let z ← (simulateQ (eagerImpl pair) game).run (fun _ => none)}[z.1 = true] := by
     intro pair
     simp [StateT.run'_eq]
   rw [hrun, hrun]
+  -- An event moves by at most the distance, in each direction.
   constructor
   · exact (prEvent_le_prEvent_add_measureETVDist _ _ _ measurable_from_top).trans
       (add_le_add le_rfl htv)
@@ -724,15 +699,32 @@ theorem IsGenAdmissible.romProb_simulator_close [DecidableEq Msg] [SampleableTyp
     exact (prEvent_le_prEvent_add_measureETVDist _ _ _ measurable_from_top).trans
       (add_le_add le_rfl htv)
 
+/-- **A game wins in the real world at most `q ε` more often than against the simulator.** -/
+theorem IsGenAdmissible.realProbRo_le_romProb_add [DecidableEq Msg] [SampleableType S]
+    [SampleableType R] [Fintype S] [DecidableEq R] {F : S → R} {I : R → ProbComp (Option S)}
+    {ε : ℝ} (h : IsGenAdmissible F I ε) (game : OracleComp (RoGameSpec Msg S R) Bool) {q : ℕ}
+    (hq : IsQueryBoundP game (isOracleCall · = true) q) :
+    realProbRo F game ≤ romProb (romGame (samplerSim I) ∅ game) + q * ENNReal.ofReal ε :=
+  (h.romProb_samplerSim_close game hq).1
+
+/-- **A game wins against the simulator at most `q ε` more often than in the real world.** -/
+theorem IsGenAdmissible.romProb_le_realProbRo_add [DecidableEq Msg] [SampleableType S]
+    [SampleableType R] [Fintype S] [DecidableEq R] {F : S → R} {I : R → ProbComp (Option S)}
+    {ε : ℝ} (h : IsGenAdmissible F I ε) (game : OracleComp (RoGameSpec Msg S R) Bool) {q : ℕ}
+    (hq : IsQueryBoundP game (isOracleCall · = true) q) :
+    romProb (romGame (samplerSim I) ∅ game) ≤ realProbRo F game + q * ENNReal.ofReal ε :=
+  (h.romProb_samplerSim_close game hq).2
+
 /-- **A generalized admissible encoding gives an indifferentiable hash**, Lemma 11 of Brier et al.
 
 A game with `q` calls tells the two worlds apart with chance at most `q ε`.
 
-Brier et al. state `2 q ε` in a distance twice this one, over twice as many calls. -/
+Brier et al. sum the gaps, twice the distance here, so their `2 q ε` is `4 q ε` here. -/
 theorem IsGenAdmissible.indifferentiableRo [DecidableEq Msg] [SampleableType S]
     [SampleableType R] [Fintype S] [DecidableEq R] {F : S → R} {I : R → ProbComp (Option S)}
     {ε : ℝ} (h : IsGenAdmissible F I ε) :
     IndifferentiableRo Msg F (fun q => q * ENNReal.ofReal ε) :=
-  ⟨_, ∅, simulator I, asksOnce_simulator I, fun game _ hq => h.romProb_simulator_close game hq⟩
+  ⟨_, ∅, samplerSim I, asksOnce_samplerSim I, fun game _ hq =>
+    ⟨h.realProbRo_le_romProb_add game hq, h.romProb_le_realProbRo_add game hq⟩⟩
 
 end EthLib.Cryptography.AdmissibleEncoding

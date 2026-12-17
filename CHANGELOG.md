@@ -11,12 +11,15 @@ Not yet released.
 
 - In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#6564](https://github.com/ethereum/EthLib/pull/6564), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
   `Cryptography/Proofs/AdmissibleEncoding.lean` (new) holds the admissible and generalized admissible encodings of Brier et al., Definitions 4 and 6, with the distance of VCVio.
-  `IsAdmissible.isGenAdmissible` is their Lemma 3 and `IsGenAdmissible.comp` their Lemma 12; `discreteTVDist_map_addMonoidHom` generalizes the regularity part of their Lemma 13 to any surjective group homomorphism.
-  Running times are not modelled, so a sampler need not be efficient.
+  `IsAdmissible.isGenAdmissible` is their Lemma 3, and `IsGenAdmissible.comp` their Lemma 12.
+  `discreteTVDist_map_addMonoidHom` and `isGenAdmissible_addMonoidHom` generalize their Lemma 13 to any surjective group homomorphism.
   `isGenAdmissible_uniformPreimageSampler` gives a surjective encoding with the sampler of uniform preimages, at its distance from regular.
-  `Cryptography/Proofs/AdmissibleHash.lean` (new) states the worlds and `IndifferentiableRo`.
-  `IsGenAdmissible.romProb_simulator_close` bounds every game with `q` calls by `q ε` against their simulator, and `IsGenAdmissible.indifferentiableRo` states it as their Lemma 11; with Lemma 3 it gives their Theorem 1.
-  `idealImpl`, `romGame` and `AsksOnce` (`Cryptography/Proofs/Indifferentiability.lean`) now take any primitive in place of the permutation, through `PrimGameSpec` (new); their uses do not change.
+  Running times are not modelled, so a sampler need not be efficient.
+  `IndifferentiableOn` (new, `Cryptography/Proofs/Indifferentiability.lean`) states indifferentiability for any primitive, and `Indifferentiable` is now its case of the permutation.
+  `IndifferentiableRo` (new, same file) is its case of a random oracle onto `S` as the primitive, with the real world of `F (h m)`.
+  `IsGenAdmissible.realProbRo_le_romProb_add` and `IsGenAdmissible.romProb_le_realProbRo_add` (new, `Cryptography/Proofs/AdmissibleHash.lean`) bound a game with `q` calls by `q ε` against the simulator of Brier et al.
+  `IsGenAdmissible.indifferentiableRo` (new, same file) is their Lemma 11; with Lemma 3 it gives their Theorem 1.
+  `idealImpl`, `romGame` and `AsksOnce` now take any primitive in place of the permutation, through `PrimGameSpec` (new); their uses do not change.
 
 - In Lean, the deposit contract of the execution chain, and the theorem that its deposit root is the SSZ root of the list of the deposit data ([#6553](https://github.com/ethereum/EthLib/pull/6553)).
   `Consensus/DepositContract.lean` (new) gives the storage of the contract, the checks and the event of a deposit, the climb of a new leaf through the stored nodes, and the deposit root.
