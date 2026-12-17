@@ -55,44 +55,46 @@ end Store
 
 namespace BeaconApi
 
-/--
-Consider a chain from the genesis state that deposits build, ending at the anchor state.
-
-In a store that the handlers build from it, the fork of each kept state is in the fork schedule.
--/
+/-- In a store over a chain from genesis, the fork of each kept state is in the fork schedule. -/
 theorem stateFork_mem_forkSchedule_of_reachable {checks : SignatureChecks} {genesisFork : Fork}
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
     {genesis : BeaconState preset genesisFork}
+    -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {phase0 : genesisFork = .phase0}
+    -- The genesis state is the Phase 0 state that the deposits build from an Eth1 block.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- A chain of slots, upgrades and blocks leads from the genesis state to the anchor state.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
       ⟨fork, anchorState⟩)
     {root : Root} {state : BeaconState preset fork}
+    -- The store keeps the state `state` after the block of root `root`.
     (stored : store.blockStates[root]? = some state) :
+    -- The versions and the epoch of the fork of that state are an entry of the fork schedule.
     stateFork state ∈ forkSchedule config := by
   rw [stateFork, reachable.blockState_forkVersions stored]
   exact forkVersions_mem_forkSchedule_of_genesis_chainSteps initialized steps
 
-/--
-Consider a chain from the genesis state that deposits build, ending at the anchor state.
-
-In a store that the handlers build from it, each named state has its fork in the fork schedule.
--/
+/-- In a store over a chain from genesis, each named state has its fork in the fork schedule. -/
 theorem stateFork_mem_forkSchedule_of_resolveStateId {checks : SignatureChecks}
     {genesisFork : Fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {genesis : BeaconState preset genesisFork}
+    -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {phase0 : genesisFork = .phase0}
+    -- The genesis state is the Phase 0 state that the deposits build from an Eth1 block.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- A chain of slots, upgrades and blocks leads from the genesis state to the anchor state.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨genesisFork, genesis⟩
       ⟨fork, anchorState⟩)
     {stateId : StateId} {root : Root} {state : BeaconState preset fork}
+    -- The identifier names the state `state` in the store, after the block of root `root`.
     (resolved : resolveStateId config store stateId = some (root, state)) :
+    -- The versions and the epoch of the fork of that state are an entry of the fork schedule.
     stateFork state ∈ forkSchedule config :=
   stateFork_mem_forkSchedule_of_reachable reachable initialized steps
     (blockStates_of_resolveStateId resolved)

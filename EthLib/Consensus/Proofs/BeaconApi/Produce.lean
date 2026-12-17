@@ -48,34 +48,44 @@ theorem consensusBlockValue_ok_iff {config : Config} {checks : SignatureChecks}
       cases same
       exact valued.symm⟩
 
-/-- The consensus value of a block is the rise of the proposer's balance, in Wei.
-
-The rise is over the operations and the sync aggregate of the block.
-
-The hypotheses are those under which the block rewards give that rise. -/
+/-- The consensus value of a block is the rise of the proposer's balance, in Wei. -/
 theorem consensusBlockValue_balance {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork} {value : Nat}
     {after : BeaconState preset fork} {validator : Validator}
+    -- The mixes must span more than the seed lookahead plus two epochs, as on mainnet and minimal.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The block applies to the state and gives the state `after`.
     (applied : processBlock config checks engine state block = .ok after)
+    -- The consensus value of the block is `value`.
     (valued : consensusBlockValue config checks engine state block = .ok value)
+    -- The proposer of the block is the validator `validator`.
     (found : state.validators.data[block.proposerIndex.toNat]? = some validator)
+    -- The proposer must have a balance.
     (held : block.proposerIndex.toNat < state.balances.data.size)
+    -- No proposer slashing of the block slashes the proposer.
     (unslashedByProposers : ∀ slashing ∈ block.body.proposerSlashings.data,
       slashing.signedHeader1.message.proposerIndex ≠ block.proposerIndex)
+    -- No attester slashing of the block slashes the proposer.
     (unslashedByAttesters : ∀ slashing ∈ block.body.attesterSlashings.data,
       block.proposerIndex ∉ slashingIndices slashing)
+    -- Before Electra, no deposit of the block may carry the proposer's key.
     (undeposited : ∀ before : fork < .pectra,
       ∀ deposit ∈ (block.body.deposits (Nat.lt_trans before (by decide))).data,
         deposit.data.pubkey ≠ validator.pubkey)
+    -- From Electra to Fulu, no consolidation request of the block may come from the proposer's key.
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
       ∀ request ∈ (block.body.executionRequests electra).consolidations.data,
         request.sourcePubkey ≠ validator.pubkey)
+    -- From Altair, the proposer's key holds no seat in the current sync committee.
     (unseated : ∀ altair : .altair ≤ fork,
       validator.pubkey ∉ (state.currentSyncCommittee altair).value.pubkeys.toList) :
+    -- The state that the operations of the block read is `start`.
     ∃ start balance final, stateBeforeOperations config checks engine state block = .ok start ∧
+      -- The proposer has the balance `balance` in it.
       start.balances.data[block.proposerIndex.toNat]? = some balance ∧
+      -- The proposer has the balance `final` after the block.
       after.balances.data[block.proposerIndex.toNat]? = some final ∧
+      -- Over the operations and the sync aggregate, the balance rises by the value, in Wei.
       final.toNat * GWEI_TO_WEI = balance.toNat * GWEI_TO_WEI + value := by
   obtain ⟨rewards, answered, rfl⟩ := consensusBlockValue_ok_iff.mp valued
   obtain ⟨start, balance, final, startOk, balanceOk, finalOk, risen⟩ :=
@@ -386,18 +396,20 @@ theorem selectPayload_eq_none_iff {feeRecipient : ExecutionAddress} {targetGasLi
     obtain ⟨listed, fits⟩ := List.mem_filter.mp eligible
     exact all bid listed fits accepted
 
-/-- A bid is chosen exactly when it is the first heaviest of the accepted bids that fit.
-
-It must also outweigh the local value, both in hundredths of a Wei, so the local payload wins a tie.
--/
+/-- The choice is the first heaviest accepted fitting bid, exactly when it beats the local value. -/
 theorem selectPayload_eq_some_iff {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {localValue : Nat} {bids : List CandidateBid} {bid : CandidateBid} :
+    -- The bid is chosen exactly when the parts below hold.
     selectPayload feeRecipient targetGasLimit localValue bids = some bid ↔
       (∃ pre post,
+        -- The bids that fit and that their terms accept are `pre`, then the bid, then `post`.
         (bids.filter (bidEligible feeRecipient targetGasLimit)).filter bidAccepted =
           pre ++ bid :: post ∧
+        -- Every bid before it weighs strictly less.
         (∀ other ∈ pre, bidWeight other < bidWeight bid) ∧
+        -- Every bid after it weighs at most as much.
         (∀ other ∈ post, bidWeight other ≤ bidWeight bid)) ∧
+      -- It outweighs the local value, both in hundredths of a Wei, so the local payload wins a tie.
       100 * localValue < bidWeight bid * GWEI_TO_WEI := by
   constructor
   · intro chosen
@@ -412,11 +424,16 @@ theorem selectPayload_eq_some_iff {feeRecipient : ExecutionAddress} {targetGasLi
 /-- A change of bids that keeps their signers, terms, values and fit keeps the choice. -/
 theorem selectPayload_map {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {localValue : Nat} {bids : List CandidateBid} {change : CandidateBid → CandidateBid}
+    -- The change keeps the signer of each bid.
     (signer : ∀ bid, (change bid).signer = bid.signer)
+    -- It keeps the terms of each bid.
     (terms : ∀ bid, (change bid).terms = bid.terms)
+    -- It keeps the value of each bid, with the execution payment counted up to its cap.
     (value : ∀ bid, cappedBidValue (change bid) = cappedBidValue bid)
+    -- It keeps whether each bid fits the fee recipient and the target gas limit.
     (fits : ∀ bid, bidEligible feeRecipient targetGasLimit (change bid) =
       bidEligible feeRecipient targetGasLimit bid) :
+    -- The choice among the changed bids is the change of the choice among the bids.
     selectPayload feeRecipient targetGasLimit localValue (bids.map change) =
       (selectPayload feeRecipient targetGasLimit localValue bids).map change := by
   have accepted : ∀ bid, bidAccepted (change bid) = bidAccepted bid := by
@@ -444,23 +461,24 @@ theorem selectPayload_map {feeRecipient : ExecutionAddress} {targetGasLimit : UI
     simp only [Option.map_some, Option.filter_some, weight]
     split <;> simp
 
-/-- A bid that passes the proposer's checks gives a candidate that fits the preferences they read.
-
-Those preferences, for the slot of the bid and its dependent root, exist once the checks pass.
-
-The candidate takes the parent gas limit that the checks read. -/
+/-- A bid that passes the proposer's checks gives a candidate fitting the preferences they read. -/
 theorem bidEligible_ofBid_of_validateBid {config : Config} {checks : SignatureChecks}
     {store : Store preset fork} {gloas : .glamsterdam ≤ fork} {parentHash : Hash32}
     {preferences : Slot × Root → Option ProposerPreferences} {parentGasLimit : UInt64}
     {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {terms : BidTerms} {bid : CandidateBid}
     {dependentRoot : Root} {known : ProposerPreferences}
+    -- From Gloas, the bid passes the checks of the proposer, with the parent gas limit given.
     (valid : BuilderApi.validateBid config checks store state gloas parentHash preferences
       parentGasLimit parentRequests signed = .ok ())
+    -- The dependent root of the shuffling, for the parent of the bid and the epoch of its slot.
     (root : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The preferences for the slot of the bid and that root, which exist once the checks pass.
     (found : preferences (signed.message.slot, dependentRoot) = some known)
+    -- The candidate made from the bid takes the parent gas limit that the checks read.
     (candidate : CandidateBid.ofBid state gloas signed terms parentGasLimit = .ok bid) :
+    -- The candidate pays the fee recipient and steps toward the target gas limit of `known`.
     bidEligible known.feeRecipient known.targetGasLimit bid = true := by
   obtain ⟨-, _, -, -, -, -, root', known', rootEq, foundEq, fee, -, -, -, -, -, gas, -, -⟩ :=
     BuilderApi.validateBid_ok_iff.mp valid
@@ -482,16 +500,18 @@ theorem cappedBidValue_cap {bid : CandidateBid} {payment : Gwei}
   simp only [cappedBidValue, builderBidValue]
   rw [Nat.min_eq_right a, Nat.min_eq_right r]
 
-/-- Changing the execution payments that reach their caps keeps the choice.
-
-Each such bid takes a new payment, also at or above its cap. -/
+/-- Changing the execution payments that reach their caps keeps the choice. -/
 theorem selectPayload_cap {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
     {localValue : Nat} {bids : List CandidateBid} {payment : CandidateBid → Gwei}
+    -- Each new payment is at or above the cap of its bid, set by the terms of that bid.
     (raised : ∀ bid, bid.terms.maxExecutionPayment ≤ payment bid) :
+    -- The change gives a new execution payment to each bid whose payment reaches its cap.
     let raise := fun bid : CandidateBid =>
       if bid.terms.maxExecutionPayment ≤ bid.executionPayment then
         { bid with executionPayment := payment bid }
+      -- A bid whose payment is below its cap stays as it is.
       else bid
+    -- The choice among the changed bids is the change of the choice among the bids.
     selectPayload feeRecipient targetGasLimit localValue (bids.map raise) =
       (selectPayload feeRecipient targetGasLimit localValue bids).map raise := by
   intro raise

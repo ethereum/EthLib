@@ -34,12 +34,18 @@ variable {preset : Preset} {fork : Fork} {context : SubmitContext preset fork} {
 /-- The loop that searches a list for a match gives whether some element matches. -/
 private theorem list_any_forIn {α : Type} (l : List α) (q : α → Bool) :
     (do
+      -- The loop runs over the list, with no answer at the start.
       let s ← forIn l ((none : Option Bool), ()) fun x _ =>
+        -- At an element that matches, it stops with the answer true.
         if q x = true then pure (ForInStep.done (some true, ()))
+        -- At any other element, it goes on with no answer.
         else pure (ForInStep.yield (none, ()))
+      -- The result is the answer of the loop, or false when it has none.
       match s.fst with
         | some r => pure r
-        | none => pure false : Id Bool) = l.any q := by
+        | none => pure false : Id Bool) =
+      -- That result is whether some element of the list matches.
+      l.any q := by
   induction l with
   | nil => rfl
   | cons a l ih =>
@@ -143,13 +149,14 @@ private theorem publish_gossip
     | ignore reason => simp [failureReason, levelFailure] at notRefused
     | reject reason => simp [failureReason, levelFailure] at notRefused
 
-/-- An object that is not refused passes its level, and gossip accepts its message.
-
-The messages seen after it are those after gossip accepts it. -/
+/-- An object that is not refused passes its level, and gossip accepts its message. -/
 theorem publish_passes
+    -- The answer to the object is no refusal, for any reason.
     (notRefused : ∀ reason,
       (publish context seen level message consensus rival integrate).1 ≠ .refused reason) :
+    -- With no gossip failure, the object passes the later checks of its level.
     levelFailure level none consensus rival = none ∧
+      -- Gossip accepts its message, and the messages seen after the object are those gossip gives.
       validateGossipMessage context.config context.checks context.setup context.blockHashOf seen
           context.store
         context.statuses context.currentTimeMs message =
@@ -252,20 +259,23 @@ theorem publishBlock_noRival {root : Root}
   have none := publish_rival_false notRefused
   simpa [blockHasRival, rooted] using none
 
-/-- A block that gossip accepts and that passes its level is broadcast.
-
-It is integrated exactly when the block handler succeeds, with the store of the handler. -/
+/-- A block that gossip accepts and that passes its level is broadcast. -/
 theorem publishBlock_of_pass {after : Seen}
+    -- The gossip checks accept the block, and the messages seen after them are `after`.
     (gossip : validateGossipMessage context.config context.checks context.setup context.blockHashOf
         seen
       context.store context.statuses context.currentTimeMs (.beaconBlock signed) =
         .ok (.accept, after))
+    -- The block passes the later checks of its level: consensus, then no rival in the store.
     (passes : levelFailure level none
       (fun _ => checkFailure "consensus" (blockConsensus context sources signed))
       (fun _ => blockHasRival context.store signed.message) = none) :
+    -- The answer follows the block handler of the fork choice, and the messages seen are `after`.
     publishBlock context sources seen level signed =
       match context.store.onBlock context.config context.checks sources signed with
+      -- When the handler succeeds, the block is integrated with the store of the handler.
       | .ok store => (.integrated, store, after)
+      -- When it fails, the block is broadcast but not integrated, and the store stays.
       | .error _ => (.broadcastNotIntegrated, context.store, after) :=
   publish_of_pass gossip passes
 
@@ -333,21 +343,24 @@ theorem publishEnvelope_noRival {block : BeaconBlock preset fork}
   have none := publish_rival_false notRefused
   simpa [envelopeHasRival, held] using none
 
-/-- An envelope that gossip accepts and that passes its level is broadcast.
-
-It is integrated exactly when the envelope handler succeeds, with the store of the handler. -/
+/-- An envelope that gossip accepts and that passes its level is broadcast. -/
 theorem publishEnvelope_of_pass {after : Seen}
+    -- The gossip checks accept the envelope, and the messages seen after them are `after`.
     (gossip : validateGossipMessage context.config context.checks context.setup context.blockHashOf
         seen
       context.store context.statuses context.currentTimeMs
         (.executionPayloadEnvelope gloas envelope) = .ok (.accept, after))
+    -- The envelope passes the later checks of its level: consensus, then no rival of its block.
     (passes : levelFailure level none
       (fun _ => checkFailure "consensus" (envelopeConsensus context sources gloas envelope))
       (fun _ => envelopeHasRival context.store envelope) = none) :
+    -- The answer follows the envelope handler of the fork choice; the messages seen are `after`.
     publishEnvelope context sources seen level gloas envelope =
       match context.store.onExecutionPayloadEnvelope context.config context.checks sources gloas
           envelope with
+      -- When the handler succeeds, the envelope is integrated with the store of the handler.
       | .ok store => (.integrated, store, after)
+      -- When it fails, the envelope is broadcast but not integrated, and the store stays.
       | .error _ => (.broadcastNotIntegrated, context.store, after) :=
   publish_of_pass gossip passes
 

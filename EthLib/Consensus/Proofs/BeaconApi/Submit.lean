@@ -224,19 +224,22 @@ theorem syncSubnets_pairwise : (syncSubnets context altair message).Pairwise (·
         obtain ⟨-, -, -, -, sorted, -⟩ := computeSubnetsForSyncCommittee_ok computed
         simpa only [syncSubnets, head, computed] using sorted
 
-/-- A validator that holds a seat gets the subnets of its seats.
-
-The seats are those of the sync committee that signs in the slot of the message.
-
-A subnet is among them exactly when a seat of the key of the validator falls in its subcommittee. -/
+/-- A validator that holds a seat gets the subnets of its seats. -/
 theorem mem_syncSubnets_of_seat {state : BeaconState preset fork} {validator : Validator}
     {committee : SyncCommittee preset}
+    -- The head state of the store is `state`.
     (head : context.store.headState context.config = .ok state)
+    -- The validator of the message is `validator` in that state.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
+    -- The sync committee that signs in the slot of the message is `committee`.
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
+    -- The key of the validator holds a seat in that committee.
     (seated : validator.pubkey ∈ committee.pubkeys.toList) :
+    -- A subnet is among those of the message exactly when the parts below hold.
     ∀ subnet, subnet ∈ syncSubnets context altair message ↔
+        -- The key of the validator holds the seat at some position of the committee.
         ∃ position, committee.pubkeys.toList[position]? = some validator.pubkey ∧
+          -- That seat falls in the subcommittee of the subnet.
           (position / syncSubcommitteeSize preset).toUInt64 = subnet := by
   generalize listed : (syncSubnetsOfPubkey committee validator.pubkey).mergeSort (· ≤ ·) =
     subnets
