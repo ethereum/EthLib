@@ -5421,6 +5421,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- From Hegotá on the PQ branch, `eth_feeHistory` reports the tips that frame transactions pay at settlement ([#6643](https://github.com/ethereum/EthLib/pull/6643)).
+  The method counted those tips as zero.
+  EthLib divides the tip that settlement credits to the coinbase by the gas used and rounds down to whole wei per gas.
+  In Lean, pass the chain configuration to `BlockRecord.tips`, `sortedTips` and `rewards` (`Execution/Rpc/Fees.lean`) for the blob price of the block.
+  Pass it also to `rewards_nil` and `rewards_sorted`.
+  `mem_rewards` and `getElem_rewards_eq_first_reaching` infer it from their hypotheses.
+  `ChainView.feeHistory_eq_ok` uses the configuration of the view.
+  `mem_rewards` gives the transaction index and its gas used along with the transaction.
+  Use `tipPerGas_frame` to relate the tip to settlement and `tipPerGas_of_not_frame` for the price less the base fee of a regular transaction.
+
 - In Lean and Python on the PQ branch, the consensus bindings verify aggregate STARK proofs with leanVM's verifier, protocol 6, instead of accepting every proof ([#6593](https://github.com/ethereum/EthLib/pull/6593), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   In Python, install the `pq` extra, which needs Python 3.11 or later: a call that reaches an aggregate proof raises without it.
   Blocks with attestations, attester slashings, gossip validation, pool and publish requests and fork choice replays reach such proofs.

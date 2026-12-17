@@ -22,7 +22,8 @@ open Lean (Json)
 open EthLib.Base
 open EthLib.Execution.Blocks
 open EthLib.Execution.Fees.BlobBaseFee (chainBlobSchedule getBaseFeePerBlobGas)
-open EthLib.Execution.Transactions (effectiveGasPrice maxBlobGasPerBlock)
+open EthLib.Execution.Transactions
+  (Transaction effectiveGasPrice frameDisbursement maxBlobGasPerBlock)
 open EthLib.Serialization.JsonRpc
 
 /-- A reward percentile as a decimal: its digits and its number of decimal places.
@@ -119,6 +120,27 @@ structure FeeHistory where
   reward : Option (List (List Nat))
   deriving DecidableEq, Repr
 
+/-- The effective priority fee per gas for `eth_feeHistory`.
+
+For a frame transaction, [EIP-8141][settlement] credits the tip on the gas actually used.
+
+The schema requires an integer, so EthLib rounds down to whole wei per gas.
+
+[settlement]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#transaction-settlement
+-/
+def tipPerGas (baseFee blobBaseFee : Nat) (tx : Transaction) (gasUsed : Nat) : Nat :=
+  match tx with
+  | .frame frame =>
+    -- EIP-8141, Fee budget. Let the fee check pass and the gas used stay within the maximum.
+    --
+    -- Then an escrow below the maximum fee covers the full tip.
+    --
+    -- So the maximum fee gives the same tip after the gas and blob fees burn.
+    let paid := frameDisbursement frame frame.fees.maxFee gasUsed baseFee blobBaseFee
+    paid.priorityFee / gasUsed
+  -- EIP-1559, Specification. Before London the base fee is 0, so the whole price is the tip.
+  | _ => effectiveGasPrice baseFee tx - baseFee
+
 namespace BlockRecord
 
 /-- The gas that each transaction of a block used: the growth of the cumulative gas of receipts. -/
@@ -129,26 +151,24 @@ def gasUsedList (r : BlockRecord) : List Nat :=
 
 /-- The effective tip per gas of each transaction of a block, with the gas that it used.
 
-The tip is the price per gas that the transaction pays, minus the base fee of the block.
-
 The list stops at the shorter of the transactions and the receipts. -/
-def tips (r : BlockRecord) : List (Nat × Nat) :=
-  -- The effective gas price minus the base fee, which is 0 before London.
-  --
-  -- So before London the tip is the whole gas price.
-  (r.block.transactions.map fun tx => effectiveGasPrice r.baseFee tx - r.baseFee).zip
-    r.gasUsedList
+def tips (r : BlockRecord) (config : ChainConfig) : List (Nat × Nat) :=
+  let blobBaseFee := r.blobGasPrice config
+  -- EIP-8141, Receipt Encoding. The same gas delta determines the frame tip and its weight.
+  List.zipWith (fun tx gas => (tipPerGas r.baseFee blobBaseFee tx gas, gas))
+    r.block.transactions r.gasUsedList
 
 /-- The tips of a block in ascending order, each with its gas. -/
-def sortedTips (r : BlockRecord) : List (Nat × Nat) :=
+def sortedTips (r : BlockRecord) (config : ChainConfig) : List (Nat × Nat) :=
   -- The transactions in ascending order of effective tip per gas, as the method sorts them.
-  r.tips.mergeSort fun a b => decide (a.1 ≤ b.1)
+  (r.tips config).mergeSort fun a b => decide (a.1 ≤ b.1)
 
 /-- The tip of a block at each percentile, weighted by gas used, or 0 for an empty block.
 
 The share is of the gas that the receipts of the block record. -/
-def rewards (r : BlockRecord) (ps : List Percentile) : List Nat :=
-  ps.map fun p => tipAt p (r.sortedTips.map (·.2)).sum 0 r.sortedTips
+def rewards (r : BlockRecord) (config : ChainConfig) (ps : List Percentile) : List Nat :=
+  let sorted := r.sortedTips config
+  ps.map fun p => tipAt p (sorted.map (·.2)).sum 0 sorted
 
 /-- The fork of the block after a block, at the next number and at the time `time`.
 
@@ -261,7 +281,7 @@ def feeHistory (v : ChainView) (count : Nat) (newest : BlockParam) (ps : List Pe
       gasUsedRatio := blocks.map fun r => (r.block.header.gasUsed, r.block.header.gasLimit)
       blobGasUsedRatio := blocks.map (·.blobGasRatio v.config)
       -- The tips at the percentiles, left out when none is requested.
-      reward := if ps.isEmpty then none else some (blocks.map (·.rewards ps)) }
+      reward := if ps.isEmpty then none else some (blocks.map (·.rewards v.config ps)) }
 
 /-- The base fee per gas of the block after the head, as `eth_baseFee` returns it.
 

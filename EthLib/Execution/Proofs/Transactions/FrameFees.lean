@@ -197,6 +197,24 @@ theorem frameDisbursement_priorityFee_le (tx : FrameTransaction)
       tx.fees.maxPriorityFeePerGas * gasUsed :=
   Nat.min_le_left _ _
 
+/-- With a passing budget and gas used within the maximum, escrow and maximum fee tip the same. -/
+theorem frameDisbursement_priorityFee_maxFee {tx : FrameTransaction}
+    {maxGas gasUsed baseFee blobBaseFee : Nat} {fees : FrameFees}
+    (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees) (hUsed : gasUsed ≤ maxGas) :
+    (frameDisbursement tx fees.maxCost gasUsed baseFee blobBaseFee).priorityFee =
+      (frameDisbursement tx tx.fees.maxFee gasUsed baseFee blobBaseFee).priorityFee := by
+  -- The base fee and the requested tip on the gas used are at most those on the maximum gas.
+  have hbase := Nat.mul_le_mul_right baseFee hUsed
+  have hbid := Nat.mul_le_mul_left tx.fees.maxPriorityFeePerGas hUsed
+  simp only [frameFees] at h
+  split at h
+  · cases h
+  · rename_i hfits
+    cases h
+    -- Either the escrow is the maximum fee or both cover the full tip after the burn.
+    simp only [frameDisbursement, requiredMaxFee] at hfits ⊢
+    omega
+
 private theorem priorityFee_endpoints (bid available base g cap : Nat)
     (h₁ : 1 ≤ g) (h₂ : g ≤ cap) (covered : base * cap ≤ available) :
     min (bid * g) (available - base * g) =

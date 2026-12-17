@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Rpc.Fees
 public import EthLib.Execution.Proofs.Rpc.View
+public import EthLib.Execution.Proofs.Transactions.FrameFees
 
 /-!
 # Proofs: the fee history
@@ -23,7 +24,10 @@ namespace EthLib.Execution.Rpc
 
 open EthLib.Base
 open EthLib.Execution.Blocks
-open EthLib.Execution.Transactions (effectiveGasPrice)
+open EthLib.Execution.FrameTransactions (FrameTransaction)
+open EthLib.Execution.Transactions
+  (Transaction FrameFees effectiveGasPrice frameDisbursement frameDisbursement_priorityFee_maxFee
+    frameFees)
 
 namespace ChainView
 
@@ -54,7 +58,7 @@ theorem feeHistory_eq_ok {v : ChainView} {count : Nat} {newest : BlockParam}
                 fun r => (r.block.header.gasUsed, r.block.header.gasLimit)
               blobGasUsedRatio := (v.feeHistoryBlocks count last).map (·.blobGasRatio v.config)
               reward := if ps.isEmpty then none
-                else some ((v.feeHistoryBlocks count last).map (·.rewards ps)) } := by
+                else some ((v.feeHistoryBlocks count last).map (·.rewards v.config ps)) } := by
   unfold feeHistory
   cases hp : percentilesIncreasing ps <;> cases hr : v.resolve newest with
   | error e => simp [bind, Except.bind, throw, throwThe, MonadExcept.throw]
@@ -255,6 +259,23 @@ theorem tipAt_eq_first_reaching {p : Percentile} {total : Nat}
         | zero => simpa using Nat.lt_of_not_ge h
         | succ j => simpa [Nat.add_assoc] using hearlier j (Nat.lt_of_succ_lt_succ hj)
 
+/-- A regular transaction gives its effective gas price less the base fee. -/
+theorem tipPerGas_of_not_frame {tx : Transaction} (h : tx.isFrame = false)
+    (baseFee blobBaseFee gasUsed : Nat) :
+    tipPerGas baseFee blobBaseFee tx gasUsed = effectiveGasPrice baseFee tx - baseFee := by
+  cases tx <;> first | rfl | cases h
+
+/-- If the fee check passes and gas used is within the maximum, the tip is the settled tip per gas.
+
+EthLib divides the amount credited to the coinbase by the gas used and rounds down. -/
+theorem tipPerGas_frame {tx : FrameTransaction} {maxGas gasUsed baseFee blobBaseFee : Nat}
+    {fees : FrameFees} (h : frameFees tx maxGas baseFee blobBaseFee = .ok fees)
+    (hUsed : gasUsed ≤ maxGas) :
+    tipPerGas baseFee blobBaseFee (.frame tx) gasUsed =
+      (frameDisbursement tx fees.maxCost gasUsed baseFee blobBaseFee).priorityFee / gasUsed := by
+  rw [frameDisbursement_priorityFee_maxFee h hUsed]
+  rfl
+
 namespace BlockRecord
 
 /-- The tip at a percentile of a nonempty list is the tip of one of its entries. -/
@@ -317,44 +338,45 @@ private theorem pairwise_of_increasing {f : Percentile → Nat}
     · exact hf _ _ h.1
     · exact Nat.le_trans (hf _ _ h.1) (ih.1 x hx)
 
-/-- Each reward of a block with transactions, and as many receipts, is a tip.
+/-- Each reward of a nonempty block with one receipt per transaction is a transaction's tip.
 
-It is the price per gas that one of its transactions pays, minus the base fee of the block. -/
-theorem mem_rewards {r : BlockRecord} {ps : List Percentile} {x : Nat}
+Its gas comes from the receipt at the same index. -/
+theorem mem_rewards {r : BlockRecord} {config : ChainConfig} {ps : List Percentile} {x : Nat}
     (hlen : r.receipts.length = r.block.transactions.length) (hne : r.block.transactions ≠ [])
-    (hx : x ∈ r.rewards ps) :
-    ∃ tx ∈ r.block.transactions, x = effectiveGasPrice r.baseFee tx - r.baseFee := by
+    (hx : x ∈ r.rewards config ps) :
+    ∃ (i : Nat) (tx : Transaction) (gas : Nat),
+      r.block.transactions[i]? = some tx ∧ r.gasUsedList[i]? = some gas ∧
+      x = tipPerGas r.baseFee (r.blobGasPrice config) tx gas := by
   simp only [rewards, List.mem_map] at hx
   obtain ⟨p, -, rfl⟩ := hx
   have hlenG : r.gasUsedList.length = r.block.transactions.length := by
     simp [gasUsedList, hlen]
-  have htips : r.tips.map (·.1) =
-      r.block.transactions.map fun tx => effectiveGasPrice r.baseFee tx - r.baseFee := by
-    simp [tips, List.map_fst_zip, hlenG]
-  have hperm : r.sortedTips.Perm r.tips := List.mergeSort_perm _ _
-  have hne' : r.sortedTips ≠ [] := by
+  have hperm : (r.sortedTips config).Perm (r.tips config) := List.mergeSort_perm _ _
+  have hne' : r.sortedTips config ≠ [] := by
     intro h0
     have := hperm.length_eq
     rw [h0] at this
     simp [tips, hlenG] at this
     exact hne (List.length_eq_zero_iff.mp this.symm)
-  have hm := (hperm.map (·.1)).subset (tipAt_mem p (r.sortedTips.map (·.2)).sum 0 _ hne')
-  rw [htips, List.mem_map] at hm
-  obtain ⟨tx, htx, heq⟩ := hm
-  exact ⟨tx, htx, heq.symm⟩
+  -- Undo the sort to read the transaction and its gas at the same index.
+  have hm := (hperm.map (·.1)).subset (tipAt_mem p ((r.sortedTips config).map (·.2)).sum 0 _ hne')
+  obtain ⟨pair, hpair, heq⟩ := List.mem_map.mp hm
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hpair
+  obtain ⟨tx, gas, htx, hgas, rfl⟩ := List.getElem?_zipWith_eq_some.mp hi
+  exact ⟨i, tx, gas, htx, hgas, heq.symm⟩
 
 /-- The rewards of a block without transactions are all 0. -/
-theorem rewards_nil {r : BlockRecord} (h : r.block.transactions = []) (ps : List Percentile) :
-    r.rewards ps = ps.map fun _ => 0 := by
+theorem rewards_nil {r : BlockRecord} (h : r.block.transactions = []) (config : ChainConfig)
+    (ps : List Percentile) : r.rewards config ps = ps.map fun _ => 0 := by
   simp [rewards, sortedTips, tips, h, tipAt]
 
 /-- Along strictly increasing percentiles, the rewards of a block do not decrease. -/
-theorem rewards_sorted (r : BlockRecord) {ps : List Percentile}
-    (hps : percentilesIncreasing ps = true) : (r.rewards ps).Pairwise (· ≤ ·) := by
-  have hs : r.sortedTips.Pairwise (fun a b => a.1 ≤ b.1) :=
+theorem rewards_sorted (r : BlockRecord) (config : ChainConfig) {ps : List Percentile}
+    (hps : percentilesIncreasing ps = true) : (r.rewards config ps).Pairwise (· ≤ ·) := by
+  have hs : (r.sortedTips config).Pairwise (fun a b => a.1 ≤ b.1) :=
     (List.pairwise_mergeSort (le := fun a b => decide (a.1 ≤ b.1))
       (fun _ _ _ h1 h2 => by simp only [decide_eq_true_eq] at *; omega)
-      (fun a b => by simpa using Nat.le_total a.1 b.1) r.tips).imp (by simp)
+      (fun a b => by simpa using Nat.le_total a.1 b.1) (r.tips config)).imp (by simp)
   exact pairwise_of_increasing (fun p q hpq => tipAt_mono hpq _ 0 _ hs) ps hps
 
 /-- Each reward is the tip of the first sorted transaction at which the gas reaches its share.
@@ -362,15 +384,16 @@ theorem rewards_sorted (r : BlockRecord) {ps : List Percentile}
 The block has a transaction with a receipt, and the percentile is from 0 to 100.
 
 The share is of the gas of all the sorted transactions. -/
-theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentile} {k : Nat}
-    (hk : k < ps.length) (hp : ps[k].num ≤ 100 * 10 ^ ps[k].exponent)
-    (hne : r.sortedTips ≠ []) :
-    ∃ (i : Nat) (hi : i < r.sortedTips.length),
-      (r.rewards ps)[k]'(by simpa [rewards] using hk) = r.sortedTips[i].1 ∧
-      ps[k].num * (r.sortedTips.map Prod.snd).sum ≤
-        ((r.sortedTips.take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
-      ∀ j < i, ((r.sortedTips.take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
-        ps[k].num * (r.sortedTips.map Prod.snd).sum := by
+theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {config : ChainConfig}
+    {ps : List Percentile} {k : Nat} (hk : k < ps.length)
+    (hp : ps[k].num ≤ 100 * 10 ^ ps[k].exponent) (hne : r.sortedTips config ≠ []) :
+    ∃ (i : Nat) (hi : i < (r.sortedTips config).length),
+      (r.rewards config ps)[k]'(by simpa [rewards] using hk) = (r.sortedTips config)[i].1 ∧
+      ps[k].num * ((r.sortedTips config).map Prod.snd).sum ≤
+        (((r.sortedTips config).take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
+      ∀ j < i,
+        (((r.sortedTips config).take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
+          ps[k].num * ((r.sortedTips config).map Prod.snd).sum := by
   obtain ⟨i, hi, htip, hreach, hearlier⟩ :=
     tipAt_eq_first_reaching (before := 0) hp hne (Nat.zero_add _).symm
   exact ⟨i, hi, by simpa [rewards] using htip, by simpa using hreach,
