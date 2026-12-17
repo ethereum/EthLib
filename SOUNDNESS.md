@@ -12395,9 +12395,25 @@ The theorem takes no fork bound: before Gloas the weight is zero, and the upgrad
 It takes `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
 Otherwise the RANDAO step of a block could replace the mix that the seed of its committees reads, so the block could weigh other attesters than those read before it.
 The voters are read on the state before each block, not as the committees of the slot on one fixed state.
-The theorem does not state that each voter is a member of a committee of the slot; Part 2 of #6515 needs that.
+The theorem does not state that each voter is a member of a committee of the slot; the withhold theorem below adds it.
 A voter whose vote several blocks carry may count with its balance before any of them.
-No theorem yet bounds the payment that the quorum releases by these voters, nor states withhold or reveal safety, which #6515 tracks.
+
+`Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) states the half of builder withhold safety of EIP-7732 about the votes, in the network model.
+A block that no up-to-date honest store of a committee member of its slot holds at the attestation deadline of that slot gets no honest same-slot vote in a run that holds it at that slot.
+So the weight of its payment grows along the run only by the stake of validators outside the honest set, each a member of a committee of the slot on the state before the block that carries its vote.
+An honest validator signs a vote only at that deadline, for the head of its up-to-date store, which is a block that the store holds.
+The model lets an honest validator sign only at the deadline; an attester of the guide that signs earlier, on receipt of the block, is not modelled.
+The theorem assumes `HonestVotesSent`: every vote of an honest validator for the block at its slot that a block of the run carries is a statement of a message sent in the execution.
+That bundles four facts that the run does not give, since its signature checks are a parameter.
+Signatures of honest validators are not forged, an honest validator signs only by sending, the index that the run reads is that validator, and a store reachable from the anchor reads the vote.
+A run that carries such an honest vote cast before the start of the execution breaks it.
+Together with the withholding hypothesis, the assumption holds exactly when the run carries no honest vote for the block at its slot, so the theorem shows what that absence gives, not why it holds.
+It also assumes that the slot is not 0, and that each state of a step of the run that reads a block root at the slot reads the root of the block.
+That says only that the chain of the run holds the block at the slot; no theorem yet derives it from one state, though each step keeps the roots of the past slots that it still records.
+The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
+To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.
+Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them, but proposer payment will.
+No theorem yet bounds the payment that the quorum releases by these voters, nor states proposer payment or reveal safety, which #6515 tracks.
 For that, the epoch step must keep the payments until its step of the payments, and the run must start where the weight is zero.
 
 The same facts bound the builder index of each queued withdrawal.
