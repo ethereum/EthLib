@@ -15,6 +15,7 @@ Not yet released.
   `callStep_callcode_value_low` (new, same file) gives its step.
   The frame pays as with enough value, and gets back the gas it would pass on, with the stipend of 2300.
   No existing statement changes.
+
 - In Lean and Python, the signed data of ERC-191 and the personal digest that `eth_sign` signs ([#6554](https://github.com/ethereum/EthLib/pull/6554)).
   `signedData`, `personalMessage` and `personalDigest` (new, `Execution/Transactions/SignedData.lean`) give the signed data of any version, that of version `0x45`, and its Keccak-256 hash.
   `decode_signedData` (new, `Execution/Proofs/Transactions/SignedData.lean`) shows that signed data never decodes as one RLP item, and gives the error of the decoder.
