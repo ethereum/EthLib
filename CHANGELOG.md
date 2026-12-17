@@ -5093,6 +5093,7 @@ Not yet released.
   `WithdrawalRequests.amountBytesCode_CODE` (new) places that code in the withdrawal contract.
   `extract_wordBytes_loadWord` (new, `Execution/Proofs/Evm/Logic/Known.lean`) gives the first `n` bytes of a word loaded from data, and `wordBytes_loadWord_eq_bufferBytes` (new) gives all 32.
   The main theorems of the EIP-7002, EIP-7251 and builder exit contracts do not change; each `dequeueStartCode_CODE` takes the width `1`.
+
 - In Lean and Python, the gossipsub router records the extensions of gossipsub v1.3 that each peer advertises in its first RPC, and names a score event for an Extensions control message in a later RPC ([#6562](https://github.com/ethereum/EthLib/pull/6562), fixes [#6541](https://github.com/ethereum/EthLib/issues/6541)).
   `RouterState.peerExtensions` (new, `Networking/Gossip/Router.lean`) holds them, and `receiveExtensions` (new) is the step of `receiveRpc` that fills it.
   The first RPC records them even when the graylist makes the router ignore it, since a compliant peer sends them once; an ignored RPC names no event.
