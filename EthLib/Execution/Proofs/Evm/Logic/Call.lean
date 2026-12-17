@@ -19,7 +19,7 @@ The rules under a specification of the callee code carry, with the gas of the ca
 
 Sources: EIP-150, EIP-161, EIP-2929, EIP-7702, EIP-8037 and EIP-8038.
 
-Out of scope: CREATE, CALLCODE with a value above the balance, and a call out of gas.
+Out of scope: CREATE and a call out of gas.
 -/
 
 @[expose] public section
@@ -475,6 +475,71 @@ theorem callStep_callcode_value (hfork : .berlin ≤ fork)
     hgas, Nat.not_lt.mpr hgas, Nat.not_lt.mpr hmin, hbal']
   simp at hl
   omega
+
+/-- The step of CALLCODE with more value than the current account holds sends no message.
+
+The caller pays the extra price and the growth of memory.
+
+It gets back the gas it would pass on, with the stipend of 2300.
+
+It pushes 0, keeps its output, and its return data is empty. -/
+theorem callStep_callcode_value_low (hfork : .berlin ≤ fork)
+    {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
+    (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
+    -- The current account holds less than the value, and the frame may be static.
+    (hbal : (evm.state.getAccount evm.message.currentTarget).balance < v)
+    (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          callValueCost fork v) +
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+    ∃ after, callStep .callcode evm = .ok (.next after) ∧
+      after.code = evm.code ∧ after.validJumpDestinations = evm.validJumpDestinations ∧
+      after.message = evm.message ∧ after.pc = evm.pc + 1 ∧ after.stack.val = 0 :: rest ∧
+      after.memory = memoryExtend evm.memory
+        (extendMemory evm.memory.size [(i, isz), (o, osz)]).expandBy ∧
+      after.gas = evm.gas - ((messageCallGas fork v g.toNat evm.gas
+          (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
+          (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+            callValueCost fork v)).cost +
+        (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) +
+        (messageCallGas fork v g.toNat evm.gas
+          (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
+          (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+            callValueCost fork v)).subCall ∧
+      after.running = evm.running ∧ after.error = evm.error ∧ after.output = evm.output ∧
+      after.returnData = .empty ∧
+      after.state = (evm.state.recordAccountRead (toAddressMasked a)).recordAccountRead
+        evm.message.currentTarget ∧
+      after.substate = { evm.substate with
+        accessedAddresses := evm.substate.accessedAddresses.insert (toAddressMasked a) } := by
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+    state, substate, error⟩
+  simp only at hst
+  subst hst
+  simp only at hcode hgas hbal ⊢
+  have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+    split
+    · exact hdel ‹_›
+    · rfl
+  have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
+  have hlen : rest.length ≠ STACK_LIMIT := by simp at hl; omega
+  -- CALLCODE pays in one charge at every fork, and refills no state gas, since it pays none.
+  generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+    callValueCost fork v = E at hgas ⊢
+  generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M at hgas ⊢
+  have hmin : min g.toNat (maxMessageCallGas (gas - M - E)) + E + M ≤ gas := by
+    have : maxMessageCallGas (gas - M - E) ≤ gas - M - E := Nat.sub_le _ _
+    omega
+  simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
+    Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, accessDelegation,
+    bindDelegation, accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+    callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas,
+    payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
+    finishCall, finishCallUsing, keepReads,
+    GasMeter.gasLeft, GasMeter.drain, hE, hM,
+    hgas, Nat.not_lt.mpr hgas, Nat.not_lt.mpr hmin, hbal, skipCall, refillStateGas, GasMeter.refill,
+    GasMeter.credit, pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
 
 /-- From Berlin to before Glamsterdam, a call pays 2600 for a cold address, 100 for a warm one. -/
 theorem callBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
@@ -1308,6 +1373,54 @@ theorem callValueLow (hfork : .berlin ≤ fork)
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
     (by simp only [hc, hpc, hbyte]; exact ofByte_of_decode (op := .call) rfl (Fork.frontier_le _))
     instruction_call messageInstruction_call]
+  exact hstep
+
+/-- CALLCODE with more value than the current account holds sends no message, and pushes 0. -/
+theorem callcodeValueLow (hfork : .berlin ≤ fork)
+    {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    {cold : Bool} {calleeCode : ByteArray} (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
+    -- The current account holds less than `v`, and the frame may be static.
+    (hbal : (state.getAccount message.currentTarget).balance < v)
+    (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The call pays as with enough value.
+    (hgas : (callBaseCost fork cold + callValueCost fork v) +
+      (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
+        gas) :
+    Hoare fork
+      (At code message pc
+        (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
+        memory gas state substate returnData)
+      (At code message (pc + 1) (0 :: rest)
+        -- The memory of the frame has grown for both ranges.
+        (memoryExtend memory
+          (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
+        (gas - ((messageCallGas fork v asked.toNat gas
+            (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
+            (callBaseCost fork cold + callValueCost fork v)).cost +
+          (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
+          -- The frame gets back the gas that it would pass on, with the stipend of 2300.
+          (messageCallGas fork v asked.toNat gas
+            (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
+            (callBaseCost fork cold + callValueCost fork v)).subCall)
+        ((state.recordAccountRead (toAddressMasked to)).recordAccountRead message.currentTarget)
+        { substate with
+          accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) }
+        -- The return data of the frame is empty.
+        .empty) := by
+  apply Triple.of_step
+  rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
+  subst hm hg hs hss hcold hmem
+  obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
+    callStep_callcode_value_low hfork hst hbal hcode hdel hgas
+  refine ⟨after, .next hrun ?_, by rw [a1, hc], by rw [a2, hj], a3, by rw [a4, hpc], a5, a6, a7,
+    by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11, ar⟩
+  rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
+    (by
+      simp only [hc, hpc, hbyte]
+      exact ofByte_of_decode (op := .callcode) rfl (Fork.frontier_le _))
+    instruction_callcode messageInstruction_callcode]
   exact hstep
 
 /-- The assumption that a call to no code and no precompile ends with no error and no output. -/
