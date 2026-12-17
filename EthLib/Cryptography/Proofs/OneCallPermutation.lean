@@ -215,8 +215,10 @@ theorem sum_range_div_le (G : ℕ → ℕ) (N Q : ℕ) :
 
 /-- A run from no cache that leaves at most `Q` pairs ends with the property rarely. -/
 theorem prEvent_bad_lazy_le {α : Type}
-    -- A computation with queries to a permutation, and a bound `Q`.
-    {oa : PermComp A α} {Q : ℕ}
+    -- A computation with uniform draws and queries to a permutation and its inverse.
+    {oa : PermComp A α}
+    -- A bound on the size of the final cache.
+    {Q : ℕ}
     -- Each lazy run from no cache ends with at most `Q` pairs in its cache.
     (hQ : ∀ z ∈ support ((simulateQ lazyPermImpl oa).run []), z.2.length ≤ Q)
     -- A property of caches that the empty cache lacks.

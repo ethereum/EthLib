@@ -17,6 +17,12 @@ Each oracle input carries its position, so a query can hit only the honest node 
 
 This is analogous to the tweaks of [SPHINCS+][sphincs] (Bernstein et al., CCS 2019, section 2).
 
+For example, `Q = 2^64` and `h = 32` with 32-byte digests give about `2^(-192)`.
+
+The bound is tight: retrying random leaves with the honest path wins with probability about `Q / N`.
+
+It covers one tree, as the oracle input has no tree address, and `T` trees give about `T * Q / N`.
+
 [sphincs]: https://eprint.iacr.org/2019/1086
 -/
 
@@ -154,11 +160,6 @@ theorem prEvent_secondPreimageGame_le [DecidableEq R] [SampleableType R]
       (secondPreimageGame leaves h adversary)).run ∅}[z.1 = true] ≤
         -- Here `N` is the number of possible answers.
         ((Q + h : Nat) : ℝ≥0∞) / Nat.card R := by
-  -- For example, `Q = 2^64` and `h = 32` with 32-byte digests give about `2^(-192)`.
-  --
-  -- The bound is tight: retrying random leaves with the honest path wins with chance about `Q / N`.
-  --
-  -- It covers one tree, as the oracle input has no tree address; `T` trees give about `T * Q / N`.
   classical
   -- Fix the honest tree's root `r` and cache `c₀`.
   rw [secondPreimageGame, simulateQ_bind, StateT.run_bind]

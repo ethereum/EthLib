@@ -466,20 +466,28 @@ theorem lookup_filter {β γ : Type} [BEq β] [LawfulBEq β] {l : List (β × γ
       cases kept : P (a, b) <;>
         simp [kept, List.lookup_cons, differ, tail]
 
-/-- A rebuild above level 0, without the monad: the node given, or the hash of the children.
-
-The left child receives the nodes below it, and the right child the others. -/
-theorem rebuild_go_succ_run (nodes : List (Position × α)) (l j : Nat) :
+/-- A rebuild above level 0, without the monad: the node given, or the hash of the children. -/
+theorem rebuild_go_succ_run
+    -- The nodes given, and the level and index of a node above level 0.
+    (nodes : List (Position × α)) (l j : Nat) :
+    -- The rebuild at level `l + 1` and index `j`, run, is the step below.
     (rebuild.go hash nodes (l + 1) j).run =
+      -- It looks the node up among the nodes given.
       match nodes.lookup ⟨l + 1, j⟩ with
+      -- A node given there is the result.
       | some node => some node
+      -- With no node given there, an empty list of nodes gives no result.
       | none =>
         if nodes.isEmpty then none else
+          -- Else it rebuilds the left child from the nodes given at or below that child.
           match (rebuild.go hash (nodes.filter fun e => (⟨l, 2 * j⟩ : Position).covers e.1)
               l (2 * j)).run,
+            -- It rebuilds the right child from the other nodes given.
             (rebuild.go hash (nodes.filter fun e => !(⟨l, 2 * j⟩ : Position).covers e.1)
               l (2 * j + 1)).run with
+          -- With both children, the result is their hash at the node.
           | some a, some b => some (hash ⟨l + 1, j⟩ a b).run
+          -- With a child missing, there is no result.
           | _, _ => none := by
   rw [rebuild.go]
   cases nodes.lookup ⟨l + 1, j⟩ with
@@ -927,7 +935,7 @@ theorem rebuild_go_succ
       (match nodes.lookup ⟨l + 1, j⟩ with
       -- A node given there is the result.
       | some node => pure (some node)
-      -- Otherwise an empty list of nodes gives no result.
+      -- With no node given there, an empty list of nodes gives no result.
       | none =>
         if nodes.isEmpty then pure none else do
           -- Else it rebuilds the left child from the nodes given at or below that child.

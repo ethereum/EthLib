@@ -197,7 +197,7 @@ private theorem toArray_foldl_flatten
     (indices : Array CellIndex) (cells : Array CosetEvals)
     -- There are as many cells as indices.
     (hlen : cells.size = indices.size) :
-    -- The flattening fold of the specification, as an array, is the flattening of the proofs.
+    -- The fold that writes each cell below 128 into its 64 slots gives the flattened cells.
     ((indices.zip cells).foldl (init := Vector.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
       fun acc (ci, cell) =>
         if hci : ci < CELLS_PER_EXT_BLOB then

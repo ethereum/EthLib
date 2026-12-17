@@ -222,13 +222,13 @@ theorem multiproofRoot_binding [DecidableEq α]
     (second : (multiproofRoot hash h opened values' helperValues').run = some root) :
     -- The two multiproofs open the same values.
     values = values' ∨
-      -- Or the search over the two rebuilds, from the root down, finds a collision.
+      -- Or the search over the two rebuilds finds a collision of the hash, from the root down.
       (findMultiproofCollision hash (opened.zip values ++ (helpers h opened).zip helperValues)
         (opened.zip values' ++ (helpers h opened).zip helperValues') h 0).isSome := by
   by_cases found : (findMultiproofCollision hash
       (opened.zip values ++ (helpers h opened).zip helperValues)
       (opened.zip values' ++ (helpers h opened).zip helperValues') h 0).isSome
-  -- A collision found is valid by the theorem above: two values break collision resistance.
+  -- A collision found gives the second case.
   · exact .inr found
   refine .inl (List.ext_getElem (by omega) fun i hi hi' => ?_)
   have hk : i < opened.length := by omega

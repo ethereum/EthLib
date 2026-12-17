@@ -170,7 +170,7 @@ theorem computeBlobKzgProof_eq
     {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
     -- A blob that decodes to the evaluations `poly`.
     {blob : Blob} {poly : Polynomial} (hblob : blobToPolynomial blob = .ok poly) :
-    -- There are 4096 evaluations `Q`.
+    -- Some evaluations `Q`, 4096 of them.
     ∃ Q : Polynomial, Q.size = FIELD_ELEMENTS_PER_BLOB ∧
       -- On the domain, `Q` is the quotient of the interpolant of `poly` at the blob challenge.
       (∀ i : Fin FIELD_ELEMENTS_PER_BLOB, Q[i.val]! =

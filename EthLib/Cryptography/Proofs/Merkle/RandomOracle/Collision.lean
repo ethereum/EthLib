@@ -397,9 +397,8 @@ theorem prEvent_findSecondPreimage_le [SampleableType R] [DecidableEq R]
           z.2 (w.position, w.y.1, w.y.2) = some (g (w.position, w.y.1, w.y.2))) :
     -- From an empty cache, the event has probability at most `Q * (Q / N)`, `N` the size of `R`.
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).romImpl oa).run ∅}[event z.1] ≤
+      -- A collision bound, not `Q / N`: the honest node may depend on earlier answers.
       Q * ((Q : ℝ≥0∞) / Nat.card R) := by
-  -- The honest node can depend on earlier answers, so the bound is a collision bound, not `q / N`.
-  --
   -- The event implies a collision of the final cache, which has the birthday bound.
   refine (prEvent_mono_of_support _ _ _ ?_).trans (prEvent_collision_le oa hQ)
   intro z hz he
