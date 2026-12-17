@@ -259,7 +259,7 @@ private theorem getD_storage (state : State) (a : Address) (key : Bytes32) :
 
 /-- The fields of a built answer: the address, the account fields and the keys in order. -/
 private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : Address}
-    -- The requested keys and the answer.
+    -- Take the requested keys and the answer.
     {keys : List StorageKey} {answer : AccountProof}
     -- The answer is the one that the state builds for the address and the keys.
     (hp : AccountProof.ofState hash state a keys = .ok answer) :
@@ -271,11 +271,11 @@ private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : 
       answer.balance = (state.accounts[a]?.getD EMPTY_ACCOUNT).balance ∧
       -- Its slots give the requested keys, in order.
       answer.storageProof.map (·.key) = keys ∧
-      -- The next part holds when the state has an account at the address.
+      -- When the state has an account at the address, the next fact holds.
       (state.accounts[a]?.isSome = true →
         -- The words of the slots are those of the storage at the keys, in order.
         answer.storageProof.map (·.value) = keys.map fun key => state.getStorage a key.slot) ∧
-      -- The last part holds when the state has no account at the address.
+      -- When the state has no account at the address, the next facts hold.
       (state.accounts[a]? = none →
         -- The code hash and the storage root of the answer are zero.
         answer.codeHash = Vector.replicate 32 0 ∧ answer.storageHash = Vector.replicate 32 0 ∧
@@ -401,7 +401,7 @@ theorem accountProof_of_le {v : ChainView} {a : Address} {keys : List StorageKey
 
 /-- When the proof query answers, it agrees with the account queries of the same block. -/
 theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey}
-    -- The block parameter and the answer.
+    -- Take the block parameter and the answer.
     {p : BlockParam} {answer : AccountProof}
     -- The proof query answers `answer` at the block that `p` names.
     (h : v.accountProof a keys p = .ok answer) :
@@ -411,7 +411,7 @@ theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey
       answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
       -- The parameter resolves to a block record `r`.
       ∃ r, v.resolve p = .ok (some r) ∧
-        -- The next part holds when the state after that block has an account at the address.
+        -- When the state after that block has an account at the address, the next fact holds.
         (r.state.accounts[a]?.isSome = true →
           -- The words of the answer are those of the one-key storage query, in order.
           keys.mapM (fun key => v.storageAt a key.slot p) =
@@ -443,15 +443,15 @@ theorem accountProof_absent {v : ChainView} {a : Address} {keys : List StorageKe
 
 /-- Completeness: at a canonical block of a valid view, the answer passes the check. -/
 theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool}
-    -- The view is valid.
+    -- The view follows the state transition, with the seal checked or not.
     (hv : v.Valid checkSeal)
-    -- The block parameter and a block record.
+    -- Take the block parameter and a block record.
     {p : BlockParam} {r : BlockRecord}
     -- The parameter resolves to the block of `r`.
     (hres : v.resolve p = .ok (some r))
     -- That block is on the canonical chain.
     (hr : r ∈ v.canonical)
-    -- The address, the requested keys and the answer.
+    -- Take the address, the requested keys and the answer.
     {a : Address} {keys : List StorageKey} {answer : AccountProof}
     -- The proof query answers `answer` at that block.
     (h : v.accountProof a keys p = .ok answer) :

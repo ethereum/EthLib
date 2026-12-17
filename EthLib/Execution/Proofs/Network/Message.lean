@@ -641,10 +641,9 @@ theorem accessListsResponse_eq_true_iff {expected : List Hash32} {request respon
     rintro i hashes lists rfl rfl
     exact absurd rfl (hne i hashes i lists rfl)
 
-/-- A Receipts answer passes exactly when it repeats the request ID and its lists follow the rule.
--/
+/-- A Receipts answer passes exactly when it repeats the request ID and its lists obey the rule. -/
 theorem receiptsResponse_eq_true_iff {version : EthVersion}
-    -- The receipt lists that the node holds by block hash, and the fields of both messages.
+    -- Take `stored`, the receipt lists that the node holds by block hash, and the message fields.
     {stored : Hash32 → Option (List Item)} {i j : UInt64} {firstIndex : Option Nat}
     {hashes : List Hash32} {lastIncomplete : Option Bool} {lists : List (List Item)} :
     -- The Receipts answer passes for the GetReceipts request.
@@ -652,7 +651,7 @@ theorem receiptsResponse_eq_true_iff {version : EthVersion}
         (receipts j lastIncomplete lists) = true ↔
       -- The answer repeats the request ID.
       i = j ∧
-        -- Its lists follow the rule of a node, with index 0 and a clear flag when absent.
+        -- Its lists follow the rule, with first index 0 and a clear flag by default.
         servesReceipts version stored (firstIndex.getD 0) hashes (lastIncomplete.getD false)
           lists = true ∧
         -- A set flag needs the message with its last list complete to overflow 10 MiB.
@@ -665,7 +664,7 @@ theorem receiptsResponse_eq_true_iff {version : EthVersion}
 
 /-- A set flag fails when the message with the last list complete fits in 10 MiB. -/
 theorem receiptsResponse_of_fits {version : EthVersion} {stored : Hash32 → Option (List Item)}
-    -- The fields of both messages and the bytes `data`.
+    -- Take the fields of both messages and the bytes `data`.
     {i j : UInt64} {firstIndex : Option Nat} {hashes : List Hash32} {lists : List (List Item)}
     {data : ByteArray}
     -- The message with the last list complete, for the blocks the answer covers, encodes to `data`.

@@ -57,7 +57,7 @@ theorem configObject_exists {s : ForkSchedule} {number time : Nat} {fork : Fork}
 theorem configObject_eq_ok {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
     -- The configuration at the block number and the activation time is `c`.
     (made : configObject s number time = .ok c) :
-    -- Its fork is the one active then, with a time of 0 standing for genesis.
+    -- Its fork is the one active at that time, or at genesis if the time is earlier.
     s.config.activeFork number (max s.genesisTime time) = some c.fork ∧
       -- Its activation time is the given time.
       c.activationTime = time ∧
@@ -228,7 +228,7 @@ theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
           -- The configuration at the last of these times is `c'`.
           configObject s v.head.block.header.number ((first :: rest).getLast (by simp)) =
             .ok c' ∧
-          -- The next one is `c` and the last one is `c'`.
+          -- The next configuration of the report is `c`, and the last one is `c'`.
           r.next = some c ∧ r.last = some c') := by
   unfold ChainView.configReport at made
   rcases hs : v.forkIdSchedule? with _ | s

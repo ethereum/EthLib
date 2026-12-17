@@ -55,7 +55,7 @@ theorem receiveEth_status_iff (s : ForkSchedule) (number timestamp : Nat) (sessi
 
 /-- In an active session, a response either answers a pending request or is unsolicited. -/
 private theorem receiveEth_active_response (s : ForkSchedule) (number timestamp : Nat)
-    -- The session, the Status of the peer, the message and its request ID.
+    -- Take the session, the Status of the peer, the message and its request ID.
     (session : EthSession) (st : Status) (m : Message) (i : UInt64)
     -- The peer's Status has arrived.
     (hs : session.remoteStatus = some st)
@@ -63,7 +63,7 @@ private theorem receiveEth_active_response (s : ForkSchedule) (number timestamp 
     (hi : m.responseId? = some i) :
     -- The session receives the message as follows.
     receiveEth s number timestamp session m =
-      -- If it answers a pending request, the oldest such request goes and its hashes are recorded.
+      -- If it answers a pending request, the oldest one goes and the message's hashes are recorded.
       if session.pending.any (Message.answers · m) = true then
         .ok ({ session with
               pending := session.pending.eraseP (Message.answers · m)
@@ -407,7 +407,7 @@ theorem run_announcedTxs (s : ForkSchedule) (number timestamp : Nat) (session ne
 
 /-- Each Transactions message of a run holds new transactions, at least one and none twice. -/
 theorem run_no_resend (s : ForkSchedule) (number timestamp : Nat) (session next : EthSession)
-    -- The events of the run, split around one Transactions message `txs` that this node sends.
+    -- Take the events of the run, split around one Transactions message `txs` that this node sends.
     (events before after : List EthEvent) (txs : List Encoded)
     -- The run of the events goes through, from `session` to `next`.
     (h : session.run s number timestamp events = some next)

@@ -111,7 +111,7 @@ private theorem kind_eq_four {k : UInt8} (h : k ≤ 4) (h0 : ¬k = 0) (h1 : ¬k 
 
 /-- A request makes a transaction exactly when it passes each check below. -/
 theorem exists_toTransaction_eq_ok_iff {tx : GenericTransaction} {chainId : UInt64}
-    -- The nonce, the gas limit and the fee cap that the call gives.
+    -- Take the nonce, the gas limit and the fee cap that the call gives.
     {nonce gas maxFee : Nat} :
     -- The request converts to some transaction exactly when every check below holds.
     (∃ t, tx.toTransaction chainId nonce gas maxFee = .ok t) ↔
@@ -193,7 +193,7 @@ theorem ethCall_sidecar (v : ChainView) (tx : GenericTransaction) (p : BlockPara
 
 /-- The fields of the transaction of a request, all at once, for the lemmas below. -/
 private theorem toTransaction_fields {tx : GenericTransaction} {chainId : UInt64}
-    -- The nonce, the gas limit and the fee cap that the call gives, and a transaction.
+    -- Take the nonce, the gas limit and the fee cap that the call gives, and a transaction.
     {nonce gas maxFee : Nat} {t : Transaction}
     -- The request converts to the transaction `t`.
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
@@ -282,7 +282,7 @@ theorem getD_typeFork_kind_le_iff {tx : GenericTransaction} {fork : Fork} (h : t
 
 /-- The transaction of a request is active at a fork exactly when each field it supplies is. -/
 theorem typeAddedAt_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
-    -- The nonce, the gas limit and the fee cap that the call gives, a transaction and a fork.
+    -- Take the nonce, the gas limit and the fee cap that the call gives, a transaction and a fork.
     {nonce gas maxFee : Nat} {t : Transaction} {fork : Fork}
     -- The request without its type, as the call reads it, converts to the transaction `t`.
     (h : { tx with type := none }.toTransaction chainId nonce gas maxFee = .ok t) :
@@ -538,11 +538,11 @@ private theorem transactionStart_ok {fork : Fork} {env : BlockEnvironment fork}
 theorem runTransaction_eq_transactionStart {fork : Fork} (Meter : Type) [GasMeter Meter]
     -- The gas meter obeys the laws of a gas meter.
     [LawfulGasMeter Meter]
-    -- The block environment and the state of the block so far.
+    -- Take the block environment and the state of the block so far.
     (env : BlockEnvironment fork) (block : BlockState)
-    -- What the transaction brings to its run, and the transaction.
+    -- Take what the transaction brings to its run, and the transaction.
     (included : Included) (tx : Transaction) :
-    -- The run is these steps, which build the message by the same start as a call.
+    -- The run is these steps, which build the message by the same steps as a call.
     runTransaction Meter env block included tx = (do
       let state := TransactionState.ofBlock block
       let sender := included.sender
@@ -620,7 +620,7 @@ private theorem prepareCall_error {v : ChainView} {tx : GenericTransaction} {p :
 
 /-- What a call ready to run holds. -/
 private theorem prepareCall_ok {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
-    -- The choices of the call and the prepared call.
+    -- Take the choices of the call and the prepared call.
     {c : CallChoices} {s : CallSetup}
     -- The call prepares to `s` for the request at the block parameter.
     (h : v.prepareCall tx p c = .ok s) :
@@ -764,7 +764,7 @@ theorem ethCall_eq_ok_iff {v : ChainView} {tx : GenericTransaction} {p : BlockPa
 
 /-- A prepared call resolves a block whose fork activates each field that can set the kind. -/
 theorem fields_active_of_prepareCall_eq_ok {v : ChainView} {tx : GenericTransaction}
-    -- The block parameter, the choices of the call and the prepared call.
+    -- Take the block parameter, the choices of the call and the prepared call.
     {p : BlockParam} {c : CallChoices} {s : CallSetup}
     -- The call prepares to `s`, whether its run later succeeds or reverts.
     (h : v.prepareCall tx p c = .ok s) :
@@ -785,7 +785,7 @@ theorem fields_active_of_prepareCall_eq_ok {v : ChainView} {tx : GenericTransact
 
 /-- A call that returns data meets the bounds of a prepared call on the fields of its kind. -/
 theorem fields_active_of_ethCall_eq_ok {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
-    -- The choices of the call and its output.
+    -- Take the choices of the call and its output.
     {c : CallChoices} {out : ByteArray}
     -- The call returns the data `out`.
     (h : v.ethCall tx p c = .ok out) :

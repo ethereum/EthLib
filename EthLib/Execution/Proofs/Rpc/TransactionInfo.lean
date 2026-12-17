@@ -28,9 +28,9 @@ open EthLib.Execution.Transactions
 
 /-- The object of a transaction of a block holds its context, its sender, its hash and its price. -/
 theorem _root_.EthLib.Execution.Rpc.BlockRecord.transactionInfo_eq_ok
-    -- The block, the index and the transaction.
+    -- Take the block, the index and the transaction.
     {r : BlockRecord} {index : Nat} {tx : Transaction}
-    -- The object of the transaction.
+    -- Take the object of the transaction.
     {info : TransactionInfo} :
     -- The object is `info` exactly when, for some sender and hash, the facts below hold.
     r.transactionInfo index tx = .ok info ↔
@@ -192,23 +192,23 @@ theorem transactionByBlockAndIndex_none {v : ChainView} {p : BlockParam} {index 
 
 /-- In a valid view, the run of a canonical block after the lowest applied each transaction. -/
 theorem Valid.applyTransaction_at
-    -- The view and whether its check covers the seals.
+    -- Take the view and whether its check covers the seals.
     {v : ChainView} {checkSeal : Bool}
     -- The view is valid.
     (hv : v.Valid checkSeal)
-    -- The position of the block before.
+    -- Take the position of the block before.
     {i : Nat}
     -- The block after it is canonical.
     (hi : i + 1 < v.canonical.length)
-    -- The index and the transaction.
+    -- Take the index and the transaction.
     {index : Nat} {tx : Transaction}
     -- The transaction sits at that index of the block.
     (htx : v.canonical[i + 1].block.transactions[index]? = some tx) :
     -- Some hashes, states and outputs of the body before and after the transaction exist.
     ∃ hashes state body, ∃ before next : BodyOutput v.canonical[i + 1].fork,
-      -- The hashes are those of the blocks up to the block before.
+      -- The hashes are those of the last 256 blocks at most, up to the block before.
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
-      -- The transfer of the DAO Fork, on the state of the block before, gives `state`.
+      -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
       -- The system calls at the start of the block, from `state`, give the body `body`.
@@ -236,15 +236,15 @@ theorem Valid.applyTransaction_at
 
 /-- In a valid view, the run of a canonical block after the lowest checked each transaction. -/
 theorem Valid.transactionInfo_inclusion
-    -- The view and whether its check covers the seals.
+    -- Take the view and whether its check covers the seals.
     {v : ChainView} {checkSeal : Bool}
     -- The view is valid.
     (hv : v.Valid checkSeal)
-    -- The position of the block before.
+    -- Take the position of the block before.
     {i : Nat}
     -- The block after it is canonical.
     (hi : i + 1 < v.canonical.length)
-    -- The index, the transaction and its object.
+    -- Take the index, the transaction and its object.
     {index : Nat} {tx : Transaction} {info : TransactionInfo}
     -- The transaction sits at that index of the block.
     (htx : v.canonical[i + 1].block.transactions[index]? = some tx)
@@ -252,9 +252,9 @@ theorem Valid.transactionInfo_inclusion
     (h : v.canonical[i + 1].transactionInfo index tx = .ok info) :
     -- Some hashes, states, an output before the transaction and an inclusion result exist.
     ∃ hashes state body, ∃ before : BodyOutput v.canonical[i + 1].fork, ∃ inc,
-      -- The hashes are those of the blocks up to the block before.
+      -- The hashes are those of the last 256 blocks at most, up to the block before.
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
-      -- The transfer of the DAO Fork, on the state of the block before, gives `state`.
+      -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
       -- The system calls at the start of the block, from `state`, give the body `body`.

@@ -497,12 +497,12 @@ theorem servesStorageRanges_of_none
 
 /-- With the state, an answer follows the rule exactly when its ranges follow the wanted ones. -/
 theorem servesStorageRanges_of_some
-    -- The slots that the node holds under each state root, the request and the wanted ranges.
+    -- Take the slots that the node holds under each state root, the request and the wanted ranges.
     {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
     {accounts : List Hash32} {start : Hash32} {wanted : List (List (RangeEntry ByteArray))}
     -- The node has the state and every requested account, and the request wants `wanted`.
     (h : storageRangesWanted storage root accounts start = some wanted)
-    -- The ranges and the proof of the answer.
+    -- Take the ranges and the proof of the answer.
     {slots : List (List (RangeEntry ByteArray))} {proof : List ByteArray} :
     -- The answer follows the rule.
     servesStorageRanges storage root accounts start slots proof = true ↔
@@ -624,21 +624,21 @@ theorem le_of_servesStorageRanges_single
 
 /-- A node with the root but without one of two requested accounts may not send a range. -/
 theorem servesStorageRanges_missing
-    -- The slots that the node holds under each state root, and the root.
+    -- Take the slots that the node holds under each state root, and the root.
     {storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray)))} {root : Hash32}
-    -- The slots of each account under the root.
+    -- Take the slots of each account under the root.
     {slotsOf : Hash32 → Option (List (RangeEntry ByteArray))}
     -- The node has the state of the root.
     (hroot : storage root = some slotsOf)
-    -- Two requested accounts and a range.
+    -- Take two requested accounts, `present` and `missing`, and a range.
     {present missing : Hash32} {range : List (RangeEntry ByteArray)}
     -- The node does not have the account `missing`.
     (hmissing : slotsOf missing = none)
-    -- The starting hash and the proof of the answer.
+    -- Take the starting hash and the proof of the answer.
     {start : Hash32} {proof : List ByteArray} :
     -- One range for the other account, `present`, does not follow the rule.
     servesStorageRanges storage root [present, missing] start [range] proof = false ∧
-      -- That range followed by an empty one does not follow it either: only the empty reply does.
+      -- That range followed by an empty range fails too, since the node must send the empty reply.
       servesStorageRanges storage root [present, missing] start [range, []] proof = false := by
   have hw : storageRangesWanted storage root [present, missing] start = none :=
     storageRangesWanted_eq_none_iff.mpr (.inr ⟨slotsOf, hroot, missing, by simp, hmissing⟩)

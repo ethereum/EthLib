@@ -423,7 +423,7 @@ theorem Valid.check_accessList {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
 theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool}
     -- The view follows the state transition, with the seal checked or not.
     (hv : v.Valid checkSeal)
-    -- The block parameter.
+    -- Take the block parameter.
     {p : BlockParam}
     -- The parameter is not the pending tag.
     (hne : p ≠ .tag .pending)
@@ -458,7 +458,7 @@ theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool}
 theorem Valid.dispatchMethod_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
     -- The view follows the state transition, with the seal checked or not.
     (hv : v.Valid checkSeal)
-    -- The JSON parameter and the block parameter.
+    -- Take the JSON parameter and the block parameter.
     {j : Json} {p : BlockParam}
     -- The JSON parameter reads as the block number, tag or hash `p`.
     (hj : blockNumberOrTagOrHash "block" j = .ok p)

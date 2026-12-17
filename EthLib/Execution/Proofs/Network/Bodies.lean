@@ -234,7 +234,7 @@ theorem checkBody_tooManyOmmers (hfork : ¬ .shapella ≤ fork) {header : Header
 theorem checkBody_tooManyOmmers_shapella
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
-    -- The header, the parts of the body and their bytes.
+    -- Take the header, the parts of the body and their bytes.
     {header : Header fork}
     {transactions withdrawals : Item} {tbytes bytes : ByteArray} {ommers : List Item}
     -- The ommers list holds three items.
@@ -389,8 +389,7 @@ theorem checkOmmers_hash {header : Header fork} {ommers : Encoded}
     Cryptography.Hash.Keccak.keccak256 ommers.bytes = header.ommersHash :=
   checkOmmersM_hash _ h
 
-/-- A body that passes is read as its transactions, its ommers, and its withdrawals from Shapella.
--/
+/-- A passing body reads as its transactions, its ommers, and its withdrawals from Shapella. -/
 theorem checkBodyM_eq_ok (hash : ByteArray → Hash32) {header : Header fork} {body : Encoded}
     -- The body passes its check with the plain hash.
     (h : (checkBodyM (m := Id) hash header body).run = .ok ()) :

@@ -190,9 +190,9 @@ theorem simulate_traceTransfers_of_plan {v : ChainView} {payload : SimulatePaylo
 
 /-- A simulation gives the same answer with transfers traced or not. -/
 theorem simulate_traceTransfers_of_base {v : ChainView} {payload : SimulatePayload}
-    -- The block parameter and the choices of the node.
+    -- Take the block parameter and the choices of the node.
     {p : BlockParam} {choices : SimulateChoices}
-    -- The active fork at the header of the base block of any plan is Glamsterdam or later.
+    -- The active fork at the header of the base block of each plan is Glamsterdam or later.
     (hBase : ∀ plan, v.planSimulate payload p choices = .ok plan →
       ∃ fork, v.config.activeFork plan.base.block.header.number
         plan.base.block.header.timestamp.toNat = some fork ∧ .glamsterdam ≤ fork)

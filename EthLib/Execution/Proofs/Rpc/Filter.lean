@@ -341,7 +341,7 @@ theorem filterBlocks_invalid {v : ChainView} {fromBlock toBlock : Option BlockPa
 
 /-- A range is valid exactly when its bounds resolve to numbers in order. -/
 theorem filterBlocks_range_eq_ok_iff {v : ChainView} {fromBlock toBlock : Option BlockParam}
-    -- The blocks that the range reads.
+    -- Take the blocks that the range reads.
     {blocks : List BlockRecord} :
     -- The range reads `blocks` exactly when the facts below hold.
     v.filterBlocks (.range fromBlock toBlock) = .ok blocks ↔

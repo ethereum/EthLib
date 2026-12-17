@@ -43,7 +43,7 @@ private theorem names_blockFields {fork : Fork} (size : Nat) (uncles : List Hash
 private theorem blockJson_ok {r : BlockRecord} {full : Bool} {j : Lean.Json}
     -- The writer gives the object `j` for the block, with full transactions or their hashes.
     (h : r.blockJson full = .ok j) :
-    -- The object is the header fields, then size, ommers, transactions, withdrawals from Shapella.
+    -- The object is the header fields, then the size, ommer hashes, transactions and withdrawals.
     ∃ size uncles transactions, j = Lean.Json.mkObj (headerFields r.hash r.block.header ++
         blockFields size uncles transactions r.block.withdrawals) ∧
       -- Without full transactions, the transactions are the list of their hashes.
@@ -54,7 +54,7 @@ private theorem blockJson_ok {r : BlockRecord} {full : Bool} {j : Lean.Json}
         transactions = listJson transactionInfoJson infos) ∧
       -- The size is the length of the RLP form of the block.
       r.size = .ok size ∧
-      -- The ommers are the hashes of the ommer headers, in order.
+      -- The list `uncles` holds the hashes of the ommer headers, in order.
       r.block.ommers.mapM (fun o => o.2.hash.mapError fun _ =>
         BlockRecord.encodingError "ommer hash") = .ok uncles := by
   unfold BlockRecord.blockJson at h

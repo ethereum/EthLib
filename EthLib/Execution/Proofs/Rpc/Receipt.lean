@@ -44,9 +44,9 @@ private theorem map_zipIdx_snd {α : Type} (l : List α) (f : Nat → Nat) :
 
 /-- The fields of a receipt object come from its transaction, its receipt and the block. -/
 theorem receiptInfo_eq_ok {r : BlockRecord} {config : ChainConfig}
-    -- The index of the transaction, the gas and the count of logs before it, and its receipt.
+    -- Take the index of the transaction, the gas and the count of logs before it, and its receipt.
     {index before firstLog : Nat} {tx : Transaction} {receipt : Receipt r.fork}
-    -- The receipt object.
+    -- Take the receipt object.
     {info : ReceiptInfo}
     -- The object is built for the transaction at `index` and its receipt.
     (h : r.receiptInfo config index before firstLog tx receipt = .ok info) :
@@ -546,17 +546,17 @@ theorem Valid.sum_gasUsed {v : ChainView} {checkSeal : Bool} (hv : v.Valid check
 
 /-- In a valid view, a receipt object has the effective gas price that the description gives. -/
 theorem Valid.effectiveGasPrice_receiptInfos {v : ChainView} {checkSeal : Bool}
-    -- The view is valid.
+    -- The view follows the state transition, with the seal checked or not.
     (hv : v.Valid checkSeal)
-    -- The position of the block before, in the canonical chain.
+    -- Take the position of the block before, in the canonical chain.
     {i : Nat}
     -- The block at position `i + 1` is a canonical block after the lowest.
     (hi : i + 1 < v.canonical.length)
-    -- The receipt objects of the block.
+    -- Take the receipt objects of the block.
     {infos : List ReceiptInfo}
     -- The receipt objects of that block are built.
     (h : v.canonical[i + 1].receiptInfos v.config = .ok infos)
-    -- A position in the block, its transaction and its receipt object.
+    -- Take a position in the block, its transaction and its receipt object.
     {k : Nat} {tx : Transaction} {info : ReceiptInfo}
     -- The block has the transaction `tx` at position `k`.
     (htx : v.canonical[i + 1].block.transactions[k]? = some tx)
@@ -584,17 +584,17 @@ theorem Valid.effectiveGasPrice_receiptInfos {v : ChainView} {checkSeal : Bool}
 
 /-- In a valid view, a sender buys the gas of a transaction at the prices of its receipt object. -/
 theorem Valid.buyGas_receiptInfos {v : ChainView} {checkSeal : Bool}
-    -- The view is valid.
+    -- The view follows the state transition, with the seal checked or not.
     (hv : v.Valid checkSeal)
-    -- The position of the block before, in the canonical chain.
+    -- Take the position of the block before, in the canonical chain.
     {i : Nat}
     -- The block at position `i + 1` is a canonical block after the lowest.
     (hi : i + 1 < v.canonical.length)
-    -- The receipt objects of the block.
+    -- Take the receipt objects of the block.
     {infos : List ReceiptInfo}
     -- The receipt objects of that block are built.
     (h : v.canonical[i + 1].receiptInfos v.config = .ok infos)
-    -- A position in the block, its transaction and its receipt object.
+    -- Take a position in the block, its transaction and its receipt object.
     {k : Nat} {tx : Transaction} {info : ReceiptInfo}
     -- The block has the transaction `tx` at position `k`.
     (htx : v.canonical[i + 1].block.transactions[k]? = some tx)

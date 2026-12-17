@@ -222,7 +222,7 @@ theorem response_eq_ok_iff {j : Json} {r : Response} :
       kvs.toList.lookup "jsonrpc" = some (.str "2.0") ∧
       -- The value of `id` is the identifier of the response.
       kvs.toList.lookup "id" = some (requestIdJson r.id) ∧
-      -- Either the outcome is a result, the value of `result`, and `error` is missing.
+      -- Either the outcome is the value of `result`, and `error` is missing.
       ((∃ result, r.outcome = .ok result ∧ kvs.toList.lookup "result" = some result ∧
           kvs.toList.lookup "error" = none) ∨
         -- Or `result` is missing, and the value of `error` reads as the error of the outcome.

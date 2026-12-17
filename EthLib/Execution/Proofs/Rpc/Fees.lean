@@ -39,7 +39,7 @@ private theorem forkAfter_ge (r : BlockRecord) (config : ChainConfig) (time : Na
 
 /-- A fee history succeeds exactly when its percentiles strictly increase. -/
 theorem feeHistory_eq_ok {v : ChainView} {count : Nat} {newest : BlockParam}
-    -- The reward percentiles and a fee history.
+    -- Take the reward percentiles and a fee history.
     {ps : List Percentile} {h : FeeHistory} :
     -- The request gives the history `h` exactly when the facts below hold.
     v.feeHistory count newest ps = .ok h ↔
@@ -48,15 +48,22 @@ theorem feeHistory_eq_ok {v : ChainView} {count : Nat} {newest : BlockParam}
       -- The node holds the newest block, as `last`.
       ∃ last, v.resolve newest = .ok (some last) ∧
         -- The history is that of the range of blocks that ends at `last`, field by field.
-        h = { oldestBlock := ((v.feeHistoryBlocks count last).head?.map
+        h = {
+              -- The oldest block is the number of the first block, or the one after `last`.
+              oldestBlock := ((v.feeHistoryBlocks count last).head?.map
                 (·.block.header.number)).getD (last.block.header.number + 1)
+              -- The base fees are those of the blocks, then the next one after `last`.
               baseFeePerGas :=
                 (v.feeHistoryBlocks count last).map (·.baseFee) ++ [last.nextBaseFee v.config]
+              -- The blob base fees are those of the blocks, then the next one after `last`.
               baseFeePerBlobGas := (v.feeHistoryBlocks count last).map (·.blobGasPrice v.config) ++
                 [last.nextBlobBaseFee v.config]
+              -- The gas ratios pair the gas used of each block with its gas limit.
               gasUsedRatio := (v.feeHistoryBlocks count last).map
                 fun r => (r.block.header.gasUsed, r.block.header.gasLimit)
+              -- The blob gas ratios are those of the blocks.
               blobGasUsedRatio := (v.feeHistoryBlocks count last).map (·.blobGasRatio v.config)
+              -- The rewards are absent with no percentile, else those of each block at `ps`.
               reward := if ps.isEmpty then none
                 else some ((v.feeHistoryBlocks count last).map (·.rewards ps)) } := by
   unfold feeHistory
@@ -381,10 +388,10 @@ theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentil
     ∃ (i : Nat) (hi : i < r.sortedTips.length),
       -- Reward `k` is the tip of transaction `i`.
       (r.rewards ps)[k]'(by simpa [rewards] using hk) = r.sortedTips[i].1 ∧
-      -- The gas up to and with `i` reaches percentile `k` of the gas of all sorted transactions.
+      -- The gas up to and including `i` reaches percentile `ps[k]` of the total gas.
       ps[k].num * (r.sortedTips.map Prod.snd).sum ≤
         ((r.sortedTips.take (i + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent ∧
-      -- The gas up to and with any earlier transaction is less than that percentile of the gas.
+      -- The gas up to and including any earlier transaction is below that percentile of the total.
       ∀ j < i, ((r.sortedTips.take (j + 1)).map Prod.snd).sum * 100 * 10 ^ ps[k].exponent <
         ps[k].num * (r.sortedTips.map Prod.snd).sum := by
   obtain ⟨i, hi, htip, hreach, hearlier⟩ :=

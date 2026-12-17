@@ -147,7 +147,7 @@ theorem checkStatus_range {version : EthVersion} {s : ForkSchedule} {number time
 
 /-- A node accepts a Status exactly when three conditions hold. -/
 theorem checkStatus_eq_ok_iff {version : EthVersion} {s : ForkSchedule} {number timestamp : Nat}
-    -- The Status of the peer.
+    -- Let `status` be the Status of the peer.
     {status : Status} :
     -- The node accepts the Status, whatever its network ID and genesis hash.
     checkStatus version s number timestamp status = .ok () ↔

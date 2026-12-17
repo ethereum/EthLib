@@ -65,7 +65,7 @@ def AccountRangeWitness.rangeEntry (a : AccountRangeWitness) : RangeEntry Item :
 
 /-- The account check accepts a range whose conversion and trie check succeed. -/
 private theorem verifyAccountRange_of_checks {root' start : Hash32}
-    -- The sent accounts, their full entries, the proof and the flag of more keys.
+    -- Take the sent accounts, their full entries, the proof and the flag of more keys.
     {accounts : List (RangeEntry Item)} {entries : List (Hash32 × ByteArray)}
     {proof : List ByteArray} {more : Bool}
     -- The answer holds an account or a proof node, so it is not the empty reply.
@@ -100,9 +100,9 @@ private theorem mapM_accountRangeWitness (data : List AccountRangeWitness) :
 
 /-- The honest nonempty AccountRange from a secured trie passes, or a node collision is found. -/
 theorem verifyAccountRange_complete {data sent : List AccountRangeWitness} {root' : Hash32}
-    -- The starting hash, the number of accounts sent, and the last account sent.
+    -- Take the starting hash, the number of accounts sent, and the last account sent.
     (start : Hash32) (count : Nat) {last : AccountRangeWitness}
-    -- The proof of the start, the proof of the last account, and the sent proof.
+    -- Take the proof of the start, the proof of the last account, and the sent proof.
     {first second proof : List ByteArray}
     -- The secured trie of the accounts has the root `root'`.
     (hroot : root keccak256 ⟨true, data.map AccountRangeWitness.trieEntry⟩ = .ok root')
@@ -165,7 +165,7 @@ theorem verifyAccountRange_complete {data sent : List AccountRangeWitness} {root
 
 /-- An empty honest AccountRange passes, or the node search returns a collision. -/
 theorem verifyAccountRange_complete_nil {data : List AccountRangeWitness} {root' : Hash32}
-    -- The starting hash, the proof of the start, and the sent proof.
+    -- Take the starting hash, the proof of the start, and the sent proof.
     (start : Hash32) {first proof : List ByteArray}
     -- The secured trie of the accounts has the root `root'`.
     (hroot : root keccak256 ⟨true, data.map AccountRangeWitness.trieEntry⟩ = .ok root')
@@ -211,7 +211,7 @@ theorem verifyAccountRange_complete_nil {data : List AccountRangeWitness} {root'
 
 /-- An honest whole state trie passes without a proof. -/
 theorem verifyAccountRange_whole {data : List AccountRangeWitness} {root' : Hash32}
-    -- The starting hash.
+    -- Take the starting hash.
     (start : Hash32)
     -- The secured trie of the accounts has the root `root'`.
     (hroot : root keccak256 ⟨true, data.map AccountRangeWitness.trieEntry⟩ = .ok root')
@@ -249,7 +249,7 @@ def storageRangeEntries (data : List (ByteArray × ByteArray)) : List (RangeEntr
 
 /-- The whole secured storage trie passes the range check without a proof. -/
 private theorem verifyRange_storage_whole {data : List (ByteArray × ByteArray)}
-    -- The root of the storage trie and the start of the range.
+    -- Take the root of the storage trie and the start of the range.
     {root' start : Hash32}
     -- The secured trie of the slots has the root `root'`.
     (hroot : root keccak256 ⟨true, data⟩ = .ok root')
@@ -273,15 +273,15 @@ private theorem verifyRange_storage_whole {data : List (ByteArray × ByteArray)}
 
 /-- The storage check passes when each earlier range is whole and the last range passes. -/
 private theorem verifyStorageRanges_of_checks {roots : List Hash32} {start first : Hash32}
-    -- The sent ranges and the sent proof.
+    -- Take the sent ranges and the sent proof.
     {slots : List (List (RangeEntry ByteArray))} {proof : List ByteArray}
-    -- The root and the slots of the last range, and the flag of more keys.
+    -- Take the root and the slots of the last range, and the flag of more keys.
     {lastRoot : Hash32} {lastRange : List (RangeEntry ByteArray)} {more : Bool}
     -- The answer holds at least one range.
     (hslots : slots ≠ [])
     -- The answer holds at most one range for each requested account.
     (hlength : slots.length ≤ roots.length)
-    -- Each range starts at the start for one requested account, and at the zero hash otherwise.
+    -- Each range starts at the requested start for one account, and at the zero hash for several.
     (hfirst : first = if roots.length = 1 then start else Vector.replicate 32 0)
     -- The last answered range has the root `lastRoot` and the slots `lastRange`.
     (hlast : (roots.zip slots).getLast? = some (lastRoot, lastRange))
@@ -324,9 +324,9 @@ private theorem verifyStorageRanges_of_checks {roots : List Hash32} {start first
 private theorem verifyStorageRanges_of_secured_last
     -- These are the whole tries that the answer sends before its last range, which may be partial.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
-    -- The last trie's root, the requested start, the range start, and the accounts after it.
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
-    -- The slots of the last range, the sent proof and the flag of more keys.
+    -- Take the slots of the last range, the sent proof and the flag of more keys.
     (lastRange : List (RangeEntry ByteArray)) (proof : List ByteArray) (more : Bool)
     -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start
@@ -369,11 +369,11 @@ private theorem verifyStorageRanges_of_secured_last
 theorem verifyStorageRanges_complete
     -- These are the whole tries that the answer sends before its last range, which may be partial.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
-    -- The last trie's root, the requested start, the range start, and the accounts after it.
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
-    -- The slots of the last trie, the slots sent from it, and their number.
+    -- Take the slots of the last trie, the slots sent from it, and their number.
     {data sent : List (ByteArray × ByteArray)} (count : Nat)
-    -- The last slot sent, the two proofs of the last range, and the sent proof.
+    -- Take the last slot sent, the two proofs of the last range, and the sent proof.
     {last : ByteArray × ByteArray} {left right proof : List ByteArray}
     -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start
@@ -437,9 +437,9 @@ theorem verifyStorageRanges_complete
 theorem verifyStorageRanges_complete_nil
     -- These are the whole tries that the answer sends before its last range, which may be partial.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
-    -- The last trie's root, the requested start, the range start, and the accounts after it.
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
-    -- The slots of the last trie, the proof of the range start, and the sent proof.
+    -- Take the slots of the last trie, the proof of the range start, and the sent proof.
     {data : List (ByteArray × ByteArray)} {left proof : List ByteArray}
     -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start
@@ -485,11 +485,11 @@ theorem verifyStorageRanges_complete_nil
 
 /-- An honest storage answer containing only whole tries passes without a proof. -/
 theorem verifyStorageRanges_whole
-    -- These are the whole tries that the answer sends before its last range, which may be partial.
+    -- These are the whole tries that the answer sends before the last trie.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
-    -- The last trie's root, the requested start, the range start, and the accounts after it.
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
-    -- The slots of the last trie.
+    -- Take the slots of the last trie.
     {data : List (ByteArray × ByteArray)}
     -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start

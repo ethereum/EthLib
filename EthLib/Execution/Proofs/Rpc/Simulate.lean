@@ -314,7 +314,7 @@ theorem checkOrder_planBlocks_of_none {blockTime : Nat} (hbt : 0 < blockTime)
 theorem checkOrder_planBlocks_iff {blockTime : Nat}
     -- The block time is positive.
     (hbt : 0 < blockTime)
-    -- The number and the time of the base block, and the blocks of the request.
+    -- Take the number and the time of the base block, and the blocks of the request.
     (number time : Nat) (cs : List BlockStateCall) :
     -- The order check of the plan after the base block passes exactly when two facts hold.
     checkOrder blockTime number time (planBlocks blockTime number time cs) = .ok () ↔

@@ -68,7 +68,7 @@ private theorem mapM_consensusOfItem_of_stateTransitionWith {chain : BlockChain}
 
 /-- From eth/69, the wire forms of the receipts of a block that passes its transition complete. -/
 theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
-    -- The block, its result and the version.
+    -- Take the block, its result and the version.
     {block : Block fork Transaction} {checkSeal : Bool}
     {result : BodyResult fork} {version : EthVersion}
     -- The version is eth/69 or later.
@@ -76,7 +76,7 @@ theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
     -- The block passes its transition on the chain, with the result `result`.
     (checked : stateTransitionWith .none chain block checkSeal =
       .ok result)
-    -- The gas limits, the held receipts, the last part and its first index.
+    -- Take the gas limits, the held receipts, the last part and its first index.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
     {firstIndex : Nat}
     -- With the flag clear, the part continues the held receipts, and before eth/70 none are held.
@@ -106,7 +106,7 @@ theorem receiveReceiptsPart_of_stateTransitionWith {chain : BlockChain}
 
 /-- From eth/70, when a run of receipt parts completes for a block that passes its transition. -/
 theorem receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith {chain : BlockChain}
-    -- The block, its result and the version.
+    -- Take the block, its result and the version.
     {block : Block fork Transaction} {checkSeal : Bool}
     {result : BodyResult fork} {version : EthVersion}
     -- The version is eth/70 or later.
@@ -158,13 +158,13 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith {chain :
 
 /-- A list that completes against a block that passes its transition is bound to its bytes. -/
 theorem receiveReceiptsPart_bytes_of_stateTransitionWith {chain : BlockChain}
-    -- The block, its result and the version, which may be any version.
+    -- Take the block, its result and the version, which may be any version.
     {block : Block fork Transaction} {checkSeal : Bool}
     {result : BodyResult fork} {version : EthVersion}
     -- The block passes its transition on the chain, with the result `result`.
     (checked : stateTransitionWith .none chain block checkSeal =
       .ok result)
-    -- The gas limits, the held receipts, the last part, the list and the receipts it reads as.
+    -- Take the gas limits, the held receipts, the last part, the list and the receipts it reads as.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
     {firstIndex : Nat} {items : List Item} {decoded : List (UInt8 × Receipt fork)}
     -- The node reads the last part with the flag clear, and the list completes with `items`.
@@ -182,6 +182,7 @@ theorem receiveReceiptsPart_bytes_of_stateTransitionWith {chain : BlockChain}
       (peerBytes = blockBytes ∨ ∃ pair,
         -- Or the search over them finds a Keccak-256 collision in the proofs of one index.
         findIndexedCollision keccak256 peerBytes blockBytes = some pair ∧
+          -- The two nodes of the pair differ and have the same hash.
           IsCollision keccak256 pair) := by
   obtain ⟨-, -, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
   have peerRoot := (receiptsMatch_eq_true_iff_of_mapM read).mp
@@ -192,10 +193,9 @@ theorem receiveReceiptsPart_bytes_of_stateTransitionWith {chain : BlockChain}
   exact ⟨peerBytes, blockBytes, peerEncoded, blockEncoded,
     indexedRoot_binding peerIndexed blockIndexed⟩
 
-/-- From eth/69, a list that completes against a block that passes its transition is bound to it.
--/
+/-- From eth/69, a list that completes against a block passing its transition is bound to it. -/
 theorem receiveReceiptsPart_binding_of_stateTransitionWith {chain : BlockChain}
-    -- The block, its result and the version.
+    -- Take the block, its result and the version.
     {block : Block fork Transaction} {checkSeal : Bool}
     {result : BodyResult fork} {version : EthVersion}
     -- The version is eth/69 or later.
@@ -203,7 +203,7 @@ theorem receiveReceiptsPart_binding_of_stateTransitionWith {chain : BlockChain}
     -- The block passes its transition on the chain, with the result `result`.
     (checked : stateTransitionWith .none chain block checkSeal =
       .ok result)
-    -- The gas limits, the held receipts, the last part, the list and the receipts it reads as.
+    -- Take the gas limits, the held receipts, the last part, the list and the receipts it reads as.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part : List (Item × Nat)}
     {firstIndex : Nat} {items : List Item} {decoded : List (UInt8 × Receipt fork)}
     -- The node reads the last part with the flag clear, and the list completes with `items`.
@@ -225,6 +225,7 @@ theorem receiveReceiptsPart_binding_of_stateTransitionWith {chain : BlockChain}
           .ok blockBytes ∧
         -- The search over those bytes finds a Keccak-256 collision in the proofs of one index.
         findIndexedCollision keccak256 peerBytes blockBytes = some pair ∧
+          -- The two nodes of the pair differ and have the same hash.
           IsCollision keccak256 pair := by
   obtain ⟨-, -, -, bodyOk, checksOk⟩ := stateTransitionWith_eq_ok.mp checked
   have wireRead := mapM_consensusOfItem_of_stateTransitionWith versionOk checked
@@ -371,11 +372,11 @@ private theorem encode_wireReceipt_exists {r : WireReceipt fork}
 
 /-- Each receipt of a body that runs has the logs of its transaction, which its gas pays for. -/
 private theorem applyTransactions_receipt_logs {env : Evm.BlockEnvironment fork}
-    -- The body state, the transactions and the output of the run.
+    -- Take the body state, the transactions and the output of the run.
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
     -- The transactions run on the body with the output `output`.
     (h : applyTransactions env body transactions = .ok output)
-    -- An index `i`.
+    -- Take an index `i`.
     (i : Nat)
     -- There is a receipt at index `i`.
     (hi : i < output.receipts.length) :
@@ -458,13 +459,13 @@ private theorem cumulativeGasUsed_lt_of_stateTransitionWith {chain : BlockChain}
 
 /-- Each receipt of a block that passes its transition has a wire form within EIP-7975's bound. -/
 theorem WireReceipt.encode_size_le_of_stateTransitionWith {chain : BlockChain}
-    -- The block and its result.
+    -- Take the block and its result.
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
     -- The block passes its transition on the chain, with the result `result`.
     (checked : stateTransitionWith .none chain block checkSeal = .ok result)
     -- Before Fusaka, assume the gas limit of the block below `2^64`.
     (hGas : fork < .fusaka → block.header.gasLimit < 2 ^ 64)
-    -- An index `i`.
+    -- Take an index `i`.
     (i : Nat)
     -- There is a receipt at index `i`.
     (hi : i < result.output.receipts.length) :
@@ -511,19 +512,19 @@ private theorem forall₂_getElem {α β : Type} {R : α → β → Prop} :
 
 /-- The wire forms of the receipts of a block that passes its transition pass EIP-7975's checks. -/
 theorem checkPartialReceipts_of_stateTransitionWith {chain : BlockChain}
-    -- The block and its result.
+    -- Take the block and its result.
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}
     -- The block passes its transition on the chain, with the result `result`.
     (checked : stateTransitionWith .none chain block checkSeal = .ok result)
     -- Before Fusaka, assume the gas limit of the block below `2^64`.
     (hGas : fork < .fusaka → block.header.gasLimit < 2 ^ 64)
-    -- The items and their sizes.
+    -- Take the items and their sizes.
     {items : List Item} {sizes : List Nat}
     -- The items are a prefix of the wire forms.
     (first : items <+: (result.output.receipts.map WireReceipt.ofConsensus).map Codec.toItem)
     -- Each size is that of the encoding of its item.
     (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) items sizes)
-    -- A supplied block gas limit.
+    -- Take a supplied block gas limit.
     {blockGasLimit : Nat}
     -- Assume the sizes add up to at most that limit divided by 8, rounded down.
     (total : sizes.sum ≤ blockGasLimit / 8) :
@@ -564,7 +565,7 @@ private theorem forall₂_map_fst_snd {α β : Type} {R : α → β → Prop} :
 
 /-- From eth/70, when a run of receipt parts completes for a block that passes its transition. -/
 theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
-    -- The chain, the block, its result and the version.
+    -- Take the chain, the block, its result and the version.
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}
     {result : BodyResult fork} {version : EthVersion}
     -- The version is eth/70 or later.
@@ -573,7 +574,7 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
     (checked : stateTransitionWith .none chain block checkSeal = .ok result)
     -- Before Fusaka, assume the gas limit of the block below `2^64`.
     (hGas : fork < .fusaka → block.header.gasLimit < 2 ^ 64)
-    -- A supplied block gas limit, the held receipts, the parts, the last part and the list.
+    -- Take a supplied block gas limit, the held receipts, the parts, the last part and the list.
     {blockGasLimit : Nat} {held finalPart retained : List (Item × Nat)}
     {parts : List (List (Item × Nat))} {items : List Item}
     -- The items of the held receipts, the parts and the last part are the wire forms, in order.
@@ -596,7 +597,7 @@ theorem receiveHeldParts_receiveReceiptsPart_iff_total_of_stateTransitionWith
         (parts = [] ∨
           -- Otherwise the list held has fewer receipts than the block has transactions.
           retained.length < block.transactions.length ∧
-          -- And in place of the checks of EIP-7975, its sizes add up to at most the limit over 8.
+          -- Instead of the checks of EIP-7975, its sizes add up to at most the limit divided by 8.
           (retained.map Prod.snd).sum ≤ blockGasLimit / 8) := by
   rw [receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith hv checked assembled]
   constructor

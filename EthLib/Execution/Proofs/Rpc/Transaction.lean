@@ -96,7 +96,7 @@ private theorem names_subset (gp : Nat) (tx : Transaction) :
 
 /-- The object of a transaction, after other fields, reads each of its fields by its name. -/
 private theorem fields_transaction
-    -- The other fields, the gas price and the transaction.
+    -- Take the other fields, the gas price and the transaction.
     (extra : List (String × Lean.Json)) (gp : Nat) (tx : Transaction)
     -- The other fields have distinct names.
     (hx : extra.Pairwise fun a b => a.1 ≠ b.1)
@@ -104,7 +104,7 @@ private theorem fields_transaction
     (hdis : ∀ p ∈ extra, p.1 ∉ txNames) :
     -- The object, the other fields then those of the transaction, reads as the fields `fs`.
     ∃ fs, fields "transaction" (Lean.Json.mkObj (extra ++ transactionFields gp tx)) = .ok fs ∧
-      -- Each name of a transaction field finds in `fs` its field, and a `null` field is absent.
+      -- For each name a transaction field can have, `fs` holds that field unless it is `null`.
       (∀ k ∈ txNames, fs.lookup k = ((transactionFields gp tx).lookup k).filter
         fun v => !v.isNull) ∧
       -- Each field of the transaction that is not `null` reads from `fs` by its name.

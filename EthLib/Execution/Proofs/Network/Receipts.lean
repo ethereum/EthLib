@@ -258,7 +258,7 @@ theorem of_checkPartialReceipts {gasLimits : List Nat} {blockGasLimit : Nat} {si
 
 /-- From eth/70, a partial list passes the checks of EIP-7975 exactly when three bounds hold. -/
 theorem checkPartialReceipts_eq_ok_iff
-    -- The gas limits and the sizes of the receipts: the checks read no receipt and no root.
+    -- Take the gas limits and the sizes of the receipts: the checks read no receipt and no root.
     {gasLimits : List Nat} {blockGasLimit : Nat}
     {sizes : List Nat} :
     -- The sizes pass the checks, which apply from eth/70: before it, a peer sends every receipt.
@@ -394,7 +394,7 @@ theorem receiveReceiptsPart_eq_complete_iff {version : EthVersion} {fork : Fork}
 
 /-- A node keeps a list cut short exactly when the flag is set and the checks of EIP-7975 pass. -/
 theorem receiveReceiptsPart_eq_held_iff {version : EthVersion} {fork : Fork} {root : Hash32}
-    -- The gas limits, the held receipts, the part, the kept list, the first index and the flag.
+    -- Take the gas limits, the held receipts, the part, the kept list, its first index and flag.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part next : List (Item × Nat)}
     {firstIndex : Nat} {incomplete : Bool} :
     -- The node reads the part and keeps the list `next`.
@@ -404,7 +404,7 @@ theorem receiveReceiptsPart_eq_held_iff {version : EthVersion} {fork : Fork} {ro
       continuesHeld version held firstIndex incomplete = true ∧
         -- The flag is set.
         incomplete = true ∧
-        -- The list kept is the part it held, followed by the new part.
+        -- The list kept is what the node held, followed by the new part.
         next = held ++ part ∧
         -- It has fewer receipts than the block has transactions.
         next.length < gasLimits.length ∧
@@ -484,7 +484,7 @@ def receiveHeldParts (version : EthVersion) (fork : Fork) (root : Hash32) (gasLi
 theorem receiveHeldParts_eq_some_iff {version : EthVersion}
     -- The version is eth/70 or later.
     (hv : .eth70 ≤ version)
-    -- The fork, the root, the gas limits, the held receipts, the last list held and the parts.
+    -- Take the fork, the root, the gas limits, the held receipts, the last list held and the parts.
     {fork : Fork}
     {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {held retained : List (Item × Nat)} {parts : List (List (Item × Nat))} :
@@ -816,12 +816,11 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
       simp only [List.map_cons, List.cons_prefix_cons, ← size, size', true_and]
       exact ih (fun q mem => each q (by simp [mem])) items
 
-/-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
--/
+/-- From eth/70, a node keeps its held receipts and one list cutting its first requested block. -/
 theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion}
     -- The version is eth/70 or later.
     (hv : .eth70 ≤ version)
-    -- The fork, the root, the gas limits, the stored lists, the request and the receipts.
+    -- Take the fork, the root, the gas limits, the stored lists, the request and the receipts.
     {fork : Fork} {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {stored : Hash32 → Option (List Item)} {hash : Hash32} {rest : List Hash32} {full : List Item}
     {sizes : List Nat} {held part : List (Item × Nat)}
@@ -899,12 +898,11 @@ theorem exists_stored_of_servesReceipts_last {version : EthVersion} (hv : .eth70
         simp only [serveReceipts, h, List.cons_append, List.cons_prefix_cons] at answered
         exact ih answered.2 (fun _ => rfl)
 
-/-- From eth/70, a node keeps the last list when a passing answer for several blocks cuts it short.
--/
+/-- From eth/70, a node keeps the last list that a passing answer for several blocks cuts short. -/
 theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
     -- The version is eth/70 or later.
     (hv : .eth70 ≤ version)
-    -- The fork, the root, the gas limits, the stored lists, the request and the receipts.
+    -- Take the fork, the root, the gas limits, the stored lists, the request and the receipts.
     {fork : Fork} {root : Hash32} {gasLimits : List Nat}
     {blockGasLimit : Nat} {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
     {hashes : List Hash32} {before : List (List Item)} {part : List (Item × Nat)}
