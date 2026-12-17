@@ -550,21 +550,6 @@ private theorem recordPaymentWeight_exists {gloas : .glamsterdam ≤ fork} {data
   rw [weighed]
   exact ⟨_, rfl⟩
 
-/-- From Gloas, a payment that a vote weighs has read whether the vote is at its own slot. -/
-private theorem recordPaymentWeight_sameSlot {gloas : .glamsterdam ≤ fork}
-    {data : AttestationData} {current : Bool} {before updated : EpochParticipation preset fork}
-    {attesters : List ValidatorIndex} {after : BeaconState preset fork}
-    (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after) :
-    ∃ same, isAttestationSameSlot state data = .ok same := by
-  unfold recordPaymentWeight at computed
-  dsimp only at computed
-  split at computed
-  rotate_left
-  · cases computed
-  simp only [bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨same, sameOk, -⟩ := computed
-  exact ⟨same, sameOk⟩
-
 /-- From Gloas, an attestation keeps the room of each pending payment.
 
 The payment it weighs gains at most the balances of its new attesters, who leave the unflagged set.

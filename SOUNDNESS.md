@@ -12161,6 +12161,21 @@ The "at least once" half is stated for a chain split at the epoch step, which fi
 The quorum is read on the state that the epoch transition reaches before its step of the payments.
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
 
+`Run.slotPaymentWeight_le` (`Consensus/Proofs/PaymentWeight.lean`) bounds where the weight of a payment comes from.
+Along a run, the weight of the payment of the block at a slot grows by at most the stake of some validators that vote for that block at that slot.
+Each such vote lies in a block of the run, and each voter counts once.
+Its stake is its effective balance on the state before a block that carries its vote.
+A vote adds weight only when the participation byte of its validator had no flag and the vote sets one.
+At slot 0 every vote counts as same-slot, as the specification defines.
+The theorem takes no fork bound: before Gloas the weight is zero, and the upgrade to Gloas starts each payment with no weight.
+It takes `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
+Otherwise the RANDAO step of a block could replace the mix that the seed of its committees reads, so the block could weigh other attesters than those read before it.
+The voters are read on the state before each block, not as the committees of the slot on one fixed state.
+The theorem does not state that each voter is a member of a committee of the slot; Part 2 of #6515 needs that.
+A voter whose vote several blocks carry may count with its balance before any of them.
+No theorem yet bounds the payment that the quorum releases by these voters, nor states withhold or reveal safety, which #6515 tracks.
+For that, the epoch step must keep the payments until its step of the payments, and the run must start where the weight is zero.
+
 The same facts bound the builder index of each queued withdrawal.
 A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
 The balance of its builder covers that amount, and an index past the registry has no balance.
