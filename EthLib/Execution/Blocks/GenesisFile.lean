@@ -59,7 +59,7 @@ def bytesOfDigits (field : String) (digits : List Char) : Except Error ByteArray
     | some bytes => pure bytes
     | none => throw (.invalid field "not a hex digit")
 
-/-- A number: hex digits after `0x` or `0X`, decimal digits, or a JSON number without a fraction.
+/-- A number: hex digits after `0x` or `0X`, decimal digits, or a JSON number of natural value.
 
 Either case of hex digit counts, and leading zeros are allowed.
 
@@ -80,7 +80,10 @@ def readNat (field : String) : Json → Except Error Nat
       else pure (digits.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0)
   | .num n =>
     -- A JSON number counts only when it is a natural number.
-    if n.exponent = 0 ∧ 0 ≤ n.mantissa then pure n.mantissa.toNat
+    --
+    -- Its value is the mantissa over `10^exponent`, so `1.0` and `1e3` count.
+    if 0 ≤ n.mantissa ∧ n.mantissa.toNat % 10 ^ n.exponent = 0 then
+      pure (n.mantissa.toNat / 10 ^ n.exponent)
     else throw (.invalid field "not a natural number")
   | _ => throw (.invalid field "not a number")
 

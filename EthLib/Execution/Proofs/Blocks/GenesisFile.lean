@@ -63,7 +63,8 @@ theorem readAlloc_accounts {accounts : Std.TreeMap.Raw String Json} {state : Sta
   obtain ⟨entries, hm, ho⟩ := readAlloc_ok h
   obtain ⟨entry, hentry, hre⟩ := exists_mem_of_mapM_ok hm hmem
   exact ⟨entry, readAllocEntry_ok hre, State.ofAllocEntries_accounts ho entry hentry,
-    State.ofAllocEntries_storage ho entry hentry, State.ofAllocEntries_code ho entry hentry⟩
+    State.ofAllocEntries_storage ho entry hentry,
+    let ⟨other, _, hc, hh⟩ := State.ofAllocEntries_code ho entry hentry; ⟨other.code, hc, hh⟩⟩
 
 /-- The state of an allocation has an account only at an address that one of its keys reads. -/
 theorem mem_accounts_readAlloc {accounts : Std.TreeMap.Raw String Json}

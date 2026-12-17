@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#6535](https://github.com/ethereum/EthLib/pull/6535), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
   `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
-  A number is hex after `0x` or `0X`, decimal, or a JSON number without a fraction.
+  A number is hex after `0x` or `0X`, decimal, or a JSON number of natural value, and the empty string is 0.
   Only the difficulty, the gas limit and the allocation are required.
   A missing base fee is the initial base fee of EIP-1559, a missing extra data is empty, and every other missing field is 0.
   A nonzero number, gas used, blob gas used, parent hash or parent beacon block root is refused, and so is an address or a storage key that two strings write.
