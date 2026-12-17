@@ -1938,6 +1938,12 @@ It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/I
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
 
+The same definition takes any primitive in place of the permutation.
+`IndifferentiableRo` takes a random oracle `h` onto `S` as the primitive, and the hash `F (h m)` onto `R`.
+`IsGenAdmissible.indifferentiableRo` (`Proofs/AdmissibleHash.lean`) proves it with bound `q ε` for `q` calls when `F` is an `ε`-generalized admissible encoding, Lemma 11 of [Brier et al.](https://eprint.iacr.org/2009/340).
+Running times are not modelled, so neither `F` nor its sampler need be efficient.
+When the sampler fails, the simulator returns a uniform element, where the simulator of Brier et al. returns a failure.
+
 `Proofs/Hash/Keccak/ShakeOneBlock.lean` bounds collisions and preimages of SHAKE256/320.
 The output is fixed at 40 bytes, and the messages have fewer than 136 bytes.
 `shakeOneCallHash_eq` proves that the hash of the games is SHAKE256 with only the permutation swapped.
@@ -13211,6 +13217,8 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Consensus/Proofs/Gossip/`
 - `EthLib/Consensus/Proofs/LightClient/`
 - `EthLib/Consensus/Proofs/SigningRandomOracle.lean`
+- `EthLib/Cryptography/Proofs/AdmissibleEncoding.lean`
+- `EthLib/Cryptography/Proofs/AdmissibleHash.lean`
 - `EthLib/Cryptography/Proofs/Aes/`
 - `EthLib/Cryptography/Proofs/BadOnBudget.lean`
 - `EthLib/Cryptography/Proofs/BadOnGrowth.lean`

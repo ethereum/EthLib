@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#6564](https://github.com/ethereum/EthLib/pull/6564), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
+  `Cryptography/Proofs/AdmissibleEncoding.lean` (new) holds the admissible and generalized admissible encodings of Brier et al., Definitions 4 and 6, with the distance of VCVio.
+  `IsAdmissible.isGenAdmissible` is their Lemma 3, and `IsGenAdmissible.comp` their Lemma 12.
+  `isAdmissible_addMonoidHom` is their Lemma 13 for any surjective group homomorphism, and `isGenAdmissible_addMonoidHom` its generalized admissible form; `discreteTVDist_map_addMonoidHom` gives the regularity of both.
+  `isGenAdmissible_uniformPreimageSampler` gives a surjective encoding with the sampler of uniform preimages, at its distance from regular.
+  Running times are not modelled, so a sampler need not be efficient.
+  `IndifferentiableOn` (new, `Cryptography/Proofs/Indifferentiability.lean`) states indifferentiability for any primitive, and `Indifferentiable` is now its case of the permutation.
+  `IndifferentiableRo` (new, same file) is its case of a random oracle onto `S` as the primitive, with the real world of `F (h m)`.
+  `IsGenAdmissible.realProbRo_le_romProb_add` and `IsGenAdmissible.romProb_le_realProbRo_add` (new, `Cryptography/Proofs/AdmissibleHash.lean`) bound a game with `q` calls by `q ε` against the simulator of Brier et al.
+  `IsGenAdmissible.indifferentiableRo` (new, same file) is their Lemma 11, and `IsAdmissible.indifferentiableRo` (new) their Theorem 1, with bound `2 q ε` in total variation where they state `4 q ε` in their sum of gaps.
+  `idealImpl`, `romGame` and `AsksOnce` now take any primitive in place of the permutation, through `PrimGameSpec` (new); their uses do not change.
+
 - In Lean, the deposit contract of the execution chain, and the theorem that its deposit root is the SSZ root of the list of the deposit data ([#6553](https://github.com/ethereum/EthLib/pull/6553)).
   `Consensus/DepositContract.lean` (new) gives the storage of the contract, the checks and the event of a deposit, the climb of a new leaf through the stored nodes, and the deposit root.
   `DepositContract.exists_foldlM_pushLeaf_empty_eq_ok`, `DepositContract.mixInCount_rootFrom_eq_getDepositRoot` and `DepositContract.getRoot_eq_getDepositRoot` (new, `Consensus/Proofs/DepositContract/Tree.lean`) show that the stored nodes climb to the Merkle root of the leaves, that the deposit root mixes in the count as SSZ does, and that it is the deposit root of the tree that a node builds from the same leaves.
