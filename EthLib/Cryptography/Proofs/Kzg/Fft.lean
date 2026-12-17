@@ -79,13 +79,21 @@ One output of the model, for more than one value, is a butterfly of the two half
 
 Proofs by induction on the size then need no more unfolding of arrays. -/
 
-theorem getElem_fftFieldAux_step (vals roots : Array Fr)
-    (hsz : 1 < vals.size) (p : Nat) (hp : p < vals.size) :
+theorem getElem_fftFieldAux_step
+    -- The `n` values and the roots.
+    (vals roots : Array Fr)
+    -- There is more than one value.
+    (hsz : 1 < vals.size)
+    -- An output position `p` below `n`.
+    (p : Nat) (hp : p < vals.size) :
+    -- Output `p` of the transform is a butterfly of the transforms of the even and odd values.
     (fftFieldAux vals roots)[p]! =
+      -- Below `n / 2`, it is even output `p` plus odd output `p` times root `p`.
       (if p < vals.size / 2
         then (fftFieldAux (fftHalve vals 0) (fftHalve roots 0))[p]!
               + (fftFieldAux (fftHalve vals 1) (fftHalve roots 0))[p]!
                 * roots[p]!
+        -- Else, at `q = p - n / 2`, it is even output `q` minus odd output `q` times root `q`.
         else (fftFieldAux (fftHalve vals 0) (fftHalve roots 0))[p - vals.size / 2]!
               - (fftFieldAux (fftHalve vals 1) (fftHalve roots 0))[p - vals.size / 2]!
                 * roots[p - vals.size / 2]!) := by

@@ -190,42 +190,38 @@ private theorem add_neg_ne_zero_fr {c x : Fr} (h : x ≠ c) : c + -x ≠ 0 := by
 private theorem add_neg_eq_fr {c x y : Fr} (h : c - x = y) : c + -x = y :=
   (sub_eq_add_neg c x).symm.trans h
 
-/-- **Code-binding of the PeerDAS commitment, deterministic form (Lemma 4 of ePrint 2025/1683).**
-
-Take a model of the target group and a well-formed setup of the secret `τ`.
-
-Let `J` be a set of 64 cells below 128, and `jx` one more cell below 128.
-
-Let the commitment `C` represent `c`, and the proof `P j` of cell `j` represent `w j`.
-
-Let every cell of `J` and the cell `jx` satisfy the scalar equation of a valid cell for `c`.
-
-That is `c - I_j(τ) = w_j (τ^64 - h_j^64)`, not the acceptance of the verifier.
-
-The values of a cell `j` are read as `(ev j)[m]!`.
-
-So a cell of `J` with fewer than 64 values is read with zeros.
-
-Only the cell `jx` must have 64 values.
-
-Then one of three cases holds.
-
-- All the cells take the values of one polynomial of degree below 4096: the interpolation of `J`.
-- The search on cell `jx` and its honest values gives a bilinear strong Diffie–Hellman solution.
-- The candidate of the second search is a `(4095, 64)`-ARSDH winning solution. -/
-theorem code_binding {GT : Type} [CommMonoid GT] (M : TargetGroup GT) {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {J : Finset Nat} (hJ : ∀ j ∈ J, j < CELLS_PER_EXT_BLOB)
-    (hJcard : J.card = FIELD_ELEMENTS_PER_CELL) {jx : Nat} (hjx : jx < CELLS_PER_EXT_BLOB)
-    (ev : Nat → CosetEvals) (hev : (ev jx).size = FIELD_ELEMENTS_PER_CELL) {C : G1} {c : Fr}
-    (hC : G1.Represents C c) {P : Nat → G1} {w : Nat → Fr}
-    (hP : ∀ j ∈ insert jx J, G1.Represents (P j) (w j))
+/-- **Code-binding of the PeerDAS commitment, deterministic form**, Lemma 4 of ePrint 2025/1683. -/
+theorem code_binding
+    -- A model of the target group, and a setup of the secret `τ`.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT) {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for `τ`.
+    (hs : s.WellFormed τ)
+    -- A set `J` of cells, each below 128.
+    {J : Finset Nat} (hJ : ∀ j ∈ J, j < CELLS_PER_EXT_BLOB)
+    -- The set `J` holds 64 cells.
+    (hJcard : J.card = FIELD_ELEMENTS_PER_CELL)
+    -- One more cell `jx`, below 128.
+    {jx : Nat} (hjx : jx < CELLS_PER_EXT_BLOB)
+    -- The values of a cell `j` are read as `(ev j)[m]!`, so a short cell of `J` reads zeros.
+    (ev : Nat → CosetEvals)
+    -- Only the cell `jx` must have 64 values.
+    (hev : (ev jx).size = FIELD_ELEMENTS_PER_CELL)
+    -- The commitment `C` represents the scalar `c`.
+    {C : G1} {c : Fr} (hC : G1.Represents C c)
+    -- The proof `P j` of each cell of `J` and of the cell `jx` represents the scalar `w j`.
+    {P : Nat → G1} {w : Nat → Fr} (hP : ∀ j ∈ insert jx J, G1.Represents (P j) (w j))
+    -- These cells satisfy `c - I_j(τ) = w_j (τ^64 - h_j^64)`, not the acceptance of the verifier.
     (hv : ∀ j ∈ insert jx J, c - (cellInterpolant j (ev j)).eval τ =
       w j * (τ ^ FIELD_ELEMENTS_PER_CELL - cellShift j ^ FIELD_ELEMENTS_PER_CELL)) :
+    -- Either the interpolation of `J` has degree below 4096.
     ((cellsInterpolant J ev).natDegree < FIELD_ELEMENTS_PER_BLOB ∧
+        -- And it takes the values of every cell of `J` and of the cell `jx`.
         ∀ j ∈ insert jx J, ∀ m < FIELD_ELEMENTS_PER_CELL,
           (cellsInterpolant J ev).eval (cellPoint j m) = (ev j)[m]!) ∨
+      -- Or the search on `jx` and its honest values solves bilinear strong Diffie–Hellman.
       (∃ sol, findBsdh M s jx (ev jx) (honestEvals J ev jx) (P jx) (honestProof s J ev jx) =
         some sol ∧ IsBsdhSolution M τ sol) ∨
+      -- Or the candidate of the second search is a `(4095, 64)`-ARSDH winning solution.
       IsArsdhSolution (FIELD_ELEMENTS_PER_BLOB - 1) τ (arsdhCandidate s J ev C P) := by
   -- Let `I` interpolate the cells of `J`, on their 4096 points.
   have hdeg := natDegree_cellsInterpolant_lt hJ hJcard.le ev

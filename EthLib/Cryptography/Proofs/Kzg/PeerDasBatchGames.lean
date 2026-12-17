@@ -85,16 +85,17 @@ theorem CellBatchInput.acceptsAt_of_cellOpeningValid {s : TrustedSetup} {τ : Fr
 
 /-! ## Reductions with a bad event -/
 
-/-- **The union bound for two reductions and a bad event.**
-
-When the adversary wins, one of the two reductions wins on the same run, or a bad event holds.
-
-So the adversary wins with probability at most the sum for the two reductions and the bad event.
--/
-theorem prEvent_le_add_add_of_reductions {S I O A B : Type} (sample : ProbComp S)
-    (input : S → I) (adversary : I → ProbComp O) (f : I → O → A) (g : I → O → B)
+/-- **The union bound for two reductions and a bad event.** -/
+theorem prEvent_le_add_add_of_reductions
+    -- A sampled secret, the input it gives, and an adversary on that input.
+    {S I O A B : Type} (sample : ProbComp S) (input : S → I) (adversary : I → ProbComp O)
+    -- Two reductions `f` and `g` that map the output of the adversary.
+    (f : I → O → A) (g : I → O → B)
+    -- The winning condition of the adversary, of each reduction, and a bad event.
     (win : S → O → Prop) (p : S → A → Prop) (q : S → B → Prop) (bad : S → O → Prop)
+    -- When the adversary wins, a reduction wins on the same run, or the bad event holds.
     (h : ∀ s o, win s o → p s (f (input s) o) ∨ q s (g (input s) o) ∨ bad s o) :
+    -- The adversary wins with probability at most the sum for the reductions and the bad event.
     Pr{let s ← sample; let o ← adversary (input s)}[win s o] ≤
       Pr{let s ← sample; let a ← f (input s) <$> adversary (input s)}[p s a] +
         Pr{let s ← sample; let b ← g (input s) <$> adversary (input s)}[q s b] +
@@ -208,25 +209,25 @@ noncomputable def batchCodeArsdhReduction
 
 /-! ## Code-binding with one batch check -/
 
-/-- **When the adversary wins batch code-binding, a search wins or the challenge is a root.**
-
-Assume a well-formed setup of the secret `τ`.
-
-If the opened cells are all valid, the adversary also wins code-binding with cells checked alone.
-
-Then one of the two searches of Lemma 4 returns a solution.
-
-Otherwise the error polynomial of the batch is not zero, and the challenge is one of its roots.
-
-The batch then has at most 128 cells, since their indices are distinct and below 128. -/
-theorem batchCodeBinding_cases {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+/-- **When the adversary wins batch code-binding, a search wins or the challenge is a root.** -/
+theorem batchCodeBinding_cases
+    -- A model of the target group.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+    -- A setup that is well formed for the secret `τ`.
     {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- The output `p` of the adversary, with the challenge `p.2`, wins batch code-binding.
     {p : (Bytes48 × List CellOpening) × Fr} (hw : BatchCodeBindingWins s τ p) :
+    -- Either the first search of Lemma 4, to bilinear strong Diffie–Hellman, returns a solution.
     IsBsdhSolutionSub M τ (codeBsdhSearch M s p.1) ∨
+      -- Or its second search, to ARSDH, returns a solution.
       IsArsdhSolution (FIELD_ELEMENTS_PER_BLOB - 1) τ (codeArsdhSearch s p.1) ∨
+      -- Or the batch has at most 128 cells.
       ((openingsInput p.1).cellIndices.size ≤ CELLS_PER_EXT_BLOB ∧
+        -- Its error polynomial is not zero.
         (openingsInput p.1).toCellBatch.errorPoly τ scalarOf scalarOf ≠ 0 ∧
+        -- The challenge is a root of that polynomial.
         ((openingsInput p.1).toCellBatch.errorPoly τ scalarOf scalarOf).eval p.2 = 0) := by
+  -- The cell indices of the batch are distinct and below 128, so there are at most 128 cells.
   obtain ⟨⟨com, os⟩, r⟩ := p
   obtain ⟨hnd, ⟨⟨b, hb⟩, hr⟩, hno⟩ := hw
   by_cases hz : (openingsInput (com, os)).toCellBatch.errorPoly τ scalarOf scalarOf = 0

@@ -77,25 +77,26 @@ theorem tableQueryLog_challenges {X Y : Type} (key : Y → X) (l : List Y) (g : 
     simp only [Function.comp_apply, pure_bind, List.map_cons, List.cons.injEq, true_and]
     rw [tableQueryLog_bind, ih, tableQueryLog_pure, List.append_nil]
 
-/-- **An adversary of `q` queries makes a root of some batch with chance at most `(q + m) d / r`.**
-
-The hash is a lazily sampled random oracle, and the adversary outputs at most `m` batches.
-
-Each admissible input of a batch has an error polynomial of degree at most `d`.
-
-The event is that some batch has an admissible input and a nonzero error polynomial.
-
-Its challenge must also be a root of that polynomial.
-
-The bound counts the `q` queries of the adversary and the `m` queries of the verifier. -/
-theorem prEvent_batchesRomRoot_le {X Y α : Type} [DecidableEq X] (key : Y → X)
-    (batches : α → List Y) (errorPoly : X → Fr[X]) (admissible : X → Prop) {d : Nat}
-    (hdeg : ∀ x, admissible x → (errorPoly x).natDegree ≤ d) {m : Nat}
-    (hlen : ∀ a, (batches a).length ≤ m) (adversary : OracleComp (X →ₒ Fr) α) {q : Nat}
-    (hq : IsTotalQueryBound adversary q) :
+/-- **An adversary of `q` queries makes a root of a batch with chance at most `(q + m) d / r`.** -/
+theorem prEvent_batchesRomRoot_le
+    -- The input `key y` of each batch `y`, the batches of an output, and the error polynomials.
+    {X Y α : Type} [DecidableEq X] (key : Y → X)
+    (batches : α → List Y) (errorPoly : X → Fr[X])
+    -- The admissible inputs, and a degree `d`.
+    (admissible : X → Prop) {d : Nat}
+    -- Each admissible input has an error polynomial of degree at most `d`.
+    (hdeg : ∀ x, admissible x → (errorPoly x).natDegree ≤ d)
+    -- The adversary outputs at most `m` batches.
+    {m : Nat} (hlen : ∀ a, (batches a).length ≤ m)
+    -- The adversary makes at most `q` queries to the oracle.
+    (adversary : OracleComp (X →ₒ Fr) α) {q : Nat} (hq : IsTotalQueryBound adversary q) :
+    -- With the hash a lazily sampled random oracle, the chance of the event below.
     Pr{let p ← (simulateQ randomOracle (batchesRomExperiment key batches adversary)).run' ∅}[
+        -- Some batch has an admissible input and a nonzero error polynomial.
         ∃ c ∈ p.2, admissible (key c.1) ∧ errorPoly (key c.1) ≠ 0 ∧
+          -- Its challenge is a root of that polynomial.
           (errorPoly (key c.1)).eval c.2 = 0] ≤
+      -- It is at most `(q + m) d / r`, for `q` queries of the adversary and `m` of the verifier.
       (q + m) * (d / Fr.modulus) := by
   have hbound : IsTotalQueryBound (batchesRomExperiment key batches adversary) (q + m) := by
     rw [← Nat.add_zero m]
@@ -239,25 +240,28 @@ theorem columnsAccepted_cases {s : TrustedSetup} {τ : Fr}
   · simp only [not_exists, not_and, not_not] at hz
     exact Or.inl fun c hc _ _ hh => ColumnBatch.verifies_of_holds hs (h c hc).2 (hz c hc) hh
 
-/-- **The verifier accepts a column of honest blobs with every challenge.**
-
-Take a well-formed setup of the secret `τ`, and a column at a cell index below 128.
-
-Let each entry of the column come from a blob.
-
-Its commitment is the commitment of its blob.
-
-Its cell and its proof are those of the blob at the cell index of the column.
-
-Then the column is accepted with every challenge `x`. -/
-theorem ColumnBatch.acceptsAt_computeCellsAndKzgProofs {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {c : ColumnBatch} (h₁ : c.cells.size = c.commitments.size)
-    (h₂ : c.proofs.size = c.commitments.size) (hj : c.cellIndex < CELLS_PER_EXT_BLOB)
+/-- **The verifier accepts a column of honest blobs with every challenge.** -/
+theorem ColumnBatch.acceptsAt_computeCellsAndKzgProofs
+    -- A setup that is well formed for the secret `τ`.
+    {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- A column with as many cells as commitments.
+    {c : ColumnBatch} (h₁ : c.cells.size = c.commitments.size)
+    -- It has as many proofs as commitments.
+    (h₂ : c.proofs.size = c.commitments.size)
+    -- The cell index of the column is below 128.
+    (hj : c.cellIndex < CELLS_PER_EXT_BLOB)
+    -- Each entry `k` of the column comes from a blob, whose cells and proofs are `cs` and `qs`.
     (hblobs : ∀ k < c.commitments.size, ∃ blob cs qs,
+      -- The commitment of the entry is the commitment of the blob.
       blobToKzgCommitment s blob = .ok ⟨c.commitments[k]!⟩ ∧
+      -- The cells and proofs of the blob are `cs` and `qs`.
       computeCellsAndKzgProofs s blob = .ok (cs, qs) ∧
+      -- The cell and the proof of the entry are those of the blob at the cell index of the column.
       c.cells[k]! = cs[c.cellIndex]! ∧ c.proofs[k]! = qs[c.cellIndex]!.bytes)
-    (x : Fr) : c.toInput.AcceptsAt s τ x := by
+    -- A challenge `x`.
+    (x : Fr) :
+    -- The column is accepted with the challenge `x`.
+    c.toInput.AcceptsAt s τ x := by
   refine CellBatchInput.acceptsAt_of_cellOpeningValid h₁ h₂ (by simpa [ColumnBatch.toInput])
     (fun k hk => ?_) x
   obtain ⟨blob, cs, qs, hC, hP, hcell, hproof⟩ := hblobs k hk
@@ -386,25 +390,22 @@ theorem columnPositionBinding_cases {GT : Type} [CommMonoid GT] (M : TargetGroup
       ⟨hidx, hne, hall c hc _ _ hh, hall c' hc' _ _ hh'⟩)
   · exact Or.inr hroot
 
-/-- **Position-binding of PeerDAS, with the batches of columns.**
-
-Take a model of the target group.
-
-Let the adversary make at most `q` queries to the random oracle, and output `m` columns.
-
-Its advantage is at most the sum of two terms.
-
-- The advantage of the reduction against `(4095, 64)`-BSDH.
-- `(q + m) (n - 1) / r`, for a challenge that is a root of a nonzero error polynomial.
-
-Here `r` is the order of `Fr`, and the term `m` counts the queries of the verifier. -/
-theorem columnPositionBindingAdvantage_le {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+/-- **Position-binding of PeerDAS, with the batches of columns.** -/
+theorem columnPositionBindingAdvantage_le
+    -- A model of the target group.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+    -- A bound `n` on the cells of a column, and a number `m` of columns.
     (n : Nat) {m : Nat}
+    -- The adversary receives the powers of the secret and outputs `m` columns, among others.
     (adversary : SetupPowers →
       OracleComp (CellBatch →ₒ Fr) (Bytes48 × (CellOpening × CellOpening) × Vector ColumnBatch m))
+    -- For all powers, it makes at most `q` queries to the random oracle.
     {q : Nat} (hq : ∀ pw, IsTotalQueryBound (adversary pw) q) :
+    -- The advantage is at most two terms; `r` is the order of `Fr`, `m` counts verifier queries.
     columnPositionBindingAdvantage n adversary ≤
+      -- The advantage of the reduction against `(4095, 64)`-BSDH.
       bsdhAdvantage M (columnPositionBsdhReduction M adversary) +
+        -- `(q + m) (n - 1) / r`, for a challenge that is a root of a nonzero error polynomial.
         (q + m) * ((n - 1 : Nat) / Fr.modulus) := by
   have h := prEvent_le_add_of_reduction_or_bad ($ᵗ Fr) setupPowers (columnsRun (·.2.2) adversary)
     (fun pw p => positionBsdhSearch M (TrustedSetup.ofPowers pw) (p.1.1, p.1.2.1))
@@ -493,27 +494,24 @@ theorem columnCodeBinding_cases {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
     · exact Or.inr (Or.inl h)
   · exact Or.inr (Or.inr hroot)
 
-/-- **Code-binding of PeerDAS, with the batches of columns.**
-
-Take a model of the target group.
-
-Let the adversary make at most `q` queries to the random oracle, and output `m` columns.
-
-Its advantage is at most the sum of three terms.
-
-- The advantage of the first reduction against `(4095, 64)`-BSDH.
-- The advantage of the second reduction against `(4095, 64)`-ARSDH.
-- `(q + m) (n - 1) / r`, for a challenge that is a root of a nonzero error polynomial.
-
-Here `r` is the order of `Fr`, and the term `m` counts the queries of the verifier. -/
-theorem columnCodeBindingAdvantage_le {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+/-- **Code-binding of PeerDAS, with the batches of columns.** -/
+theorem columnCodeBindingAdvantage_le
+    -- A model of the target group.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+    -- A bound `n` on the cells of a column, and a number `m` of columns.
     (n : Nat) {m : Nat}
+    -- The adversary receives the powers of the secret and outputs `m` columns, among others.
     (adversary : SetupPowers →
       OracleComp (CellBatch →ₒ Fr) (Bytes48 × List CellOpening × Vector ColumnBatch m))
+    -- For all powers, it makes at most `q` queries to the random oracle.
     {q : Nat} (hq : ∀ pw, IsTotalQueryBound (adversary pw) q) :
+    -- The advantage is at most three terms; `r` is the order of `Fr`, `m` counts verifier queries.
     columnCodeBindingAdvantage n adversary ≤
+      -- The advantage of the first reduction against `(4095, 64)`-BSDH.
       bsdhAdvantage M (columnCodeBsdhReduction M adversary) +
+        -- The advantage of the second reduction against `(4095, 64)`-ARSDH.
         arsdhAdvantage (columnCodeArsdhReduction adversary) +
+          -- `(q + m) (n - 1) / r`, for a challenge that is a root of a nonzero error polynomial.
           (q + m) * ((n - 1 : Nat) / Fr.modulus) :=
   (prEvent_le_add_add_of_reductions ($ᵗ Fr) setupPowers (columnsRun (·.2.2) adversary)
     (fun pw p => codeBsdhSearch M (TrustedSetup.ofPowers pw) (p.1.1, p.1.2.1))

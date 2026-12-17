@@ -57,25 +57,25 @@ theorem setupSecretAdvantage_le_bsdhAdvantage {GT : Type} [CommMonoid GT] (M : T
 
 namespace BlobBinding
 
-/-- **Blob-batch binding reduces to fresh challenge roots or a BSDH solution.**
-
-The root bound is that of the bound with secret recovery, which holds under the same hypotheses.
-
-The adversary is algebraic, an assumption that stands for the algebraic group model.
-
-The challenge hash is a random oracle, and the target group is a model.
-
-The BSDH reduction runs the secret recovery once, so the adversary also runs once.
-
-The running time of the root search in the recovery is not formalized. -/
-theorem blobBindingAdvantage_le_bsdh {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+/-- **Blob-batch binding reduces to fresh challenge roots or a BSDH solution.** -/
+theorem blobBindingAdvantage_le_bsdh
+    -- A model `M` of the target group.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+    -- The largest number `n` of blobs in a batch, the query budgets, and an adversary.
     (n qBlob qBatch : Nat) (adversary : SetupPowers → OracleComp Spec (List BlobOpening))
+    -- The adversary is algebraic, an assumption that stands for the algebraic group model.
     (halgebraic : AlgebraicAdversary n adversary)
+    -- It makes at most `qBlob` individual queries to the random oracle of the challenge hash.
     (hblob : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBlobQuery q = true) qBlob)
+    -- It makes at most `qBatch` batch queries.
     (hbatch : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBatchQuery q = true) qBatch) :
+    -- The binding advantage is at most the sum below.
     blobBindingAdvantage n adversary ≤
+      -- The root bound of the bound with secret recovery.
       (qBlob + n : Nat) * blobRootWeight + (qBatch + 1 : Nat) * batchRootWeight n +
+        -- Plus the BSDH advantage of a reduction that runs the recovery, so the adversary, once.
         bsdhAdvantage M (secretBsdhReduction M (setupSecretReduction n adversary)) :=
+  -- The running time of the root search in the recovery is not formalized.
   (blobBindingAdvantage_le n qBlob qBatch adversary halgebraic hblob hbatch).trans
     (add_le_add_right (setupSecretAdvantage_le_bsdhAdvantage M _) _)
 

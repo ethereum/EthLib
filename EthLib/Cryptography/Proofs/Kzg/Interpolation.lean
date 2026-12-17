@@ -139,12 +139,20 @@ private theorem outer_step_eval (xs ys : Array Fr) (r out : PolynomialCoeff)
     rw [← Array.foldlM_toList, Array.toList_range, ← hsz] at hs
     exact inner_at_node xs ys i k hi hk hdistinct s hs
 
-private theorem outer_eval (xs ys : Array Fr) (k : Nat)
+private theorem outer_eval
+    -- The nodes `xs`, the values `ys`, and a node position `k`.
+    (xs ys : Array Fr) (k : Nat)
+    -- The position `k` is a node, and there are as many values as nodes.
     (hk : k < xs.size) (hsz : xs.size = ys.size)
+    -- The nodes are distinct.
     (hdistinct : ∀ i j, i < xs.size → j < xs.size → i ≠ j → xs[i]! ≠ xs[j]!)
+    -- A list `is` of node positions, a start polynomial `r` and a result `out`.
     (is : List Nat) (r out : PolynomialCoeff)
+    -- Every position of `is` is a node.
     (hbounds : ∀ i ∈ is, i < xs.size)
+    -- Adding to `r` the Lagrange term of each position of `is` returns `out`.
     (h : is.foldlM (outerStep xs ys) r = .ok out) :
+    -- At node `k`, `out` is `r` plus `ys[k]` once for each time `k` occurs in `is`.
     evalPolyAt out xs[k]! = evalPolyAt r xs[k]! +
       (is.map (fun i => if i = k then ys[k]! else 0)).sum := by
   induction is generalizing r with

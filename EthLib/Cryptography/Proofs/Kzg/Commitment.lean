@@ -173,21 +173,25 @@ theorem eval_interpolant_eq_of_blobToKzgCommitment_eq {s : TrustedSetup} {τ : F
     congrArg KZGCommitment.bytes (Except.ok.inj (hC.symm.trans (hc.trans (hc'.symm.trans hC'))))
   exact represents_eq_of_compressG1_eq hr hr' heq
 
-/-- Two blobs whose decoded values differ and whose commitments agree make `τ` a root of `p - p'`.
-
-Here `s` is a well-formed setup of `τ`, and `p` and `p'` are the two interpolants.
-
-The theorem also proves that `p - p'` is not zero and has degree below 4096.
-
-It gives no bound on the cost of finding two such blobs when `τ` is secret. -/
-theorem blobToKzgCommitment_binding {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+/-- Two blobs with different decoded values and one commitment make `τ` a root of `p - p'`. -/
+theorem blobToKzgCommitment_binding
+    -- A setup `s` that is well formed for `τ`.
+    {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- Two blobs, their decoded values, and a commitment.
     {blob blob' : Blob} {poly poly' : Polynomial} {c : KZGCommitment}
+    -- The blobs decode to `poly` and `poly'`, whose interpolants are `p` and `p'`.
     (hblob : blobToPolynomial blob = .ok poly) (hblob' : blobToPolynomial blob' = .ok poly')
+    -- The decoded values differ.
     (hne : poly ≠ poly')
+    -- Both blobs commit to `c`.
     (hc : blobToKzgCommitment s blob = .ok c) (hc' : blobToKzgCommitment s blob' = .ok c) :
+    -- The difference `p - p'` is not zero.
     interpolant poly - interpolant poly' ≠ 0 ∧
+      -- It has degree below 4096.
       (interpolant poly - interpolant poly').natDegree < FIELD_ELEMENTS_PER_BLOB ∧
+      -- It vanishes at `τ`.
       (interpolant poly - interpolant poly').eval τ = 0 := by
+  -- The theorem gives no bound on the cost of finding two such blobs when `τ` is secret.
   have hint : interpolant poly ≠ interpolant poly' :=
     mt (eq_of_interpolant_eq (size_blobToPolynomial blob poly hblob)
       (size_blobToPolynomial blob' poly' hblob')) hne

@@ -96,11 +96,13 @@ theorem cellToCosetEvals_cosetEvalsToCell
 
 /-- The cell-batch challenge is a canonical field element. -/
 theorem val_computeVerifyCellKzgProofBatchChallenge_lt
+    -- The commitments, and for each cell a commitment index, a cell index, values and a proof.
     (commitments : Array KZGCommitment)
     (commitmentIndices : Array CommitmentIndex)
     (cellIndices : Array CellIndex)
     (cosetsEvals : Array CosetEvals)
     (proofs : Array KZGProof) :
+    -- The challenge of the batch is below the modulus of `Fr`.
     (computeVerifyCellKzgProofBatchChallenge commitments commitmentIndices
       cellIndices cosetsEvals proofs).val < Fr.modulus := by
   rw [computeVerifyCellKzgProofBatchChallenge]
@@ -124,11 +126,15 @@ instance : Std.LawfulEqOrd KZGCommitment where
 /-! ## `verifyCellKzgProofBatchImpl` validation -/
 
 /-- Rejects a `cellIndices` array whose length does not match `commitmentIndices`. -/
-theorem verifyCellKzgProofBatchImpl_cellIndices_mismatch (setup : TrustedSetup)
+theorem verifyCellKzgProofBatchImpl_cellIndices_mismatch
+    -- A setup, the commitments, and per cell a commitment index, a cell index, values and a proof.
+    (setup : TrustedSetup)
     {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
+    -- The cell indices are not as many as the commitment indices.
     (h : cellIndices.size ≠ commitmentIndices.size) :
+    -- The core check fails with a length mismatch of the cell indices.
     verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
         cosetsEvals proofs
       = throw (.inputLengthMismatch "cellIndices" commitmentIndices.size
@@ -136,12 +142,17 @@ theorem verifyCellKzgProofBatchImpl_cellIndices_mismatch (setup : TrustedSetup)
   simp [verifyCellKzgProofBatchImpl, h, throw_bind]
 
 /-- Rejects a `cosetsEvals` array whose length does not match `commitmentIndices`. -/
-theorem verifyCellKzgProofBatchImpl_cosetsEvals_mismatch (setup : TrustedSetup)
+theorem verifyCellKzgProofBatchImpl_cosetsEvals_mismatch
+    -- A setup, the commitments, and per cell a commitment index, a cell index, values and a proof.
+    (setup : TrustedSetup)
     {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
+    -- The cell indices are as many as the commitment indices.
     (hcell : cellIndices.size = commitmentIndices.size)
+    -- The values are not as many as the commitment indices.
     (h : cosetsEvals.size ≠ commitmentIndices.size) :
+    -- The core check fails with a length mismatch of the values.
     verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
         cosetsEvals proofs
       = throw (.inputLengthMismatch "cosetsEvals" commitmentIndices.size
@@ -149,13 +160,19 @@ theorem verifyCellKzgProofBatchImpl_cosetsEvals_mismatch (setup : TrustedSetup)
   simp [verifyCellKzgProofBatchImpl, hcell, h, throw_bind]
 
 /-- Rejects a `proofs` array whose length does not match `commitmentIndices`. -/
-theorem verifyCellKzgProofBatchImpl_proofs_mismatch (setup : TrustedSetup)
+theorem verifyCellKzgProofBatchImpl_proofs_mismatch
+    -- A setup, the commitments, and per cell a commitment index, a cell index, values and a proof.
+    (setup : TrustedSetup)
     {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
+    -- The cell indices are as many as the commitment indices.
     (hcell : cellIndices.size = commitmentIndices.size)
+    -- The values are as many as the commitment indices.
     (hcoset : cosetsEvals.size = commitmentIndices.size)
+    -- The proofs are not as many as the commitment indices.
     (h : proofs.size ≠ commitmentIndices.size) :
+    -- The core check fails with a length mismatch of the proofs.
     verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
         cosetsEvals proofs
       = throw (.inputLengthMismatch "proofs" commitmentIndices.size
@@ -163,14 +180,21 @@ theorem verifyCellKzgProofBatchImpl_proofs_mismatch (setup : TrustedSetup)
   simp [verifyCellKzgProofBatchImpl, hcell, hcoset, h, throw_bind]
 
 /-- Rejects a commitment index that is out of bounds, and names the first one. -/
-theorem verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds (setup : TrustedSetup)
+theorem verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds
+    -- A setup, the commitments, and per cell a commitment index, a cell index, values and a proof.
+    (setup : TrustedSetup)
     {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof} {index : CommitmentIndex}
+    -- The cell indices are as many as the commitment indices.
     (hcell : cellIndices.size = commitmentIndices.size)
+    -- The values are as many as the commitment indices.
     (hcoset : cosetsEvals.size = commitmentIndices.size)
+    -- The proofs are as many as the commitment indices.
     (hproof : proofs.size = commitmentIndices.size)
+    -- The first commitment index at or above the number of commitments is `index`.
     (found : commitmentIndices.find? (· ≥ commitments.size) = some index) :
+    -- The core check fails, and names that index and the number of commitments.
     verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
         cosetsEvals proofs
       = throw (.commitmentIndexOutOfBounds index commitments.size) := by
@@ -179,17 +203,26 @@ theorem verifyCellKzgProofBatchImpl_commitmentIndexOutOfBounds (setup : TrustedS
   simp [verifyCellKzgProofBatchImpl, hcell, hcoset, hproof, h, found, throw_bind]
 
 /-- Rejects a commitments array that contains duplicate entries. -/
-theorem verifyCellKzgProofBatchImpl_duplicateCommitments (setup : TrustedSetup)
+theorem verifyCellKzgProofBatchImpl_duplicateCommitments
+    -- A setup, the commitments, and per cell a commitment index, a cell index, values and a proof.
+    (setup : TrustedSetup)
     {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
+    -- The cell indices are as many as the commitment indices.
     (hcell : cellIndices.size = commitmentIndices.size)
+    -- The values are as many as the commitment indices.
     (hcoset : cosetsEvals.size = commitmentIndices.size)
+    -- The proofs are as many as the commitment indices.
     (hproof : proofs.size = commitmentIndices.size)
+    -- Each commitment index names a commitment.
     (hcidx : commitmentIndices.any (· ≥ commitments.size) = false)
+    -- A commitment with its position.
     {entry : KZGCommitment × Nat}
+    -- It is the first commitment that repeats an earlier one.
     (found : commitments.zipIdx.find? (fun (c, i) => commitments.idxOf? c ≠ some i)
       = some entry) :
+    -- The core check fails, and names the position of that commitment.
     verifyCellKzgProofBatchImpl setup commitments commitmentIndices cellIndices
         cosetsEvals proofs
       = throw (.duplicateCommitments entry.2) := by
@@ -213,36 +246,54 @@ theorem verifyCellKzgProofBatch_cells_mismatch (setup : TrustedSetup)
   simp [verifyCellKzgProofBatch, h, throw_bind]
 
 /-- Rejects a `proofsBytes` array whose length does not match `commitmentsBytes`. -/
-theorem verifyCellKzgProofBatch_proofsBytes_mismatch (setup : TrustedSetup)
+theorem verifyCellKzgProofBatch_proofsBytes_mismatch
+    -- A setup, the commitment bytes of each cell, the cell indices, the cells and the proof bytes.
+    (setup : TrustedSetup)
     {commitmentsBytes : Array Bytes48} {cellIndices : Array CellIndex}
     {cells : Array Cell} {proofsBytes : Array Bytes48}
+    -- The cells are as many as the commitments.
     (hcells : cells.size = commitmentsBytes.size)
+    -- The proofs are not as many as the commitments.
     (h : proofsBytes.size ≠ commitmentsBytes.size) :
+    -- The outer check fails with a length mismatch of the proofs.
     verifyCellKzgProofBatch setup commitmentsBytes cellIndices cells proofsBytes
       = throw (.inputLengthMismatch "proofsBytes" commitmentsBytes.size
           proofsBytes.size) := by
   simp [verifyCellKzgProofBatch, hcells, h, throw_bind]
 
 /-- Rejects a `cellIndices` array whose length does not match `commitmentsBytes`. -/
-theorem verifyCellKzgProofBatch_cellIndices_mismatch (setup : TrustedSetup)
+theorem verifyCellKzgProofBatch_cellIndices_mismatch
+    -- A setup, the commitment bytes of each cell, the cell indices, the cells and the proof bytes.
+    (setup : TrustedSetup)
     {commitmentsBytes : Array Bytes48} {cellIndices : Array CellIndex}
     {cells : Array Cell} {proofsBytes : Array Bytes48}
+    -- The cells are as many as the commitments.
     (hcells : cells.size = commitmentsBytes.size)
+    -- The proofs are as many as the commitments.
     (hproofs : proofsBytes.size = commitmentsBytes.size)
+    -- The cell indices are not as many as the commitments.
     (h : cellIndices.size ≠ commitmentsBytes.size) :
+    -- The outer check fails with a length mismatch of the cell indices.
     verifyCellKzgProofBatch setup commitmentsBytes cellIndices cells proofsBytes
       = throw (.inputLengthMismatch "cellIndices" commitmentsBytes.size
           cellIndices.size) := by
   simp [verifyCellKzgProofBatch, hcells, hproofs, h, throw_bind]
 
 /-- Rejects an out-of-bounds cell index in `verifyCellKzgProofBatch`, and names the first one. -/
-theorem verifyCellKzgProofBatch_cellIndexOutOfBounds (setup : TrustedSetup)
+theorem verifyCellKzgProofBatch_cellIndexOutOfBounds
+    -- A setup, the commitment bytes of each cell, the cell indices, the cells and the proof bytes.
+    (setup : TrustedSetup)
     {commitmentsBytes : Array Bytes48} {cellIndices : Array CellIndex}
     {cells : Array Cell} {proofsBytes : Array Bytes48} {index : CellIndex}
+    -- The cells are as many as the commitments.
     (hcells : cells.size = commitmentsBytes.size)
+    -- The proofs are as many as the commitments.
     (hproofs : proofsBytes.size = commitmentsBytes.size)
+    -- The cell indices are as many as the commitments.
     (hcidx : cellIndices.size = commitmentsBytes.size)
+    -- The first cell index at or above 128 is `index`.
     (found : cellIndices.find? (· ≥ CELLS_PER_EXT_BLOB) = some index) :
+    -- The outer check fails, and names that cell index.
     verifyCellKzgProofBatch setup commitmentsBytes cellIndices cells proofsBytes
       = throw (.cellIndexOutOfBounds index) := by
   have h : cellIndices.any (· ≥ CELLS_PER_EXT_BLOB) = true :=

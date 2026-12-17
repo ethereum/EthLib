@@ -113,24 +113,38 @@ private theorem list_foldl_push {σ α β : Type} {step : σ → α → σ} (p :
     ext i h₁ h₂ <;> simp [Array.getElem_append]
 
 /-- One step of the loop of the batch check of blobs, on inputs that decode. -/
-private theorem blobLoopStep_of_ok (acc : BlobBatchAcc) (blob : Blob) (cb pb : Bytes48) (i : Nat)
+private theorem blobLoopStep_of_ok
+    -- The six arrays so far, a blob, the bytes of its commitment and proof, and its index `i`.
+    (acc : BlobBatchAcc) (blob : Blob) (cb pb : Bytes48) (i : Nat)
+    -- Two points and a polynomial, and the commitment bytes validate to the point `c`.
     {c p : G1} {poly : Polynomial} (hcb : validateKzgG1Point cb = .ok c)
-    (hpb : validateKzgG1Point pb = .ok p) (hbl : blobToPolynomial blob = .ok poly) :
+    -- The proof bytes validate to the point `p`.
+    (hpb : validateKzgG1Point pb = .ok p)
+    -- The blob decodes to the polynomial `poly`.
+    (hbl : blobToPolynomial blob = .ok poly) :
+    -- The step of the loop on the six arrays so far.
     (let (commitments, commitmentsG1, challenges, ys, proofs, proofsG1) := acc
      do
+       -- The commitment bytes are read, and a failure names the index `i`.
        let commitment ← match bytesToKzgCommitment cb with
          | .ok c => pure c
          | .error _ => throw (KzgError.invalidCommitment (some i))
+       -- The blob decodes to its polynomial.
        let polynomial ← blobToPolynomial blob
+       -- The challenge of the blob and commitment, and the value of the polynomial there.
        let challenge := computeChallenge blob commitment
        let y ← evaluatePolynomialInEvaluationForm polynomial challenge
+       -- The proof bytes are read, and a failure names the index `i`.
        let proof ← match bytesToKzgProof pb with
          | .ok p => pure p
          | .error _ => throw (KzgError.invalidProof (some i))
+       -- The commitment and the proof decode to points.
        let commitmentG1 ← uncompressG1 commitment.bytes
        let proofG1 ← uncompressG1 proof.bytes
+       -- Each of the six arrays grows by its entry.
        pure (commitments.push commitment, commitmentsG1.push commitmentG1,
          challenges.push challenge, ys.push y, proofs.push proof, proofsG1.push proofG1)) =
+      -- It succeeds with the pure step on the decoded entry.
       .ok (blobPureStep acc (blob, cb, pb, c, p, poly)) := by
   rcases acc with ⟨a1, a2, a3, a4, a5, a6⟩
   have hsz := size_blobToPolynomial blob poly hbl
@@ -143,25 +157,37 @@ private theorem blobLoopStep_of_ok (acc : BlobBatchAcc) (blob : Blob) (cb pb : B
   rw [uncompressG1_of_validateKzgG1Point hcb, uncompressG1_of_validateKzgG1Point hpb]
 
 /-- A successful step of the loop of the batch check of blobs means that its three inputs decode. -/
-private theorem blobLoopStep_valid (acc r : BlobBatchAcc) (blob : Blob) (cb pb : Bytes48) (i : Nat)
+private theorem blobLoopStep_valid
+    -- The six arrays before and after, a blob, the bytes of its commitment and proof, and an index.
+    (acc r : BlobBatchAcc) (blob : Blob) (cb pb : Bytes48) (i : Nat)
+    -- The step of the loop on the arrays `acc` succeeds with the arrays `r`.
     (hr : (let (commitments, commitmentsG1, challenges, ys, proofs, proofsG1) := acc
            do
+             -- The commitment bytes are read, and a failure names the index `i`.
              let commitment ← match bytesToKzgCommitment cb with
                | .ok c => pure c
                | .error _ => throw (KzgError.invalidCommitment (some i))
+             -- The blob decodes to its polynomial.
              let polynomial ← blobToPolynomial blob
+             -- The challenge of the blob and commitment, and the value of the polynomial there.
              let challenge := computeChallenge blob commitment
              let y ← evaluatePolynomialInEvaluationForm polynomial challenge
+             -- The proof bytes are read, and a failure names the index `i`.
              let proof ← match bytesToKzgProof pb with
                | .ok p => pure p
                | .error _ => throw (KzgError.invalidProof (some i))
+             -- The commitment and the proof decode to points.
              let commitmentG1 ← uncompressG1 commitment.bytes
              let proofG1 ← uncompressG1 proof.bytes
+             -- Each of the six arrays grows by its entry.
              pure (commitments.push commitment, commitmentsG1.push commitmentG1,
                challenges.push challenge, ys.push y, proofs.push proof, proofsG1.push proofG1)) =
       .ok r) :
+    -- The commitment bytes pass validation.
     (∃ c, validateKzgG1Point cb = .ok c) ∧
+      -- The proof bytes pass validation.
       (∃ p, validateKzgG1Point pb = .ok p) ∧
+      -- The blob decodes to a polynomial.
       ∃ poly, blobToPolynomial blob = .ok poly := by
   rcases acc with ⟨a1, a2, a3, a4, a5, a6⟩
   dsimp only at hr
@@ -214,29 +240,47 @@ private theorem list_foldl_blobPureStep
   rw [hp1, hp2, hp3, hp4, hp5, hp6]
 
 /-- When the three arrays decode, the loop computes the six batch arrays. -/
-private theorem blobLoop_eq_ok {blobs : Array Blob} {commitmentsBytes proofsBytes : Array Bytes48}
-    (hc : commitmentsBytes.size = blobs.size) (hp : proofsBytes.size = blobs.size)
+private theorem blobLoop_eq_ok
+    -- The blobs, and the bytes of their commitments and proofs.
+    {blobs : Array Blob} {commitmentsBytes proofsBytes : Array Bytes48}
+    -- There are as many commitments as blobs.
+    (hc : commitmentsBytes.size = blobs.size)
+    -- There are as many proofs as blobs.
+    (hp : proofsBytes.size = blobs.size)
+    -- Every blob decodes, to the polynomials `ps`.
     {ps : Array Polynomial} (hps : blobs.mapM blobToPolynomial = .ok ps)
+    -- Every commitment passes validation, to the points `csG1`.
     {csG1 : Array G1} (hcsG1 : commitmentsBytes.mapM validateKzgG1Point = .ok csG1)
+    -- Every proof passes validation, to the points `psG1`.
     {psG1 : Array G1} (hpsG1 : proofsBytes.mapM validateKzgG1Point = .ok psG1) :
+    -- The input `y` of the blobs, commitments and proofs.
     let y : BlobBatchInput := ⟨blobs, commitmentsBytes, proofsBytes⟩
+    -- The loop runs over the triples with their indices, from six empty arrays.
     (blobs.zip (commitmentsBytes.zip proofsBytes)).zipIdx.foldlM
       (init := ((#[] : Array KZGCommitment), (#[] : Array G1), (#[] : Array Fr),
                 (#[] : Array Fr), (#[] : Array KZGProof), (#[] : Array G1)))
+      -- Each step is the step of the batch check of blobs.
       (fun (commitments, commitmentsG1, challenges, ys, proofs, proofsG1) ((blob, cb, pb), i) => do
+        -- The commitment bytes are read, and a failure names the index `i`.
         let commitment ← match bytesToKzgCommitment cb with
           | .ok c => pure c
           | .error _ => throw (KzgError.invalidCommitment (some i))
+        -- The blob decodes to its polynomial.
         let polynomial ← blobToPolynomial blob
+        -- The challenge of the blob and commitment, and the value of the polynomial there.
         let challenge := computeChallenge blob commitment
         let y ← evaluatePolynomialInEvaluationForm polynomial challenge
+        -- The proof bytes are read, and a failure names the index `i`.
         let proof ← match bytesToKzgProof pb with
           | .ok p => pure p
           | .error _ => throw (KzgError.invalidProof (some i))
+        -- The commitment and the proof decode to points.
         let commitmentG1 ← uncompressG1 commitment.bytes
         let proofG1 ← uncompressG1 proof.bytes
+        -- Each of the six arrays grows by its entry.
         pure (commitments.push commitment, commitmentsG1.push commitmentG1,
           challenges.push challenge, ys.push y, proofs.push proof, proofsG1.push proofG1)) =
+      -- It succeeds with the six arrays of the commitments, challenges, values and proofs.
       .ok (commitmentsBytes.map KZGCommitment.mk, csG1, y.challenges, y.evals,
         proofsBytes.map KZGProof.mk, psG1) := by
   intro y
@@ -303,24 +347,24 @@ private theorem blobLoop_eq_ok {blobs : Array Blob} {commitmentsBytes proofsByte
     simp [pureEntry, hgetL k (by simp [hlenL]; omega), getElem!_pos psG1 k hk₂]
   rw [h1, h2, h3, h4, h5, h6]
 
-/-- **A blob batch check that returns a verdict decodes its inputs and checks the openings.**
-
-Let the batch check of blobs return a verdict.
-
-Then the commitments and the proofs are as many as the blobs.
-
-Every blob decodes to a polynomial, and every commitment and proof passes KZG validation.
-
-The batch check of openings returns the same verdict on the decoded inputs. -/
-theorem verifyBlobKzgProofBatch_eq_ok {s : TrustedSetup} {blobs : Array Blob}
+/-- **A blob batch check that returns a verdict decodes its inputs and checks the openings.** -/
+theorem verifyBlobKzgProofBatch_eq_ok
+    -- A setup, the blobs, the bytes of their commitments and proofs, and a verdict.
+    {s : TrustedSetup} {blobs : Array Blob}
     {commitmentsBytes proofsBytes : Array Bytes48} {b : Bool}
+    -- The batch check of blobs returns the verdict `b`.
     (h : verifyBlobKzgProofBatch s blobs commitmentsBytes proofsBytes = .ok b) :
+    -- The input `y` of the blobs, commitments and proofs.
     let y : BlobBatchInput := ⟨blobs, commitmentsBytes, proofsBytes⟩
+    -- The commitments and the proofs are as many as the blobs.
     commitmentsBytes.size = blobs.size ∧ proofsBytes.size = blobs.size ∧
+      -- Every blob decodes to a polynomial.
       (∃ ps, blobs.mapM blobToPolynomial = .ok ps) ∧
+      -- Every commitment and every proof passes KZG validation, to points.
       ∃ commitmentsG1 proofsG1,
         commitmentsBytes.mapM validateKzgG1Point = .ok commitmentsG1 ∧
         proofsBytes.mapM validateKzgG1Point = .ok proofsG1 ∧
+        -- The batch check of openings returns the same verdict on the decoded inputs.
         verifyKzgProofBatch s (commitmentsBytes.map KZGCommitment.mk) commitmentsG1 y.challenges
           y.evals (proofsBytes.map KZGProof.mk) proofsG1 = .ok b := by
   intro y
@@ -429,27 +473,25 @@ theorem verifyBlobKzgProofBatch_empty (s : TrustedSetup) :
 
 /-! ## Root characterization and soundness dichotomy -/
 
-/-- **The verdict of the blob batch check, as a root.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let each commitment that decodes give a point that represents the scalar `c` of its bytes.
-
-Let each proof that decodes give a point that represents the scalar `w` of its bytes.
-
-Let the batch check of blobs return the verdict `b`.
-
-Then `b` is true exactly when the batch challenge is a root of the error polynomial of the batch. -/
-theorem verifyBlobKzgProofBatch_ok_iff_root {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) (y : BlobBatchInput) {c w : Bytes48 → Fr}
+/-- **The verdict of the blob batch check, as a root.** -/
+theorem verifyBlobKzgProofBatch_ok_iff_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A batch of blobs, commitments and proofs, and the scalars of commitment and proof bytes.
+    (y : BlobBatchInput) {c w : Bytes48 → Fr}
     -- Each commitment that decodes gives a point that represents the scalar `c` of its bytes.
     (hC : ∀ i < y.commitments.size, ∀ P, uncompressG1 y.commitments[i]! = .ok P →
       G1.Represents P (c y.commitments[i]!))
     -- Each proof that decodes gives a point that represents the scalar `w` of its bytes.
     (hP : ∀ i < y.proofs.size, ∀ P, uncompressG1 y.proofs[i]! = .ok P →
-      G1.Represents P (w y.proofs[i]!)) {b : Bool}
+      G1.Represents P (w y.proofs[i]!))
+    -- A verdict.
+    {b : Bool}
     -- The batch check of blobs returns the verdict `b`.
     (h : verifyBlobKzgProofBatch s y.blobs y.commitments y.proofs = .ok b) :
+    -- The verdict is true exactly when the batch challenge is a root of the error polynomial.
     b = true ↔ (y.errorPoly τ c w).eval y.challenge = 0 := by
   obtain ⟨-, -, -, csG1, psG1, hcsG1, hpsG1, hbatch⟩ := verifyBlobKzgProofBatch_eq_ok h
   obtain ⟨hcssz, hcsk⟩ := array_mapM_ok hcsG1
@@ -469,23 +511,14 @@ theorem verifyBlobKzgProofBatch_ok_iff_root {s : TrustedSetup} {τ : Fr}
   rw [Array.size_map] at root
   exact root
 
-/-- **An accepted batch of blobs is valid, or its batch challenge is a root.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let each commitment that decodes give a point that represents the scalar `c` of its bytes.
-
-Let each proof that decodes give a point that represents the scalar `w` of its bytes.
-
-Let the batch check of blobs accept.
-
-Then every entry satisfies `c - y = w (τ - z)` at its evaluation challenge `z` and value `y`.
-
-Each entry also passes the check of one blob.
-
-Otherwise the error polynomial of the batch is not zero, and the batch challenge is a root of it. -/
-theorem verifyBlobKzgProofBatch_valid_or_root {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) (y : BlobBatchInput) {c w : Bytes48 → Fr}
+/-- **An accepted batch of blobs is valid, or its batch challenge is a root.** -/
+theorem verifyBlobKzgProofBatch_valid_or_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A batch of blobs, commitments and proofs, and the scalars of commitment and proof bytes.
+    (y : BlobBatchInput) {c w : Bytes48 → Fr}
     -- Each commitment that decodes gives a point that represents the scalar `c` of its bytes.
     (hC : ∀ i < y.commitments.size, ∀ P, uncompressG1 y.commitments[i]! = .ok P →
       G1.Represents P (c y.commitments[i]!))
@@ -494,9 +527,13 @@ theorem verifyBlobKzgProofBatch_valid_or_root {s : TrustedSetup} {τ : Fr}
       G1.Represents P (w y.proofs[i]!))
     -- The batch check of blobs accepts.
     (h : verifyBlobKzgProofBatch s y.blobs y.commitments y.proofs = .ok true) :
+    -- Either every entry of the batch is valid.
     (∀ i < y.blobs.size,
+        -- It satisfies `c - y = w (τ - z)` at its evaluation challenge `z` and value `y`.
         c y.commitments[i]! - y.evals[i]! = w y.proofs[i]! * (τ - y.challenges[i]!) ∧
+        -- It also passes the check of one blob.
         verifyBlobKzgProof s y.blobs[i]! y.commitments[i]! y.proofs[i]! = .ok true) ∨
+      -- Or the error polynomial is not zero, and the batch challenge is a root of it.
       (y.errorPoly τ c w ≠ 0 ∧ (y.errorPoly τ c w).eval y.challenge = 0) := by
   by_cases hzero : y.errorPoly τ c w = 0
   · obtain ⟨hc, hp, ⟨ps, hps⟩, csG1, psG1, hcsG1, hpsG1, -⟩ := verifyBlobKzgProofBatch_eq_ok h
@@ -744,33 +781,38 @@ private theorem prEvent_blobInputRomExperiment_pure (y : BlobBatchInput)
   simp only [map_bind, bind_assoc, pure_bind, StateT.run_pure, map_pure]
   rfl
 
-/-- **A zero-query adversary reaches the root case, and the bound is tight there.**
-
-The adversary outputs two all-zero blobs.
-
-Each has `[1]_1` as its commitment and `[0]_1` as its proof.
-
-With each scalar the scalar of its bytes, each entry has the error `1 - 0 - 0 = 1`.
-
-So the error polynomial of the batch is `1 + X`, which is not zero and has the root `-1`.
-
-The batch challenge is uniform, so the event of the bound has probability exactly `1 / r`.
-
-That is the bound at `q = 0` and `n = 2`, which is `(0 + 1) (2 - 1) / r`. -/
-theorem exists_blobInput_adversary_prEvent_root_eq (τ : Fr) :
+/-- **A zero-query adversary reaches the root case, and the bound is tight there.** -/
+theorem exists_blobInput_adversary_prEvent_root_eq
+    -- A secret `τ`.
+    (τ : Fr) :
+    -- There are an adversary and a batch `y` of blobs, commitments and proofs.
     ∃ (adversary : OracleComp (OpeningBatch →ₒ Fr) BlobBatchInput) (y : BlobBatchInput),
+      -- The adversary outputs `y` and makes no query.
       adversary = pure y ∧
       OracleComp.IsTotalQueryBound adversary 0 ∧
+      -- The batch has two commitments.
       y.commitments.size = 2 ∧
+      -- Each commitment that decodes represents the scalar of its bytes.
       (∀ i < y.commitments.size, ∀ P, uncompressG1 y.commitments[i]! = .ok P →
         G1.Represents P (scalarOf y.commitments[i]!)) ∧
+      -- Each proof that decodes represents the scalar of its bytes.
       (∀ i < y.proofs.size, ∀ P, uncompressG1 y.proofs[i]! = .ok P →
         G1.Represents P (scalarOf y.proofs[i]!)) ∧
+      -- The error polynomial of the batch is not zero.
       y.errorPoly τ scalarOf scalarOf ≠ 0 ∧
+      -- The event of the bound is a root of a nonzero error polynomial of at most two openings.
       Pr{let p ← (simulateQ OracleSpec.randomOracle (blobInputRomExperiment adversary)).run' ∅}[
           p.1.commitments.size ≤ 2 ∧ p.1.errorPoly τ scalarOf scalarOf ≠ 0 ∧
           (p.1.errorPoly τ scalarOf scalarOf).eval p.2 = 0] =
+        -- It has probability `1 / r`, the bound `(0 + 1) (2 - 1) / r` at `q = 0` and `n = 2`.
         1 / Fr.modulus := by
+  -- The adversary outputs two all-zero blobs, with `[1]_1` as commitment and `[0]_1` as proof.
+  --
+  -- With each scalar the scalar of its bytes, each entry has the error `1 - 0 - 0 = 1`.
+  --
+  -- So the error polynomial is `1 + X`, which is not zero and has the root `-1`.
+  --
+  -- The batch challenge is uniform, so it hits that root with probability `1 / r`.
   obtain ⟨Cg, hCg, hrCg⟩ := validateKzgG1Point_compressG1 G1.represents_generator
   obtain ⟨Cz, hCz, hrCz⟩ := validateKzgG1Point_compressG1 (G1.represents_mul_generator 0)
   let y : BlobBatchInput :=

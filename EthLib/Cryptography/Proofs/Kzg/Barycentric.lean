@@ -39,13 +39,19 @@ theorem getElem!_batchInverse_denominators (domain : Array Fr) (z : Fr) (width k
 
 /-- When `z` is not in `domain`, evaluation is the barycentric sum with the batch inverses. -/
 theorem evaluatePolynomialInEvaluationFormAux_of_idxOf?_none
+    -- The values of a polynomial, the points of its domain, and a point `z`.
     (polynomial domain : Array Fr) (z : Fr)
+    -- There are as many values as points.
     (hsize : polynomial.size = domain.size)
+    -- The point `z` is not in the domain.
     (h : domain.idxOf? z = none) :
+    -- The evaluation at `z` is a sum, times `z^W - 1`, times the inverse of the width `W`.
     evaluatePolynomialInEvaluationFormAux polynomial domain z =
+      -- The sum adds each value times its point times the batch inverse of `z - D[i]`.
       barycentricSumInvAux polynomial domain
         (Fr.batchInverse ((polynomial.zip domain).map fun x => z - x.2)) Fr.zero 0
           polynomial.size *
+        -- The factor `z^W - 1`, then the inverse of the width `W`.
         (z ^ (Fr.ofNat polynomial.size) - Fr.one) * (Fr.ofNat polynomial.size).inverse := by
   have hz : z ∉ domain := Array.idxOf?_eq_none_iff.mp h
   have hfind : (polynomial.zip domain).find? (·.2 == z) = none := by
@@ -65,19 +71,22 @@ theorem getElem!_batchInverse_zip_denominators (polynomial domain : Array Fr) (z
     getElem!_pos domain k (by omega)]
   simp [Array.getElem_zip]
 
-/-- When `z` is not in the domain, evaluation follows the barycentric formula.
-
-That is the formula the docstring describes.
-
-Mirror of `evaluatePolynomialInEvaluationFormAux_fastPath`. -/
+/-- When `z` is not in the domain, evaluation follows the barycentric formula. -/
 theorem evaluatePolynomialInEvaluationFormAux_slowPath
+    -- The values of a polynomial, the points of its domain, and a point `z`.
     (polynomial domain : Array Fr) (z : Fr)
+    -- There are as many values as points.
     (hsize : polynomial.size = domain.size)
+    -- The point `z` is not in the domain.
     (h : domain.idxOf? z = none) :
+    -- The evaluation at `z` is the sum of `f(D[i]) D[i] / (z - D[i])` for `i` below the width `W`.
     evaluatePolynomialInEvaluationFormAux polynomial domain z =
       barycentricRefSum polynomial domain z polynomial.size *
+      -- It is multiplied by `z^W - 1`.
       (z ^ (Fr.ofNat polynomial.size) - Fr.one) *
+      -- It is divided by `W`.
       (Fr.ofNat polynomial.size).inverse := by
+  -- This is the formula of the evaluation's docstring, and it mirrors the fast path.
   rw [evaluatePolynomialInEvaluationFormAux_of_idxOf?_none _ _ _ hsize h,
     barycentricSumInvAux_eq _ _ _ z _ 0 _
       (fun k _ hk => getElem!_batchInverse_zip_denominators _ domain z k hsize (by omega)),
@@ -85,13 +94,19 @@ theorem evaluatePolynomialInEvaluationFormAux_slowPath
 
 /-- Off the evaluation domain, evaluating the polynomial at `z` follows the barycentric formula. -/
 theorem evaluatePolynomialInEvaluationForm_slowPath
+    -- A polynomial in evaluation form and a point `z`.
     (polynomial : Polynomial) (z : Fr)
+    -- The polynomial has the full width of a blob.
     (hsize : polynomial.size = FIELD_ELEMENTS_PER_BLOB)
+    -- The point `z` is not among the bit-reversed roots of unity.
     (h : (rootsOfUnityBrp FIELD_ELEMENTS_PER_BLOB).idxOf? z = none) :
+    -- The evaluation succeeds with the sum of `f(D[i]) D[i] / (z - D[i])` over the roots `D`.
     evaluatePolynomialInEvaluationForm polynomial z =
       .ok (barycentricRefSum polynomial (rootsOfUnityBrp FIELD_ELEMENTS_PER_BLOB)
         z polynomial.size *
+      -- It is multiplied by `z^W - 1`, for the width `W`.
       (z ^ (Fr.ofNat polynomial.size) - Fr.one) *
+      -- It is divided by `W`.
       (Fr.ofNat polynomial.size).inverse) := by
   rw [evaluatePolynomialInEvaluationForm, ite_eq_right (by simp [hsize])]
   exact congrArg Except.ok
@@ -140,21 +155,22 @@ theorem evaluatePolynomialInEvaluationFormAux_slowPath_sum
       barycentricRefSum_eq_sum, Bls.Fr.hpow_ofNat_eq_pow z hw,
       Bls.Fr.inverse_eq_inv, Bls.Fr.ofNat_eq_natCast, Bls.Fr.one_def]
 
-/-- Slow path of `evaluatePolynomialInEvaluationForm` in Mathlib operations.
-
-Let `D` be the bit-reversed 4096th roots of unity.
-
-Take a full-width polynomial and `z` outside the domain.
-
-Then `f(z) = (Σ_i p[i]·D[i]/(z − D[i])) · (z^4096 − 1) / 4096`. -/
+/-- Off the evaluation domain, evaluation of a blob polynomial in plain field operations. -/
 theorem evaluatePolynomialInEvaluationForm_slowPath_sum
-    (p : Polynomial) (z : Fr) (hsize : p.size = FIELD_ELEMENTS_PER_BLOB)
+    -- A polynomial in evaluation form and a point `z`.
+    (p : Polynomial) (z : Fr)
+    -- The polynomial has the full width of a blob, 4096 values.
+    (hsize : p.size = FIELD_ELEMENTS_PER_BLOB)
+    -- The point `z` is not among the bit-reversed 4096th roots of unity `D`.
     (h : (rootsOfUnityBrp FIELD_ELEMENTS_PER_BLOB).idxOf? z = none) :
+    -- The evaluation succeeds with the sum of `p[i] D[i] / (z - D[i])` over the 4096 roots.
     evaluatePolynomialInEvaluationForm p z =
       .ok ((∑ i ∈ Finset.range FIELD_ELEMENTS_PER_BLOB,
           p[i]! * (rootsOfUnityBrp FIELD_ELEMENTS_PER_BLOB)[i]!
             * (z - (rootsOfUnityBrp FIELD_ELEMENTS_PER_BLOB)[i]!)⁻¹)
+        -- It is multiplied by `z^4096 - 1`.
         * (z ^ FIELD_ELEMENTS_PER_BLOB - 1)
+        -- It is divided by 4096.
         * ((FIELD_ELEMENTS_PER_BLOB : Nat) : Fr)⁻¹) := by
   rw [evaluatePolynomialInEvaluationForm, ite_eq_right (by simp [hsize])]
   have hw : p.size < Fr.modulus := by rw [hsize]; decide

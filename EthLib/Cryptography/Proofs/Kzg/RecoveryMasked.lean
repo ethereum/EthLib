@@ -58,12 +58,18 @@ def RecoverySamplesMatch (p : PolynomialCoeff) (indices : Array CellIndex) (cell
 
 /-- Covered positions in the natural-order recovery array equal source evaluations. -/
 theorem recoveryFlatten_known
+    -- A source polynomial `p`, the provided cell indices and their values.
     {p : PolynomialCoeff} {indices : Array CellIndex} {cells : Array CosetEvals}
+    -- The size of the recovery array allows bit reversal.
     {hv : IsBitReversalSize (recoveryFlatten indices cells).size}
+    -- The provided values are the values of `p` on their cells.
     (hmatch : RecoverySamplesMatch p indices cells)
+    -- A position `i` below 8192.
     (i : Nat) (hi : i < FIELD_ELEMENTS_PER_EXT_BLOB)
+    -- The bit reversal of `i` falls in a provided cell.
     (hknown : ∃ k < indices.size,
       indices[k]! = reverseBits i FIELD_ELEMENTS_PER_EXT_BLOB / FIELD_ELEMENTS_PER_CELL) :
+    -- Entry `i` of the recovery array in natural order is `p(ω^i)`, for `ω` of order 8192.
     (bitReversalPermutation (recoveryFlatten indices cells) hv)[i]! =
       evalPolyAt p (domainRoot FIELD_ELEMENTS_PER_EXT_BLOB ^ i) := by
   rw [getElem!_pos (bitReversalPermutation (recoveryFlatten indices cells) hv) i (by
@@ -104,11 +110,17 @@ theorem recoveryMissing_of_not_known (indices : Array CellIndex) (i : Nat)
 
 /-- The executable masked evaluation array times the vanishing polynomial agrees with P·Z. -/
 theorem recovery_masked_product
+    -- A source polynomial `p`, a polynomial `z`, the provided cell indices and their values.
     {p z : PolynomialCoeff} {indices : Array CellIndex} {cells : Array CosetEvals}
+    -- The size of the recovery array allows bit reversal.
     {hv : IsBitReversalSize (recoveryFlatten indices cells).size}
+    -- The extended vanishing polynomial of the missing cells is `z`.
     (hz : constructVanishingPolynomial (recoveryMissing indices) = .ok z)
+    -- The provided values are the values of `p` on their cells.
     (hmatch : RecoverySamplesMatch p indices cells)
+    -- A position `i` below 8192.
     (i : Nat) (hi : i < FIELD_ELEMENTS_PER_EXT_BLOB) :
+    -- With `ω` of order 8192, `z(ω^i)` times entry `i` in natural order is `p(ω^i) z(ω^i)`.
     evalPolyAt z (domainRoot FIELD_ELEMENTS_PER_EXT_BLOB ^ i) *
       (bitReversalPermutation (recoveryFlatten indices cells) hv)[i]! =
     evalPolyAt p (domainRoot FIELD_ELEMENTS_PER_EXT_BLOB ^ i) *

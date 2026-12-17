@@ -231,17 +231,22 @@ theorem g2_ne_zero_of_isInfinity_eq_false {q : G2} {b : Fr} (h : G2.Represents q
   rw [(G2.isInfinity_eq_true_iff_toPoint_eq_zero h.1).mpr h0] at hq
   cases hq
 
-/-- **Scalar consequence of the three pairing checks.**
-
-The exponent of point `i` is `(s * x)^i`, in both groups. -/
+/-- **Scalar consequence of the three pairing checks.** -/
 theorem exponentChecksSufficient
+    -- A contribution and the previous transcript.
     (contribution : Contribution) (transcript : Transcript)
+    -- The three pairing checks of the sequencer hold.
     (checks : Checks contribution transcript)
+    -- Exponents `s`, `x`, `a i` and `b i` that the points represent, times the generator.
     (exponents : SubgroupExponents contribution transcript)
+    -- The previous tau point is not at infinity, as a valid previous transcript gives.
     (previousTauNonzero : G1.isInfinity transcript.previousTau = false)
+    -- The public key is not at infinity, which a check of the public key gives.
     (pubkeyNonzero : contribution.potPubkey.isInfinity = false) :
+    -- The exponent of each `G1` point `i` is `(s * x)^i`.
     (∀ i, i < contribution.g1Powers.size →
       exponents.a i = Fr.powNat (exponents.s * exponents.x) i) ∧
+    -- The exponent of each `G2` point `i` is `(s * x)^i`.
     (∀ i, i < contribution.g2Powers.size →
       exponents.b i = Fr.powNat (exponents.s * exponents.x) i) := by
   have s_ne_zero : exponents.s ≠ 0 :=
@@ -368,22 +373,23 @@ theorem exponentChecksSufficient
 
   exact ⟨g1_is_powers, g2_is_powers⟩
 
-/-- **Sufficiency of the three pairing checks.**
-
-Assume that the previous tau point and the public key are not at infinity.
-
-If the three checks hold, point `i` represents `(s * x)^i` times the generator, in both groups.
-
-The assumptions on infinity are the previous transcript's validity and a check of the public key. -/
+/-- **Sufficiency of the three pairing checks.** -/
 theorem checksSufficient
+    -- A contribution and the previous transcript.
     (contribution : Contribution) (transcript : Transcript)
+    -- The three pairing checks of the sequencer hold.
     (checks : Checks contribution transcript)
+    -- Exponents `s`, `x`, `a i` and `b i` that the points represent, times the generator.
     (exponents : SubgroupExponents contribution transcript)
+    -- The previous tau point is not at infinity, as a valid previous transcript gives.
     (previousTauNonzero : G1.isInfinity transcript.previousTau = false)
+    -- The public key is not at infinity, which a check of the public key gives.
     (pubkeyNonzero : contribution.potPubkey.isInfinity = false) :
+    -- Each `G1` point `i` represents `(s * x)^i` times the generator.
     (∀ i (hi : i < contribution.g1Powers.size),
       G1.Represents (contribution.g1Powers[i]'hi)
         (Fr.powNat (exponents.s * exponents.x) i)) ∧
+    -- Each `G2` point `i` represents `(s * x)^i` times the generator.
     (∀ i (hi : i < contribution.g2Powers.size),
       G2.Represents (contribution.g2Powers[i]'hi)
         (Fr.powNat (exponents.s * exponents.x) i)) := by
@@ -411,11 +417,17 @@ theorem g1ZeroExponentEqOne
 
 /-- The zeroth point in `G1` represents the generator itself. -/
 theorem g1ZeroPointRepresentsOne
+    -- A contribution and the previous transcript.
     (contribution : Contribution) (transcript : Transcript)
+    -- The three pairing checks of the sequencer hold.
     (checks : Checks contribution transcript)
+    -- Exponents `s`, `x`, `a i` and `b i` that the points represent, times the generator.
     (exponents : SubgroupExponents contribution transcript)
+    -- The previous tau point is not at infinity, as a valid previous transcript gives.
     (previousTauNonzero : G1.isInfinity transcript.previousTau = false)
+    -- The public key is not at infinity, which a check of the public key gives.
     (pubkeyNonzero : contribution.potPubkey.isInfinity = false) :
+    -- The zeroth `G1` point represents one times the generator.
     G1.Represents
       (contribution.g1Powers[0]'(Nat.lt_trans (Nat.zero_lt_succ 0) checks.one_lt_g1)) 1 := by
   have h := (checksSufficient contribution transcript checks exponents
@@ -423,19 +435,21 @@ theorem g1ZeroPointRepresentsOne
       (Nat.lt_trans (Nat.zero_lt_succ 0) checks.one_lt_g1)
   simpa [Fr.powNat_zero] using h
 
-/-- The subgroup checks give the exponents.
-
-Let every point be valid and pass the subgroup check of its group.
-
-Then each point represents some multiple of its generator. -/
+/-- The subgroup checks give the exponents. -/
 theorem nonempty_subgroupExponents
+    -- A contribution and the previous transcript.
     (contribution : Contribution) (transcript : Transcript)
+    -- The previous tau point is valid and in the subgroup of `G1`.
     (hτ : G1.Valid transcript.previousTau ∧ transcript.previousTau.inSubgroup = true)
+    -- The public key is valid and in the subgroup of `G2`.
     (hpk : G2.Valid contribution.potPubkey ∧ contribution.potPubkey.inSubgroup = true)
+    -- Every `G1` point is valid and in the subgroup of `G1`.
     (hg1 : ∀ i (hi : i < contribution.g1Powers.size),
       G1.Valid (contribution.g1Powers[i]'hi) ∧ (contribution.g1Powers[i]'hi).inSubgroup = true)
+    -- Every `G2` point is valid and in the subgroup of `G2`.
     (hg2 : ∀ i (hi : i < contribution.g2Powers.size),
       G2.Valid (contribution.g2Powers[i]'hi) ∧ (contribution.g2Powers[i]'hi).inSubgroup = true) :
+    -- Each point represents some multiple of its generator.
     Nonempty (SubgroupExponents contribution transcript) := by
   classical
   -- Each check gives one exponent.
@@ -457,27 +471,32 @@ theorem nonempty_subgroupExponents
     g1_rep := fun i hi => by simpa [hi] using (e1 i hi).choose_spec
     g2_rep := fun i hi => by simpa [hi] using (e2 i hi).choose_spec }⟩
 
-/-- **Sufficiency of the checks of the sequencer, with the subgroup checks.**
-
-Assume the three pairing checks.
-
-Assume that every point is valid and in its subgroup, and that two points are not at infinity.
-
-Then some `τ` makes point `i` represent `τ^i` times the generator, in both groups. -/
+/-- **Sufficiency of the checks of the sequencer, with the subgroup checks.** -/
 theorem checksSufficient_of_subgroupChecks
+    -- A contribution and the previous transcript.
     (contribution : Contribution) (transcript : Transcript)
+    -- The three pairing checks of the sequencer hold.
     (checks : Checks contribution transcript)
+    -- The previous tau point is valid and in the subgroup of `G1`.
     (hτ : G1.Valid transcript.previousTau ∧ transcript.previousTau.inSubgroup = true)
+    -- The public key is valid and in the subgroup of `G2`.
     (hpk : G2.Valid contribution.potPubkey ∧ contribution.potPubkey.inSubgroup = true)
+    -- Every `G1` point is valid and in the subgroup of `G1`.
     (hg1 : ∀ i (hi : i < contribution.g1Powers.size),
       G1.Valid (contribution.g1Powers[i]'hi) ∧ (contribution.g1Powers[i]'hi).inSubgroup = true)
+    -- Every `G2` point is valid and in the subgroup of `G2`.
     (hg2 : ∀ i (hi : i < contribution.g2Powers.size),
       G2.Valid (contribution.g2Powers[i]'hi) ∧ (contribution.g2Powers[i]'hi).inSubgroup = true)
+    -- The previous tau point is not at infinity, as a valid previous transcript gives.
     (previousTauNonzero : G1.isInfinity transcript.previousTau = false)
+    -- The public key is not at infinity, which a check of the public key gives.
     (pubkeyNonzero : contribution.potPubkey.isInfinity = false) :
+    -- Some `τ` has its powers in the points.
     ∃ τ : Fr,
+      -- Each `G1` point `i` represents `τ^i` times the generator.
       (∀ i (hi : i < contribution.g1Powers.size),
         G1.Represents (contribution.g1Powers[i]'hi) (Fr.powNat τ i)) ∧
+      -- Each `G2` point `i` represents `τ^i` times the generator.
       (∀ i (hi : i < contribution.g2Powers.size),
         G2.Represents (contribution.g2Powers[i]'hi) (Fr.powNat τ i)) := by
   obtain ⟨exponents⟩ := nonempty_subgroupExponents contribution transcript hτ hpk hg1 hg2

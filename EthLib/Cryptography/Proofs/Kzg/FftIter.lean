@@ -257,14 +257,21 @@ theorem fftFieldIter_eq {k : Nat} (vals roots : Array Fr) (hn : vals.size = 2 ^ 
       ← hn, sel_self, hn, ← hr, sel_self]
 
 /-- For a power-of-two length, the FFT is the recursive model, on the roots or reversed roots. -/
-theorem fftField_def {k : Nat} (vals rootsOfUnity : Array Fr) (inv : Bool)
+theorem fftField_def
+    -- A size `2^k`, the values, the roots, and whether the transform is inverse.
+    {k : Nat} (vals rootsOfUnity : Array Fr) (inv : Bool)
+    -- There are `2^k` values and `2^k` roots.
     (hn : vals.size = 2 ^ k) (hr : rootsOfUnity.size = 2 ^ k) :
+    -- The FFT is the recursive model.
     fftField vals rootsOfUnity inv =
+      -- The inverse runs it on the roots `roots[0], roots[n - 1], ..., roots[1]`.
       if inv then
         (fftFieldAux vals (Array.ofFn (n := rootsOfUnity.size) fun i =>
           if i.val = 0 then rootsOfUnity[0]!
           else rootsOfUnity[rootsOfUnity.size - i.val]!)).map
+            -- It then divides each output by the number `n` of values.
             (· * (Fr.ofNat vals.size).inverse)
+      -- The forward transform runs it on the roots.
       else fftFieldAux vals rootsOfUnity := by
   cases inv with
   | false => exact fftFieldIter_eq vals rootsOfUnity hn hr
