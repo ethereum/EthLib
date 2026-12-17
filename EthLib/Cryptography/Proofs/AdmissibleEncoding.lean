@@ -207,6 +207,14 @@ theorem discreteTVDist_map_addMonoidHom [AddGroup S] [AddGroup R] (φ : S →+ R
     ENNReal.toReal_natCast, Nat.cast_mul, mul_inv_rev, mul_inv_cancel_left₀ hk, sub_self,
     abs_zero, Finset.sum_const_zero, zero_div]
 
+/-- **A surjective group homomorphism is 0-admissible**, with uniform preimages.
+
+This is Lemma 13 of Brier et al., which they state for the multiplication by a cofactor. -/
+theorem isAdmissible_addMonoidHom [AddGroup S] [AddGroup R] (φ : S →+ R)
+    (hφ : Function.Surjective φ) :
+    IsAdmissible φ (fun r => sampleUniformPreimage φ r (preimage_nonempty φ hφ r)) 0 :=
+  ⟨(discreteTVDist_map_addMonoidHom φ hφ).le, fun _ _ => (discreteTVDist.self _).le⟩
+
 /-- **A surjective group homomorphism is 0-generalized admissible**, with uniform preimages.
 
 This is the generalized admissible form of Lemma 13 of Brier et al., for any such homomorphism. -/

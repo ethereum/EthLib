@@ -700,11 +700,9 @@ theorem IsGenAdmissible.romProb_le_realProbRo_add [DecidableEq Msg] [SampleableT
 
 /-- **A generalized admissible encoding gives an indifferentiable hash**, Lemma 11 of Brier et al.
 
-A game with `q` calls tells the two worlds apart with chance at most `q ε`.
+A game with `q` calls to the primitive and the hash has chances at most `q ε` apart.
 
-Brier et al. state `2 q ε`, with their sum of gaps for `ε`, at least the distance here.
-
-Here a call costs only on a new message, and the advantage is at most the distance. -/
+Brier et al. state `2 q ε`; their `ε`, a sum of gaps, is one to two times the distance here. -/
 theorem IsGenAdmissible.indifferentiableRo [DecidableEq Msg] [SampleableType S]
     [SampleableType R] {F : S → R} {I : R → ProbComp (Option S)}
     {ε : ℝ} (h : IsGenAdmissible F I ε) :
@@ -714,7 +712,9 @@ theorem IsGenAdmissible.indifferentiableRo [DecidableEq Msg] [SampleableType S]
 
 /-- **An admissible encoding gives an indifferentiable hash**, Theorem 1 of Brier et al.
 
-Its sampler keeps only the preimages, and the bound is `2 q ε` for a game with `q` calls. -/
+Its sampler keeps only the preimages, and the bound is `2 q ε` for a game with `q` calls.
+
+Brier et al. state `4 q ε`, with their sum of gaps for `ε`, twice the distance here. -/
 theorem IsAdmissible.indifferentiableRo [DecidableEq Msg] [SampleableType S] [SampleableType R]
     [Fintype S] [DecidableEq R] {F : S → R} {I : R → ProbComp S} {ε : ℝ}
     (h : IsAdmissible F I ε) :

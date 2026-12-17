@@ -158,7 +158,7 @@ theorem IndifferentiableOn.le_add_of_romProb_le {κ : Type} {P : OracleSpec κ} 
     (h : IndifferentiableOn P real Within ε) {game : OracleComp (PrimGameSpec P Msg Dg) Bool}
     -- The game is within `N`.
     {N : ℕ} (hN : Within game N) {δ : ℝ≥0∞}
-    -- Against every simulator that asks the random oracle once a call, the game wins at most `δ`.
+    -- Against every simulator that asks the random oracle at most once a call, it wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
     -- In the real world the game wins at most `δ + ε N`.
@@ -409,7 +409,7 @@ theorem realProb_le_of_romProb_le [FinEnum A] [DecidableEq Msg] [SampleableType 
     (h : Indifferentiable H hashCost ε) {game : OracleComp (GameSpec A Msg Dg) Bool} {N : ℕ}
     -- The game costs at most `N`.
     (hN : WithinCost hashCost game N) {δ : ℝ≥0∞}
-    -- Against every simulator that asks the random oracle once a call, the game wins at most `δ`.
+    -- Against every simulator that asks the random oracle at most once a call, it wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ)
       (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
