@@ -1059,6 +1059,8 @@ theorem callValue (hfork : .berlin ≤ fork)
         msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
         -- The message is not static.
         msg.isStatic = false ∧
+        -- It runs precompiles, and keeps the transaction of the current message.
+        msg.disablePrecompiles = false ∧ msg.txEnv = message.txEnv ∧
         At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
@@ -1087,7 +1089,7 @@ theorem callValue (hfork : .berlin ≤ fork)
   refine .inl ((resumeCall_eq (child := child) (o := outputStart) (osz := outputSize) ?_).elim
     fun after ⟨hres, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ =>
       ⟨after, hres, _, _, child, hcallee, hchild, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, by simp [hstatic], a1.trans hc, a2.trans hj, a3,
+        rfl, rfl, by simp [hstatic], rfl, rfl, a1.trans hc, a2.trans hj, a3,
         a4.trans (by rw [pc_callerFrame, hpc]), a5.trans (by rw [stack_callerFrame, hstack]), a6,
         a7.trans (by rfl), a8.trans hrun, a9.trans herr, ao.trans hout, a10, a11, a12⟩)
   show stack.val.length < STACK_LIMIT

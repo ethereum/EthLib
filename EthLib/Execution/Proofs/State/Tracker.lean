@@ -896,6 +896,31 @@ theorem moveEther_eq_ok {fork : Fork} {tx tx' : TransactionState} {sender recipi
       · rw [hrest' other hr, hrest other hs]
     · cases hcredit
 
+/-- A move of ether succeeds when the sender holds the amount and the recipient has room for it.
+
+The recipient has room when its balance plus the amount stays below 2^256. -/
+theorem exists_moveEther_eq_ok {fork : Fork} {tx : TransactionState} {sender recipient : Address}
+    {amount : U256} (hfunds : amount ≤ (tx.getAccount sender).balance)
+    (hfit : (tx.getAccount recipient).balance.toNat + amount.toNat < 2 ^ 256) :
+    ∃ tx', tx.moveEther fork sender recipient amount = .ok tx' := by
+  unfold moveEther
+  rcases modifyState_debit fork tx sender amount with
+    ⟨hshort, -⟩ | ⟨-, mid, hmid, hsender, hrest⟩
+  · exact absurd hshort (BitVec.not_lt.mpr hfunds)
+  · simp only [hmid, bind, Except.bind]
+    -- The recipient holds what it held, or the debited balance when it is the sender.
+    have room : (mid.getAccount recipient).balance.toNat + amount.toNat < 2 ^ 256 := by
+      by_cases hs : recipient = sender
+      · subst hs
+        rw [hsender, BitVec.toNat_sub_of_le hfunds]
+        have := (tx.getAccount recipient).balance.isLt
+        have : amount.toNat ≤ (tx.getAccount recipient).balance.toNat := hfunds
+        omega
+      · rw [hrest recipient hs]
+        exact hfit
+    exact ⟨_, modifyState_eq_ok_iff.mpr
+      ⟨_, (by simp only [Account.credit, room, ↓reduceIte]; rfl), rfl⟩⟩
+
 /-- Moving ether keeps the sum of the balances of the sender and the recipient.
 
 When they are one address, its balance is counted once for each name.
