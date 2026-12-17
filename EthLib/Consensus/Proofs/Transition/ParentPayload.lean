@@ -217,11 +217,15 @@ theorem settleParentPayment_of_none_of_zero
 
 /-- Settling a positive bid outside the payment window appends its withdrawal to the queue. -/
 theorem settleParentPayment_of_none_of_pos
+    -- From Gloas, the parent has no payment position in the window.
     (outside : parentPaymentPosition state = none)
+    -- The value of the latest bid is positive.
     (positive : 0 < (state.latestExecutionPayloadBid gloas).value) :
+    -- Settling the payment of the parent appends one builder withdrawal to the queue.
     settleParentPayment state gloas = .ok { state with
       builderPendingWithdrawals := fun _ =>
         ⟨(state.builderPendingWithdrawals gloas).data.push
+          -- The withdrawal pays the value of the bid to its fee recipient, from its builder.
           ⟨(state.latestExecutionPayloadBid gloas).feeRecipient,
             (state.latestExecutionPayloadBid gloas).value,
             (state.latestExecutionPayloadBid gloas).builderIndex⟩⟩ } := by

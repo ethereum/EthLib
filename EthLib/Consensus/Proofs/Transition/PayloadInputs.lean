@@ -274,25 +274,32 @@ theorem payloadInputs_settleParentPayment
   rw [settleParentPayment_eq computed]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The payment and the requests of a full parent keep the inputs of a payload.
-
-Only its last step records a latest block hash. -/
+/-- The payment and the requests of a full parent keep the inputs of a payload. -/
 theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
+    -- The states between the steps on the parent payload.
     {settled deposited withdrawn consolidated builderDeposited exited : BeaconState preset fork}
+    -- From Gloas, settling the payment of the parent takes `state` to `settled`.
     (settledOk : settleParentPayment state gloas = .ok settled)
+    -- The deposit requests take `settled` to `deposited`.
     (depositsOk : requests.deposits.data.toList.foldlM
       (processDepositRequest · (Nat.le_trans (by decide) gloas) ·) settled = .ok deposited)
+    -- The withdrawal requests take `deposited` to `withdrawn`.
     (withdrawalsOk : requests.withdrawals.data.toList.foldlM
       (processWithdrawalRequest config · (Nat.le_trans (by decide) gloas) ·) deposited =
       .ok withdrawn)
+    -- The consolidation requests take `withdrawn` to `consolidated`.
     (consolidationsOk : requests.consolidations.data.toList.foldlM
       (processConsolidationRequest config · (Nat.le_trans (by decide) gloas) ·) withdrawn =
       .ok consolidated)
+    -- The builder deposit requests take `consolidated` to `builderDeposited`.
     (buildersOk : (requests.builderDeposits gloas).data.toList.foldlM
       (processBuilderDepositRequest config checks · gloas ·) consolidated = .ok builderDeposited)
+    -- The builder exit requests take `builderDeposited` to `exited`.
     (exitsOk : (requests.builderExits gloas).data.toList.foldlM
       (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited)
+    -- Any availability bits and block hash that the last step records.
     {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat} {hash : Hash32} :
+    -- With those written, and the latest block hash of `state` kept, the inputs agree.
     PayloadInputs state { { exited with
       executionPayloadAvailability := fun _ => ⟨bits⟩
       latestBlockHash := fun _ => hash } with latestBlockHash := state.latestBlockHash } := by
@@ -477,21 +484,24 @@ theorem processBlock_header_of_lt_gloas (before : fork < .glamsterdam)
 
 /-! ## A block from Capella to Fulu -/
 
-/-- From Capella to Fulu, a block step that succeeds runs its header, withdrawal and payload steps.
-
-The header step runs on the state before the block.
-
-Each later step runs on the state that the step before it returns.
-
-The withdrawal step reads the payload of the block. -/
-theorem processBlock_steps_of_lt_gloas (capella : .shapella ≤ fork) (before : fork < .glamsterdam)
+/-- From Capella to Fulu, a successful block runs its header, withdrawal and payload steps. -/
+theorem processBlock_steps_of_lt_gloas
+    -- The fork is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The states after the three steps exist.
     ∃ headed withdrawn paid,
+      -- The header runs on `state` and gives `headed`.
       processBlockHeader state block = .ok headed ∧
+      -- The withdrawals, read from the payload of the block, take `headed` to `withdrawn`.
       processWithdrawals headed capella
         (fun _ => block.body.executionPayload ⟨Nat.le_trans (by decide) capella, before⟩) =
         .ok withdrawn ∧
+      -- The payload takes `withdrawn` to `paid`.
       processExecutionPayload config engine withdrawn block.body
         ⟨Nat.le_trans (by decide) capella, before⟩ = .ok paid := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) capella
@@ -575,19 +585,31 @@ theorem processBlock_gloas_ok (gloas : .glamsterdam ≤ fork) {block : BeaconBlo
     run.input.headedOk, execution.withdrawnOk _, execution.bidOk gloas, revealedOk,
     run.input.votedOk, run.input.votedSkipped, run.operatedOk, run.syncedOk _⟩
 
-/-- From Gloas, a block runs its parent, header, withdrawal and bid steps in that order.
-
-The steps after the bid keep the slot, the latest block header, the latest block hash and bid. -/
-theorem processBlock_steps (gloas : .glamsterdam ≤ fork) {block : BeaconBlock preset fork}
+/-- From Gloas, a block runs its parent, header, withdrawal and bid steps in that order. -/
+theorem processBlock_steps
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The states after the steps, and the payload the withdrawals read, exist.
     ∃ parented headed withdrawn bidded, ∃ payload,
+      -- The step on the parent payload takes `state` to `parented`.
       processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
+      -- The header takes `parented` to `headed`.
       processBlockHeader parented block = .ok headed ∧
+      -- The withdrawals take `headed` to `withdrawn`.
       processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn ∧
+      -- The bid of the block takes `withdrawn` to `bidded`.
       processExecutionPayloadBid config checks withdrawn gloas
         (block.body.signedExecutionPayloadBid gloas) = .ok bidded ∧
-      after.slot = bidded.slot ∧ after.latestBlockHeader = bidded.latestBlockHeader ∧
+      -- The slot of `after` is that of `bidded`.
+      after.slot = bidded.slot ∧
+      -- The latest block header of `after` is that of `bidded`.
+      after.latestBlockHeader = bidded.latestBlockHeader ∧
+      -- The latest block hash of `after` is that of `bidded`.
       after.latestBlockHash = bidded.latestBlockHash ∧
+      -- The latest bid of `after` is that of `bidded`.
       after.latestExecutionPayloadBid = bidded.latestExecutionPayloadBid := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨run, rfl⟩ := processBlock_ok computed
@@ -756,21 +778,26 @@ private theorem expectedWithdrawalsKept_processOperations {body : BeaconBlockBod
       rfl) attestedOk
   exact laws.trans proposers (laws.trans attesters (laws.trans attested rest))
 
-/-- From Gloas, a block keeps what the state after its withdrawal step records for the payload.
-
-It gives the slot, the genesis time and the recorded withdrawals of that state.
-
-The parent payload runs first, then the header and the withdrawals.
-
-The steps after them leave the record as it is. -/
-theorem payloadExpectedWithdrawals_processBlock (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, a block keeps what its withdrawal step records for the payload. -/
+theorem payloadExpectedWithdrawals_processBlock
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The states after the steps, and the payload the withdrawals read, exist.
     ∃ parented headed withdrawn, ∃ payload,
+      -- The step on the parent payload takes `state` to `parented`.
       processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
+      -- The header takes `parented` to `headed`.
       processBlockHeader parented block = .ok headed ∧
+      -- The withdrawals take `headed` to `withdrawn`.
       processWithdrawals headed (Nat.le_trans (by decide) gloas) payload = .ok withdrawn ∧
-      after.slot = withdrawn.slot ∧ after.genesisTime = withdrawn.genesisTime ∧
+      -- The slot of `after` is that of `withdrawn`.
+      after.slot = withdrawn.slot ∧
+      -- The genesis time of `after` is that of `withdrawn`.
+      after.genesisTime = withdrawn.genesisTime ∧
+      -- The withdrawals recorded for the payload are those of `withdrawn`.
       after.payloadExpectedWithdrawals = withdrawn.payloadExpectedWithdrawals := by
   have laws := expectedWithdrawalsKeptLaws (preset := preset) (fork := fork)
   obtain ⟨parented, headed, withdrawn, bidded, revealed, voted, operated, payload, parentOk,
@@ -926,21 +953,23 @@ private theorem applyParentExecutionPayload_writeAvailability
       obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders s; rfl) exitsOk)
   exact kept ▸ written
 
-/-- From Gloas, the step on the parent's payload sets the bit of a full parent's slot.
-
-Every other bit keeps its value, and an empty parent keeps all of them.
-
-A bit sits at its slot modulo the length of the record. -/
+/-- From Gloas, the step on the parent payload sets the bit of the slot of a full parent. -/
 theorem processParentExecutionPayload_executionPayloadAvailability
     {body : BeaconBlockBody preset fork}
+    -- The step on the parent payload takes `state` to `after`.
     (computed : processParentExecutionPayload config checks state gloas body = .ok after)
+    -- Any slot.
     (query : Slot) :
+    -- The bit of `after` at the slot, taken modulo the length of the record, is as follows.
     (after.executionPayloadAvailability gloas).bits[
         (query % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? =
+      -- The bit is set when the bid of the body builds on the payload of the parent.
       if (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
           (state.latestExecutionPayloadBid gloas).blockHash ∧
+        -- And the slot of the parent sits at the same position as the slot.
         state.latestBlockHeader.slot % preset.SLOTS_PER_HISTORICAL_ROOT =
           query % preset.SLOTS_PER_HISTORICAL_ROOT then some true
+      -- Otherwise the bit keeps its value.
       else (state.executionPayloadAvailability gloas).bits[
         (query % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? := by
   unfold processParentExecutionPayload at computed

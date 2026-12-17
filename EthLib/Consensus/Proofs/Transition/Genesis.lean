@@ -153,31 +153,34 @@ theorem initializeBeaconStateFromEth1_frame {eth1BlockHash : Hash32} {eth1Timest
     (Frame.foldlM (fun _ _ _ ok => frame_genesisDeposit ok) depositedOk).trans
       (Frame.foldlM (fun _ _ _ ok => frame_activateAtGenesis ok) activatedOk), rfl⟩
 
-/-- The genesis state built from deposits is at the genesis slot.
-
-Its two justified checkpoints are the genesis epoch with the zero root. -/
+/-- The genesis state from deposits is at the genesis slot, with genesis justified checkpoints. -/
 theorem initializeBeaconStateFromEth1_checkpoints {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {phase0 : fork = .phase0}
     {after : BeaconState preset fork}
+    -- The genesis state `after` is built at Phase 0 from an eth1 block and deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- The state is at the genesis slot.
     after.slot = GENESIS_SLOT ∧
+      -- The previous justified checkpoint is the genesis epoch with the zero root.
       after.previousJustifiedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∧
+      -- The current justified checkpoint is the genesis epoch with the zero root.
       after.currentJustifiedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
   obtain ⟨_, _, _, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   exact ⟨frame.slot, frame.previousJustified, frame.currentJustified⟩
 
-/-- The genesis state built from deposits has every bit of justification clear.
-
-Its finalized checkpoint is the genesis epoch with the zero root. -/
+/-- The genesis state from deposits has clear justification bits, a genesis finalized checkpoint. -/
 theorem initializeBeaconStateFromEth1_finality {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {phase0 : fork = .phase0}
     {after : BeaconState preset fork}
+    -- The genesis state `after` is built at Phase 0 from an eth1 block and deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- Every bit of justification is clear.
     after.justificationBits.bits = Vector.replicate _ false ∧
+      -- The finalized checkpoint is the genesis epoch with the zero root.
       after.finalizedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
   obtain ⟨_, _, _, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   exact ⟨congrArg (·.bits) frame.justificationBits, frame.finalized⟩

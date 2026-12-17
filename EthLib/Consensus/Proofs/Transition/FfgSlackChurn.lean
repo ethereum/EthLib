@@ -219,11 +219,16 @@ theorem slack_le_of_mem_justifyingBalances {β : Type*} {block : Root → β}
 /-- Caching the roots of a slot keeps the stake of the validators active in one epoch, not another.
 -/
 theorem stake_sdiff_getActiveValidatorIndices_processSlot {fork : Fork}
-    {state cached : BeaconState preset fork} (cachedOk : processSlot state = .ok cached)
+    {state cached : BeaconState preset fork}
+    -- Caching the roots of the slot takes `state` to `cached`.
+    (cachedOk : processSlot state = .ok cached)
+    -- The epoch of the validators counted, and the epoch of the validators left out.
     (first second : Epoch) :
+    -- Take the stake in `cached` of the validators active at `first` but not at `second`.
     Models.stake (fun i => balanceAt cached i.toNat)
         ((getActiveValidatorIndices cached first).toFinset \
           (getActiveValidatorIndices cached second).toFinset) =
+      -- That stake equals the stake of the same validators in `state`.
       Models.stake (fun i => balanceAt state i.toNat)
         ((getActiveValidatorIndices state first).toFinset \
           (getActiveValidatorIndices state second).toFinset) := by

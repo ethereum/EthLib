@@ -156,14 +156,16 @@ theorem getTotalBalance_le_of_subset {state : BeaconState preset fork}
   rw [UInt64.le_iff_toNat_le, partEq, totalEq]
   omega
 
-/-- A total balance is at most the current active balance plus the stake outside the active set.
-
-Both checked balances have the same floor of one increment. -/
+/-- A total balance is at most the current active balance plus the stake outside the active set. -/
 theorem getTotalBalance_le_active_add_sdiff {state : BeaconState preset fork}
     {indices : List ValidatorIndex} {participating total : Gwei}
+    -- The total balance of the indices is `participating`, with a floor of one increment.
     (participatingOk : getTotalBalance state indices = .ok participating)
+    -- The total active balance of the current epoch is `total`, with the same floor.
     (activeOk : getTotalActiveBalance state = .ok total) :
+    -- The total balance is at most the total active balance plus a second term.
     participating.toNat ≤ total.toNat +
+      -- That term is the effective balances of the indices outside the current active set.
       stake (fun index => balanceAt state index.toNat)
         (indices.toFinset \
           (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) := by

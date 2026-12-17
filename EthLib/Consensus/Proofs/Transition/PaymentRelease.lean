@@ -171,20 +171,23 @@ theorem openWithdrawal_congr {gloas : .glamsterdam ≤ fork}
     (paid : Slot) : openWithdrawal after gloas paid = openWithdrawal state gloas paid := by
   simp only [openWithdrawal, positions, read, latestBidWithdrawal_congr bid]
 
-/-- A step that keeps what the payments read releases no payment.
-
-It keeps the position of each slot, the slot of the latest block, the latest bid and the queue.
-
-It keeps the withdrawal of each pending payment, and its slot does not go back. -/
+/-- A step that keeps what the payments read releases no payment. -/
 theorem PaymentRelease.of_fields {gloas : .glamsterdam ≤ fork}
+    -- The slot does not go back.
     (forward : state.slot ≤ after.slot)
+    -- The position of each slot among the payments stays.
     (positions : ∀ slot, slotPaymentPosition after slot = slotPaymentPosition state slot)
+    -- The slot of the latest block header stays.
     (header : after.latestBlockHeader.slot = state.latestBlockHeader.slot)
+    -- The latest bid stays.
     (bid : after.latestExecutionPayloadBid gloas = state.latestExecutionPayloadBid gloas)
+    -- The withdrawal of the payment at each position stays.
     (read : ∀ position,
       (paymentAt after gloas position).withdrawal = (paymentAt state gloas position).withdrawal)
+    -- The queue of builder withdrawals stays.
     (withdrawals :
       after.builderPendingWithdrawals gloas = state.builderPendingWithdrawals gloas) :
+    -- The step releases no payment and queues no withdrawal.
     PaymentRelease state after gloas [] :=
   ⟨List.nodup_nil, by simp [withdrawals], nofun, nofun,
     fun slot opened => Or.inl ((paymentOpen_congr positions header bid read slot).mp opened),

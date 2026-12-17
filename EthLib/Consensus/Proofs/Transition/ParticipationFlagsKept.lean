@@ -52,11 +52,15 @@ private theorem addFlagReward_keeps {total : Gwei} {earned : List UInt64}
 /-- One attester keeps the size of the list of flags and each flag already set. -/
 theorem addAttesterFlags_keeps {total : Gwei} {earned : List UInt64}
     {index : ValidatorIndex} {participation updated : EpochParticipation preset fork}
+    -- The numerator before and after the attester.
     {numerator numerator' : Gwei}
+    -- Setting the flags of one attester takes `participation` to `updated`.
     (computed :
       addAttesterFlags state total earned (participation, numerator) index =
         .ok (updated, numerator')) :
+    -- The list of flags keeps its size.
     updated.data.size = participation.data.size ∧
+      -- At any position, each flag of a known weight already set stays set.
       ∀ (position : Nat) (kept : Fin PARTICIPATION_FLAG_WEIGHTS.length),
         hasFlag ((participation.data[position]?).getD 0) kept.val.toUInt64 = true →
           hasFlag ((updated.data[position]?).getD 0) kept.val.toUInt64 = true := by
@@ -81,12 +85,17 @@ theorem addAttesterFlags_keeps {total : Gwei} {earned : List UInt64}
 
 /-- From Altair, an attestation keeps each flag of both epochs. -/
 private theorem processAttestationAltair_keepsFlag {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {parentSlot : Slot}
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after)
+    -- An epoch, current or previous, a position, and a flag of a known weight.
     (current : Bool) (position : Nat) (kept : Fin PARTICIPATION_FLAG_WEIGHTS.length)
+    -- At the position, the flags of that epoch in `state` have the flag set.
     (flagged : hasFlag (((recentParticipation state altair current).data[position]?).getD 0)
       kept.val.toUInt64 = true) :
+    -- The flags at that position in `after` still have it set.
     hasFlag (((recentParticipation after altair current).data[position]?).getD 0)
       kept.val.toUInt64 = true := by
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
@@ -119,16 +128,19 @@ private theorem processAttestationAltair_keepsFlag {attestation : Attestation pr
   · simpa [setEpochParticipation] using flagged
   · simpa [setEpochParticipation] using moved (by simpa using flagged)
 
-/-- From Altair, an attestation keeps each flag of both epochs.
-
-A position past the end of a list of flags reads as the empty flags. -/
+/-- From Altair, an attestation keeps each flag of both epochs. -/
 theorem processAttestation_keepsFlag {attestation : Attestation preset fork}
     {parentSlot : Slot}
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after)
+    -- From Altair, an epoch, current or previous, and a position.
     (altair : .altair ≤ fork) (current : Bool) (position : Nat)
+    -- A flag of a known weight.
     (kept : Fin PARTICIPATION_FLAG_WEIGHTS.length)
+    -- The flags of the epoch in `state`, empty past the end, have the flag set at the position.
     (flagged : hasFlag (((recentParticipation state altair current).data[position]?).getD 0)
       kept.val.toUInt64 = true) :
+    -- The flags at that position in `after` still have it set.
     hasFlag (((recentParticipation after altair current).data[position]?).getD 0)
       kept.val.toUInt64 = true := by
   rw [processAttestation_of_altair altair] at computed

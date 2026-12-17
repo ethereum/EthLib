@@ -150,11 +150,17 @@ theorem leavesBand_eq_ok_iff {balance effectiveBalance downward upward : Gwei} {
 /-- The test of the band fails, with overflow, exactly when a sum it computes reaches `2^64`. -/
 theorem leavesBand_eq_error_iff {balance effectiveBalance downward upward : Gwei}
     {error : TransitionError} :
+    -- The test of the band fails with `error` exactly when the following holds.
     leavesBand balance effectiveBalance downward upward = .error error ↔
+      -- The error is an arithmetic overflow.
       error = .accessor (.arith .overflow) ∧
+        -- The first sum, the balance plus the threshold below, reaches `2^64`.
         (2 ^ 64 ≤ balance.toNat + downward.toNat ∨
+          -- Or the first sum stays below `2^64`.
           (balance.toNat + downward.toNat < 2 ^ 64 ∧
+            -- The effective balance is at most the first sum.
             effectiveBalance.toNat ≤ balance.toNat + downward.toNat ∧
+            -- The second sum, the effective balance plus the threshold above, reaches `2^64`.
             2 ^ 64 ≤ effectiveBalance.toNat + upward.toNat)) := by
   unfold leavesBand
   simp only [liftAccessor, liftArith, Except.mapError, bind, Except.bind, pure, Except.pure,
