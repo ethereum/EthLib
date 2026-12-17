@@ -3,6 +3,7 @@
 import argparse
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -30,7 +31,16 @@ REFERENCE = re.compile(r"\[[^\]\n]+\]:\s")
 # Closing brackets, quotes or emphasis may follow it.
 SENTENCE_END = re.compile(r"[.?!:][)\]\"'`*_]*$")
 
-RULES = ("length", "touching", "wrap")
+RULES = ("length", "statement", "touching", "wrap")
+
+# A statement of at least this many lines carries comments that say its parts in words.
+STATEMENT_LINES = 8
+# The start of a theorem, after its modifiers and attributes.
+THEOREM = re.compile(
+    r"(?:@\[[^\]\n]*\]\s*)*(?:(?:private|protected|nonrec)\s+)*(?:theorem|lemma)\s"
+)
+# The end of a statement: `:=`, alone or before `by`, at the end of a line.
+STATEMENT_END = re.compile(r":=(?:\s+by)?\s*$")
 
 
 @dataclass(frozen=True)
@@ -255,7 +265,33 @@ def check_text(
                         "comment has two sentence lines in a row; put a blank line between them",
                     )
                 )
+    if "statement" in rules:
+        found += uncommented_statements(path, source, is_changed)
     return sorted(found, key=lambda f: f.line)
+
+
+def uncommented_statements(
+    path: str, source: list[str], is_changed: Callable[[int], bool]
+) -> list[Finding]:
+    """The new or changed long theorem statements that hold no comment line."""
+    found = []
+    for index, content in enumerate(source):
+        if not THEOREM.match(content.lstrip()):
+            continue
+        # The statement runs to the first line that ends with `:=` or `:= by`, outside a comment.
+        end = index
+        while end < len(source) and not STATEMENT_END.search(source[end].split("--")[0]):
+            end += 1
+        lines = source[index : end + 1]
+        changed = any(is_changed(number) for number in range(index + 1, end + 2))
+        commented = any(line.lstrip().startswith("--") for line in lines)
+        if len(lines) >= STATEMENT_LINES and changed and not commented:
+            message = (
+                f"statement has {len(lines)} lines and no comment; "
+                "put a comment above each hypothesis and each part of the conclusion"
+            )
+            found.append(Finding(path, index + 1, message))
+    return found
 
 
 def is_lean(path: str) -> bool:

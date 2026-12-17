@@ -476,28 +476,37 @@ theorem callStep_callcode_value (hfork : .berlin ≤ fork)
   simp at hl
   omega
 
-/-- The step of CALLCODE with more value than the current account holds sends no message.
-
-The caller pays the access of EIP-2929, the price of the value and the growth of memory.
-
-It gets back the gas it would pass on, with the stipend of 2300.
-
-It pushes 0, keeps its output, and its return data is empty. -/
-theorem callStep_callcode_value_low (hfork : .berlin ≤ fork)
+/-- The step of CALLCODE with more value than the current account holds sends no message. -/
+theorem callStep_callcode_value_low
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
     {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
+    -- The stack holds the gas, the address, the value, the input range and the output range.
     (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
     -- The current account holds less than the value, and the frame may be static.
     (hbal : (evm.state.getAccount evm.message.currentTarget).balance < v)
+    -- The code of the callee is in the state.
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The frame has the gas for the access, the price of the value and the growth of memory.
     (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
           callValueCost fork v) +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+    -- The step succeeds and the frame goes on with a state `after`.
     ∃ after, callStep .callcode evm = .ok (.next after) ∧
-      after.code = evm.code ∧ after.validJumpDestinations = evm.validJumpDestinations ∧
-      after.message = evm.message ∧ after.pc = evm.pc + 1 ∧ after.stack.val = 0 :: rest ∧
+      -- The code, its jump destinations and the message stay.
+      after.code = evm.code ∧
+      after.validJumpDestinations = evm.validJumpDestinations ∧
+      after.message = evm.message ∧
+      -- The counter moves to the next instruction.
+      after.pc = evm.pc + 1 ∧
+      -- The seven operands are replaced by 0, since no message is sent.
+      after.stack.val = 0 :: rest ∧
+      -- Memory grows to cover the input and the output ranges.
       after.memory = memoryExtend evm.memory
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).expandBy ∧
+      -- It pays the call and memory, and gets back the gas it would pass on, with the stipend.
       after.gas = evm.gas - ((messageCallGas fork v g.toNat evm.gas
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
           (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
@@ -507,10 +516,16 @@ theorem callStep_callcode_value_low (hfork : .berlin ≤ fork)
           (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
           (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
             callValueCost fork v)).subCall ∧
-      after.running = evm.running ∧ after.error = evm.error ∧ after.output = evm.output ∧
+      -- The frame keeps running, with no error and its output.
+      after.running = evm.running ∧
+      after.error = evm.error ∧
+      after.output = evm.output ∧
+      -- The return data is empty.
       after.returnData = .empty ∧
+      -- The state records reads of the callee and of the current account.
       after.state = (evm.state.recordAccountRead (toAddressMasked a)).recordAccountRead
         evm.message.currentTarget ∧
+      -- The callee joins the accessed addresses of EIP-2929.
       after.substate = { evm.substate with
         accessedAddresses := evm.substate.accessedAddresses.insert (toAddressMasked a) } := by
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,

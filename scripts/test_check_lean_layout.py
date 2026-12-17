@@ -28,6 +28,37 @@ def wraps(text: str, changed: set[int] | None = None) -> list[int]:
     return [f.line for f in layout.check_text("T.lean", text, changed) if "runs onto" in f.message]
 
 
+def statements(text: str, changed: set[int] | None = None) -> list[int]:
+    return [f.line for f in layout.check_text("T.lean", text, changed) if "no comment" in f.message]
+
+
+LONG = "theorem t\n" + "    (h : True)\n" * 6 + "    : True := by\n  trivial\n"
+COMMENTED = "theorem t\n    -- A fact.\n" + "    (h : True)\n" * 6 + "    : True := by\n  trivial\n"
+SHORT = "theorem t\n" + "    (h : True)\n" * 5 + "    : True := by\n  trivial\n"
+
+
+class StatementComments(unittest.TestCase):
+    def test_long_statement_without_comment(self):
+        self.assertEqual(statements(LONG), [1])
+
+    def test_comment_line_satisfies(self):
+        self.assertEqual(statements(COMMENTED), [])
+
+    def test_short_statement(self):
+        self.assertEqual(statements(SHORT), [])
+
+    def test_modifiers_and_attributes(self):
+        self.assertEqual(statements("@[simp] private " + LONG), [1])
+
+    def test_only_changed_statements(self):
+        self.assertEqual(statements(LONG, {10}), [])
+        self.assertEqual(statements(LONG, {4}), [1])
+
+    def test_proof_lines_do_not_count(self):
+        text = "theorem t (h : True) : True := by\n" + "  trivial\n" * 10
+        self.assertEqual(statements(text), [])
+
+
 class LineLength(unittest.TestCase):
     def test_limit(self):
         self.assertEqual(lines_of("x" * 100), [])
