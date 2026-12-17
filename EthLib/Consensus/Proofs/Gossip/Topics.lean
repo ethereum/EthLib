@@ -185,26 +185,27 @@ theorem computeShuffledIndex_bounded (preset : Preset)
     (seed := seed) (UInt64.lt_iff_toNat_lt.mp lt)
   exact Base.Uint64.toUInt64_lt_of_lt bound
 
-/--
-A node gets the subnets per node, each below the number of attestation subnets.
-
-The counts must be positive, and the prefix must have at most 40 bits.
-
-The epoch must leave room for one subscription period.
-
-The subnets per node must be at most 2^63, and the shuffle must have at most 256 rounds.
--/
+/-- A node gets the subnets per node, each below the number of attestation subnets. -/
 theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     {nodeId : NodeID} {epoch : Epoch}
+    -- The count of attestation subnets is positive.
     (count : config.ATTESTATION_SUBNET_COUNT ≠ 0)
+    -- The count of epochs in a subscription period is positive.
     (epochs : config.EPOCHS_PER_SUBNET_SUBSCRIPTION ≠ 0)
+    -- The prefix has at most 40 bits: `ceil(log2 n)` for the `n` subnets, plus the extra bits.
     (bits : Serialization.Ssz.depthFor config.ATTESTATION_SUBNET_COUNT.toNat +
       config.ATTESTATION_SUBNET_EXTRA_BITS.toNat ≤ 40)
+    -- The epoch plus one subscription period is at most 2^64.
     (period : epoch.toNat + config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat ≤ 2 ^ 64)
+    -- The count of subnets per node is at most 2^63.
     (perNode : config.SUBNETS_PER_NODE.toNat ≤ 2 ^ 63)
+    -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
+    -- The computation succeeds with a list `subnets`.
     ∃ subnets, computeSubscribedSubnets preset config nodeId epoch = .ok subnets ∧
+      -- The list holds one subnet for each of the subnets per node.
       subnets.length = config.SUBNETS_PER_NODE.toNat ∧
+      -- Each subnet is less than the count of attestation subnets.
       ∀ subnet ∈ subnets, subnet < config.ATTESTATION_SUBNET_COUNT := by
   obtain ⟨subnets, chosen⟩ := Networking.Proofs.Gossip.Subnet.computeSubscribedSubnets_exists
     (config := config.toSubnetParameters) (nodeId := nodeId) (epoch := epoch)
