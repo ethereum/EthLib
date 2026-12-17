@@ -199,8 +199,7 @@ theorem hashToFieldFp2_two_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ us : Vector Fp2 2, hashToFieldFp2 msg dst 2 = .ok us := by
   obtain ⟨uniform, hunif⟩ := expandMessageXmd_256_ok msg dst hdst
   unfold hashToFieldFp2
-  dsimp only
-  rw [hunif]
+  rw [show 2 * 2 * 64 = 256 from rfl, hunif]
   dsimp only [bind, Except.bind, pure, Except.pure]
   exact ⟨_, rfl⟩
 
@@ -217,7 +216,6 @@ theorem hashToG2_total (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
 theorem hashToG2_of_size_eq_zero (msg dst : ByteArray) (hdst : dst.size = 0) :
     (hashToG2 msg dst : Except BlsError G2) = .error .expandMessageEmptyDst := by
   unfold hashToG2 hashToFieldFp2
-  dsimp only
   rw [expandMessageXmd_of_size_eq_zero msg dst _ hdst]
   rfl
 

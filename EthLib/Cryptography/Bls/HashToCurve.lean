@@ -173,6 +173,30 @@ def fpFromBytesL (b : ByteArray) : F :=
   -- The big-endian integer of the bytes, reduced mod `p` by the field.
   BaseField.ofNat (Base.ByteOrder.ofBE b.data.toList)
 
+/-- Steps 3 to 9 of the hash to the field of [RFC 9380 §5.2][h2f]: `count` elements from bytes.
+
+The bytes are the expansion of the message, `count * m * L = 128 count` bytes long.
+
+[h2f]: https://www.rfc-editor.org/rfc/rfc9380#section-5.2
+-/
+def elementsFromUniform (uniform : ByteArray) (count : Nat) : Vector (Fp2 F) count :=
+  -- `L = 64` bytes per base-field element, from §8.8.2.
+  let l := 64
+  -- `m = 2` base-field elements per element of `Fp2`.
+  let m := 2
+  -- Step 3: for `i` from 0 to `count - 1`.
+  Vector.ofFn fun i =>
+    -- Steps 4 and 5: `elm_offset = L * (j + i * m)`, for `j = 0` and `j = 1`.
+    let off0 := l * (i.val * m)
+    let off1 := l * (i.val * m + 1)
+    -- Steps 6 and 7: `e_j = OS2IP(substr(uniform_bytes, elm_offset, L)) mod p`.
+    let c0 := fpFromBytesL (uniform.extract off0 (off0 + l))
+    let c1 := fpFromBytesL (uniform.extract off1 (off1 + l))
+    -- Step 8: `u_i = (e_0, e_1)`, the element `e_0 + e_1 * I`.
+    --
+    -- Step 9 returns `(u_0, ..., u_(count - 1))`, the vector that this builds.
+    ⟨c0, c1⟩
+
 /-- The hash to the field of [RFC 9380 §5.2][h2f]: `count` elements of `Fp2` from the message.
 
 The suite `BLS12381G2_XMD:SHA-256_SSWU_RO_` of [§8.8.2][suite] fixes the parameters:
@@ -184,7 +208,7 @@ The suite `BLS12381G2_XMD:SHA-256_SSWU_RO_` of [§8.8.2][suite] fixes the parame
 
 Each element reads `m * L = 128` bytes of the expansion.
 
-Each step of the RFC is marked in the body by its number.
+Each step of the RFC is marked by its number, in this body and in the reading of the elements.
 
 It fails on an empty tag, which [§3.1][tags] forbids.
 
@@ -195,25 +219,12 @@ It fails on an empty tag, which [§3.1][tags] forbids.
 def hashToFieldFp2
     (msg : ByteArray) (dst : ByteArray) (count : Nat)
     : Except BlsError (Vector (Fp2 F) count) := do
-  -- `L = 64` bytes per base-field element, from §8.8.2.
-  let l := 64
-  -- `m = 2` base-field elements per element of `Fp2`.
-  let m := 2
-  -- Step 1: `len_in_bytes = count * m * L`.
-  let lenInBytes := count * m * l
+  -- Step 1: `len_in_bytes = count * m * L`, with `m = 2` and `L = 64`.
+  --
   -- Step 2: `uniform_bytes` is the expansion of `msg` under `DST` to `len_in_bytes` bytes.
-  let uniform ← expandMessageXmd msg dst lenInBytes
-  -- Step 3: for `i` from 0 to `count - 1`.
-  return Vector.ofFn fun i =>
-    -- Steps 4 and 5: `elm_offset = L * (j + i * m)`, for `j = 0` and `j = 1`.
-    let off0 := l * (i.val * m)
-    let off1 := l * (i.val * m + 1)
-    -- Steps 6 and 7: `e_j = OS2IP(substr(uniform_bytes, elm_offset, L)) mod p`.
-    let c0 := fpFromBytesL (uniform.extract off0 (off0 + l))
-    let c1 := fpFromBytesL (uniform.extract off1 (off1 + l))
-    -- Step 8: `u_i = (e_0, e_1)`, the element `e_0 + e_1 * I`.
-    -- Step 9 returns `(u_0, ..., u_(count - 1))`, the vector that this builds.
-    ⟨c0, c1⟩
+  let uniform ← expandMessageXmd msg dst (count * 2 * 64)
+  -- Steps 3 to 9 read the elements from those bytes.
+  return elementsFromUniform uniform count
 
 /-! ## SSWU map onto the 3-isogenous curve `E'` (RFC 9380 §6.6.3)
 

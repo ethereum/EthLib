@@ -338,7 +338,7 @@ theorem hashToFieldFp2_eq_spec (msg dst : ByteArray) (count : Nat)
         (fun us => us.toList.map fun u => (Fp.toZMod u.c0, Fp.toZMod u.c1))
       = Spec.hashToField msg.data.toList dst.data.toList count := by
   rw [Spec.hashToField, fieldBytes_eq, ← expandMessageXmd_eq_spec msg dst _ hmsg hdst]
-  unfold hashToFieldFp2
+  unfold hashToFieldFp2 elementsFromUniform
   dsimp only
   cases expandMessageXmd msg dst (count * 2 * 64) with
   | error e => rfl
