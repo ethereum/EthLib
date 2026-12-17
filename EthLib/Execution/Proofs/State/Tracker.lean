@@ -273,6 +273,15 @@ theorem accountExists_iff_getAccount_ne_empty {tx : TransactionState} {address :
     rintro rfl
     simp [EMPTY_ACCOUNT] at h
 
+/-- An address is dead exactly when it reads as the empty account.
+
+That covers an address with no account, and one whose account is empty. -/
+theorem isAccountAlive_eq_false_iff_getAccount_eq_empty {tx : TransactionState}
+    {address : Address} :
+    tx.isAccountAlive address = false ↔ tx.getAccount address = EMPTY_ACCOUNT := by
+  unfold isAccountAlive getAccount
+  cases tx.getAccountOptional address <;> simp
+
 /-- A deleted account reads as the empty account, and every other account is unchanged. -/
 theorem getAccount_destroyAccount (tx : TransactionState) (address other : Address) :
     (tx.destroyAccount address).getAccount other =
@@ -502,6 +511,15 @@ theorem getAccount_incrementNonce {fork : Fork} {tx tx' : TransactionState} {add
 theorem incrementNonce_isOk (fork : Fork) (tx : TransactionState) (address : Address) :
     ∃ tx', tx.incrementNonce fork address = .ok tx' :=
   modifyState_isOk rfl
+
+/-- A successful write of a balance sets it, and changes no other field and no other account. -/
+theorem getAccount_setAccountBalance {fork : Fork} {tx tx' : TransactionState}
+    {address : Address} {amount : U256} (h : tx.setAccountBalance fork address amount = .ok tx') :
+    tx'.getAccount address = { tx.getAccount address with balance := amount } ∧
+      ∀ other, other ≠ address → tx'.getAccountOptional other = tx.getAccountOptional other := by
+  obtain ⟨account, hf, hself, -⟩ := modifyState_eq_ok h
+  cases hf
+  exact ⟨hself, fun other hne => getAccountOptional_modifyState_of_ne h hne⟩
 
 /-! ## The record of reads -/
 

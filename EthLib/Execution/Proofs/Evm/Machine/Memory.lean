@@ -338,6 +338,14 @@ theorem byteAtOrZero_memoryReadBytes {memory : ByteArray} {start size : Nat}
   · rw [byteAtOrZero_extract, Nat.min_eq_left h]
     split <;> split <;> first | rfl | omega
 
+/-- A read that ends within memory gives the same bytes as a read that pads with zeros. -/
+theorem memoryReadBytes_eq_bufferBytes {memory : ByteArray} {start size : Nat}
+    (h : start + size ≤ memory.size) :
+    memoryReadBytes memory start size = bufferBytes memory start size := by
+  apply eq_of_byteAtOrZero (by rw [size_memoryReadBytes h, size_bufferBytes])
+  intro i
+  rw [byteAtOrZero_memoryReadBytes h, byteAtOrZero_bufferBytes]
+
 /-- A buffer of a read holds the bytes of the read, and zero past its size. -/
 theorem byteAtOrZero_bufferRead (data : ByteArray) (offset size j : Nat) :
     byteAtOrZero ⟨(bufferRead data offset size).toArray⟩ j =
