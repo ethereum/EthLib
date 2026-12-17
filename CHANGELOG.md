@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, the consensus configurations of Sepolia and Hoodi ([#6522](https://github.com/ethereum/EthLib/pull/6522)).
+  `Config.sepolia` and `Config.hoodi` (new, `Consensus/Config.lean`) hold every value of the configuration file of each network.
+  Every consensus export that takes a name now takes `sepolia` and `hoodi`, with the mainnet preset.
+  `forkTimesAgree_sepolia` and `forkTimesAgree_hoodi` (new, `Consensus/Proofs/Networks.lean`) show that each fork time of the execution configuration starts the first epoch of its fork.
+  No existing statement changes.
 - In Lean, BLS signature sets can be verified in one batch, with one random scalar per set, and the batch is complete and sound ([#6530](https://github.com/ethereum/EthLib/pull/6530)).
   `batchVerify` (new, `Cryptography/Bls/BatchVerify.lean`) takes signature sets, each a key, a message and a signature, and checks `e(P, sum_i r_i * R_i) = prod_i e(r_i * xP_i, Q_i)`, after the checks of draft-04 §2.7 on each set.
   It rejects an empty batch, a zero scalar, and a count of scalars other than the count of sets.
