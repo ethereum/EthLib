@@ -393,6 +393,12 @@ def peerIdTextExport (args : PyValue) : Result PyValue :=
 def peerIdCidTextExport (args : PyValue) : Result PyValue :=
   pyExport (fun (id : ByteArray) => pure (peerIdCidText id)) args
 
+/-- The multihash that a text peer ID writes, in either form, checked as a multihash. -/
+@[export eth_libp2p_multihash_of_peer_id_text]
+def multihashOfPeerIdTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (text : String) => toResult "libp2p peer ID text rejected" do
+    multihashOfText text) args
+
 /-- The key protobuf that a secp256k1 peer ID names, in either text form. -/
 @[export eth_libp2p_decode_peer_id_text]
 def decodePeerIdTextExport (args : PyValue) : Result PyValue :=

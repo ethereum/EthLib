@@ -2109,6 +2109,10 @@ def libp2p_peer_id_cid_text(peer_id: bytes, /) -> str:
     """The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32."""
     ...
 
+def libp2p_multihash_of_peer_id_text(text: str, /) -> bytes:
+    """The multihash that a text peer ID writes, in either form, checked as a multihash."""
+    ...
+
 def libp2p_decode_peer_id_text(text: str, /) -> bytes:
     """The key protobuf that a secp256k1 peer ID names, in either text form."""
     ...

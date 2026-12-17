@@ -31,6 +31,11 @@ def peer_id_cid_text(peer_id: bytes) -> str:
     return _native.libp2p_peer_id_cid_text(peer_id)
 
 
+def multihash_of_peer_id_text(text: str) -> bytes:
+    """The multihash that a text peer ID writes, in either form."""
+    return _native.libp2p_multihash_of_peer_id_text(text)
+
+
 def decode_peer_id_text(text: str) -> bytes:
     """The public-key protobuf that a secp256k1 peer ID names, in either text form."""
     return _native.libp2p_decode_peer_id_text(text)
@@ -40,6 +45,7 @@ __all__ = [
     "Libp2pIdentityError",
     "decode_peer_id",
     "decode_peer_id_text",
+    "multihash_of_peer_id_text",
     "peer_id",
     "peer_id_cid_text",
     "peer_id_text",

@@ -1541,6 +1541,9 @@
 #define DOC_libp2p_peer_id_cid_text \
   "The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32."
 
+#define DOC_libp2p_multihash_of_peer_id_text \
+  "The multihash that a text peer ID writes, in either form, checked as a multihash."
+
 #define DOC_libp2p_decode_peer_id_text \
   "The key protobuf that a secp256k1 peer ID names, in either text form."
 

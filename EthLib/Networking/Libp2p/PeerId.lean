@@ -1,9 +1,8 @@
 module
 
 public import EthLib.Base.ByteOrder
-public import EthLib.Networking.Encoding.Base32
-public import EthLib.Networking.Encoding.Base58
-public import EthLib.Networking.Encoding.Uvarint
+public import EthLib.Networking.Encoding.Multibase
+public import EthLib.Networking.Encoding.Multihash
 public import EthLib.Serialization.Der
 public import EthLib.Cryptography.Hash.Sha256
 public import EthLib.Cryptography.Secp256k1.Sign
@@ -154,9 +153,12 @@ The two text forms of a peer ID, from its [String representation][text].
 
 The [CID decoding algorithm][cid] and the [multibase table][multibase] read the CID form.
 
-[text]: https://github.com/libp2p/specs/blob/d017f46a3a526d13a6f15fcec023176b77bb0ee8/peer-ids/peer-ids.md#string-representation
+Both forms hold a [multihash][multihash], which the parser checks.
+
+[text]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#string-representation
 [cid]: https://github.com/multiformats/cid/blob/9eca1c5ba064823a5ddbe13e9925f9b6c9d19c84/README.md#decoding-algorithm
 [multibase]: https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/multibase.csv
+[multihash]: https://github.com/multiformats/multihash/blob/b43ec1026a610fa87878e53b3daecf3a14b3ef6f/README.md#format
 -/
 
 /-- The multicodec `libp2p-key`, 0x72, of a peer ID written as a CID. -/
@@ -164,11 +166,11 @@ def libp2pKeyCodec : Nat := 0x72
 
 /-- Why a text is not a peer ID. -/
 inductive PeerIdTextError where
-  /-- The text starts with neither `1`, `Qm`, `b` nor `B`. -/
+  /-- The text starts with neither `1`, `Qm` nor a prefix of the multibase table. -/
   | unknownPrefix
-  /-- The legacy text has a character outside the base58 alphabet. -/
-  | base58 (error : Base58.Base58Error)
-  /-- The text after the multibase prefix is not base32. -/
+  /-- The legacy text, or the text after `z`, has a character outside the base58 alphabet. -/
+  | base58 (error : BaseX.BaseXError)
+  /-- The text after the multibase prefix `b` or `B` is not base32. -/
   | base32 (error : Base32.Base32Error)
   /-- The CID does not start with two unsigned varints. -/
   | cidVarint (error : Uvarint.UvarintError)
@@ -178,9 +180,19 @@ inductive PeerIdTextError where
   | codec (codec : Nat)
   /-- The multihash is not a secp256k1 peer ID. -/
   | peerId (error : IdentityError)
+  /-- The prefix names an encoding of the multibase table that EthLib does not read. -/
+  | unsupportedMultibase (pre : Char)
+  /-- The text after the multibase prefix `f` or `F` is not an even number of hex digits. -/
+  | base16
+  /-- The text after the multibase prefix `k` or `K` is not base36. -/
+  | base36 (error : BaseX.BaseXError)
+  /-- The bytes are not a multihash. -/
+  | multihash (error : Multihash.MultihashError)
   deriving Repr, DecidableEq
 
-/-- The stable code of an error, one per constructor, from 101. -/
+/-- The stable code of an error, one per constructor, from 101.
+
+An error of the peer ID itself keeps the code of that error, below 101; the code 107 is retired. -/
 def PeerIdTextError.code : PeerIdTextError → UInt32
   | .unknownPrefix => 101
   | .base58 _ => 102
@@ -188,7 +200,20 @@ def PeerIdTextError.code : PeerIdTextError → UInt32
   | .cidVarint _ => 104
   | .cidVersion _ => 105
   | .codec _ => 106
-  | .peerId _ => 107
+  | .peerId e => e.code
+  | .unsupportedMultibase _ => 108
+  | .base16 => 109
+  | .base36 _ => 110
+  | .multihash _ => 111
+
+/-- The error of a text peer ID for an error of its multibase text. -/
+def PeerIdTextError.ofMultibase : Multibase.MultibaseError → PeerIdTextError
+  | .notMultibase => .unknownPrefix
+  | .unsupported pre => .unsupportedMultibase pre
+  | .base16 => .base16
+  | .base32 e => .base32 e
+  | .base36 e => .base36 e
+  | .base58 e => .base58 e
 
 /-- The legacy text of a peer ID, which implementations should display. -/
 def peerIdText (id : ByteArray) : String :=
@@ -200,28 +225,34 @@ def peerIdCidText (id : ByteArray) : String :=
   -- The CID: the version 1 and the multicodec, two unsigned varints, then the multihash.
   let cid := Uvarint.encode 1 ++ Uvarint.encode libp2pKeyCodec ++ id.data.toList
   -- The multibase prefix `b`, then the CID in lowercase base32, RFC 4648 without padding.
-  String.ofList ('b' :: (Base32.encodeList cid).map Char.toLower)
+  String.ofList (Multibase.encode .base32 cid)
+
+/-- The multihash of a CID text: a CIDv1 of multicodec `libp2p-key`, in a base that EthLib reads. -/
+def multihashOfCidText (chars : List Char) : Except PeerIdTextError (List UInt8) := do
+  -- The multibase prefix names the base of the rest of the text.
+  let cid ← (Multibase.decode chars).mapError PeerIdTextError.ofMultibase
+  -- The first varint is the version of the CID, which must be 1.
+  --
+  -- So a first byte 0x12, of a CIDv0, is refused, as the decoding algorithm requires.
+  let (version, rest) ← (Uvarint.decode cid).mapError .cidVarint
+  if version ≠ 1 then throw (.cidVersion version)
+  -- The second varint is the multicodec, which must be `libp2p-key`.
+  let (codec, multihash) ← (Uvarint.decode rest).mapError .cidVarint
+  if codec ≠ libp2pKeyCodec then throw (.codec codec)
+  -- The rest of the CID is the multihash, which is the peer ID.
+  return multihash
 
 /-- The multihash that a text peer ID writes, in either form. -/
-def multihashOfText (text : String) : Except PeerIdTextError ByteArray :=
-  match text.toList with
-  -- A text that starts with `1` or `Qm` is a multihash in base58btc.
-  | '1' :: _ | 'Q' :: 'm' :: _ => (Base58.decode text).mapError .base58
-  -- The prefix `b` or `B` is the base32 of multibase, whose text reads in either case.
-  --
-  -- EthLib reads no other multibase prefix.
-  | 'b' :: data | 'B' :: data => do
-    let cid ← (Base32.decodeList 1 (data.map Char.toUpper)).mapError .base32
-    -- The first varint is the version of the CID, which must be 1.
-    let (version, rest) ← (Uvarint.decode cid).mapError .cidVarint
-    if version ≠ 1 then throw (.cidVersion version)
-    -- The second varint is the multicodec, which must be `libp2p-key`.
-    let (codec, multihash) ← (Uvarint.decode rest).mapError .cidVarint
-    if codec ≠ libp2pKeyCodec then throw (.codec codec)
-    -- The rest of the CID is the multihash, which is the peer ID.
-    return ⟨multihash.toArray⟩
-  -- Any other text is not a peer ID.
-  | _ => throw .unknownPrefix
+def multihashOfText (text : String) : Except PeerIdTextError ByteArray := do
+  let bytes ← match text.toList with
+    -- A text that starts with `1` or `Qm` is a multihash in base58btc.
+    | '1' :: _ | 'Q' :: 'm' :: _ =>
+      (BaseX.decodeList Base58.alphabet 0 text.toList).mapError .base58
+    -- Any other text is a CID in multibase, or no peer ID.
+    | chars => multihashOfCidText chars
+  -- The bytes must be a code, a digest size and a digest of that size.
+  let _ ← (Multihash.read bytes).mapError .multihash
+  return ⟨bytes.toArray⟩
 
 /-- The secp256k1 public key that a text peer ID names, in either form. -/
 def decodePeerIdText (text : String) : Except PeerIdTextError Point := do

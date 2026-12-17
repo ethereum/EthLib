@@ -1205,6 +1205,7 @@ static PyMethodDef methods[] = {
   {"libp2p_decode_peer_id", py_libp2p_decode_peer_id, METH_VARARGS, DOC_libp2p_decode_peer_id},
   {"libp2p_peer_id_text", py_libp2p_peer_id_text, METH_VARARGS, DOC_libp2p_peer_id_text},
   {"libp2p_peer_id_cid_text", py_libp2p_peer_id_cid_text, METH_VARARGS, DOC_libp2p_peer_id_cid_text},
+  {"libp2p_multihash_of_peer_id_text", py_libp2p_multihash_of_peer_id_text, METH_VARARGS, DOC_libp2p_multihash_of_peer_id_text},
   {"libp2p_decode_peer_id_text", py_libp2p_decode_peer_id_text, METH_VARARGS, DOC_libp2p_decode_peer_id_text},
   {"gossip_message_id", py_gossip_message_id, METH_VARARGS, DOC_gossip_message_id},
   {"gossip_decode_payload", py_gossip_decode_payload, METH_VARARGS, DOC_gossip_decode_payload},

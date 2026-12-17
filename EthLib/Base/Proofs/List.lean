@@ -429,6 +429,22 @@ theorem _root_.List.dropWhile_append_of_head? {α : Type} {p : α → Bool} {run
   · simp
   · simp [List.dropWhile_cons_of_neg (by simpa using stop a rfl : ¬p a = true)]
 
+/-- After the run that a predicate keeps, the next element, if any, fails the predicate. -/
+theorem _root_.List.head?_dropWhile_eq_false {α : Type} (p : α → Bool) (l : List α) :
+    ∀ a ∈ (l.dropWhile p).head?, p a = false := by
+  intro a ha
+  have := List.head?_dropWhile_not p l
+  rw [Option.mem_def] at ha
+  rw [ha] at this
+  exact this
+
+/-- The run of copies of `a` at the front of a list is that many copies of `a`. -/
+theorem _root_.List.takeWhile_beq_eq_replicate {α : Type} [BEq α] [LawfulBEq α] (a : α)
+    (l : List α) : l.takeWhile (· == a) = List.replicate (l.takeWhile (· == a)).length a := by
+  apply List.eq_replicate_iff.mpr
+  refine ⟨rfl, fun b hb => ?_⟩
+  simpa using List.all_eq_true.mp (List.all_takeWhile (p := (· == a)) (l := l)) b hb
+
 /-- The loop of a split adds the elements that pass, then stops at the first that fails. -/
 private theorem span_loop_append_cons {α : Type} {p : α → Bool} {c : α} {r : List α}
     (hc : p c = false) : ∀ (l acc : List α), (∀ a ∈ l, p a = true) →

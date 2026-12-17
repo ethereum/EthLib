@@ -3,8 +3,8 @@ module
 public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Serialization.Proofs.Der
 public import EthLib.Networking.Libp2p.PeerId
-public import EthLib.Networking.Proofs.Encoding.Base32
-public import EthLib.Networking.Proofs.Encoding.Base58
+public import EthLib.Networking.Proofs.Encoding.Multibase
+public import EthLib.Networking.Proofs.Encoding.Multihash
 public import EthLib.Networking.Proofs.Encoding.Uvarint
 public import EthLib.Cryptography.Proofs.Secp256k1.Encoding
 public import EthLib.Cryptography.Proofs.Secp256k1.Sign
@@ -15,7 +15,7 @@ import EthLib.Base.Proofs.CodeInjective
 
 The key protobuf and the peer ID of a secp256k1 key decode back, and so does a DER signature.
 
-The text parser reads back both text forms of a peer ID.
+The text parser reads back both text forms of a peer ID, and a CID in each base it writes.
 -/
 
 @[expose] public section
@@ -158,53 +158,92 @@ theorem verify_sign {k : Fn} {message signature : ByteArray} (h : sign k message
 
 /-! ## Text forms -/
 
-/-- Two errors of a text peer ID with one code come from one constructor. -/
+/-- Two identity errors with one code come from one constructor. -/
+theorem _root_.EthLib.Networking.Libp2p.IdentityError.code_injective
+    (e₁ e₂ : IdentityError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective IdentityError.code
+
+/-- Two errors of a text peer ID with one code come from one constructor.
+
+An error of the peer ID itself has the code of an identity error, below every other code. -/
 theorem _root_.EthLib.Networking.Libp2p.PeerIdTextError.code_injective
     (e₁ e₂ : PeerIdTextError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
-  code_injective PeerIdTextError.code
+  cases e₁ <;> cases e₂ <;> (try cases ‹IdentityError›) <;> (try cases ‹IdentityError›) <;>
+    first
+      | rfl
+      | (simp only [PeerIdTextError.code, IdentityError.code] at h; exact absurd h (by decide))
+
+/-- The CID of a multihash, in any base that EthLib writes, reads back as that multihash. -/
+theorem multihashOfCidText_encode (base : Multibase.Base) (id : List UInt8) :
+    multihashOfCidText
+      (Multibase.encode base (Uvarint.encode 1 ++ Uvarint.encode libp2pKeyCodec ++ id)) =
+        .ok id := by
+  have h1 : 1 < Uvarint.bound := by decide
+  have hcodec : libp2pKeyCodec < Uvarint.bound := by decide
+  simp [multihashOfCidText, Multibase.decode_encode, List.append_assoc,
+    Proofs.Encoding.Uvarint.decode_encode h1, Proofs.Encoding.Uvarint.decode_encode hcodec,
+    Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A multihash whose first byte is 0, as an identity multihash, reads back from its legacy text. -/
-theorem multihashOfText_peerIdText {id : ByteArray} (h : id.data.toList.head? = some 0) :
+theorem multihashOfText_peerIdText {id : ByteArray} {code : Nat} {digest : List UInt8}
+    (hzero : id.data[0]? = some 0) (hread : Multihash.read id.data.toList = .ok (code, digest)) :
     multihashOfText (peerIdText id) = .ok id := by
   obtain ⟨rest, hrest⟩ : ∃ rest, id.data.toList = 0 :: rest := by
     cases hl : id.data.toList with
-    | nil => simp [hl] at h
+    | nil => simp [← Array.getElem?_toList, hl] at hzero
     | cons b rest =>
-      simp only [hl, List.head?_cons, Option.some.injEq] at h
-      exact ⟨rest, by rw [h]⟩
+      rw [← Array.getElem?_toList, hl] at hzero
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hzero
+      exact ⟨rest, by rw [hzero]⟩
   -- The leading zero byte is a leading `1`, so the text is read as base58btc.
-  have htext : (peerIdText id).toList = '1' :: Base58.encodeList rest := by
-    simp [peerIdText, Base58.encode, hrest, Base58.encodeList_cons_zero]
+  have htext : (peerIdText id).toList = '1' :: BaseX.encodeList Base58.alphabet rest := by
+    simp [peerIdText, Base58.encode, hrest, BaseX.encodeList_cons_zero, Base58.alphabet,
+      Base58.encodeDigit]
+  have hlist : BaseX.decodeList Base58.alphabet 0 (peerIdText id).toList = .ok id.data.toList := by
+    simp only [peerIdText, Base58.encode, String.toList_ofList,
+      BaseX.decodeList_encodeList Base58.alphabet_lawful]
   unfold multihashOfText
-  rw [htext]
-  simp [Base58.decode_encode, peerIdText, Except.mapError]
+  rw [htext] at hlist ⊢
+  simp [hlist, hread, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Every multihash reads back from its CID text. -/
-theorem multihashOfText_peerIdCidText (id : ByteArray) :
+theorem multihashOfText_peerIdCidText {id : ByteArray} {code : Nat} {digest : List UInt8}
+    (hread : Multihash.read id.data.toList = .ok (code, digest)) :
     multihashOfText (peerIdCidText id) = .ok id := by
-  have htext : (peerIdCidText id).toList = 'b' :: (Base32.encodeList
-      (Uvarint.encode 1 ++ Uvarint.encode libp2pKeyCodec ++ id.data.toList)).map Char.toLower := by
-    simp [peerIdCidText]
-  have h1 : 1 < Uvarint.bound := by decide
-  have hcodec : libp2pKeyCodec < Uvarint.bound := by decide
+  have htext : (peerIdCidText id).toList = 'b' :: Multibase.encodeData .base32
+      (Uvarint.encode 1 ++ Uvarint.encode libp2pKeyCodec ++ id.data.toList) := by
+    simp [peerIdCidText, Multibase.encode, Multibase.Base.prefixChar]
+  have hcid := multihashOfCidText_encode .base32 id.data.toList
+  simp only [Multibase.encode, Multibase.Base.prefixChar, List.append_assoc] at hcid
   unfold multihashOfText
   rw [htext]
-  simp [Base32.map_toUpper_comp_toLower_encodeList, Base32.decodeList_encodeList,
-    Proofs.Encoding.Uvarint.decode_encode h1, Proofs.Encoding.Uvarint.decode_encode hcodec,
-    Except.mapError, bind, Except.bind, pure, Except.pure]
+  simp [hcid, hread, Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- The peer ID of a point other than infinity is the identity multihash of its key protobuf. -/
+private theorem read_peerId {point : Point} (hinf : point ≠ .infinity) :
+    Multihash.read (peerId point).data.toList = .ok (0, (encodePublicKey point).data.toList) := by
+  cases point with
+  | infinity => exact absurd rfl hinf
+  | affine x y =>
+    have hsize : (encodePublicKey (.affine x y)).data.toList.length = 37 := by
+      simp [encodePublicKey, Point.size_encodeCompressed, ByteArray.data_append]
+    refine Multihash.read_eq_ok_iff.mpr ⟨by decide, by rw [hsize]; decide, ?_⟩
+    rw [hsize]
+    simp [peerId, ByteArray.data_append]
+    rfl
 
 /-- The legacy text of the peer ID of a point of the curve, not infinity, names that point. -/
 theorem decodePeerIdText_peerIdText_peerId {point : Point} (hcurve : point.isOnCurve = true)
     (hinf : point ≠ .infinity) : decodePeerIdText (peerIdText (peerId point)) = .ok point := by
-  have hhead : (peerId point).data.toList.head? = some 0 := by
+  have hzero : (peerId point).data[0]? = some 0 := by
     simp [peerId, ByteArray.data_append]
-  simp [decodePeerIdText, multihashOfText_peerIdText hhead, decodePeerId_peerId hcurve hinf,
-    bind, Except.bind, Except.mapError]
+  simp [decodePeerIdText, multihashOfText_peerIdText hzero (read_peerId hinf),
+    decodePeerId_peerId hcurve hinf, bind, Except.bind, Except.mapError]
 
 /-- The CID text of the peer ID of a point of the curve, other than infinity, names that point. -/
 theorem decodePeerIdText_peerIdCidText_peerId {point : Point} (hcurve : point.isOnCurve = true)
     (hinf : point ≠ .infinity) : decodePeerIdText (peerIdCidText (peerId point)) = .ok point := by
-  simp [decodePeerIdText, multihashOfText_peerIdCidText, decodePeerId_peerId hcurve hinf,
-    bind, Except.bind, Except.mapError]
+  simp [decodePeerIdText, multihashOfText_peerIdCidText (read_peerId hinf),
+    decodePeerId_peerId hcurve hinf, bind, Except.bind, Except.mapError]
 
 end EthLib.Networking.Proofs.Libp2p.PeerId

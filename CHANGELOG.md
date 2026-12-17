@@ -9,11 +9,24 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean and Python, a peer ID reads from and writes to its two text forms, the legacy base58btc multihash and the CID ([#6565](https://github.com/ethereum/EthLib/pull/6565), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
-  `Base58.encode` and `Base58.decode` (new, `Networking/Encoding/Base58.lean`) are base58btc with the Bitcoin alphabet, one `1` for each leading zero byte, built on `Base58Error`, `encodeDigit`, `decodeDigit`, `digits`, `value`, `encodeList` and `decodeList` (new, same file).
+- In Lean and Python, a peer ID reads from and writes to its two text forms, the legacy base58btc multihash and the CID in multibase ([#6565](https://github.com/ethereum/EthLib/pull/6565), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
+  `BaseX.Alphabet`, `BaseX.BaseXError`, `BaseX.digitsOnto`, `BaseX.digits`, `BaseX.value`, `BaseX.encodeList` and `BaseX.decodeList` (new, `Networking/Encoding/BaseX.lean`) write a byte string as one number in any radix, with one zero digit for each leading zero byte, in linear steps per digit.
+  `Base58.encodeDigit`, `Base58.decodeDigit`, `Base58.alphabet`, `Base58.encode` and `Base58.decode` (new, `Networking/Encoding/Base58.lean`) are base58btc with the Bitcoin alphabet, and `Base36.encodeDigit`, `Base36.decodeDigit` and `Base36.alphabet` (new, `Networking/Encoding/Base36.lean`) are the lowercase base36 of multibase.
+  `Multibase.Base`, `Multibase.Base.prefixChar`, `Multibase.encodeData`, `Multibase.encode`, `Multibase.tablePrefixes`, `Multibase.MultibaseError` and `Multibase.decode` (new, `Networking/Encoding/Multibase.lean`) read and write the prefixes `b`, `B`, `z`, `f`, `F`, `k` and `K`, and refuse any other prefix of the table as unsupported.
+  `Multihash.MultihashError` and `Multihash.read` (new, `Networking/Encoding/Multihash.lean`) read the code, the digest size and the digest of a multihash.
   `peerIdText` and `peerIdCidText` (new, `Networking/Libp2p/PeerId.lean`) write the legacy text and the CIDv1 of multicodec `libp2p-key` (`libp2pKeyCodec`, new) in lowercase base32.
-  `multihashOfText` and `decodePeerIdText` (new, same file) read a text that starts with `1`, `Qm`, `b` or `B`, and reject any other with a `PeerIdTextError` (new, codes from 101 in `PeerIdTextError.code`).
+  `multihashOfCidText`, `multihashOfText` and `decodePeerIdText` (new, same file) read a text that starts with `1`, `Qm` or a supported multibase prefix, check its multihash, and reject any other with a `PeerIdTextError` (new, with `PeerIdTextError.ofMultibase`).
+  `PeerIdTextError.code` (new) gives codes from 101, and an error of the key keeps the code of `IdentityError`.
   `decodePeerIdText` then accepts only the secp256k1 peer IDs that `decodePeerId` reads, so the SHA-256 and Ed25519 examples of the specification are rejected after they are read.
+  `List.head?_dropWhile_eq_false` and `List.takeWhile_beq_eq_replicate` (new, `Base/Proofs/List.lean`) split a list at its leading run.
+  `BaseX.Alphabet.Lawful`, `BaseX.decodeList_encodeList`, `BaseX.encodeList_of_decodeList`, `BaseX.decodeList_eq_error`, `BaseX.exists_decodeList_eq_ok`, `BaseX.exists_of_mem_encodeList` and `BaseX.encodeList_cons_zero` (new, `Networking/Proofs/Encoding/BaseX.lean`) state that the encoding is a bijection between byte strings and texts of a lawful alphabet.
+  `Base58.decodeDigit_encodeDigit`, `Base58.encodeDigit_of_decodeDigit`, `Base58.alphabet_lawful`, `Base58.decode_encode` and `Base58.encode_decode` (new, `Networking/Proofs/Encoding/Base58.lean`) apply them to base58.
+  `Base36.decodeDigit_encodeDigit`, `Base36.encodeDigit_of_decodeDigit`, `Base36.alphabet_lawful` and `Base36.toLower_of_mem_encodeList` (new, `Networking/Proofs/Encoding/Base36.lean`) apply them to base36, whose text lowers back from uppercase.
+  `Base32.toUpper_of_mem_encodeList` (new, `Networking/Proofs/Encoding/Base32.lean`) states that base32 text raises back from lowercase.
+  `Multibase.decode_encode` (new, `Networking/Proofs/Encoding/Multibase.lean`) states that each base reads back what it writes, and `Multihash.read_eq_ok_iff` (new, `Networking/Proofs/Encoding/Multihash.lean`) that the reader accepts exactly the layout of a multihash.
+  `multihashOfCidText_encode`, `multihashOfText_peerIdText`, `multihashOfText_peerIdCidText`, `decodePeerIdText_peerIdText_peerId`, `decodePeerIdText_peerIdCidText_peerId`, `IdentityError.code_injective` and `PeerIdTextError.code_injective` (new, `Networking/Proofs/Libp2p/PeerId.lean`) state that the parser reads back what each printer writes.
+  `peer_id_text`, `peer_id_cid_text`, `multihash_of_peer_id_text` and `decode_peer_id_text` (new, `ethlib.networking.libp2p.identity`) call them from Python, through `libp2p_peer_id_text`, `libp2p_peer_id_cid_text`, `libp2p_multihash_of_peer_id_text` and `libp2p_decode_peer_id_text` (new) of the extension.
+  No existing statement changes.
   `Base58.decode_encode` and `Base58.encode_decode` (new, `Networking/Proofs/Encoding/Base58.lean`) state that base58 is a bijection between byte strings and texts of its alphabet, from `decodeList_encodeList`, `encodeList_of_decodeList`, `decodeDigit_encodeDigit`, `encodeDigit_of_decodeDigit`, `encodeDigit_eq_one_iff`, `digits_of_ne_zero`, `value_append`, `value_digits`, `head_digits_ne_one`, `digits_of_value` and `encodeList_cons_zero` (new, same file).
   `multihashOfText_peerIdText`, `multihashOfText_peerIdCidText`, `decodePeerIdText_peerIdText_peerId`, `decodePeerIdText_peerIdCidText_peerId` and `PeerIdTextError.code_injective` (new, `Networking/Proofs/Libp2p/PeerId.lean`) state that the parser reads back what each printer writes.
   `Base32.mem_digits`, `Base32.mem_encodeList`, `Base32.toUpper_toLower_encodeQuint` and `Base32.map_toUpper_comp_toLower_encodeList` (new, `Networking/Proofs/Encoding/Base32.lean`) state that base32 text in lowercase reads back in uppercase.
@@ -45,7 +58,6 @@ Not yet released.
   Each step returns its notifications since the step before, then its responses.
   An arrival that does not read, or has no sender or no hash, raises `RpcError` with code 32602, the JSON-RPC code -32602 without its sign.
   So do arrivals that do not extend those of the step before.
-  No existing statement changes.
 - In Lean, the cofactor clearing of the hash to `G2` maps the points of the twist onto the multiples of `g2`, exactly ([#6584](https://github.com/ethereum/EthLib/pull/6584), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
   `cofactorHom_apply` (new, `Cryptography/Proofs/Bls/CofactorEffective.lean`) shows that the cofactor clearing is the multiplication by `h_eff` on every point of the twist, not only on the points of valid representatives.
   `range_cofactorHom` (new, `Cryptography/Proofs/Bls/CofactorOnto.lean`) shows that its image is `G2Sub`, the group generated by `g2`, and `mem_G2Sub_iff` (new, same file) that this group holds exactly the points that `r` sends to zero.
@@ -61,7 +73,6 @@ Not yet released.
   `Store.Reachable.currentJustified_of_isAncestor` and `processSlots_currentJustified` (new, same file) keep the current justified checkpoint within an epoch.
   `Store.Reachable.anchorSlot_le_of_blockState` and `Store.Reachable.anchorSlot_le` move from `BlockRuns.lean` to `BlockStates.lean`.
   `epoch_eq_of_between` (new, `Consensus/Proofs/Time.lean`): a slot between two slots of one epoch is in that epoch.
-  No existing statement changes.
 
 - In Lean, Casper FFG accountable safety on the beacon chain stated for a fork, under caller assumptions: two validated runs from a shared state `x`, at Electra or later, that finalize conflicting checkpoints ([#6526](https://github.com/ethereum/EthLib/pull/6526)).
   `accountable_safety_slack_of_forked_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives each branch its own weights and active sets, with no assumed run to each weight state; its caller bounds per branch are `RunWindowBounds` (new).
@@ -70,7 +81,6 @@ Not yet released.
   `SlackLink.congr_sets`, `SlackJustified.congr_sets` and `SlackFinalized.congr_sets` (new, `Consensus/Proofs/Models/Ffg/Monotonicity.lean`) move a derivation to sets that agree wherever a checkpoint has a weight, and `SlackJustified.genesis_or_weighed` (new, same file) shows that a justified checkpoint is the genesis checkpoint or has a weight.
   `Run.contains_append_right_of_le_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) shows that a step of a run through `x` that leaves an epoch at or after that of `x` lies on the part after `x`.
   `Run.consolidationSites_append` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is now public.
-  No existing statement changes.
 
 - In Lean, the step of an honest proposer in builder reveal safety of EIP-7732: it builds on the full node of a block of the previous slot whose payload its payload committee saw on time and available, when the head of its store goes through that block (Part 3 of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) gives the parent root and the parent block hash of the bid of the proposal.

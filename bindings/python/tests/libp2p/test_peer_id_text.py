@@ -24,6 +24,22 @@ PEER_ID = bytes.fromhex("0025") + PUBLIC_KEY
 
 # The CID is the version 1 and the multicodec libp2p-key 0x72, each one varint byte.
 CID_HEADER = bytes.fromhex("0172")
+CID = CID_HEADER + PEER_ID
+
+# The alphabet of section 2 of draft-msporny-base58-03, and the base36 alphabet of multibase.
+BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
+def big_base(data: bytes, alphabet: str) -> str:
+    """Bytes as one number in the radix of the alphabet, with a zero digit per leading zero byte."""
+    zeros = len(data) - len(data.lstrip(b"\0"))
+    number = int.from_bytes(data, "big")
+    digits = []
+    while number:
+        number, digit = divmod(number, len(alphabet))
+        digits.append(alphabet[digit])
+    return alphabet[0] * zeros + "".join(reversed(digits))
 
 
 def base32_text(data: bytes) -> str:
@@ -40,8 +56,30 @@ def base32_bytes(text: str) -> bytes:
 # The multihash of the CID example, read by the standard library: SHA-256 code 0x12, length 32.
 SHA256_ID = base32_bytes(SHA256_CID)[len(CID_HEADER) :]
 
-# The legacy text of the key vector, from the algorithm of the base58 draft, run outside EthLib.
-PEER_ID_TEXT = "16Uiu2HAmLhLvBoYaoZfaMUKuibM6ac163GwKY74c5kiSLg5KvLpY"
+# The legacy text of the key vector, from the reference encoder above.
+PEER_ID_TEXT = big_base(PEER_ID, BASE58)
+
+
+# The reference encoder writes the published examples.
+# The base58 texts are from section 5 of draft-msporny-base58-03.
+# The base36 texts are from rfcs/Base36.md and tests/basic.csv of multiformats/multibase.
+# Its pinned commit is d7406cdea189b82a0b3937f5737b440f5fa92f92.
+@pytest.mark.parametrize(
+    ("data", "alphabet", "text"),
+    [
+        (b"Hello World!", BASE58, "2NEpo7TZRRrLZSi2U"),
+        (bytes.fromhex("0000287fb4cd"), BASE58, "11233QC4"),
+        (b"yes mani !", BASE58, "7paNL19xttacUY"),
+        (bytes.fromhex("0001"), BASE36, "01"),
+        (bytes.fromhex("0000ff"), BASE36, "0073"),
+        (bytes.fromhex("0100"), BASE36, "74"),
+        (b"yes mani !", BASE36, "2lcpzo5yikidynfl"),
+    ],
+)
+def test_the_reference_encoder_writes_the_published_examples(
+    data: bytes, alphabet: str, text: str
+) -> None:
+    assert big_base(data, alphabet) == text
 
 
 def test_the_cid_example_is_a_sha256_multihash_after_its_header() -> None:
@@ -55,6 +93,20 @@ def test_the_legacy_text_of_the_example_multihash() -> None:
 
 def test_the_cid_text_of_the_example_multihash() -> None:
     assert identity.peer_id_cid_text(SHA256_ID) == SHA256_CID
+
+
+# Both texts of the SHA-256 example name its multihash.
+@pytest.mark.parametrize("text", [SHA256_CID, SHA256_TEXT])
+def test_the_sha256_examples_name_their_multihash(text: str) -> None:
+    assert identity.multihash_of_peer_id_text(text) == SHA256_ID
+
+
+def test_the_ed25519_example_names_an_identity_multihash() -> None:
+    multihash = identity.multihash_of_peer_id_text(ED25519_TEXT)
+    # The identity code 0, then the length 36 of an Ed25519 key protobuf, then the key.
+    assert multihash[:2] == bytes.fromhex("0024")
+    assert len(multihash) == 38
+    assert big_base(multihash, BASE58) == ED25519_TEXT
 
 
 # The legacy text is the base58btc of the bytes, so the vectors of the base58 draft apply.
@@ -80,31 +132,43 @@ def test_the_legacy_text_of_the_key_vector() -> None:
 
 
 def test_the_cid_text_of_the_key_vector() -> None:
-    assert identity.peer_id_cid_text(PEER_ID) == base32_text(CID_HEADER + PEER_ID)
+    assert identity.peer_id_cid_text(PEER_ID) == base32_text(CID)
 
 
+# The CID of the key vector in each multibase that EthLib reads, written by independent encoders.
 @pytest.mark.parametrize(
     "text",
     [
         PEER_ID_TEXT,
-        base32_text(CID_HEADER + PEER_ID),
+        base32_text(CID),
         # Multibase base32 is read in either case, after `b` or after `B`.
-        base32_text(CID_HEADER + PEER_ID).upper(),
-        "b" + base32_text(CID_HEADER + PEER_ID)[1:].upper(),
+        base32_text(CID).upper(),
+        "b" + base32_text(CID)[1:].upper(),
+        "z" + big_base(CID, BASE58),
+        "f" + CID.hex(),
+        "F" + CID.hex().upper(),
+        "k" + big_base(CID, BASE36),
+        "K" + big_base(CID, BASE36).upper(),
+        # The test vectors of multibase read base16 and base36 in either case after either prefix.
+        "f" + CID.hex().upper(),
+        "K" + big_base(CID, BASE36),
     ],
 )
 def test_each_text_form_names_the_key_vector(text: str) -> None:
+    assert identity.multihash_of_peer_id_text(text) == PEER_ID
     assert identity.decode_peer_id_text(text) == PUBLIC_KEY
 
 
 TEXT = "libp2p peer ID text rejected: EthLib.Networking.Libp2p.PeerIdTextError."
 IDENTITY = "EthLib.Networking.Libp2p.IdentityError."
+BASEX = "EthLib.Networking.Encoding.BaseX.BaseXError."
+MULTIHASH = "EthLib.Networking.Encoding.Multihash.MultihashError."
 UVARINT = "EthLib.Networking.Encoding.Uvarint.UvarintError."
 VARINT = "EthLib.Networking.Encoding.Varint.VarintError."
 
 
 # Each example is a peer ID that EthLib reads as a multihash, then rejects: it is no secp256k1 key.
-# The error carries the first two bytes of the multihash, in decimal.
+# The error carries the first two bytes of the multihash, in decimal, and the code of the key error.
 @pytest.mark.parametrize(
     ("text", "header"),
     [
@@ -119,32 +183,53 @@ def test_the_examples_of_other_keys_are_rejected(text: str, header: str) -> None
     message = TEXT + "peerId (" + IDENTITY + "peerId " + header + ")"
     with raises(identity.Libp2pIdentityError, message) as info:
         identity.decode_peer_id_text(text)
-    assert info.value.code == 107
+    assert info.value.code == 2
 
 
 @pytest.mark.parametrize(
     "text",
     [
         "",
-        # The multibase prefixes of base58btc, base16 and base36, which EthLib does not read.
-        "z" + PEER_ID_TEXT,
-        "f" + (CID_HEADER + PEER_ID).hex(),
-        "k51qzi5uqu5dl",
-        # A base58 text that starts with neither `1` nor `Qm`.
-        SHA256_TEXT[1:],
+        # `Q` is reserved in the multibase table, so a text that starts with `Q` but not `Qm`.
+        "Qx" + SHA256_TEXT[2:],
+        # `x` is no prefix of the multibase table.
+        "x" + CID.hex(),
     ],
 )
-def test_a_text_of_another_form_is_rejected(text: str) -> None:
+def test_a_text_of_no_form_is_rejected(text: str) -> None:
     with raises(identity.Libp2pIdentityError, TEXT + "unknownPrefix") as info:
         identity.decode_peer_id_text(text)
     assert info.value.code == 101
 
 
+@pytest.mark.parametrize(
+    ("text", "prefix"),
+    [
+        # A base58 text that starts with neither `1` nor `Qm` starts here with `m`, base64.
+        (SHA256_TEXT[1:], "m"),
+        # The CID of the key vector in base64url.
+        ("u" + base64.urlsafe_b64encode(CID).decode().rstrip("="), "u"),
+    ],
+)
+def test_a_cid_in_another_multibase_is_unsupported(text: str, prefix: str) -> None:
+    with raises(identity.Libp2pIdentityError, TEXT + f"unsupportedMultibase '{prefix}'") as info:
+        identity.decode_peer_id_text(text)
+    assert info.value.code == 108
+
+
 def test_a_legacy_text_outside_the_alphabet_is_rejected() -> None:
     # The base58 alphabet has no `0`, `O`, `I` or `l`.
-    message = TEXT + "base58 (EthLib.Networking.Encoding.Base58.Base58Error.invalidChar 5 '0')"
+    message = TEXT + "base58 (" + BASEX + "invalidChar 5 '0')"
     with raises(identity.Libp2pIdentityError, message) as info:
         identity.decode_peer_id_text(PEER_ID_TEXT[:5] + "0" + PEER_ID_TEXT[6:])
+    assert info.value.code == 102
+
+
+def test_a_base58_cid_outside_the_alphabet_is_rejected() -> None:
+    # The position counts the prefix `z`.
+    message = TEXT + "base58 (" + BASEX + "invalidChar 1 'l')"
+    with raises(identity.Libp2pIdentityError, message) as info:
+        identity.decode_peer_id_text("zl" + big_base(CID, BASE58)[1:])
     assert info.value.code == 102
 
 
@@ -152,8 +237,47 @@ def test_a_cid_text_outside_the_alphabet_is_rejected() -> None:
     # The base32 alphabet has no `1`; the position counts the prefix.
     message = TEXT + "base32 (EthLib.Networking.Encoding.Base32.Base32Error.invalidChar 1 '1')"
     with raises(identity.Libp2pIdentityError, message) as info:
-        identity.decode_peer_id_text("b1" + base32_text(CID_HEADER + PEER_ID)[2:])
+        identity.decode_peer_id_text("b1" + base32_text(CID)[2:])
     assert info.value.code == 103
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # An odd number of hex digits holds no whole byte.
+        "f" + CID.hex()[:-1],
+        # `g` is no hex digit.
+        "F" + CID.hex().upper()[:-1] + "G",
+    ],
+)
+def test_a_base16_cid_that_is_not_hex_is_rejected(text: str) -> None:
+    with raises(identity.Libp2pIdentityError, TEXT + "base16") as info:
+        identity.decode_peer_id_text(text)
+    assert info.value.code == 109
+
+
+def test_a_base36_cid_outside_the_alphabet_is_rejected() -> None:
+    # The position counts the prefix `k`.
+    message = TEXT + "base36 (" + BASEX + "invalidChar 2 '!')"
+    with raises(identity.Libp2pIdentityError, message) as info:
+        identity.decode_peer_id_text("k0!" + big_base(CID, BASE36))
+    assert info.value.code == 110
+
+
+@pytest.mark.parametrize(
+    ("text", "size", "actual"),
+    [
+        # A legacy text of an identity multihash whose size says 5 bytes, but one follows.
+        (big_base(bytes.fromhex("0005aa"), BASE58), 5, 1),
+        # A CID of a SHA-256 multihash whose size says 32 bytes, but 31 follow.
+        (base32_text(CID_HEADER + bytes.fromhex("1220") + bytes(31)), 32, 31),
+    ],
+)
+def test_a_multihash_of_the_wrong_size_is_rejected(text: str, size: int, actual: int) -> None:
+    message = TEXT + "multihash (" + MULTIHASH + f"length {size} {actual})"
+    with raises(identity.Libp2pIdentityError, message) as info:
+        identity.multihash_of_peer_id_text(text)
+    assert info.value.code == 111
 
 
 @pytest.mark.parametrize(
@@ -184,4 +308,4 @@ def test_a_cid_of_a_key_that_is_not_canonical_is_rejected() -> None:
     message = TEXT + "peerId (" + IDENTITY + "publicKey)"
     with raises(identity.Libp2pIdentityError, message) as info:
         identity.decode_peer_id_text(base32_text(CID_HEADER + PEER_ID[:7] + bytes(32)))
-    assert info.value.code == 107
+    assert info.value.code == 1

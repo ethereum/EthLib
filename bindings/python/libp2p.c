@@ -19,6 +19,7 @@ extern lean_object* eth_libp2p_peer_id(lean_object* args);
 extern lean_object* eth_libp2p_decode_peer_id(lean_object* args);
 extern lean_object* eth_libp2p_peer_id_text(lean_object* args);
 extern lean_object* eth_libp2p_peer_id_cid_text(lean_object* args);
+extern lean_object* eth_libp2p_multihash_of_peer_id_text(lean_object* args);
 extern lean_object* eth_libp2p_decode_peer_id_text(lean_object* args);
 
 PyObject*
@@ -163,6 +164,14 @@ py_libp2p_peer_id_cid_text(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_libp2p_peer_id_cid_text, args, 1, LIBP2P_IDENTITY_ERROR);
+}
+
+PyObject*
+py_libp2p_multihash_of_peer_id_text(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_libp2p_multihash_of_peer_id_text, args, 1, LIBP2P_IDENTITY_ERROR);
 }
 
 PyObject*

@@ -694,6 +694,7 @@ PyObject* py_libp2p_peer_id                               (PyObject* self, PyObj
 PyObject* py_libp2p_decode_peer_id                        (PyObject* self, PyObject* args);
 PyObject* py_libp2p_peer_id_text                          (PyObject* self, PyObject* args);
 PyObject* py_libp2p_peer_id_cid_text                      (PyObject* self, PyObject* args);
+PyObject* py_libp2p_multihash_of_peer_id_text             (PyObject* self, PyObject* args);
 PyObject* py_libp2p_decode_peer_id_text                   (PyObject* self, PyObject* args);
 PyObject* py_gossip_message_id                            (PyObject* self, PyObject* args);
 PyObject* py_gossip_decode_payload                        (PyObject* self, PyObject* args);

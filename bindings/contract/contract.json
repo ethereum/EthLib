@@ -16694,11 +16694,11 @@
    "docstring":
    "The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32."},
   {"summary":
-   "The key protobuf that a secp256k1 peer ID names, in either text form.",
+   "The multihash that a text peer ID writes, in either form, checked as a multihash.",
    "signature": "(text: str) -> bytes",
    "sequence_reader": null,
-   "operation": "EthLib.Networking.Libp2p.Exports.decodePeerIdTextExport",
-   "method": "libp2p_decode_peer_id_text",
+   "operation": "EthLib.Networking.Libp2p.Exports.multihashOfPeerIdTextExport",
+   "method": "libp2p_multihash_of_peer_id_text",
    "errors":
    [{"type": "EthLib.Networking.Libp2p.PeerIdTextError",
      "codes":
@@ -16708,7 +16708,41 @@
       {"constructor": "cidVarint", "code": 104},
       {"constructor": "cidVersion", "code": 105},
       {"constructor": "codec", "code": 106},
-      {"constructor": "peerId", "code": 107}]}],
+      {"constructor": "peerId", "code": null},
+      {"constructor": "unsupportedMultibase", "code": 108},
+      {"constructor": "base16", "code": 109},
+      {"constructor": "base36", "code": 110},
+      {"constructor": "multihash", "code": 111}]}],
+   "error_class": "Libp2pIdentityError",
+   "docstring":
+   "The multihash that a text peer ID writes, in either form, checked as a multihash."},
+  {"summary":
+   "The key protobuf that a secp256k1 peer ID names, in either text form.",
+   "signature": "(text: str) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Libp2p.Exports.decodePeerIdTextExport",
+   "method": "libp2p_decode_peer_id_text",
+   "errors":
+   [{"type": "EthLib.Networking.Libp2p.IdentityError",
+     "codes":
+     [{"constructor": "publicKey", "code": 1},
+      {"constructor": "peerId", "code": 2},
+      {"constructor": "privateKey", "code": 3},
+      {"constructor": "signature", "code": 4},
+      {"constructor": "signing", "code": 5}]},
+    {"type": "EthLib.Networking.Libp2p.PeerIdTextError",
+     "codes":
+     [{"constructor": "unknownPrefix", "code": 101},
+      {"constructor": "base58", "code": 102},
+      {"constructor": "base32", "code": 103},
+      {"constructor": "cidVarint", "code": 104},
+      {"constructor": "cidVersion", "code": 105},
+      {"constructor": "codec", "code": 106},
+      {"constructor": "peerId", "code": null},
+      {"constructor": "unsupportedMultibase", "code": 108},
+      {"constructor": "base16", "code": 109},
+      {"constructor": "base36", "code": 110},
+      {"constructor": "multihash", "code": 111}]}],
    "error_class": "Libp2pIdentityError",
    "docstring":
    "The key protobuf that a secp256k1 peer ID names, in either text form."},
