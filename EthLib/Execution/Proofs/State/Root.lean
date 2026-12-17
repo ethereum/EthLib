@@ -169,11 +169,19 @@ theorem stateRoot_perm (hash : ByteArray → Hash32) {state : State}
 
 /-- Two secured tries with distinct keys and one root agree on a key when the search finds none. -/
 private theorem find_eq_of_findSecuredCollision (hash : ByteArray → Hash32)
+    -- Two entry lists, a root and a key.
     {entries₁ entries₂ : List (ByteArray × ByteArray)} {root' : Hash32} {key : ByteArray}
-    (hnodup₁ : (entries₁.map Prod.fst).Nodup) (hnodup₂ : (entries₂.map Prod.fst).Nodup)
+    -- The keys of the first entry list are distinct.
+    (hnodup₁ : (entries₁.map Prod.fst).Nodup)
+    -- The keys of the second entry list are distinct.
+    (hnodup₂ : (entries₂.map Prod.fst).Nodup)
+    -- The secured trie of the first list has the root `root'`.
     (hroot₁ : root hash ⟨true, entries₁⟩ = .ok root')
+    -- The secured trie of the second list has the same root.
     (hroot₂ : root hash ⟨true, entries₂⟩ = .ok root')
+    -- The search for a collision at `key` in the two lists finds none.
     (hnone : findSecuredCollision hash entries₁ entries₂ key = none) :
+    -- The value under `key` in the first list, if any, is the one in the second list.
     (entries₁.find? fun entry => entry.1 = key).map Prod.snd =
       (entries₂.find? fun entry => entry.1 = key).map Prod.snd := by
   have hsame : ∀ entries : List (ByteArray × ByteArray),
@@ -347,17 +355,25 @@ theorem stateRoot_eq_ok_iff {hash : ByteArray → Hash32} {state : State} {root'
   rw [stateRoot_eq]
   cases stateEntries hash state <;> simp [bind, Except.bind]
 
-/-- The state entry of an address holds the encoding of its account and storage root.
-
-No entry holds an address without an account. -/
+/-- The state entry of an address holds the encoding of its account and storage root. -/
 theorem find_stateEntries {hash : ByteArray → Hash32} {state : State}
-    {entries : List (ByteArray × ByteArray)} (h : stateEntries hash state = .ok entries)
+    -- A list of entries.
+    {entries : List (ByteArray × ByteArray)}
+    -- The entries of the state trie of `state` are `entries`.
+    (h : stateEntries hash state = .ok entries)
+    -- The address whose entry is read.
     (address : Address) :
+    -- The outcome depends on the value of the entries under the address.
     match (entries.find? fun entry => entry.1 = ⟨address.toArray⟩).map Prod.snd with
+    -- With a value, the three facts below hold for some account and storage root.
     | some bytes =>
+      -- The state has that account at the address.
       ∃ account storageHash, state.accounts[address]? = some account ∧
+        -- The storage at the address has a storage root.
         storageRoot hash (state.storage.getD address ∅) = .ok storageHash ∧
+        -- The value is the encoding of the account with that storage root.
         encodeAccount account storageHash = .ok bytes
+    -- With no value, the state has no account at the address.
     | none => state.accounts[address]? = none := by
   rw [stateEntries_eq] at h
   cases hfind : entries.find? fun entry => entry.1 = ⟨address.toArray⟩ with
@@ -395,15 +411,20 @@ theorem find_stateEntries {hash : ByteArray → Hash32} {state : State}
           subst hstep
           exact absurd (List.find?_eq_none.mp hfind _ hentry_mem) (by simp)
 
-/-- Two state entry lists with the same value at an address give the address the same account.
-
-When the address has an account, the two lists also give it one storage root. -/
+/-- Two state entry lists with the same value at an address give the address the same account. -/
 private theorem account_and_storageRoot_of_find_eq {hash : ByteArray → Hash32}
+    -- Two states, their entry lists and an address.
     {state₁ state₂ : State} {entries₁ entries₂ : List (ByteArray × ByteArray)} {address : Address}
-    (h₁ : stateEntries hash state₁ = .ok entries₁) (h₂ : stateEntries hash state₂ = .ok entries₂)
+    -- The entries of the state trie of the first state are `entries₁`.
+    (h₁ : stateEntries hash state₁ = .ok entries₁)
+    -- The entries of the state trie of the second state are `entries₂`.
+    (h₂ : stateEntries hash state₂ = .ok entries₂)
+    -- The two lists hold the same value, or none, under the address.
     (heq : (entries₁.find? fun entry => entry.1 = ⟨address.toArray⟩).map Prod.snd =
       (entries₂.find? fun entry => entry.1 = ⟨address.toArray⟩).map Prod.snd) :
+    -- The two states give the address the same account, or none.
     state₁.accounts[address]? = state₂.accounts[address]? ∧
+      -- When the address has an account, the two storages there have one storage root.
       (address ∈ state₁.accounts → ∃ storageHash,
         storageRoot hash (state₁.storage.getD address ∅) = .ok storageHash ∧
         storageRoot hash (state₂.storage.getD address ∅) = .ok storageHash) := by
@@ -483,21 +504,21 @@ theorem findStateCollision_self (hash : ByteArray → Hash32) (state : State) :
     · rfl
   · rfl
 
-/-- Binding of the state root: two states with one state root give every address the same account.
-
-At every address that has an account, the two states also give every key the same word.
-
-An unset key has the word `0`.
-
-Otherwise the search over the two states returns a collision of the hash. -/
+/-- Binding of the state root: two states with one root agree on every account and its storage. -/
 theorem stateRoot_binding (hash : ByteArray → Hash32) {state₁ state₂ : State} {root' : Hash32}
+    -- The first state has the state root `root'`.
     (hroot₁ : stateRoot hash state₁ = .ok root')
+    -- The second state has the same state root.
     (hroot₂ : stateRoot hash state₂ = .ok root') :
+    -- Either the next two facts hold at every address.
     (∀ address : Address,
+        -- The two states give the address the same account, or none.
         state₁.accounts[address]? = state₂.accounts[address]? ∧
+        -- At an address with an account, they give every key the same word, `0` when unset.
         (address ∈ state₁.accounts → ∀ key : Bytes32,
           (state₁.storage.getD address ∅).getD key 0 =
             (state₂.storage.getD address ∅).getD key 0)) ∨
+      -- Or the search over the two states returns a collision of the hash.
       ∃ pair, findStateCollision hash state₁ state₂ = some pair ∧ IsCollision hash pair := by
   cases hsearch : findStateCollision hash state₁ state₂ with
   | some pair => exact .inr ⟨pair, rfl, findStateCollision_valid hash hsearch⟩

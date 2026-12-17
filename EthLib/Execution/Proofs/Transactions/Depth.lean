@@ -67,29 +67,41 @@ private theorem gas_le_prepareFirstFrame [LawfulGasMeter Meter] {fork : Fork}
   rw [gas_prepareFirstFrame h]
   exact Nat.le_trans held (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
 
-/-- An observed run of a transaction with one gas meter keeps an invariant.
-
-Its message starts at depth 0, with the execution gas of the transaction.
-
-That depth and gas must have the property `P` of the observed message. -/
+/-- An observed run of a transaction with one gas meter keeps an invariant. -/
 private theorem runTransactionWith_inv [LawfulGasMeter Meter] {fork : Fork}
-    (P : Nat → Nat → Prop) (mono : ∀ {depth gas gas'}, gas' ≤ gas → P depth gas → P depth gas')
+    -- The property `P` of the depth and the gas of an observed message.
+    (P : Nat → Nat → Prop)
+    -- The property still holds at the same depth with less gas.
+    (mono : ∀ {depth gas gas'}, gas' ≤ gas → P depth gas → P depth gas')
+    -- A commit does not raise the gas that the meter holds.
     (commit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
+    -- The invariant of the record, and the update of the record at each event.
     (inv : σ → Prop) (f : RunEvent fork Meter → σ → σ)
+    -- A step keeps the invariant at a frame with `P` and potential at most the gas of its message.
     (keeps : ∀ evm result s, P evm.message.depth evm.message.gas →
       framePotential evm ≤ evm.message.gas → inv s → inv (f (.step evm result) s))
+    -- The end of every message keeps the invariant.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
+    -- Each message that such a frame sends has `P`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume,
       P evm.message.depth evm.message.gas → framePotential evm ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → P message.depth message.gas)
+    -- The environment, the block state, the transaction, the precompiles and the lifted rules.
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    (holds : P 0 (allocateGas fork tx included.intrinsicGas lifted).execution) {s : σ}
-    (start : inv s) {r : TransactionOutput × σ}
+    -- The update of the record at the refund of the authorizations.
+    (authorize : Nat → σ → σ)
+    -- That update keeps the invariant at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The message starts at depth 0 with the execution gas of the transaction, which have `P`.
+    (holds : P 0 (allocateGas fork tx included.intrinsicGas lifted).execution)
+    -- The record starts as `s`, which keeps the invariant, and `r` names the result.
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The observed run of the transaction succeeds with `r`.
     (run : runTransactionWith Meter (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record keeps the invariant.
     inv r.2 := by
   refine runTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles lifted
     authorize authorizes (fun message _ _ first _ depth gas hp _ _ start h => ?_) start run
@@ -114,26 +126,32 @@ private theorem gasHeld_commit_stateGas (meter : StateGasMeter) :
   simp only [GasMeter.gasHeld, GasMeter.commit, StateGasMeter.gasHeld, StateGasMeter.commit]
   omega
 
-/-- A run of a transaction that succeeds keeps an invariant of the record of its observer.
-
-The record needs to keep the invariant only at frames within the depth limit, at every meter.
-
-It must keep it at the end of every message too.
-
-The record of the refund of the authorizations must keep it at any refund. -/
-theorem processTransactionWith_inv_of_depth_le {fork : Fork} (inv : σ → Prop)
+/-- A run of a transaction that succeeds keeps an invariant of the record of its observer. -/
+theorem processTransactionWith_inv_of_depth_le {fork : Fork}
+    -- The invariant of the record.
+    (inv : σ → Prop)
+    -- The update of the record at each event, at every meter.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- At every meter, a step keeps the invariant at a frame within the depth limit.
     (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s,
       evm.message.depth ≤ STACK_DEPTH_LIMIT → inv s → inv (f (.step evm result) s))
+    -- At every meter, the end of every message keeps the invariant.
     (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
       inv (f (.ended child) s))
+    -- The environment, the block state, the transaction, the precompiles and the lifted rules.
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The update of the record at the refund of the authorizations.
+    (authorize : Nat → σ → σ)
+    -- That update keeps the invariant at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The record starts as `s`, which keeps the invariant, and `r` names the result.
     {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The observed run of the transaction succeeds with `r`.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record keeps the invariant.
     inv r.2 := by
   refine processTransactionWith_inv_of_firstFrameRuns inv f env block included tx precompiles
     lifted authorize authorizes (fun _ _ _ first _ depth _ hp _ _ start h => ?_) start run
@@ -251,34 +269,39 @@ theorem gasAtDepth_txMax_lt : gasAtDepth TX_MAX_GAS_LIMIT 501 < 100 := by
   rw [gasAtDepth_add _ 500 1, e20]
   decide
 
-/-- From Berlin, a run of a transaction keeps an invariant given the gas of each frame by depth.
-
-The transaction must give its message at most `G` execution gas.
-
-The record may use that a frame at depth `d` holds at most `gasAtDepth G d` gas, memory included.
-
-It may also use that its depth is 0, or that the bound of the level above is at least 100.
-
-It must keep the invariant at the end of every message too.
-
-The record of the refund of the authorizations must keep the invariant at any refund. -/
-theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork} (hfork : .berlin ≤ fork)
+/-- From Berlin, a run of a transaction keeps an invariant given the gas of each frame by depth. -/
+theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork}
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The bound `G` on the execution gas, and the invariant of the record.
     {G : Nat} (inv : σ → Prop)
+    -- The update of the record at each event, at every meter.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- A step keeps the invariant at a frame within the gas bound of its depth, memory included.
     (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
       result s, framePotential evm ≤ gasAtDepth G evm.message.depth →
+      -- The step may also use that the depth is 0, or that the bound one level up is at least 100.
       (evm.message.depth = 0 ∨ 100 ≤ gasAtDepth G (evm.message.depth - 1)) →
       inv s → inv (f (.step evm result) s))
+    -- At every meter, the end of every message keeps the invariant.
     (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
       inv (f (.ended child) s))
+    -- The environment, the block state, the transaction, the precompiles and the lifted rules.
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ G) {s : σ}
-    (start : inv s) {r : TransactionOutput × σ}
+    -- The update of the record at the refund of the authorizations.
+    (authorize : Nat → σ → σ)
+    -- That update keeps the invariant at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The transaction gives its message at most `G` execution gas.
+    (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ G)
+    -- The record starts as `s`, which keeps the invariant, and `r` names the result.
+    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The observed run of the transaction succeeds with `r`.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record keeps the invariant.
     inv r.2 := by
   -- A message at depth `d` has at most `gasAtDepth G d` gas, and its sender held at least 100.
   let P : Nat → Nat → Prop := fun depth gas =>
@@ -330,38 +353,41 @@ theorem allocateGas_execution_le_txMax {fork : Fork} (hfork : .fusaka ≤ fork) 
     rw [allocateGas_of_lt hlt]
     exact Nat.le_trans (Nat.sub_le _ _) (cap hfork hlt)
 
-/-- From Fusaka, no frame of a transaction that runs code is deeper than 501.
-
-None holds more than `2^24` execution gas, with the price of its memory.
-
-So the depth check of a call or a creation, at 1024, never fires.
-
-The transaction must give its message at most `2^24` execution gas, as each valid one does.
-
-A simulation that lifts the caps can give it more.
-
-A run that succeeds then keeps an invariant that needs to hold only at such frames.
-
-The record must keep it at the end of every message too.
-
-The record of the refund of the authorizations must keep it at any refund. -/
-theorem processTransactionWith_inv_of_fusaka {fork : Fork} (hfork : .fusaka ≤ fork)
+/-- From Fusaka, no frame of a transaction that runs code is deeper than 501. -/
+theorem processTransactionWith_inv_of_fusaka {fork : Fork}
+    -- The fork is Fusaka or later.
+    (hfork : .fusaka ≤ fork)
+    -- The invariant of the record.
     (inv : σ → Prop)
+    -- The update of the record at each event, at every meter.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- A step keeps the invariant at a frame at depth at most 501 and potential at most `2^24`.
     (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
       result s, evm.message.depth ≤ 501 → framePotential evm ≤ TX_MAX_GAS_LIMIT →
       inv s → inv (f (.step evm result) s))
+    -- At every meter, the end of every message keeps the invariant.
     (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
       inv (f (.ended child) s))
+    -- The environment, the block state, the transaction, the precompiles and the lifted rules.
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The update of the record at the refund of the authorizations.
+    (authorize : Nat → σ → σ)
+    -- That update keeps the invariant at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The message gets at most `2^24` execution gas, as each valid transaction gives it.
     (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ TX_MAX_GAS_LIMIT)
+    -- The record starts as `s`, which keeps the invariant, and `r` names the result.
     {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The observed run of the transaction succeeds with `r`.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The final record keeps the invariant.
     inv r.2 := by
+  -- A simulation that lifts the caps can give the message more than `2^24` gas.
+  --
+  -- No frame holds more than `2^24` gas with its memory, so the depth check at 1024 never fires.
   refine processTransactionWith_inv_of_gasAtDepth (Nat.le_trans (by decide) hfork) inv f
     (fun evm result s held above => keeps evm result s ?_ ?_) ends env block included tx
     precompiles lifted authorize authorizes gas start run

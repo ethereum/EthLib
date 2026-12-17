@@ -29,31 +29,42 @@ open EthLib.Execution.Evm.GasCosts (TX_MAX_GAS_LIMIT)
 
 variable {σ : Type}
 
-/-- From Fusaka, a frame of a transaction has at most 2,941,344 bytes of memory before each step.
-
-There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
-
-The transaction must give its message at most `2^24` execution gas, as each valid one does.
-
-A run that succeeds keeps an invariant that such steps, the ends of messages and refunds keep. -/
-theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork} (hfork : .fusaka ≤ fork)
+/-- From Fusaka, a run that succeeds keeps an invariant kept by steps, message ends and refunds. -/
+theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork}
+    -- The fork is Fusaka or later.
+    (hfork : .fusaka ≤ fork)
+    -- An invariant of the state that the run records.
     (inv : σ → Prop)
+    -- The change that each event of the run makes to that state.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
+    -- A step keeps `inv` from a frame at depth at most 501 with at most 2,941,344 bytes of memory.
     (keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] (evm : Evm fork Meter)
       result s, evm.message.depth ≤ 501 → evm.memory.size ≤ 2941344 →
+      -- There, a charge of gas and memory for a range past that, not empty, runs out of gas.
       (∀ cost ranges r, r ∈ ranges → r.2 ≠ 0 → 2941344 < r.1.toNat + r.2.toNat →
         chargeGasAndMemory evm cost ranges = .error .outOfGas) →
       inv s → inv (f (.step evm result) s))
+    -- The end of each child frame keeps `inv`.
     (ends : ∀ {Meter : Type} [GasMeter Meter] (child : Evm fork Meter) s, inv s →
       inv (f (.ended child) s))
+    -- The inputs of the run of the transaction.
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
     (precompiles : Address → Option Address) (lifted : LiftedRules)
-    (authorize : Nat → σ → σ) (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The change that the refund of the authorizations makes to the recorded state.
+    (authorize : Nat → σ → σ)
+    -- That change keeps `inv` at any refund.
+    (authorizes : ∀ refund s, inv s → inv (authorize refund s))
+    -- The message gets at most `2^24` execution gas, as each valid transaction gives it.
     (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ TX_MAX_GAS_LIMIT)
-    {s : σ} (start : inv s) {r : TransactionOutput × σ}
+    -- The invariant holds at the state `s` where the run starts.
+    {s : σ} (start : inv s)
+    -- The output of the run and the recorded state at its end.
+    {r : TransactionOutput × σ}
+    -- The run that records each event and each refund succeeds from `s` with `r`.
     (run : processTransactionWith (M := StateT σ (Except EvmError))
       (fun event => modify (f event)) env block included tx precompiles lifted
       (fun refund => modify (authorize refund)) s = .ok r) :
+    -- The invariant holds at the end.
     inv r.2 :=
   processTransactionWith_inv_of_fusaka hfork inv f
     (fun evm result s depth held start => keeps evm result s depth

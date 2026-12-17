@@ -605,15 +605,23 @@ theorem AgreesOn.ofTracker {block other : BlockState} {endState : TransactionSta
 
 /-- Two distinct block states can agree on every tracker predicate while differing outside them. -/
 theorem exists_agreesOnTracker_ne :
+    -- Some addresses, slots, a code hash, an end state and two block states exist.
     ∃ (address unread : Address) (key unreadKey : Bytes32) (codeHash : Hash32)
       (endState : TransactionState) (block other : BlockState),
+      -- The two block states differ.
       block ≠ other ∧
+      -- The transaction read or wrote the account at `address`.
       accessedAccount endState address ∧
+      -- It read or wrote the slot `key` of that account.
       accessedSlot endState address key ∧
+      -- The code hash is the one, in the first block state, of an address that it read or wrote.
       accessedCode block endState codeHash ∧
+      -- The two block states agree on every account, slot and code that the transaction accessed.
       BlockState.AgreesOnTracker endState block other ∧
+      -- They differ on the account at `unread`.
       (TransactionState.ofBlock block).getAccount unread ≠
         (TransactionState.ofBlock other).getAccount unread ∧
+      -- They differ on the slot `unreadKey` of the account at `address`.
       (TransactionState.ofBlock block).getStorage address unreadKey ≠
         (TransactionState.ofBlock other).getStorage address unreadKey := by
   let address : Address := toAddressMasked 0

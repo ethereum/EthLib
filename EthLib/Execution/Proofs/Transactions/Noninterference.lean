@@ -170,12 +170,20 @@ private theorem delegate_agrees {tx other : TransactionState}
 
 /-- One authorization with its reads in the sets gives the same result on an agreeing state. -/
 private theorem applyAuthorization_agrees {block : BlockState}
-    (covers : CoversBlock block account code) {chainId : Nat}
-    {done : Delegations Meter} {other : TransactionState} {auth : Authorization}
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The chain, the delegations so far, another state `other` and the authorization.
+    {chainId : Nat} {done : Delegations Meter} {other : TransactionState} {auth : Authorization}
+    -- The state of `done` and `other` agree on the three sets.
     (hagree : AgreesOn account slot code done.state other)
-    (hparent : done.state.parent = block) (horigin : CodeOrigin block done.state)
+    -- The parent of the state of `done` is `block`.
+    (hparent : done.state.parent = block)
+    -- Each account of that state has no code, a written code, or its code hash in `block`.
+    (horigin : CodeOrigin block done.state)
+    -- Every read recorded by the state that the first result ends with is in the sets.
     (hreads : ReadsIn account slot
       (outState Delegations.state (applyAuthorization fork chainId done auth))) :
+    -- The results on both states are the same up to their states, which agree on the sets.
     DelegationsAgree account slot code (applyAuthorization fork chainId done auth)
       (applyAuthorization fork chainId { done with state := other } auth) := by
   unfold applyAuthorization at hreads ⊢
@@ -309,12 +317,20 @@ private theorem readsLe_foldlM_applyAuthorization {chainId : Nat} :
 
 /-- The authorizations with their reads in the sets give the same result on an agreeing state. -/
 private theorem foldlM_applyAuthorization_agrees {block : BlockState}
+    -- The code set holds the code hash in `block` of each account in the account set.
     (covers : CoversBlock block account code) {chainId : Nat} :
+    -- The rest holds for any authorizations, start delegations `start` and state `other`.
     ∀ (auths : List Authorization) (start : Delegations Meter) (other : TransactionState),
-      AgreesOn account slot code start.state other → start.state.parent = block →
+      -- The state of `start` and `other` agree on the three sets.
+      AgreesOn account slot code start.state other →
+      -- The parent of the state of `start` is `block`.
+      start.state.parent = block →
+      -- Each account of that state has no code, a written code, or its code hash in `block`.
       CodeOrigin block start.state →
+      -- Every read recorded by the state that the first fold ends with is in the sets.
       ReadsIn account slot
         (outState Delegations.state (auths.foldlM (applyAuthorization fork chainId) start)) →
+      -- The folds from both states are the same up to their states, which agree on the sets.
       DelegationsAgree account slot code
         (auths.foldlM (applyAuthorization fork chainId) start)
         (auths.foldlM (applyAuthorization fork chainId) { start with state := other })
@@ -450,12 +466,24 @@ private theorem readsLe_callRest {message : Message fork} {target : Address}
 
 /-- The end of the preparation of a call with its reads in the sets agrees on agreeing states. -/
 private theorem callRest_framesAgree {block : BlockState}
-    (covers : CoversBlock block account code) {message : Message fork}
-    {target : Address} {substate : Substate} {accessed : Std.ExtTreeSet Address} {refund : Nat}
-    {state other : TransactionState} (hagree : AgreesOn account slot code state other)
-    (horigin : CodeOrigin block state) (meter : Meter)
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The message and its recipient `target`.
+    {message : Message fork} {target : Address}
+    -- The substate, the accessed addresses and a refund.
+    {substate : Substate} {accessed : Std.ExtTreeSet Address} {refund : Nat}
+    -- Two states `state` and `other`.
+    {state other : TransactionState}
+    -- The states `state` and `other` agree on the three sets.
+    (hagree : AgreesOn account slot code state other)
+    -- Each account of `state` has no code, a written code, or its code hash in `block`.
+    (horigin : CodeOrigin block state)
+    -- A meter that both runs start from.
+    (meter : Meter)
+    -- Every read recorded by the state that the first run ends with is in the sets.
     (hreads : ReadsIn account slot (outState FirstFrame.state
       (callRest message target substate accessed refund state meter))) :
+    -- The runs on both states are the same up to their states, which agree on the sets.
     FramesAgree account slot code
       (callRest message target substate accessed refund state meter)
       (callRest message target substate accessed refund other meter) := by
@@ -527,12 +555,20 @@ private theorem readsLe_callFrame {message : Message fork} {target : Address}
 
 /-- The preparation of a call after its authorizations agrees on agreeing states. -/
 private theorem callFrame_framesAgree {block : BlockState}
-    (covers : CoversBlock block account code) {message : Message fork}
-    {target : Address} {substate : Substate} {done : Delegations Meter}
-    {other : TransactionState} (hagree : AgreesOn account slot code done.state other)
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The message and its recipient `target`.
+    {message : Message fork} {target : Address}
+    -- The substate, the delegations `done` after the authorizations, and another state `other`.
+    {substate : Substate} {done : Delegations Meter} {other : TransactionState}
+    -- The state of `done` and `other` agree on the three sets.
+    (hagree : AgreesOn account slot code done.state other)
+    -- Each account of that state has no code, a written code, or its code hash in `block`.
     (horigin : CodeOrigin block done.state)
+    -- Every read recorded by the state that the first run ends with is in the sets.
     (hreads : ReadsIn account slot (outState FirstFrame.state
       (callFrame message target substate done))) :
+    -- The runs on both states are the same up to their states, which agree on the sets.
     FramesAgree account slot code (callFrame message target substate done)
       (callFrame message target substate { done with state := other }) := by
   have ht : account target :=
@@ -562,12 +598,22 @@ private theorem callFrame_framesAgree {block : BlockState}
 
 /-- A preparation with its reads in the sets gives the same result on an agreeing state. -/
 private theorem prepareFirstFrame_framesAgree {block : BlockState}
-    (covers : CoversBlock block account code) {chainId : Nat} {message : Message fork}
-    {state other : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} (hagree : AgreesOn account slot code state other)
-    (hparent : state.parent = block) (horigin : CodeOrigin block state)
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The chain, the message, and the states `state` and `other`.
+    {chainId : Nat} {message : Message fork} {state other : TransactionState}
+    -- The substate, the authorizations and the addresses whose writes are already paid.
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The states `state` and `other` agree on the three sets.
+    (hagree : AgreesOn account slot code state other)
+    -- The parent of `state` is `block`.
+    (hparent : state.parent = block)
+    -- Each account of `state` has no code, a written code, or its code hash in `block`.
+    (horigin : CodeOrigin block state)
+    -- Every read recorded by the state that the first preparation ends with is in the sets.
     (hreads : ReadsIn account slot (outState FirstFrame.state
       (prepareFirstFrame (Meter := Meter) chainId message state substate auths paid))) :
+    -- The preparations on both states are the same up to their states, which agree on the sets.
     FramesAgree (Meter := Meter) account slot code
       (prepareFirstFrame chainId message state substate auths paid)
       (prepareFirstFrame chainId message other substate auths paid) := by
@@ -673,22 +719,33 @@ end Helpers
 
 /-! ## The first frame -/
 
-/-- A preparation that ends with its reads in the sets gives the same frame on an agreeing state.
-
-The two frames differ only in their states, which agree. -/
+/-- A preparation that ends with its reads in the sets gives the same frame on an agreeing state. -/
 theorem prepareFirstFrame_agrees {block : BlockState} {account : Address → Prop}
+    -- The sets of slots and code hashes.
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
-    -- The sets must cover the block, which the first state must have as its parent.
-    (covers : CoversBlock block account code) {chainId : Nat} {message : Message fork}
-    {state other : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} (hagree : AgreesOn account slot code state other)
-    -- The code hashes of the first state must come from the block or from writes.
-    (hparent : state.parent = block) (horigin : CodeOrigin block state)
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The chain, the message, and the states `state` and `other`.
+    {chainId : Nat} {message : Message fork} {state other : TransactionState}
+    -- The substate, the authorizations and the addresses whose writes are already paid.
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The states `state` and `other` agree on the three sets.
+    (hagree : AgreesOn account slot code state other)
+    -- The parent of `state` is `block`.
+    (hparent : state.parent = block)
+    -- Each account of `state` has no code, a written code, or its code hash in `block`.
+    (horigin : CodeOrigin block state)
+    -- A first frame.
     {first : FirstFrame fork Meter}
+    -- The preparation on `state` succeeds with `first`.
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first)
+    -- Every read that the state of `first` records is in the sets.
     (hreads : ReadsIn account slot first.state) :
+    -- The preparation on `other` succeeds with a frame `first'`.
     ∃ first', prepareFirstFrame chainId message other substate auths paid = .ok first' ∧
+      -- The frame `first'` is `first` with the state of `first'`.
       first' = { first with state := first'.state } ∧
+      -- The states of the two frames agree on the sets.
       AgreesOn account slot code first.state first'.state := by
   have hfa := prepareFirstFrame_framesAgree covers (chainId := chainId) (message := message)
     (substate := substate) (auths := auths) (paid := paid) hagree hparent horigin
@@ -702,24 +759,33 @@ theorem prepareFirstFrame_agrees {block : BlockState} {account : Address → Pro
     rw [h2] at hfa
     exact ⟨first', rfl, hfa⟩
 
-/-- A preparation that stops with its reads in the sets stops alike on an agreeing state.
-
-The error is the same, and the states it keeps agree. -/
+/-- A preparation that stops with its reads in the sets stops alike on an agreeing state. -/
 theorem prepareFirstFrame_agrees_error {block : BlockState}
-    {account : Address → Prop} {slot : Address → Bytes32 → Prop}
-    -- The sets must cover the block, which the first state must have as its parent.
-    {code : Hash32 → Prop} (covers : CoversBlock block account code) {chainId : Nat}
-    {message : Message fork} {state other : TransactionState} {substate : Substate}
-    {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The sets of accounts, slots and code hashes.
+    {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The chain, the message, and the states `state` and `other`.
+    {chainId : Nat} {message : Message fork} {state other : TransactionState}
+    -- The substate, the authorizations and the addresses whose writes are already paid.
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The states `state` and `other` agree on the three sets.
     (hagree : AgreesOn account slot code state other)
-    -- The code hashes of the first state must come from the block or from writes.
-    (hparent : state.parent = block) (horigin : CodeOrigin block state)
+    -- The parent of `state` is `block`.
+    (hparent : state.parent = block)
+    -- Each account of `state` has no code, a written code, or its code hash in `block`.
+    (horigin : CodeOrigin block state)
+    -- An error and a state.
     {e : EvmError} {read : TransactionState}
+    -- The preparation on `state` stops with the error `e` and the state `read`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .error (e, read))
+    -- Every read that `read` records is in the sets.
     (hreads : ReadsIn account slot read) :
+    -- The preparation on `other` stops with the same error and a state `read'`.
     ∃ read', prepareFirstFrame (Meter := Meter) chainId message other substate auths paid =
         .error (e, read') ∧
+      -- The states `read` and `read'` agree on the sets.
       AgreesOn account slot code read read' := by
   have hfa := prepareFirstFrame_framesAgree covers (chainId := chainId) (message := message)
     (substate := substate) (auths := auths) (paid := paid) hagree hparent horigin
@@ -739,27 +805,37 @@ theorem prepareFirstFrame_agrees_error {block : BlockState}
 
 The run of a message depends only on what it records, so the two outputs agree. -/
 
-/-- A message of a transaction with its reads in the sets gives the same output on agreeing states.
-
-The two outputs differ only in their states, which agree. -/
+/-- A message with its reads in the sets gives the same output on agreeing states. -/
 theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
-    {account : Address → Prop} {slot : Address → Bytes32 → Prop}
-    -- The sets must cover the block, which the first state must have as its parent.
-    {code : Hash32 → Prop} (covers : CoversBlock block account code) {chainId : Nat}
-    {message : Message fork} {state other : TransactionState} {substate : Substate}
-    {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The sets of accounts, slots and code hashes.
+    {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The chain, the message, and the states `state` and `other`.
+    {chainId : Nat} {message : Message fork} {state other : TransactionState}
+    -- The substate, the authorizations and the addresses whose writes are already paid.
+    {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- The states `state` and `other` agree on the three sets.
     (hagree : AgreesOn account slot code state other)
-    -- The code hashes of the first state must come from the block or from writes.
-    (hparent : state.parent = block) (horigin : CodeOrigin block state)
-    -- A call must run at its recipient.
+    -- The parent of `state` is `block`.
+    (hparent : state.parent = block)
+    -- Each account of `state` has no code, a written code, or its code hash in `block`.
+    (horigin : CodeOrigin block state)
+    -- A call runs at its recipient: a target of the message is its current target.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
+    -- An output of the call.
     {output : CallOutput}
+    -- The message call on `state` succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
+    -- Every read that the state of `output` records is in the sets.
     (hreads : ReadsIn account slot output.state) :
+    -- The message call on `other` succeeds with an output `output'`.
     ∃ output', processMessageCall (Meter := Meter) chainId message other substate auths paid =
         .ok output' ∧
+      -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
+      -- The states of the two outputs agree on the sets.
       AgreesOn account slot code output.state output'.state := by
   rw [processMessageCall_unfold] at h ⊢
   rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid

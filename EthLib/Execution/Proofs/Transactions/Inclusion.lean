@@ -75,19 +75,19 @@ theorem checkBlockGas_ok_iff {fork : Fork} {env : BlockEnvironment fork} {used :
   simp only [checkBlockGas, bind_ok_iff, failIf_ok_iff, decide_eq_false_iff_not, Nat.not_lt,
     not_and, exists_const]
 
-/-- A sender may send a transaction exactly when it passes the nonce, balance and code rules.
-
-The nonce is the sender's.
-
-The balance covers the most that its gas and blobs can cost, and the value.
-
-The code of the sender exists, and it is empty or, from Pectra, a delegation indicator. -/
+/-- A sender may send a transaction exactly when it passes the nonce, balance and code rules. -/
 theorem checkSender_ok_iff {fork : Fork} {state : TransactionState} {sender : Address}
+    -- The transaction and the unit value of a check that passes.
     {tx : Transaction} {u : Unit} :
+    -- The check of the sender passes exactly when the parts below hold.
     checkSender fork state sender tx = .ok u ↔
+      -- The nonce of the transaction is the sender's.
       tx.nonce.toNat = (state.getAccount sender).nonce ∧
+        -- The balance covers the most that its gas and blobs can cost, and the value.
         tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat ∧
+        -- The code of the sender exists, as `code`.
         ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
+          -- Its code hash is that of empty code, or, from Pectra, `code` is a delegation indicator.
           ((state.getAccount sender).codeHash = State.EMPTY_CODE_HASH ∨
             (fork ≥ .pectra ∧ Evm.isValidDelegation code = true)) := by
   simp only [checkSender, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, failIf_ok_iff,
@@ -267,25 +267,24 @@ theorem checkInclusion_eq_result {fork : Fork} {chainId : UInt64} {env : BlockEn
       run.contentsOk, run.blobFeeOk, (), run.checkSender_ok, ?_⟩
     simp
 
-/-- A transaction may enter its block exactly when it passes every rule of the check.
-
-The result then holds the sender, the intrinsic gas, the price per gas and the blob gas. -/
+/-- A transaction may enter its block exactly when it passes every rule of the check. -/
 theorem checkInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
+    -- The block environment, the gas used so far, the state, the transaction and a result.
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : Transaction} {inc : Included} :
+    -- The check succeeds with the result `inc` exactly when the parts below hold.
     checkInclusion chainId env used state tx = .ok inc ↔
       -- It signs no chain or the chain of the network.
       checkChainId fork chainId tx = .ok () ∧
       -- Its signature names the sender.
       recoverSender fork tx = .ok inc.sender ∧
-      -- It passes the gas, nonce and fee rules.
+      -- It passes the gas, nonce and fee rules, which give the intrinsic gas of the result.
       validateTransaction fork inc.sender tx = .ok inc.intrinsicGas ∧
-      -- Its gas, capped at 2^24 from Glamsterdam, fits in the gas left of the block.
-      --
-      -- From Glamsterdam, the gas left of the block is execution gas.
+      -- Its gas, capped at 2^24 from Glamsterdam, fits in the gas left, execution gas from then on.
       executionCapacity fork tx ≤ env.gasLimit - used.execution ∧
       -- From Glamsterdam, its gas limit also fits in the state gas left.
       (fork ≥ .glamsterdam → tx.gas.toNat ≤ env.gasLimit - used.state) ∧
+      -- The blob gas of the result is the blob gas of the transaction.
       inc.blobGasUsed = calculateTotalBlobGas tx ∧
       -- Its blob gas fits in the blob gas left.
       inc.blobGasUsed ≤ maxBlobGasPerBlock env - used.blob ∧
@@ -295,13 +294,15 @@ theorem checkInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
       checkContents fork tx = .ok () ∧
       -- When it uses blob gas, its maximum fee per blob gas covers the price per blob gas.
       (0 < inc.blobGasUsed → blobGasPriceOf env ≤ tx.maxFeePerBlobGas) ∧
+      -- The price per gas of the result is the effective gas price at the base fee.
       inc.gasPrice = effectiveGasPrice (baseFeeOf env) tx ∧
       -- Its nonce is the sender's.
       tx.nonce.toNat = (state.getAccount inc.sender).nonce ∧
       -- The sender holds its cost.
       tx.maxGasFee + tx.value.toNat ≤ (state.getAccount inc.sender).balance.toNat ∧
-      -- The code of the sender exists, and it is empty or, from Pectra, a delegation indicator.
+      -- The code of the sender exists, as `code`.
       ∃ code, state.getCode (state.getAccount inc.sender).codeHash = .ok code ∧
+        -- Its code hash is that of empty code, or, from Pectra, `code` is a delegation indicator.
         ((state.getAccount inc.sender).codeHash = State.EMPTY_CODE_HASH ∨
           (fork ≥ .pectra ∧ Evm.isValidDelegation code = true)) := by
   constructor

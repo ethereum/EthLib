@@ -234,17 +234,19 @@ theorem FirstFrameCallRun.read_of {chainId : Nat} {message : Message fork}
   · exact recorded
   · exact kept
 
-/-- A property holds for the first frame of a run if it holds for the frame of the recipient.
-
-It must also hold for the frame of each delegate that the code of the recipient names. -/
+/-- A property holds for the first frame of a run if it holds for each frame the run can start. -/
 @[elab_as_elim]
 theorem FirstFrameCallRun.result_of {chainId : Nat} {message : Message fork}
+    -- The inputs of the preparation, the recipient `target` and a property `P` of a frame.
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {target : Address} {P : FirstFrame fork Meter → Prop}
+    -- A run of the preparation of the first frame of a call to `target`.
     (run : FirstFrameCallRun (Meter := Meter) chainId message state substate auths paid target)
+    -- When the code of the recipient names no delegate, `P` holds for the frame of that code.
     (recipient : (if fork ≥ .pectra then delegatedAddress run.code else none) = none →
       P (.ofMeter { message with code := run.code } (run.read.recordAccountRead target)
         { substate with accessedAddresses := run.done.accessed } run.done.refund run.meter))
+    -- When the run and, from Pectra, the code name a delegate, `P` holds for its frame.
     (delegated : ∀ address, run.delegate = some address →
       (if fork ≥ .pectra then delegatedAddress run.code else none) = some address →
       P (.ofMeter
@@ -253,6 +255,7 @@ theorem FirstFrameCallRun.result_of {chainId : Nat} {message : Message fork}
         ((run.read.recordAccountRead target).recordAccountRead address)
         { substate with accessedAddresses := run.done.accessed.insert address } run.done.refund
         run.charged)) :
+    -- The property holds for the first frame of the run.
     P run.result := by
   unfold FirstFrameCallRun.result
   -- The fact of the delegate gives what the code of the recipient names.
@@ -323,15 +326,19 @@ theorem prepareFirstFrame_call_eq_result {target : Address}
       mapError_ok_bind]
     rfl
 
-/-- A call that starts its first frame applies its authorizations, then reads its recipient.
-
-The frame runs the code of the recipient, or of its delegate when that code names one. -/
-theorem prepareFirstFrame_call_eq_ok {target : Address} (htarget : message.target = some target)
+/-- A call that starts its first frame applies its authorizations, then reads its recipient. -/
+theorem prepareFirstFrame_call_eq_ok {target : Address}
+    -- The message is a call to `target`.
+    (htarget : message.target = some target)
+    -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
+    -- There are delegations `done`.
     ∃ done : Delegations Meter,
+      -- The authorizations apply from a meter started on the gas and reservoir of the message.
       applyAuthorizations fork chainId state substate.accessedAddresses
         (GasMeter.start message.gas message.reservoir) paid auths = .ok done ∧
+    -- There are a state `read`, a meter `meter` and a code `code`.
     ∃ (read : TransactionState) (meter : Meter) (code : ByteArray),
       -- A call that moves ether reads its recipient first.
       read = (if message.value ≠ 0 then done.state.recordAccountRead target else done.state) ∧
@@ -342,21 +349,24 @@ theorem prepareFirstFrame_call_eq_ok {target : Address} (htarget : message.targe
       -- The recipient holds `code`.
       (read.recordAccountRead target).getCode
         ((read.recordAccountRead target).getAccount target).codeHash = .ok code ∧
-      -- With no delegate, the frame runs `code`, with the accessed addresses and refund of `done`.
+      -- Either `code` names no delegate, as always before Pectra.
       ((if fork ≥ .pectra then delegatedAddress code else none) = none ∧
+        -- Then the frame runs `code`, with the accessed addresses and refund of `done`.
         first = .ofMeter { message with code } (read.recordAccountRead target)
           { substate with accessedAddresses := done.accessed } done.refund meter ∨
+      -- Or there are a delegate, a meter `meter'` and a code `code'`.
       ∃ (delegate : Address) (meter' : Meter) (code' : ByteArray),
-        -- From Pectra, `code` can be a delegation indicator that names `delegate`.
+        -- From Pectra, `code` is a delegation indicator that names `delegate`.
         (if fork ≥ .pectra then delegatedAddress code else none) = some delegate ∧
         -- From Glamsterdam, the access to the delegate is paid.
         (if fork ≥ .glamsterdam then
           GasMeter.charge meter (accountAccessCost fork (delegate ∉ done.accessed)) = .ok meter'
         else meter' = meter) ∧
-        -- The delegate holds `code'`, which the frame runs with no precompile.
+        -- The delegate holds `code'`.
         ((read.recordAccountRead target).recordAccountRead delegate).getCode
           (((read.recordAccountRead target).recordAccountRead delegate).getAccount
             delegate).codeHash = .ok code' ∧
+        -- The frame runs `code'` with no precompile, and the delegate joins the accessed addresses.
         first = .ofMeter
           { message with code := code', codeAddress := some delegate, disablePrecompiles := true }
           ((read.recordAccountRead target).recordAccountRead delegate)

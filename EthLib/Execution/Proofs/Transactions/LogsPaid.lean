@@ -69,21 +69,25 @@ private theorem weightOf_ofFrame (p : LogPrice) {Meter : Type} [GasMeter Meter]
   · simp [LogPrice.weightOf]
   · exact Nat.le_refl _
 
-/-- The message of a transaction writes logs of at most its gas, at a price, plus one transfer log.
-
-It must start with no logs, and its meter must hold no more gas after a commit.
-
-Both meters of the forks meet that, and a message that fails keeps no log. -/
+/-- A message writes logs of at most its gas, at a price, plus one transfer log. -/
 private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMeter Meter]
+    -- The meter obeys the laws of a gas meter.
     [LawfulGasMeter Meter]
+    -- The meter holds no more gas after a commit, as both meters of the forks do.
     (hcommit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
+    -- The inputs of the message call and its output.
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
-    {output : CallOutput} (hempty : substate.logs = #[])
+    {output : CallOutput}
+    -- The message starts with no logs.
+    (hempty : substate.logs = #[])
+    -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
+    -- The weight of the logs at the price is at most the gas of the message plus the allowance.
     p.factor * p.weightOf output.logs.toList ≤ message.gas + p.allowance fork := by
   rw [processMessageCall_unfold] at h
+  -- A message that fails keeps no log.
   split at h
   · split at h
     · cases h
@@ -114,20 +118,24 @@ private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMe
     rw [hlogs, Nat.mul_zero] at hbound
     omega
 
-/-- The message of a transaction writes logs of at most a quarter of its gas, plus one transfer log.
-
-It must start with no logs, and its meter must hold no more gas after a commit.
-
-Both meters of the forks meet that, and a message that fails keeps no log. -/
+/-- A message writes logs of at most a quarter of its gas, plus one transfer log. -/
 theorem processMessageCall_logsWeight {Meter : Type} [GasMeter Meter]
+    -- The meter obeys the laws of a gas meter.
     [LawfulGasMeter Meter]
+    -- The meter holds no more gas after a commit, as both meters of the forks do.
     (hcommit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
+    -- The inputs of the message call and its output.
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
-    {output : CallOutput} (hempty : substate.logs = #[])
+    {output : CallOutput}
+    -- The message starts with no logs.
+    (hempty : substate.logs = #[])
+    -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
+    -- Four times the weight of the logs is at most the gas of the message plus the allowance.
     4 * logsWeight output.logs.toList ≤ message.gas + transferAllowance fork :=
+  -- A message that fails keeps no log.
   processMessageCall_weightOf LogPrice.four hcommit hempty h
 
 /-- A transaction that runs writes logs of at most its gas beyond its intrinsic gas, at a price.

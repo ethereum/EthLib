@@ -250,16 +250,20 @@ section Message
 
 variable {Meter : Type} [GasMeter Meter]
 
-/-- The message of a transaction keeps every created account among the reads.
-
-It starts on a state that has created no account, and a call runs at its recipient. -/
+/-- The message of a transaction keeps every created account among the reads. -/
 private theorem createdRead_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
+    -- The message, the state and the substate.
     {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- The authorizations, the addresses whose writes are already paid, and an output.
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- The state has created no account.
     (hnone : ∀ address, address ∉ state.createdAccounts)
+    -- A call runs at its recipient: a target of the message is its current target.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
+    -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
+    -- Every account that the state of `output` created is among its account reads.
     CreatedRead output.state := by
   rw [processMessageCall_unfold] at h
   split at h
@@ -297,23 +301,33 @@ private theorem parent_buyGas {env : BlockEnvironment fork} {tx tx' : Transactio
     (TransactionState.createdAccounts_modifyState h).trans
       (TransactionState.createdAccounts_modifyState hmid)⟩
 
-/-- A transaction that ends with its reads in the sets gives the same output on an agreeing block.
-
-The two outputs differ only in their states, which agree.
-
-The sets must cover the first block.
-
-It holds from Paris, for any lawful gas meter. -/
-theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (hfork : .paris ≤ fork) {env : BlockEnvironment fork} {block other : BlockState}
+/-- A transaction whose reads end in the sets gives the same output on an agreeing block. -/
+theorem runTransaction_agrees {Meter : Type} [GasMeter Meter]
+    -- The gas meter is any lawful one.
+    [LawfulGasMeter Meter]
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- The block environment and two block states `block` and `other`.
+    {env : BlockEnvironment fork} {block other : BlockState}
+    -- What the checks give, the transaction and the set of accounts.
     {included : Included} {tx : Transaction} {account : Address → Prop}
+    -- The sets of slots and code hashes.
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
+    -- The code set holds the code hash in `block` of each account in the account set.
     (covers : CoversBlock block account code)
-    (hagree : BlockState.AgreesOn account slot code block other) {output : TransactionOutput}
+    -- The block states `block` and `other` agree on the three sets.
+    (hagree : BlockState.AgreesOn account slot code block other)
+    -- An output of the transaction.
+    {output : TransactionOutput}
+    -- The run on `block` succeeds with `output`.
     (h : runTransaction Meter env block included tx = .ok output)
+    -- Every read that the state of `output` records is in the sets.
     (hreads : ReadsIn account slot output.state) :
+    -- The run on `other` succeeds with an output `output'`.
     ∃ output', runTransaction Meter env other included tx = .ok output' ∧
+      -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
+      -- The states of the two outputs agree on the sets.
       AgreesOn account slot code output.state output'.state := by
   rw [runTransaction_unfold] at h
   obtain ⟨target, htarget, h⟩ := bind_ok_iff.mp h
@@ -381,23 +395,31 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   rw [show deleteAccounts fork settled' { out with state := s' } = .ok final' from hfinal']
   rfl
 
-/-- A transaction that ends with its reads in the sets gives the same output on an agreeing block.
-
-The two outputs differ only in their states, which agree.
-
-The sets must cover the first block.
-
-It holds from Paris, with the gas meter that each fork uses. -/
-theorem processTransaction_agrees (hfork : .paris ≤ fork) {env : BlockEnvironment fork}
-    {block other : BlockState} {included : Included} {tx : Transaction}
-    {account : Address → Prop} {slot : Address → Bytes32 → Prop}
-    {code : Hash32 → Prop} (covers : CoversBlock block account code)
-    (hagree : BlockState.AgreesOn account slot code block other) {output : TransactionOutput}
+/-- A transaction whose reads end in the sets gives the same output on an agreeing block. -/
+theorem processTransaction_agrees
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- The block environment and two block states `block` and `other`.
+    {env : BlockEnvironment fork} {block other : BlockState}
+    -- What the checks give, the transaction and the set of accounts.
+    {included : Included} {tx : Transaction} {account : Address → Prop}
+    -- The sets of slots and code hashes.
+    {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The block states `block` and `other` agree on the three sets.
+    (hagree : BlockState.AgreesOn account slot code block other)
+    -- An output of the transaction.
+    {output : TransactionOutput}
+    -- The transaction on `block`, with the gas meter of its fork, succeeds with `output`.
     (h : processTransaction env block included tx = .ok output)
+    -- Every read that the state of `output` records is in the sets.
     (hreads : ReadsIn account slot output.state) :
+    -- The transaction on `other` succeeds with an output `output'`.
     ∃ output', processTransaction env other included tx = .ok output' ∧
+      -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
-      -- The state that the second run leaves agrees with the first on the sets.
+      -- The states of the two outputs agree on the sets.
       AgreesOn account slot code output.state output'.state := by
   rw [processTransaction_unfold] at h ⊢
   split at h
@@ -455,18 +477,23 @@ theorem coinbase_mem_processTransaction (hFork : fork < .spuriousDragon ∨ .par
   obtain ⟨_, _, _, _, _, hsettle, hle⟩ := settleGas_of_processTransaction h
   exact hle.accountReads _ ((reads_settleGas hsettle).2.2 hFork)
 
-/-- A transaction that succeeds gives the same output on a block that agrees on what it recorded.
-
-The two outputs differ only in their states, which agree on those records.
-
-It holds from Paris. -/
-theorem processTransaction_agrees_of_tracker (hfork : .paris ≤ fork)
+/-- A transaction that succeeds gives the same output on a block that agrees on what it recorded. -/
+theorem processTransaction_agrees_of_tracker
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- The block environment, two block states `block` and `other`, and what the checks give.
     {env : BlockEnvironment fork} {block other : BlockState} {included : Included}
+    -- The transaction and an output.
     {tx : Transaction} {output : TransactionOutput}
+    -- The transaction on `block` succeeds with `output`.
     (h : processTransaction env block included tx = .ok output)
+    -- The block states agree on what the run read or wrote, and on the code of those accounts.
     (hagree : BlockState.AgreesOnTracker output.state block other) :
+    -- The transaction on `other` succeeds with an output `output'`.
     ∃ output', processTransaction env other included tx = .ok output' ∧
+      -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
+      -- The states of the two outputs agree on what the first run read or wrote.
       AgreesOn (accessedAccount output.state) (accessedSlot output.state)
         (accessedCode block output.state)
         output.state output'.state :=
