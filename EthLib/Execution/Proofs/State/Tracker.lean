@@ -525,7 +525,7 @@ theorem getAccount_setAccountBalance {fork : Fork} {tx tx' : TransactionState}
 
 /-- A record of an account read changes no read of the state. -/
 theorem recordAccountRead_reads (tx : TransactionState) (address other : Address)
-    -- The slot `key` and the code hash at which the reads are compared.
+    -- The reads are compared at the slot `key` and the code hash `codeHash`.
     (key : Bytes32) (codeHash : Hash32) :
     -- The account at `other`, or its absence, stays.
     (tx.recordAccountRead address).getAccountOptional other = tx.getAccountOptional other ∧
@@ -543,7 +543,7 @@ theorem recordAccountRead_reads (tx : TransactionState) (address other : Address
 
 /-- A record of a storage read changes no read of the state. -/
 theorem recordStorageRead_reads (tx : TransactionState) (address other : Address)
-    -- The slot that is read, and the slot `key` and the code hash at which the reads are compared.
+    -- The slot `slot` is read, and the reads are compared at `key` and `codeHash`.
     (slot key : Bytes32) (codeHash : Hash32) :
     -- The account at `other`, or its absence, stays.
     (tx.recordStorageRead address slot).getAccountOptional other = tx.getAccountOptional other ∧
@@ -667,7 +667,7 @@ theorem moveEther_insufficient (fork : Fork) (tx : TransactionState) (sender rec
 
 /-- The debit of the sender, the first step of a move of ether, has two outcomes. -/
 theorem modifyState_debit (fork : Fork) (tx : TransactionState) (sender : Address)
-    -- The amount to take from the sender.
+    -- The debit takes `amount` from the sender.
     (amount : U256) :
     -- Either the sender holds less than the amount.
     ((tx.getAccount sender).balance < amount ∧
@@ -897,7 +897,7 @@ theorem getStorageOriginal_destroyStorage (tx : TransactionState) (address : Add
 
 /-- A move of ether between two addresses that succeeds meets two conditions. -/
 theorem moveEther_eq_ok {fork : Fork} {tx tx' : TransactionState} {sender recipient : Address}
-    -- The amount to move.
+    -- The move carries `amount`.
     {amount : U256}
     -- The sender and the recipient are two different addresses.
     (hne : sender ≠ recipient)
@@ -1148,7 +1148,7 @@ theorem getAccount_createEther {fork : Fork} {tx tx' : TransactionState}
 
 /-- Creating ether item by item adds to each balance the amounts of the items that target it. -/
 theorem getAccount_foldlM_createEther {α : Type} {fork : Fork} (target : α → Address)
-    -- The amount of each item, and the items in order.
+    -- Each item has an amount, and `items` lists the items in order.
     (amount : α → U256) (items : List α) :
     -- The rest holds for any two transaction states `tx` and `tx'`.
     ∀ {tx tx' : TransactionState},
@@ -1520,9 +1520,9 @@ theorem getD_storageWrites_modifyState_self {fork : Fork} {tx tx' : TransactionS
 
 /-- Two changes of accounts in sequence give the storage reads at every address. -/
 theorem getElem?_storageReads_modifyState_modifyState {fork : Fork}
-    -- The states before, between and after the changes, and the two changed addresses.
+    -- Let `tx`, `mid` and `tx'` be the states around the changes at `address` and `other`.
     {tx mid tx' : TransactionState} {address other : Address}
-    -- The two changes of an account.
+    -- Let `f` and `g` be the two changes of an account.
     {f g : Account → Except StateError Account}
     -- The change of the account at `address` succeeds with the state `mid`.
     (h1 : tx.modifyState fork address f = .ok mid)
@@ -1613,7 +1613,7 @@ theorem reads_moveEther {fork : Fork} {tx tx' : TransactionState} {sender recipi
 
 /-- A move of ether gives the storage reads at every address. -/
 theorem getElem?_storageReads_moveEther {fork : Fork} {tx tx' : TransactionState}
-    -- The sender, the recipient and the amount to move.
+    -- The move carries `amount` from `sender` to `recipient`.
     {sender recipient : Address} {amount : U256}
     -- The move of `amount` from the sender to the recipient succeeds with the state `tx'`.
     (h : tx.moveEther fork sender recipient amount = .ok tx')
@@ -1642,7 +1642,7 @@ theorem getElem?_storageReads_moveEther {fork : Fork} {tx tx' : TransactionState
 
 /-- From Paris, a move of ether clears the storage writes of an address that it deletes. -/
 theorem getD_storageWrites_moveEther {fork : Fork} {tx tx' : TransactionState}
-    -- The sender, the recipient and the amount to move.
+    -- The move carries `amount` from `sender` to `recipient`.
     {sender recipient : Address} {amount : U256}
     -- The move of `amount` from the sender to the recipient succeeds with the state `tx'`.
     (h : tx.moveEther fork sender recipient amount = .ok tx')
@@ -1829,7 +1829,7 @@ theorem reads_clearAccountPreservingBalance {fork : Fork} {tx tx' : TransactionS
 
 /-- The deletion of the touched empty accounts keeps the account reads and every storage read. -/
 theorem reads_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionState)
-    -- The touched addresses.
+    -- Let `touched` be the touched addresses.
     (touched : List Address) :
     -- The account reads stay.
     (tx.destroyTouchedEmptyAccounts fork touched).accountReads = tx.accountReads ∧
@@ -1911,9 +1911,9 @@ variable {α β γ : Type} [Ord α] [TransOrd α] [LawfulEqOrd α] [DecidableEq 
 
 /-- A fold over a list with distinct keys, whose step changes only the key it reads. -/
 private theorem getElem?_foldl_list
-    -- The step that the fold applies for each entry of the list.
+    -- Let `step` be the step that the fold applies for each entry of the list.
     {step : ExtTreeMap α γ compare → α → β → ExtTreeMap α γ compare}
-    -- The change that a step makes to the entry at its key.
+    -- Let `F` be the change that a step makes to the entry at its key.
     {F : α → β → Option γ → Option γ}
     -- A step at `k` with `v` sets the entry at `k` by `F` from its old entry, and keeps the others.
     (hstep : ∀ acc k v k', (step acc k v)[k']? = if k = k' then F k v acc[k]? else acc[k']?)
@@ -1946,13 +1946,13 @@ private theorem getElem?_foldl_list
 
 /-- A fold whose step changes only the key it reads gives, at each key, the change of that key. -/
 theorem getElem?_foldl_of_step (m : ExtTreeMap α β compare) (base : ExtTreeMap α γ compare)
-    -- The step that the fold applies for each entry of the map.
+    -- Let `step` be the step that the fold applies for each entry of the map.
     {step : ExtTreeMap α γ compare → α → β → ExtTreeMap α γ compare}
-    -- The change that a step makes to the entry at its key.
+    -- Let `F` be the change that a step makes to the entry at its key.
     {F : α → β → Option γ → Option γ}
     -- A step at `k` with `v` sets the entry at `k` by `F` from its old entry, and keeps the others.
     (hstep : ∀ acc k v k', (step acc k v)[k']? = if k = k' then F k v acc[k]? else acc[k']?)
-    -- The key at which the fold is read.
+    -- The fold is read at the key `k`.
     (k : α) :
     -- The fold over `m` from `base` gives at `k` an entry that depends on the value of `m` at `k`.
     (m.foldl step base)[k]? = match m[k]? with

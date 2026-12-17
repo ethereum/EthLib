@@ -98,7 +98,7 @@ theorem accessAddress_fst_of_mem_startAccessedAddresses {chainId : Nat}
       start = .create first.message first.state first.substate first.meter)
     -- The run reaches the frame `reached`.
     (reach : RunReaches fork Meter start reached)
-    -- The address starts warm; from Berlin the sender, the target, precompiles and listed ones do.
+    -- The address starts warm: from Berlin the sender, the target, the precompiles and listed ones.
     (mem : address ∈ startAccessedAddresses fork coinbase sender target tx) :
     -- An access to the address in the reached frame is warm.
     (accessAddress reached address).1 = false :=
@@ -150,7 +150,7 @@ theorem accessStorageKey_fst_of_mem_accesses {chainId : Nat} {message : Message 
     (listed : access ∈ tx.accesses)
     -- The entry names the storage key.
     (slot : key ∈ access.slots) :
-    -- SLOAD and SSTORE price an access to that key there as warm, at any depth, after any revert.
+    -- An access to that key of the entry's account is warm there, at any depth, after any revert.
     (accessStorageKey reached access.account key).1 = false :=
   accessStorageKey_fst_of_accessesLe (accessesLe_of_runReaches prepared starts reach) listed slot
 
@@ -172,7 +172,7 @@ theorem accessAddress_fst_of_mem_accesses {chainId : Nat} {message : Message for
     (reach : RunReaches fork Meter start reached)
     -- The entry is in the access list of the transaction.
     (listed : access ∈ tx.accesses) :
-    -- The instructions that read another account price an access to the entry's address as warm.
+    -- An access to the entry's address is warm there, so instructions that read it price it warm.
     (accessAddress reached access.account).1 = false :=
   accessAddress_fst_of_accessesLe (accessesLe_of_runReaches prepared starts reach) listed
 
@@ -231,7 +231,7 @@ theorem accessListWarm_caller_of_runStack {chainId : Nat} {message : Message for
 
 variable [LawfulGasMeter Meter] {σ : Type}
 
-/-- When the call of the first frame of a transaction succeeds, its access list is warm. -/
+/-- A first-frame call that succeeds keeps an invariant that steps keep while the list is warm. -/
 theorem processMessageWith_inv_of_accessListWarm {chainId : Nat} {message : Message fork}
     -- The state, the beneficiary, the sender, the target and the transaction.
     {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
@@ -260,7 +260,7 @@ theorem processMessageWith_inv_of_accessListWarm {chainId : Nat} {message : Mess
     (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inl rfl) reach))
     ends first.held start run
 
-/-- When the creation of the first frame of a transaction succeeds, its access list is warm. -/
+/-- A successful first-frame creation keeps an invariant that steps keep while the list is warm. -/
 theorem processCreateMessageWith_inv_of_accessListWarm {chainId : Nat} {message : Message fork}
     -- The state, the beneficiary, the sender, the target and the transaction.
     {state : State.TransactionState} {coinbase sender target : Address} {tx : Transaction}
@@ -289,7 +289,7 @@ theorem processCreateMessageWith_inv_of_accessListWarm {chainId : Nat} {message 
     (fun _ _ _ reach => keeps _ _ _ (accessListWarm_of_runReaches prepared (.inr rfl) reach))
     ends first.held start run
 
-/-- When a transaction runs without an error, its access list is warm in every frame it steps. -/
+/-- A transaction without an error keeps an invariant that steps keep while its list is warm. -/
 theorem processTransactionWith_inv_of_accessListWarm (inv : σ → Prop)
     -- How the record takes in each event of the run, at every meter.
     (f : {Meter : Type} → [GasMeter Meter] → RunEvent fork Meter → σ → σ)
@@ -330,10 +330,12 @@ theorem processTransactionWith_inv_of_startAddressesWarm (inv : σ → Prop)
     (env : BlockEnvironment fork) (block : State.BlockState) (included : Included)
     -- The transaction, where each precompile runs, and the rules that a simulation lifts.
     (tx : Transaction) (precompiles : Address → Option Address) (lifted : LiftedRules)
-    -- A step keeps the invariant where the start addresses are warm; the target uses the old nonce.
+    -- At every meter, a step keeps the invariant at a frame where the start addresses are warm.
     (keeps : ∀ {Meter : Type} [GasMeter Meter] (evm : Evm fork Meter) result s target,
+      -- The target comes from the sender's nonce before the transaction increments it.
       messageTarget included.sender
         ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx = .ok target →
+      -- If the start addresses are warm at that frame, the step keeps the invariant.
       (∀ a ∈ startAccessedAddresses fork env.coinbase included.sender target tx,
         (accessAddress evm a).1 = false) → inv s → inv (f (.step evm result) s))
     -- At every meter, the end of each message keeps the invariant.

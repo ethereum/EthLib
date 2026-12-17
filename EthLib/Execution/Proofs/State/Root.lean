@@ -169,7 +169,7 @@ theorem stateRoot_perm (hash : ByteArray → Hash32) {state : State}
 
 /-- Two secured tries with distinct keys and one root agree on a key when the search finds none. -/
 private theorem find_eq_of_findSecuredCollision (hash : ByteArray → Hash32)
-    -- Two entry lists, a root and a key.
+    -- Let there be two entry lists, a root `root'` and a key `key`.
     {entries₁ entries₂ : List (ByteArray × ByteArray)} {root' : Hash32} {key : ByteArray}
     -- The keys of the first entry list are distinct.
     (hnodup₁ : (entries₁.map Prod.fst).Nodup)
@@ -181,7 +181,7 @@ private theorem find_eq_of_findSecuredCollision (hash : ByteArray → Hash32)
     (hroot₂ : root hash ⟨true, entries₂⟩ = .ok root')
     -- The search for a collision at `key` in the two lists finds none.
     (hnone : findSecuredCollision hash entries₁ entries₂ key = none) :
-    -- The value under `key` in the first list, if any, is the one in the second list.
+    -- The two lists hold the same value, or none, under `key`.
     (entries₁.find? fun entry => entry.1 = key).map Prod.snd =
       (entries₂.find? fun entry => entry.1 = key).map Prod.snd := by
   have hsame : ∀ entries : List (ByteArray × ByteArray),
@@ -357,11 +357,11 @@ theorem stateRoot_eq_ok_iff {hash : ByteArray → Hash32} {state : State} {root'
 
 /-- The state entry of an address holds the encoding of its account and storage root. -/
 theorem find_stateEntries {hash : ByteArray → Hash32} {state : State}
-    -- A list of entries.
+    -- Let `entries` be a list of entries.
     {entries : List (ByteArray × ByteArray)}
     -- The entries of the state trie of `state` are `entries`.
     (h : stateEntries hash state = .ok entries)
-    -- The address whose entry is read.
+    -- The entry of the address `address` is read.
     (address : Address) :
     -- The outcome depends on the value of the entries under the address.
     match (entries.find? fun entry => entry.1 = ⟨address.toArray⟩).map Prod.snd with
@@ -413,7 +413,7 @@ theorem find_stateEntries {hash : ByteArray → Hash32} {state : State}
 
 /-- Two state entry lists with the same value at an address give the address the same account. -/
 private theorem account_and_storageRoot_of_find_eq {hash : ByteArray → Hash32}
-    -- Two states, their entry lists and an address.
+    -- Let there be two states, their entry lists and an address.
     {state₁ state₂ : State} {entries₁ entries₂ : List (ByteArray × ByteArray)} {address : Address}
     -- The entries of the state trie of the first state are `entries₁`.
     (h₁ : stateEntries hash state₁ = .ok entries₁)

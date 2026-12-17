@@ -84,7 +84,7 @@ private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMe
     -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
-    -- The weight of the logs at the price is at most the gas of the message plus the allowance.
+    -- The factor of the price times the weight of the logs is at most the gas plus the allowance.
     p.factor * p.weightOf output.logs.toList ≤ message.gas + p.allowance fork := by
   rw [processMessageCall_unfold] at h
   -- A message that fails keeps no log.

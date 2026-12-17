@@ -29,7 +29,7 @@ open EthLib.Execution.Evm.GasCosts (TX_MAX_GAS_LIMIT)
 
 variable {σ : Type}
 
-/-- From Fusaka, a run that succeeds keeps an invariant kept by steps, message ends and refunds. -/
+/-- From Fusaka, a run keeps an invariant that steps keep with memory of at most 2,941,344 bytes. -/
 theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork}
     -- The fork is Fusaka or later.
     (hfork : .fusaka ≤ fork)
@@ -54,7 +54,7 @@ theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork}
     (authorize : Nat → σ → σ)
     -- That change keeps `inv` at any refund.
     (authorizes : ∀ refund s, inv s → inv (authorize refund s))
-    -- The message gets at most `2^24` execution gas, as each valid transaction gives it.
+    -- The message gets at most `2^24` execution gas, as in each valid transaction.
     (gas : (allocateGas fork tx included.intrinsicGas lifted).execution ≤ TX_MAX_GAS_LIMIT)
     -- The invariant holds at the state `s` where the run starts.
     {s : σ} (start : inv s)

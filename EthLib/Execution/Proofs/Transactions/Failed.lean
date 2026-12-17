@@ -314,7 +314,7 @@ theorem runTransaction_sameOutside_of_error {Meter : Type} [GasMeter Meter]
 theorem processTransaction_sameOutside_of_error {env : BlockEnvironment fork}
     -- The block state, the included transaction and its output.
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    -- The transaction, at any fork, succeeds with `out`.
+    -- The transaction is processed with output `out`, so the fork is Glamsterdam or earlier.
     (h : processTransaction env block included tx = .ok out)
     -- Its message fails, in its first frame or before that frame starts.
     (failed : out.error.isSome) :
@@ -520,9 +520,12 @@ theorem processMessageCall_reads_of_error [LawfulGasMeter Meter] {chainId : Nat}
       -- On a halt before the first frame, the state reads as before, with the reads it made.
       ((∃ e read, prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
           .error (e, read) ∧ output.state = state.withReadsOf read) ∨
-        -- On a failed frame, every account, word and code reads as at the start of the first frame.
+        -- On a failed frame, the preparation of the first frame succeeds with `first`.
         ∃ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-          .ok first ∧ SameOutside [] first.state output.state ∧
+          .ok first ∧
+          -- Every account, word and transient word reads as at the start of the first frame.
+          SameOutside [] first.state output.state ∧
+          -- Every code reads as at the start of the first frame.
           ∀ codeHash, output.state.getCode codeHash = first.state.getCode codeHash) := by
   rw [processMessageCall_unfold] at hout
   split at hout
@@ -883,7 +886,7 @@ private theorem failedRun_settled {authority : Address} {gasLeft refund : Nat}
 private theorem failedRun_authority_of_halts {Meter : Type} [GasMeter Meter]
     -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
-    -- The run of the transaction fails.
+    -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
     -- The preparation of its first frame halts.
     (hhalt : FirstFrameHalts Meter tx env block included)
@@ -926,7 +929,7 @@ private theorem failedRun_authority_of_halts {Meter : Type} [GasMeter Meter]
 private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
     -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
-    -- The run of the transaction fails.
+    -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
     -- The fork is before Glamsterdam, or the preparation of the first frame does not halt.
     (hstarts : fork < .glamsterdam ∨ ¬FirstFrameHalts Meter tx env block included)
@@ -945,7 +948,7 @@ private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
     let accepted := acceptedBy env.chainId.toNat authority start tx.authorizations
     -- The nonce grows by one for each accepted authorization.
     (out.state.getAccount authority).nonce = start + accepted.length ∧
-      -- The code hash is that of the last accepted delegation, or stays if there is none.
+      -- The code hash is that of the last accepted one's code, or stays if none is accepted.
       (out.state.getAccount authority).codeHash =
         delegatedCodeHash accepted (pre.getAccount authority).codeHash ∧
       -- Unless the authority is the sender or the beneficiary, its balance stays.
@@ -1000,7 +1003,7 @@ private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
 private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
     -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
-    -- The run of the transaction fails.
+    -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
     -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
@@ -1009,7 +1012,7 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
     -- That code is not empty.
     (hsize : code.size ≠ 0)
-    -- It is no delegation indicator either, so the authority refuses every authorization.
+    -- It is not a delegation indicator either, so the authority refuses every authorization.
     (hindicator : isValidDelegation code = false)
     -- By assumption, no authorization sets a code whose hash is the code hash of the authority.
     (hhash : ∀ auth ∈ tx.authorizations, Cryptography.Hash.Keccak.keccak256 (delegationCode auth) ≠
@@ -1056,11 +1059,11 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
     fun hs hc => by rw [hbal hs hc, hkeep.1, hb_bal hs], fun key hcoinbase => ?_⟩
   rw [hstore key hcoinbase, hkeep.2 key, hb_store key]
 
-/-- Before Hegotá, a failed transaction leaves each authority what it accepts, by [EIP-7702][e7702].
+/-- Before Hegotá, a failed message leaves each authority what it accepts, by [EIP-7702][e7702].
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_of_error {block : State.BlockState}
-    -- The transaction succeeds with `out`.
+    -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
     -- Its message fails.
     (failed : out.error.isSome = true)
@@ -1081,7 +1084,7 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
     let accepted := acceptedBy env.chainId.toNat authority start tx.authorizations
     -- From Pectra, each authorization that the authority accepts adds one to its nonce.
     (out.state.getAccount authority).nonce = start + accepted.length ∧
-      -- The code hash is that of the delegation or no code the last accepted one sets, else stays.
+      -- The code hash is that of the last accepted one's code, or stays if none is accepted.
       (out.state.getAccount authority).codeHash =
         delegatedCodeHash accepted (pre.getAccount authority).codeHash ∧
       -- Its balance stays unless it is the sender or the beneficiary.
@@ -1097,7 +1100,7 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
 
 [e8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-halts-and-reverts -/
 theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockState}
-    -- The transaction succeeds with `out`.
+    -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
     -- Its message fails.
     (failed : out.error.isSome = true)
@@ -1109,7 +1112,7 @@ theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockStat
     (authority : Address) :
     -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
-    -- Each authority keeps its nonce from before, and the sender has one more from the purchase.
+    -- Each authority keeps its nonce, and the sender has one more from the gas purchase.
     (out.state.getAccount authority).nonce =
         (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
       -- Each authority keeps its code hash.
@@ -1124,7 +1127,7 @@ theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockStat
 
 /-- Before Hegotá, a transaction whose message fails keeps an authority with real code. -/
 theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
-    -- The transaction succeeds with `out`.
+    -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
     -- Its message fails.
     (failed : out.error.isSome = true)
@@ -1135,7 +1138,7 @@ theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
     -- That code is not empty.
     (hsize : code.size ≠ 0)
-    -- It is no delegation indicator either, so the authority refuses every authorization.
+    -- It is not a delegation indicator either, so the authority refuses every authorization.
     (hindicator : isValidDelegation code = false)
     -- By assumption, no authorization sets a code whose hash is the code hash of the authority.
     (hhash : ∀ auth ∈ tx.authorizations, Cryptography.Hash.Keccak.keccak256 (delegationCode auth) ≠
@@ -1164,7 +1167,7 @@ theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
 private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
     -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
-    -- The run of the transaction fails.
+    -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
     -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
@@ -1173,7 +1176,7 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
     -- That code is empty or a delegation indicator.
     (hdelegable : (code.size = 0 || isValidDelegation code) = true)
-    -- From Paris, the first accepted authorization must not delete the account by leaving it empty.
+    -- The fork is before Paris, or the first accepted authorization does not empty the account.
     (hkeep : fork < .paris ∨
       -- The deletion needs an authority other than the sender, with a nonce of 0 before.
       ((State.TransactionState.ofBlock block).getAccount authority).nonce +
@@ -1213,11 +1216,11 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
       · exact .inr (.inr (.inr (by rw [hb_nonce]; exact hf)))
   rw [hstore key hcoinbase, hkept, (buyGas_keeps hbought).2.1 authority key]
 
-/-- Before Hegotá, a failed transaction keeps a delegable authority's storage ([EIP-7702][e7702]).
+/-- Before Hegotá, a failed message keeps the storage of a delegable authority ([EIP-7702][e7702]).
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_storage_of_error {block : State.BlockState}
-    -- The transaction succeeds with `out`.
+    -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
     -- Its message fails.
     (failed : out.error.isSome = true)
@@ -1228,7 +1231,7 @@ theorem processTransaction_authority_storage_of_error {block : State.BlockState}
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
     -- That code is empty or a delegation indicator.
     (hdelegable : (code.size = 0 || isValidDelegation code) = true)
-    -- From Paris, the first accepted one must not empty the account, which deletes its storage.
+    -- The fork is before Paris, or the first accepted authorization does not empty the account.
     (hkeep : fork < .paris ∨
       -- The deletion needs an authority other than the sender, with a nonce of 0 before.
       ((State.TransactionState.ofBlock block).getAccount authority).nonce +
@@ -1239,6 +1242,7 @@ theorem processTransaction_authority_storage_of_error {block : State.BlockState}
       ∀ first ∈ (acceptedBy env.chainId.toNat authority
           (((State.TransactionState.ofBlock block).getAccount authority).nonce +
             (if authority = included.sender then 1 else 0)) tx.authorizations).head?,
+        -- Another target's indicator has another hash unless Keccak-256 collides, unproved here.
         Cryptography.Hash.Keccak.keccak256 (delegationCode first) ≠ State.EMPTY_CODE_HASH)
     -- A key of the storage of the authority.
     (key : Bytes32)
@@ -1247,11 +1251,7 @@ theorem processTransaction_authority_storage_of_error {block : State.BlockState}
     -- The word at that key reads as before the transaction.
     out.state.getStorage authority key =
       (State.TransactionState.ofBlock block).getStorage authority key := by
-  -- Another target sets a delegation indicator, whose hash differs unless Keccak-256 collides.
-  --
-  -- That is not proved here, so the hypothesis names the hash.
-  --
-  -- The nonce then grows, so no later authorization deletes the account.
+  -- After the first accepted authorization the nonce grows, so no later one deletes the account.
   rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, -, hrun⟩
   · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
   · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
@@ -1261,9 +1261,9 @@ end Values
 /-! ## The block -/
 
 /-- The block after a transaction reads as the state that the transaction leaves. -/
-theorem block_of_output (out : TransactionOutput) (address : Address) (key : Bytes32)
-    -- The output, the address, the key and the code hash read.
-    (codeHash : Hash32) :
+theorem block_of_output
+    -- Fix the output, the address, the key and the code hash that is read.
+    (out : TransactionOutput) (address : Address) (key : Bytes32) (codeHash : Hash32) :
     -- The next transaction starts with the account that the transaction leaves.
     (State.TransactionState.ofBlock out.block).getAccountOptional address =
       out.state.getAccountOptional address ∧
@@ -1295,13 +1295,13 @@ theorem block_of_output (out : TransactionOutput) (address : Address) (key : Byt
 theorem processTransaction_block_sameOutside_of_error {env : BlockEnvironment fork}
     -- The block state, the included transaction and its output.
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    -- The transaction succeeds with `out`.
+    -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
     -- Its message fails.
     (failed : out.error.isSome = true) :
     -- In the block, each other address keeps its account, storage and transient storage.
     State.TransactionState.SameOutside
-      -- The few: the sender, the beneficiary and the authorities that the signatures name.
+      -- The few addresses are the sender, the beneficiary and the authorities that signatures name.
       (included.sender :: env.coinbase :: tx.authorizations.filterMap recoverAuthority)
       (State.TransactionState.ofBlock block) (State.TransactionState.ofBlock out.block) := by
   intro address hnot

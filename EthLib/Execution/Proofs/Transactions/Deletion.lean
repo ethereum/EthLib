@@ -10,7 +10,7 @@ public import EthLib.Execution.Proofs.Transactions.Failed
 
 At the end of a transaction, its accounts to delete are cleared, then its empty touched accounts go.
 
-From Cancun, SELFDESTRUCT marks its account for deletion only when the transaction created it.
+From Dencun, SELFDESTRUCT marks its account for deletion only when the transaction created it.
 
 [EIP-6780][e6780] sets this rule.
 
@@ -36,7 +36,7 @@ variable {Meter : Type} [GasMeter Meter]
 
 /-- The first frame of a transaction keeps some fields of the substate and message it is given. -/
 theorem substate_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    -- The state, the substate, the authorizations, the paid writes and the first frame.
+    -- Fix the state, the substate, the authorizations, the paid writes and the first frame.
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     -- The preparation of the first frame succeeds with `first`.
@@ -89,7 +89,7 @@ theorem accountsToDelete_ofFrame_subset (evm : Evm fork Meter) (refund : Nat)
 theorem accountsToDelete_processMessageCall [LawfulGasMeter Meter]
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
-    -- The chain, the message and its inputs, and the output of the call.
+    -- Fix the chain, the message and its inputs, and the output of the call.
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     {output : CallOutput}
@@ -161,7 +161,7 @@ theorem touchedAccounts_processMessageCall [LawfulGasMeter Meter] (hfork : .pari
 
 /-- A message of a transaction that ends without an error ends as the run of its first frame. -/
 theorem processMessageCall_of_error_eq_none [LawfulGasMeter Meter] {chainId : Nat}
-    -- The message and its inputs, the first frame and the output of the call.
+    -- Fix the message and its inputs, the first frame and the output of the call.
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     {output : CallOutput}
@@ -254,7 +254,7 @@ theorem deleteAccounts_steps {state state' : State.TransactionState}
 theorem deleteAccounts_invariant
     -- The property of a state.
     (P : State.TransactionState → Prop)
-    -- The states before and after the deletions, and the output of the message.
+    -- Fix the states before and after the deletions, and the output of the message.
     {state state' : State.TransactionState} {output : CallOutput}
     -- The deletions succeed on `state` with `state'`.
     (h : deleteAccounts fork state output = .ok state')
@@ -356,7 +356,7 @@ theorem sameOutside_deleteAccounts_of_dencun {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter]
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
-    -- The environment, the message, the states, the addresses, the output and the gas amounts.
+    -- Fix the environment, the message, the states, the addresses, the output and the gas amounts.
     {env : BlockEnvironment fork}
     {chainId : Nat} {message : Message fork} {state settled final : State.TransactionState}
     {coinbase sender target : Address} {auths : List Authorization}
@@ -368,7 +368,7 @@ theorem sameOutside_deleteAccounts_of_dencun {Meter : Type} [GasMeter Meter]
     (hsettle : settleGas env output.state sender tx gasLeft refund = .ok (settled, used))
     -- The deletions run on the settled state.
     (hdelete : deleteAccounts fork settled output = .ok final) :
-    -- Outside the created accounts, an address keeps its account, storage and transient storage.
+    -- Outside the accounts created in `settled`, an address keeps its account and both storages.
     SameOutside settled.createdAccounts.toList settled final := by
   refine (sameOutside_deleteAccounts hdelete).mono fun address mem => ?_
   rw [Std.ExtTreeSet.mem_toList, createdAccounts_settleGas hsettle]
@@ -384,7 +384,7 @@ theorem sameOutside_deleteAccounts_of_dencun {Meter : Type} [GasMeter Meter]
 theorem runTransaction_deletes_created {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     -- The fork is Dencun or later.
     (hfork : .dencun ≤ fork)
-    -- The environment, the block state, the included transaction and its output.
+    -- Fix the environment, the block state, the included transaction and its output.
     {env : BlockEnvironment fork} {block : State.BlockState}
     {included : Included} {out : TransactionOutput}
     -- The run of the transaction succeeds with `out`.
@@ -704,14 +704,14 @@ theorem accountExists_deleteAccounts (hfork : fork < .glamsterdam)
 theorem runTransaction_removes_marked {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     -- The fork is before Glamsterdam.
     (hfork : fork < .glamsterdam)
-    -- The environment, the block state, the included transaction and its output.
+    -- Fix the environment, the block state, the included transaction and its output.
     {env : BlockEnvironment fork} {block : State.BlockState}
     {included : Included} {out : TransactionOutput}
     -- The run of the transaction succeeds with `out`.
     (h : runTransaction Meter env block included tx = .ok out)
     -- The message ends without an error.
     (ok : out.error = none)
-    -- The target, the state after buying gas, the message, the first frame and two later frames.
+    -- Fix the target, the state after buying gas, the message, the first frame and two later ones.
     {target : Address} {bought : State.TransactionState} {message : Message fork}
     {first : FirstFrame fork Meter} {start inner : Evm fork Meter}
     -- The target of the message, found from the sender and its nonce, is `target`.
@@ -764,14 +764,14 @@ theorem runTransaction_removes_selfdestructed {Meter : Type} [GasMeter Meter]
     [LawfulGasMeter Meter]
     -- The fork is before Dencun.
     (hfork : fork < .dencun)
-    -- The environment, the block state, the included transaction and its output.
+    -- Fix the environment, the block state, the included transaction and its output.
     {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
     -- The run of the transaction succeeds with `out`.
     (h : runTransaction Meter env block included tx = .ok out)
     -- The message ends without an error.
     (ok : out.error = none)
-    -- The target, the state after buying gas, the message, the frames, the beneficiary, the refund.
+    -- Fix the target, the state after buying gas, the message, the frames, beneficiary and refund.
     {target : Address} {bought : State.TransactionState} {message : Message fork}
     {first : FirstFrame fork Meter} {start evm after : Evm fork Meter} {beneficiary : Address}
     {refund : Nat}
@@ -799,7 +799,7 @@ theorem runTransaction_removes_selfdestructed {Meter : Type} [GasMeter Meter]
     (destructs : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     -- The account that runs the SELFDESTRUCT is then absent after the transaction.
     out.state.accountExists evm.message.currentTarget = false :=
-  -- Before Cancun, SELFDESTRUCT marks the account that runs it.
+  -- Before Dencun, SELFDESTRUCT marks the account that runs it.
   runTransaction_removes_marked (Nat.lt_of_lt_of_le hfork (by decide)) h ok htarget hbought
     hmessage hfirst starts visits _ (finishSelfdestruct_deletes hfork destructs)
 

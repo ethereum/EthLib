@@ -33,7 +33,7 @@ variable {hash : ByteArray → Hash32}
 theorem verifyAccount_eq_ok {stateRoot : Hash32} {p : AccountProof} {present : Bool}
     -- The account check passes against the state root, with the outcome `present`.
     (h : p.verifyAccount hash stateRoot = .ok present) :
-    -- The proof verifies against the state root and reads a value under the address.
+    -- The proof verifies against the state root, with the result `value` under the address.
     ∃ value,
       verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof = .ok value ∧
       -- The rest depends on whether the proof reads a value.
@@ -75,7 +75,7 @@ theorem verifyAccount_eq_ok {stateRoot : Hash32} {p : AccountProof} {present : B
 theorem verifyAccount_eq_ok_iff {stateRoot : Hash32} {p : AccountProof} {present : Bool} :
     -- The account check passes with the outcome `present` exactly when the rest holds.
     p.verifyAccount hash stateRoot = .ok present ↔
-      -- The proof verifies against the state root and reads a value under the address.
+      -- The proof verifies against the state root, with the result `value` under the address.
       ∃ value,
         verifyProof hash stateRoot true ⟨p.address.toArray⟩ p.accountProof = .ok value ∧
         -- The rest depends on whether the proof reads a value.
@@ -397,7 +397,7 @@ theorem verifyAccount_eq_error_iff {stateRoot : Hash32} {p : AccountProof} {e : 
 
 /-- A slot check fails at the trie proof, the decoding step, or the word check. -/
 theorem verifySlot_eq_error_iff {storageRoot : Hash32} {index : Nat} {s : StorageProof}
-    -- The error that the slot check gives.
+    -- Let `e` be an error of the slot check.
     {e : AccountProofError} :
     -- The slot check fails with the error `e` exactly when one of three cases holds.
     verifySlot hash storageRoot index s = .error e ↔
@@ -698,7 +698,7 @@ The state and storage tries of a state have distinct keys, so soundness holds fo
 
 /-- Soundness of the account check against a secured trie with distinct keys and its root. -/
 theorem verifyAccount_sound {trie : Trie} {stateRoot : Hash32} {honest : List ByteArray}
-    -- The answer and the outcome of its account check.
+    -- Let `p` be the answer and `present` the outcome of its account check.
     {p : AccountProof} {present : Bool}
     -- The trie has the root `stateRoot`.
     (hroot : root hash trie = .ok stateRoot)
@@ -724,6 +724,7 @@ theorem verifyAccount_sound {trie : Trie} {stateRoot : Hash32} {honest : List By
       -- Or a search finds a collision between the account proof, as read, and the trie's own proof.
       (∃ pair,
         findProofCollision hash (readNodes hash stateRoot p.accountProof) honest = some pair ∧
+          -- The two inputs of that pair differ and have one hash.
           IsCollision hash pair) ∨
       -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash trie = some pair ∧ IsCollision hash pair := by
@@ -736,7 +737,7 @@ theorem verifyAccount_sound {trie : Trie} {stateRoot : Hash32} {honest : List By
 
 /-- Soundness of the slot check against a secured storage trie with distinct keys and its root. -/
 theorem verifySlot_sound {trie : Trie} {storageRoot : Hash32} {honest : List ByteArray}
-    -- The position of the slot in the answer, its proof, and the outcome of its check.
+    -- Let `index` be the position of the slot, `s` its proof and `outcome` its outcome.
     {index : Nat} {s : StorageProof} {outcome : SlotOutcome}
     -- The trie has the root `storageRoot`.
     (hroot : root hash trie = .ok storageRoot)
@@ -760,6 +761,7 @@ theorem verifySlot_sound {trie : Trie} {storageRoot : Hash32} {honest : List Byt
         outcome = .absent) ∨
       -- Or a search finds a collision between the slot proof, as read, and the trie's own proof.
       (∃ pair, findProofCollision hash (readNodes hash storageRoot s.proof) honest = some pair ∧
+        -- The two inputs of that pair differ and have one hash.
         IsCollision hash pair) ∨
       -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash trie = some pair ∧ IsCollision hash pair := by
@@ -772,7 +774,7 @@ theorem verifySlot_sound {trie : Trie} {storageRoot : Hash32} {honest : List Byt
 
 /-- Soundness of the account check against the state trie of a state. -/
 theorem verifyAccount_sound_state {state : State} {entries : List (ByteArray × ByteArray)}
-    -- The state root, the trie's own proof, the answer and the outcome of its account check.
+    -- Let the root, the trie's own proof, the answer and its outcome be given.
     {stateRoot : Hash32} {honest : List ByteArray} {p : AccountProof} {present : Bool}
     -- The entries of the state trie of `state` are `entries`.
     (hentries : stateEntries hash state = .ok entries)
@@ -796,6 +798,7 @@ theorem verifyAccount_sound_state {state : State} {entries : List (ByteArray × 
       -- Or a search finds a collision between the account proof, as read, and the trie's own proof.
       (∃ pair,
         findProofCollision hash (readNodes hash stateRoot p.accountProof) honest = some pair ∧
+          -- The two inputs of that pair differ and have one hash.
           IsCollision hash pair) ∨
       -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash ⟨true, entries⟩ = some pair ∧ IsCollision hash pair :=
@@ -803,9 +806,9 @@ theorem verifyAccount_sound_state {state : State} {entries : List (ByteArray × 
 
 /-- Soundness of the slot check against the storage trie of a storage. -/
 theorem verifySlot_sound_storage {storage : Std.ExtTreeMap Bytes32 U256}
-    -- The entries and the root of the storage trie, and the trie's own proof of the slot.
+    -- Let the entries, the root and the trie's own proof of the slot be given.
     {entries : List (ByteArray × ByteArray)} {storageRoot : Hash32} {honest : List ByteArray}
-    -- The position of the slot in the answer, its proof, and the outcome of its check.
+    -- Let `index` be the position of the slot, `s` its proof and `outcome` its outcome.
     {index : Nat} {s : StorageProof} {outcome : SlotOutcome}
     -- The entries of the storage trie of `storage` are `entries`.
     (hentries : storageEntries storage = .ok entries)
@@ -827,6 +830,7 @@ theorem verifySlot_sound_storage {storage : Std.ExtTreeMap Bytes32 U256}
         outcome = .absent) ∨
       -- Or a search finds a collision between the slot proof, as read, and the trie's own proof.
       (∃ pair, findProofCollision hash (readNodes hash storageRoot s.proof) honest = some pair ∧
+        -- The two inputs of that pair differ and have one hash.
         IsCollision hash pair) ∨
       -- Or it finds two keys of the trie with one hash.
       ∃ pair, findPathCollision hash ⟨true, entries⟩ = some pair ∧ IsCollision hash pair :=
@@ -842,11 +846,11 @@ theorem verifyAccount_getProof {trie : Trie} {stateRoot : Hash32} {p : AccountPr
     (hsecured : trie.secured = true)
     -- The account proof of the answer is the trie's own proof of the address.
     (hhonest : getProof hash trie ⟨p.address.toArray⟩ = .ok p.accountProof)
-    -- The keys of the trie have distinct paths: in a secured trie, distinct hashes.
+    -- The keys of the trie have distinct paths, which in a secured trie means distinct hashes.
     (hpaths : (trie.data.map fun entry => keyPath hash trie.secured entry.1).Nodup) :
     -- The outcome depends on the value that the trie gives the address.
     match valueAt hash trie ⟨p.address.toArray⟩ with
-    -- With a value, the answer that has the account and storage root of that value passes.
+    -- With a value, the answer with the account and storage root of that value passes as present.
     | some bytes =>
       decodeAccount bytes = .ok (p.account, p.storageHash) →
         p.verifyAccount hash stateRoot = .ok true
@@ -872,7 +876,7 @@ theorem verifySlot_getProof {trie : Trie} {storageRoot : Hash32} {index : Nat} {
     (hsecured : trie.secured = true)
     -- The proof of the slot is the trie's own proof of the slot.
     (hhonest : getProof hash trie ⟨s.key.slot.toArray⟩ = .ok s.proof)
-    -- The keys of the trie have distinct paths: in a secured trie, distinct hashes.
+    -- The keys of the trie have distinct paths, which in a secured trie means distinct hashes.
     (hpaths : (trie.data.map fun entry => keyPath hash trie.secured entry.1).Nodup) :
     -- The outcome depends on the value that the trie gives the slot.
     match valueAt hash trie ⟨s.key.slot.toArray⟩ with

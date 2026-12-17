@@ -174,7 +174,7 @@ private theorem applyAuthorization_agrees {block : BlockState}
     (covers : CoversBlock block account code)
     -- The chain, the delegations so far, another state `other` and the authorization.
     {chainId : Nat} {done : Delegations Meter} {other : TransactionState} {auth : Authorization}
-    -- The state of `done` and `other` agree on the three sets.
+    -- The state of `done` agrees with `other` on the three sets.
     (hagree : AgreesOn account slot code done.state other)
     -- The parent of the state of `done` is `block`.
     (hparent : done.state.parent = block)
@@ -321,7 +321,7 @@ private theorem foldlM_applyAuthorization_agrees {block : BlockState}
     (covers : CoversBlock block account code) {chainId : Nat} :
     -- The rest holds for any authorizations, start delegations `start` and state `other`.
     ∀ (auths : List Authorization) (start : Delegations Meter) (other : TransactionState),
-      -- The state of `start` and `other` agree on the three sets.
+      -- The state of `start` agrees with `other` on the three sets.
       AgreesOn account slot code start.state other →
       -- The parent of the state of `start` is `block`.
       start.state.parent = block →
@@ -561,7 +561,7 @@ private theorem callFrame_framesAgree {block : BlockState}
     {message : Message fork} {target : Address}
     -- The substate, the delegations `done` after the authorizations, and another state `other`.
     {substate : Substate} {done : Delegations Meter} {other : TransactionState}
-    -- The state of `done` and `other` agree on the three sets.
+    -- The state of `done` agrees with `other` on the three sets.
     (hagree : AgreesOn account slot code done.state other)
     -- Each account of that state has no code, a written code, or its code hash in `block`.
     (horigin : CodeOrigin block done.state)

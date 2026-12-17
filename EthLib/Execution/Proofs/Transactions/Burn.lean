@@ -152,7 +152,7 @@ theorem runTransaction_transactionBurnsWith [LawfulGasMeter Meter]
 
 /-- A certificate of a run of a transaction gives the exact change of the supply. -/
 theorem TransactionBurnsWith.supply_eq [LawfulGasMeter Meter] {env : BlockEnvironment fork}
-    -- The block state, what the checks of the transaction gave, the transaction and its output.
+    -- Fix the block state, what the checks of the transaction gave, the transaction and its output.
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     -- A log of burns, and the deleted balances.
     {log : BurnLog} {deleted : Nat}
@@ -162,7 +162,7 @@ theorem TransactionBurnsWith.supply_eq [LawfulGasMeter Meter] {env : BlockEnviro
     (hPrice : baseFeeOf env ≤ effectiveGasPrice (baseFeeOf env) tx)
     -- The log and the deleted balances certify the run with the meter `Meter`.
     (h : TransactionBurnsWith Meter env block included tx out log deleted) :
-    -- The end supply plus the burned fees, the message burns and the deleted balances is the start.
+    -- The end supply, burned fees, message burns and deleted balances sum to the start supply.
     out.state.supply + burnedFees env tx out.gasUsed + log.total + deleted =
       (TransactionState.ofBlock block).supply := by
   obtain ⟨target, bought, message, output, settled, ⟨ht, hb, hm, ho, -, hs, hd⟩, trace, hdel⟩ := h
@@ -252,7 +252,7 @@ theorem TransactionBurns.eq_zero_of_glamsterdam {env : BlockEnvironment fork}
 
 /-- A transaction that runs lowers the supply by exactly its losses, at every fork. -/
 theorem processTransaction_supply_eq {env : BlockEnvironment fork} {block : State.BlockState}
-    -- What the checks of the transaction gave, the transaction and its output.
+    -- Fix what the checks of the transaction gave, the transaction and its output.
     {included : Included} {tx : Transaction} {out : TransactionOutput}
     -- The gas limit covers the least gas, as the checks of the block make sure.
     (hMin : minimumGas fork included.sender tx ≤ tx.gas.toNat)
@@ -262,12 +262,12 @@ theorem processTransaction_supply_eq {env : BlockEnvironment fork} {block : Stat
     (h : processTransaction env block included tx = .ok out) :
     -- A certificate of the run gives a log of SELFDESTRUCT burns and the deleted balances.
     ∃ log deleted, TransactionBurns env block included tx out log deleted ∧
-      -- The end supply plus burned fees, burns no rollback drops and deleted balances is the start.
+      -- The end supply, burned fees, unreverted burns and deleted balances sum to the start supply.
       out.state.supply + burnedFees env tx out.gasUsed + log.total + deleted =
         (TransactionState.ofBlock block).supply := by
   -- Every certificate of the run gives the same two values, as a separate theorem proves.
   obtain ⟨log, deleted, burns⟩ := processTransaction_transactionBurns h
-  -- The bound by the burned fees alone is an equality exactly when those two values are 0.
+  -- The supply equality of the certificate gives the conclusion.
   exact ⟨log, deleted, burns, burns.supply_eq hMin hPrice⟩
 
 end EthLib.Execution.Transactions

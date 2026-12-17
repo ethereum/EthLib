@@ -127,7 +127,7 @@ theorem freshSlots_setStorage {tx tx' : TransactionState} {address : Address} {k
 
 /-- A storage write adds one fresh slot, removes one, or keeps their number. -/
 theorem card_freshSlots_setStorage {tx tx' : TransactionState} {address : Address}
-    -- The slot and the word that the write stores.
+    -- The write stores the word `value` in the slot `key`.
     {key : Bytes32} {value : U256}
     -- The write of `value` to the slot `key` of `address` succeeds with the state `tx'`.
     (h : tx.setStorage address key value = .ok tx') :
@@ -184,7 +184,7 @@ theorem clearedSlots_ofBlock (block : BlockState) : (ofBlock block).clearedSlots
 
 /-- A storage write adds one cleared slot, removes one, or keeps their number. -/
 theorem card_clearedSlots_setStorage {tx tx' : TransactionState} {address : Address}
-    -- The slot and the word that the write stores.
+    -- The write stores the word `value` in the slot `key`.
     {key : Bytes32} {value : U256}
     -- The write of `value` to the slot `key` of `address` succeeds with the state `tx'`.
     (h : tx.setStorage address key value = .ok tx') :

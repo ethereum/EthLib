@@ -493,7 +493,7 @@ theorem processTransaction_agrees_of_tracker
     ∃ output', processTransaction env other included tx = .ok output' ∧
       -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
-      -- The states of the two outputs agree on what the first run read or wrote.
+      -- The states of the two outputs agree on what the first run read or wrote, and on its code.
       AgreesOn (accessedAccount output.state) (accessedSlot output.state)
         (accessedCode block output.state)
         output.state output'.state :=
