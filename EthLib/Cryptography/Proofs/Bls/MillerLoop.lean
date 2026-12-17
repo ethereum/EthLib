@@ -87,7 +87,7 @@ theorem addLine_eval
     (hz : T.z ≠ 0)
     -- `T` and `Q` have different affine `x`.
     (hx : xq * T.z ^ 2 - T.x ≠ 0)
-    -- The point `(xp, yp)` of `G1` and the accumulator `f`.
+    -- The coordinates `(xp, yp)` at which the line is evaluated, and the accumulator `f`.
     (xp yp : Fp) (f : Fp12) :
     -- `(X, Y)` is the untwist of the affine form of `T`.
     let X := (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).1

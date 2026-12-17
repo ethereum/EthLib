@@ -238,7 +238,7 @@ theorem finalExponentiation_millerAdd {T : G2} {xq yq : Fp2}
     (hx : xq * T.z ^ 2 - T.x ≠ 0)
     -- The sum `T + Q` is a finite point.
     (h2 : (G2.add T ⟨xq, yq, Fp2.one⟩).z ≠ 0)
-    -- The point `(xp, yp)` of `G1`, and two values of the accumulator.
+    -- The coordinates `(xp, yp)` at which the lines are evaluated, and two accumulators.
     (xp yp : Fp) {f f' : Fp12}
     -- `f` and `f'` agree after the final exponentiation.
     (hf : finalExponentiation f = finalExponentiation f') :
@@ -268,7 +268,7 @@ private theorem z_ne_zero_of_toPoint {T : G2} (h : G2.toPoint T ≠ 0) : T.z ≠
 
 /-- One step of the loop of one pair: square, double, then add `Q` if the bit is set. -/
 theorem millerSteps_succ
-    -- The scalar `s`, the point `Q = (xq, yq)`, the point `(xp, yp)`, `n`, `T` and `f`.
+    -- The scalar `s`, the point `Q = (xq, yq)`, coordinates `(xp, yp)`, bit count `n`, `T` and `f`.
     (s : ℕ) (xq yq : Fp2) (xp yp : Fp) (n : ℕ) (T : G2) (f : Fp12) :
     -- The walk of `n + 1` bits of the loop of `s` at `Q`, from `T` and `f`, is the following.
     millerSteps (n + 1) [(millerLinesFrom s (xq, yq) (n + 1) T, (xp, yp))] f =
@@ -329,7 +329,7 @@ theorem finalExponentiation_millerSteps
     {xq yq : Fp2} (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩)
     -- `Q` has order `r`.
     (hord : addOrderOf (G2.toPoint ⟨xq, yq, Fp2.one⟩) = Fr.modulus)
-    -- The point `(xp, yp)` of `G1`.
+    -- The coordinates `(xp, yp)` at which the lines are evaluated.
     (xp yp : Fp) :
     -- For every bit count `n`, point `T` and accumulators `f` and `f'`, the following holds.
     ∀ (n : ℕ) (T : G2) (f f' : Fp12),
@@ -345,7 +345,6 @@ theorem finalExponentiation_millerSteps
       finalExponentiation (millerSteps n [(millerLinesFrom s (xq, yq) n T, (xp, yp))] f) =
         finalExponentiation (Miller.steps ambientCurve s (g2Hom (G2.toPoint ⟨xq, yq, Fp2.one⟩))
           (fpToFp12 (Fp.toZMod xp)) (fpToFp12 (Fp.toZMod yp)) n (g2Hom (G2.toPoint T)) f') := by
-  -- Since `0 < k <= s < r` and `Q` has order `r`, no step meets the point at infinity.
   intro n
   induction n with
   | zero => intro T f f' _ _ _ hf; exact hf
@@ -355,6 +354,8 @@ theorem finalExponentiation_millerSteps
     set k := s >>> (n + 1)
     have hsplit := Miller.shiftRight_split s n
     have hle : s >>> n ≤ s := Nat.shiftRight_le s n
+    -- Since `0 < k <= s < r` and `Q` has order `r`, no step meets the point at infinity.
+    --
     -- The steps need `T` finite, `Y ≠ 0` to double and an `x` other than that of `Q` to add.
     have hne : ∀ j, 0 < j → j ≤ s → j • G2.toPoint Q1 ≠ 0 :=
       fun j hj0 hjs => nsmul_ne_zero_of_lt hord hj0 (by omega)

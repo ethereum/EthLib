@@ -426,8 +426,10 @@ private theorem setup_evalDistEq
         (honestProofs g₁ (Function.update b i a) >>= K)).run
         -- The game starts from the empty key map and no call.
         (Security.MultiState.init, (fun _ => none, 0)) := by
-  -- The guess proves key `i` with the hash of its key, drawn first; the game hashes keys in order.
+  -- The guess proves key `i` with the hash of its key, drawn first.
   --
+  -- The game hashes the keys in order.
+
   -- The game's hash of `a • g1` draws the scalar `t`.
   have h1 : (simulateQ (viewImpl g₂ (Function.update b i a))
       (query (spec := MultiSpec n M G₁ G₂) (.inr (.inr (a • g₁))) >>= fun h : G₂ =>
@@ -583,11 +585,11 @@ theorem multiForgeAdvantage_le_coCdhAdvantage
     {q qK : ℕ} (hq0 : 0 < q)
     -- The budget `qK` of key hash calls is at most the characteristic of `F`.
     (hchar : qK ≤ ringChar F)
-    -- Every run makes at most `q` message hash calls and `qK` key hash calls.
+    -- With signing, honest proofs and verification: at most `q` message and `qK` key hash calls.
     (hq : MultiHashCallBound F scheme adversary q qK) :
     -- The forging advantage is at most `n` times the one-key bound of the guess.
     multiForgeAdvantage F scheme adversary ≤
-      -- That bound has `q` times the co-CDH advantage of the reduction on the guess.
+      -- That one-key bound is `q` times the co-CDH advantage of the reduction on the guess.
       n * (q * coCdhAdvantage F scheme.g₁ scheme.g₂
           (reduction (F := F) scheme.g₂ (adversary.guess F scheme.g₁) q) +
         -- Plus `(q + qK - 1) / |F|`.

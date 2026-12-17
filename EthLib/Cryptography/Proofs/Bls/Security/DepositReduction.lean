@@ -620,8 +620,9 @@ private theorem simDepHash_step_simRel
     {sim : SimState F G₁ G₂ D M} {dep : State F G₁ D M}
     -- `sim` and `dep` are in the support relation for `pk` and `t`.
     (hrel : SimRel g₂ pk t sim dep)
-    -- `z` is a possible outcome of one simulated deposit hash of `p` from `sim`.
+    -- An outcome `z`.
     {z : ((F × G₂) × List ((G₁ × D) × F × G₂)) × Pop.State F G₁ M}
+    -- `z` is a possible outcome of one simulated deposit hash of `p` from `sim`.
     (hz : z ∈ support ((simulateQ (Pop.impl g₂ a) (simDepHash (F := F) p sim.1)).run sim.2)) :
     -- Some deposit-game state `dep'` exists.
     ∃ dep' : State F G₁ D M,
@@ -629,7 +630,7 @@ private theorem simDepHash_step_simRel
       (z.1.1.1 • z.1.1.2, dep') ∈ support (depHash g₂ p dep) ∧
       -- The new combined state and `dep'` are in the relation.
       SimRel g₂ pk t (z.1.2, z.2) dep' ∧
-      -- The key hash of the answer is the scalar of the key of `p` times `g₂`.
+      -- The key hash in the answer is the table scalar of the key of `p`, times `g₂`.
       z.1.1.2 = scalarLookup p.1 z.2.key.table • g₂ := by
   obtain ⟨hmsg, hpk, hcached, hdt, hkc, hlen⟩ := hrel
   have hlk_dep : lookup p dep.dep.table =

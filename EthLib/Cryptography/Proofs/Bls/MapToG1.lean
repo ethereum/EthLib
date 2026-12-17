@@ -261,7 +261,7 @@ private theorem toZMod_evaluate (l : List Fp) (x : Fp) :
 
 -- The kernel multiplies the coefficient lists: about 5 s and 1.5 GB.
 private theorem coefficients_eq :
-    -- As coefficient lists, `(x^3 + A' x + B') * y_num^2 * x_den^3` is the left side.
+    -- The left side is the coefficient list of `(x^3 + A' x + B') * y_num^2 * x_den^3`.
     mul [toF Bprime, toF Aprime, 0, 1]
         (mul (mul (toFs K3) (toFs K3))
           (mul (toFs K2 ++ [1]) (mul (toFs K2 ++ [1]) (toFs K2 ++ [1])))) =

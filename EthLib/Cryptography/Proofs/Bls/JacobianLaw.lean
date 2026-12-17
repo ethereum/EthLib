@@ -287,8 +287,8 @@ private theorem add_components
       -- The output z is the z of the sum, scaled by `u`.
       ((z1 + z2) * (z1 + z2) - z11 - z22) * h
           = -(2 * (z1 * z2)) * addZ ![x1, y1, z1] ![x2, y2, z2] := by
-  -- The coefficients of each combination of the curve equations were computed symbolically.
   subst hz11 hz22 hu1 hu2 hs1 hs2 hh hi hj hr hv hxp
+  -- The coefficients of each combination of the curve equations come from a symbolic computation.
   refine ⟨?_, ?_, ?_⟩
   · rw [addX]
     read_vec

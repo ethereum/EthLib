@@ -267,7 +267,7 @@ theorem prEvent_multiRunAt_le
     -- The test passes only when the byte game wins on the output that `read` reads.
     (hW : ∀ {pks signed x h hs}, W pks signed x h hs = true →
       multiByteWins pks signed (read x) h hs = true) :
-    -- This is the chance that the test passes on a run, for uniform scalars `a` and keys `a j g1`.
+    -- The chance that the test passes on a run, for uniform scalars `a` and keys `a j g1`.
     Pr{let z ← (do
         let a ← $ᵗ (Fin n → Scalar)
         (fun (z : (α × G2Sub × List G2Sub) × MultiState n Scalar G1Sub D ByteArray) =>

@@ -25,7 +25,7 @@ theorem honestCount_ne_zero
     {scheme : Scheme G₁ G₂} {adversary : Adversary G₁ G₂ M}
     -- The budget `qK` of key hash calls is at most the characteristic of `F`.
     {q qK : ℕ} (hchar : qK ≤ ringChar F)
-    -- Every run makes at most `q` message hash calls and `qK` key hash calls.
+    -- With signing, the honest proof and verification: at most `q` message and `qK` key hash calls.
     (hq : HashCallBound F scheme adversary q qK)
     -- The secret scalar `a` and the hash scalar `t` of the honest key, and an outcome `p`.
     {a t : F} {p : Output G₁ G₂ M × State F G₁ M}
@@ -38,14 +38,13 @@ theorem honestCount_ne_zero
     -- The number of copies of the honest key among the output keys is not 0 in `F`.
     (honestCount (a • scheme.g₁) p : F) ≠ 0 := by
   -- The count is at least one, since the honest key is among the keys.
-  --
-  -- It is below `qK`, since verification hashes each key after the honest proof's hash.
   have hmem : a • scheme.g₁ ∈ p.1.1.1.map Prod.fst := by
     simp only [wins, Bool.and_eq_true, decide_eq_true_eq] at hwin
     exact hwin.1.1.1.1
   have hpos : 0 < honestCount (a • scheme.g₁) p := List.count_pos_iff.mpr hmem
   have hle : honestCount (a • scheme.g₁) p ≤ p.1.1.1.length :=
     (List.count_le_length).trans (List.length_map _).le
+  -- It is below `qK`, since verification hashes each key after the honest proof's hash.
   obtain ⟨z, hz⟩ := exists_mem_support_implAt 0 hp
   have hcalls := keyCalls_of_mem_support hz
   have hbound := (hq.calls_le_of_mem_support hp).2
@@ -62,7 +61,7 @@ theorem prEvent_wins_le_zeroKey_add_sum
     {scheme : Scheme G₁ G₂} {adversary : Adversary G₁ G₂ M}
     -- The budget `qK` of key hash calls is at most the characteristic of `F`.
     {q qK : ℕ} (hchar : qK ≤ ringChar F)
-    -- Every run makes at most `q` message hash calls and `qK` key hash calls.
+    -- With signing, the honest proof and verification: at most `q` message and `qK` key hash calls.
     (hq : HashCallBound F scheme adversary q qK)
     -- The secret scalar `a` and the hash scalar `t` of the honest key.
     (a t : F) :
@@ -103,25 +102,33 @@ theorem prEvent_wins_le_zeroKey_add_sum
   have hcalls := (hq.calls_le_of_mem_support hp).1
   exact ⟨⟨k, by omega⟩, Finset.mem_univ _, ⟨s, hk⟩, hw, hz, honestCount_ne_zero hchar hq hp hw⟩
 
-/-- A win at position `j` is at most `1 / |F|` plus the reduction's average success.
-
-The game draws the message scalar `z` at `j` first, which is 0 with probability `1 / |F|`.
-
-For `z ≠ 0`, a win at `j` is at most as likely as a success of the reduction with `Y = z • g2`. -/
-theorem prEvent_at_le_lintegral {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
-    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) (adversary : Adversary G₁ G₂ M)
+/-- A win at position `j` is at most `1 / |F|` plus the reduction's average success. -/
+theorem prEvent_at_le_lintegral
+    -- The scheme is sound: it accepts exactly the co-Diffie-Hellman tuples.
+    {scheme : Scheme G₁ G₂} (hsound : scheme.Sound F)
+    -- Every element of `G1` is a multiple of `g1`.
+    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁)
+    -- An adversary, the honest secret `a`, the honest key scalar `t` and a position `j`.
+    (adversary : Adversary G₁ G₂ M)
     (a t : F) (j : ℕ) :
+    -- Every subset of `F` is measurable.
     letI : MeasurableSpace F := ⊤
+    -- The chance of the event below, in the game after the honest key hash.
     Pr{let p ← (simulateQ (impl scheme.g₂ a)
         (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
           (State.withKey (a • scheme.g₁) t)}[
+        -- The forged message sits at position `j`, and the adversary wins.
         At j p ∧ wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true ∧
+          -- No other key has the scalar 0, and the honest count is not 0 in the scalars.
           ¬ZeroKey (a • scheme.g₁) p.2 ∧ (honestCount (a • scheme.g₁) p : F) ≠ 0] ≤
+      -- It is at most `1 / |F|`, the chance that the message scalar `z` at `j` is 0.
       (Nat.card F : ℝ≥0∞)⁻¹ + ∫⁻ z,
+        -- Plus the average, over a uniform `z`, of the chance that the reduction gets `(a * z) g2`.
         Pr{let p ← (simulateQ (embedImpl scheme.g₂ (a • scheme.g₂) (z • scheme.g₂)
           (a • scheme.g₁) j) (run adversary (a • scheme.g₁) (t • (a • scheme.g₂)))).run
             (State.withKey (a • scheme.g₁) t)}[
           extract (a • scheme.g₁) j p.1 p.2 = (a * z) • scheme.g₂] ∂𝒟[$ᵗ F] := by
+  -- For a nonzero `z`, a win at `j` is at most as likely as the reduction's success at `Y = z g2`.
   let : MeasurableSpace F := ⊤
   rw [(run_impl_eq_uniform_implAt scheme.g₂ a j _ _).prEvent_eq,
     prEvent_bind_eq_lintegral_of_discrete]

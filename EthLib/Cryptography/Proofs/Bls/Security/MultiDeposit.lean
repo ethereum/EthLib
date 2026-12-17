@@ -363,11 +363,11 @@ theorem multiForgeAdvantage_le_coCdhAdvantage
     {q qD : ℕ} (hq0 : 0 < q)
     -- The characteristic of `F` is at least `2 * qD + 1`.
     (hchar : 2 * qD + 1 ≤ ringChar F)
-    -- Every run makes at most `q` message hash calls and `qD` deposit hash calls.
+    -- With signing and verification, every run makes at most `q` message and `qD` deposit hashes.
     (hq : MultiHashCallBound F scheme adversary q qD) :
     -- The forging advantage is at most `n` times the one-key bound.
     multiForgeAdvantage F scheme adversary ≤
-      -- That bound has `q` times the co-CDH advantage of the reduction on the guessing forger.
+      -- That one-key bound is `q` times the co-CDH advantage of the reduction on the guess.
       n * (q * coCdhAdvantage F scheme.g₁ scheme.g₂
         (Pop.reduction (F := F) scheme.g₂ ((adversary.guess F scheme.g₁).toPop F) q) +
         -- Plus `(q + 4 * qD + 1) / |F|`.

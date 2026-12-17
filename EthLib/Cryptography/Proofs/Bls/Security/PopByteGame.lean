@@ -278,7 +278,7 @@ theorem prEvent_runAt_le
     -- The test passes only when the byte game wins on the output that `read` reads.
     (hW : ∀ {pk signed x h hs}, W pk signed x h hs = true →
       byteWins pk signed (read x) h hs = true) :
-    -- This is the chance that the test passes on a run, for a uniform scalar `a` and key `a g1`.
+    -- The chance that the test passes on a run, for a uniform scalar `a` and key `a g1`.
     Pr{let z ← (do
         let a ← $ᵗ Scalar
         (fun (z : (α × G2Sub × List G2Sub) × State Scalar G1Sub ByteArray) =>

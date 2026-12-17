@@ -350,7 +350,7 @@ theorem prEvent_multi_le_mul_guess
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
     -- The view of key `i` in an `n`-key outcome.
     (proj : Fin n → Y → Z)
-    -- The one-key run on `a` draws `i` and other scalars `b`, then views `i` in the run on them.
+    -- The one-key run on `a` draws `i` and `b`, then views `i` in the run on `b` with `a` at `i`.
     (hguess : ∀ a, oneRunAt a = $ᵗ (Fin n) >>= fun i => $ᵗ (Fin n → F) >>= fun b =>
       proj i <$> multiRunAt (Function.update b i a))
     -- A winning event for each game.
@@ -398,7 +398,7 @@ theorem prEvent_multi_le_mul_guess_of_evalDistEq
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
     -- The view of key `i` in an `n`-key outcome.
     (proj : Fin n → Y → Z)
-    -- The one-key run on `a` has the law of drawing `i` and `b`, then viewing `i` in that run.
+    -- The one-key run on `a` has the law of drawing `i` and `b`, then viewing `i` with `a` at `i`.
     (hguess : ∀ a, oneRunAt a =ᵈ ($ᵗ (Fin n) >>= fun i => $ᵗ (Fin n → F) >>= fun b =>
       proj i <$> multiRunAt (Function.update b i a)))
     -- A winning event for each game.
@@ -432,7 +432,7 @@ theorem forall_mem_support_of_guess
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
     -- The view of key `i` in an `n`-key outcome.
     (proj : Fin n → Y → Z)
-    -- The one-key run on `a` draws `i` and other scalars `b`, then views `i` in the run on them.
+    -- The one-key run on `a` draws `i` and `b`, then views `i` in the run on `b` with `a` at `i`.
     (hguess : ∀ a, oneRunAt a = $ᵗ (Fin n) >>= fun i => $ᵗ (Fin n → F) >>= fun b =>
       proj i <$> multiRunAt (Function.update b i a))
     -- A property of one-key outcomes.

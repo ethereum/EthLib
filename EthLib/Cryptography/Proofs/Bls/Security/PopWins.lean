@@ -68,7 +68,7 @@ theorem mem_support_run_implAt
     {p : Output G₁ G₂ M × State F G₁ M}
     -- `p` is a possible outcome of the run with its verification hashes, from `st₀`.
     (hp : p ∈ support ((simulateQ (implAt g₂ a j z) (run adversary pk proof)).run st₀)) :
-    -- The adversary's run reaches a state `st₁`, and never lowers the count of key hash calls.
+    -- Some state `st₁` has at least as many key hash calls as `st₀`.
     ∃ st₁ : State F G₁ M, st₀.key.calls ≤ st₁.key.calls ∧
       -- The hash of the message from `st₁` has an outcome `w`, whose answer is the hash in `p`.
       ∃ w ∈ support (hashAt g₂ j z p.1.1.2.1 st₁.msg), p.1.2.1 = w.1 ∧
@@ -152,7 +152,7 @@ theorem extract_of_wins
     -- The answer of the reduction on the projected state is `(a * z) g2`.
     extract (a • scheme.g₁) j p.1 (projectState (a • scheme.g₁) j z p.2) =
         (a * z) • scheme.g₂ ∧
-      -- The run never signed the message at `j`, so it is before the bad event of the coupling.
+      -- The message at position `j` of the table is not among the signed messages.
       ¬Bad j p.2.msg := by
   -- Take a run that wins with its forged message at position `j`.
   --
