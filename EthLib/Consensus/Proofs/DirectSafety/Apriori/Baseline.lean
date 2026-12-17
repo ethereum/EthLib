@@ -80,17 +80,18 @@ private theorem reservedFrame_lowerOriginal {x u : ForkedBeaconState preset} {hi
       (List.Sublist.refl _),
     erasure, erasure, reserve, reserveCut_lowerOriginal reserve⟩
 
-/-- A downward effective-balance update rounds the balance down.
-
-Afterwards the balance is below the new effective balance plus one increment.
-
-The caps rule out the capped branch. -/
+/-- A downward effective-balance update rounds the balance down. -/
 private theorem effective_drop_balance_lt {fork : Fork} {s t : BeaconState preset fork}
+    -- The effective-balance updates take `s` to `t`.
     (ok : processEffectiveBalanceUpdates s = .ok t)
+    -- Each effective balance at `s` is within its cap, which rules out the capped branch.
     (caps : ∀ v ∈ s.validators.data,
       v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
+    -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (i : Nat)
+    -- The effective balance of key `i` drops from `s` to `t`.
     (drop : effectiveAt ⟨fork, t⟩ i < effectiveAt ⟨fork, s⟩ i) :
+    -- Afterwards the balance, read at `s`, is below the new effective balance plus one increment.
     actualBalanceAt ⟨fork, s⟩ i <
       effectiveAt ⟨fork, t⟩ i + preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
   cases read : s.balances.data[i]? with
@@ -411,13 +412,19 @@ theorem originalDown_block {x : ForkedBeaconState preset} {fork : Fork}
 
 /-- A slot step keeps the bound, given the effective-balance bound of the slot replay. -/
 theorem originalDown_slot {x m n : ForkedBeaconState preset}
+    -- A run leads from `x` to `m`, then a step from `m` to `n`.
     (pre : Run config checks x m) (step : Step config checks m n) {o o' : Ownership}
+    -- The carried bound holds for the ownership `o` along the run.
     (down : OriginalDown pre o)
+    -- The replay of the step carries any bound on the keys of a set `down` from `o` to `o'`.
     (bound : ∀ down : Nat → Prop,
+      -- Each original of `o` is at most the effective balance at `m`, one increment more in `down`.
       (∀ i, o.original i ≤ effectiveAt m i +
         (if down i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) →
+      -- Each original of `o'` is then at most that at `n`, one more in `down` or on a step drop.
       ∀ i, o'.original i ≤ effectiveAt n i +
         (if down i ∨ StepDrop step i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) :
+    -- The carried bound holds for `o'` along the run extended by the step.
     OriginalDown (pre.snoc step) o' := by
   intro i
   have h := bound (FirstDown pre) down i
@@ -431,15 +438,28 @@ theorem originalDown_slot {x m n : ForkedBeaconState preset}
 /-- A key whose exit a step assigns, after a first drop, is a source-falling key. -/
 theorem RoundLedgerWith.sourceFalling_of_firstDown {gloas : Bool}
     {g x y m n : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
-    (ledger : RoundLedgerWith gloas tail high) (shared : Run config checks g x)
+    -- The branch `tail` has a round ledger, with the budgets of the Gloas flag.
+    (ledger : RoundLedgerWith gloas tail high)
+    -- A run from `g` reaches `x`.
+    (shared : Run config checks g x)
+    -- The branch is supported, with the same flag.
     (supported : SupportedWith gloas shared tail high)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The branch splits into a run `pre` to `m`, a step to `n` and a run `rest` to `y`.
     (pre : Run config checks x m) (step : Step config checks m n)
     (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
+    -- The key `i` is the validator `v` at `m` and `w` at `n`.
     (i : Nat) (v w : Validator) (before : m.state.validators.data[i]? = some v)
     (after : n.state.validators.data[i]? = some w)
+    -- The step assigns its exit epoch, which was the far future epoch.
     (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (reference : NewReference x i) (drop : FirstDown pre i) : i ∈ ledger.sourceFalling := by
+    -- At `x` the key is active and unslashed, with no exit epoch assigned.
+    (reference : NewReference x i)
+    -- Its effective balance drops somewhere along `pre`.
+    (drop : FirstDown pre i) :
+    -- The key is a source-falling key of the ledger.
+    i ∈ ledger.sourceFalling := by
   obtain ⟨initial, initialFound, initialUnset⟩ : ∃ u, x.state.validators.data[i]? = some u ∧
       u.exitEpoch = FAR_FUTURE_EPOCH := by
     unfold NewReference at reference
@@ -492,15 +512,28 @@ theorem RoundLedgerWith.sourceFalling_of_firstDown {gloas : Bool}
 /-- A key whose exit a step assigns, after a first drop, is a source-falling key. -/
 theorem RoundLedger.sourceFalling_of_firstDown
     {g x y m n : ForkedBeaconState preset} {high : Nat} {tail : Run config checks x y}
-    (ledger : RoundLedger tail high) (shared : Run config checks g x)
+    -- The branch `tail` has a round ledger, with the budgets read without Gloas.
+    (ledger : RoundLedger tail high)
+    -- A run from `g` reaches `x`.
+    (shared : Run config checks g x)
+    -- The branch is supported and ends before Gloas.
     (supported : Supported shared tail high)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The branch splits into a run `pre` to `m`, a step to `n` and a run `rest` to `y`.
     (pre : Run config checks x m) (step : Step config checks m n)
     (rest : Run config checks n y) (split : (pre.snoc step).append rest = tail)
+    -- The key `i` is the validator `v` at `m` and `w` at `n`.
     (i : Nat) (v w : Validator) (before : m.state.validators.data[i]? = some v)
     (after : n.state.validators.data[i]? = some w)
+    -- The step assigns its exit epoch, which was the far future epoch.
     (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    (reference : NewReference x i) (drop : FirstDown pre i) : i ∈ ledger.sourceFalling :=
+    -- At `x` the key is active and unslashed, with no exit epoch assigned.
+    (reference : NewReference x i)
+    -- Its effective balance drops somewhere along `pre`.
+    (drop : FirstDown pre i) :
+    -- The key is a source-falling key of the ledger.
+    i ∈ ledger.sourceFalling :=
   RoundLedgerWith.sourceFalling_of_firstDown ledger shared supported.toWith delay pre step rest
     split i v w before after unset assigned reference drop
 
@@ -516,21 +549,24 @@ def RequestAssigned (rounding : Nat → Nat) {fork : Fork} (s t : BeaconState pr
     (∃ w, t.validators.data[i]? = some w ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH) →
     owned.original i ≤ v.effectiveBalance.toNat + rounding i
 
-/-- The block assignment bound at a block input, from the carried bound and the rounding premise.
-
-A key above its effective balance has a positive original.
-
-So it is a new reference key, and it had a first drop. -/
+/-- The block assignment bound at a block input, from the carried bound and the rounding premise. -/
 theorem blockAssigned_of_originalDown {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {m n : BeaconState preset fork}
+    -- A run leads from `x` to the block input `m`.
     (pre : Run config checks x ⟨fork, m⟩)
     {epoch : Epoch} {suffix : List PendingConsolidation} {o : Ownership}
-    (down : OriginalDown pre o) (reserve : ReserveCut x high ⟨fork, m⟩ epoch suffix o)
+    -- The carried bound holds, so a key above its effective balance had a first drop.
+    (down : OriginalDown pre o)
+    -- The reserve cut holds at `m`, so a key with a positive original is a new reference key.
+    (reserve : ReserveCut x high ⟨fork, m⟩ epoch suffix o)
+    -- Take a key whose exit the block assigns, from the far future epoch at `m`.
     (roundingAt : ∀ (i : Nat) (v w : Validator), m.validators.data[i]? = some v →
       n.validators.data[i]? = some w →
       v.exitEpoch = FAR_FUTURE_EPOCH → w.exitEpoch ≠ FAR_FUTURE_EPOCH →
+      -- If it is a new reference key with a first drop on the run, its rounding is one increment.
       NewReference x i → FirstDown pre i →
       rounding i = preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    -- A key the block sends to exit has an original at most its effective balance plus rounding.
     BlockAssigned rounding m n o := by
   intro i v w found later unset assigned
   have d := down i
@@ -550,15 +586,23 @@ theorem blockAssigned_of_originalDown {x : ForkedBeaconState preset} {high : Nat
     · rw [ite_eq_right f] at d
       omega
 
-/-- Inside a block from `m` to `n`, at a request from `s` to `t`. -/
+/-- Inside a block from `m` to `n`, its assignment bound gives that of a request from `s` to `t`. -/
 theorem requestAssigned_of_block {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {m s t n : BeaconState preset fork} {epoch : Epoch}
     {suffix : List PendingConsolidation} {ownedM owned : Ownership}
+    -- The block assignment bound holds from `m` to `n` for the ownership `ownedM`.
     (block : BlockAssigned rounding m n ownedM)
-    (lifeMS : RegistryLifecycle m s) (kept : EffectiveKept m s) (lifeTN : RegistryLifecycle t n)
+    -- From `m` to `s` each validator keeps its index, its assigned epochs and effective balance.
+    (lifeMS : RegistryLifecycle m s) (kept : EffectiveKept m s)
+    -- From `t` to `n` each validator keeps its index and its assigned epochs.
+    (lifeTN : RegistryLifecycle t n)
+    -- Each original of `owned` is at most that of `ownedM`.
     (lower : ∀ i, owned.original i ≤ ownedM.original i)
+    -- The reserve cut holds at `s` for `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned)
+    -- The registry at `m` is at least as long as at `x`.
     (sizeX : x.state.validators.data.size ≤ m.validators.data.size) :
+    -- A key the request sends to exit has an original at most its effective balance plus rounding.
     RequestAssigned rounding s t owned := by
   rintro i v found unset ⟨w, later, assigned⟩
   have l := lower i

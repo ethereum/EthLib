@@ -98,16 +98,25 @@ private theorem stake_exitingBy_le (x : ForkedBeaconState preset) (e : Epoch)
 
 /-- The bound of the change of the active set, with the exits at `x` as a set. -/
 private theorem activeSetChange_le_exitingBy {x y : ForkedBeaconState preset}
+    -- A run leads from `x` to `y`, and it ends before Gloas.
     (tail : Run config checks x y) (early : y.fork < .glamsterdam) {e : Epoch}
-    (after : getCurrentEpoch x.state ≤ e) (notFar : e < FAR_FUTURE_EPOCH) :
+    -- The epoch `e` is no earlier than the current epoch of `x`.
+    (after : getCurrentEpoch x.state ≤ e)
+    -- The epoch `e` is before the far future epoch.
+    (notFar : e < FAR_FUTURE_EPOCH) :
+    -- The validators active at `y` in epoch `e` but not at `x` in its current epoch count once.
     stake (fun i => balanceAt x.state i.toNat)
         ((getActiveValidatorIndices y.state e).toFinset \
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset) +
+      -- Those active at `x` but not at `y` in epoch `e` count twice, all weighed at `x`.
       2 * stake (fun i => balanceAt x.state i.toNat)
         ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset \
           (getActiveValidatorIndices y.state e).toFinset) ≤
+      -- That is at most the stake not yet active at `x`, plus twice the exits by `e` set at `x`.
       Apriori.preActiveStake x + 2 * (stake (fun i => balanceAt x.state i.toNat) (exitingBy x e) +
+        -- The doubled part also counts the charges of the run at exit epochs up to `e`.
         ((tail.departureCharges.filter fun c => c.epoch ≤ e.toNat).map (·.amount)).sum +
+        -- It counts last how far the effective balances at `x` exceed those charges.
         tail.departureDrop (· ≤ e.toNat)) := by
   classical
   have xEarly : x.fork < .glamsterdam :=

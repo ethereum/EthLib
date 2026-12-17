@@ -25,15 +25,22 @@ open Base Models Models.Ffg Apriori Apriori.Internal
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- From Electra and before Gloas, under the guard, the departures of a run fit a budget at `x`.
-
-The charges are those of exit epochs up to `high`, and the run may end at any epoch. -/
+/-- From Electra and before Gloas, under the guard, the departures of a run fit a budget at `x`. -/
 theorem departureCharges_le_departureBudgetAt_of_guard {g x y : ForkedBeaconState preset}
+    -- A run from a genesis built from deposits reaches `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameters, orders its caps and aligns its largest balances.
     (parameters : Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (electra : .pectra ≤ x.fork) (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `x` is from Electra.
+    (electra : .pectra ≤ x.fork)
+    -- A run leads from `x` to `y` and ends before Gloas, at any epoch.
+    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    -- The guard of the window through `high + 1` holds at `x`.
     {high : Nat} (guard : aprioriGuardAt config x high) :
+    -- The charges of the run at exit epochs up to `high` sum to at most the budget at `x`.
     ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
       departureBudgetAt (config := config) x high := by
   -- The steps after epoch `high` charge only later exits.

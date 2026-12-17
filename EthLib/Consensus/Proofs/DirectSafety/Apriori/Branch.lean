@@ -29,16 +29,23 @@ The stages of an epoch after the rewards record slashing, deposit and consolidat
 Only the pending-deposit stage records a deposit event, and it records at most one.
 -/
 
-/-- The stages of an epoch after the rewards append only slashing, deposit and consolidation events.
-
-Only the pending-deposit stage appends a deposit event, and it appends at most one. -/
+/-- The epoch stages after the rewards append only slashing, deposit and consolidation events. -/
 private theorem epochReplayAction_sources {f : Fork} {k : EpochStage}
+    -- The stage `k` is one of the five stages after the rewards.
     (later : k ∈ [EpochStage.registry, .slashings, .eth1Reset, .pendingDeposits,
-      .pendingConsolidations]) {pre post : BalanceReplay preset f}
+      .pendingConsolidations])
+    -- Each replay value pairs a state with the events recorded so far.
+    {pre post : BalanceReplay preset f}
+    -- The stage `k` replays `pre` to `post`.
     (ok : epochReplayAction (config := config) (checks := checks) k pre = .ok post) :
-    ∃ added, post.2 = pre.2 ++ added ∧ (∀ e ∈ added,
-      e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) ∧
+    -- The stage appends some events `added` to the events of `pre`.
+    ∃ added, post.2 = pre.2 ++ added ∧
+      -- The added events are slashing, deposit and consolidation events only.
+      (∀ e ∈ added,
+        e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) ∧
+      -- The stage appends at most one deposit event.
       (added.filter fun e => e.source = .deposits).length ≤ 1 ∧
+      -- Only the pending-deposit stage appends a deposit event.
       (k ≠ .pendingDeposits → (added.filter fun e => e.source = .deposits).length = 0) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at later
   rcases later with rfl | rfl | rfl | rfl | rfl <;> simp only [epochReplayAction] at ok
@@ -114,22 +121,27 @@ private theorem epochReplay_events_core {f : Fork} (altair : .altair ≤ f)
     have o7 := c7.1
     omega
 
-/-- The replay of an epoch, from Altair, runs justification and inactivity, then the rewards.
-
-Its events are those of the rewards pass, replayed from the state after the score update.
-
-They are followed by slashing, deposit and consolidation events only.
-
-The rewards pass records reward, penalty and inactivity events only. -/
-theorem epochReplay_events {f : Fork} (altair : .altair ≤ f)
+/-- The replay of an epoch, from Altair, runs justification and inactivity, then the rewards. -/
+theorem epochReplay_events {f : Fork}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ f)
     {cached : BeaconState preset f} {post : BalanceReplay preset f}
+    -- The stages before the payments replay from `cached`, with no events yet, to `post`.
     (trace : EpochTrace (epochReplayAction (config := config) (checks := checks))
       EpochStage.prefixStages (cached, []) post) :
-    ∃ just pass rewarded later, EpochStage.Edge config checks .justification cached just ∧
+    -- The replay passes through the states `just` and `pass`, and the events below.
+    ∃ just pass rewarded later,
+      -- Justification and finalization lead from `cached` to `just`.
+      EpochStage.Edge config checks .justification cached just ∧
+      -- The inactivity update leads from `just` to `pass`.
       EpochStage.Edge config checks .inactivity just pass ∧
+      -- The rewards pass, replayed from the state after the score update, gives `rewarded`.
       replayRewards (config := config) (pass, []) = .ok rewarded ∧
+      -- The events of the replay are those of the rewards pass, then the events `later`.
       post.2 = rewarded.2 ++ later ∧
+      -- They are followed by slashing, deposit and consolidation events only.
       (∀ e ∈ later, e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) ∧
+      -- The rewards pass records reward, penalty and inactivity events only.
       ∀ e ∈ rewarded.2, e.source = .rewards ∨ e.source = .penalties ∨ e.source = .inactivity := by
   obtain ⟨just, pass, rewarded, later, justOk, passOk, replayed, split, laterSources,
     rewardSources, -⟩ := epochReplay_events_core altair trace
@@ -224,21 +236,28 @@ private theorem withdrawnConsolidationCredit_eq_zero_of_ordered {s t : BeaconSta
     · rfl
   · rfl
 
-/-- The deposit events of an ordered state's epoch replay credit no withdrawable pending source.
-
-Each stage keeps the order at the current epoch, so the deposit event starts at an ordered state.
-
-A deposit event of the replay is the pending-deposit pass at a state with matching sizes. -/
+/-- The deposit events of an ordered state's epoch replay credit no withdrawable pending source. -/
 private theorem epochBalanceReplay_deposits {checks : SignatureChecks}
     {s : BeaconState preset fork} {post : BalanceReplay preset fork}
+    -- The pending consolidations of `s` are ordered, with its current epoch as bound.
     (holds : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
+    -- The epoch replay of `s` gives the final state and the events in `post`.
     (ok : epochBalanceReplay (config := config) (checks := checks) s = .ok post) :
+    -- Each stage keeps the order at the current epoch, so no deposit event credits such a source.
     (∀ e ∈ post.2, e.source = .deposits → withdrawnConsolidationCredit e = 0) ∧
+    -- If `s` has matching sizes and ordered exits, a deposit event is a pass from Electra.
     (BalancesMatch s → ExitsOrdered s → ∀ e ∈ post.2, e.source = .deposits →
       ∃ (electra : .pectra ≤ fork) (u v : BeaconState preset fork),
-        BalancesMatch u ∧ ExitsOrdered u ∧ RegistryLifecycle u post.1 ∧
-          processPendingDeposits config checks u electra = .ok v ∧
-          e.before = ⟨fork, u⟩ ∧ e.after = ⟨fork, v⟩) := by
+        -- The pass starts at a state `u` with matching sizes and ordered exits.
+        BalancesMatch u ∧
+        ExitsOrdered u ∧
+        -- The registry of `u` keeps its assigned epochs to the end of the replay.
+        RegistryLifecycle u post.1 ∧
+        -- The pass of the pending deposits leads from `u` to `v`.
+        processPendingDeposits config checks u electra = .ok v ∧
+        -- The event runs from `u` to `v`.
+        e.before = ⟨fork, u⟩ ∧
+        e.after = ⟨fork, v⟩) := by
   -- The pass of the pending deposits starts at a state of the epoch replay.
   --
   -- The stages before it keep the pending consolidations ordered, with the current epoch as bound.
@@ -549,43 +568,65 @@ private theorem stepBalanceEvents_withdrawnConsolidationCredit {checks : Signatu
     ∀ e ∈ events, e.source = .deposits → withdrawnConsolidationCredit e = 0 :=
   (stepBalanceEvents_deposits shared genesis step delay ok).1 bounded
 
-/-- A slot step records at most one deposit event, a pending-deposit pass at an epoch's end.
-
-The pass starts at an ordered state, whose registry keeps its assigned epochs to the slot's end. -/
+/-- A slot step records at most one deposit event, a pending-deposit pass at an epoch's end. -/
 theorem Step.slot_deposit_site {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run goes from the genesis state `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The slot step leads from `x` to `y`, with the upgrades at the slot reached.
     (across : advanceSlotAcross config checks x = .ok y)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The slot step records the balance events `events`.
     {events : List (BalanceEvent preset)} (ok : (Step.slot across).balanceEvents = .ok events) :
+    -- Each deposit event is a pending-deposit pass from Electra, from a state `u` to a state `v`.
     (∀ e ∈ events, e.source = .deposits →
       ∃ (electra : .pectra ≤ x.fork) (u v : BeaconState preset x.fork),
-        BalancesMatch u ∧ ExitsOrdered u ∧ RegistryLifecycle u y.state ∧
-          processPendingDeposits config checks u electra = .ok v ∧
-          e.before = ⟨x.fork, u⟩ ∧ e.after = ⟨x.fork, v⟩) ∧
+        -- The pass starts with matching sizes, and no validator may withdraw before it exits.
+        BalancesMatch u ∧
+        ExitsOrdered u ∧
+        -- The registry of `u` keeps its assigned epochs to the slot's end.
+        RegistryLifecycle u y.state ∧
+        -- The pass of the pending deposits leads from `u` to `v`.
+        processPendingDeposits config checks u electra = .ok v ∧
+        -- The event runs from `u` to `v`.
+        e.before = ⟨x.fork, u⟩ ∧
+        e.after = ⟨x.fork, v⟩) ∧
+    -- A deposit event occurs only when the slot crosses into the next epoch.
     ((∃ e ∈ events, e.source = .deposits) →
       (getCurrentEpoch y.state).toNat = (getCurrentEpoch x.state).toNat + 1) ∧
+    -- The step records at most one deposit event.
     (events.filter fun e => e.source = .deposits).length ≤ 1 :=
   (stepBalanceEvents_deposits shared genesis (Step.slot across) delay ok).2 across rfl
 
-/-- Lemma WC: on a run from genesis, no deposit event credits a withdrawable pending source.
-
-Every pending consolidation source of a reachable state withdraws after the current epoch.
-
-The epoch pass of the pending deposits starts at such a state, and block deposits credit nothing.
-
-It covers the deposit events, the only ones whose funding credit reads this credit. -/
+/-- Lemma WC: on a run from genesis, no deposit event credits a withdrawable pending source. -/
 theorem _root_.EthLib.Consensus.Run.withdrawnConsolidationCredit_eq_zero
     {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
+    -- A run goes from the genesis state `g` to `x`.
+    (shared : Run config checks g x)
+    -- The tail runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {high : Nat} {events : List (BalanceEvent preset)}
+    -- The tail records the balance events `events` of its steps that start by epoch `high + 1`.
     (ok : tail.balanceEvents high = .ok events) :
+    -- Each event of the tail meets the three facts below.
     ∀ e ∈ events,
+      -- A deposit event, the only kind whose funding reads it, credits no withdrawable source.
       (e.source = .deposits → withdrawnConsolidationCredit e = 0) ∧
+      -- A positive credit limit means a reward, sync, slashing, deposit or consolidation event.
       (0 < e.creditLimit → e.source = .rewards ∨ e.source = .sync ∨
         e.source = .slashings ∨ e.source = .deposits ∨ e.source = .consolidations) ∧
+      -- Each event starts at the fork of `x` or a later one.
       x.fork ≤ e.before.fork := by
+  -- Every pending consolidation source of a reachable state withdraws after the current epoch.
+  --
+  -- The pending-deposit pass of an epoch starts at such a state; block deposits credit nothing.
+  --
   -- Every event of the run is within its own limits.
   obtain ⟨recorded, recordedOk, bounded⟩ :=
     Run.balanceEvents_bounded_any_fork shared tail genesis high
@@ -920,20 +961,29 @@ theorem runScore_le_start {x y : ForkedBeaconState preset} (tail : Run config ch
     score found
   simpa [start] using bound
 
-/-- After the update of pass `s`, each inactivity score of the registry at `x` is small.
-
-The pass ends epoch `s` of a branch from `x` from Altair, in the slot step from its last state `z`.
-
-The score is at most `sigma + bias * (s + 1)`, with `sigma` the start score that `f` reads. -/
-theorem referenceScores_le {x z : ForkedBeaconState preset} (head : Run config checks x z)
+/-- After a score update on a branch from `x`, each score of the registry at `x` is small. -/
+theorem referenceScores_le {x z : ForkedBeaconState preset}
+    -- A branch from Altair runs from `x` to its last state `z`.
+    (head : Run config checks x z)
     (altair : .altair ≤ x.fork)
+    -- It starts at Electra or later, or it ends before Electra.
     (era : .pectra ≤ x.fork ∨ z.fork < .pectra)
-    {cached just pass : BeaconState preset z.fork} (cachedOk : processSlot z.state = .ok cached)
+    {cached just pass : BeaconState preset z.fork}
+    -- The slot step from `z` starts with the slot processing, which gives `cached`.
+    (cachedOk : processSlot z.state = .ok cached)
+    -- Justification and finalization then lead from `cached` to `just`.
     (justified : EpochStage.Edge config checks .justification cached just)
+    -- The inactivity update then leads from `just` to `pass`.
     (scored : EpochStage.Edge config checks .inactivity just pass)
-    {i : Nat} (inside : i < x.state.validators.data.size) (later : .altair ≤ z.fork)
+    -- Position `i` is in the registry at `x`.
+    {i : Nat} (inside : i < x.state.validators.data.size)
+    -- The state `z` is at Altair or later, so it has inactivity scores.
+    (later : .altair ≤ z.fork)
+    -- The score of position `i` after the update is `score`.
     {score : UInt64} (found : (pass.inactivityScores later).data[i]? = some score) :
+    -- The score is at most the start score `sigma` of `x`, plus the bias for each epoch.
     score.toNat ≤ startInactivityScore config x + config.INACTIVITY_SCORE_BIAS.toNat *
+      -- The epochs run from that of `x` to that of `z`, both included.
       ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat + 1) := by
   have scoredOk : processInactivityUpdates config just later = .ok pass := by
     simpa only [EpochStage.Edge, later, ↓reduceDIte] using scored
@@ -955,19 +1005,23 @@ Before the fork each step of the window starts with at most `A_{H+1}` active val
 From Electra each step of the window starts with a consolidation churn of at most `Cc`.
 -/
 
-/-- A tail splits after its last step that starts by epoch `bound`, at every fork.
-
-The second part starts after `bound`.
-
-When the second part has a step, its start is after `bound` too. -/
-theorem window_split {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+/-- A tail splits after its last step that starts by epoch `bound`, at every fork. -/
+theorem window_split {x y : ForkedBeaconState preset}
+    -- The tail runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The epoch `bound` is the last epoch at which a step of the first part may start.
     (bound : Nat) :
+    -- The tail splits at a state `m` into a first part `cut` and a second part `rest`.
     ∃ (m : ForkedBeaconState preset) (cut : Run config checks x m) (rest : Run config checks m y),
+      -- The tail is the first part followed by the second.
       tail = cut.append rest ∧
+      -- Each step of the first part starts by epoch `bound`.
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), cut.Contains step →
         (getCurrentEpoch u.state).toNat ≤ bound) ∧
+      -- The second part starts after `bound`: each of its steps starts after `bound`.
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), rest.Contains step →
         bound < (getCurrentEpoch u.state).toNat) ∧
+      -- When the second part has a step, its start is after `bound` too.
       (bound < (getCurrentEpoch m.state).toNat ∨
         ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
           ¬ rest.Contains step) := by
@@ -1000,20 +1054,27 @@ theorem window_split {x y : ForkedBeaconState preset} (tail : Run config checks 
           | nil => exact .inl (by omega)
           | snoc rest last => exact absurd (.last _ _) (empty last)
 
-/-- A tail splits after its last step that starts by epoch `bound`.
-
-The second part starts after `bound`, so it charges only exits after `bound`.
-
-When the second part has a step, its start is after `bound` too. -/
-theorem window_cut {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (early : y.fork < .glamsterdam) (bound : Nat) :
+/-- A tail before Gloas splits after its last step that starts by epoch `bound`. -/
+theorem window_cut {x y : ForkedBeaconState preset}
+    -- The tail runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The tail ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The epoch `bound` is the last epoch at which a step of the first part may start.
+    (bound : Nat) :
+    -- The tail splits at a state `m` into a first part `cut` and a second part `rest`.
     ∃ (m : ForkedBeaconState preset) (cut : Run config checks x m) (rest : Run config checks m y),
+      -- The tail is the first part followed by the second.
       tail = cut.append rest ∧
+      -- Each step of the first part starts by epoch `bound`.
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), cut.Contains step →
         (getCurrentEpoch u.state).toNat ≤ bound) ∧
+      -- Each step of the second part starts after `bound`.
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), rest.Contains step →
         bound < (getCurrentEpoch u.state).toNat) ∧
+      -- So the second part charges only exits after `bound`.
       (∀ charge ∈ rest.departureCharges, bound < charge.epoch) ∧
+      -- When the second part has a step, its start is after `bound` too.
       (bound < (getCurrentEpoch m.state).toNat ∨
         ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
           ¬ rest.Contains step) := by
@@ -1032,22 +1093,27 @@ theorem window_cut {x y : ForkedBeaconState preset} (tail : Run config checks x 
       have after := outside step (.last _ _)
       omega
 
-/-- The departures that a branch charges in its window fit the budget `Dnew`.
-
-The window runs from the current epoch of `x` to `high + 1`.
-
-A branch from Electra is charged its queue carry and the Electra churn from each queue end.
-
-A branch before Electra ends before the fork epoch, so it is charged only the count churn. -/
+/-- The departures that a branch charges in its window fit the budget `Dnew`. -/
 theorem departures_le_budget {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (early : y.fork < .glamsterdam) (high : Nat) (guard : aprioriGuardAt config x high)
+    -- A run goes from the genesis state `g` to `x`.
+    (shared : Run config checks g x)
+    -- The branch `tail` runs from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The branch ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The guard of the branch from `x` through epoch `high + 1` holds, without Gloas.
+    (high : Nat) (guard : aprioriGuardAt config x high)
+    -- Before Electra, each step of the window starts with at most `A_{H+1}` active validators.
     (counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat ≤ high + 1 → u.fork < .pectra →
         activeCount u.state ≤
           activeCountPath config (referenceCount x + scheduledActivationCount x)
               (driftHorizon x high + 1))
+    -- From Electra, each step of the window starts with a consolidation churn of at most `Cc`.
     (rates : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat ≤ high + 1 → .pectra ≤ u.fork →
         ∀ rate : Gwei, getConsolidationChurnLimit config u.state = .ok rate →
@@ -1056,13 +1122,17 @@ theorem departures_le_budget {g x y : ForkedBeaconState preset}
                 (unassignedPreStake x)
             (fundingCarry x) (exitedSlashableCount x) (fundedStake x + previousOnlyStake x)
             (driftHorizon x high) (preElectraEpochs config x high) (driftHorizon x high + 1))) :
+    -- The window runs from the current epoch of `x` to `high + 1`; its charges fit the budget.
     ((tail.departureCharges.filter fun c => c.epoch ≤ high + 1).map (·.amount)).sum ≤
+      -- The budget reads the counts and the stakes at `x` that the ceiling reads.
       departureBudget preset config (referenceCount x) (scheduledActivationCount x)
           (unassignedPreStake x)
         (fundingCarry x) (exitedSlashableCount x) (fundedStake x + previousOnlyStake x)
+        -- From Electra, the charges are the queue carry and the Electra churn from each queue end.
         (queueCarry x high)
         (exitQueueStart x - (getCurrentEpoch x.state).toNat)
         (consolidationQueueStart x - (getCurrentEpoch x.state).toNat)
+        -- Before Electra, the branch ends before the fork and is charged only the count churn.
         (driftHorizon x high) (preElectraEpochs config x high) := by
   -- D-Q reads only the steps of the window, and the steps after it charge later exits.
   obtain ⟨m, cut, rest, rfl, inside, -, later, -⟩ := window_cut tail early (high + 1)
@@ -1139,25 +1209,31 @@ theorem departures_le_budget {g x y : ForkedBeaconState preset}
 
 /-! ## The ceiling of the funding -/
 
-/-- The funding at a state `y` of a branch from `v` is at most its start bound plus the churn.
-
-The funding is the funded stake plus the deposit carry, and `start` bounds it at `v`.
-
-Each epoch from `v` to `y` adds the deposit cap, and the replay adds its funding credits.
-
-The flag of the cap must be set when `y` is from Gloas.
-
-From an Electra `x`, `v` is `x` and `start` is the funded stake plus the deposit carry at `x`. -/
+/-- The funding at a state `y` of a branch from `v` is at most its start bound plus the churn. -/
 theorem funding_le_ceiling {g v y : ForkedBeaconState preset}
-    (shared : Run config checks g v) (tail : Run config checks v y)
+    -- A run goes from the genesis state `g` to `v`.
+    (shared : Run config checks g v)
+    -- The branch `tail` runs from `v` to `y`.
+    (tail : Run config checks v y)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The flag `gloas` of the cap must be set when `y` is from Gloas.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The branch ends by epoch `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The replay of the branch records the balance events `events` of its steps.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events)
-    {start : Nat} (funded : fundedStake v + fundingCarry v ≤ start) :
+    -- A bound `start` on the funding at `v`, such as the funding itself at an Electra state.
+    {start : Nat}
+    -- The funding is the funded stake plus the deposit carry, and `start` bounds it at `v`.
+    (funded : fundedStake v + fundingCarry v ≤ start) :
+    -- The funding at `y` is at most `start` plus what the branch adds.
     fundedStake y + fundingCarry y ≤
+      -- Each epoch from `v` to `y` adds the deposit cap.
       start + ((getCurrentEpoch y.state).toNat - (getCurrentEpoch v.state).toNat) *
+        -- The replay adds its funding credits.
         depositCapFor config gloas + (events.map fundingCredit).sum := by
   have bound := funding_run_bound (fun s => fundedStake s + fundingCarry s) (fun _ => 0)
     fundingCredit tail gloas flag high endEpoch events replayed (fun pre step flag added ok => by
@@ -1225,20 +1301,31 @@ theorem activeEffective_le_funded (x : ForkedBeaconState preset)
   rw [activeKeys, keys_weight _ _ unique inside] at bound
   exact bound
 
-/-- A run inside one epoch, then the stages of the next slot up to the rewards pass.
-
-They keep the activity of the start `r`, its effective balances and its current epoch. -/
+/-- A run inside one epoch, then the next slot's stages before the rewards, keep its start. -/
 theorem pass_kept_of_effective {r s : ForkedBeaconState preset}
-    (inner : Run config checks r s) (effective : EffectiveKept r.state s.state)
+    -- A run goes from its start `r` to `s`.
+    (inner : Run config checks r s)
+    -- Each validator of `r` keeps its effective balance at `s`.
+    (effective : EffectiveKept r.state s.state)
+    -- The run stays inside one epoch.
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    {cached just pass : BeaconState preset s.fork} (cachedOk : processSlot s.state = .ok cached)
+    {cached just pass : BeaconState preset s.fork}
+    -- The next slot from `s` starts with the slot processing, which gives `cached`.
+    (cachedOk : processSlot s.state = .ok cached)
+    -- Justification and finalization then lead from `cached` to `just`.
     (justified : EpochStage.Edge config checks .justification cached just)
+    -- The inactivity update then leads to `pass`, the state that the rewards pass reads.
     (scored : EpochStage.Edge config checks .inactivity just pass) :
+    -- `pass` and `r` agree on the active keys up to `MAX_SEED_LOOKAHEAD` epochs past `r`.
     ActiveKept (activityFixedEpoch r.state) r.state pass ∧
+      -- Each validator of `r` keeps its effective balance at `pass`.
       (∀ i, i < r.state.validators.data.size →
         effectiveAt ⟨s.fork, pass⟩ i = effectiveAt r i) ∧
+      -- The current epoch of `pass` is that of `r`.
       getCurrentEpoch pass = getCurrentEpoch r.state ∧
-      pass.validators = s.state.validators ∧ pass.slot = s.state.slot := by
+      -- The validators and the slot of `pass` are those of `s`.
+      pass.validators = s.state.validators ∧
+      pass.slot = s.state.slot := by
   -- The stages before the rewards keep the validators and the slot.
   have one := justified.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
   have two := scored.records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
@@ -1252,15 +1339,26 @@ theorem pass_kept_of_effective {r s : ForkedBeaconState preset}
   · exact ⟨by simpa only [getCurrentEpoch, slot] using same, validators, slot⟩
 
 /-- The Electra same-epoch run supplies the effective evidence for the pass frame. -/
-theorem pass_kept {r s : ForkedBeaconState preset} (inner : Run config checks r s)
+theorem pass_kept {r s : ForkedBeaconState preset}
+    -- A run goes from its start `r` to `s`.
+    (inner : Run config checks r s)
+    -- The run starts at Electra or later.
     (_electra : .pectra ≤ r.fork)
+    -- The run stays inside one epoch.
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
-    {cached just pass : BeaconState preset s.fork} (cachedOk : processSlot s.state = .ok cached)
+    {cached just pass : BeaconState preset s.fork}
+    -- The next slot from `s` starts with the slot processing, which gives `cached`.
+    (cachedOk : processSlot s.state = .ok cached)
+    -- Justification and finalization then lead from `cached` to `just`.
     (justified : EpochStage.Edge config checks .justification cached just)
+    -- The inactivity update then leads to `pass`, the state that the rewards pass reads.
     (scored : EpochStage.Edge config checks .inactivity just pass) :
+    -- `pass` and `r` agree on the active keys up to `MAX_SEED_LOOKAHEAD` epochs past `r`.
     ActiveKept (activityFixedEpoch r.state) r.state pass ∧
+      -- Each validator of `r` keeps its effective balance at `pass`.
       (∀ i, i < r.state.validators.data.size →
         effectiveAt ⟨s.fork, pass⟩ i = effectiveAt r i) ∧
+      -- The current epoch of `pass` is that of `r`.
       getCurrentEpoch pass = getCurrentEpoch r.state := by
   obtain ⟨active, effective, epoch, _, _⟩ := pass_kept_of_effective inner
     (run_same_epoch_effective inner same) same cachedOk justified scored
@@ -1361,22 +1459,31 @@ theorem previousStake_le_ceiling {g z w : ForkedBeaconState preset}
   rw [List.map_append, List.sum_append]
   omega
 
-/-- At the rewards pass after a run inside one epoch, each flag's participants weigh at most a sum.
-
-It is the effective stake at the start `r` of the run of the keys active at its previous epoch.
-
-The pass follows the stages of the next slot from `s` before the rewards. -/
+/-- At the rewards pass after a run in one epoch, each flag's participants weigh at most a sum. -/
 theorem participating_le_previous {r s : ForkedBeaconState preset}
-    (inner : Run config checks r s) (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    -- A run goes from its start `r` to `s`.
+    (inner : Run config checks r s)
+    -- The run stays inside one epoch.
+    (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    -- The run starts at Electra or later.
     (electra : .pectra ≤ r.fork) {cached just pass : BeaconState preset s.fork}
+    -- The next slot from `s` starts with the slot processing, which gives `cached`.
     (cachedOk : processSlot s.state = .ok cached)
+    -- Justification and finalization then lead from `cached` to `just`.
     (justified : EpochStage.Edge config checks .justification cached just)
-    (scored : EpochStage.Edge config checks .inactivity just pass) (altair : .altair ≤ s.fork)
+    -- The inactivity update then leads to `pass`, the state that the rewards pass reads.
+    (scored : EpochStage.Edge config checks .inactivity just pass)
+    -- The slot runs at Altair or later, so it has participation flags.
+    (altair : .altair ≤ s.fork)
     {flag : UInt64} {participating : List ValidatorIndex} {balance : Gwei}
+    -- The unslashed participants of `flag` at the previous epoch of `pass` are `participating`.
     (flagged : getUnslashedParticipatingIndices pass altair flag (getPreviousEpoch pass) =
       .ok participating)
+    -- Their total balance is `balance`.
     (weighed : getTotalBalance pass participating = .ok balance) :
+    -- The balance is at most one increment or the effective stake below, whichever is larger.
     balance.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+      -- That stake is the effective stake at `r` of the keys active at its previous epoch.
       (∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
         effectiveAt r i.toNat) := by
   obtain ⟨activeKept, effectiveKept, passEpoch⟩ := pass_kept inner electra same cachedOk
