@@ -75,16 +75,23 @@ def verifyQ (scheme : Scheme F G A M) (X : G) (m : M) (t s : F) : PermComp A Boo
     (fun c => decide (c = t)) <$> conversionQ scheme (s⁻¹ • U)
   else pure false
 
-/-- The check of a forgery `(m, t, s)` asks `Π` once, when its guard holds.
-
-It asks at the encoding of `U / s`, where `U = H(m) g + t X`. -/
-theorem simulateQ_verifyQ_run {σ : Type}
-    (perm : QueryImpl (PermSpec A) (StateT σ ProbComp)) (scheme : Scheme F G A M) (X : G)
+/-- The check of a forgery `(m, t, s)` asks `Π` once, when its guard holds. -/
+theorem simulateQ_verifyQ_run
+    -- A permutation oracle with state `σ`.
+    {σ : Type}
+    (perm : QueryImpl (PermSpec A) (StateT σ ProbComp))
+    -- The scheme, the key `X`, the forgery `(m, t, s)` and a starting state.
+    (scheme : Scheme F G A M) (X : G)
     (m : M) (t s : F) (st : σ) :
+    -- The check run against the oracle from `st` is as follows.
     (simulateQ (unifSpec.passthrough + perm) (verifyQ scheme X m t s)).run st =
+      -- When the key, `t`, `s` and `U = H(m) g + t X` are all nonzero.
       if X ≠ 0 ∧ t ≠ 0 ∧ s ≠ 0 ∧ scheme.hash m • scheme.g + t • X ≠ 0 then
+        -- It passes exactly when `ψ` maps the answer to `t`.
         (fun w => (decide (scheme.reduce w.1 = t), w.2)) <$>
+          -- The answer is that of one forward query at the encoding of `U / s`.
           (perm (.inl (scheme.encode (s⁻¹ • (scheme.hash m • scheme.g + t • X))))).run st
+      -- Otherwise it fails, asks nothing and keeps the state.
       else pure (false, st) := by
   unfold verifyQ conversionQ
   dsimp only

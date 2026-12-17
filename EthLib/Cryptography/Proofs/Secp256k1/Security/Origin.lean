@@ -103,27 +103,34 @@ theorem lookup_of_mem_support_verifyQ_taggedLazyPermOracle (scheme : Scheme F G 
     exact ⟨b, ho, by simpa using hdec⟩
   · simp at h
 
-/-- A forgery that wins the joint run over a tagged cache has its pair in the final cache.
-
-The pair is `(φ(R), β)`, where `R = (H(m) g + t X) / s` and `ψ(β) = t`.
-
-The adversary's run ends with the cache `c₀`, a suffix of the final one, and leaves `m` unsigned.
-
-The tag of the pair is the one that `φ(R)` had in `c₀`, or `fA` if the check asked it first.
-
-This holds for any signer of new messages. -/
-theorem lookup_of_mem_support_jointRun_taggedLazyPermOracle (scheme : Scheme F G A M)
+/-- A forgery that wins the joint run over a tagged cache has its pair in the final cache. -/
+theorem lookup_of_mem_support_jointRun_taggedLazyPermOracle
+    -- The scheme, the adversary, the key `X`, the tags `fA` and `iA`, and the starting cache.
+    (scheme : Scheme F G A M)
     (adversary : Adversary F G A M) {X : G} (fA iA : τ) {init : TaggedCache A τ}
+    -- Any signer of new messages, a forgery `(m, t, s)` and a signing cache.
     {fresh : FreshSigner F M (TaggedCache A τ)} {m : M} {t s : F} {cache : Cache F M}
+    -- The final tagged cache.
     {c : TaggedCache A τ}
+    -- The joint run can end with the forgery, a passed check, the signing cache and `c`.
     (h : (((m, t, s), true, cache), c) ∈
       support (jointRun scheme adversary X (taggedLazyPermOracle fA iA) init fresh)) :
+    -- Some cache `c₀` and answer `β` are as follows.
     ∃ (c₀ : TaggedCache A τ) (β : A),
+      -- The adversary's run can end with the forgery, the signing cache and `c₀`.
       ((m, t, s), (cache, c₀)) ∈ support ((simulateQ (jointImpl (taggedLazyPermOracle fA iA)
-        fresh) (adversary.main X)).run ([], init)) ∧ signed cache m = false ∧ c₀ <:+ c ∧
+        fresh) (adversary.main X)).run ([], init)) ∧
+      -- It leaves `m` unsigned.
+      signed cache m = false ∧
+      -- The cache `c₀` is a suffix of `c`.
+      c₀ <:+ c ∧
+      -- In `c`, the encoding `φ(R)` of `R = (H(m) g + t X) / s` has the answer `β`.
       c.lookupTagged (scheme.encode (s⁻¹ • (scheme.hash m • scheme.g + t • X))) =
+        -- Its tag is the one that `φ(R)` had in `c₀`, or `fA` if the check asked it first.
         some (β, ((c₀.lookupTagged (scheme.encode (s⁻¹ • (scheme.hash m • scheme.g + t • X)))).map
-          Prod.snd).getD fA) ∧ scheme.reduce β = t := by
+          Prod.snd).getD fA) ∧
+      -- The map `ψ` takes `β` to `t`.
+      scheme.reduce β = t := by
   -- No theorem yet ties that earlier tag to the call that set it.
   simp only [jointRun, support_bind, Set.mem_iUnion] at h
   obtain ⟨⟨⟨m', t', s'⟩, cache', c₁⟩, hrun, h⟩ := h

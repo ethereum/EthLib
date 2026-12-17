@@ -24,17 +24,23 @@ variable {F G A M : Type}
 
 variable [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] [DecidableEq G] [FinEnum A]
 
-/-- The run of the forger and its check ends after the forger, with or without the check's query.
-
-When the check asks, its answer is that of a forward query at the forgery's point. -/
-private theorem of_mem_support_outsideImpl_keyOnlyRunQ (scheme : Scheme F G A M)
+/-- The run of the forger and its check ends after the forger, with or without the check's query. -/
+private theorem of_mem_support_outsideImpl_keyOnlyRunQ
+    -- The scheme, the forger, the key `X` and a starting state `s`.
+    (scheme : Scheme F G A M)
     (adversary : KeyOnlyAdversary F G A M) (X : G) (s : OutsideState A)
+    -- An outcome `r` of the run of the forger and its check, from `s`.
     {r : ((M × F × F) × Bool) × OutsideState A}
     (hr : r ∈ support ((simulateQ outsideImpl (keyOnlyRunQ scheme adversary X)).run s)) :
+    -- The forger alone, from `s`, can end with a forgery `w` and a state `s₁`.
     ∃ w s₁, (w, s₁) ∈ support ((simulateQ outsideImpl (adversary.main X)).run s) ∧
+      -- Either the check asks nothing and fails, and the state stays `s₁`.
       (r = ((w, false), s₁) ∨
+        -- Or the key, `t`, `s` and `U = H(m) g + t X` are all nonzero.
         (X ≠ 0 ∧ w.2.1 ≠ 0 ∧ w.2.2 ≠ 0 ∧ scheme.hash w.1 • scheme.g + w.2.1 • X ≠ 0 ∧
+          -- Then a forward query at the forgery's point, from `s₁`, can give the answer `y`.
           ∃ y ∈ support ((outsideOracle (.inl (forgeryPoint scheme X w))).run s₁),
+            -- It passes exactly when `ψ` maps the answer to `t`, and ends in the state of `y`.
             r = ((w, decide (scheme.reduce y.1 = w.2.1)), y.2))) := by
   simp only [keyOnlyRunQ, simulateQ_bind, StateT.run_bind, support_bind, Set.mem_iUnion,
     exists_prop] at hr
@@ -139,28 +145,34 @@ theorem reduce_forward_eq_of_forkIndex_eq_some (scheme : Scheme F G A M)
 
 /-! ## Both runs of the fork -/
 
-/-- **The two forgeries of a fork share their point, and `ψ` maps each answer there to its `t`.**
-
-Take two runs that the fork returns, on the key `X`, with the common fork index `j`.
-
-The pairs of their logs at position `j` are at the point of each forgery, and that point is shared.
-
-Their answers there differ, and `ψ` maps each to the `t` of its own forgery.
-
-Both checks passed, so the two forgeries have the same point. -/
-theorem forward_eq_of_mem_support_contextFork (scheme : Scheme F G A M)
+/-- **The two forgeries of a fork share their point, and `ψ` maps each answer there to its `t`.** -/
+theorem forward_eq_of_mem_support_contextFork
+    -- The scheme, the forger, the key `X`, the bound `q` on the fork index, and two traces.
+    (scheme : Scheme F G A M)
     (adversary : KeyOnlyAdversary F G A M) (X : G) (q : ℕ) {tr₁ tr₂ : KeyOnlyTrace F A M}
+    -- The fork, at the forgery's query, can return the two runs.
     (h : some (tr₁, tr₂) ∈ support
       (contextFork (keyOnlyOutsideRun scheme adversary X) (forkBound q) (.inr ())
         (forkIndex scheme X q))) :
+    -- Both runs have the same fork index `j`.
     ∃ j, forkIndex scheme X q tr₁ = some j ∧ forkIndex scheme X q tr₂ = some j ∧
+      -- Position `j` lies in the log of new forward queries of each run.
       ∃ (h₁ : (j : ℕ) < tr₁.forward.length) (h₂ : (j : ℕ) < tr₂.forward.length),
+        -- The first log asks at the point of the first forgery at position `j`.
         tr₁.forward[j].1 = forgeryPoint scheme X tr₁.forgery ∧
+        -- The second log asks at the point of the second forgery at position `j`.
         tr₂.forward[j].1 = forgeryPoint scheme X tr₂.forgery ∧
-        tr₁.forward[j].1 = tr₂.forward[j].1 ∧ tr₁.forward[j].2 ≠ tr₂.forward[j].2 ∧
+        -- The two queries at position `j` are the same.
+        tr₁.forward[j].1 = tr₂.forward[j].1 ∧
+        -- Their answers differ.
+        tr₁.forward[j].2 ≠ tr₂.forward[j].2 ∧
+        -- The map `ψ` takes the first answer to the `t` of the first forgery.
         scheme.reduce tr₁.forward[j].2 = tr₁.forgery.2.1 ∧
+        -- The map `ψ` takes the second answer to the `t` of the second forgery.
         scheme.reduce tr₂.forward[j].2 = tr₂.forgery.2.1 ∧
+        -- The two forgeries have the same point.
         forgeryPoint scheme X tr₁.forgery = forgeryPoint scheme X tr₂.forgery ∧
+        -- Both checks passed.
         tr₁.verified = true ∧ tr₂.verified = true := by
   obtain ⟨j, hj₁, hj₂, h₁, h₂, hpt, hne⟩ :=
     forward_point_eq_answer_ne_of_mem_support_contextFork scheme adversary X q h

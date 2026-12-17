@@ -396,21 +396,35 @@ theorem validatePublicKey_one_eq_ok {n : Nat} {Q : Point (Fin p)} (hQ : Q.isOnCu
     (hinf : Q ≠ .infinity) : validatePublicKey n 1 Q = .ok Q :=
   validatePublicKey_eq_ok_iff.mpr ⟨rfl, hinf, hQ, Or.inl rfl⟩
 
-/-- Through a map of the field into a field, validation is §3.2.2.1 on the group of the curve.
-
-It accepts exactly the points of the curve other than `O` with `n Q = O`.
-
-The map is onto, so the group is that of the curve over `F_p`.
-
-It assumes that the curve over `F_p` has `n` points when the cofactor is 1, as SEC 1 does. -/
-theorem validatePublicKey_eq_ok_iff_nsmul {K : Type} [Field K] [DecidableEq K] {A B : K}
+/-- Through a map of the field into a field, validation is §3.2.2.1 on the group of the curve. -/
+theorem validatePublicKey_eq_ok_iff_nsmul
+    -- A field `K` and an elliptic curve over it, with coefficients `A` and `B`.
+    {K : Type} [Field K] [DecidableEq K] {A B : K}
     [(ShortWeierstrass.curve A B).IsElliptic] {f : Fin p → K}
-    (hf : ShortWeierstrass.Embedding f A B) (hs : Function.Surjective f) (hone : f 1 = 1)
-    (h2 : (2 : K) ≠ 0) {n h : Nat}
+    -- The map `f` embeds the field and sends its coefficients to `A` and `B`.
+    (hf : ShortWeierstrass.Embedding f A B)
+    -- The map is onto, so the group is that of the curve over `F_p`.
+    (hs : Function.Surjective f)
+    -- The map sends 1 to 1.
+    (hone : f 1 = 1)
+    -- The characteristic of `K` is not 2.
+    (h2 : (2 : K) ≠ 0)
+    -- The order `n` and the cofactor `h`.
+    {n h : Nat}
+    -- With cofactor 1, the curve over `F_p` has `n` points, as SEC 1 assumes.
     (hcard : h = 1 → Nat.card {Q : Point (Fin p) // Q.isOnCurve = true} = n)
+    -- The point to validate and the result.
     {Q R : Point (Fin p)} :
+    -- Validation returns `R` exactly when the following hold.
     validatePublicKey n h Q = .ok R ↔
-      R = Q ∧ Q ≠ .infinity ∧ Q.isOnCurve = true ∧ n • Point.toPoint A B f Q = 0 := by
+      -- The result is the point itself.
+      R = Q ∧
+      -- The point is not `O`.
+      Q ≠ .infinity ∧
+      -- The point is on the curve.
+      Q.isOnCurve = true ∧
+      -- In the group of the curve, `n Q` is zero.
+      n • Point.toPoint A B f Q = 0 := by
   -- On the curve, `n Q = O` by the scalar product exactly when `n Q = 0` in the group.
   have key : Q.isOnCurve = true →
       (Q.mulNat id ShortWeierstrass.Params.inv id ShortWeierstrass.Params.a n =
