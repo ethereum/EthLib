@@ -4843,6 +4843,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- The execution RPC serves `eth_capabilities`, from the chain view, in Lean and through the Python bindings ([#6536](https://github.com/ethereum/EthLib/pull/6536)).
+  `ChainView.capabilities` and `capabilitiesJson` (new, `Execution/Rpc/Capabilities.lean`) report the head, and the lowest block of the view as the oldest block of each resource.
+  In Lean, `dispatchMethod_unknown` requires the method name to differ from `eth_capabilities`.
+  `ChainView.Valid.resolve_number_iff` (new, `Execution/Proofs/Rpc/Capabilities.lean`) shows that a valid view names a block by number exactly between the oldest block that it reports and the head.
+  `ChainView.filterBlocks_pruned_iff` and `ChainView.filterBlocks_pruned` (new, same file) show that a log range fails with `4444` exactly when it is in order, up to the head, and starts below that block.
+  The Python suite runs the fixture `eth_capabilities/get-capabilities.io` of execution-apis at the existing pin, and checks the report of a view that starts at block 100.
+  Nothing breaks in Python: `rpc.serve` answers the method instead of failing with code `-32601`.
 - In Lean, the node keeps the filters of `filter.yaml` between calls, and a poll reports the logs that a reorg removes ([#6519](https://github.com/ethereum/EthLib/pull/6519)).
   `logInfoJson` (`Execution/Rpc/Receipt.lean`) takes the flag `removed` as its first argument.
   Every existing caller passes `false`, so no answer changes.

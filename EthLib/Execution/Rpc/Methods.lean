@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Rpc.Account
 public import EthLib.Execution.Rpc.Block
+public import EthLib.Execution.Rpc.Capabilities
 public import EthLib.Execution.Rpc.Estimate
 public import EthLib.Execution.Rpc.Config
 public import EthLib.Execution.Rpc.Fees
@@ -225,6 +226,7 @@ def dispatchMethod (v : ChainView) (method : String) (params : List Json) : Exce
     | _ => .error (RpcError.invalidParams "the method takes three parameters")
   | "eth_baseFee" => noParams params (quantityJson v.baseFee)
   | "eth_blobBaseFee" => noParams params (quantityJson v.blobBaseFee)
+  | "eth_capabilities" => noParams params (capabilitiesJson v.capabilities)
   | "eth_estimateGas" => match params with
     | t :: rest => do
       let tx ← readParam genericTransaction t

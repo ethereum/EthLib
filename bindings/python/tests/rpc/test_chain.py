@@ -38,6 +38,7 @@ from .chain import (
 RESULT_SCHEMAS: Final[dict[str, rpc.Schema | None]] = {
     "eth_blockNumber": "uint",
     "eth_blobBaseFee": "uint",
+    "eth_capabilities": None,
     "eth_chainId": "uint",
     "eth_config": None,
     "net_version": "uintDecimal",
@@ -92,6 +93,39 @@ def _check_access_list_result(result: object) -> None:
         raise ValueError("error: not a string")
     if "gasUsed" in result:
         rpc.read_param("uint", result["gasUsed"])
+
+
+# The resources of `EthCapabilities` in `capabilities.yaml` of the source.
+_CAPABILITY_RESOURCES: Final = ("state", "tx", "logs", "receipts", "blocks", "stateproofs")
+
+
+def _check_capabilities_result(result: object) -> None:
+    """Raise unless the result fits the EthCapabilities schema of the source."""
+    if not isinstance(result, dict) or set(result) != {"head", *_CAPABILITY_RESOURCES}:
+        raise ValueError("result: not an object of the head and the six resources")
+    head = result["head"]
+    if not isinstance(head, dict) or set(head) != {"number", "hash"}:
+        raise ValueError("head: not an object of number and hash")
+    rpc.read_param("uint", head["number"])
+    rpc.read_param("hash32", head["hash"])
+    for name in _CAPABILITY_RESOURCES:
+        resource = result[name]
+        if not isinstance(resource, dict) or not {"disabled"} <= set(resource) <= {
+            "disabled",
+            "oldestBlock",
+            "deleteStrategy",
+        }:
+            raise ValueError(f"{name}: not a resource object")
+        if not isinstance(resource["disabled"], bool):
+            raise ValueError(f"{name}: disabled is not a boolean")
+        if "oldestBlock" in resource:
+            rpc.read_param("uint", resource["oldestBlock"])
+        strategy = resource.get("deleteStrategy", {"type": "window", "retentionBlocks": "0x0"})
+        if not isinstance(strategy, dict) or set(strategy) != {"type", "retentionBlocks"}:
+            raise ValueError(f"{name}: not a window delete strategy")
+        if strategy["type"] != "window":
+            raise ValueError(f"{name}: not a window delete strategy")
+        rpc.read_param("uint", strategy["retentionBlocks"])
 
 
 # The fields of a StructLog in `opcode-tracer.yaml` of the source.
@@ -182,6 +216,7 @@ def _check_block_trace_result(result: object) -> None:
 # The methods whose result is an object, with a check of its schema.
 RESULT_CHECKS: Final[dict[str, Callable[[object], None]]] = {
     "eth_createAccessList": _check_access_list_result,
+    "eth_capabilities": _check_capabilities_result,
     "debug_traceTransaction": _check_any_trace,
     "debug_traceBlockByNumber": _check_block_trace_result,
     "debug_traceBlockByHash": _check_block_trace_result,
@@ -418,6 +453,27 @@ def _results(requests: list[str]) -> list[JsonValue]:
         assert response is not None, request
         results.append(_result_of(as_object(parse(response))))
     return results
+
+
+def test_capabilities(answers: dict[str, dict[str, Any]]) -> None:
+    """The report names the head of the fixture, and block 0 as the oldest block of each one."""
+    (exchange,) = read_fixture(FIXTURES / "eth_capabilities/get-capabilities.io").exchanges
+    expected = as_object(exchange.response["result"])
+    got = as_object(answers[exchange.request]["result"])
+    # The checks of the fixture's script: the number and the hash of the head.
+    assert got["head"] == expected["head"]
+    # The view holds every block from genesis on, as the fixture says.
+    # The view has no rule of deletion, so it leaves out the optional delete strategy.
+    assert set(got) == set(expected)
+    for name in _CAPABILITY_RESOURCES:
+        kept = dict(as_object(expected[name]))
+        kept.pop("deleteStrategy", None)
+        assert got[name] == kept == {"disabled": False, "oldestBlock": "0x0"}
+
+
+def test_capabilities_takes_no_parameter() -> None:
+    """A parameter gets the code of invalid parameters."""
+    assert _error(request_text("eth_capabilities", ["latest"]))["error"]["code"] == -32602
 
 
 # The creation that block 1 holds, which the trace fixtures name.
@@ -1373,6 +1429,18 @@ def _pruned_chain() -> ReplayChain:
         forkchoice=(block_hash(lowest), bytes(32), bytes(32)),
         network_id=1,
     )
+
+
+def test_pruned_capabilities() -> None:
+    """A view that starts at block 100 reports it as the oldest block of each resource."""
+    chain = _pruned_chain()
+    result = as_object(_answer_of(chain, request_text("eth_capabilities", []))["result"])
+    assert result["head"] == {"number": "0x64", "hash": "0x" + chain.forkchoice[0].hex()}
+    for name in _CAPABILITY_RESOURCES:
+        assert result[name] == {"disabled": False, "oldestBlock": "0x64"}
+    # A log range that starts below it is pruned history.
+    logs = _answer_of(chain, request_text("eth_getLogs", [{"fromBlock": "0x63"}]))
+    assert logs["error"]["code"] == 4444
 
 
 # Each call on block 100 of the pruned view that reads no unknown hash, and what it returns.

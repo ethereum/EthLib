@@ -9251,6 +9251,18 @@ A poll checks no range: when both bounds are fixed and the first is above the la
 A filter never expires, and an unknown identifier gets `-32001` "Resource not found".
 An identifier is read as a `uint`, so a form that is not one, such as `0x00`, gets `-32602`.
 
+`eth_capabilities` reports the head of the chain view, and the lowest block of the view as the oldest block of each of the six resources of [`capabilities.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/capabilities.yaml) (`Execution/Rpc/Capabilities.lean`).
+The view holds each canonical block from that block on, with its state, receipts and logs.
+It has no rule of deletion, so the answer leaves out the optional delete strategy.
+In a valid view, a number names a block exactly when it lies between the reported oldest block and the head (`ChainView.Valid.resolve_number_iff`).
+So the methods of the six resources that read a block by number serve exactly that range.
+A range of `eth_getLogs` fails with `4444` exactly when it is in order, up to the head, and starts below the oldest block (`ChainView.filterBlocks_pruned_iff`, `ChainView.filterBlocks_pruned`, through `filterBlocks`).
+Below the oldest block, the state methods and the proofs answer `-32001`, and the block, transaction and receipt methods answer `null`.
+The traces need the parent block too, so `debug_traceBlockByNumber` answers `4444` at the oldest block and below it, except block 0 (`-32000`), and `debug_traceCall` answers `4444` below it.
+`debug_traceBlockByHash` answers `4444` for a held block whose parent is not canonical, such as the oldest block, and `-32000` for a hash that the view does not hold.
+The fee history and the raw getters answer `-32001` below it, and `eth_simulateV1` answers `-32000`.
+A side block below the lowest block is still served by its hash.
+
 The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
 A request of `eth_getStorageValues` with no storage key gets code -32602, as the [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L61-L66) at commit `074c220` requires.
