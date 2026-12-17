@@ -2,10 +2,12 @@
 
 import pytest
 
+import archives
 from ethlib import JsonValue
+from json_values import as_list, as_object, as_str, load
 from raising import raises
 
-from . import reorg, runners
+from . import catalogue, reorg, runners
 from .catalogue import HEGOTA_DEVNET, Case
 
 GROUP = "blockchain_test_engine_reorg"
@@ -46,27 +48,59 @@ def test_a_script_of_steps_that_the_node_takes_starts(monkeypatch: pytest.Monkey
     assert started == [steps]
 
 
+def test_a_peer_sync_reorg_fixture_is_planned() -> None:
+    path = (
+        "fixtures/blockchain_tests_engine_reorg/for_osaka/reorg/peer_sync_reorg/"
+        "sync_head_from_peer.json"
+    )
+    case = Case(HEGOTA_DEVNET, "", "Osaka", GROUP, "id", path)
+    assert (runners.runner(case), runners.plan(case)) == (None, reorg.SYNC)
+
+
 @pytest.mark.parametrize(
-    ("path", "part"),
+    "case_id",
     [
-        (
-            "fixtures/blockchain_tests_engine_reorg/for_osaka/reorg/peer_sync_reorg/"
-            "sync_head_from_peer.json",
-            reorg.SYNC,
-        ),
-        (
-            "fixtures/blockchain_tests_engine_reorg/for_cancun/reorg/payload_building_reorg/"
-            "pool_tx_reorged_out_of_built_payload.json",
-            reorg.POOL,
-        ),
+        "test_payload_building_reorg.py::test_pool_tx_built_after_reorg_out[fork_Shanghai]",
+        "test_payload_building_reorg.py::test_pool_tx_reorged_out_of_built_payload[scenario_back_in]",
+        "test_payload_building_reorg.py::test_two_built_payloads_same_parent[fork_Cancun]",
+        "test_tx_receipts_logs_reorg.py::test_txpool_reinjection_after_reorg[fork_Cancun]",
     ],
 )
-def test_a_reorg_fixture_that_needs_an_unspecified_part_is_planned(path: str, part: str) -> None:
-    case = Case(HEGOTA_DEVNET, "", "Osaka", GROUP, "id", path)
-    assert (runners.runner(case), runners.plan(case)) == (None, part)
+def test_a_pool_reorg_case_is_planned_across_parameters(case_id: str) -> None:
+    case = Case(
+        "execution-spec-tests", "", "Cancun", GROUP, f"tests/reorg/{case_id}", "fixture.json"
+    )
+    assert (runners.runner(case), runners.plan(case)) == (None, reorg.POOL)
 
 
-def test_another_reorg_fixture_runs() -> None:
+@pytest.mark.archive(catalogue.EXECUTION)
+def test_reorg_plans_match_the_steps_in_the_pinned_fixtures() -> None:
+    cases = [case for case in catalogue.execution_cases() if case.group == GROUP]
+    assert cases
+    root = archives.unpack(catalogue.EXECUTION, *sorted({case.path for case in cases}))
+    observed: set[str] = set()
+    for case in cases:
+        fixture = as_object(load(root / case.path), case.id)
+        pending = as_list(fixture, "steps")[:]
+        parts = set()
+        while pending:
+            step = as_object(pending.pop())
+            kind = as_str(step, "type")
+            if kind == "sendRawTransaction":
+                parts.add(reorg.POOL)
+            if kind == "servePeer":
+                parts.add(reorg.SYNC)
+            for branch in as_object(step.get("branches", {})).values():
+                pending.extend(as_list(branch))
+        assert len(parts) <= 1, case.id
+        expected = next(iter(parts), None)
+        assert runners.plan(case) == expected, case.id
+        assert (runners.runner(case) is None) == (expected is not None), case.id
+        observed.update(parts)
+    assert reorg.POOL in observed
+
+
+def test_an_unlisted_reorg_fixture_in_the_same_directory_runs() -> None:
     path = "fixtures/blockchain_tests_engine_reorg/for_osaka/reorg/payload_building_reorg/x.json"
     case = Case(HEGOTA_DEVNET, "", "Osaka", GROUP, "id", path)
     assert runners.runner(case) is runners.FORMAT_RUNNERS[GROUP]
