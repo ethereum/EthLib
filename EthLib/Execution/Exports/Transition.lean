@@ -1,9 +1,9 @@
 module
 
 public import EthLib.Base.Exports.ChainConfig
+public import EthLib.Execution.Blocks.GenesisFile
 public import EthLib.Execution.Exports.Blocks
 public import EthLib.Execution.Exports.Transactions
-public import EthLib.Execution.Blocks.GenesisFile
 
 /-!
 # `Exports.Transition`

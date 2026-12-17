@@ -7,9 +7,9 @@ public import EthLib.Execution.Proofs.State.Alloc
 /-!
 # Proofs: the allocation of a genesis file
 
-The allocation of a genesis file reads when each of its accounts reads and no address comes twice.
+The state of a genesis file that reads is the state of its allocation.
 
-The state then holds each account at the address of its key.
+That state holds the account that each key of the allocation reads, and no other account.
 -/
 
 @[expose] public section
@@ -19,16 +19,16 @@ namespace EthLib.Execution.Blocks.GenesisFile
 open Lean (Json)
 open EthLib.Base
 open EthLib.Cryptography.Hash.Keccak (keccak256)
-open EthLib.Execution.State (Entry ofEntries)
+open EthLib.Execution.State (AllocEntry ofAllocEntries)
 
 /-- The allocation reads its pairs one by one, then makes the state of the entries. -/
 private theorem readAlloc_eq (accounts : Std.TreeMap.Raw String Json) :
     readAlloc (.obj accounts) =
       (accounts.toList.mapM readAllocEntry >>= fun entries =>
-        (ofEntries entries).mapError .alloc) := rfl
+        (ofAllocEntries entries).mapError .alloc) := rfl
 
 /-- A pair that reads is read as an account. -/
-private theorem readAllocEntry_ok {key : String} {account : Json} {entry : Entry}
+private theorem readAllocEntry_ok {key : String} {account : Json} {entry : AllocEntry}
     (h : readAllocEntry (key, account) = .ok entry) : readAccount key account = .ok entry := by
   cases account <;> simp [readAllocEntry] at h ⊢ <;> first | exact h | cases h
 
@@ -36,7 +36,7 @@ private theorem readAllocEntry_ok {key : String} {account : Json} {entry : Entry
 private theorem readAlloc_ok {accounts : Std.TreeMap.Raw String Json} {state : State.State}
     (h : readAlloc (.obj accounts) = .ok state) :
     ∃ entries, accounts.toList.mapM readAllocEntry = .ok entries ∧
-      ofEntries entries = .ok state := by
+      ofAllocEntries entries = .ok state := by
   rw [readAlloc_eq] at h
   cases hm : accounts.toList.mapM readAllocEntry with
   | error err => rw [hm] at h; simp [bind, Except.bind] at h
@@ -44,7 +44,7 @@ private theorem readAlloc_ok {accounts : Std.TreeMap.Raw String Json} {state : S
     rw [hm] at h
     refine ⟨entries, rfl, ?_⟩
     simp only [bind, Except.bind] at h
-    cases ho : ofEntries entries with
+    cases ho : ofAllocEntries entries with
     | error err => rw [ho] at h; simp [Except.mapError] at h
     | ok st =>
       rw [ho] at h
@@ -60,8 +60,8 @@ theorem readAlloc_accounts {accounts : Std.TreeMap.Raw String Json} {state : Sta
       state.storage[entry.address]? = some (.ofList entry.storage) := by
   obtain ⟨entries, hm, ho⟩ := readAlloc_ok h
   obtain ⟨entry, hentry, hre⟩ := exists_mem_of_mapM_ok hm hmem
-  exact ⟨entry, readAllocEntry_ok hre, State.ofEntries_accounts ho entry hentry,
-    State.ofEntries_storage ho entry hentry⟩
+  exact ⟨entry, readAllocEntry_ok hre, State.ofAllocEntries_accounts ho entry hentry,
+    State.ofAllocEntries_storage ho entry hentry⟩
 
 /-- The state of an allocation has an account only at an address that one of its keys reads. -/
 theorem mem_accounts_readAlloc {accounts : Std.TreeMap.Raw String Json}
@@ -69,7 +69,7 @@ theorem mem_accounts_readAlloc {accounts : Std.TreeMap.Raw String Json}
     address ∈ state.accounts ↔ ∃ key account entry, (key, account) ∈ accounts.toList ∧
       readAccount key account = .ok entry ∧ entry.address = address := by
   obtain ⟨entries, hm, ho⟩ := readAlloc_ok h
-  rw [State.mem_accounts_ofEntries ho]
+  rw [State.mem_accounts_ofAllocEntries ho]
   constructor
   · rintro ⟨entry, hentry, rfl⟩
     obtain ⟨⟨key, account⟩, hmem, hre⟩ := mapM_ok_mem hm entry hentry
@@ -80,5 +80,28 @@ theorem mem_accounts_readAlloc {accounts : Std.TreeMap.Raw String Json}
     rw [hre] at this
     cases this
     exact ⟨entry, hentry', rfl⟩
+
+/-- The state of a genesis file that reads is the state that its allocation reads to. -/
+theorem read_alloc {file : Json} {params : GenesisParams} {state : State.State}
+    (h : read file = .ok (params, state)) :
+    ∃ alloc, required file "alloc" = .ok alloc ∧ readAlloc alloc = .ok state := by
+  cases file with
+  | obj kv =>
+    revert h
+    simp only [read, bind, Except.bind]
+    cases readParams (.obj kv) with
+    | error e => simp
+    | ok p =>
+      cases required (.obj kv) "alloc" with
+      | error e => simp
+      | ok alloc =>
+        cases ha : readAlloc alloc with
+        | error e => dsimp only; rw [ha]; simp
+        | ok st =>
+          dsimp only; rw [ha]
+          simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq]
+          rintro ⟨-, rfl⟩
+          exact ⟨alloc, rfl, ha⟩
+  | _ => simp [read, throw, throwThe, MonadExceptOf.throw] at h
 
 end EthLib.Execution.Blocks.GenesisFile

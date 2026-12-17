@@ -52,7 +52,7 @@ def ofSlotItem (item : Item) : Except RlpError (Bytes32 × U256) := do
   | items => .error (.wrongFieldCount 2 items.length)
 
 /-- An account of the input: a list of exactly five items. -/
-def ofEntryItem (item : Item) : Except RlpError Entry := do
+def ofEntryItem (item : Item) : Except RlpError AllocEntry := do
   match ← item.fields 5 with
   | [address, nonce, balance, code, storage] =>
     return ⟨← Codec.ofItem address, ← Codec.ofItem nonce, ← Codec.ofItem balance,
@@ -64,7 +64,7 @@ def ofInput (input : ByteArray) : Except StateInputError State := do
   let item ← (decode input).mapError .notAnItem
   let items ← item.toItems.mapError .notAList
   let entries ← (items.mapM ofEntryItem).mapError .badAccount
-  ofEntries entries
+  ofAllocEntries entries
 
 /-- The 32-byte state root of a state, with Keccak-256, or the code and message of its error. -/
 def rootOf (state : State) : Result ByteArray := do

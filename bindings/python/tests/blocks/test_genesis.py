@@ -106,7 +106,12 @@ def test_file_with_code_storage_and_nonce() -> None:
     ("change", "message"),
     [
         ({"alloc": None}, "alloc: missing"),
-        ({"extraData": "0xabc"}, "extraData: not an even number of hex digits"),
+        ({"difficulty": None}, "difficulty: missing"),
+        ({"extraData": "0xabc"}, "extraData: odd number of hex digits"),
+        ({"extraData": "0xzz"}, "extraData: not a hex digit"),
+        ({"number": "0x1"}, "number: not 0 at genesis"),
+        ({"parentHash": "0x" + "01" * 32}, "parentHash: not 0 at genesis"),
+        ({"gasLimit": "0x10000000000000000"}, "gasLimit: not below 2^64"),
         ({"nonce": "0x10000000000000000"}, "nonce: not below 2^64"),
         ({"gasLimit": "0xzz"}, "gasLimit: not a hex digit"),
         (
@@ -124,3 +129,35 @@ def test_file_that_does_not_read(change: dict, message: str) -> None:
     with raises(BlockError, message) as error:
         blocks.genesis_block_of_file("london", SMALL | change)
     assert error.value.code == 0
+
+
+def test_file_with_lenient_forms() -> None:
+    # Keys and words in hex without 0x, and missing nonce, timestamp and extra data, read as in SMALL.
+    lenient = SMALL | {
+        "nonce": None,
+        "timestamp": None,
+        "extraData": None,
+        "number": "0x0",
+        "gasUsed": "0x0",
+        "parentHash": "0x" + "00" * 32,
+        "alloc": {
+            "AB" * 20: {
+                "balance": "0x3e8",
+                "nonce": "7",
+                "code": "0x6000",
+                "storage": {"01": "2a"},
+            },
+        },
+    }
+    plain = SMALL | {"nonce": "0x0", "timestamp": "0", "extraData": ""}
+    assert blocks.genesis_block_of_file("london", lenient) == blocks.genesis_block_of_file(
+        "london", plain
+    )
+
+
+def test_file_with_slot_number() -> None:
+    # The slot number of the file goes into the genesis header of Glamsterdam.
+    zero = blocks.genesis_block_of_file("glamsterdam", SMALL)
+    five = blocks.genesis_block_of_file("glamsterdam", SMALL | {"slotNumber": "0x5"})
+    assert zero != five
+    assert as_list(rlp.decode(five), 0)[-1] == b"\x05"

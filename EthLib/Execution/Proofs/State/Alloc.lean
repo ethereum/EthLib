@@ -29,17 +29,17 @@ private theorem getElem?_insert_ne {β : Type} (m : Std.ExtTreeMap Address β) (
   simp [h]
 
 /-- The state of a list of accounts is the fold of its additions from the empty state. -/
-private theorem ofEntries_eq (entries : List Entry) :
-    ofEntries entries = entries.foldlM addEntry ⟨∅, ∅, ∅⟩ := rfl
+private theorem ofAllocEntries_eq (entries : List AllocEntry) :
+    ofAllocEntries entries = entries.foldlM addAllocEntry ⟨∅, ∅, ∅⟩ := rfl
 
 /-- An addition that succeeds takes a new address and inserts the account and its storage. -/
-private theorem addEntry_eq_ok {state state' : State} {entry : Entry}
-    (h : addEntry state entry = .ok state') :
+private theorem addAllocEntry_eq_ok {state state' : State} {entry : AllocEntry}
+    (h : addAllocEntry state entry = .ok state') :
     entry.address ∉ state.accounts ∧
       state'.accounts = state.accounts.insert entry.address
         ⟨entry.nonce, entry.balance, keccak256 entry.code⟩ ∧
       state'.storage = state.storage.insert entry.address (.ofList entry.storage) := by
-  unfold addEntry at h
+  unfold addAllocEntry at h
   by_cases hm : entry.address ∈ state.accounts
   · simp [hm] at h
     cases h
@@ -49,29 +49,29 @@ private theorem addEntry_eq_ok {state state' : State} {entry : Entry}
     exact ⟨hm, rfl, rfl⟩
 
 /-- An addition at a new address succeeds. -/
-private theorem addEntry_ok_of_not_mem {state : State} {entry : Entry}
-    (h : entry.address ∉ state.accounts) : ∃ state', addEntry state entry = .ok state' := by
-  unfold addEntry
+private theorem addAllocEntry_ok_of_not_mem {state : State} {entry : AllocEntry}
+    (h : entry.address ∉ state.accounts) : ∃ state', addAllocEntry state entry = .ok state' := by
+  unfold addAllocEntry
   simp only [h, ite_false]
   exact ⟨_, rfl⟩
 
 /-- The fold succeeds exactly when no address comes twice or is already in the state. -/
-private theorem foldlM_isOk_iff (entries : List Entry) (state : State) :
-    (entries.foldlM addEntry state).isOk ↔
+private theorem foldlM_addAllocEntry_isOk_iff (entries : List AllocEntry) (state : State) :
+    (entries.foldlM addAllocEntry state).isOk ↔
       (entries.map (·.address)).Nodup ∧ ∀ e ∈ entries, e.address ∉ state.accounts := by
   induction entries generalizing state with
   | nil => simp [Except.isOk, Except.toBool, pure, Except.pure]
   | cons e l ih =>
     rw [List.foldlM_cons]
     by_cases hm : e.address ∈ state.accounts
-    · have : addEntry state e = .error (.repeatedAddress e.address) := by
-        unfold addEntry; simp [hm]; rfl
+    · have : addAllocEntry state e = .error (.repeatedAddress e.address) := by
+        unfold addAllocEntry; simp [hm]; rfl
       rw [this]
       simp only [bind, Except.bind, Except.isOk, Except.toBool, Bool.false_eq_true, false_iff]
       intro hc
       exact hc.2 e (List.mem_cons_self ..) hm
-    · obtain ⟨s', hs'⟩ := addEntry_ok_of_not_mem hm
-      obtain ⟨-, h1, -⟩ := addEntry_eq_ok hs'
+    · obtain ⟨s', hs'⟩ := addAllocEntry_ok_of_not_mem hm
+      obtain ⟨-, h1, -⟩ := addAllocEntry_eq_ok hs'
       rw [hs']
       simp only [bind, Except.bind]
       rw [ih]
@@ -90,8 +90,8 @@ private theorem foldlM_isOk_iff (entries : List Entry) (state : State) :
         · exact h x hx hx'
 
 /-- What a successful fold keeps, holds for each entry and has in its set of addresses. -/
-private theorem foldlM_spec (entries : List Entry) (state final : State)
-    (h : entries.foldlM addEntry state = .ok final) :
+private theorem foldlM_addAllocEntry_ok (entries : List AllocEntry) (state final : State)
+    (h : entries.foldlM addAllocEntry state = .ok final) :
     (∀ a ∈ state.accounts,
       final.accounts[a]? = state.accounts[a]? ∧ final.storage[a]? = state.storage[a]?) ∧
     (∀ e ∈ entries,
@@ -105,12 +105,12 @@ private theorem foldlM_spec (entries : List Entry) (state final : State)
     simp
   | cons e l ih =>
     rw [List.foldlM_cons] at h
-    cases hs : addEntry state e with
+    cases hs : addAllocEntry state e with
     | error err => rw [hs] at h; simp [bind, Except.bind] at h
     | ok s' =>
       rw [hs] at h
       simp only [bind, Except.bind] at h
-      obtain ⟨hnot, h1, h2⟩ := addEntry_eq_ok hs
+      obtain ⟨hnot, h1, h2⟩ := addAllocEntry_eq_ok hs
       obtain ⟨ih1, ih2, ih3⟩ := ih s' h
       have hne : ∀ a ∈ state.accounts, a ≠ e.address := fun a ha hae => hnot (hae ▸ ha)
       have hin : e.address ∈ s'.accounts := by simp [h1]
@@ -140,31 +140,31 @@ private theorem foldlM_spec (entries : List Entry) (state final : State)
           · exact Or.inr ⟨x, hx, hxa⟩
 
 /-- A list of accounts makes a state exactly when no address comes twice. -/
-theorem ofEntries_isOk_iff (entries : List Entry) :
-    (ofEntries entries).isOk ↔ (entries.map (·.address)).Nodup := by
-  rw [ofEntries_eq, foldlM_isOk_iff]
+theorem ofAllocEntries_isOk_iff (entries : List AllocEntry) :
+    (ofAllocEntries entries).isOk ↔ (entries.map (·.address)).Nodup := by
+  rw [ofAllocEntries_eq, foldlM_addAllocEntry_isOk_iff]
   simp
 
 /-- The state of a list of accounts holds each account, with the hash of its code. -/
-theorem ofEntries_accounts {entries : List Entry} {state : State}
-    (h : ofEntries entries = .ok state) (entry : Entry) (hentry : entry ∈ entries) :
+theorem ofAllocEntries_accounts {entries : List AllocEntry} {state : State}
+    (h : ofAllocEntries entries = .ok state) (entry : AllocEntry) (hentry : entry ∈ entries) :
     state.accounts[entry.address]? =
       some ⟨entry.nonce, entry.balance, keccak256 entry.code⟩ := by
-  rw [ofEntries_eq] at h
-  exact (foldlM_spec _ _ _ h).2.1 entry hentry |>.1
+  rw [ofAllocEntries_eq] at h
+  exact (foldlM_addAllocEntry_ok _ _ _ h).2.1 entry hentry |>.1
 
 /-- The state of a list of accounts holds the storage of each account. -/
-theorem ofEntries_storage {entries : List Entry} {state : State}
-    (h : ofEntries entries = .ok state) (entry : Entry) (hentry : entry ∈ entries) :
+theorem ofAllocEntries_storage {entries : List AllocEntry} {state : State}
+    (h : ofAllocEntries entries = .ok state) (entry : AllocEntry) (hentry : entry ∈ entries) :
     state.storage[entry.address]? = some (.ofList entry.storage) := by
-  rw [ofEntries_eq] at h
-  exact (foldlM_spec _ _ _ h).2.1 entry hentry |>.2
+  rw [ofAllocEntries_eq] at h
+  exact (foldlM_addAllocEntry_ok _ _ _ h).2.1 entry hentry |>.2
 
 /-- The state of a list of accounts has an account only at an address of the list. -/
-theorem mem_accounts_ofEntries {entries : List Entry} {state : State}
-    (h : ofEntries entries = .ok state) (address : Address) :
+theorem mem_accounts_ofAllocEntries {entries : List AllocEntry} {state : State}
+    (h : ofAllocEntries entries = .ok state) (address : Address) :
     address ∈ state.accounts ↔ ∃ entry ∈ entries, entry.address = address := by
-  rw [ofEntries_eq] at h
-  simp [(foldlM_spec _ _ _ h).2.2 address]
+  rw [ofAllocEntries_eq] at h
+  simp [(foldlM_addAllocEntry_ok _ _ _ h).2.2 address]
 
 end EthLib.Execution.State

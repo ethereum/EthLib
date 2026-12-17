@@ -1,9 +1,9 @@
 module
 
 public import EthLib.Execution.Proofs.State.Account
-public import EthLib.Execution.Proofs.State.Alloc
 public import EthLib.Execution.Proofs.State.AccountProof
 public import EthLib.Execution.Proofs.State.AccountProofOfState
+public import EthLib.Execution.Proofs.State.Alloc
 public import EthLib.Execution.Proofs.State.Agreement
 public import EthLib.Execution.Proofs.State.CodeAvailability
 public import EthLib.Execution.Proofs.State.RandomOracle

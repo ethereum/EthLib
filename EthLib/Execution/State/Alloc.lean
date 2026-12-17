@@ -18,7 +18,7 @@ namespace EthLib.Execution.State
 open EthLib.Base
 
 /-- One account of a list: its address, nonce, balance, code and storage. -/
-structure Entry where
+structure AllocEntry where
   /-- The address of the account. -/
   address : Address
   /-- The nonce of the account. -/
@@ -31,7 +31,7 @@ structure Entry where
   storage : List (Bytes32 × U256)
 
 /-- Add one account to a state, or an error for an address that the state already has. -/
-def addEntry (state : State) (entry : Entry) : Except StateInputError State := do
+def addAllocEntry (state : State) (entry : AllocEntry) : Except StateInputError State := do
   if entry.address ∈ state.accounts then
     throw (.repeatedAddress entry.address)
   -- The code hash of an account is the Keccak-256 hash of its code.
@@ -42,7 +42,7 @@ def addEntry (state : State) (entry : Entry) : Except StateInputError State := d
     code := state.code.insert codeHash entry.code }
 
 /-- The state that a list of accounts holds, or an error for an address given twice. -/
-def ofEntries (entries : List Entry) : Except StateInputError State :=
-  entries.foldlM addEntry ⟨∅, ∅, ∅⟩
+def ofAllocEntries (entries : List AllocEntry) : Except StateInputError State :=
+  entries.foldlM addAllocEntry ⟨∅, ∅, ∅⟩
 
 end EthLib.Execution.State
