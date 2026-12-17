@@ -158,6 +158,19 @@ theorem tstoreStep_moves {evm after : Evm fork Meter} (h : tstoreStep evm = .ok 
     exact ((((popWord_moves h1).trans (popWord_moves h2)).trans (chargeGas_moves h3)).weaken
       (t' := 2) (l' := 0) (p' := OPCODE_TSTORE)).keep rfl rfl rfl rfl
 
+/-- An instruction of transient storage takes and leaves its words, and pays its constant price. -/
+theorem transientStorageStep_moves {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    {takes leaves : Nat} {immediate : UInt8} (hf : transientStorageStep fork op = some f)
+    (hw : op.stackWords immediate = some (takes, leaves)) (h : f evm = .ok after) :
+    Moves takes leaves (op.constantGas fork) evm after := by
+  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
+    simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf <;>
+    simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
+    obtain ⟨rfl, rfl⟩ := hw
+  · exact tloadStep_moves h
+  · exact tstoreStep_moves h
+
 /-! ## Logs -/
 
 omit [LawfulGasMeter Meter] in
@@ -188,6 +201,17 @@ theorem logStep_moves {n : Nat} {evm after : Evm fork Meter} (h : logStep n evm 
       (chargeGasAndMemory_moves h4)).weaken (t' := n + 2) (l' := 0)
       (p' := OPCODE_LOG_BASE + OPCODE_LOG_TOPIC * n) (hp := by simp only [logCost]; omega))).keep
       rfl rfl rfl rfl
+
+/-- An instruction of a log takes its words and pays its constant price. -/
+theorem logOpStep_moves {op : Op} {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    {evm after : Evm fork Meter} {takes leaves : Nat} {immediate : UInt8}
+    (hf : logOpStep op = some f) (hw : op.stackWords immediate = some (takes, leaves))
+    (h : f evm = .ok after) : Moves takes leaves (op.constantGas fork) evm after := by
+  cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
+  subst hf
+  simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
+  obtain ⟨rfl, rfl⟩ := hw
+  exact logStep_moves h
 
 /-! ## SELFDESTRUCT -/
 

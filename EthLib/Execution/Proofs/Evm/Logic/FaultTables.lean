@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
 public import EthLib.Execution.Proofs.Evm.OpTables
-public import EthLib.Execution.Proofs.Evm.Instructions.Errors
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: frames that halt by the tables of their opcode
@@ -28,6 +28,27 @@ variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {s
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
   {returnData : ByteArray}
 
+/-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
+
+A frame like it has its code, pc and stack, and the error of each such step must not abort the run.
+
+The step is monotone in gas, since it also fails from the frame with less gas. -/
+theorem At.faultG_of_fails_le
+    (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.pc = pc → evm.stack.val = stack →
+      evm.gas ≤ gas → ∃ e, e.aborts = false ∧ step fork evm = .error e) :
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) := by
+  apply Triple.of_step
+  intro evm hat
+  obtain ⟨hcode, -, -, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
+  obtain ⟨e, he, hstep⟩ := fails evm hcode hpc hst (Nat.le_of_eq hg)
+  refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, he, rfl, rfl, rfl, rfl, hs, hss⟩
+  -- The frame with less gas has the same code, program counter and stack, so its step fails too.
+  rintro k low rfl
+  have hk : low.gas + k = gas := hg
+  obtain ⟨e', -, hlow⟩ := fails low hcode hpc hst (by omega)
+  exact .inl (.inl ⟨e', hlow⟩)
+
 /-- A frame halts exceptionally when its step fails from each frame with its code, pc and stack.
 
 The error of each such step must not abort the run.
@@ -37,16 +58,8 @@ theorem At.faultG_of_fails
     (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.pc = pc → evm.stack.val = stack →
       ∃ e, e.aborts = false ∧ step fork evm = .error e) :
     SpecG fork (At code message pc stack memory gas state substate returnData)
-      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) := by
-  apply Triple.of_step
-  intro evm hat
-  obtain ⟨hcode, -, -, hpc, hst, -, -, hrun, -, -, hs, hss, -⟩ := hat
-  obtain ⟨e, he, hstep⟩ := fails evm hcode hpc hst
-  refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, he, rfl, rfl, rfl, rfl, hs, hss⟩
-  -- The frame with less gas has the same code, program counter and stack, so its step fails too.
-  rintro k low rfl
-  obtain ⟨e', -, hlow⟩ := fails low hcode hpc hst
-  exact .inl (.inl ⟨e', hlow⟩)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  At.faultG_of_fails_le fun evm hcode hpc hst _ => fails evm hcode hpc hst
 
 /-- A stack with fewer words than the opcode takes halts the frame exceptionally.
 
@@ -102,7 +115,7 @@ theorem immediate_invalid {byte : UInt8} {op : Op} (hlt : pc < code.size)
 
 These are the tables of the stack, control flow, memory, return, transient storage and logs. -/
 inductive HaltsOnlyFrame (fork : Fork) (op : Op) : Prop where
-  /-- An instruction of the stack. -/
+  /-- An instruction that touches only the stack, or KECCAK256. -/
   | stackOnly {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
       (h : stackOnlyStep fork op = some run)
   /-- An instruction of control flow. -/
@@ -149,28 +162,18 @@ private theorem HaltsOnlyFrame.run {op : Op} (h : HaltsOnlyFrame fork op) :
       simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
         HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
   | transientStorage h =>
-    refine ⟨_, ?_, errorsMeet_transientStorageStep h, fun hw hr => ?_⟩
-    · cases op <;> simp only [transientStorageStep, reduceCtorEq] at h <;> split at h <;>
-        simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
-        simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
-          environmentStep, accountStep, storageStep, transientStorageStep, HOrElse.hOrElse,
-          OrElse.orElse, Option.orElse, *]
-    · cases op <;> simp only [transientStorageStep, reduceCtorEq] at h <;> split at h <;>
-        simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
-        simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
-        obtain ⟨rfl, rfl⟩ := hw
-      · exact tloadStep_moves hr
-      · exact tstoreStep_moves hr
+    refine ⟨_, ?_, errorsMeet_transientStorageStep h,
+      fun hw hr => transientStorageStep_moves h hw hr⟩
+    cases op <;> simp only [transientStorageStep, reduceCtorEq] at h <;> split at h <;>
+      simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+      simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
+        environmentStep, accountStep, storageStep, transientStorageStep, HOrElse.hOrElse,
+        OrElse.orElse, Option.orElse, *]
   | logOp h =>
-    refine ⟨_, ?_, errorsMeet_logOpStep h, fun hw hr => ?_⟩
-    · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at h
-      subst h
-      rfl
-    · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at h
-      subst h
-      simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
-      obtain ⟨rfl, rfl⟩ := hw
-      exact logStep_moves hr
+    refine ⟨_, ?_, errorsMeet_logOpStep h, fun hw hr => logOpStep_moves h hw hr⟩
+    cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at h
+    subst h
+    rfl
 
 /-- A step of such an opcode that cannot move as the tables say fails, and does not abort. -/
 private theorem step_fails_of_haltsOnlyFrame {evm : Evm fork Nat} {op : Op} {takes leaves : Nat}
@@ -184,27 +187,6 @@ private theorem step_fails_of_haltsOnlyFrame {evm : Evm fork Nat} {op : Op} {tak
   cases h : run evm with
   | ok after => exact absurd (moves hwords h) (stuck after)
   | error e => exact ⟨e, halts evm e h, rfl⟩
-
-/-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
-
-A frame like it has its code, pc and stack, and the error of each such step must not abort the run.
-
-The step is monotone in gas, since it also fails from the frame with less gas. -/
-theorem At.faultG_of_fails_le
-    (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.pc = pc → evm.stack.val = stack →
-      evm.gas ≤ gas → ∃ e, e.aborts = false ∧ step fork evm = .error e) :
-    SpecG fork (At code message pc stack memory gas state substate returnData)
-      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) := by
-  apply Triple.of_step
-  intro evm hat
-  obtain ⟨hcode, -, -, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
-  obtain ⟨e, he, hstep⟩ := fails evm hcode hpc hst (Nat.le_of_eq hg)
-  refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, he, rfl, rfl, rfl, rfl, hs, hss⟩
-  -- The frame with less gas has the same code, program counter and stack, so its step fails too.
-  rintro k low rfl
-  have hk : low.gas + k = gas := hg
-  obtain ⟨e', -, hlow⟩ := fails low hcode hpc hst (by omega)
-  exact .inl (.inl ⟨e', hlow⟩)
 
 /-- A stack that the words of the opcode would overflow halts the frame exceptionally.
 
