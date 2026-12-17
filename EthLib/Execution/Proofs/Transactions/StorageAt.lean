@@ -222,15 +222,6 @@ theorem keptOrWipedEmpty_deleteAccounts {state state' : State.TransactionState}
   exact (KeptOrWipedEmpty.of_sameOutside same (by simpa using unmarked)).trans
     (keptOrWipedEmpty_destroyTouchedEmptyAccounts _)
 
-/-- The settlement of gas keeps every read. -/
-theorem readsLe_settleGas {env : BlockEnvironment fork} {state settled : State.TransactionState}
-    {sender : Address} {tx : Transaction} {gasLeft refundCounter gasUsed : Nat}
-    {lifted : LiftedRules}
-    (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (settled, gasUsed)) :
-    state.ReadsLe settled := by
-  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
-  exact (readsLe_creditEther h1).trans (readsLe_payBeneficiary h2)
-
 /-- An assumption: an authorization from `address` at nonce 0 finds no code there in `state`.
 
 It asks for no code at all, and so excludes a delegation indicator at nonce 0.

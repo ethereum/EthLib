@@ -66,6 +66,15 @@ theorem readsLe_payBeneficiary {tx tx' : TransactionState} {coinbase : Address} 
     · exact .refl tx
   · exact readsLe_creditEther hcredit
 
+/-- The settlement of gas keeps every read. -/
+theorem readsLe_settleGas {env : BlockEnvironment fork} {state settled : TransactionState}
+    {sender : Address} {tx : Transaction} {gasLeft refundCounter gasUsed : Nat}
+    {lifted : LiftedRules}
+    (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (settled, gasUsed)) :
+    state.ReadsLe settled := by
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
+  exact (readsLe_creditEther h1).trans (readsLe_payBeneficiary h2)
+
 /-- A credit of ether reads the account it credits. -/
 private theorem mem_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork tx address amount = .ok tx') :
@@ -81,9 +90,8 @@ private theorem reads_settleGas {env : BlockEnvironment fork}
     tx.ReadsLe tx' ∧ sender ∈ tx'.accountReads ∧
       (fork < .spuriousDragon ∨ .paris ≤ fork → env.coinbase ∈ tx'.accountReads) := by
   obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
-  have hle := readsLe_payBeneficiary hpay
-  refine ⟨(readsLe_creditEther hrefund).trans hle, hle.accountReads _ (mem_creditEther hrefund),
-    fun hFork => ?_⟩
+  refine ⟨readsLe_settleGas h,
+    (readsLe_payBeneficiary hpay).accountReads _ (mem_creditEther hrefund), fun hFork => ?_⟩
   -- Before Spurious Dragon and from Paris, the payment is a credit of the fee.
   rcases payBeneficiary_eq_ok_iff.mp hpay with ⟨hSpurious, hBefore, -⟩ | ⟨-, hcredit⟩
   · exact hFork.elim (fun hEarly => absurd hSpurious (Nat.not_le.mpr hEarly))
@@ -428,23 +436,12 @@ private theorem settleGas_of_processTransaction {env : BlockEnvironment fork}
   · exact run h
 
 /-- A transaction that succeeds has read its sender, at every fork. -/
-theorem mem_accountReads_processTransaction {env : BlockEnvironment fork}
+theorem sender_mem_processTransaction {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
     (h : processTransaction env block included tx = .ok output) :
     included.sender ∈ output.state.accountReads := by
   obtain ⟨_, _, _, _, _, hsettle, hle⟩ := settleGas_of_processTransaction h
   exact hle.accountReads _ (reads_settleGas hsettle).2.1
-
--- The proof needs no bound on the fork, which stays for the callers that pass it, by name too.
-set_option linter.unusedVariables false in
-/-- From Paris, a transaction that succeeds has read its sender.
-
-It holds at every fork, and keeps the bound on the fork for its callers. -/
-theorem sender_mem_processTransaction (hfork : .paris ≤ fork) {env : BlockEnvironment fork}
-    {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
-    (h : processTransaction env block included tx = .ok output) :
-    included.sender ∈ output.state.accountReads :=
-  mem_accountReads_processTransaction h
 
 /-- A transaction that succeeds has read the beneficiary of its block.
 

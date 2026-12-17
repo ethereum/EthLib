@@ -3409,11 +3409,12 @@ When the block has a transaction, it also has an entry for the fee recipient.
 EIP-7928 asks for the system contracts and the senders in Scope and Inclusion.
 In Recording Semantics by Change Type, it asks for the fee recipient of every block with a transaction, even with a priority fee of 0.
 A system call that succeeds reads its contract (`mem_accountReads_systemCall`, `Execution/Proofs/Blocks/CallsAgree.lean`).
-A transaction that succeeds reads its sender at every fork (`mem_accountReads_processTransaction`, `Execution/Proofs/Transactions/NoninterferenceRun.lean`).
+A transaction that succeeds reads its sender at every fork (`sender_mem_processTransaction`, `Execution/Proofs/Transactions/NoninterferenceRun.lean`).
 Before Spurious Dragon and from Paris it also reads the fee recipient, which it credits even with 0 wei (`coinbase_mem_processTransaction`, same file).
 From Spurious Dragon until Paris, a fee of 0 wei to a fee recipient with balance 0 credits nothing.
-The theorem leaves out those forks.
-So the list that the builder builds after the body names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
+So `coinbase_mem_processTransaction` leaves out those forks.
+The list that the builder builds after the body covers every account that these runs read.
+So it names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
 Before Spurious Dragon and from Paris, it also names the fee recipient of a body with a transaction (`applyBody_namesAccount_coinbase`).
 No theorem says that the list leaves an account out.
 EIP-7928 leaves out the fee recipient of a block without transactions, for example, unless the block accesses it otherwise.

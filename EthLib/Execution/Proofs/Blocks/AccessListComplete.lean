@@ -328,7 +328,7 @@ theorem applyBody_namesAccount_senders {config : ChainConfig} {env : BlockEnviro
   obtain ⟨_, included, out, -, hIncluded, hOut, hCovers⟩ := hRuns i hi
   -- The check of inclusion recovers the sender, and the run of the transaction reads it.
   exact ⟨included.sender, (checkInclusion_eq_ok_iff.mp hIncluded).2.1,
-    hCovers.build.accountRead _ (mem_accountReads_processTransaction hOut)⟩
+    hCovers.build.accountRead _ (sender_mem_processTransaction hOut)⟩
 
 /-- The list that the builder builds after a body names the beneficiary of the block.
 
@@ -525,7 +525,7 @@ theorem stateTransition_accessList_namesAccount_coinbase {chain : BlockChain}
       -- The hash in its header is the hash of the list that the builder built after the body.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
-      -- That list has an entry for the fee recipient of the block.
+      -- That list has an entry for the beneficiary of the block.
       output.body.builder.build.NamesAccount block.header.coinbase := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   exact ⟨hashes, output, hHashes, hOutput, hHash,

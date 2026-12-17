@@ -128,7 +128,7 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
   obtain ⟨before, included, out, hBefore, hIncluded, hRun, hCovers⟩ := hTx i hi
   refine ⟨before, included, out, hBefore, hIncluded, hRun, fun other hagree => ?_⟩
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hFork
-  have hSender := hCovers.accountRead _ (sender_mem_processTransaction hParis hRun)
+  have hSender := hCovers.accountRead _ (sender_mem_processTransaction hRun)
   have hFresh := TransactionState.AgreesOn.ofBlock hagree
   refine ⟨checkInclusion_of_sender hIncluded (hFresh.getAccount_eq (.inr hSender))
     (hFresh.getCode_eq (.inr (.inr ⟨_, hSender, rfl⟩))), ?_⟩
