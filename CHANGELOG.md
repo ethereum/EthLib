@@ -204,18 +204,22 @@ Not yet released.
   The bitmap is that of the response, and the caller gives the commitments and cell proofs of each transaction from its elided network form.
   The shape check `checkCells` stays separate, and `Execution/Network/Cells.lean` still imports no KZG module.
   `CellMask.indices` (new, `Execution/Network/Cells.lean`) lists the indices that a bitmap marks, and `CellMask.count` is now its length, with the same value.
-  `CellProofError` (new, same file) wraps a `CellsError` with its code, and adds `proofCount` (code 408) and `kzg` (code 409); `CellsError` keeps its constructors.
+  `CellProofError` (new, `Execution/Network/CellProofs.lean`) wraps a `CellsError` with its code, and adds `proofCount` (code 408) and `kzg` (code 409); `CellsError` keeps its constructors.
+  `kzg` carries the index of the transaction, and covers a commitment that is no point as well as a cell or a cell proof from the peer that the batch check rejects.
+  The index inside its KZG error is a place in the batch of the group, or the place of a value in its cell, not the index of a commitment.
+  The bit order of the bitmap is EthLib's assumption, the same as its reading of `engine_getBlobsV4`; it may change until devp2p#293 is merged.
   `KzgError` now derives `DecidableEq`.
   `length_cellOpenings`, `getElem?_cellOpenings`, `verifyCellGroup_eq_ok_iff` and `verifyCells_eq_ok_true_iff` (new, `Execution/Proofs/Network/CellProofs.lean`) state the layout and when the check passes.
-  `CELL_INDICES_eq_CELLS_PER_EXT_BLOB`, `BYTES_PER_CELL_eq`, `CellMask.length_indices`, `CellMask.lt_of_mem_indices`, `CellMask.indices_of_count_eq`, `mem_of_mem_cellOpenings` and `CellProofError.code_injective` (new, same file) relate the constants, the marked indices, the openings and the codes.
-  `cellOpenings_of_count_eq` and `verifyBlobBundle_eq_of_count_eq` (new, same file) show that with a full bitmap the layout is the one that the check of whole blobs builds from Fusaka.
+  `CELL_INDICES_eq_CELLS_PER_EXT_BLOB`, `BYTES_PER_CELL_eq`, `CellMask.length_indices`, `CellMask.lt_of_mem_indices`, `CellMask.indices_of_count_eq`, `mem_of_mem_cellOpenings`, `CellProofError.code_injective` and `CellProofError.shape_code_injective` (new, same file) relate the constants, the marked indices, the openings and the codes.
+  `cellOpenings_of_count_eq`, `verifyBlobBundle_eq_of_count_eq` and `verifyBlobBundle_eq_of_full` (new, same file) show that with a full bitmap the layout is the one that the check of whole blobs builds from Fusaka.
+  `CellMask.count_replicate_ff` (new, same file) states that the bitmap of 16 bytes `0xff` marks all 128 indices.
   `verifyCells_batch_of_eq_ok_true` (new, same file) places each cell of a passing response, with its commitment, index and proof, in the batch `cellBatchInput` (new, same file) that `verifyCellKzgProofBatch` accepted.
   `verifyCells_valid_or_root` (new, same file) applies `verifyCellKzgProofBatch_valid_or_root` to that batch.
-  So each cell opens its commitment, or the challenge of its batch is a root of a nonzero error polynomial.
+  So each cell opens its commitment; otherwise some cell of its group does not open, and the challenge of the group is a root of its non-zero error polynomial.
   `verifyCellGroup_ne_proofCount`, `verifyCells_ne_proofCount`, `length_proofs_of_validateElided` and `verifyCells_ne_proofCount_of_validateElided` (new, same file) show that the check reports no proof count (code 408) on the commitments and cell proofs of elided network forms that passed `validateElided`.
   `allM_eq_error` (new, `Base/Proofs/MapM.lean`) states that a monadic all over a list in `Except` fails with the error of an item.
-  `allM_eq_ok_true_iff` (new, same file) states when such an all returns `true`, and `map_val_selectedCells` (new, `Engine/Proofs/GetBlobs.lean`) that the cells of `engine_getBlobsV4` follow the same bitmap reading.
-  In Python, `verify_cells` (`ethlib.execution.network`) runs the check with the embedded trusted setup, and raises `EthWireError`.
+  `allM_eq_ok_true_iff` (new, same file) states when such an all returns `true`, and `map_val_selectedCells` (new, `Engine/Proofs/GetBlobs.lean`) that EthLib's reading of the bitarray of `engine_getBlobsV4` marks the same indices as its reading of a cell bitmap.
+  In Python, `verify_cells` (`ethlib.execution.network`) runs the check with the embedded trusted setup, and raises `EthWireError`; a setup that does not load has code 0.
 
 - In Lean, EthLib gives the verdict of the status handshake of the consensus layer: keep the peer, or disconnect for another fork or another finalized block ([#6551](https://github.com/ethereum/EthLib/pull/6551)).
   `statusVerdict` and `shouldSyncFrom` (new, `Consensus/ReqResp/Handshake.lean`) read the two disconnect conditions and the sync rule of the Phase 0 networking text.

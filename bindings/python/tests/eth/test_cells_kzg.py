@@ -103,6 +103,7 @@ def test_proofs_of_the_blobs_swapped() -> None:
 
 
 def test_empty_bitmap_with_empty_groups() -> None:
+    # This pins EthLib's behaviour: no source says whether an empty bitmap may carry groups.
     assert verify_cells(_mask([]), [[]], [(COMMITMENTS, PROOFS)])
 
 
@@ -148,12 +149,33 @@ def test_group_count() -> None:
     assert info.value.code == 403
 
 
+# A compressed point with the infinity flag and a nonzero coordinate is no point.
+NO_POINT = bytes([0xC0]) + bytes(46) + b"\x01"
+
+
 def test_commitment_that_is_no_point() -> None:
-    # A compressed point with the infinity flag and a nonzero coordinate is no point.
-    bad = bytes([0xC0]) + bytes(46) + b"\x01"
-    message = "cell check rejected an input: invalid commitment at index 0"
+    # The index in the message is the place in the batch: blob 1 at its first marked index.
+    message = "cell check of transaction 0 rejected an input: invalid commitment at index 4"
     with raises(EthWireError, message) as info:
-        verify_cells(_mask(INDICES), [_group(INDICES)], [([bad, COMMITMENTS[1]], PROOFS)])
+        verify_cells(_mask(INDICES), [_group(INDICES)], [([COMMITMENTS[0], NO_POINT], PROOFS)])
+    assert info.value.code == 409
+
+
+def test_cell_with_a_value_above_the_modulus() -> None:
+    # A peer fault: the first value of the cell is 2^256 - 1, not below the modulus of Fr.
+    group = [b"\xff" * 32 + _group(INDICES)[0][32:], *_group(INDICES)[1:]]
+    message = "cell check of transaction 0 rejected an input: invalid field element at index 0"
+    with raises(EthWireError, message) as info:
+        verify_cells(_mask(INDICES), [group], [(COMMITMENTS, PROOFS)])
+    assert info.value.code == 409
+
+
+def test_proof_that_is_no_point() -> None:
+    # A peer fault: the proof of blob 0 at index 5, place 1 of the batch, is no point.
+    proofs = [*PROOFS[:5], NO_POINT, *PROOFS[6:]]
+    message = "cell check of transaction 0 rejected an input: invalid proof at index 1"
+    with raises(EthWireError, message) as info:
+        verify_cells(_mask(INDICES), [_group(INDICES)], [(COMMITMENTS, proofs)])
     assert info.value.code == 409
 
 

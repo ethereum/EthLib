@@ -253,7 +253,7 @@ def cellsMessage : CellsError → String
 def cellProofMessage : CellProofError → String
   | .shape e => cellsMessage e
   | .proofCount i e a => s!"transaction {i} has {a} cell proofs, not {e}"
-  | .kzg e => s!"cell check rejected an input: {e.message}"
+  | .kzg i e => s!"cell check of transaction {i} rejected an input: {e.message}"
 
 /-- A response whose cells fail their check reaches Python with its code and its fault. -/
 instance : ExportError CellProofError where
@@ -278,17 +278,22 @@ def verifyCellsOf
       UnreadArgument.mk "a commitment or a cell proof is not 48 bytes")
   let transactions ← transactions.mapM fun (commitments, proofs) => do
     return (← points commitments, ← points proofs)
-  let setup ← toResult none
-    ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError CellProofError.kzg)
+  -- A setup that does not load is no fault of the response, so it has code 0.
+  let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
+    UnreadArgument.mk s!"trusted setup: {e.message}")
   toResult none (verifyCells setup mask groups transactions)
 
 /-- Whether the groups of cells of a Cells response open the commitments of their transactions.
 
-A bitmap, a commitment or a proof of the wrong size has code 0.
+A bitmap, a commitment or a proof of the wrong size has code 0, as has a setup that does not load.
 
 Any other fault has its code: 403 to 405 for the shape, and 408 for the proof count.
 
-A rejected KZG input, such as a commitment that is no point, has code 409. -/
+Code 409 marks a rejected KZG input, which may be a fault of the peer.
+
+That input is a commitment or a cell proof that is no point, or a cell with a value of `p` or more.
+
+The index in its message is a place in the batch of the group, or that of a value in its cell. -/
 @[export eth_verify_cells]
 def verifyCellsExport (args : PyValue) : Result PyValue :=
   pyExport verifyCellsOf args

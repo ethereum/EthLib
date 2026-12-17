@@ -148,16 +148,19 @@ private theorem eq_of_getElem?_mul_add {α : Type} {k n : Nat} {l l' : List α}
     rwa [Nat.div_add_mod] at this
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
 
-/-- With every index marked, cell `j` of blob `b` has commitment `b`, index `j`, proof `128 b + j`.
-
-These are the three arrays of the batch check of the cells of whole blobs, from Fusaka. -/
+/-- With every index marked, the openings are those of the batch check of whole blobs. -/
 theorem cellOpenings_of_count_eq {mask : CellMask} {commitments proofs : List Bytes48}
+    -- The bitmap marks all 128 indices.
     (full : mask.count = CELLS_PER_EXT_BLOB)
+    -- There are 128 cell proofs for each commitment.
     (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length) :
+    -- Commitment `b` comes 128 times in a row, once for each cell of blob `b`.
     ((cellOpenings mask commitments proofs).map (·.1)).toArray =
         commitments.toArray.flatMap (fun c => Array.replicate CELLS_PER_EXT_BLOB c) ∧
+      -- The cell indices run from 0 to 127, once for each blob.
       ((cellOpenings mask commitments proofs).map (·.2.1)).toArray =
         (Array.replicate commitments.length (List.range CELLS_PER_EXT_BLOB).toArray).flatten ∧
+      -- The cell proofs are those of the transaction, in their order.
       ((cellOpenings mask commitments proofs).map (·.2.2)).toArray = proofs.toArray := by
   have hlen := length_cellOpenings (mask := mask) counted
   rw [full] at hlen
@@ -202,14 +205,19 @@ theorem cellOpenings_of_count_eq {mask : CellMask} {commitments proofs : List By
     rw [List.getElem?_map, ho, hp]
     rfl
 
-/-- From Fusaka, the check of whole blobs is the batch check on the layout of a full bitmap.
-
-It needs as many blobs as commitments, and 128 cell proofs for each. -/
+/-- From Fusaka, the check of whole blobs is the batch check on the layout of a full bitmap. -/
 theorem verifyBlobBundle_eq_of_count_eq {setup : TrustedSetup} {fork : Fork} {mask : CellMask}
     {blobs : List Cryptography.Kzg.Blob} {commitments : List Cryptography.Kzg.KZGCommitment}
-    {proofs : List Cryptography.Kzg.KZGProof} (fusaka : fork ≥ .fusaka)
-    (full : mask.count = CELLS_PER_EXT_BLOB) (blobsCounted : blobs.length = commitments.length)
+    {proofs : List Cryptography.Kzg.KZGProof}
+    -- The fork is Fusaka or later, where the check of whole blobs checks their cells.
+    (fusaka : fork ≥ .fusaka)
+    -- The bitmap marks all 128 indices.
+    (full : mask.count = CELLS_PER_EXT_BLOB)
+    -- There are as many blobs as commitments.
+    (blobsCounted : blobs.length = commitments.length)
+    -- There are 128 cell proofs for each commitment.
     (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length) :
+    -- The check of whole blobs computes the cells of each blob and checks them on the layout.
     Transactions.verifyBlobBundle setup fork blobs commitments proofs =
       let openings := cellOpenings mask (commitments.map (·.bytes)) (proofs.map (·.bytes))
       blobs.mapM Cryptography.Kzg.computeCells >>= fun cells =>
@@ -222,6 +230,30 @@ theorem verifyBlobBundle_eq_of_count_eq {setup : TrustedSetup} {fork : Fork} {ma
   rw [ite_eq_left fusaka]
   simp only [h1, h2, h3, List.length_map, blobsCounted]
   simp [List.flatMap_map]
+
+/-- The bitmap of 16 bytes `0xff` marks all 128 indices. -/
+theorem CellMask.count_replicate_ff :
+    CellMask.count (Vector.replicate 16 0xFF) = CELLS_PER_EXT_BLOB := by
+  decide +kernel
+
+/-- From Fusaka, the check of whole blobs is the batch check on the layout of the bitmap `0xff…`. -/
+theorem verifyBlobBundle_eq_of_full {setup : TrustedSetup} {fork : Fork}
+    {blobs : List Cryptography.Kzg.Blob} {commitments : List Cryptography.Kzg.KZGCommitment}
+    {proofs : List Cryptography.Kzg.KZGProof}
+    -- The fork is Fusaka or later, where the check of whole blobs checks their cells.
+    (fusaka : fork ≥ .fusaka)
+    -- There are as many blobs as commitments.
+    (blobsCounted : blobs.length = commitments.length)
+    -- There are 128 cell proofs for each commitment.
+    (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length) :
+    -- The check of whole blobs computes the cells of each blob and checks them on the layout.
+    Transactions.verifyBlobBundle setup fork blobs commitments proofs =
+      let openings := cellOpenings (Vector.replicate 16 0xFF) (commitments.map (·.bytes))
+        (proofs.map (·.bytes))
+      blobs.mapM Cryptography.Kzg.computeCells >>= fun cells =>
+        verifyCellKzgProofBatch setup (openings.map (·.1)).toArray (openings.map (·.2.1)).toArray
+          cells.toArray.flatten (openings.map (·.2.2)).toArray :=
+  verifyBlobBundle_eq_of_count_eq fusaka CellMask.count_replicate_ff blobsCounted counted
 
 /-! ## The check of a group -/
 
@@ -244,14 +276,16 @@ private theorem mapM_exactBytes_eq_ok_iff {ε : Type} {n : Nat} {bad : Nat → �
       List.getElem?_eq_getElem (hlen ▸ hi)] at hc
     simpa using hc
 
-/-- The check of a group gives a verdict exactly when its counts hold and each cell is 2048 bytes.
-
-The verdict is that of the batch check on the openings that the layout gives its cells. -/
+/-- The check of a group gives a verdict exactly when the batch check on its layout gives it. -/
 theorem verifyCellGroup_eq_ok_iff {setup : TrustedSetup} {mask : CellMask}
     {index : Nat} {group : List ByteArray} {commitments proofs : List Bytes48} {result : Bool} :
+    -- The check of the group gives the verdict `result`.
     verifyCellGroup setup mask index group commitments proofs = .ok result ↔
+      -- There are 128 cell proofs for each commitment.
       proofs.length = CELLS_PER_EXT_BLOB * commitments.length ∧
+      -- There is one cell for each blob and each marked index.
       group.length = mask.count * commitments.length ∧
+      -- Each cell is 2048 bytes, and the batch check on the layout gives `result`.
       ∃ cells : List Cell, cells.map (·.toArray) = group.map (·.data) ∧
         verifyCellKzgProofBatch setup
           ((cellOpenings mask commitments proofs).map (·.1)).toArray
@@ -389,31 +423,40 @@ def cellBatchInput (mask : CellMask) (commitments proofs : List Bytes48) (cells 
   cells := cells.toArray
   proofs := ((cellOpenings mask commitments proofs).map (·.2.2)).toArray
 
-/-- A passing response passed the batch check of each group, at the place of each of its cells.
-
-Take blob `b` of transaction `t`, and `j` the `i`-th marked index of the bitmap.
-
-Place `popcount * b + i` of the batch holds the cell at that place of group `t`.
-
-It holds commitment `b`, index `j` and proof `128 b + j` with it. -/
+/-- A passing response passed the batch check of each group, with each cell at its place. -/
 theorem verifyCells_batch_of_eq_ok_true {setup : TrustedSetup} {mask : CellMask}
     {groups : List (List ByteArray)} {transactions : List (List Bytes48 × List Bytes48)}
+    -- The response passes the cell check.
     (h : verifyCells setup mask groups transactions = .ok true)
     {t b i j : Nat} {group : List ByteArray} {commitments proofs : List Bytes48}
-    {commitment : Bytes48} (hg : groups[t]? = some group)
-    (ht : transactions[t]? = some (commitments, proofs)) (hc : commitments[b]? = some commitment)
-    (hj : mask.indices[i]? = some j) :
-    ∃ (cells : List Cell) (cell : Cell) (proof : Bytes48),
-      cells.map (·.toArray) = group.map (·.data) ∧ cells[mask.count * b + i]? = some cell ∧
-      proofs[CELLS_PER_EXT_BLOB * b + j]? = some proof ∧
+    {commitment proof : Bytes48}
+    -- The response has the group `group` at place `t`.
+    (hg : groups[t]? = some group)
+    -- Transaction `t` has the commitments `commitments` and the cell proofs `proofs`.
+    (ht : transactions[t]? = some (commitments, proofs))
+    -- Blob `b` of the transaction has the commitment `commitment`.
+    (hc : commitments[b]? = some commitment)
+    -- The `i`-th index that the bitmap marks is `j`.
+    (hj : mask.indices[i]? = some j)
+    -- The cell proof of blob `b` at index `j` is `proof`.
+    (hp : proofs[CELLS_PER_EXT_BLOB * b + j]? = some proof) :
+    -- The group reads as cells of 2048 bytes, one of which is `cell`.
+    ∃ (cells : List Cell) (cell : Cell),
+      -- The cells `cells` are the arrays of the group.
+      cells.map (·.toArray) = group.map (·.data) ∧
+      -- The cell at place `popcount * b + i` is `cell`.
+      cells[mask.count * b + i]? = some cell ∧
+      -- The batch check of the group accepts.
       verifyCellKzgProofBatch setup (cellBatchInput mask commitments proofs cells).commitments
         (cellBatchInput mask commitments proofs cells).cellIndices
         (cellBatchInput mask commitments proofs cells).cells
         (cellBatchInput mask commitments proofs cells).proofs = .ok true ∧
+      -- At that place the batch holds the commitment `commitment`.
       (cellBatchInput mask commitments proofs cells).commitments[mask.count * b + i]? =
         some commitment ∧
+      -- At that place the batch holds the cell index `j`.
       (cellBatchInput mask commitments proofs cells).cellIndices[mask.count * b + i]? = some j ∧
-      (cellBatchInput mask commitments proofs cells).cells[mask.count * b + i]? = some cell ∧
+      -- At that place the batch holds the cell proof `proof`.
       (cellBatchInput mask commitments proofs cells).proofs[mask.count * b + i]? = some proof := by
   obtain ⟨same, H⟩ := verifyCells_eq_ok_true_iff.mp h
   obtain ⟨htl, rfl⟩ := List.getElem?_eq_some_iff.mp hg
@@ -424,36 +467,30 @@ theorem verifyCells_batch_of_eq_ok_true {setup : TrustedSetup} {mask : CellMask}
   obtain ⟨counted, glen, cells, hcells, hbatch⟩ := verifyCellGroup_eq_ok_iff.mp hgroup
   have hb : b < commitments.length := (List.getElem?_eq_some_iff.mp hc).1
   have hi : i < mask.count := (List.getElem?_eq_some_iff.mp hj).1
-  have hj128 : j < CELLS_PER_EXT_BLOB := CellMask.lt_of_mem_indices (List.mem_of_getElem? hj)
   have hclen : cells.length = groups[t].length := by simpa using congrArg List.length hcells
   have hk : mask.count * b + i < cells.length := by
     rw [hclen, glen]
     calc mask.count * b + i < mask.count * b + mask.count := by omega
       _ = mask.count * (b + 1) := by rw [Nat.mul_succ]
       _ ≤ mask.count * commitments.length := Nat.mul_le_mul_left _ hb
-  have hp : CELLS_PER_EXT_BLOB * b + j < proofs.length := by
-    rw [counted]
-    calc CELLS_PER_EXT_BLOB * b + j < CELLS_PER_EXT_BLOB * b + CELLS_PER_EXT_BLOB := by omega
-      _ = CELLS_PER_EXT_BLOB * (b + 1) := by rw [Nat.mul_succ]
-      _ ≤ CELLS_PER_EXT_BLOB * commitments.length := Nat.mul_le_mul_left _ hb
-  have ho := getElem?_cellOpenings counted hc hj (List.getElem?_eq_getElem hp)
-  refine ⟨cells, cells[mask.count * b + i], proofs[CELLS_PER_EXT_BLOB * b + j], hcells,
-    List.getElem?_eq_getElem hk, List.getElem?_eq_getElem hp, hbatch, ?_, ?_, ?_, ?_⟩ <;>
-    simp [cellBatchInput, List.getElem?_map, ho, hk]
+  have ho := getElem?_cellOpenings counted hc hj hp
+  refine ⟨cells, cells[mask.count * b + i], hcells, List.getElem?_eq_getElem hk, hbatch,
+    ?_, ?_, ?_⟩ <;>
+    simp [cellBatchInput, List.getElem?_map, ho]
 
-/-- A passing response has each cell valid for its commitment, or a challenge that is a root.
-
-Assume a well-formed setup of `τ`, and commitments and proofs whose points represent `c` and `w`.
-
-Cell `popcount * b + i` of group `t` then opens commitment `b` at `j`, with proof `128 b + j`.
-
-Otherwise the challenge of that group is a root of its error polynomial, which is not zero. -/
-theorem verifyCells_valid_or_root {setup : TrustedSetup} {τ : Fr} (hs : setup.WellFormed τ)
+/-- A passing response has each cell valid for its commitment, or a challenge that is a root. -/
+theorem verifyCells_valid_or_root {setup : TrustedSetup} {τ : Fr}
+    -- The setup is well formed, with the secret `τ`.
+    (hs : setup.WellFormed τ)
     {c w : Bytes48 → Fr} {mask : CellMask} {groups : List (List ByteArray)}
     {transactions : List (List Bytes48 × List Bytes48)}
+    -- The response passes the cell check.
     (h : verifyCells setup mask groups transactions = .ok true)
     {t b i j : Nat} {group : List ByteArray} {commitments proofs : List Bytes48}
-    {commitment : Bytes48} (hg : groups[t]? = some group)
+    {commitment proof : Bytes48}
+    -- The response has the group `group` at place `t`.
+    (hg : groups[t]? = some group)
+    -- Transaction `t` has the commitments `commitments` and the cell proofs `proofs`.
     (ht : transactions[t]? = some (commitments, proofs))
     -- Each commitment that decodes gives a point that represents its scalar `c x`.
     (hC : ∀ x ∈ commitments, ∀ P, Cryptography.Kzg.uncompressG1 x = .ok P →
@@ -461,19 +498,34 @@ theorem verifyCells_valid_or_root {setup : TrustedSetup} {τ : Fr} (hs : setup.W
     -- Each cell proof that decodes gives a point that represents its scalar `w x`.
     (hP : ∀ x ∈ proofs, ∀ P, Cryptography.Kzg.uncompressG1 x = .ok P →
       G1.Represents P (w x))
-    (hc : commitments[b]? = some commitment) (hj : mask.indices[i]? = some j) :
-    ∃ (cells : List Cell) (cell : Cell) (proof : Bytes48) (evals : Cryptography.Kzg.CosetEvals),
-      cells.map (·.toArray) = group.map (·.data) ∧ cells[mask.count * b + i]? = some cell ∧
-      proofs[CELLS_PER_EXT_BLOB * b + j]? = some proof ∧
+    -- Blob `b` of the transaction has the commitment `commitment`.
+    (hc : commitments[b]? = some commitment)
+    -- The `i`-th index that the bitmap marks is `j`.
+    (hj : mask.indices[i]? = some j)
+    -- The cell proof of blob `b` at index `j` is `proof`.
+    (hp : proofs[CELLS_PER_EXT_BLOB * b + j]? = some proof) :
+    -- The group reads as cells of 2048 bytes, one of which is `cell`, with the values `evals`.
+    ∃ (cells : List Cell) (cell : Cell) (evals : Cryptography.Kzg.CosetEvals),
+      -- The cells `cells` are the arrays of the group.
+      cells.map (·.toArray) = group.map (·.data) ∧
+      -- The cell at place `popcount * b + i` is `cell`.
+      cells[mask.count * b + i]? = some cell ∧
+      -- The cell decodes to the values `evals`.
       Cryptography.Kzg.cellToCosetEvals cell = .ok evals ∧
+      -- The cell opens the commitment at index `j` with the proof.
       (c commitment - (Cryptography.Kzg.cellInterpolant j evals).eval τ =
           w proof * (τ ^ FIELD_ELEMENTS_PER_CELL -
             Cryptography.Kzg.cellShift j ^ FIELD_ELEMENTS_PER_CELL) ∨
+        -- Otherwise some cell of the group does not open: the error polynomial is not zero.
         ((cellBatchInput mask commitments proofs cells).toCellBatch.errorPoly τ c w ≠ 0 ∧
+          -- The challenge of the group is a root of that polynomial.
           ((cellBatchInput mask commitments proofs cells).toCellBatch.errorPoly τ c w).eval
             (cellBatchInput mask commitments proofs cells).toCellBatch.challenge = 0)) := by
-  obtain ⟨cells, cell, proof, hcells, hcell, hp, hbatch, hyc, hyj, hycell, hyp⟩ :=
-    verifyCells_batch_of_eq_ok_true h hg ht hc hj
+  obtain ⟨cells, cell, hcells, hcell, hbatch, hyc, hyj, hyp⟩ :=
+    verifyCells_batch_of_eq_ok_true h hg ht hc hj hp
+  have hycell : (cellBatchInput mask commitments proofs cells).cells[mask.count * b + i]? =
+      some cell := by
+    simpa [cellBatchInput] using hcell
   -- The batch decoded its cells, and the decoding of the cell at place `k` is `evals[k]`.
   obtain ⟨-, -, -, -, evals, hev, -⟩ := Cryptography.Kzg.verifyCellKzgProofBatch_eq_ok hbatch
   have hx := Cryptography.Kzg.decodeCells_of_ok hev
@@ -481,7 +533,7 @@ theorem verifyCells_valid_or_root {setup : TrustedSetup} {τ : Fr} (hs : setup.W
   obtain ⟨hk, hck⟩ := Array.getElem?_eq_some_iff.mp hycell
   have hdec := hek _ hk (by omega)
   rw [hck] at hdec
-  refine ⟨cells, cell, proof, evals[mask.count * b + i], hcells, hcell, hp, hdec, ?_⟩
+  refine ⟨cells, cell, evals[mask.count * b + i], hcells, hcell, hdec, ?_⟩
   -- Every commitment and every proof of the batch is one of the transaction.
   have memC : ∀ x ∈ (cellBatchInput mask commitments proofs cells).commitments,
       x ∈ commitments := by
@@ -516,28 +568,30 @@ theorem verifyCells_valid_or_root {setup : TrustedSetup} {τ : Fr} (hs : setup.W
     exact this
   · exact Or.inr hroot
 
-/-- Two errors with one code come from one constructor, and so do two shape errors in them. -/
+/-- Two errors with one code come from one constructor. -/
 theorem CellProofError.code_injective (e₁ e₂ : CellProofError) (h : e₁.code = e₂.code) :
-    e₁.ctorIdx = e₂.ctorIdx ∧
-      ∀ s₁ s₂, e₁ = .shape s₁ → e₂ = .shape s₂ → s₁.ctorIdx = s₂.ctorIdx := by
+    e₁.ctorIdx = e₂.ctorIdx := by
   cases e₁ with
   | shape s₁ =>
     cases e₂ with
-    | shape s₂ =>
-      refine ⟨rfl, ?_⟩
-      rintro _ _ ⟨⟩ ⟨⟩
-      exact CellsError.code_injective s₁ s₂ h
+    | shape => rfl
     | proofCount => cases s₁ <;> simp [CellProofError.code, CellsError.code] at h
     | kzg => cases s₁ <;> simp [CellProofError.code, CellsError.code] at h
   | proofCount =>
     cases e₂ with
     | shape s₂ => cases s₂ <;> simp [CellProofError.code, CellsError.code] at h
-    | proofCount => exact ⟨rfl, by simp⟩
+    | proofCount => rfl
     | kzg => simp [CellProofError.code] at h
   | kzg =>
     cases e₂ with
     | shape s₂ => cases s₂ <;> simp [CellProofError.code, CellsError.code] at h
     | proofCount => simp [CellProofError.code] at h
-    | kzg => exact ⟨rfl, by simp⟩
+    | kzg => rfl
+
+/-- Two shape errors with one code come from one constructor of the shape errors. -/
+theorem CellProofError.shape_code_injective (s₁ s₂ : CellsError)
+    (h : (CellProofError.shape s₁).code = (CellProofError.shape s₂).code) :
+    s₁.ctorIdx = s₂.ctorIdx :=
+  CellsError.code_injective s₁ s₂ h
 
 end EthLib.Execution.Network

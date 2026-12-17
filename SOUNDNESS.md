@@ -4715,7 +4715,9 @@ The caller gives the number of blobs of each transaction, and the check trusts i
 
 `CellMask.has_eq_true_iff` states which index a bitmap marks: index `i` exactly when `i < 128` and bit `i % 8` of byte `i / 8` is set, counting from the least significant bit.
 "Cells (0x15)" fixes no bit order, and EIP-8070 calls the bitmap a 128-bit number without its byte order.
-EthLib takes the order of the SSZ form of a `Bitvector[128]`, which is also the little-endian order of that number, as [devp2p#293](https://github.com/ethereum/devp2p/pull/293) proposes.
+EthLib assumes the order of the SSZ form of a `Bitvector[128]`, which is also the little-endian order of that number.
+This is EthLib's reading, the same as its reading of the bitarray of `engine_getBlobsV4`, and no source fixes it yet.
+The open proposal [devp2p#293](https://github.com/ethereum/devp2p/pull/293) takes the same order; until it is merged, the order may change.
 The shape check reads the bitmaps only through the subset rule and the count, but the cell check reads bit `i` as cell index `i`, so it depends on this order.
 `CellMask.subset_eq_true_iff` states the subset rule in those marks: one bitmap is a subset of another exactly when the other marks each index that it marks.
 `CellMask.count_eq_sum` states that the count of a bitmap, the `popcount` of "Cells (0x15)", is the number of set bits of its 16 bytes.
@@ -4733,21 +4735,27 @@ Its proof is proof `128 b + j` of the transaction, for its cell index `j`, as th
 `getElem?_cellOpenings` (`Execution/Proofs/Network/CellProofs.lean`) states that layout, and `verifyCellGroup_eq_ok_iff` that a group passes exactly when its counts hold, each cell is 2048 bytes, and the batch check of EIP-7594 passes on the layout.
 `verifyCells_eq_ok_true_iff` states that a response passes exactly when each group passes.
 `verifyCells_ne_proofCount_of_validateElided` states that the check reports no proof count on elided network forms that passed `validateElided`, so code 408 marks a fault of the caller, not of the peer.
-`verifyBlobBundle_eq_of_count_eq` shows that with every index marked the layout is the one that the check of whole blobs builds from Fusaka, so the two checks share it.
-`map_val_selectedCells` (`Engine/Proofs/GetBlobs.lean`) shows that `engine_getBlobsV4` reads its bitarray with the same bit order.
+Code 409 may mark a fault of the peer.
+The batch check rejects a cell with a value of `p` or more, and a cell proof that is no point, and the peer sends both: `validateElided` does not decode the cell proofs.
+It also rejects a commitment that is no point.
+The index in its message is a place in the batch of the group, not the index of a commitment; for a cell value, it is the place of the value in its cell.
+`verifyBlobBundle_eq_of_count_eq` and `verifyBlobBundle_eq_of_full` show that with every index marked, the cell check and the check of whole blobs from Fusaka build the same commitments, cell indices and cell proofs for the batch check.
+They share that layout of the openings; the check of whole blobs computes its cells from the blobs, while the cell check takes them from the response.
+`map_val_selectedCells` (`Engine/Proofs/GetBlobs.lean`) shows that EthLib reads the bitarray of `engine_getBlobsV4` with the same bit order.
 
 `verifyCells_valid_or_root` takes the verdict to the algebra of the cells.
 Assume a well-formed setup of a secret `τ`, and scalars `c` and `w` that the points of the commitments and of the cell proofs of a transaction represent.
 Take a response that passes.
 Then each cell opens its commitment at its index with its proof.
-Otherwise the challenge of the batch of its group is a root of the error polynomial of that batch, which is not zero.
+Otherwise some cell of that group does not open, and the challenge of the group is a root of its non-zero error polynomial.
 That polynomial and its challenge are those of `verifyCellKzgProofBatch_valid_or_root` (`Cryptography/Proofs/Kzg/CellVerifier.lean`).
 The same file bounds the probability of the root case when the hash is a random oracle, and no theorem composes that bound with a response.
 The source says that a peer that sends an invalid cell must be disconnected; EthLib gives the verdict and leaves the disconnect to the caller.
 The Python suite runs it on the pinned KZG vectors of two blobs.
 It checks cells and proofs out of place, one blob twice, an empty bitmap, no transactions and a big-endian bitmap.
 It also checks the code of each fault that the check reports.
-Codes 403, 404 and 405 mark the shape, 408 the proof count, 409 a commitment that is no point, and 0 a bitmap of 15 bytes.
+Codes 403, 404 and 405 mark the shape, 408 the proof count, and 0 a bitmap of 15 bytes.
+Code 409 marks a commitment that is no point, a cell proof that is no point and a cell whose first value is `2^256 - 1`.
 
 ### The slot at a time in milliseconds
 

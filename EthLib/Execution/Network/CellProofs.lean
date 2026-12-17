@@ -30,10 +30,14 @@ inductive CellProofError where
   | shape (error : CellsError)
   /-- Transaction `index` has `actual` cell proofs, not 128 for each of its commitments. -/
   | proofCount (index expected actual : Nat)
-  /--
-  A KZG input is rejected, such as a commitment that is no point or a setup that does not load.
-  -/
-  | kzg (error : KzgError)
+  /-- The batch check of transaction `index` rejects one of its inputs.
+
+  The input is a commitment or a cell proof that is no point, or a cell with a value of `p` or more.
+
+  The peer sends the cells and the cell proofs, so the fault may be the peer's.
+
+  The index in the error is a place in the batch of the group, or that of a value in its cell. -/
+  | kzg (index : Nat) (error : KzgError)
   deriving DecidableEq, Repr
 
 /-- The stable code of an error, for the C exports.
@@ -42,7 +46,7 @@ A shape error keeps its own code, and the other codes follow the last one, 407. 
 def CellProofError.code : CellProofError → UInt32
   | .shape e => e.code
   | .proofCount .. => 408
-  | .kzg _ => 409
+  | .kzg .. => 409
 
 /-- The commitment, the cell index and the cell proof of each cell of a group, in its order.
 
@@ -78,7 +82,7 @@ def verifyCellGroup (setup : TrustedSetup) (mask : CellMask) (index : Nat)
     exactBytes Cryptography.Kzg.Constants.BYTES_PER_CELL cell fun size => .shape (.cellSize size)
   -- EIP-7594: the batch check of the cells, each at its commitment, its index and its proof.
   (verifyCellKzgProofBatch setup (openings.map (·.1)).toArray (openings.map (·.2.1)).toArray
-    cells.toArray (openings.map (·.2.2)).toArray).mapError .kzg
+    cells.toArray (openings.map (·.2.2)).toArray).mapError (.kzg index)
 
 /-- Whether every group of cells of a response opens the commitments of its transaction.
 

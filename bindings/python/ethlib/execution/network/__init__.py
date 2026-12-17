@@ -76,6 +76,8 @@ def verify_cells(
     # The mask is the bitmap of the response, and the transactions follow the order of the response.
     # Each transaction gives its commitments and its cell proofs, 128 for each commitment.
     # A cell that does not open returns False; any other fault raises EthWireError.
+    # Code 409 is a commitment or proof that is no point, or a cell value of p or more.
+    # The peer sends the cells and the proofs, so code 409 may be its fault.
     return _native.eth_verify_cells(
         mask,
         [list(group) for group in groups],

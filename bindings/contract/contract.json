@@ -15041,7 +15041,7 @@
       {"constructor": "notAnswer", "code": 406}]}],
    "error_class": "EthWireError",
    "docstring":
-   "Whether the groups of cells of a Cells response open the commitments of their transactions.\n\nA bitmap, a commitment or a proof of the wrong size has code 0.\n\nAny other fault has its code: 403 to 405 for the shape, and 408 for the proof count.\n\nA rejected KZG input, such as a commitment that is no point, has code 409."},
+   "Whether the groups of cells of a Cells response open the commitments of their transactions.\n\nA bitmap, a commitment or a proof of the wrong size has code 0, as has a setup that does not load.\n\nAny other fault has its code: 403 to 405 for the shape, and 408 for the proof count.\n\nCode 409 marks a rejected KZG input, which may be a fault of the peer.\n\nThat input is a commitment or a cell proof that is no point, or a cell with a value of `p` or more.\n\nThe index in its message is a place in the batch of the group, or that of a value in its cell."},
   {"summary":
    "The canonical data of the message with the ID `id` and the data `data`, on a version.",
    "signature": "(version: int, id: int, data: bytes) -> bytes",
