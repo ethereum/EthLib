@@ -27,12 +27,19 @@ variable {preset : Preset} {fork : Base.Fork}
 
 -- Project the successful state steps to the existing arithmetic queue fold.
 private theorem foldlM_queue {σ : Type} {step : σ → Gwei → Except AccessorError σ}
-    (queue : σ → Epoch × Gwei) (ready : σ → Prop) {first churn : UInt64}
+    -- A state has a queue, an epoch and a churn left, and it may meet a condition `ready`.
+    (queue : σ → Epoch × Gwei) (ready : σ → Prop)
+    -- The queue fold uses one first permitted epoch and one churn per epoch.
+    {first churn : UInt64}
+    -- A step that succeeds from a ready state keeps it ready and places the amount in its queue.
     (projects : ∀ before amount after, ready before → step before amount = .ok after →
       ready after ∧ placeInChurnQueue (queue before).1 first churn (queue before).2 amount =
         .ok (queue after))
+    -- The steps over the amounts start from a ready state `before`.
     {amounts : List Gwei} {before after : σ} (initial : ready before)
+    -- The steps over the amounts succeed and end at `after`.
     (computed : amounts.foldlM step before = .ok after) :
+    -- The queue fold over the amounts goes from the queue of `before` to that of `after`.
     amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount) (queue before) =
       .ok (queue after) := by
   induction amounts generalizing before with
@@ -46,12 +53,18 @@ private theorem foldlM_queue {σ : Type} {step : σ → Gwei → Except Accessor
     rw [List.foldlM_cons, queueOk]
     exact ih kept restOk
 
+-- When exits run in turn on a state, its exit queue moves as the arithmetic queue fold does.
 private theorem exitReservations_queue {config : Config} {electra : .pectra ≤ fork}
+    -- The states, the amounts, the first permitted epoch and the churn per epoch.
     {state after : BeaconState preset fork} {amounts : List Gwei} {first churn : UInt64}
+    -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The churn of exits per epoch at this fork is `churn`.
     (churnOk : exitChurnLimitAtFork config state = .ok churn)
+    -- The exits of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state = .ok after) :
+    -- The queue fold over the amounts goes from the exit queue of `state` to that of `after`.
     amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount)
       (state.earliestExitEpoch electra, state.exitBalanceToConsume electra) =
         .ok (after.earliestExitEpoch electra, after.exitBalanceToConsume electra) := by
@@ -70,36 +83,44 @@ private theorem exitReservations_queue {config : Config} {electra : .pectra ≤ 
   -- So the first permitted epoch and the churn stay fixed.
   exact ⟨ready, by rw [firstSame, churnSame]; exact run.placed⟩
 
-/-- Exit reservations spend their sum, with one full churn for each later epoch of the queue.
-
-The reserved balance plus the churn left equals the churn left at the start plus those churns.
-
-The earliest open epoch at the start must be no earlier than the first permitted epoch. -/
+/-- Exit reservations spend their sum, with one full churn for each later epoch of the queue. -/
 theorem computeExitEpochAndUpdateChurn_foldlM_spend {config : Config}
+    -- From Electra, the exits of `amounts` run from `state` to `after`.
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
+    -- The first permitted epoch and the churn of exits per epoch.
     {first churn : UInt64}
+    -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The earliest open epoch at the start is no earlier than the first permitted epoch.
     (open_ : first ≤ state.earliestExitEpoch electra)
+    -- The churn of exits per epoch at this fork is `churn`.
     (churnOk : exitChurnLimitAtFork config state = .ok churn)
+    -- The exits of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state = .ok after) :
+    -- The churn left plus the sum is the churn left at the start plus a churn per epoch moved.
     (after.exitBalanceToConsume electra).toNat + (amounts.map UInt64.toNat).sum =
       (state.exitBalanceToConsume electra).toNat +
         ((after.earliestExitEpoch electra).toNat - (state.earliestExitEpoch electra).toNat) *
           churn.toNat :=
   placeInChurnQueue_foldlM_spend open_ (exitReservations_queue firstOk churnOk computed)
 
-/-- Exits placed up to an epoch fit the churn left at the start, plus a churn per later epoch.
-
-This also holds for an idle queue, whose earliest open epoch is before the first permitted one. -/
+/-- Exits placed up to an epoch fit the churn left at the start, plus a churn per later epoch. -/
 theorem computeExitEpochAndUpdateChurn_foldlM_le {config : Config}
+    -- From Electra, the exits of `amounts` run from `state` to `after`.
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
+    -- The first permitted epoch, the churn of exits per epoch and a last epoch `horizon`.
     {first churn horizon : UInt64}
+    -- The first permitted epoch is `first`; no hypothesis opens the queue there, so it may be idle.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The churn of exits per epoch at this fork is `churn`.
     (churnOk : exitChurnLimitAtFork config state = .ok churn)
+    -- The exits of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state = .ok after)
+    -- The earliest open epoch at the end is at most `horizon`.
     (placed : after.earliestExitEpoch electra ≤ horizon) :
+    -- The sum is at most the churn left at the start plus a churn per epoch up to `horizon`.
     (amounts.map UInt64.toNat).sum ≤ (state.exitBalanceToConsume electra).toNat +
       (horizon.toNat - (state.earliestExitEpoch electra).toNat) * churn.toNat := by
   have budget := placeInChurnQueue_foldlM_le (exitReservations_queue firstOk churnOk computed)
@@ -132,46 +153,61 @@ private theorem exitReservations_foldlM_of_queue {config : Config} {electra : .p
       exitBalanceToConsume := fun _ => left, earliestExitEpoch := fun _ => epoch })
       firstOk churnOk folded
 
-/-- From Electra: exits run in turn on one state end where one exit of their sum would.
-
-The arithmetic is unbounded, so this holds even where one exit of the sum overflows.
-
-The queue adds the fewest epochs that hold the sum, each with one full churn.
-
-At least one exit runs, and the queue may start idle. -/
+/-- From Electra: exits run in turn on one state end where one exit of their sum would. -/
 theorem computeExitEpochAndUpdateChurn_foldlM_eq_count {config : Config}
+    -- From Electra, the exits of `amounts` run from `state` to `after`.
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
+    -- The first permitted epoch and the churn of exits per epoch.
     {first churn : UInt64}
+    -- The first permitted epoch is `first`; no hypothesis opens the queue there, so it may be idle.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimitAtFork config state = .ok churn) (nonempty : amounts ≠ [])
+    -- The churn of exits per epoch at this fork is `churn`.
+    (churnOk : exitChurnLimitAtFork config state = .ok churn)
+    -- At least one exit runs.
+    (nonempty : amounts ≠ [])
+    -- The exits of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state = .ok after) :
+    -- The queue opens at the later of its earliest open epoch and the first permitted epoch.
     let start := max (state.earliestExitEpoch electra) first
+    -- A queue that opens a new epoch has a full churn there, and else the churn left.
     let available := if state.earliestExitEpoch electra < start then churn
       else state.exitBalanceToConsume electra
+    -- The sum of the amounts is unbounded, so it may reach `2 ^ 64`.
     let total := (amounts.map UInt64.toNat).sum
+    -- The queue adds the fewest epochs that hold the sum, each with one full churn.
     let added := if total ≤ available.toNat then 0
       else (total - available.toNat - 1) / churn.toNat + 1
+    -- The exits end at the start plus those epochs, even where one exit of the sum overflows.
     (after.earliestExitEpoch electra).toNat = start.toNat + added ∧
+      -- The churn left plus the sum is the churn available plus a churn per added epoch.
       (after.exitBalanceToConsume electra).toNat + total =
         available.toNat + added * churn.toNat :=
   placeInChurnQueue_foldlM_eq_count nonempty (exitReservations_queue firstOk churnOk computed)
 
-/-- From Electra: exits run in turn on one state end by an epoch exactly when their sum fits.
-
-It fits when it is at most the churn available, plus one full churn per later epoch. -/
+/-- From Electra: exits run in turn on one state end by an epoch exactly when their sum fits. -/
 theorem computeExitEpochAndUpdateChurn_foldlM_le_iff {config : Config}
+    -- From Electra, the exits of `amounts` run from `state` to `after`.
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
+    -- The first permitted epoch and the churn of exits per epoch.
     {first churn : UInt64}
+    -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The churn of exits per epoch at this fork is `churn`.
     (churnOk : exitChurnLimitAtFork config state = .ok churn)
+    -- The exits of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state = .ok after)
+    -- The bound `epochs` counts epochs after the start.
     (epochs : Nat) :
+    -- The queue opens at the later of its earliest open epoch and the first permitted epoch.
     let start := max (state.earliestExitEpoch electra) first
+    -- A queue that opens a new epoch has a full churn there, and else the churn left.
     let available := if state.earliestExitEpoch electra < start then churn
       else state.exitBalanceToConsume electra
+    -- The exits end at most `epochs` epochs after the start.
     (after.earliestExitEpoch electra).toNat ≤ start.toNat + epochs ↔
+      -- That holds exactly when the sum is at most the churn available plus a full churn per epoch.
       (amounts.map UInt64.toNat).sum ≤ available.toNat + epochs * churn.toNat := by
   -- With no exit the state stays, and both sides hold.
   by_cases nonempty : amounts = []
@@ -216,17 +252,18 @@ theorem computeExitEpochAndUpdateChurn_foldlM_le_iff {config : Config}
       omega
     · omega
 
-/-- From Electra: if one exit of a sum succeeds, exits of its parts in turn give the same result.
-
-The parts are some amounts and one last amount, and their sum must stay below `2^64`.
-
-The result is the state after the last exit, and the epoch of that exit. -/
+/-- From Electra: if one exit of a sum succeeds, exits of its parts in turn give the same result. -/
 theorem computeExitEpochAndUpdateChurn_foldlM_of_add {config : Config}
+    -- From Electra, the parts are some amounts, which exit from `state` first.
     {electra : .pectra ≤ fork} {state : BeaconState preset fork} {amounts : List Gwei}
+    -- One last amount, and a result: the state after an exit and the epoch of that exit.
     {amount : Gwei} {result : BeaconState preset fork × Epoch}
+    -- The sum of the amounts and the last amount stays below `2 ^ 64`.
     (small : (amounts.map UInt64.toNat).sum + amount.toNat < 2 ^ 64)
+    -- One exit of that sum from `state` succeeds with `result`.
     (computed : computeExitEpochAndUpdateChurn config state electra
       (UInt64.ofNat ((amounts.map UInt64.toNat).sum + amount.toNat)) = .ok result) :
+    -- The exits of the amounts in turn, then the exit of the last amount, give `result` too.
     (amounts.foldlM (fun s amount =>
         Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state >>= fun s =>
       computeExitEpochAndUpdateChurn config s electra amount) = .ok result := by
@@ -242,17 +279,21 @@ theorem computeExitEpochAndUpdateChurn_foldlM_of_add {config : Config}
   rw [last]
   rfl
 
-/-- From Electra: at an idle queue, one exit of `2^64 - 1` Gwei overflows.
-
-The churn must be nonzero and must not divide `2^64 - 1`; an even churn never does.
-
-That amount is the largest 64-bit value, so this is a limit of the arithmetic of the queue. -/
+/-- From Electra: at an idle queue, one exit of `2^64 - 1` Gwei overflows. -/
 theorem computeExitEpochAndUpdateChurn_eq_overflow_of_not_dvd {config : Config}
+    -- From Electra, a state, its first permitted epoch and its churn of exits per epoch.
     {electra : .pectra ≤ fork} {state : BeaconState preset fork} {first churn : UInt64}
+    -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The churn of exits per epoch at this fork is `churn`.
     (churnOk : exitChurnLimitAtFork config state = .ok churn)
-    (positive : 0 < churn.toNat) (uneven : ¬ churn.toNat ∣ 2 ^ 64 - 1)
+    -- The churn is nonzero.
+    (positive : 0 < churn.toNat)
+    -- The churn does not divide `2 ^ 64 - 1`, and an even churn never does.
+    (uneven : ¬ churn.toNat ∣ 2 ^ 64 - 1)
+    -- The queue is idle: its earliest open epoch is before the first permitted epoch.
     (idle : (state.earliestExitEpoch electra).toNat < first.toNat) :
+    -- One exit of the largest 64-bit value fails: the arithmetic of the queue overflows.
     computeExitEpochAndUpdateChurn config state electra (UInt64.ofNat (2 ^ 64 - 1)) =
       .error (.arith .overflow) := by
   have small : churn.toNat < 2 ^ 64 := churn.toNat_lt
@@ -290,15 +331,21 @@ theorem computeExitEpochAndUpdateChurn_eq_overflow_of_not_dvd {config : Config}
     over (.inl nonzero) (.inr (by rw [Nat.add_mul] at different ⊢; omega))]
   rfl
 
-/-- From Electra: at an idle queue, one full churn and then the rest of `2^64 - 1` Gwei exit.
-
-The churn must be nonzero, and the last epoch must fit in 64 bits. -/
+/-- From Electra: at an idle queue, one full churn and then the rest of `2^64 - 1` Gwei exit. -/
 theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
+    -- From Electra, a state, its first permitted epoch and its churn of exits per epoch.
     {electra : .pectra ≤ fork} {state : BeaconState preset fork} {first churn : UInt64}
+    -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
-    (churnOk : exitChurnLimitAtFork config state = .ok churn) (positive : 0 < churn.toNat)
+    -- The churn of exits per epoch at this fork is `churn`.
+    (churnOk : exitChurnLimitAtFork config state = .ok churn)
+    -- The churn is nonzero.
+    (positive : 0 < churn.toNat)
+    -- The queue is idle: its earliest open epoch is before the first permitted epoch.
     (idle : (state.earliestExitEpoch electra).toNat < first.toNat)
+    -- The last epoch, `first` plus `floor((2 ^ 64 - 2) / churn)`, fits in 64 bits.
     (room : first.toNat + (2 ^ 64 - 2) / churn.toNat < 2 ^ 64) :
+    -- An exit of one full churn, then an exit of the rest of `2 ^ 64 - 1` Gwei, succeed.
     ∃ result, ([churn].foldlM (fun s amount =>
         Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state >>= fun s =>
       computeExitEpochAndUpdateChurn config s electra (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat))) =
@@ -358,13 +405,19 @@ theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
   rw [secondPart]
   rfl
 
+-- When consolidations run in turn on a state, its queue moves as the arithmetic queue fold does.
 private theorem consolidationReservations_queue {config : Config} {electra : .pectra ≤ fork}
+    -- The states, the amounts, the first permitted epoch and the churn per epoch.
     {state after : BeaconState preset fork} {amounts : List Gwei} {first churn : UInt64}
+    -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The churn of consolidations per epoch at this fork is `churn`.
     (churnOk : getConsolidationChurnLimit config state = .ok churn)
+    -- The consolidations of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeConsolidationEpochAndUpdateChurn config s electra amount)
       state = .ok after) :
+    -- The queue fold over the amounts goes from the queue of `state` to that of `after`.
     amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount)
       (state.earliestConsolidationEpoch electra, state.consolidationBalanceToConsume electra) =
         .ok (after.earliestConsolidationEpoch electra,
@@ -384,38 +437,46 @@ private theorem consolidationReservations_queue {config : Config} {electra : .pe
   -- So the first permitted epoch and the churn stay fixed.
   exact ⟨ready, by rw [firstSame, churnSame]; exact run.placed⟩
 
-/-- Consolidation reservations spend their sum, with one full churn per later queue epoch.
-
-The reserved balance plus the churn left equals the churn left at the start plus those churns.
-
-The earliest open epoch at the start must be no earlier than the first permitted epoch. -/
+/-- Consolidation reservations spend their sum, with one full churn per later queue epoch. -/
 theorem computeConsolidationEpochAndUpdateChurn_foldlM_spend {config : Config}
+    -- From Electra, the consolidations of `amounts` run from `state` to `after`.
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
+    -- The first permitted epoch and the churn of consolidations per epoch.
     {first churn : UInt64}
+    -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The earliest open epoch at the start is no earlier than the first permitted epoch.
     (open_ : first ≤ state.earliestConsolidationEpoch electra)
+    -- The churn of consolidations per epoch at this fork is `churn`.
     (churnOk : getConsolidationChurnLimit config state = .ok churn)
+    -- The consolidations of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeConsolidationEpochAndUpdateChurn config s electra amount)
       state = .ok after) :
+    -- The churn left plus the sum is the churn left at the start plus a churn per epoch moved.
     (after.consolidationBalanceToConsume electra).toNat + (amounts.map UInt64.toNat).sum =
       (state.consolidationBalanceToConsume electra).toNat +
         ((after.earliestConsolidationEpoch electra).toNat -
           (state.earliestConsolidationEpoch electra).toNat) * churn.toNat :=
   placeInChurnQueue_foldlM_spend open_ (consolidationReservations_queue firstOk churnOk computed)
 
-/-- Consolidations up to an epoch fit the churn left at the start, plus a churn per later epoch.
-
-This also holds for an idle queue, whose earliest open epoch is before the first permitted one. -/
+/-- Consolidations up to an epoch fit the churn left at the start, plus a churn per later epoch. -/
 theorem computeConsolidationEpochAndUpdateChurn_foldlM_le {config : Config}
+    -- From Electra, the consolidations of `amounts` run from `state` to `after`.
     {electra : .pectra ≤ fork} {state after : BeaconState preset fork} {amounts : List Gwei}
+    -- The first permitted epoch, the churn of consolidations per epoch and a last epoch `horizon`.
     {first churn horizon : UInt64}
+    -- The first permitted epoch is `first`; no hypothesis opens the queue there, so it may be idle.
     (firstOk : computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first)
+    -- The churn of consolidations per epoch at this fork is `churn`.
     (churnOk : getConsolidationChurnLimit config state = .ok churn)
+    -- The consolidations of the amounts, run in turn from `state`, succeed and end at `after`.
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeConsolidationEpochAndUpdateChurn config s electra amount)
       state = .ok after)
+    -- The earliest open epoch at the end is at most `horizon`.
     (placed : after.earliestConsolidationEpoch electra ≤ horizon) :
+    -- The sum is at most the churn left at the start plus a churn per epoch up to `horizon`.
     (amounts.map UInt64.toNat).sum ≤ (state.consolidationBalanceToConsume electra).toNat +
       (horizon.toNat - (state.earliestConsolidationEpoch electra).toNat) * churn.toNat := by
   have budget := placeInChurnQueue_foldlM_le

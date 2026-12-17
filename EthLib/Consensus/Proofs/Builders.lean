@@ -275,19 +275,17 @@ theorem Preset.PaymentQuorumPositive.slotsPerEpoch_bounds
     have := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat two
     omega
 
-/-- The quorum of a payment is computed exactly when the total active balance `T` and a product are.
-
-The product is the share of one slot `floor(T / SLOTS_PER_EPOCH)` times the numerator.
-
-It must be below `2^64`.
-
-The quorum is then that product over the denominator, rounded down. -/
+/-- The quorum of a payment is computed exactly when the total active balance and a product are. -/
 theorem getBuilderPaymentQuorumThreshold_eq_ok_iff {state : BeaconState preset fork}
     {quorum : Gwei} :
+    -- The quorum of the state is `quorum` exactly when the three facts below hold.
     getBuilderPaymentQuorumThreshold state = .ok quorum ↔
+      -- The total active balance `T` is computed.
       ∃ total, getTotalActiveBalance state = .ok total ∧
+        -- The share of one slot `floor(T / SLOTS_PER_EPOCH)` times the numerator is below `2 ^ 64`.
         (total / preset.SLOTS_PER_EPOCH).toNat * BUILDER_PAYMENT_THRESHOLD_NUMERATOR.toNat <
           2 ^ 64 ∧
+        -- The quorum is that product over the denominator, rounded down.
         quorum = total / preset.SLOTS_PER_EPOCH * BUILDER_PAYMENT_THRESHOLD_NUMERATOR /
           BUILDER_PAYMENT_THRESHOLD_DENOMINATOR := by
   simp only [getBuilderPaymentQuorumThreshold, bind_ok_iff, liftArith, mapError_ok_iff,
@@ -348,16 +346,17 @@ theorem getBuilder_initiateBuilderExit {config : Config} {state after : BeaconSt
   obtain ⟨inside, rfl⟩ := setBuilder_ok set
   simp [getBuilder, BeaconState.putBuilder, inside]
 
-/-- A builder exit succeeds exactly when the index names a builder and the epoch fits.
-
-The epoch is the current epoch plus the delay, and must be below `2^64`.
-
-The state then holds that builder with that withdrawable epoch, and nothing else changes. -/
+/-- A builder exit succeeds exactly when the index names a builder and the epoch fits. -/
 theorem initiateBuilderExit_eq_ok_iff {config : Config} {state after : BeaconState preset fork}
+    -- The fork is Gloas or later, so the state holds the registry of builders of EIP-7732.
     {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} :
+    -- The exit of the builder at `index` gives `after` exactly when the three facts below hold.
     initiateBuilderExit config state gloas index = .ok after ↔
+      -- The index names a builder of the registry.
       ∃ inside : index.toNat < (state.builders gloas).data.size,
+        -- The current epoch plus the withdrawability delay is below `2 ^ 64`.
         (getCurrentEpoch state).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64 ∧
+          -- In `after`, that sum is the withdrawable epoch of the builder, and nothing else moves.
           after = state.putBuilder gloas index.toNat inside
             { (state.builders gloas).data[index.toNat] with
               withdrawableEpoch :=
@@ -444,15 +443,18 @@ theorem isActiveBuilder_initiateBuilderExit {config : Config}
     omega
   simp [isActiveBuilder, exited, bind, Except.bind, pure, Except.pure, far]
 
-/-- Settling a payment empties its position and queues its withdrawal if its amount is positive.
-
-The position must be one of the pending payments. -/
+/-- Settling a payment empties its position and queues its withdrawal if its amount is positive. -/
 theorem settleBuilderPayment_spec {state after : BeaconState preset fork}
+    -- The fork is Gloas or later, so the state holds the builder payments of EIP-7732.
     {gloas : .glamsterdam ≤ fork} {paymentIndex : UInt64}
+    -- Settling the payment at `paymentIndex` succeeds with the state `after`.
     (computed : settleBuilderPayment state gloas paymentIndex = .ok after) :
+    -- The position is one of the `2 * SLOTS_PER_EPOCH` pending payments.
     ∃ inRange : paymentIndex.toNat < 2 * preset.SLOTS_PER_EPOCH.toNat,
+      -- In `after`, that position holds the payment of no bid, and the other payments stay.
       after.builderPendingPayments gloas =
           (state.builderPendingPayments gloas).set paymentIndex.toNat .empty inRange ∧
+        -- Its withdrawal joins the end of the builder withdrawals when its amount is positive.
         (after.builderPendingWithdrawals gloas).data.toList =
           (state.builderPendingWithdrawals gloas).data.toList ++
             let payment := (state.builderPendingPayments gloas)[paymentIndex.toNat]

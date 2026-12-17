@@ -26,25 +26,32 @@ variable {preset : Preset} {fork : Base.Fork} {config config' : Config}
   {parentRequests : ExecutionRequests preset fork} {signed : SignedExecutionPayloadBid preset fork}
   {dependentRoot : Root} {known : ProposerPreferences}
 
-/-- A validated bid of positive value, once processed in a block, records its pending payment.
-
-It pays the bid's value from the bid's builder to the fee recipient of the proposer's preferences.
-
-Those are the preferences for the slot of the bid and the dependent root of its epoch.
-
-No hypothesis relates the state of the validation to the state of the block. -/
+/-- A validated bid of positive value, once processed in a block, records its pending payment. -/
 theorem pendingPayment_of_validateBid
+    -- The proposer accepts the bid.
     (valid : validateBid config checks store state gloas parentHash preferences parentGasLimit
       parentRequests signed = .ok ())
+    -- On the chain of the parent root of the bid, its epoch has the dependent root `dependentRoot`.
     (dependent : store.getShufflingDependentRoot signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The proposer's preferences for the slot of the bid and that root are `known`.
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
+    -- A block processes the bid from `state'`, which no hypothesis relates to `state`.
     (processed : processExecutionPayloadBid config' checks' state' gloas signed = .ok post)
+    -- The bid has a positive value.
     (positive : 0 < signed.message.value) :
+    -- The bid's slot has a position in the pending payments, in their second epoch.
     ∃ position proposer, bidPaymentPosition preset signed.message.slot = .ok position ∧
+      -- The block has a proposer.
       getBeaconProposerIndex state' = .ok proposer ∧
+      -- The block records a payment at that position.
       (post.builderPendingPayments gloas)[position] =
-        ⟨0, ⟨known.feeRecipient, signed.message.value, signed.message.builderIndex⟩, proposer⟩ := by
+        -- No attester weight supports it yet.
+        ⟨0,
+          -- It pays the bid's value from the bid's builder to the fee recipient of the preferences.
+          ⟨known.feeRecipient, signed.message.value, signed.message.builderIndex⟩,
+          -- It names that proposer.
+          proposer⟩ := by
   obtain ⟨-, recorded, record, rfl⟩ := processExecutionPayloadBid_ok processed
   -- The proposer's check gives only that the bid names the fee recipient of the preferences.
   --

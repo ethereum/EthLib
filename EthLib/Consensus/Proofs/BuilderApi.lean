@@ -320,17 +320,18 @@ theorem BeaconBlock.computeSigningRoot_blind {block : BeaconBlock preset fork}
     computeSigningRoot blinded domain = computeSigningRoot block domain := by
   simp [computeSigningRoot, BeaconBlock.hashTreeRoot_blind made]
 
-/-- From Bellatrix to Fulu, a signature verifies on a blinded block exactly as on its full block.
-
-The full block must name the proposer of the state, which the blinded check reads from the state.
-
-Both checks then read the same key, the same domain and the same signing root. -/
+/-- From Bellatrix to Fulu, a signature verifies on a blinded block exactly as on its full block. -/
 theorem verifyBlindedBlockSignature_blind {config : Config} {checks : SignatureChecks}
+    -- The state, the full block and the fork range of the builder API.
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {range : HasBuilderApi fork} {blinded : BlindedBeaconBlock preset fork}
+    -- The blinded block is the full block with the header of its payload.
     (made : block.blind range = .ok blinded)
+    -- The full block names the proposer of the state, which the blinded check reads.
     (proposer : getBeaconProposerIndex state = .ok block.proposerIndex)
+    -- The signature is arbitrary.
     (signature : Cryptography.Bls.BLSSignature) :
+    -- Both checks read the same key, the same domain and the same signing root, so they agree.
     verifyBlindedBlockSignature config checks state ⟨blinded, signature⟩ =
       verifyBlockSignature config checks state ⟨block, signature⟩ := by
   simp [verifyBlindedBlockSignature, verifyBlockSignature, proposer, liftAccessor,
