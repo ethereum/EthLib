@@ -2433,6 +2433,10 @@ def rpc_serve_testing(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]]
     """Answer requests from the chain that the arguments build, with the testing methods."""
     ...
 
+def rpc_serve_subscriptions(steps: list[tuple[tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], int, bool], list[str], list[str]]] | tuple[tuple[tuple[dict[str, Any], bytes, list[tuple[str, bytes]] | tuple[tuple[str, bytes], ...], tuple[bytes, bytes, bytes], int, bool], list[str] | tuple[str, ...], list[str] | tuple[str, ...]], ...], /) -> list[tuple[list[str], list[str | None]]]:
+    """Answer requests from a node with subscriptions, over a sequence of chains and pool arrivals."""
+    ...
+
 def rpc_encode_block_access_list(value: object, /) -> bytes:
     """Encode a block access-list JSON value as its EIP-7928 RLP bytes."""
     ...

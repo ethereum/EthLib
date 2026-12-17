@@ -11,7 +11,7 @@ from ethlib.execution import rpc
 from ethlib.serialization import rlp
 from raising import raises
 
-from .chain import FIXTURES, read_fixture, replay_chain, scalar
+from .chain import FIXTURES, POOL_KEY, pool_transfer, read_fixture, replay_chain, scalar
 
 # The fixture of txpool_content: five transactions of three senders, all listed as pending.
 CONTENT: Final = read_fixture(FIXTURES / "txpool_content" / "get-content.io")
@@ -24,9 +24,6 @@ CONTENT_FROM: Final = read_fixture(FIXTURES / "txpool_contentFrom" / "get-conten
 
 # The sender of the content fixture with nonces 1, 2 and 3; its account has nonce 0 at the head.
 SENDER: Final = "0x0c2c51a0990aee1d73c1228de158688341557508"
-
-# A key whose account does not exist on the test chain, so its next nonce is 0.
-KEY: Final = bytes(31) + b"\x07"
 
 
 def _pool_objects() -> list[dict[str, Any]]:
@@ -70,32 +67,6 @@ def _lower_keys(by_address: dict[str, Any]) -> dict[str, Any]:
     return {address.lower(): by_nonce for address, by_nonce in by_address.items()}
 
 
-def _legacy(nonce: int, value: int = 0) -> dict[str, Any]:
-    """A legacy transaction of KEY without a chain, signed, as a transaction object."""
-    to = bytes(19) + b"\x01"
-    fields = [nonce, 10**9, 21_000, to, value, b""]
-    items = [b if isinstance(b, bytes) else _int_bytes(b) for b in fields]
-    signature = secp256k1.sign(KEY, keccak256(rlp.encode(items)))
-    r, s, v = signature[:32], signature[32:64], signature[64]
-    return {
-        "type": "0x0",
-        "nonce": hex(nonce),
-        "gasPrice": hex(10**9),
-        "gas": hex(21_000),
-        "to": "0x" + to.hex(),
-        "value": hex(value),
-        "input": "0x",
-        "v": hex(27 + v),
-        "r": hex(int.from_bytes(r, "big")),
-        "s": hex(int.from_bytes(s, "big")),
-    }
-
-
-def _int_bytes(n: int) -> bytes:
-    """The big-endian bytes of a number without leading zeros, as RLP writes a scalar."""
-    return n.to_bytes((n.bit_length() + 7) // 8, "big")
-
-
 def test_content_of_the_fixture_pool() -> None:
     """The transactions of the content fixture split by the nonces of their senders at the head.
 
@@ -129,8 +100,8 @@ def test_content_from_fixture() -> None:
 @given(st.lists(st.integers(min_value=0, max_value=7), max_size=6))
 def test_pending_nonces_run_from_the_account_nonce(nonces: list[int]) -> None:
     """The pending nonces run from 0 without a gap in the pool, and the other nonces queue."""
-    sender = "0x" + secp256k1.address(KEY).hex()
-    pool = [_legacy(nonce, value=index) for index, nonce in enumerate(nonces)]
+    sender = "0x" + secp256k1.address(POOL_KEY).hex()
+    pool = [pool_transfer(nonce, value=index)[0] for index, nonce in enumerate(nonces)]
     (got,) = _serve(pool, [_request("txpool_contentFrom", [sender])])
     run = 0
     while run in nonces:
@@ -143,8 +114,8 @@ def test_pending_nonces_run_from_the_account_nonce(nonces: list[int]) -> None:
 
 def test_the_first_transaction_of_a_nonce_is_listed() -> None:
     """Of two transactions with the same sender and nonce, the pool lists the first."""
-    sender = "0x" + secp256k1.address(KEY).hex()
-    first, second = _legacy(0, value=1), _legacy(0, value=2)
+    sender = "0x" + secp256k1.address(POOL_KEY).hex()
+    first, second = pool_transfer(0, value=1)[0], pool_transfer(0, value=2)[0]
     (got,) = _serve([first, second], [_request("txpool_contentFrom", [sender])])
     assert got["result"]["pending"]["0"]["value"] == "0x1"
     assert got["result"]["queued"] == {}
@@ -158,16 +129,16 @@ def test_status_takes_no_parameter() -> None:
 
 def test_a_gap_queues_the_nonces_after_it() -> None:
     """With nonces 0, 1, 2 and 4 of an account at nonce 0, three are pending and one is queued."""
-    pool = [_legacy(nonce) for nonce in (0, 1, 2, 4)]
+    pool = [pool_transfer(nonce)[0] for nonce in (0, 1, 2, 4)]
     (got,) = _serve(pool, [_request("txpool_status", [])])
     assert got["result"] == {"pending": "0x3", "queued": "0x1"}
 
 
 def _typed(type_: int, fields: list[rlp.Item]) -> tuple[bytes, dict[str, str]]:
-    """A typed transaction of KEY with its fields, signed, and the fields of its signature."""
-    signature = secp256k1.sign(KEY, keccak256(bytes([type_]) + rlp.encode(fields)))
+    """A typed transaction of POOL_KEY with its fields, signed, and the fields of its signature."""
+    signature = secp256k1.sign(POOL_KEY, keccak256(bytes([type_]) + rlp.encode(fields)))
     r, s, v = signature[:32], signature[32:64], signature[64]
-    raw = bytes([type_]) + rlp.encode(fields + [_int_bytes(v), r.lstrip(b"\0"), s.lstrip(b"\0")])
+    raw = bytes([type_]) + rlp.encode(fields + [scalar(v), r.lstrip(b"\0"), s.lstrip(b"\0")])
     r_hex, s_hex = hex(int.from_bytes(r)), hex(int.from_bytes(s))
     return raw, {"yParity": hex(v), "v": hex(v), "r": r_hex, "s": s_hex}
 
@@ -180,10 +151,10 @@ def test_blob_and_set_code_transactions_list_their_fields() -> None:
 
     # Chain, nonce, priority fee 1, maximum fee 10 gwei, gas 100000, recipient, no value, no input.
     def head(nonce: int) -> list[rlp.Item]:
-        fees = [_int_bytes(1), _int_bytes(10**10), _int_bytes(100_000)]
-        return [scalar(chain_id), _int_bytes(nonce), *fees, to, b"", b"", []]
+        fees = [scalar(1), scalar(10**10), scalar(100_000)]
+        return [scalar(chain_id), scalar(nonce), *fees, to, b"", b"", []]
 
-    blob, blob_signature = _typed(3, [*head(0), _int_bytes(7), [versioned]])
+    blob, blob_signature = _typed(3, [*head(0), scalar(7), [versioned]])
     # The pool does not check an authorization, so any signature values serve.
     authorization: list[rlp.Item] = [scalar(chain_id), delegate, b"", b"", b"\x01", b"\x02"]
     set_code, code_signature = _typed(4, [*head(1), [authorization]])
@@ -201,7 +172,7 @@ def test_blob_and_set_code_transactions_list_their_fields() -> None:
         {"chainId": hex(chain_id), "address": "0x" + delegate.hex(), "nonce": "0x0"}
         | {"yParity": "0x0", "r": "0x1", "s": "0x2"}
     ]
-    sender = "0x" + secp256k1.address(KEY).hex()
+    sender = "0x" + secp256k1.address(POOL_KEY).hex()
     (got,) = _serve([blob_object, code_object], [_request("txpool_contentFrom", [sender])])
     pending = got["result"]["pending"]
     # Outside a block the block fields are null and the gas price is the most fee per gas.
@@ -213,7 +184,7 @@ def test_blob_and_set_code_transactions_list_their_fields() -> None:
 
 def test_a_pool_transaction_without_a_sender_is_refused() -> None:
     """A pool transaction whose signature names no sender is a bad input, not a node error."""
-    bad = _legacy(0) | {"r": "0x0"}
+    bad = pool_transfer(0)[0] | {"r": "0x0"}
     with raises(rpc.RpcError, "pool: pool transaction: the sender is not recovered") as error:
         _serve([bad], [_request("txpool_status", [])])
     assert error.value.code == 32602
