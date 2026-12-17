@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Casper FFG accountable safety on the beacon chain applies to a fork: two validated runs from a shared state `x`, at Electra or later, that finalize conflicting checkpoints ([#6526](https://github.com/ethereum/EthLib/pull/6526)).
+  `accountable_safety_slack_of_forked_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives each branch its own weights and active sets, with no assumed run to each weight state; its caller bounds per branch are `RunWindowBounds` (new).
+  The agreement of the branches on the active sets of the checkpoints that both weigh late, the order on blocks under which the finalized blocks conflict, and the bounds on the slashed terms and the inherited exits stay caller assumptions.
+  `exists_forkedSets` (new, same file) builds the maps of sets that the theorem takes from that agreement.
+  `SlackLink.congr_sets` and `SlackFinalized.congr_sets` (new, `Consensus/Proofs/Models/Ffg/Monotonicity.lean`) move a derivation to sets that agree wherever a checkpoint has a weight.
+  `Run.contains_append_right_of_le_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) shows that a step of a run through `x` that leaves an epoch at or after that of `x` lies on the part after `x`.
+  `Run.consolidationSites_append` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is now public.
+  No existing statement changes.
 - In Lean, the step of an honest proposer in builder reveal safety of EIP-7732: it builds on the full node of a block of the previous slot whose payload its payload committee saw on time and available, when the head of its store goes through that block (Part 3 of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) gives the parent root and the parent block hash of the bid of the proposal.
   `processBlock_paymentRelease_of_full` (new, `Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) shows that a block whose bid builds on the latest bid queues exactly the withdrawal of the payment of its parent, when the window holds that payment with a positive amount, or has left it while its bid has a value.

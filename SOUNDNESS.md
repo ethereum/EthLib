@@ -7748,7 +7748,7 @@ A slashed validator leaves through the exit churn, which the departure queues bo
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
 The unslashed active stake at `x` is at most three times the stake of those slashable validators that are unslashed at `x`, plus twice a bound `b`, all under the effective balances of `x`.
 It covers one chain: the sets and weights of every checkpoint come from the chain from `first` to `last`, so each slack-justified checkpoint other than genesis names a root that the chain records.
-Under the ancestry of roots, two such checkpoints conflict only when roots collide, though no theorem states it; a theorem for two chains, as `accountable_safety` (`Consensus/Proofs/DirectSafety/Safety.lean`) gives for direct safety, is open.
+Under the ancestry of roots, two such checkpoints conflict only when roots collide, though no theorem states it; the form over two runs below states the theorem for a fork, under an order on blocks that the caller supplies.
 The bound `b` is the a priori drift `forkDrift` of the window, plus `slashed`, plus twice the queue terms, `inherited` and `rise`.
 The queue term of each queue is the larger of its cap plus `big` and its churn left at `x`.
 `exists_state_of_mem_justifyingBalances` (`Consensus/Proofs/Transition/FfgSlackActive.lean`) opens each weight of a checkpoint once, as the state on the chain and the epoch that both bounds read.
@@ -7766,6 +7766,41 @@ No theorem derives that fact.
 The assumption can hold when `x` is a state of the chain whose epoch is at most the lower one, since every such state is then `x` or comes after it.
 Each block step of the chain after `x` must also be validated with no upgrade due, as a step of a run requires.
 For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.
+
+`accountable_safety_slack_of_forked_runs` (same file) gives the same bound for a fork: one validated run from genesis to `x`, and two validated runs from `x` to `left` and to `right`.
+The two checkpoints are the finalized checkpoints of `left` and `right`, whose blocks conflict; let `lo` and `hi` be the smaller and the larger of their epochs.
+The window from `lo` to `hi` starts at or after the current epoch of `x` and ends by `high`, and the two justified checkpoints that the theorem returns lie in it.
+When `x` is the last common state, a real fork meets the start of the window: both finalized blocks come after the last common block, so their epochs are at least that of `x`.
+The guard of the window at `x` (`forkGuardAt`) takes the churns of Gloas when the window may reach Gloas, as in the chain form.
+Each branch finalizes its checkpoint under its own weights, `Run.checkpointWeights` (`Consensus/Proofs/Transition/FfgRun.lean`), and its own votes, by `Run.slackFinalized`.
+The theorem joins the two derivations under the unions of the weights and of the votes, by `SlackFinalized.union` (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
+That union needs one map of sets for both branches.
+The caller gives maps `V` and `U` that take, on each checkpoint that a branch weighs, the active sets of the last state of that branch.
+`SlackFinalized.congr_sets` (same file) moves each derivation to these maps, since a slack link reads the sets of its target only, and its target has a weight.
+So a checkpoint that both branches weigh must have one active set, and one next active set, on both branches; otherwise no maps meet the premises and the theorem says nothing.
+Call the current epoch of `x` plus `MAX_SEED_LOOKAHEAD` the fixed epoch of `x` (`activityFixedEpoch`).
+This holds for a checkpoint whose epoch plus one is at most the fixed epoch of `x`, which includes every checkpoint that the run to `x` weighs (`activeSetAt_eq_of_chainSteps`, `Consensus/Proofs/Transition/FfgSlackActive.lean`).
+For a later checkpoint that both branches weigh after `x`, it holds when the root of that checkpoint names one block on both branches, which holds unless block roots collide; no theorem derives it.
+When `x` is the last common state of the two branches, their first steps differ, so one of them is a block at the slot of `x`, since a slot step is determined by its state.
+Then a checkpoint that both branches weigh, whose next epoch is past the fixed epoch of `x`, needs two blocks with one root.
+So the premise reduces to a statement on collisions: no such checkpoint is weighed by both branches.
+`exists_forkedSets` (same file) builds the maps from the agreement of the branches on the checkpoints that both weigh past the fixed epoch of `x`, and derives the earlier ones.
+No lemma yet derives that agreement from a statement on collisions.
+Each weight is read from the state before a step of its branch that leaves its epoch.
+`Run.contains_append_right_of_le_epoch` (`Consensus/Proofs/Transition/Trace.lean`) places that step after `x`, since it leaves an epoch at or after that of `x`.
+So the run after `x` splits at that step, and its first part is the run from `x` to the state of the weight; no premise asks for that run.
+The caller bounds of each branch (`RunWindowBounds`) are those of the chain form, asked of the run after `x` and with one set of constants for both branches.
+The inherited, rise and slashed bounds are asked where that run leaves an epoch, for each epoch from `lo` to `hi` that the state reads.
+The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
+From Gloas the registry of the last state bounds that of every such state, since the registry only grows.
+The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
+The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
+The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
+No theorem yet defines that order or derives the conflict of the two finalized blocks under it with a named collision, so no concrete fork discharges the conflict premise yet.
+
+The two slashed terms stay a caller bound, as above.
+After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
+The slashable stake counts only validators unslashed at `x`, whose keys both branches share, and a new index counts as change.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.

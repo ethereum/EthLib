@@ -7,6 +7,8 @@ import EthLib.Consensus.Proofs.Models.Ffg.PlausibleLiveness
 /-!
 # Proofs: adding votes and allowed weights preserves Casper FFG finality
 
+So does a change of the validator sets where no checkpoint has a weight.
+
 The definitions of justification and finalization follow Gasper §4.4 and Definition 4.9.
 
 The paper is [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
@@ -59,5 +61,20 @@ theorem SlackFinalized.union {c₁ c₂ : Checkpoint β}
       SlackFinalized V U (fun c => W c ∪ W' c) genesis (votes ∪ votes') c₂ :=
   ⟨first.mono (fun _ => Set.subset_union_left) Set.subset_union_left,
     second.mono (fun _ => Set.subset_union_right) Set.subset_union_right⟩
+
+/-- A slack link holds under sets that agree on its target, when the target has a weight. -/
+theorem SlackLink.congr_sets {V' U' : Checkpoint β → Finset ν} {s t : Checkpoint β}
+    (agree : (W t).Nonempty → V' t = V t ∧ U' t = U t)
+    (linked : SlackLink V U W votes s t) : SlackLink V' U' W votes s t := by
+  -- The witness weight shows that the target has a weight, so both sets agree there.
+  obtain ⟨epochs, chain, w, allowed, bound⟩ := linked
+  obtain ⟨sameV, sameU⟩ := agree ⟨w, allowed⟩
+  exact ⟨epochs, chain, w, allowed, sameV.symm ▸ sameU.symm ▸ bound⟩
+
+/-- A slack-finalized checkpoint stays so under sets that agree wherever a checkpoint has weight. -/
+theorem SlackFinalized.congr_sets {V' U' : Checkpoint β → Finset ν} {c : Checkpoint β}
+    (agree : ∀ c, (W c).Nonempty → V' c = V c ∧ U' c = U c)
+    (finalized : SlackFinalized V U W genesis votes c) : SlackFinalized V' U' W genesis votes c :=
+  finalized.imp fun linked => linked.congr_sets (agree _)
 
 end EthLib.Consensus.Models.Ffg
