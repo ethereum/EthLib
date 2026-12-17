@@ -51,6 +51,29 @@ The theorems about a module live under `Proofs/` in its layer, and the C exports
 
 [`SOUNDNESS.md`](SOUNDNESS.md) says what the proofs establish, and what each use of EthLib trusts on top of them.
 
+## PQ registration records
+
+At Heze, validators and builders register post-quantum (PQ) material for the later switch to leanXMSS signatures.
+EthLib uses the records of [EIP-8483 at `03b1c726`](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#pq-registration-request).
+The [contract tests](bindings/python/tests/blocks/test_pq_registration_predeploys.py) check the code hashes and initial storage against Hegotá devnet 0.
+The [PQ vectors](tests/consensus/pq/README.md#how-the-cases-were-produced) test the switch to leanXMSS separately.
+[Fixture pins](tests/sources.toml) and [generators](tests/generators.toml) identify the revisions and tools for each suite.
+
+Each record starts with a 20-byte address and a 48-byte BLS public key.
+The sizes below exclude the type byte that precedes each list of records, `0x05` for validators and `0x06` for builders.
+Only the first row describes EthLib.
+
+| Revision | Validator record | Builder record | leanXMSS public key or message | Signature |
+| --- | ---: | ---: | ---: | ---: |
+| [PQ vectors at `ba67f6b0`](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/heze/beacon-chain.md#validatorpqregistrationrequest) | 140 bytes | 104 bytes | 36 bytes | [1,894 bytes](https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/formal/Statement/LeanXmss.lean#L20-L26) |
+| [PQ at `4aa9b2e5`](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/heze/beacon-chain.md#validatorpqregistrationrequest) | 148 bytes | 108 bytes | 40 bytes | [2,264 bytes](https://github.com/ethereum/consensus-specs/blob/4aa9b2e5dcb4062f6314ec48a780c80ff5673287/specs/_features/pq/beacon-chain.md#xmss) |
+| [Heze and Izar at `2c9db45b`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/heze/beacon-chain.md#validatorpqregistrationrequest) | 150 bytes | 108 bytes | 40 bytes | [2,264 bytes](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/izar/beacon-chain.md#xmss) |
+
+After the BLS key, EthLib's [validator record](tests/consensus/ssz_static/minimal/heze/ssz_static/ValidatorPQRegistrationRequest/ssz_random/case_0) holds a 36-byte leanXMSS public key and a 36-byte commitment to the validator's randomness.
+The [builder record](tests/consensus/ssz_static/minimal/heze/ssz_static/BuilderPQRegistrationRequest/ssz_random/case_0) omits the commitment.
+With 40 bytes each for the leanXMSS key and commitment, the validator record has 148 bytes.
+The [150-byte format of EIP-8483](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8483.md#pq-registration-request) adds a two-byte sweep threshold and also admits consolidation requests.
+
 ## PQ signature checks in Python
 
 For post-quantum (PQ) aggregate verification, use Python 3.11 or later and install the `pq` extra.
@@ -65,6 +88,13 @@ The bindings follow the [pinned PQ reference](https://github.com/ethereum/consen
 They verify each individual signature at the leaf it names.
 A protocol 6 aggregate proof binds each attester's key to the signed message and omits the leaf index.
 A successful check cannot tell you whether an attester used the permitted leaf.
+
+The [pinned validator guide](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/validator.md#protection-best-practices) leaves the choice of a fresh leaf to the signer.
+The signer must account for earlier uses of the key, including [leaf zero for the registration proof of possession](https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#reusing-leaf-0-for-proofs-of-possession).
+The [150-byte revision of EIP-8483](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8483.md#reusing-a-leaf-for-proofs-of-possession) accepts a proof at any leaf, so a signer must know which leaf the registration tool used.
+
+[Draft EIP-8559](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8559.md#motivation) also assumes signer choice.
+Its [rules for importing signing history](https://github.com/ethereum/EIPs/blob/328e598145cc640e765827db7f8ce2dca4a0ed9c/EIPS/eip-8559.md#conditions) do not resolve which leaves a consensus verifier should accept.
 
 If the package is missing or uses another protocol, the call raises an exception when it needs an aggregate proof.
 Any other failure of the verifier, except a malformed or rejected proof, also raises.

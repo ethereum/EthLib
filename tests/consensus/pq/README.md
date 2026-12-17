@@ -102,6 +102,17 @@ The [pinned PQ reference](https://github.com/ethereum/consensus-specs/blob/ba67f
 Its aggregate statements contain public keys and a message.
 This matches leanVM protocol 6 and leaves the [leaf rule of draft EIP-8530](../../../README.md#pq-signature-checks-in-python) unchecked.
 
+The [basic proposer slashing](minimal/pq/operations/proposer_slashing/pyspec_tests/basic) contains two signed headers for slot 0.
+The [reference test helper](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/tests/core/pyspec/eth_consensus_specs/test/helpers/signatures.py#L4-L15) signs both headers at leaf 1.
+The generator reuses this leaf to speed up tests.
+A validator must never sign two different messages at the same leaf.
+
+On Python 3.11 and later, the test signs the first header again at leaf 1023 instead of leaf 1.
+It uses py-lean-pq 0.23.0 and the generator's [test key for proposer 63](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/tests/core/pyspec/eth_consensus_specs/test/helpers/keys.py#L15-L26).
+The [key helper](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/tests/core/pyspec/eth_consensus_specs/utils/xmss.py#L14-L72) writes 64 as a 32-byte big-endian seed and limits this test key to its first 1,024 leaves.
+Either signature gives the same post state.
+Changing only the four-byte little-endian leaf index makes the signature fail.
+
 ## How the cases were produced
 
 The cases come from the reference tests of `ethereum/consensus-specs`, branch `pq`, at commit `ba67f6b06e2bfd082f0b70688c47b55c01b75a63`.

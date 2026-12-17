@@ -7,9 +7,11 @@ import pytest
 from ruamel.yaml import YAML
 
 import archives
+import yaml_values
 from ethlib import consensus
 from ethlib.errors import SszError
 from ethlib.networking import snappy
+from json_values import as_object, as_str
 from raising import raises, raises_shape
 
 from .containers import CASE_FORKS, CONTAINERS, FORKS, case_forks
@@ -184,15 +186,32 @@ def test_unknown_container():
 
 
 @pytest.mark.parametrize(
-    "container, size",
-    [("ValidatorPQRegistrationRequest", 140), ("BuilderPQRegistrationRequest", 104)],
+    "container, size, wider",
+    [
+        ("ValidatorPQRegistrationRequest", 140, (148, 150)),
+        ("BuilderPQRegistrationRequest", 104, (108,)),
+    ],
 )
-def test_pq_registration_request_size(container, size):
-    # EIP-8483 gives each request the fixed size of the record of its predeploy contract.
-    _, encoded = consensus.ssz_static("minimal", "hegota", container, bytes(size))
+@pytest.mark.parametrize("fork", ["hegota", "pq"])
+def test_pq_registration_request_size(
+    fork: str, container: str, size: int, wider: tuple[int, ...]
+) -> None:
+    _, encoded = consensus.ssz_static("minimal", fork, container, bytes(size))
     assert encoded == bytes(size)
-    with raises(SszError, f"input rejected: EthLib.Serialization.Ssz.Err.scope {size} {size - 1}"):
-        consensus.ssz_static("minimal", "hegota", container, bytes(size - 1))
+    # Both forks decode the same Heze record, without the execution request type byte.
+    case = FILES / "minimal" / "heze" / "ssz_static" / container / "ssz_random" / "case_0"
+    record = snappy.decompress((case / "serialized.ssz_snappy").read_bytes())
+    assert len(record) == size
+    root, encoded = consensus.ssz_static("minimal", fork, container, record)
+    assert "0x" + root.hex() == as_str(as_object(yaml_values.load(case / "roots.yaml")), "root")
+    assert encoded == record
+    # The wider formats in README.md use 40-byte keys, one with a two-byte sweep threshold.
+    malformed = [record[:-1]]
+    malformed.extend(record + bytes(n - size) for n in wider)
+    for data in malformed:
+        error = f"input rejected: EthLib.Serialization.Ssz.Err.scope {size} {len(data)}"
+        with raises(SszError, error):
+            consensus.ssz_static("minimal", fork, container, data)
 
 
 @pytest.mark.parametrize("container", ["InclusionList", "SignedInclusionList"])
