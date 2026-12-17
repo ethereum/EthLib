@@ -43,18 +43,23 @@ theorem pointEvaluation_outOfGas {data : ByteArray} (hsize : data.size = INPUT_B
     pointEvaluation data gas = .error (.outOfGas GAS_POINT_EVALUATION gas) := by
   simp [pointEvaluation, hsize, hgas, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A call succeeds exactly when every check passes, and then returns `successOutput`.
-
-The fields start at bytes 0, 32, 64, 96 and 144, as in "Point evaluation precompile" of EIP-4844. -/
+/-- A call succeeds exactly when every check passes, and then returns `successOutput`. -/
 theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
+    -- The call returns the output `out`.
     pointEvaluation data gas = .ok out ↔
-      ∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+      -- The input is 192 bytes long, with the fields of the point evaluation precompile, EIP-4844.
+      ∃ fits : data.size = INPUT_BYTES,
+        -- The gas is at least 50000.
+        GAS_POINT_EVALUATION ≤ gas ∧
+        -- The versioned hash of the commitment, at byte 96, is the hash at byte 0.
         (kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩).bytes
           = readBytes data 0 32 (by simp [fits, INPUT_BYTES]) ∧
+        -- The verifier accepts the commitment, `z` at byte 32, `y` at byte 64 and the proof at 144.
         verifyKzgProof (readBytes data 96 48 (by simp [fits, INPUT_BYTES]))
           (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) = .ok true ∧
+        -- The output is the success output.
         out = successOutput := by
   unfold pointEvaluation
   by_cases fits : data.size = INPUT_BYTES
@@ -94,20 +99,18 @@ theorem pointEvaluation_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArra
     intro h
     exact absurd h fits
 
-/-- A successful call reads `z` and `y` as integers below `BLS_MODULUS`.
-
-They are bytes 32 to 64 and 64 to 96 of the call data.
-
-Source: [Point evaluation precompile][e4844] in EIP-4844.
-
-[e4844]: https://eips.ethereum.org/EIPS/eip-4844#point-evaluation-precompile -/
+/-- A successful call reads `z` and `y` as integers below `BLS_MODULUS`. -/
 theorem scalar_encodings_canonical_of_pointEvaluation_eq_ok
-    {data : ByteArray} {gas : Nat} {out : ByteArray} (h : pointEvaluation data gas = .ok out) :
+    -- The call data, the gas and the output.
+    {data : ByteArray} {gas : Nat} {out : ByteArray}
+    -- The call succeeds with the output `out`.
+    (h : pointEvaluation data gas = .ok out) :
+    -- The input is 192 bytes long, as the point evaluation precompile of EIP-4844 reads it.
     ∃ fits : data.size = INPUT_BYTES,
-      -- The point `z`.
+      -- The point `z`, bytes 32 to 64, read big-endian, is less than `BLS_MODULUS`.
       EthLib.Base.ByteOrder.ofBE
         (readBytes data 32 32 (by simp [fits, INPUT_BYTES])).toList < Fr.modulus ∧
-      -- The value `y`.
+      -- The value `y`, bytes 64 to 96, read big-endian, is less than `BLS_MODULUS`.
       EthLib.Base.ByteOrder.ofBE
         (readBytes data 64 32 (by simp [fits, INPUT_BYTES])).toList < Fr.modulus := by
   obtain ⟨fits, -, -, hVerify, -⟩ := (pointEvaluation_eq_ok_iff data gas out).mp h
@@ -180,44 +183,56 @@ theorem verifyKzgProof_eq_ok_iff {s : TrustedSetup} (hs : TrustedSetup.ofHex = .
           -- Both run the pairing check with point 1 of the `G2` setup as `[tau]_2`.
           simp only [pure, Except.pure, Cryptography.Kzg.verifyKzgProofImpl_eq, Except.ok.injEq]
 
-/-- On the embedded setup, a call succeeds exactly when the cryptography layer's KZG check accepts.
-
-The other checks are the length of 192 bytes, the gas of 50000 and the versioned hash.
-
-It assumes that the embedded setup decodes. -/
-theorem pointEvaluation_eq_ok_iff_kzg {s : TrustedSetup} (hs : TrustedSetup.ofHex = .ok s)
+/-- On the embedded setup, a call succeeds exactly when the cryptography KZG check accepts. -/
+theorem pointEvaluation_eq_ok_iff_kzg {s : TrustedSetup}
+    -- The embedded trusted setup decodes to `s`.
+    (hs : TrustedSetup.ofHex = .ok s)
+    -- The call data, the gas and the output.
     (data : ByteArray) (gas : Nat) (out : ByteArray) :
+    -- The call returns the output `out`.
     pointEvaluation data gas = .ok out ↔
-      ∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+      -- The input is 192 bytes long.
+      ∃ fits : data.size = INPUT_BYTES,
+        -- The gas is at least 50000.
+        GAS_POINT_EVALUATION ≤ gas ∧
+        -- The versioned hash of the commitment, at byte 96, is the hash at byte 0.
         (kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩).bytes
           = readBytes data 0 32 (by simp [fits, INPUT_BYTES]) ∧
+        -- The KZG check of the cryptography layer, on the setup `s`, accepts the four fields.
         Cryptography.Kzg.verifyKzgProof s (readBytes data 96 48 (by simp [fits, INPUT_BYTES]))
           (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) = .ok true ∧
+        -- The output is the success output.
         out = successOutput := by
   rw [pointEvaluation_eq_ok_iff]
   simp only [verifyKzgProof_eq_ok_iff hs]
 
-/-- On the embedded setup, well formed for the secret `τ`, a successful call opens the commitment.
-
-The commitment and the proof decode to points that represent `c` and `w`.
-
-The fields `z` and `y` decode to elements of the scalar field.
-
-Then `c - y = w (τ - z)`, the equation of a KZG opening of `c` at `z` to `y`.
-
-It assumes that the embedded setup decodes, and that it is well formed for `τ` (assumption D3). -/
-theorem pointEvaluation_opening {s : TrustedSetup} {τ : Fr} (hs : TrustedSetup.ofHex = .ok s)
-    (hw : s.WellFormed τ) {data : ByteArray} {gas : Nat} {out : ByteArray}
+/-- On the embedded setup, well formed for `τ`, a successful call opens the commitment. -/
+theorem pointEvaluation_opening {s : TrustedSetup} {τ : Fr}
+    -- The embedded trusted setup decodes to `s`.
+    (hs : TrustedSetup.ofHex = .ok s)
+    -- The setup `s` is well formed for the secret `τ` (assumption D3).
+    (hw : s.WellFormed τ)
+    -- The call data, the gas and the output.
+    {data : ByteArray} {gas : Nat} {out : ByteArray}
+    -- The call succeeds with the output `out`.
     (h : pointEvaluation data gas = .ok out) :
+    -- The input is 192 bytes long, and there are points `C`, `P` and scalars `c`, `w`, `z`, `y`.
     ∃ fits : data.size = INPUT_BYTES, ∃ C P c w z y,
+      -- The commitment, at byte 96, decodes to the point `C`.
       validateKzgG1Point (readBytes data 96 48 (by simp [fits, INPUT_BYTES])) = .ok C ∧
+      -- The point `C` represents `c`.
       G1.Represents C c ∧
+      -- The proof, at byte 144, decodes to the point `P`.
       validateKzgG1Point (readBytes data 144 48 (by simp [fits, INPUT_BYTES])) = .ok P ∧
+      -- The point `P` represents `w`.
       G1.Represents P w ∧
+      -- The field `z`, at byte 32, decodes to the element `z` of the scalar field.
       bytesToBlsField (readBytes data 32 32 (by simp [fits, INPUT_BYTES])) = .ok z ∧
+      -- The field `y`, at byte 64, decodes to the element `y` of the scalar field.
       bytesToBlsField (readBytes data 64 32 (by simp [fits, INPUT_BYTES])) = .ok y ∧
+      -- The equation `c - y = w (τ - z)` of a KZG opening of `c` at `z` to `y` holds.
       c - y = w * (τ - z) := by
   obtain ⟨fits, -, -, hv, -⟩ := (pointEvaluation_eq_ok_iff_kzg hs data gas out).mp h
   obtain ⟨C, P, z, y, hC, hP, hz, hy, hacc⟩ := Cryptography.Kzg.verifyKzgProof_eq_ok_true hv
@@ -287,12 +302,19 @@ theorem verifyKzgProof_ne_invalidTrustedSetup {s : TrustedSetup} (hs : TrustedSe
 
 /-- The verifier returns a result exactly when all decoders succeed: their pairing check. -/
 theorem verifyKzgProof_eq_ok_iff_decode {b : Bool} :
+    -- The verifier returns the result `b`.
     verifyKzgProof commitment z y proof = .ok b ↔
+      -- The commitment decodes to a point `C`.
       ∃ C : G1, validateKzgG1Point commitment = .ok C ∧
+        -- The bytes of `z` decode to a scalar `zF`.
         ∃ zF : Fr, Fr.fromBytesBE z = .ok zF ∧
+          -- The bytes of `y` decode to a scalar `yF`.
           ∃ yF : Fr, Fr.fromBytesBE y = .ok yF ∧
+            -- The proof decodes to a point `P`.
             ∃ P : G1, validateKzgG1Point proof = .ok P ∧
+              -- Point 1 of the `G2` setup decodes to `tau`, that is `[tau]_2`.
               ∃ tau : G2, TrustedSetup.g2MonomialOfHex 1 = .ok tau ∧
+                -- The result is the pairing check on these values.
                 verifyKzgProofWith tau C zF yF P = b := by
   simp [verifyKzgProof, bind_ok_iff, mapError_ok_iff, pure, Except.pure]
 
@@ -311,10 +333,15 @@ end
 
 /-- With the right length and enough gas, a hash mismatch reports both hashes. -/
 theorem pointEvaluation_versionedHashMismatch {data : ByteArray} {gas : Nat}
-    (fits : data.size = INPUT_BYTES) (enough : GAS_POINT_EVALUATION ≤ gas)
+    -- The input is 192 bytes long.
+    (fits : data.size = INPUT_BYTES)
+    -- The gas is at least 50000.
+    (enough : GAS_POINT_EVALUATION ≤ gas)
+    -- The versioned hash of the commitment, at byte 96, differs from the hash at byte 0.
     (mismatch : kzgCommitmentToVersionedHash
         ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ ≠
         ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩) :
+    -- The call fails with the hash mismatch, which reports the computed and the given hash.
     pointEvaluation data gas = .error (.versionedHashMismatch
       (kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩)
       ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩) := by
@@ -323,23 +350,40 @@ theorem pointEvaluation_versionedHashMismatch {data : ByteArray} {gas : Nat}
 
 /-- A call reports the first error from its length, gas, hash or proof check. -/
 theorem pointEvaluation_eq_error_iff (data : ByteArray) (gas : Nat)
+    -- The error of the call.
     (err : PointEvaluationError) :
+    -- The call fails with `err`, the error of the first failed check.
     pointEvaluation data gas = .error err ↔
+      -- Either the input is not 192 bytes long, and the error carries its length.
       (data.size ≠ INPUT_BYTES ∧ err = .invalidInputLength data.size) ∨
+      -- Or the input is 192 bytes long and the gas is less than 50000.
       (data.size = INPUT_BYTES ∧ gas < GAS_POINT_EVALUATION ∧
+        -- The error then carries the price and the gas.
         err = .outOfGas GAS_POINT_EVALUATION gas) ∨
-      (∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+      -- Or the input is 192 bytes long.
+      (∃ fits : data.size = INPUT_BYTES,
+        -- The gas is at least 50000.
+        GAS_POINT_EVALUATION ≤ gas ∧
+        -- The hash `expected` is the versioned hash of the commitment, at byte 96.
         let expected := kzgCommitmentToVersionedHash
           ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩
+        -- The hash `actual` is the hash at byte 0.
         let actual : VersionedHash := ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩
+        -- The two hashes differ, and the error carries both.
         expected ≠ actual ∧ err = .versionedHashMismatch expected actual) ∨
-      (∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+      -- Or the input is 192 bytes long.
+      (∃ fits : data.size = INPUT_BYTES,
+        -- The gas is at least 50000.
+        GAS_POINT_EVALUATION ≤ gas ∧
+        -- The versioned hash of the commitment, at byte 96, is the hash at byte 0.
         kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ =
           ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩ ∧
+        -- The value `verified` is the result of the verifier on the four other fields.
         let verified := verifyKzgProof (readBytes data 96 48 (by simp [fits, INPUT_BYTES]))
           (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 144 48 (by simp [fits, INPUT_BYTES]))
+        -- The verifier fails with `err`, or it returns false and the proof is rejected.
         verified = .error err ∨ (verified = .ok false ∧ err = .proofRejected)) := by
   by_cases fits : data.size = INPUT_BYTES
   -- The call data has 192 bytes.
@@ -387,22 +431,40 @@ theorem pointEvaluation_eq_outOfGas_iff {data : ByteArray} {gas cost supplied : 
 
 /-- After the length and gas checks, the hash error gives both hashes exactly when they differ. -/
 theorem pointEvaluation_eq_versionedHashMismatch_iff {data : ByteArray} {gas : Nat}
+    -- The two hashes that the error reports.
     {expected actual : VersionedHash} :
+    -- The call fails with the hash mismatch on `expected` and `actual`.
     pointEvaluation data gas = .error (.versionedHashMismatch expected actual) ↔
-      ∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+      -- The input is 192 bytes long.
+      ∃ fits : data.size = INPUT_BYTES,
+        -- The gas is at least 50000.
+        GAS_POINT_EVALUATION ≤ gas ∧
+        -- The hash `computed` is the versioned hash of the commitment, at byte 96.
         let computed := kzgCommitmentToVersionedHash
           ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩
+        -- The hash `given` is the hash at byte 0.
         let given : VersionedHash := ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩
-        computed ≠ given ∧ expected = computed ∧ actual = given := by
+        -- The two hashes differ.
+        computed ≠ given ∧
+        -- The error reports `computed` as `expected`.
+        expected = computed ∧
+        -- The error reports `given` as `actual`.
+        actual = given := by
   simp [pointEvaluation_eq_error_iff, verifyKzgProof, bind_eq_error_iff, mapError_eq_error_iff,
     mapError_ok_iff, pure, Except.pure]
 
 /-- A call rejects the proof exactly when the earlier checks pass and the verifier returns false. -/
 theorem pointEvaluation_eq_proofRejected_iff {data : ByteArray} {gas : Nat} :
+    -- The call fails with the rejected proof.
     pointEvaluation data gas = .error .proofRejected ↔
-      ∃ fits : data.size = INPUT_BYTES, GAS_POINT_EVALUATION ≤ gas ∧
+      -- The input is 192 bytes long.
+      ∃ fits : data.size = INPUT_BYTES,
+        -- The gas is at least 50000.
+        GAS_POINT_EVALUATION ≤ gas ∧
+        -- The versioned hash of the commitment, at byte 96, is the hash at byte 0.
         kzgCommitmentToVersionedHash ⟨readBytes data 96 48 (by simp [fits, INPUT_BYTES])⟩ =
           ⟨readBytes data 0 32 (by simp [fits, INPUT_BYTES])⟩ ∧
+        -- The verifier returns false on the commitment, `z`, `y` and the proof.
         verifyKzgProof (readBytes data 96 48 (by simp [fits, INPUT_BYTES]))
           (readBytes data 32 32 (by simp [fits, INPUT_BYTES]))
           (readBytes data 64 32 (by simp [fits, INPUT_BYTES]))

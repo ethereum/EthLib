@@ -61,18 +61,23 @@ theorem run_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : ByteAr
   · rw [run_eq_none_of_lt (address := 0x09) rfl (Nat.lt_of_not_le hf)]
     simp [hf]
 
-/-- A call to `0x09` fails exactly when the fork is Istanbul or later and a check of BLAKE2F fails.
-
-The error is that of the first failed check.
-
-The checks come in the order length, gas, flag. -/
+/-- A call to `0x09` fails exactly when the fork is Istanbul or later and a BLAKE2F check fails. -/
 theorem run_eq_error_iff (fork : Fork) (data : ByteArray) (gas : Nat) (e : PrecompileError) :
+    -- The call fails with `e`, the error of the first failed check of length, gas and flag.
     run fork 0x09 data gas = some (.error e) ↔
+      -- The fork is Istanbul or later.
       .istanbul ≤ fork ∧
+      -- Either the input is not 213 bytes long, and the error carries its length.
       ((data.size ≠ INPUT_BYTES ∧ e = .blake2f (.invalidInputLength data.size)) ∨
+        -- Or the input is 213 bytes long and the gas is less than the price.
         (data.size = INPUT_BYTES ∧ gas < gasCost data ∧
+          -- The error then carries the price and the gas.
           e = .blake2f (.outOfGas (gasCost data) gas)) ∨
-        (data.size = INPUT_BYTES ∧ gasCost data ≤ gas ∧ (1 : UInt8) < data.data.getD 212 0 ∧
+        -- Or the input is 213 bytes long and the gas is at least the price.
+        (data.size = INPUT_BYTES ∧ gasCost data ≤ gas ∧
+          -- The final-block flag, byte 212 of the input, is more than 1.
+          (1 : UInt8) < data.data.getD 212 0 ∧
+          -- The error then carries that flag byte.
           e = .blake2f (.invalidFlag (data.data.getD 212 0)))) := by
   by_cases hf : Fork.istanbul ≤ fork
   -- From Istanbul, each error of BLAKE2F gives one error of the table, and back.

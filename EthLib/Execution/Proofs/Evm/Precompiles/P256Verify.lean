@@ -163,13 +163,20 @@ private theorem callData_list (e r s qx qy : Nat) :
   simp [callData]
 
 private theorem isValid_callData_mod (e r s qx qy : Nat) :
+    -- The input check reads each of the five words of the call data modulo `2^256`.
     isValid (callData e r s qx qy).data.toList =
+      -- For a true result, the reduced x-coordinate must be less than `p`.
       if hx : qx % 2 ^ 256 < Fp.modulus then
+        -- The reduced y-coordinate must also be less than `p`.
         if hy : qy % 2 ^ 256 < Fp.modulus then
+          -- The reduced key must not be `(0, 0)`.
           !(qx % 2 ^ 256 = 0 ∧ qy % 2 ^ 256 = 0)
+            -- The signature must also verify, on the reduced words, under the affine key.
             && verify (.affine ⟨qx % 2 ^ 256, hx⟩ ⟨qy % 2 ^ 256, hy⟩)
               (e % 2 ^ 256) (r % 2 ^ 256) (s % 2 ^ 256)
+        -- Otherwise the result is false.
         else false
+      -- Otherwise the result is false.
       else false := by
   rw [callData_list]
   unfold isValid
@@ -194,11 +201,21 @@ theorem isValid_callData {e r s : Nat} (he : e < 2 ^ 256) (hr : r < 2 ^ 256) (hs
   · rw [Bool.and_true]
     exact not_zero_of_verify hv
 
-/-- A call on five words returns the word 1 exactly when three conditions hold.
-
-The hash, `r`, `s` and the two coordinates each fit in 32 bytes, from EIP-7951, Input. -/
-theorem p256Verify_callData_eq_ok_valid_iff {e r s qx qy : Nat} (he : e < 2 ^ 256)
-    (hr : r < 2 ^ 256) (hs : s < 2 ^ 256) (hqx : qx < 2 ^ 256) (hqy : qy < 2 ^ 256) (gas : Nat) :
+/-- A call on five words returns the word 1 exactly when three conditions hold. -/
+theorem p256Verify_callData_eq_ok_valid_iff {e r s qx qy : Nat}
+    -- The hash fits in 32 bytes, as EIP-7951, Input, requires of each word.
+    (he : e < 2 ^ 256)
+    -- The value `r` fits in 32 bytes.
+    (hr : r < 2 ^ 256)
+    -- The value `s` fits in 32 bytes.
+    (hs : s < 2 ^ 256)
+    -- The x-coordinate of the key fits in 32 bytes.
+    (hqx : qx < 2 ^ 256)
+    -- The y-coordinate of the key fits in 32 bytes.
+    (hqy : qy < 2 ^ 256)
+    -- The gas of the call.
+    (gas : Nat) :
+    -- The call on the five words returns the word 1.
     p256Verify (callData e r s qx qy) gas = .ok VALID ↔
       -- The call has at least 6900 gas.
       GAS_P256VERIFY ≤ gas ∧
@@ -239,10 +256,12 @@ theorem p256Verify_callData_of_verify {qx qy : Fp} {e r s gas : Nat} (he : e < 2
     (Nat.lt_trans qy.isLt (by decide))]
   exact ⟨hgas, qx.isLt, qy.isLt, by simpa [Fin.eta] using hv⟩
 
-/-- A signature from SEC 1 v2 §4.1.3 returns the word 1 under its public key.
-
-The private key `d` is nonzero, and the hash `e` fits in 32 bytes. -/
-theorem p256Verify_callData_sign (d k : Fn) {e : Nat} (he : e < 2 ^ 256) (hd : d ≠ 0)
+/-- A signature from SEC 1 v2 §4.1.3 returns the word 1 under its public key. -/
+theorem p256Verify_callData_sign (d k : Fn) {e : Nat}
+    -- The hash `e` fits in 32 bytes.
+    (he : e < 2 ^ 256)
+    -- The private key `d` is nonzero.
+    (hd : d ≠ 0)
     -- `k G` is an affine point with x-coordinate `rx`, so `k` is nonzero.
     {rx ry qx qy : Fp} (hR : Point.mul k Point.generator = .affine rx ry)
     -- `r = rx mod n` is not zero.
@@ -250,9 +269,12 @@ theorem p256Verify_callData_sign (d k : Fn) {e : Nat} (he : e < 2 ^ 256) (hd : d
     -- `s = k^(-1) (e + r d)` is not zero.
     (hs : Fn.inv k * (Fin.ofNat _ e + Fin.ofNat _ (rx.val % Fn.modulus) * d) ≠ 0)
     -- `Q = d G` is the affine key `(qx, qy)`.
-    --
+    (hQ : Point.mul d Point.generator = .affine qx qy)
+    -- The gas of the call.
+    {gas : Nat}
     -- The call has at least 6900 gas.
-    (hQ : Point.mul d Point.generator = .affine qx qy) {gas : Nat} (hgas : GAS_P256VERIFY ≤ gas) :
+    (hgas : GAS_P256VERIFY ≤ gas) :
+    -- The call on the hash, `r`, `s` and the key returns the word 1.
     p256Verify (callData e (rx.val % Fn.modulus)
       (Fn.inv k * (Fin.ofNat _ e + Fin.ofNat _ (rx.val % Fn.modulus) * d)).val
       qx.val qy.val) gas = .ok VALID :=
