@@ -56,16 +56,20 @@ theorem evalDistEq_uniformSample_vector_range {R : Type} [Finite R] [Nonempty R]
   rw [Functor.map_map] at h
   exact h
 
-/-- Two disjoint ranges of a uniform vector are independent uniform vectors.
-
-The first range has `k` values from position `a`, the second `l` values from position `b`.
-
-Both lie inside the vector, and neither meets the other. -/
+/-- Two disjoint ranges of a uniform vector are independent uniform vectors. -/
 theorem evalDistEq_uniformSample_vector_two_ranges {R : Type} [Finite R] [Nonempty R]
-    [SampleableType R] {m : Nat} (a k b l : Nat) (first : a + k ≤ m) (second : b + l ≤ m)
+    -- The values `R`, sampled uniformly, the length `m`, and the positions and sizes of the ranges.
+    [SampleableType R] {m : Nat} (a k b l : Nat)
+    -- The first range, of `k` values from position `a`, lies inside the vector.
+    (first : a + k ≤ m)
+    -- The second range, of `l` values from position `b`, lies inside the vector.
+    (second : b + l ≤ m)
+    -- Neither range meets the other.
     (apart : a + k ≤ b ∨ b + l ≤ a) :
+    -- The two ranges of a uniform vector of length `m` have this law.
     ((fun v : Vector R m => (Vector.ofFn fun j : Fin k => v[a + j.val],
         Vector.ofFn fun j : Fin l => v[b + j.val])) <$> ($ᵗ (Vector R m))) =ᵈ
+      -- They are two independent uniform vectors of lengths `k` and `l`.
       (do
         let x ← $ᵗ (Vector R k)
         let y ← $ᵗ (Vector R l)

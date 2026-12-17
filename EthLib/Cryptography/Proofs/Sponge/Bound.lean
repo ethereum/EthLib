@@ -539,16 +539,28 @@ theorem endPhase_count_le {N e p h : ℕ} (he : e ≤ p) (hp : p + h ≤ N) :
   nlinarith [Nat.mul_le_mul hp hp, Nat.mul_le_mul_left h he]
 
 /-- A visible step of a game of cost `N` spends the potential of the budget it pays. -/
-theorem visF_step_le (N b : ℕ) (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domain)
-    (s : VState Dg E C Msg × ACache Msg Dg E C) (hV : VStruct P iv s.1.1 s.2)
-    (hle : vsize P s.1 + b ≤ N) (hc : queryCost (fun m => (P.pad m).length) t ≤ b)
+theorem visF_step_le
+    -- The cost `N` of the game, the budget `b` left, and the query `t`.
+    (N b : ℕ) (t : (GameSpec (SpongeState Dg E C) Msg Dg).Domain)
+    -- The visible state with its cache.
+    (s : VState Dg E C Msg × ACache Msg Dg E C)
+    -- The bookkeeping of the simulator over path values holds at `s`.
+    (hV : VStruct P iv s.1.1 s.2)
+    -- The size of the visible state plus `b` is at most `N`.
+    (hle : vsize P s.1 + b ≤ N)
+    -- The cost of `t` is at most `b`.
+    (hc : queryCost (fun m => (P.pad m).length) t ≤ b)
+    -- The collision flag of `s` is down.
     (hbad : ¬s.1.2.2 = true) :
+    -- The expected charge after the step is at most this, with `1` if the flag is raised.
     ∑' z, Pr{let y ← (visF P iv t).run s}[y = z] * (if z.2.1.2.2 = true then 1 else
+      -- Otherwise the charge is the potential of `b` less the cost of `t`, at the new state.
       ((N * N + N - (N - (b - queryCost (fun m => (P.pad m).length) t) -
         (z.2.1.2.1.map fun m => (P.pad m).length).sum) *
         (N - (b - queryCost (fun m => (P.pad m).length) t) -
         (z.2.1.2.1.map fun m => (P.pad m).length).sum) : ℕ) : ℝ≥0∞) /
         (Fintype.card C : ℝ≥0∞)) ≤
+      -- The bound is the potential of the budget `b` at `s`.
       ((N * N + N - (N - b - (s.1.2.1.map fun m => (P.pad m).length).sum) *
         (N - b - (s.1.2.1.map fun m => (P.pad m).length).sum) : ℕ) : ℝ≥0∞) /
         (Fintype.card C : ℝ≥0∞) := by

@@ -35,30 +35,40 @@ theorem buildPayload_eq_error_of_hegota_le (h : .hegota ≤ fork) :
       .error (.aborted (.forkNotYetSpecified fork)) := by
   simp [buildPayload, h, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
-/-- A build that succeeds went through each of its steps.
-
-The parent is the last recent block, and the fork is the active fork after it at the timestamp.
-
-The body ran on the header before it was filled, and the block holds the filled header.
-
-From Glamsterdam the access list of the build is the encoding of the list that the body recorded. -/
+/-- A build that succeeds went through each of its steps. -/
 private theorem buildPayload_spec
+    -- The build succeeds with the payload `built`.
     (h : buildPayload chain attributes choices transactions = .ok built) :
-    ¬ .hegota ≤ fork ∧ ∃ parent parentHash result,
+    -- The fork is before Hegotá.
+    ¬ .hegota ≤ fork ∧
+      -- The build has a parent, the hash of the parent's header and the result of the body.
+      ∃ parent parentHash result,
+      -- The parent is the last recent block.
       chain.recent.getLast? = some parent ∧
+      -- The fork is the active fork at the number after the parent and at the timestamp.
       chain.config.activeFork (parent.header.number + 1) attributes.timestamp.toNat = some fork ∧
+      -- The header of the parent encodes, with the hash `parentHash`.
       parent.header.hash = .ok parentHash ∧
+      -- The body runs on the header before it is filled, with the result `result`.
       runBody chain ⟨buildHeader chain.config parent parentHash attributes choices, transactions,
         [], attributes.withdrawals⟩ = .ok result ∧
+      -- The block passes the checks of the chain, without the proof of work.
       checkBlock chain.config false chain.recent built.block = .ok () ∧
+      -- The header of the block passes every check against what the body gave.
       firstFailure (outputChecks built.block.header result.output result.roots) = .ok () ∧
+      -- The block holds the filled header, the transactions, no ommers and the withdrawals.
       built.block = ⟨fillHeader (buildHeader chain.config parent parentHash attributes choices)
         result.output result.roots, transactions, [], attributes.withdrawals⟩ ∧
-      built.state = result.post ∧ built.requests = result.output.requests ∧
+      -- The state of the payload is the state after the body.
+      built.state = result.post ∧
+      -- The requests of the payload are those that the body gave.
+      built.requests = result.output.requests ∧
+      -- The value sums the priority fees of the receipts, at the base fee from London, else 0.
       built.blockValue = priorityFees
         (if h : .london ≤ fork then
           (buildHeader chain.config parent parentHash attributes choices).baseFeePerGas h
         else 0) transactions result.output.receipts ∧
+      -- From Glamsterdam, the access list of the payload encodes the list the body recorded.
       ∀ hFork : .glamsterdam ≤ fork,
         Serialization.Rlp.Codec.encode result.output.body.builder.build =
           .ok (built.blockAccessList hFork) := by
@@ -105,28 +115,35 @@ theorem stateTransition_of_buildPayload
     toNat_ofNat_timestamp attributes.timestamp]
   exact hA
 
-/-- A built block carries these fields of the attributes and of the builder's choices.
-
-It holds the timestamp, the RANDAO mix, the withdrawals, the parent beacon block root and the slot.
-
-It holds the fee recipient, the extra data and the transactions that the builder chose.
-
-Its parent is the last recent block, and its gas limit moves from the parent's toward the target.
--/
+/-- A built block carries fields of the attributes and of the builder's choices, and its parent. -/
 theorem buildPayload_fields
+    -- The build succeeds with the payload `built`.
     (h : buildPayload chain attributes choices transactions = .ok built) :
+    -- The timestamp is that of the attributes.
     built.block.header.timestamp.toNat = attributes.timestamp.toNat ∧
+      -- The RANDAO mix is that of the attributes.
       built.block.header.prevRandao = attributes.prevRandao ∧
+      -- The withdrawals are those of the attributes.
       built.block.withdrawals = attributes.withdrawals ∧
+      -- The parent beacon block root is that of the attributes.
       built.block.header.parentBeaconBlockRoot = attributes.parentBeaconBlockRoot ∧
+      -- The slot number is that of the attributes.
       built.block.header.slotNumber = attributes.slotNumber ∧
+      -- The fee recipient is the one that the builder chose.
       built.block.header.coinbase = choices.feeRecipient ∧
+      -- The extra data is the one that the builder chose.
       built.block.header.extraData = choices.extraData ∧
+      -- The transactions are those that the builder chose.
       built.block.transactions = transactions ∧
+      -- The parent is the last recent block.
       ∃ parent, chain.recent.getLast? = some parent ∧
+        -- The parent hash of the block is the hash of the parent's header.
         parent.header.hash = .ok built.block.header.parentHash ∧
+        -- The number is one more than the parent's.
         built.block.header.number = parent.header.number + 1 ∧
+        -- The gas limit is the one nearest the target within one step of the parent's limit.
         built.block.header.gasLimit = gasLimitToward
+          -- The parent's limit is doubled at the first London block.
           (Execution.Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit)
           (targetGasLimitOf attributes choices) := by
   obtain ⟨-, parent, parentHash, _, hP, -, hHash, -, -, -, hBlock, -, -⟩ := buildPayload_spec h
@@ -226,21 +243,26 @@ private theorem appendInduction {α : Type} {motive : List α → Prop} (nil : m
     rw [List.reverse_cons]
     exact append_singleton _ _ ih
 
-/-- In a run of transactions, the last receipt has the cumulative gas of the run.
-
-The priority fees of the run sum those of the output of each transaction, at the gas it used.
-
-The run of each transaction follows the run of those before it. -/
+/-- A run of transactions gives its priority fees from the run of each transaction. -/
 private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {body : BodyState}
+    -- A base fee, the transactions and the output of their run.
     (baseFee : Nat) {l : List Transaction} {output : BodyOutput fork}
+    -- The transactions run from the body state `body`, with the output `output`.
     (h : applyTransactions env body l = .ok output) :
+    -- The last receipt, if any, has the cumulative gas of the run.
     (output.receipts.map (·.2.cumulativeGasUsed)).getLast?.getD 0 = output.cumulativeGasUsed ∧
+      -- There is one transaction output in `outs` for each transaction.
       ∃ outs : List TransactionOutput, outs.length = l.length ∧
+        -- The priority fees of the run sum those of each transaction, at the gas its output used.
         priorityFees baseFee l output.receipts =
           (List.zipWith (fun tx out => priorityFeeOf baseFee out.gasUsed tx) l outs).sum ∧
+        -- Each transaction has its output `out` in `outs`.
         ∀ i (hi : i < l.length), ∃ before included out, outs[i]? = some out ∧
+          -- The transactions before it run with the output `before`.
           applyTransactions env body (l.take i) = .ok before ∧
+          -- It passes the inclusion check on the gas and the state after them, giving `included`.
           checkInclusion env.chainId env before.gas (.ofBlock before.block) l[i] = .ok included ∧
+          -- It runs on the state after them, with the output `out`.
           processTransaction env before.block included l[i] = .ok out := by
   induction l using appendInduction generalizing output with
   | nil =>
@@ -283,31 +305,36 @@ private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {bo
         · simpa using txRun.includedOk
         · simpa using txRun.outOk
 
-/-- The value of a built block sums the priority fee of each transaction, at the gas its run uses.
-
-The body runs in the environment of the block, after the DAO transfer and the system calls.
-
-Each transaction runs after those before it.
-
-The priority fee is the gas used times the price above the base fee. -/
+/-- The value of a built block sums each transaction's priority fee, at the gas its run uses. -/
 theorem blockValue_of_buildPayload
+    -- The build succeeds with the payload `built`.
     (h : buildPayload chain attributes choices transactions = .ok built) :
+    -- The run has the hashes `hashes`, the states `state` and `body`, and the outputs `outs`.
     ∃ hashes state body outs,
+      -- The hashes are those of the blocks before the built block, from the recent blocks.
       recentHashes chain.recent = .ok hashes ∧
+      -- The DAO transfer, on the state of the chain with no change yet, gives `state`.
       daoTransfer chain.config fork built.block.header.number ⟨chain.state, ∅, ∅, ∅, ∅⟩ =
         .ok state ∧
+      -- The system calls at the start, in the environment of the block, then give `body`.
       startSystemCalls (blockEnvironment chain.config hashes built.block.header)
         built.block.header.parentHash (.init state) = .ok body ∧
+      -- There is one transaction output in `outs` for each transaction.
       outs.length = transactions.length ∧
+      -- The value sums each transaction's gas used times its price above the base fee of the block.
       built.blockValue = (List.zipWith (fun tx (out : TransactionOutput) =>
         priorityFeeOf (baseFeeOf (blockEnvironment chain.config hashes built.block.header))
           out.gasUsed tx) transactions outs).sum ∧
+      -- Each transaction has its output `out` in `outs`.
       ∀ i (hi : i < transactions.length), ∃ before included out, outs[i]? = some out ∧
+        -- The transactions before it run from `body` in the environment of the block.
         applyTransactions (blockEnvironment chain.config hashes built.block.header) body
           (transactions.take i) = .ok before ∧
+        -- It passes the inclusion check on the gas and the state after them, giving `included`.
         checkInclusion chain.config.chainId
           (blockEnvironment chain.config hashes built.block.header) before.gas
           (.ofBlock before.block) transactions[i] = .ok included ∧
+        -- It runs on the state after them, with the output `out`.
         processTransaction (blockEnvironment chain.config hashes built.block.header)
           before.block included transactions[i] = .ok out := by
   obtain ⟨-, parent, parentHash, result, -, -, -, hR, -, -, hBlock, -, -, hValue, -⟩ :=
@@ -323,48 +350,50 @@ theorem blockValue_of_buildPayload
     exact hSum
   · exact hRuns i hi
 
-/-- `engine_newPayload` answers that a built block is valid, on the chain that it was built on.
-
-The payload must pass the checks of the method before execution, with the built block.
-
-The last block of the chain must pass the terminal block check, as one from Paris on always does.
-
-The latest valid hash is the block's own hash, and the state after it is the state of the build.
--/
+/-- `engine_newPayload` answers that a built block is valid, on the chain that it was built on. -/
 theorem newPayloadOnChain_of_buildPayload {transition : TransitionConfiguration}
+    -- The total difficulty, the version, the parameters, the checked block and the build.
     {totalDifficulty : Nat} {version : Nat} {params : Lean.Json}
     {checked : CheckedBlock version} {attributes : PayloadAttributes checked.fork}
     {built : BuiltPayload checked.fork}
+    -- The parameters pass the checks of the method before execution, with the block `checked`.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The build at the fork of that block succeeds with the payload `built`.
     (h : buildPayload chain attributes choices transactions = .ok built)
+    -- The built block is the block of the parameters.
     (hBlock : built.block = checked.block)
+    -- The last recent block passes the terminal block check, as one from Paris on always does.
     (hTerminal : ∀ parent, chain.recent.getLast? = some parent →
       passesTerminalCheck transition totalDifficulty parent = true) :
+    -- The answer is valid, with no error and the block's own hash as the latest valid hash.
     newPayloadOnChain transition totalDifficulty chain version params =
       .ok (⟨.valid, checked.block.header.hash.toOption⟩, none,
+        -- The block becomes the last recent block, with the state of the build after it.
         some (⟨checked.fork, checked.block.header, []⟩, built.state)) := by
   obtain ⟨-, -, -, -, -, -, -, -, parent, hP, hHash, -⟩ := buildPayload_fields h
   rw [hBlock] at hHash
   exact newPayloadOnChain_of_stateTransition_ok hCheck hP hHash (hTerminal parent hP)
     (hBlock ▸ stateTransition_of_buildPayload h)
 
-/-- A build on a chain from decoded attributes is a build of a payload, at the fork it gives.
-
-The parent is the last recent block, and the attributes pass the checks of the update against it.
-
-The transactions are those that decode from the payload form, at that fork.
-
-So every theorem on that build holds for the payload that it returns. -/
+/-- A build on a chain from decoded attributes is a build of a payload, at the fork it gives. -/
 theorem buildPayload_of_buildPayloadOnChain {version : Nat}
+    -- The decoded attributes, the transactions in payload form and the payload.
     {decoded : Σ f, PayloadAttributes f} {encoded : List ByteArray} {built : BuiltPayload fork}
+    -- The build on the chain succeeds at `fork`, with the payload `built`.
     (h : buildPayloadOnChain chain version decoded choices encoded = .ok ⟨fork, built⟩) :
+    -- The build has a parent, attributes at `fork` and decoded transactions.
     ∃ parent attributes transactions,
+      -- The parent is the last recent block.
       chain.recent.getLast? = some parent ∧
+      -- The attributes pass the checks of the update against the parent, and give `attributes`.
       checkAttributes chain.config version
         ⟨parent.header.parentHash, true, parent.header.number,
           parent.header.timestamp.toNat, none⟩ decoded = .ok ⟨fork, attributes⟩ ∧
+      -- The transactions are those that decode from the payload form, at `fork`.
       decodeTransactions fork 0 encoded = .ok transactions ∧
+      -- The build of a payload from them gives `built`.
       buildPayload chain attributes choices transactions = .ok built := by
+  -- So every theorem on that build holds for the payload that it returns.
   unfold buildPayloadOnChain at h
   split at h
   · rename_i parent hParent
@@ -413,62 +442,100 @@ theorem buildPayload_eq_error_of_excessBlobGas_overflow {parent : RecentBlock}
 
 /-- A build whose parent header does not encode fails with the error of that encoding. -/
 theorem buildPayload_eq_error_of_hash_eq_error {parent : RecentBlock}
+    -- An error of the RLP encoding.
     {error : Serialization.Rlp.RlpError}
-    (hh : ¬ .hegota ≤ fork) (hp : chain.recent.getLast? = some parent)
+    -- The fork is before Hegotá.
+    (hh : ¬ .hegota ≤ fork)
+    -- The parent is the last recent block.
+    (hp : chain.recent.getLast? = some parent)
+    -- The fork is the active fork at the number after the parent and at the timestamp.
     (ha : chain.config.activeFork (parent.header.number + 1) attributes.timestamp.toNat
       = some fork)
+    -- The excess blob gas that the parent gives is less than `2^64`.
     (hb : builtExcessBlobGas chain.config parent attributes < 2 ^ 64)
+    -- The header of the parent does not encode, with the error `error`.
     (hx : parent.header.hash = .error error) :
+    -- The build fails with that encoding error.
     buildPayload chain attributes choices transactions = .error (.encoding error) := by
   simp [buildPayload, hh, hp, ha, ensure, hb, hx, bind, Except.bind, Except.mapError]
 
 /-- A build whose body does not run fails with the error of that run. -/
 theorem buildPayload_eq_error_of_runBody_eq_error {parent : RecentBlock} {parentHash : Hash32}
-    {error : BlockError} (hh : ¬ .hegota ≤ fork) (hp : chain.recent.getLast? = some parent)
+    -- An error of a block.
+    {error : BlockError}
+    -- The fork is before Hegotá.
+    (hh : ¬ .hegota ≤ fork)
+    -- The parent is the last recent block.
+    (hp : chain.recent.getLast? = some parent)
+    -- The fork is the active fork at the number after the parent and at the timestamp.
     (ha : chain.config.activeFork (parent.header.number + 1) attributes.timestamp.toNat
       = some fork)
+    -- The excess blob gas that the parent gives is less than `2^64`.
     (hb : builtExcessBlobGas chain.config parent attributes < 2 ^ 64)
+    -- The header of the parent encodes, with the hash `parentHash`.
     (hx : parent.header.hash = .ok parentHash)
+    -- The body fails on the header before it is filled, with the error `error`.
     (hr : runBody chain ⟨buildHeader chain.config parent parentHash attributes choices,
       transactions, [], attributes.withdrawals⟩ = .error error) :
+    -- The build fails with that error.
     buildPayload chain attributes choices transactions = .error error := by
   simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, bind, Except.bind, Except.mapError]
 
 /-- A build whose block fails the checks of its chain fails with the error of those checks. -/
 theorem buildPayload_eq_error_of_checkBlock_eq_error {parent : RecentBlock} {parentHash : Hash32}
-    {result : BodyResult fork} {error : BlockError} (hh : ¬ .hegota ≤ fork)
+    -- The result of a body and an error of a block.
+    {result : BodyResult fork} {error : BlockError}
+    -- The fork is before Hegotá.
+    (hh : ¬ .hegota ≤ fork)
+    -- The parent is the last recent block.
     (hp : chain.recent.getLast? = some parent)
+    -- The fork is the active fork at the number after the parent and at the timestamp.
     (ha : chain.config.activeFork (parent.header.number + 1) attributes.timestamp.toNat
       = some fork)
+    -- The excess blob gas that the parent gives is less than `2^64`.
     (hb : builtExcessBlobGas chain.config parent attributes < 2 ^ 64)
+    -- The header of the parent encodes, with the hash `parentHash`.
     (hx : parent.header.hash = .ok parentHash)
+    -- The body runs on the header before it is filled, with the result `result`.
     (hr : runBody chain ⟨buildHeader chain.config parent parentHash attributes choices,
       transactions, [], attributes.withdrawals⟩ = .ok result)
+    -- The block with the filled header fails the checks of the chain, with the error `error`.
     (hc : checkBlock chain.config false chain.recent
       ⟨fillHeader (buildHeader chain.config parent parentHash attributes choices) result.output
         result.roots, transactions, [], attributes.withdrawals⟩ = .error error) :
+    -- The build fails with that error.
     buildPayload chain attributes choices transactions = .error error := by
   simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, hc, bind, Except.bind, Except.mapError]
 
-/-- A build whose filled header disagrees with what its body gave fails with the first such error.
-
-After a body that runs, only blob gas of 2^64 or more makes the filled header disagree. -/
+/-- A build whose filled header disagrees with its body's result fails with the first such error. -/
 theorem buildPayload_eq_error_of_outputChecks_eq_error {parent : RecentBlock} {parentHash : Hash32}
-    {result : BodyResult fork} {error : BlockError} (hh : ¬ .hegota ≤ fork)
+    -- The result of a body and an error of a block.
+    {result : BodyResult fork} {error : BlockError}
+    -- The fork is before Hegotá.
+    (hh : ¬ .hegota ≤ fork)
+    -- The parent is the last recent block.
     (hp : chain.recent.getLast? = some parent)
+    -- The fork is the active fork at the number after the parent and at the timestamp.
     (ha : chain.config.activeFork (parent.header.number + 1) attributes.timestamp.toNat
       = some fork)
+    -- The excess blob gas that the parent gives is less than `2^64`.
     (hb : builtExcessBlobGas chain.config parent attributes < 2 ^ 64)
+    -- The header of the parent encodes, with the hash `parentHash`.
     (hx : parent.header.hash = .ok parentHash)
+    -- The body runs on the header before it is filled, with the result `result`.
     (hr : runBody chain ⟨buildHeader chain.config parent parentHash attributes choices,
       transactions, [], attributes.withdrawals⟩ = .ok result)
+    -- The block with the filled header passes the checks of the chain, without the proof of work.
     (hc : checkBlock chain.config false chain.recent
       ⟨fillHeader (buildHeader chain.config parent parentHash attributes choices) result.output
         result.roots, transactions, [], attributes.withdrawals⟩ = .ok ())
+    -- The first check of the filled header against the body that fails gives `error`.
     (hf : firstFailure (outputChecks
       (fillHeader (buildHeader chain.config parent parentHash attributes choices) result.output
         result.roots) result.output result.roots) = .error error) :
+    -- The build fails with that error.
     buildPayload chain attributes choices transactions = .error error := by
+  -- After a body that runs, only a blob gas used of 2^64 or more makes the filled header disagree.
   simp [buildPayload, hh, hp, ha, ensure, hb, hx, hr, hc, hf, bind, Except.bind, Except.mapError]
 
 /-- A build on a chain with no recent block fails for a missing parent, with no head to apply. -/
@@ -490,24 +557,37 @@ theorem buildPayloadOnChain_eq_error_of_checkAttributes_eq_error {version : Nat}
 
 /-- A transaction that does not decode at the fork of the attributes fails with that error. -/
 theorem buildPayloadOnChain_eq_error_of_decodeTransactions_eq_error {version : Nat}
+    -- The decoded attributes, the transactions in payload form, the parent and the error.
     {decoded : Σ f, PayloadAttributes f} {encoded : List ByteArray} {parent : RecentBlock}
-    {error : PayloadError} (hp : chain.recent.getLast? = some parent)
+    {error : PayloadError}
+    -- The parent is the last recent block.
+    (hp : chain.recent.getLast? = some parent)
+    -- The attributes pass the checks of the update against the parent, and give `attributes`.
     (ha : checkAttributes chain.config version
       ⟨parent.header.parentHash, true, parent.header.number,
         parent.header.timestamp.toNat, none⟩ decoded = .ok ⟨fork, attributes⟩)
+    -- The transactions in payload form do not decode at `fork`, with the error `error`.
     (ht : decodeTransactions fork 0 encoded = .error error) :
+    -- The build on the chain fails with that error of a transaction.
     buildPayloadOnChain chain version decoded choices encoded = .error (.transaction error) := by
   simp [buildPayloadOnChain, hp, ha, ht, bind, Except.bind, Except.mapError]
 
 /-- A build on a chain whose own build fails gives the error of that build. -/
 theorem buildPayloadOnChain_eq_error_of_buildPayload_eq_error {version : Nat}
+    -- The decoded attributes, the transactions in payload form, the parent and the error.
     {decoded : Σ f, PayloadAttributes f} {encoded : List ByteArray} {parent : RecentBlock}
-    {error : BlockError} (hp : chain.recent.getLast? = some parent)
+    {error : BlockError}
+    -- The parent is the last recent block.
+    (hp : chain.recent.getLast? = some parent)
+    -- The attributes pass the checks of the update against the parent, and give `attributes`.
     (ha : checkAttributes chain.config version
       ⟨parent.header.parentHash, true, parent.header.number,
         parent.header.timestamp.toNat, none⟩ decoded = .ok ⟨fork, attributes⟩)
+    -- The transactions in payload form decode at `fork` as `transactions`.
     (ht : decodeTransactions fork 0 encoded = .ok transactions)
+    -- The build of a payload from them fails with the error `error`.
     (hb : buildPayload chain attributes choices transactions = .error error) :
+    -- The build on the chain fails with that error of its block.
     buildPayloadOnChain chain version decoded choices encoded = .error (.block error) := by
   simp [buildPayloadOnChain, hp, ha, ht, hb, bind, Except.bind, Except.mapError]
 

@@ -327,14 +327,21 @@ theorem endPot_pathValue_step (P : Padding Msg (Dg × E)) (H : Finset (List (Dg 
 
 open Classical in
 /-- **The blocks of one hashed message, then the rest**, are charged one draw a block. -/
-theorem endPot_skel_bind (P : Padding Msg (Dg × E)) (H : Finset (List (Dg × E))) (K : List C)
+theorem endPot_skel_bind
+    -- The padding, the paths `H`, and the capacities `K` that a draw must avoid.
+    (P : Padding Msg (Dg × E)) (H : Finset (List (Dg × E))) (K : List C)
+    -- The rate rests and capacities `L`, the draws `n` of the rest, and the rest `k`.
     (L : List (E × C)) (n : ℕ) (k : OracleComp (unifSpec + ASpec Msg Dg E C) Unit)
+    -- From a cache that is not bad, the rest makes it bad with chance at most the potential of `n`.
     (hk : ∀ c', ¬ EndBad H K L c' →
       Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl k).run c'}[EndBad H K L z.2] ≤
         endPot H K L c' n) :
+    -- Take the blocks `bs` after the path `pre`, and a cache `c` that is not bad.
     ∀ (bs pre : List (Dg × E)) (c : ACache Msg Dg E C), ¬ EndBad H K L c →
+      -- The queries of path values along `bs`, then the rest, make the cache bad with this chance.
       Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl (skel (C := C) P pre bs)).run c >>=
           fun w => (simulateQ (ASpec Msg Dg E C).romImpl k).run w.2}[EndBad H K L z.2] ≤
+        -- The chance is at most the potential of `n` draws plus one per block of `bs`.
         endPot H K L c (n + bs.length) := by
   intro bs
   induction bs with
@@ -889,20 +896,20 @@ theorem visEnd_le_visPot (b : ℕ) (s : VState Dg E C Msg × ACache Msg Dg E C) 
       _ ≤ _ := Nat.le_add_right _ _
 
 open Classical in
-/-- **The collision bound of the tight sponge bound.**
-
-Run the visible game without the queries of path values, then the end phase.
-
-A game of cost `N` rarely breaks the simulator, or makes a hidden value hit a used capacity.
-
-The chance is at most the potential of `N` draws from 1 on, plus `C(N, 2) / |E x C|`. -/
+/-- **The collision bound of the tight sponge bound.** -/
 theorem prEvent_visRun_le_tight {α : Type}
+    -- `oa` is the game, with its output of type `α`.
     (oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α)
+    -- The calls of the game cost at most `N` in total, on every run.
     {N : ℕ} (hN : WithinCost (fun m => (P.pad m).length) oa N) :
+    -- Run the visible game without the queries of path values, then the end phase.
     Pr{let z ← (simulateQ (ASpec Msg Dg E C).romImpl
         (visRun P iv false oa (SimState.init iv, [], false))).run ∅}[
+      -- The simulator breaks, or a hidden value hits a used capacity, with this chance.
       ¬ VisCons z.1.2.1 ∨ UsedCollision P z.1.2 z.2] ≤
+      -- The chance is at most the potential of `N` draws among the capacities, from 1 on.
       capPot (Fintype.card C) 1 N +
+        -- Add `C(N, 2) / |E x C|`.
         ((N.choose 2 : ℕ) : ℝ≥0∞) / (Fintype.card (E × C) : ℝ≥0∞) := by
   set vs0 : VState Dg E C Msg := (SimState.init iv, [], false)
   have hfold := simulateQ_mapStateTBase_run_eq_map_flattenStateT (ASpec Msg Dg E C).romImpl

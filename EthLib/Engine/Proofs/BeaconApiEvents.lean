@@ -48,26 +48,33 @@ theorem payloadAttributesEvent_fields (a : PayloadAttributes fork) :
     simp [AttributeValue.engineJson, AttributeScalar.engineJson, Execution.Rpc.withdrawalJson,
       engineObject, withdrawalFields, Serialization.JsonRpc.listJson]
 
-/-- The proposer of the event is the one that the state gives for its slot.
-
-Its parent root is the root of the latest block header of the state.
-
-Its slot is that of the state, its parent block hash the head of the update.
-
-From Gloas its safe and finalized block hashes are those of the update.
-
-Its attributes are those given, and until Gloas its parent number is read from the state. -/
-theorem payloadAttributesEvent_spec {state : BeaconState preset fork}
-    {forks : .bellatrix ≤ fork ∧ fork < .hegota} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork} {terminalNumber : UInt64}
+/-- The fields of the event of the payload attributes, read from the state and the update. -/
+theorem payloadAttributesEvent_spec
+    -- The beacon state that the event reads.
+    {state : BeaconState preset fork}
+    -- The fork is Bellatrix or later, and before Heze.
+    {forks : .bellatrix ≤ fork ∧ fork < .hegota}
+    -- The forkchoice update, its attributes, and the number of the terminal block.
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork} {terminalNumber : UInt64}
+    -- `event` is an event of the payload attributes.
     {event : PayloadAttributesEvent fork}
+    -- The event is made from the state, the update and the attributes.
     (made : payloadAttributesEvent state forks update attributes terminalNumber = .ok event) :
+    -- The proposer of the event is the one that the state gives for its slot.
     getBeaconProposerIndex state = .ok event.proposerIndex ∧
+      -- Its parent root is the root of the latest block header of the state.
       hashTreeRoot state.latestBlockHeader = .ok event.parentBlockRoot ∧
-      event.proposalSlot = state.slot ∧ event.parentBlockHash = update.headBlockHash ∧
+      -- Its slot is that of the state.
+      event.proposalSlot = state.slot ∧
+      -- Its parent block hash is the head of the update.
+      event.parentBlockHash = update.headBlockHash ∧
+      -- From Gloas, its safe block hash is that of the update.
       (∀ h, event.safeBlockHash h = update.safeBlockHash) ∧
+      -- From Gloas, its finalized block hash is that of the update.
       (∀ h, event.finalizedBlockHash h = update.finalizedBlockHash) ∧
+      -- Its attributes are those given.
       event.attributes = attributes ∧
+      -- Before Gloas, its parent block number is the one that the state gives.
       ∀ h, event.parentBlockNumber h = parentBlockNumber state ⟨forks.1, h⟩ terminalNumber := by
   unfold payloadAttributesEvent at made
   rcases h1 : getBeaconProposerIndex state with _ | proposer <;>
@@ -77,25 +84,29 @@ theorem payloadAttributesEvent_spec {state : BeaconState preset fork}
   subst made
   exact ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rfl, fun _ => rfl⟩
 
-/-- Before Gloas, the event of the update of a proposer and its attributes name one parent.
-
-Its parent block hash is the head that the proposer chose.
-
-From Deneb, its parent root is the parent beacon block root of the attributes.
-
-Its slot gives the timestamp of the attributes. -/
+/-- Before Gloas, the event of the update of a proposer and its attributes name one parent. -/
 theorem payloadAttributesEvent_prepareExecutionPayload {config : Config}
+    -- The state, and a fork from Bellatrix and before Gloas.
     {state : BeaconState preset fork} {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The safe and finalized block hashes, and the fee recipient.
     {safeBlockHash finalizedBlockHash : Hash32} {suggestedFeeRecipient : ExecutionAddress}
+    -- The proof-of-work chain, and the update and attributes of the proposer.
     {powChain : List PowBlock} {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The fork is also before Heze; the number of the terminal block.
     {forks : .bellatrix ≤ fork ∧ fork < .hegota} {terminalNumber : UInt64}
+    -- `event` is an event of the payload attributes.
     {event : PayloadAttributesEvent fork}
+    -- The proposer prepares the update and its attributes.
     (prepared : prepareExecutionPayload config state bellatrix safeBlockHash finalizedBlockHash
       suggestedFeeRecipient powChain = .ok (some (update, attributes)))
+    -- The event is made from the same state, update and attributes.
     (made : payloadAttributesEvent state forks update attributes terminalNumber =
       .ok event) :
+    -- The parent block hash of the event is the head that the proposer chose.
     payloadHeadBlockHash config state bellatrix powChain = .ok (some event.parentBlockHash) ∧
+      -- From Deneb, its parent root is the parent beacon block root of the attributes.
       (∀ h, attributes.parentBeaconBlockRoot h = event.parentBlockRoot) ∧
+      -- Its slot gives the timestamp of the attributes.
       computeTimeAtSlot config state.genesisTime event.proposalSlot =
         .ok attributes.timestamp := by
   obtain ⟨-, hroot, hslot, hhash, -⟩ := payloadAttributesEvent_spec made
@@ -125,34 +136,41 @@ theorem payloadAttributesEvent_prepareExecutionPayload {config : Config}
   · rw [hslot]
     simpa using ht
 
-/-- From Gloas, the event of the update of a proposer and its attributes name one parent.
-
-It takes the event made from the state that the attributes read, on which the proposer builds.
-
-Its parent block hash is the hash of the execution block on which the proposer builds.
-
-Its safe and finalized block hashes are those given.
-
-Its parent root is the parent beacon block root of the attributes.
-
-Its slot is the slot number of the attributes, and gives their timestamp. -/
+/-- From Gloas, the event of the update of a proposer and its attributes name one parent. -/
 theorem payloadAttributesEvent_prepareExecutionPayloadGloas {config : Config}
+    -- The signature checks, the store, and the head node.
     {checks : SignatureChecks} {store : Store preset fork} {head : ForkChoiceNode}
+    -- The state of the head, the state `base` that the attributes read, and a fork from Gloas on.
     {state base : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    -- The inputs of the proposer: the safe and finalized hashes, fee recipient and gas target.
     {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    -- The update and its attributes.
     {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The withdrawals of the payload, and the hash of the execution block that is built on.
     {withdrawals : Array Consensus.Withdrawal} {parentHash : Hash32}
+    -- The fork is also before Heze; the number of the terminal block.
     {forks : .bellatrix ≤ fork ∧ fork < .hegota} {terminalNumber : UInt64}
+    -- `event` is an event of the payload attributes.
     {event : PayloadAttributesEvent fork}
+    -- The proposer prepares the update and its attributes.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The parent on which the proposer builds gives `base`, the withdrawals and `parentHash`.
     (parented : payloadParentGloas config checks store head state gloas =
       .ok (base, withdrawals, parentHash))
+    -- The event is made from `base`, the update and the attributes.
     (made : payloadAttributesEvent base forks update attributes terminalNumber = .ok event) :
-    event.parentBlockHash = parentHash ∧ event.safeBlockHash gloas = safe ∧
+    -- The parent block hash of the event is the hash of the execution block built on.
+    event.parentBlockHash = parentHash ∧
+      -- Its safe block hash is the one given.
+      event.safeBlockHash gloas = safe ∧
+      -- Its finalized block hash is the one given.
       event.finalizedBlockHash gloas = finalized ∧
+      -- Its parent root is the parent beacon block root of the attributes.
       (∀ deneb, attributes.parentBeaconBlockRoot deneb = event.parentBlockRoot) ∧
+      -- Its slot is the slot number of the attributes.
       attributes.slotNumber gloas = event.proposalSlot ∧
+      -- Its slot gives the timestamp of the attributes.
       computeTimeAtSlot config base.genesisTime event.proposalSlot = .ok attributes.timestamp := by
   obtain ⟨base', withdrawals', parented', hsafe, hfinalized, timed, -, -, -, rooted, slotted, -⟩ :=
     prepareExecutionPayloadGloas_eq_ok prepared
@@ -182,25 +200,37 @@ theorem proposalState_of_before {config : Config} {checks : SignatureChecks}
   cases processSlots config checks head slot <;>
     simp [bind, Except.bind, Except.map, Except.mapError, pure, Except.pure, consensus]
 
-/-- From Capella to Fulu, on a head at the last slot of an epoch, the event of the next slot.
-
-Its withdrawals are those that the state expects after the epoch transition, at the next slot.
-
-The theorem covers a consensus fork, and a next slot at which no fork starts. -/
+/-- From Capella to Fulu, on a head at the last slot of an epoch, the event of the next slot. -/
 theorem payloadAttributesEventOfHead_withdrawals_of_last {config : Config}
+    -- The signature checks, the head, its two later states, and the next slot.
     {checks : SignatureChecks} {head cached after : BeaconState preset fork} {slot : Slot}
+    -- The fork is Bellatrix or later and before Gloas; the hashes of the proposer.
     {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
+    -- The fee recipient, the proof-of-work chain, and the number of the terminal block.
     {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {terminalNumber : UInt64}
-    {event : PayloadAttributesEvent fork} (capella : .shapella ≤ fork)
-    (consensus : fork.consensus = fork) (following : slot.toNat = head.slot.toNat + 1)
+    -- `event` is an event of the payload attributes.
+    {event : PayloadAttributesEvent fork}
+    -- The fork is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork is a consensus fork.
+    (consensus : fork.consensus = fork)
+    -- The slot is the one after the slot of the head.
+    (following : slot.toNat = head.slot.toNat + 1)
+    -- The slot is the first of an epoch.
     (first : slot % preset.SLOTS_PER_EPOCH = 0)
+    -- The slot is before the first slot of the next consensus fork, if any.
     (before : ∀ next ∈ config.nextConsensusFork fork,
       slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The slot processing of the head gives `cached`.
     (cachedOk : processSlot head = .ok cached)
+    -- The epoch transition of `cached` gives `after`.
     (processed : processEpoch config checks cached = .ok after)
+    -- The event of the next slot, on the head, is `event`.
     (made : payloadAttributesEventOfHead config checks ⟨fork, head⟩ slot bellatrix safe finalized
       feeRecipient powChain terminalNumber = .ok (some event)) :
+    -- The state `after`, at the next slot, expects some withdrawals.
     ∃ expected, getExpectedWithdrawals { after with slot } capella = .ok expected ∧
+      -- The withdrawals of the event are those, as the execution layer reads them.
       event.attributes.withdrawals capella =
         expected.withdrawals.toList.map executionWithdrawal := by
   unfold payloadAttributesEventOfHead at made
@@ -232,30 +262,37 @@ theorem payloadAttributesEventOfHead_withdrawals_of_last {config : Config}
   rw [named]
   exact withdrawn capella
 
-/-- From Gloas, before Heze: the withdrawals of the event of a slot, on a head.
-
-They are read on the state of the head, advanced to the slot.
-
-On the full parent, they are those expected after the payload of the parent applies to that state.
-
-On the empty parent, they are the withdrawals that the state records. -/
+/-- From Gloas, before Heze: the withdrawals of the event of a slot, on a head. -/
 theorem payloadAttributesEventOfHeadGloas_withdrawals {config : Config}
+    -- The signature checks, the store, and the head node.
     {checks : SignatureChecks} {store : Store preset fork} {node : ForkChoiceNode}
+    -- The head state, the slot, and a fork from Gloas and before Heze.
     {head : ForkedBeaconState preset} {slot : Slot} {forks : .glamsterdam ≤ fork ∧ fork < .hegota}
+    -- The inputs of the proposer: the safe and finalized hashes, fee recipient and gas target.
     {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    -- The state of the proposal, and the event.
     {state : BeaconState preset fork} {event : PayloadAttributesEvent fork}
+    -- The state of the head, advanced to the slot, is `state`.
     (advanced : proposalState config checks head slot = .ok state)
+    -- The event of the slot, on the head, is `event`.
     (made : payloadAttributesEventOfHeadGloas config checks store node head slot forks safe
       finalized feeRecipient targetGasLimit = .ok event) :
+    -- Either the proposer builds on the full parent.
     (store.shouldBuildOnFull forks.1 node state.slot = .ok true ∧
+        -- The store holds the payload envelope of the head block.
         ∃ envelope base, (store.payloads forks.1)[node.root]? = some envelope ∧
+          -- The payload of the parent, with its requests, applies to `state` and gives `base`.
           applyParentExecutionPayload config checks state forks.1 envelope.executionRequests =
             .ok base ∧
+          -- The state `base` expects some withdrawals.
           ∃ expected,
             getExpectedWithdrawals base (Nat.le_trans (by decide) forks.1) = .ok expected ∧
+            -- The withdrawals of the event are those, as the execution layer reads them.
             event.attributes.withdrawals (Nat.le_trans (by decide) forks.1) =
               expected.withdrawals.toList.map executionWithdrawal) ∨
+      -- Or the proposer builds on the empty parent.
       (store.shouldBuildOnFull forks.1 node state.slot = .ok false ∧
+        -- The withdrawals of the event are those that `state` records as expected.
         event.attributes.withdrawals (Nat.le_trans (by decide) forks.1) =
           (state.payloadExpectedWithdrawals forks.1).data.toList.map executionWithdrawal) := by
   unfold payloadAttributesEventOfHeadGloas at made

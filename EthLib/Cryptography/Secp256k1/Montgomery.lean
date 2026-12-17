@@ -527,16 +527,30 @@ private theorem reduceColumn_spec (r : Acc4) (high : UInt64) :
   reduceColumn r high.w3
 
 private theorem reduceWideProduct_math
+    -- The low half, the high words, the four partial results and the four quotient words.
     (low w0 w1 w2 w3 r0 r1 r2 r3 q0 q1 q2 q3 : Nat)
+    -- The first step: `2^64 r0` is the low half plus `2^256 w0` plus `q0 p`.
     (e0 : wordRadix*r0 = low + wordRadix^4*w0 + q0*Fp.modulus)
+    -- The second step: `2^64 r1` is `r0` plus `2^256 w1` plus `q1 p`.
     (e1 : wordRadix*r1 = r0 + wordRadix^4*w1 + q1*Fp.modulus)
+    -- The third step: `2^64 r2` is `r1` plus `2^256 w2` plus `q2 p`.
     (e2 : wordRadix*r2 = r1 + wordRadix^4*w2 + q2*Fp.modulus)
+    -- The fourth step: `2^64 r3` is `r2` plus `2^256 w3` plus `q3 p`.
     (e3 : wordRadix*r3 = r2 + wordRadix^4*w3 + q3*Fp.modulus)
-    (hq0 : q0 < wordRadix) (hq1 : q1 < wordRadix)
-    (hq2 : q2 < wordRadix) (hq3 : q3 < wordRadix)
+    -- The quotient word `q0` is less than `2^64`.
+    (hq0 : q0 < wordRadix)
+    -- The quotient word `q1` is less than `2^64`.
+    (hq1 : q1 < wordRadix)
+    -- The quotient word `q2` is less than `2^64`.
+    (hq2 : q2 < wordRadix)
+    -- The quotient word `q3` is less than `2^64`.
+    (hq3 : q3 < wordRadix)
+    -- The wide product, the low half plus `2^256` times the high words, is less than `p^2`.
     (ht : low + wordRadix^4*(w0 + wordRadix*w1 + wordRadix^2*w2 + wordRadix^3*w3) <
       Fp.modulus^2) :
+    -- The result is less than `2 p`.
     r3 < 2 * Fp.modulus ∧
+      -- The result times `2^256` is congruent to the wide product modulo `p`.
       (wordRadix^4 * r3) % Fp.modulus =
         (low + wordRadix^4*(w0 + wordRadix*w1 + wordRadix^2*w2 + wordRadix^3*w3)) % Fp.modulus := by
   let q := q0 + wordRadix*q1 + wordRadix^2*q2 + wordRadix^3*q3
@@ -1879,18 +1893,30 @@ private def columnLow (c0 c1 c2 c3 : ProductColumn) : Nat :=
   lowValue ⟨c0.lo, c1.lo, c2.lo, c3.lo, 0⟩
 
 private theorem columnScan_balance
+    -- The eight product columns.
     (c0 c1 c2 c3 c4 c5 c6 c7 : ProductColumn)
+    -- The sums `s0` to `s7` added into the columns.
     (s0 s1 s2 s3 s4 s5 s6 s7 : Nat)
+    -- Column 0 holds `s0`.
     (h0 : c0.val = s0)
+    -- Column 1 holds the carries of column 0 plus `s1`.
     (h1 : c1.val = c0.next.val + s1)
+    -- Column 2 holds the carries of column 1 plus `s2`.
     (h2 : c2.val = c1.next.val + s2)
+    -- Column 3 holds the carries of column 2 plus `s3`.
     (h3 : c3.val = c2.next.val + s3)
+    -- Column 4 holds the carries of column 3 plus `s4`.
     (h4 : c4.val = c3.next.val + s4)
+    -- Column 5 holds the carries of column 4 plus `s5`.
     (h5 : c5.val = c4.next.val + s5)
+    -- Column 6 holds the carries of column 5 plus `s6`.
     (h6 : c6.val = c5.next.val + s6)
+    -- Column 7 holds the carries of column 6 plus `s7`.
     (h7 : c7.val = c6.next.val + s7) :
+    -- The low words of the eight columns, then the two carries of column 7, give this value.
     columnLow c0 c1 c2 c3 + wordRadix^4 *
       (columnLow c4 c5 c6 c7 + wordRadix^4 * (c7.mid.toNat + wordRadix*c7.hi.toNat)) =
+        -- The value is the sum of each `s_i` times `2^(64 i)`.
         s0 + wordRadix*s1 + wordRadix^2*s2 + wordRadix^3*s3 +
           wordRadix^4*s4 + wordRadix^5*s5 + wordRadix^6*s6 + wordRadix^7*s7 := by
   have e0 := c0.next_spec
@@ -1905,12 +1931,16 @@ private theorem columnScan_balance
   omega
 
 private theorem combineCancel
+    -- The four low columns of the positive and of the negative product.
     (p0 p1 p2 p3 n0 n1 n2 n3 : ProductColumn) :
+    -- Cancel the four low difference words in turn, each with the borrow of the one before.
     let q0 := cancelDifferenceColumn p0.lo n0.lo 0
     let q1 := cancelDifferenceColumn p1.lo n1.lo q0.hi
     let q2 := cancelDifferenceColumn p2.lo n2.lo q1.hi
     let q3 := cancelDifferenceColumn p3.lo n3.lo q2.hi
+    -- The positive low words plus `2^256` times the last borrow equal this.
     columnLow p0 p1 p2 p3 + wordRadix^4*q3.hi.toNat =
+      -- They equal the negative low words plus the complement times the quotient words.
       columnLow n0 n1 n2 n3 +
         complement.toNat * lowValue ⟨q0.lo, q1.lo, q2.lo, q3.lo, 0⟩ := by
   dsimp only
@@ -1940,13 +1970,17 @@ private theorem combineCancel
   omega
 
 private theorem combineDifference
+    -- The four high columns of the positive and of the negative product, and the borrow in.
     (p4 p5 p6 p7 n4 n5 n6 n7 : ProductColumn) (carry : UInt64) :
+    -- Subtract the four high words in turn, each with the borrow of the one before.
     let z0 := subtractColumnCarry p4.lo n4.lo carry
     let z1 := subtractColumnCarry p5.lo n5.lo z0.hi
     let z2 := subtractColumnCarry p6.lo n6.lo z1.hi
     let z3 := subtractColumnCarry p7.lo n7.lo z2.hi
+    -- The difference words plus the negative words plus the borrow in equal this.
     lowValue ⟨z0.lo, z1.lo, z2.lo, z3.lo, 0⟩ +
       columnLow n4 n5 n6 n7 + carry.toNat =
+      -- They equal the positive words plus `2^256` times the last borrow.
       columnLow p4 p5 p6 p7 + wordRadix^4*z3.hi.toNat := by
   dsimp only
   let z0 := subtractColumnCarry p4.lo n4.lo carry
@@ -1977,16 +2011,29 @@ private theorem balanceWordTop (pTop nTop borrow : UInt64)
   omega
 
 private theorem finishColumns_balance
+    -- The halves of the two column sums, the quotient, the carry between halves, and two products.
     (pLo pHi nLo nHi q carry AB CD : Nat)
+    -- The top words of the two column sums, the final borrow, and the four difference words.
     (pTop pExtra nTop nExtra borrow z0 z1 z2 z3 : UInt64)
-    (hAB : AB < Fp.modulus^2) (hCD : CD < Fp.modulus^2)
+    -- The product `AB` is less than `p^2`.
+    (hAB : AB < Fp.modulus^2)
+    -- The product `CD` is less than `p^2`.
+    (hCD : CD < Fp.modulus^2)
+    -- The quotient `q` is less than `2^256`.
     (hq : q < 2^256)
+    -- The positive column sum is `AB` plus `2^256 q`.
     (hp : pLo + 2^256 * (pHi + 2^256*(pTop.toNat + wordRadix*pExtra.toNat)) = AB + 2^256*q)
+    -- The negative column sum is `CD`.
     (hn : nLo + 2^256 * (nHi + 2^256*(nTop.toNat + wordRadix*nExtra.toNat)) = CD)
+    -- `pLo` plus `2^256` times the carry is `nLo` plus the complement times `q`.
     (hl : pLo + 2^256*carry = nLo + complement.toNat*q)
+    -- The difference words plus `nHi` plus the carry are `pHi` plus `2^256` times the borrow.
     (hh : lowValue ⟨z0,z1,z2,z3,0⟩ + nHi + carry = pHi + 2^256*borrow.toNat) :
+    -- The accumulator `t` is the four difference words and the top word, with one added to the top.
     let t : Acc4 := bias ⟨z0,z1,z2,z3,pTop-nTop-borrow⟩
+    -- The value of `t` is at least `2^256 - p` and less than `2 p + 2^256`.
     (2^256-Fp.modulus ≤ value t ∧ value t < 2*Fp.modulus+2^256) ∧
+      -- For some `Q`, `2^256` times the value of `t`, plus `CD`, is `AB` plus `Q p` plus `2^512`.
       ∃ Q, 2^256*value t + CD = AB + Q*Fp.modulus + (2^256)*(2^256) := by
   have hlim := lowValue_lt ⟨z0,z1,z2,z3,0⟩
   have pq := Nat.mul_lt_mul_of_pos_right hq (by decide : 0 < Fp.modulus)
@@ -2096,6 +2143,7 @@ private theorem addColumnQuotient_zero (col : ProductColumn) : addColumnQuotient
 
 
 private theorem productWithQuotient_columns (a b : Raw) (q : Acc4) :
+    -- Columns 0 to 3 add the word products of `a` and `b` of each weight, on top of any carries.
     let c0 := ((⟨0,0,0⟩ : ProductColumn)).add (wordProduct a.w0 b.w0)
     let c1 := (c0.next.add (wordProduct a.w0 b.w1)).add (wordProduct a.w1 b.w0)
     let c2 :=
@@ -2104,6 +2152,7 @@ private theorem productWithQuotient_columns (a b : Raw) (q : Acc4) :
     let c3 :=
       ((((c2.next).add (wordProduct a.w0 b.w3)).add (wordProduct a.w1 b.w2)).add (wordProduct
         a.w2 b.w1)).add (wordProduct a.w3 b.w0)
+    -- Columns 4 to 7 add the remaining word products and one word of `q` each.
     let c4 :=
       addColumnQuotient ((((c3.next).add (wordProduct a.w1 b.w3)).add (wordProduct a.w2
         b.w2)).add (wordProduct a.w3 b.w1)) q.w0
@@ -2112,8 +2161,10 @@ private theorem productWithQuotient_columns (a b : Raw) (q : Acc4) :
         q.w1
     let c6 := addColumnQuotient (c5.next.add (wordProduct a.w3 b.w3)) q.w2
     let c7 := addColumnQuotient (c6.next) q.w3
+    -- The low words of the eight columns, then the two carries of column 7, give this value.
     columnLow c0 c1 c2 c3 + wordRadix^4 *
       (columnLow c4 c5 c6 c7 + wordRadix^4 * (c7.mid.toNat + wordRadix*c7.hi.toNat)) =
+      -- The value is the product `a b` plus `2^256 q`.
       a.val * b.val + wordRadix^4 * lowValue q := by
   let c0 := ((⟨0,0,0⟩ : ProductColumn)).add (wordProduct a.w0 b.w0)
   let c1 := (c0.next.add (wordProduct a.w0 b.w1)).add (wordProduct a.w1 b.w0)
