@@ -9,7 +9,7 @@ public import EthLib.Consensus.Time
 
 A network has an execution configuration, with fork times, and a consensus one, with fork epochs.
 
-On each of them, each fork that activates by time starts with the first epoch of that fork.
+On each network, each fork that activates by time starts with the first epoch of that fork.
 
 The exception is a fork of epoch 0 on Hoodi, which both halves hold active from genesis.
 

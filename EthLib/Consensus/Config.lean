@@ -376,7 +376,7 @@ def sepolia : Config :=
     CONFIG_NAME := "sepolia"
     -- Sepolia left proof of work at this total difficulty, after the block of this hash.
     --
-    -- The hash overrides the difficulty from epoch 3599.
+    -- The hash replaces the difficulty check, and a merge block before epoch 3599 is refused.
     TERMINAL_TOTAL_DIFFICULTY := 17000000000000000
     TERMINAL_BLOCK_HASH := #v[0xd0, 0x7c, 0xce, 0x97, 0x85, 0xd3, 0x9c, 0x0d, 0xd2, 0x40, 0x9b,
       0x7d, 0x8e, 0x69, 0xd6, 0xbf, 0xf2, 0x6a, 0x69, 0xa0, 0xfa, 0x53, 0x08, 0xac, 0x78, 0x1c,
@@ -450,7 +450,7 @@ def hoodi : Config :=
     GLOAS_FORK_EPOCH := 143616
     -- An execution block every 12 seconds, against 14 on mainnet.
     SECONDS_PER_ETH1_BLOCK := 12
-    -- The deposit contract of mainnet, on the Hoodi execution chain.
+    -- The deposit contract at its mainnet address, on the Hoodi execution chain.
     DEPOSIT_CHAIN_ID := 560048
     DEPOSIT_NETWORK_ID := 560048
     -- The blob limits of BPO1 and BPO2.
