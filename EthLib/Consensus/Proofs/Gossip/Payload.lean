@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Gossip.Payload
 public import EthLib.Networking.Proofs.Gossip.Validation
+import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: the topics of envelopes and of votes on payloads
@@ -316,6 +317,44 @@ theorem validatePayloadAttestationMessage_eq_accept
   all_goals intros
   all_goals simp_all [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   all_goals omega
+
+/-- An accepted vote names a member of the committee in the voted block's post-state. -/
+theorem mem_ptc_of_validatePayloadAttestationMessage_eq_accept
+    (accepted : validatePayloadAttestationMessage config checks seen store gloas message
+      currentTimeMs = .ok accept) :
+    ∃ block state validator committee,
+      store.blocks[message.data.beaconBlockRoot]? = some block ∧
+      store.blockStates[message.data.beaconBlockRoot]? = some state ∧
+      state.validators.data[message.validatorIndex.toNat]? = some validator ∧
+      getPtc config state gloas message.data.slot = .ok committee ∧
+      message.validatorIndex ∈ committee.toList := by
+  unfold validatePayloadAttestationMessage at accepted
+  -- Acceptance passes the fork, seen-key and clock checks before the block lookup.
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  cases known : store.blocks[message.data.beaconBlockRoot]? with
+  | none => simp [known, pure, Except.pure] at accepted
+  | some block =>
+  simp only [known] at accepted
+  cases held : store.blockStates[message.data.beaconBlockRoot]? with
+  | none => simp [held, pure, Except.pure] at accepted
+  | some state =>
+  simp only [held] at accepted
+  -- The block's slot must match the vote's slot before the validator lookup.
+  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  cases found : state.validators.data[message.validatorIndex.toNat]? with
+  | none => simp [found, pure, Except.pure] at accepted
+  | some validator =>
+  simp only [found] at accepted
+  obtain ⟨committee, mapped, accepted⟩ := bind_ok_iff.mp accepted
+  -- Mapping the accessor's error leaves a successful committee read intact.
+  have seated := mapError_ok_iff.mp mapped
+  -- Acceptance of the membership check makes the list test true.
+  have member := rejectUnless_eq_accept.mp (andThenM_eq_ok_accept.mp accepted).1
+  exact ⟨block, state, validator, committee, rfl, rfl, found, seated,
+    List.contains_iff_mem.mp member⟩
 
 end PayloadAttestation
 
