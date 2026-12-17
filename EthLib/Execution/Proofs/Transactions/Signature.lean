@@ -584,7 +584,7 @@ theorem recoverSender_setCode_yParity_gt {fork : Fork} {tx : SetCodeTransaction}
 /-! ## The bytes that each signing hash covers -/
 
 /-- The hash of a list of items is the Keccak-256 hash of the bytes that decode to that list. -/
-private theorem hashItems_eq_ok_iff {items : List Item} {hash : Hash32} :
+theorem hashItems_eq_ok_iff {items : List Item} {hash : Hash32} :
     hashItems items = .ok hash ↔
       ∃ bytes, decode bytes = .ok (.list items) ∧ hash = keccak256 bytes := by
   simp only [hashItems, decode_eq_ok_iff]
@@ -592,7 +592,7 @@ private theorem hashItems_eq_ok_iff {items : List Item} {hash : Hash32} :
   exact ⟨fun h => (Except.ok.inj h).symm, fun h => h ▸ rfl⟩
 
 /-- A typed hash is the Keccak-256 hash of the type byte, then the bytes that decode to the list. -/
-private theorem hashTypedItems_eq_ok_iff {type : UInt8} {items : List Item} {hash : Hash32} :
+theorem hashTypedItems_eq_ok_iff {type : UInt8} {items : List Item} {hash : Hash32} :
     hashTypedItems type items = .ok hash ↔
       ∃ payload, decode payload = .ok (.list items) ∧
         hash = keccak256 (ByteArray.mk #[type] ++ payload) := by

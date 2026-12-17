@@ -12,6 +12,7 @@ public import EthLib.Execution.Transactions.Inclusion
 public import EthLib.Execution.Transactions.Network
 public import EthLib.Execution.Transactions.Process
 public import EthLib.Execution.Transactions.Settlement
+public import EthLib.Execution.Transactions.SignedData
 public import EthLib.Execution.Transactions.Validity
 
 /-!
@@ -66,6 +67,12 @@ def hashExport (fork bytes : ByteArray) : Result ByteArray := do
   -- The hash holds up to Glamsterdam, which keeps the transaction forms.
   let (_, tx) ← decodeAt .glamsterdam fork bytes
   return ⟨(← toResult none ((transactionHash tx).mapError TransactionError.encoding)).toArray⟩
+
+/-- The 32-byte digest of a personal message, which `eth_sign` signs. -/
+@[export eth_personal_digest]
+def personalDigestExport (message : ByteArray) : ByteArray :=
+  -- The digest is total, so the export has no error path.
+  ⟨(personalDigest message).toArray⟩
 
 /-- The 20-byte address of the sender of a transaction. -/
 @[export eth_tx_recover_sender]

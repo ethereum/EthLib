@@ -18,6 +18,11 @@ def tx_hash(fork: str, tx: bytes) -> bytes:
     return _native.tx_hash(fork, tx)
 
 
+def personal_digest(message: bytes) -> bytes:
+    """The digest that eth_sign signs: Keccak-256 of the ERC-191 signed data of version 0x45."""
+    return _native.personal_digest(message)
+
+
 def recover_sender(fork: str, tx: bytes) -> bytes:
     """The address of the sender that the signature of a transaction recovers."""
     return _native.tx_recover_sender(fork, tx)
@@ -145,6 +150,7 @@ __all__ = [
     "elided_check",
     "intrinsic_gas",
     "network_check",
+    "personal_digest",
     "recover_sender",
     "run",
     "settle",
