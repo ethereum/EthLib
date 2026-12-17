@@ -2470,6 +2470,7 @@ Its message runs the code of the address on the current account, with the sender
 `Logic.callcodeWith` is the rule for CALLCODE with no value at every fork from Berlin, with the one-counter meter.
 Its message runs the code of the address on the current account, as its sender.
 `Logic.callcodeValue` is the rule for CALLCODE with any value that the current account holds, 0 included, at every fork from Berlin, with the one-counter meter.
+At 0 it gives the rule for CALLCODE with no value, with more facts on the message.
 Its message carries the value, which moves from the current account to itself.
 It pays the access of EIP-2929, the price of the value and the growth of memory.
 It pays nothing for a new account, since CALLCODE creates none.
