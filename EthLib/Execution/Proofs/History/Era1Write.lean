@@ -155,6 +155,7 @@ private theorem era1BlockRecords_type (block : Era1Block) (r : E2store.Record)
 
 /-- The era1 writer succeeds exactly when the first number and every record fit their sizes. -/
 theorem encodeEra1_ok_iff {era1 : Era1} :
+    -- The writer gives bytes exactly when the facts below hold.
     (∃ out, encodeEra1 era1 = .ok out) ↔
       -- The first number fits the 8 bytes of the index.
       era1.startingNumber < 2 ^ 64 ∧

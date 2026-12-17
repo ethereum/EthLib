@@ -562,7 +562,9 @@ def ereFrontRecords (ere : Ere) (runs : EreRuns) : List Record :=
 
 /-- The offsets of the index of an ere file, for the runs of records that the writer makes.
 
-Each offset of a block counts from the start of the index record to the record of a part. -/
+Each offset of a block counts from the start of the index record to the record of a part.
+
+It is meant for blocks that all hold the same parts, as the index has one column for each part. -/
 def ereOffsets (ere : Ere) (runs : EreRuns) : List (List Int) :=
   let size := E2store.encodedSize
   -- The index record starts where the records before it end.

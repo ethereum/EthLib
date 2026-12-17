@@ -109,6 +109,12 @@ def encodeEreOf
           | none => rejectArgument none s!"a proof type of {type}, not 0 to 4"
     -- The writer does not read the difficulty, which the header holds.
     return ({ header, body, receipts, totalDifficulty, proof, difficulty := 0 } : EreBlock)
+  -- The index has one column for each part, so blocks that hold different parts have code 0.
+  let parts (block : EreBlock) :=
+    (block.receipts.isSome, block.totalDifficulty.isSome, block.proof.isSome)
+  if let some first := blocks.head? then
+    if let some i := blocks.findIdx? (parts · != parts first) then
+      rejectArgument none s!"block {i} holds other parts than block 0"
   -- A record of a type of the ere document would break the file, so it has code 0.
   if let some (type, _) := others.find? (ERE_TYPES.contains ·.1) then
     rejectArgument none s!"an other record of the type {type}, a type of the ere document"
@@ -126,6 +132,8 @@ An argument of the wrong shape has code 0.
 So do a first number of `2^64` or more and a total difficulty of `2^256` or more.
 
 So does an unknown proof type, and an other record with a type of the ere document.
+
+So do blocks that hold different parts.
 
 So does a proof without a type, except at block 0 of a file that starts at block 0.
 

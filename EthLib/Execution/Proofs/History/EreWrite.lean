@@ -1254,7 +1254,7 @@ theorem decodeEre_encodeEre {bytes out : ByteArray} {ere : Ere} {runs : EreRuns}
   exact hread
 
 /-- The Proof records of blocks do not depend on the difficulty of each block. -/
-theorem ereProofRecords_difficulty (d i : Nat) (blocks : List EreBlock) :
+private theorem ereProofRecords_difficulty (d i : Nat) (blocks : List EreBlock) :
     ereProofRecords i (blocks.map fun block => { block with difficulty := d }) =
       ereProofRecords i blocks := by
   induction blocks generalizing i with

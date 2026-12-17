@@ -55,7 +55,7 @@ inductive E2storeError where
   | indexSize (size : Nat)
   /-- The first number of an index is `start`, `2^64` or more, which its 8 bytes cannot write.
 
-  Only the encoder raises it. -/
+  Only the writers of era1, e2hs and ere files raise it, before they write the index. -/
   | startTooLarge (start : Nat)
   deriving Repr, DecidableEq
 

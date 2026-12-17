@@ -539,6 +539,16 @@ def test_proof_with_a_type_at_genesis_is_not_written() -> None:
     assert info.value.code == 0
 
 
+@pytest.mark.parametrize("part", ["receipts", "total_difficulty", "proof"])
+def test_blocks_with_different_parts_are_not_written(part: str) -> None:
+    # The index has one column for each part, so block 2 cannot drop one that block 0 holds.
+    blocks = _chain(8192, 3)
+    blocks[2] = dataclasses.replace(blocks[2], **{part: None})
+    with raises(EreError, "block 2 holds other parts than block 0") as info:
+        encode_ere(_ere(8192, blocks))
+    assert info.value.code == 0
+
+
 @pytest.mark.parametrize("type_", [HEADER, PROOF, ACCUMULATOR, INDEX, VERSION])
 def test_other_record_of_an_ere_type_is_not_written(type_: int) -> None:
     ere = _ere(0, _chain(0, 3), others=((type_, b"x"),))
