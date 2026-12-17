@@ -328,16 +328,24 @@ theorem exists_winsOn_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery p
     simpa only [SignatureChecks.bls, byteFastAggregateVerify_hashPoint] using haccept
 
 /-- When EthLib's aggregate check accepts a forgery on two runs, some call wins at concrete hashes.
-
-The message hash is the hash to `G2`; each key's deposit hash is its deposit hash point. -/
-theorem exists_wins_of_not_bls_aggregateSoundOn (f : TwoRunsAggregateForgery preset)
-    (hbls : f.checks = SignatureChecks.bls) (pks : Fin n → ByteArray)
+-/
+theorem exists_wins_of_not_bls_aggregateSoundOn
+    -- The output of an aggregate forger.
+    (f : TwoRunsAggregateForgery preset)
+    -- Its runs check signatures with BLS.
+    (hbls : f.checks = SignatureChecks.bls)
+    -- The bytes of the `n` honest keys, and the messages that each of them signed.
+    (pks : Fin n → ByteArray)
     (signed : List (Fin n × ByteArray))
+    -- An aggregate call of the runs accepts, and an honest key in it never signed its message.
     (hfail : ¬SignatureChecks.bls.AggregateSoundOn
       (· ∈ aggregateCalls (f.shared.append f.left) ∪ aggregateCalls (f.shared.append f.right))
       (HonestSigned pks signed)) :
+    -- Some call wins in place of the call of the forger.
     ∃ call, ({ f with call := call } : TwoRunsAggregateForgery preset).Wins pks signed
+      -- The message hash is the hash of its message to `G2`.
       (hashPoint call.2.1)
+      -- Each key's deposit hash is its deposit hash point.
       ({ f with call := call } : TwoRunsAggregateForgery preset).depositHashPoints :=
   exists_winsOn_of_not_bls_aggregateSoundOn f hbls pks signed TwoRuns.aggregateCalls
     (fun _ member => member) (fun call member _ hkey =>

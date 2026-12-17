@@ -90,12 +90,17 @@ def keyedCall {α : Type} [SszType α] {fork : Fork} (config : Config)
 
 /-- The call of given keys is some call exactly when its domain and root give that call. -/
 theorem keyedCall_eq_some_iff {α : Type} [SszType α] {fork : Fork}
+    -- The state, the keys, the domain type, the epoch, the data, the signature and the call.
     {state : BeaconState preset fork} {keys : Array BLSPubkey} {domainType : DomainType}
     {epoch : Epoch} {data : α} {signature : BLSSignature}
     {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    -- The call of the keys is `call` exactly when some domain and some root give the facts below.
     keyedCall config state keys domainType epoch data signature = some call ↔ ∃ domain root,
+      -- The state gives that domain for the domain type at the epoch.
       getDomain config state domainType (some epoch) = .ok domain ∧
+        -- The data has that signing root in that domain.
         computeSigningRoot data domain = .ok root ∧
+        -- The call `call` holds the keys, that root as bytes, and the signature.
         call = (keys, bytesOfVector root, signature) := by
   simp only [keyedCall, Option.bind_eq_some_iff, bind, pure, Option.some.injEq,
     toOption_eq_some_iff, eq_comm (b := call), exists_and_left]
@@ -113,14 +118,20 @@ def checkCall {α : Type} [SszType α] {fork : Fork} (config : Config)
 
 /-- The call of a check is some call exactly when each of its reads succeeds with that call. -/
 theorem checkCall_eq_some_iff {α : Type} [SszType α] {fork : Fork}
+    -- The state, the signers, the domain type, the epoch, the data, the signature and the call.
     {state : BeaconState preset fork} {indices : List ValidatorIndex} {domainType : DomainType}
     {epoch : Epoch} {data : α} {signature : BLSSignature}
     {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    -- The call of the check is `call` exactly when some domain and some root give the facts below.
     checkCall config state indices domainType epoch data signature = some call ↔ ∃ domain root,
+      -- Each signer is a validator of the state, and their keys in order are the keys of `call`.
       (indices.toArray.mapM fun index => do
           return (← liftAccessor (getValidator state index)).pubkey) = .ok call.1 ∧
+        -- The state gives that domain for the domain type at the epoch.
         getDomain config state domainType (some epoch) = .ok domain ∧
+        -- The data has that signing root in that domain.
         computeSigningRoot data domain = .ok root ∧
+        -- The rest of `call` is that root as bytes and the signature.
         call.2 = (bytesOfVector root, signature) := by
   obtain ⟨keys, bytes, signature⟩ := call
   simp only [checkCall, Option.bind_eq_some_iff, bind, toOption_eq_some_iff,
@@ -151,14 +162,21 @@ def indexedCall {fork : Fork} (config : Config) (state : BeaconState preset fork
     indexed.data.target.epoch indexed.data indexed.signature
 
 /-- The call of a check is some call exactly when each of its reads succeeds with that call. -/
-theorem indexedCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
+theorem indexedCall_eq_some_iff {fork : Fork}
+    -- The state, the indexed attestation and the call.
+    {state : BeaconState preset fork}
     {indexed : IndexedAttestation preset fork} {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    -- The call of the check is `call` exactly when some domain and some root give the facts below.
     indexedCall config state indexed = some call ↔ ∃ domain root,
+      -- Each attester is a validator of the state, and their keys in order are those of `call`.
       (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
           return (← liftAccessor (getValidator state index)).pubkey) = .ok call.1 ∧
+        -- The state gives that attester domain at the target epoch of the data.
         getDomain config state DOMAIN_BEACON_ATTESTER (some indexed.data.target.epoch) =
           .ok domain ∧
+        -- The data has that signing root in that domain.
         computeSigningRoot indexed.data domain = .ok root ∧
+        -- The rest of `call` is that root as bytes and the signature of the attestation.
         call.2 = (bytesOfVector root, indexed.signature) :=
   checkCall_eq_some_iff
 
@@ -172,15 +190,22 @@ def indexedPayloadCall {fork : Fork} (config : Config) (state : BeaconState pres
     (computeEpochAtSlot preset indexed.data.slot) indexed.data indexed.signature
 
 /-- The call of a payload attestation check is some call exactly when its reads give that call. -/
-theorem indexedPayloadCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
+theorem indexedPayloadCall_eq_some_iff {fork : Fork}
+    -- The state, the indexed payload attestation and the call.
+    {state : BeaconState preset fork}
     {indexed : IndexedPayloadAttestation preset}
     {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    -- The call of the check is `call` exactly when some domain and some root give the facts below.
     indexedPayloadCall config state indexed = some call ↔ ∃ domain root,
+      -- Each attester is a validator of the state, and their keys in order are those of `call`.
       (indexed.attestingIndices.data.toList.toArray.mapM fun index => do
           return (← liftAccessor (getValidator state index)).pubkey) = .ok call.1 ∧
+        -- The state gives that payload timeliness domain at the epoch of the slot of the data.
         getDomain config state DOMAIN_PTC_ATTESTER
             (some (computeEpochAtSlot preset indexed.data.slot)) = .ok domain ∧
+        -- The data has that signing root in that domain.
         computeSigningRoot indexed.data domain = .ok root ∧
+        -- The rest of `call` is that root as bytes and the signature of the attestation.
         call.2 = (bytesOfVector root, indexed.signature) :=
   checkCall_eq_some_iff
 
@@ -286,14 +311,21 @@ def syncAggregateCall {fork : Fork} (config : Config) (state : BeaconState prese
     aggregate.syncCommitteeSignature
 
 /-- The call of a sync aggregate check is some call exactly when its reads give that call. -/
-theorem syncAggregateCall_eq_some_iff {fork : Fork} {state : BeaconState preset fork}
+theorem syncAggregateCall_eq_some_iff {fork : Fork}
+    -- The state, from Altair, the sync aggregate and the call.
+    {state : BeaconState preset fork}
     {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
     {call : Array BLSPubkey × ByteArray × BLSSignature} :
+    -- The call is `call` exactly when some block root, domain and signing root give these facts.
     syncAggregateCall config state altair aggregate = some call ↔ ∃ root domain signingRoot,
+      -- The state gives that block root at the slot before its own, `max(s, 1) - 1`.
       getBlockRootAtSlot state (Uint64.saturatingSub state.slot 1) = .ok root ∧
+        -- The state gives that sync committee domain at the epoch of that slot.
         getDomain config state DOMAIN_SYNC_COMMITTEE
           (some (computeEpochAtSlot preset (Uint64.saturatingSub state.slot 1))) = .ok domain ∧
+        -- The block root has that signing root in that domain.
         computeSigningRoot root domain = .ok signingRoot ∧
+        -- The call holds the keys of the set seats, that signing root as bytes, and the signature.
         call = ((state.currentSyncCommittee altair).value.participantKeys
             aggregate.syncCommitteeBits,
           bytesOfVector signingRoot, aggregate.syncCommitteeSignature) := by
@@ -536,12 +568,20 @@ theorem HeaderCheck.proposerIndex_eq {g x a : ForkedBeaconState preset}
 
 Otherwise the signings of the two runs show a collision of SHA-256. -/
 private theorem attestationRoots_ne_or_evidence {g a b : ForkedBeaconState preset}
+    -- Two runs, two attestation data, their domains and their roots.
     {one : Run config checks g a} {two : Run config checks g b} {d₁ d₂ : AttestationData}
-    {domain₁ domain₂ : Domain} {r₁ r₂ : Root} (slashable : isSlashableAttestationData d₁ d₂ = true)
+    {domain₁ domain₂ : Domain} {r₁ r₂ : Root}
+    -- The test of slashable votes flags the two data.
+    (slashable : isSlashableAttestationData d₁ d₂ = true)
+    -- The first datum and its domain are a signing of one of the runs.
     (first : (d₁, domain₁) ∈ attestationSignings one ∪ attestationSignings two)
+    -- So are the second datum and its domain.
     (second : (d₂, domain₂) ∈ attestationSignings one ∪ attestationSignings two)
+    -- The first datum has the signing root `r₁` in its domain.
     (firstSigned : computeSigningRoot d₁ domain₁ = .ok r₁)
+    -- The second datum has the signing root `r₂` in its domain.
     (secondSigned : computeSigningRoot d₂ domain₂ = .ok r₂) :
+    -- The two roots differ, or SHA-256 collides in the signing roots of the two runs.
     r₁ ≠ r₂ ∨ SigningEvidence one two := by
   -- The test of slashable votes never flags one datum twice.
   have differ : d₁ ≠ d₂ := by
@@ -558,12 +598,20 @@ private theorem attestationRoots_ne_or_evidence {g a b : ForkedBeaconState prese
 
 Otherwise the signings of the two runs show a collision of SHA-256. -/
 private theorem headerRoots_ne_or_evidence {g a b : ForkedBeaconState preset}
+    -- Two runs, two headers, their domains and their roots.
     {one : Run config checks g a} {two : Run config checks g b} {h₁ h₂ : BeaconBlockHeader}
-    {domain₁ domain₂ : Domain} {r₁ r₂ : Root} (differ : h₁ ≠ h₂)
+    {domain₁ domain₂ : Domain} {r₁ r₂ : Root}
+    -- The two headers differ.
+    (differ : h₁ ≠ h₂)
+    -- The first header and its domain are a signing of one of the runs.
     (first : (h₁, domain₁) ∈ headerSignings one ∪ headerSignings two)
+    -- So are the second header and its domain.
     (second : (h₂, domain₂) ∈ headerSignings one ∪ headerSignings two)
+    -- The first header has the signing root `r₁` in its domain.
     (firstSigned : computeSigningRoot h₁ domain₁ = .ok r₁)
+    -- The second header has the signing root `r₂` in its domain.
     (secondSigned : computeSigningRoot h₂ domain₂ = .ok r₂) :
+    -- The two roots differ, or SHA-256 collides in the signing roots of the two runs.
     r₁ ≠ r₂ ∨ SigningEvidence one two := by
   rcases computeSigningRoot_ne_or_collision (BeaconBlockHeader.commitmentSized h₁)
       (BeaconBlockHeader.commitmentSized h₂) differ firstSigned secondSigned with
@@ -741,26 +789,26 @@ noncomputable def signedConflictKeys (config : Config) (genesisRoot : Root)
   classical
   exact (unslashedKeys x.state).filter (SignedConflict config genesisRoot x signed)
 
-/-- Every accountable key is among the keys that signed conflicting objects.
-
-Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
-
-This needs the assumptions on the aggregate and header calls of both runs.
-
-The runs start at a genesis from deposits, with more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
--/
+/-- Every accountable key is among the keys that signed conflicting objects, or SHA-256 collides. -/
 theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState preset}
+    -- A shared run to `x`, two tails from `x`, and a genesis from deposits where the runs start.
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b) (genesis : Genesis config checks g)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- A relation that says which key signed which message.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- No aggregate call of either run accepted a forgery under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- No header call of either run accepted a forgery under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed) :
+    -- The accountable keys are among the unslashed active keys at `x` that signed a conflict.
     accountableKeys shared left right ⊆
         signedConflictKeys config g.state.genesisValidatorsRoot signed x ∨
+      -- Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
   classical
   by_cases evidence : SigningEvidence (shared.append left) (shared.append right)
@@ -869,21 +917,27 @@ theorem accountable_safety_signed_third {g x a b : ForkedBeaconState preset}
 
 /-! ## The deposits of the keys of accepted calls -/
 
-/-- A key of the registry after a block of a run from genesis is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- A key of the registry after a block of a run from genesis is that of a deposit of the run. -/
 private theorem CheckSite.deposited_after {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, a block of it, and a key.
     {run : Run config checks g a} (site : CheckSite run) {key : BLSPubkey}
+    -- The key is in the registry of the state after the block.
     (member : key ∈ validatorKeys site.after) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is `key`.
       data.pubkey = key ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
   -- The run up to the block reaches the state after it.
@@ -895,20 +949,27 @@ private theorem CheckSite.deposited_after {g a : ForkedBeaconState preset}
   rw [same, Run.deposit_append]
   exact .inl earlier
 
-/-- A key of the registry before a block of a run from genesis is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- A key of the registry before a block of a run from genesis is that of a deposit of the run. -/
 private theorem CheckSite.deposited {g a : ForkedBeaconState preset} {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Deposit} {phase0 : g.fork = .phase0}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
+    {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
+    {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, a block of it, and a key.
     {run : Run config checks g a} (site : CheckSite run) {key : BLSPubkey}
+    -- The key is in the registry of the state before the block.
     (member : key ∈ validatorKeys site.before) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is `key`.
       data.pubkey = key ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
   -- The block keeps the keys of the registry before it.
@@ -938,22 +999,29 @@ private theorem mem_validatorKeys_of_mapM_getValidator {fork : Fork}
     obtain ⟨validator, found, rfl⟩ := found
     exact List.mem_map.mpr ⟨validator, Array.mem_toList_iff.mpr (Array.mem_of_getElem? found), rfl⟩
 
-/-- Take an accepted aggregate check of an indexed attestation in a run from genesis.
-
-Each of its keys is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- Each key of an accepted indexed attestation check of a run from genesis is that of a deposit. -/
 theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Deposit} {phase0 : g.fork = .phase0}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
+    {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
+    {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run and a call.
     {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ aggregateCalls run) {key : BLSPubkey} (hkey : key ∈ call.1) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- The call is that of an accepted check of an indexed attestation by a block of the run.
+    (hcall : call ∈ aggregateCalls run)
+    -- The call lists `key`.
+    {key : BLSPubkey} (hkey : key ∈ call.1) :
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is `key`.
       data.pubkey = key ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
   obtain ⟨_, c, called⟩ := hcall
@@ -967,22 +1035,27 @@ theorem aggregateCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash
         c.started.validators_size_eq)
   exact c.deposited initialized (keys ▸ member)
 
-/-- Take an accepted check of a slashed header in a run from genesis.
-
-Its key is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- The key of an accepted check of a slashed header of a run from genesis is that of a deposit. -/
 theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Deposit} {phase0 : g.fork = .phase0}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
+    {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
+    {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run and a call.
     {run : Run config checks g a} {call : BLSPubkey × ByteArray × BLSSignature}
+    -- The call is that of an accepted check of a slashed header by a block of the run.
     (hcall : call ∈ verifyCalls run) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is the key of the call.
       data.pubkey = call.1 ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
   obtain ⟨_, c, _, _, called⟩ := hcall
@@ -1001,23 +1074,29 @@ theorem verifyCalls_deposited {g a : ForkedBeaconState preset} {eth1BlockHash : 
         c.started.validators_size_eq)
   exact c.toCheckSite.deposited initialized (keys ▸ member)
 
-/-- From Gloas, take an accepted check of a payload attestation in a run from genesis.
-
-Each of its keys is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- From Gloas, each key of an accepted payload attestation check is that of a deposit. -/
 theorem payloadAttestationCalls_deposited {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run and a call.
     {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ payloadAttestationCalls run) {key : BLSPubkey} (hkey : key ∈ call.1) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- The call is that of an accepted check of a payload attestation by a block of the run.
+    (hcall : call ∈ payloadAttestationCalls run)
+    -- The call lists `key`.
+    {key : BLSPubkey} (hkey : key ∈ call.1) :
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is `key`.
       data.pubkey = key ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
   obtain ⟨c, called⟩ := hcall
@@ -1063,24 +1142,30 @@ private theorem syncAggregateChecks_currentSyncCommittee {g a : ForkedBeaconStat
   obtain ⟨pre, -, -⟩ := run.contains_split _ c.member
   exact ⟨c, altair, ⟨pre⟩, by rw [same]⟩
 
-/-- From Altair, take an accepted sync check in a run from genesis.
-
-Each key of the sync committee that it reads is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- From Altair, each key of the committee of an accepted sync check is that of a deposit. -/
 theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, and a sync committee with a sync aggregate.
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
-    (hpair : pair ∈ syncAggregateChecks run) {key : BLSPubkey}
+    -- They are those of an accepted sync check by a block of the run.
+    (hpair : pair ∈ syncAggregateChecks run)
+    -- The committee holds `key` in some seat.
+    {key : BLSPubkey}
     (hkey : key ∈ pair.1.pubkeys.toList) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is `key`.
       data.pubkey = key ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
   obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
@@ -1090,17 +1175,21 @@ theorem syncAggregateChecks_deposited {g a : ForkedBeaconState preset}
     ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1 key hkey
   exact c.deposited initialized member
 
-/-- From Altair, the aggregate key of the committee of an accepted sync check is that of its keys.
-
-It holds for each accepted sync check of a run from genesis. -/
+/-- From Altair, the committee of an accepted sync check holds the sum of its keys. -/
 theorem syncAggregateChecks_aggregatePubkeys {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, and a sync committee with a sync aggregate.
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
+    -- They are those of an accepted sync check by a block of the run.
     (hpair : pair ∈ syncAggregateChecks run) :
+    -- The keys of the committee aggregate to its aggregate key.
     aggregatePubkeys pair.1.pubkeys.toArray = .ok pair.1.aggregatePubkey := by
   obtain ⟨c, altair, ⟨pre⟩, same⟩ := syncAggregateChecks_currentSyncCommittee hpair
   rw [same]
@@ -1108,89 +1197,112 @@ theorem syncAggregateChecks_aggregatePubkeys {g a : ForkedBeaconState preset}
   exact (pre.syncCommittee_aggregate
     ⟨eth1BlockHash, eth1Timestamp, deposits, phase0, initialized⟩ altair).1
 
-/-- From Altair, take an accepted sync check in a run from genesis, with at most half signing.
-
-Each key that the check reads is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- From Altair, with at most half signing, a key that a sync check reads is that of a deposit. -/
 theorem syncAggregateChecks_deposited_of_le_half [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, and a sync committee with a sync aggregate.
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
-    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    -- They are those of an accepted sync check by a block of the run.
+    (hpair : pair ∈ syncAggregateChecks run)
+    -- The check reads the keys `keys` for the bits of the aggregate.
+    {keys : Array BLSPubkey}
     (read : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
+    -- At most half of the bits are set.
     (half : pair.2.syncCommitteeBits.bits.toArray.countP id ≤
       preset.SYNC_COMMITTEE_SIZE.toNat / 2)
+    -- Those keys hold `key`.
     {key : BLSPubkey} (hkey : key ∈ keys) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is `key`.
       data.pubkey = key ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true :=
   -- Those keys are keys of the committee.
   syncAggregateChecks_deposited initialized hpair
     (syncParticipantPubkeys_mem_of_le_half read half hkey)
 
-/-- From Altair, take an accepted sync check in a run from genesis.
-
-The scalars of the keys that it reads sum to the scalars of the members whose bit is set.
-
-When those sum to 0, the check may read the encoding of the point at infinity, of scalar 0. -/
+/-- From Altair, the keys that a sync check reads have the scalar sum of its signers' keys. -/
 theorem syncAggregateChecks_keyScalar_sum {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, and a sync committee with a sync aggregate.
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
-    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    -- They are those of an accepted sync check by a block of the run.
+    (hpair : pair ∈ syncAggregateChecks run)
+    -- The check reads the keys `keys`; with a sum of 0 they may encode the point at infinity.
+    {keys : Array BLSPubkey}
     (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys) :
+    -- Their scalars sum to the scalars of the keys of the members whose bit is set.
     (keys.toList.map Signatures.keyScalar).sum =
       ((pair.1.participantKeys pair.2.syncCommitteeBits).toList.map Signatures.keyScalar).sum :=
   syncParticipantPubkeys_keyScalar_sum (syncAggregateChecks_aggregatePubkeys initialized hpair) ok
 
-/-- From Altair, take an accepted sync check in a run from genesis.
-
-The sum of the keys that it reads, when it has a value, represents the members whose bit is set.
-
-It is a point that represents the sum of their scalars. -/
+/-- From Altair, the sum of the keys that a sync check reads represents its signers' keys. -/
 theorem syncAggregateChecks_represents {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run, and a sync committee with a sync aggregate.
     {run : Run config checks g a} {pair : SyncCommittee preset × SyncAggregate preset}
-    (hpair : pair ∈ syncAggregateChecks run) {keys : Array BLSPubkey}
+    -- They are those of an accepted sync check by a block of the run.
+    (hpair : pair ∈ syncAggregateChecks run)
+    -- The check reads the keys `keys`.
+    {keys : Array BLSPubkey}
     (ok : syncParticipantPubkeys pair.1 pair.2.syncCommitteeBits = .ok keys)
+    -- Those keys have a sum, the point `P`.
     {P : G1} (summed : Signatures.aggregatePubkeyPoint keys = .ok P) :
+    -- `P` represents the sum of the scalars of the keys of the members whose bit is set.
     G1.Represents P
       ((pair.1.participantKeys pair.2.syncCommitteeBits).toList.map Signatures.keyScalar).sum :=
   syncParticipantPubkeys_represents (syncAggregateChecks_aggregatePubkeys initialized hpair) ok
     summed
 
-/-- From Altair, take a sync aggregate call of a run from genesis.
-
-Each of its keys is the key of a deposit of the run.
-
-The deposit is one of the genesis or one that a block of the run carries.
-
-The deposit check accepts it. -/
+/-- From Altair, each key of a sync aggregate call of a run from genesis is that of a deposit. -/
 theorem syncAggregateCalls_deposited {g a : ForkedBeaconState preset}
+    -- The eth1 block hash, its timestamp and the deposits of a genesis.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The first state is at Phase0.
     {phase0 : g.fork = .phase0}
+    -- The first state is the genesis built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run and a call.
     {run : Run config checks g a} {call : Array BLSPubkey × ByteArray × BLSSignature}
-    (hcall : call ∈ syncAggregateCalls run) {key : BLSPubkey} (hkey : key ∈ call.1) :
-    ∃ data : DepositData, ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+    -- The call is that of an accepted sync check by a block of the run.
+    (hcall : call ∈ syncAggregateCalls run)
+    -- The call lists `key`.
+    {key : BLSPubkey} (hkey : key ∈ call.1) :
+    -- Some deposit data has the three facts below.
+    ∃ data : DepositData,
+      -- It is that of a deposit of the genesis, or of a deposit that a block of the run carries.
+      ((∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) ∧
+      -- Its key is `key`.
       data.pubkey = key ∧
+      -- The deposit check accepts its signature.
       isValidDepositSignature config checks data.pubkey data.withdrawalCredentials data.amount
         data.signature = .ok true := by
   obtain ⟨c, block, after, altair, called⟩ := hcall
