@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, `getAttestationParticipationFlagIndices_eq_ok_iff` (`Consensus/Proofs/Participation.lean`) states the flags of an attestation on every input, at every fork.
+  Three reads must succeed: the root at the start of the target epoch, the payload vote from Gloas, and the root at the vote slot.
+  The source must be the justified checkpoint of the target epoch.
+  The source flag needs a delay of at most the integer square root of `SLOTS_PER_EPOCH`.
+  The target flag needs the target root, and before Deneb a delay of at most `SLOTS_PER_EPOCH`.
+  The head flag needs the target root, the head root and the payload vote, at a delay of exactly 1, and from PQ exactly 2.
+  Before, the proofs gave only an upper bound on the flags, and the target flag of a matching target.
+  `inclusionDelay_eq_of_head_mem_of_pq` (new) derives the PQ head delay from it.
+  `coverage/characterizes.txt` claims the theorem as the contract of `getAttestationParticipationFlagIndices`.
+
 - In Lean on the PQ branch, the preset committee bounds and a `2^40`-key cap give the shuffle room and committees of late-vote plausible liveness ([#7157](https://github.com/ethereum/EthLib/pull/7157)).
   `Preset.PqContinuationCommitteesFit` (new, `Consensus/Proofs/PlausibleLiveness.lean`) states the PQ committee bounds, which mainnet and minimal meet; `shuffleRoom_of_size_le_of_pq` and `committees_of_size_le_of_pq` (new, same file) derive both from them.
   `plausible_liveness_beacon_pq_late_of_steps` (new, `Consensus/Proofs/PlausibleLivenessPqLate.lean`) takes a continuation without the `shuffleRoom` and `committees` fields, as `PqLateContinuationSteps`, and assumes the preset bounds in their place.
