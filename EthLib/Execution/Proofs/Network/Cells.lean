@@ -86,7 +86,7 @@ theorem CellMask.count_eq_sum {mask : CellMask} :
   have hr : List.range 128 =
       (List.range 16).flatMap (fun k => (List.range 8).map (8 * k + ·)) := by
     decide
-  unfold CellMask.count
+  unfold CellMask.count CellMask.indices
   rw [CELL_INDICES, hr, ← List.countP_eq_length_filter, List.countP_flatMap]
   congr 1
   apply List.ext_getElem (by simp)
@@ -107,7 +107,7 @@ theorem CellMask.count_eq_sum {mask : CellMask} :
 /-- A subset counts no more indices than the bitmap that holds it. -/
 theorem CellMask.count_le_count_of_subset {a b : CellMask} (h : a.subset b = true) :
     a.count ≤ b.count := by
-  unfold CellMask.count
+  unfold CellMask.count CellMask.indices
   rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
   exact List.countP_mono_left fun i _ hi => CellMask.subset_eq_true_iff.mp h i hi
 
@@ -144,13 +144,13 @@ theorem CellMask.eq_of_subset_of_count_le {a b : CellMask} (hsub : a.subset b = 
 
 /-- A bitmap marks at most 128 indices. -/
 theorem CellMask.count_le (mask : CellMask) : mask.count ≤ 128 := by
-  simpa only [CellMask.count, List.length_range, CELL_INDICES] using
+  simpa only [CellMask.count, CellMask.indices, List.length_range, CELL_INDICES] using
     List.length_filter_le mask.has (List.range CELL_INDICES)
 
 /-- The count is zero exactly when the bitmap marks no index. -/
 theorem CellMask.count_eq_zero_iff {mask : CellMask} :
     mask.count = 0 ↔ ∀ i, mask.has i = false := by
-  unfold CellMask.count
+  unfold CellMask.count CellMask.indices
   rw [← List.countP_eq_length_filter, List.countP_eq_zero]
   constructor
   · intro h i

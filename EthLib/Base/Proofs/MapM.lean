@@ -310,7 +310,7 @@ theorem mapM_eq_ok_iff {xs : List α} {ys : List β} :
         intro i hi
         exact hget (i + 1) (by simpa using hi)
 
-/-- A monadic all over a list returns `true` exactly when every item returns `true`. -/
+/-- In `Except`, a monadic all over a list returns `true` exactly when every item returns `true`. -/
 theorem allM_eq_ok_true_iff {p : α → Except ε Bool} {xs : List α} :
     xs.allM p = .ok true ↔ ∀ x ∈ xs, p x = .ok true := by
   induction xs with
@@ -320,6 +320,25 @@ theorem allM_eq_ok_true_iff {p : α → Except ε Bool} {xs : List α} :
     cases hx : p x with
     | error e => simp [bind, Except.bind]
     | ok b => cases b <;> simp [bind, Except.bind, pure, Except.pure]
+
+/-- In `Except`, a monadic all over a list that fails returns the error of one of its items. -/
+theorem allM_eq_error {p : α → Except ε Bool} {xs : List α} {e : ε} (h : xs.allM p = .error e) :
+    ∃ x ∈ xs, p x = .error e := by
+  induction xs with
+  | nil => simp [pure, Except.pure] at h
+  | cons x xs ih =>
+    rw [List.allM_cons] at h
+    cases hx : p x with
+    | error e' =>
+      rw [hx] at h
+      cases h
+      exact ⟨x, List.mem_cons_self, hx⟩
+    | ok b =>
+      rw [hx] at h
+      cases b
+      · simp [bind, Except.bind, pure, Except.pure] at h
+      · obtain ⟨y, hy, hpy⟩ := ih (by simpa [bind, Except.bind] using h)
+        exact ⟨y, List.mem_cons_of_mem x hy, hpy⟩
 
 /-- A successful map sends each input to the output in the same place. -/
 theorem mapM_ok_of_mem_zip {xs : List α} {ys : List β} (h : xs.mapM f = .ok ys) {x : α} {y : β}

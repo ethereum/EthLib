@@ -257,7 +257,7 @@ def cellProofMessage : CellProofError → String
 
 /-- A response whose cells fail their check reaches Python with its code and its fault. -/
 instance : ExportError CellProofError where
-  -- A shape error keeps its code from 401, and the other errors have 408 and 409.
+  -- Shape errors keep 401 to 407; the proof count has 408 and the batch check 409.
   code := CellProofError.code
   message := cellProofMessage
 
@@ -286,7 +286,9 @@ def verifyCellsOf
 
 A bitmap, a commitment or a proof of the wrong size has code 0.
 
-A group of the wrong shape, or an input that the batch check rejects, has the code of that fault. -/
+Any other fault has its code: 403 to 405 for the shape, and 408 for the proof count.
+
+A rejected KZG input, such as a commitment that is no point, has code 409. -/
 @[export eth_verify_cells]
 def verifyCellsExport (args : PyValue) : Result PyValue :=
   pyExport verifyCellsOf args

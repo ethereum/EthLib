@@ -3,7 +3,7 @@ module
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Engine.GetBlobs
 public import EthLib.Engine.Proofs.Json
-public import EthLib.Execution.Network.CellProofs
+public import EthLib.Execution.Network.Cells
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Execution.Proofs.Rpc.Json
 
@@ -45,7 +45,7 @@ theorem selectedCells_sorted (bits : CellBitarray) :
   unfold selectedCells
   exact (List.pairwise_lt_finRange CELLS_PER_EXT_BLOB).filter _
 
-/-- The selected cells are the indices that the bitarray marks as a bitmap of cells of eth/72. -/
+/-- The cells that a bitarray selects are the indices it marks, read as an eth/72 cell bitmap. -/
 theorem map_val_selectedCells (bits : CellBitarray) :
     (selectedCells bits).map (·.val) = Execution.Network.CellMask.indices bits := by
   have hr : (List.finRange CELLS_PER_EXT_BLOB).map (·.val) = List.range CELLS_PER_EXT_BLOB :=

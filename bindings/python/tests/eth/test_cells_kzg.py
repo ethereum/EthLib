@@ -19,7 +19,7 @@ def _hex(text: str) -> bytes:
 
 
 def _blob(i: int) -> tuple[bytes, list[bytes], list[bytes], bytes]:
-    # The blob, its 128 cells, its 128 cell proofs, and its commitment from another operation.
+    # The blob, its 128 cells and cell proofs, and its commitment from blob_to_kzg_commitment.
     name = f"compute_cells_and_kzg_proofs_case_valid_{i}"
     data = yaml_values.load(KZG / "compute_cells_and_kzg_proofs" / name / "data.yaml")
     blob = _hex(as_str(data, "input", "blob"))

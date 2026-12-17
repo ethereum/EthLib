@@ -6,14 +6,17 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Cryptography.Proofs.Kzg.CellVerifier
 public import EthLib.Execution.Network.CellProofs
 public import EthLib.Execution.Proofs.Network.Cells
+public import EthLib.Execution.Proofs.Transactions.Network
 public import EthLib.Execution.Transactions.Network
 
 /-!
 # Proofs: the cell check of eth/72
 
-The cell check reads each cell at the commitment, index and proof that the layout of eth.md gives.
+The cell check places each cell as eth.md fixes, with the cell proof that EIP-7594 orders for it.
 
-It passes exactly when the batch check of EIP-7594 passes on them.
+Once its counts and cell sizes hold, it passes exactly when the batch check of EIP-7594 passes.
+
+`popcount` is the number of indices that the bitmap marks.
 
 Each cell of a passing response then opens its commitment, or its batch challenge is a root.
 -/
@@ -89,9 +92,9 @@ theorem length_cellOpenings {mask : CellMask} {commitments proofs : List Bytes48
   intro p hp
   exact length_markedProofs_eq_count counted hp
 
-/-- The opening at place `count * b + i` is commitment `b`, the `i`-th marked index, and its proof.
+/-- With 128 proofs per commitment, opening `popcount * b + i` is commitment `b`.
 
-The marked index is `j`, and its proof is proof `128 b + j`. -/
+Its index is the `i`-th marked index `j`, and its proof is proof `128 b + j`. -/
 theorem getElem?_cellOpenings {mask : CellMask} {commitments proofs : List Bytes48}
     {b i j : Nat} {commitment proof : Bytes48}
     (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length)
@@ -106,7 +109,7 @@ theorem getElem?_cellOpenings {mask : CellMask} {commitments proofs : List Bytes
   rw [getElem?_flatMap_mul_add hi (fun p hp => length_markedProofs_eq_count counted hp),
     List.getElem?_zipIdx, hc]
   simp only [Option.map_some, Option.bind_some, Nat.zero_add]
-  -- The `i`-th kept item of the block is at place `j`, whose proof is proof `128 b + j`.
+  -- The `i`-th kept proof of blob `b` is at place `j`, so it is proof `128 b + j`.
   have hk : (((proofs.drop (CELLS_PER_EXT_BLOB * b)).take CELLS_PER_EXT_BLOB).zipIdx.filter
       (fun q => mask.has q.2))[i]? = some (proof, j) := by
     have h1 := congrArg (·[i]?) hmap
@@ -241,9 +244,9 @@ private theorem mapM_exactBytes_eq_ok_iff {ε : Type} {n : Nat} {bad : Nat → �
       List.getElem?_eq_getElem (hlen ▸ hi)] at hc
     simpa using hc
 
-/-- The check of a group passes exactly when its counts hold and each cell is 2048 bytes.
+/-- The check of a group gives a verdict exactly when its counts hold and each cell is 2048 bytes.
 
-The batch check must also pass on the openings that the layout gives its cells. -/
+The verdict is that of the batch check on the openings that the layout gives its cells. -/
 theorem verifyCellGroup_eq_ok_iff {setup : TrustedSetup} {mask : CellMask}
     {index : Nat} {group : List ByteArray} {commitments proofs : List Bytes48} {result : Bool} :
     verifyCellGroup setup mask index group commitments proofs = .ok result ↔
@@ -300,6 +303,72 @@ theorem verifyCells_eq_ok_true_iff {setup : TrustedSetup} {mask : CellMask}
       Nat.min_self]
   · simp [hlen, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
+/-! ## The proof count of an elided network form -/
+
+/-- With 128 cell proofs for each commitment, the check of a group never reports the proof count. -/
+theorem verifyCellGroup_ne_proofCount {setup : TrustedSetup} {mask : CellMask} {index : Nat}
+    {group : List ByteArray} {commitments proofs : List Bytes48} {index' expected actual : Nat}
+    (counted : proofs.length = CELLS_PER_EXT_BLOB * commitments.length) :
+    verifyCellGroup setup mask index group commitments proofs ≠
+      .error (.proofCount index' expected actual) := by
+  intro h
+  unfold verifyCellGroup at h
+  simp only [counted, ne_eq, not_true_eq_false, ↓reduceIte] at h
+  by_cases hg : group.length = (cellOpenings mask commitments proofs).length
+  · simp only [hg, not_true_eq_false, ↓reduceIte] at h
+    cases hm : group.mapM (fun cell => exactBytes Cryptography.Kzg.Constants.BYTES_PER_CELL
+        cell fun size => CellProofError.shape (.cellSize size)) with
+    | error e =>
+      -- A failing size check reports the size of a cell.
+      obtain ⟨cell, -, hcell⟩ := exists_mem_of_mapM_error hm
+      obtain ⟨-, rfl⟩ := exactBytes_eq_error_iff.mp hcell
+      simp [hm, bind, Except.bind] at h
+    | ok cs =>
+      -- The batch check reports only its own errors.
+      simp only [hm, bind, Except.bind] at h
+      obtain ⟨e, -, he⟩ := mapError_eq_error_iff.mp h
+      cases he
+  · simp [hg, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+
+/-- With 128 cell proofs for each commitment of each transaction, no proof count is reported. -/
+theorem verifyCells_ne_proofCount {setup : TrustedSetup} {mask : CellMask}
+    {groups : List (List ByteArray)} {transactions : List (List Bytes48 × List Bytes48)}
+    {index expected actual : Nat}
+    (counted : ∀ x ∈ transactions, x.2.length = CELLS_PER_EXT_BLOB * x.1.length) :
+    verifyCells setup mask groups transactions ≠ .error (.proofCount index expected actual) := by
+  intro h
+  unfold verifyCells at h
+  by_cases hlen : groups.length = transactions.length
+  · simp only [hlen, ne_eq, not_true_eq_false, ↓reduceIte] at h
+    -- The failing group is one of the response, with the commitments and proofs of a transaction.
+    obtain ⟨⟨i, group, commitments, proofs⟩, hmem, hgroup⟩ := allM_eq_error h
+    have htx : (commitments, proofs) ∈ transactions :=
+      List.of_mem_zip (List.of_mem_zip hmem).2 |>.2
+    exact verifyCellGroup_ne_proofCount (counted _ htx) hgroup
+  · simp [hlen, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+
+/-- An elided network form that passed its check has 128 cell proofs for each commitment. -/
+theorem length_proofs_of_validateElided {w : Transactions.NetworkBlobTransaction}
+    (h : Transactions.validateElided w = .ok ()) :
+    (w.proofs.map (·.bytes)).length =
+      CELLS_PER_EXT_BLOB * (w.commitments.map (·.bytes)).length := by
+  obtain ⟨-, hc, hp, -⟩ := (Transactions.validateElided_eq_ok_iff w).mp h
+  simp only [List.length_map, hp, hc, Transactions.proofCount]
+  rfl
+
+/-- On elided network forms that passed their check, the cell check reports no proof count. -/
+theorem verifyCells_ne_proofCount_of_validateElided {setup : TrustedSetup} {mask : CellMask}
+    {groups : List (List ByteArray)} {forms : List Transactions.NetworkBlobTransaction}
+    {index expected actual : Nat}
+    (h : ∀ w ∈ forms, Transactions.validateElided w = .ok ()) :
+    verifyCells setup mask groups
+        (forms.map fun w => (w.commitments.map (·.bytes), w.proofs.map (·.bytes))) ≠
+      .error (.proofCount index expected actual) := by
+  apply verifyCells_ne_proofCount
+  intro x hx
+  obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hx
+  exact length_proofs_of_validateElided (h w hw)
+
 /-! ## What a passing check gives -/
 
 /-- Each opening of a group takes one of the commitments and one of the cell proofs. -/
@@ -324,7 +393,9 @@ def cellBatchInput (mask : CellMask) (commitments proofs : List Bytes48) (cells 
 
 Take blob `b` of transaction `t`, and `j` the `i`-th marked index of the bitmap.
 
-Place `count * b + i` of the batch holds that cell, commitment `b`, index `j`, proof `128 b + j`. -/
+Place `popcount * b + i` of the batch holds the cell at that place of group `t`.
+
+It holds commitment `b`, index `j` and proof `128 b + j` with it. -/
 theorem verifyCells_batch_of_eq_ok_true {setup : TrustedSetup} {mask : CellMask}
     {groups : List (List ByteArray)} {transactions : List (List Bytes48 × List Bytes48)}
     (h : verifyCells setup mask groups transactions = .ok true)
@@ -374,7 +445,7 @@ theorem verifyCells_batch_of_eq_ok_true {setup : TrustedSetup} {mask : CellMask}
 
 Assume a well-formed setup of `τ`, and commitments and proofs whose points represent `c` and `w`.
 
-Cell `count * b + i` of group `t` then opens commitment `b` at `j`, the `i`-th marked index.
+Cell `popcount * b + i` of group `t` then opens commitment `b` at `j`, with proof `128 b + j`.
 
 Otherwise the challenge of that group is a root of its error polynomial, which is not zero. -/
 theorem verifyCells_valid_or_root {setup : TrustedSetup} {τ : Fr} (hs : setup.WellFormed τ)
@@ -384,10 +455,10 @@ theorem verifyCells_valid_or_root {setup : TrustedSetup} {τ : Fr} (hs : setup.W
     {t b i j : Nat} {group : List ByteArray} {commitments proofs : List Bytes48}
     {commitment : Bytes48} (hg : groups[t]? = some group)
     (ht : transactions[t]? = some (commitments, proofs))
-    -- Each commitment of the transaction that decodes gives a point that represents `c` of it.
+    -- Each commitment that decodes gives a point that represents its scalar `c x`.
     (hC : ∀ x ∈ commitments, ∀ P, Cryptography.Kzg.uncompressG1 x = .ok P →
       G1.Represents P (c x))
-    -- Each cell proof of the transaction that decodes gives a point that represents `w` of it.
+    -- Each cell proof that decodes gives a point that represents its scalar `w x`.
     (hP : ∀ x ∈ proofs, ∀ P, Cryptography.Kzg.uncompressG1 x = .ok P →
       G1.Represents P (w x))
     (hc : commitments[b]? = some commitment) (hj : mask.indices[i]? = some j) :

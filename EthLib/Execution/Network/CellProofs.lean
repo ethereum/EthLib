@@ -24,17 +24,15 @@ open EthLib.Base
 open EthLib.Cryptography.Kzg (Bytes48 KzgError TrustedSetup verifyCellKzgProofBatch)
 open EthLib.Cryptography.Kzg.Constants (CELLS_PER_EXT_BLOB)
 
-/-- The cell indices that a bitmap marks, in increasing order. -/
-def CellMask.indices (mask : CellMask) : List Nat :=
-  (List.range CELL_INDICES).filter mask.has
-
 /-- Why the cells of a response fail the cell check. -/
 inductive CellProofError where
   /-- The response breaks a rule of its shape, which keeps its own code. -/
   | shape (error : CellsError)
   /-- Transaction `index` has `actual` cell proofs, not 128 for each of its commitments. -/
   | proofCount (index expected actual : Nat)
-  /-- The batch check of the cells rejects an input, such as a commitment that is no point. -/
+  /--
+  A KZG input is rejected, such as a commitment that is no point or a setup that does not load.
+  -/
   | kzg (error : KzgError)
   deriving DecidableEq, Repr
 
@@ -48,7 +46,9 @@ def CellProofError.code : CellProofError → UInt32
 
 /-- The commitment, the cell index and the cell proof of each cell of a group, in its order.
 
-The cell of blob `b` at the `i`-th marked index is at place `count * b + i`, as eth.md fixes.
+`popcount` is the number of indices that the bitmap marks.
+
+The cell of blob `b` at the `i`-th marked index is at place `popcount * b + i`, as eth.md fixes.
 
 The cell proofs of blob `b` are the 128 from place `128 b`, as EIP-7594 orders them. -/
 def cellOpenings (mask : CellMask) (commitments proofs : List Bytes48) :
@@ -60,9 +60,9 @@ def cellOpenings (mask : CellMask) (commitments proofs : List Bytes48) :
 
 /-- Whether the cells of a group open the commitments of its transaction, with its cell proofs.
 
-`mask` is the bitmap of the response, and the group is that of transaction `index` in it.
+`mask` is the bitmap of the response.
 
-The commitments and the cell proofs are those of the transaction. -/
+The group is that of transaction `index`, which an error reports. -/
 def verifyCellGroup (setup : TrustedSetup) (mask : CellMask) (index : Nat)
     (group : List ByteArray) (commitments proofs : List Bytes48) :
     Except CellProofError Bool := do
@@ -84,7 +84,7 @@ def verifyCellGroup (setup : TrustedSetup) (mask : CellMask) (index : Nat)
 
 `mask` is the bitmap of the response, and `transactions` holds its transactions in its order.
 
-Each gives the commitments and cell proofs of an elided network form that passed its check.
+The caller takes each from an elided network form that passed its check, and the check trusts it.
 
 The shape check against the request is separate, and the caller runs both. -/
 def verifyCells (setup : TrustedSetup) (mask : CellMask)
@@ -95,7 +95,7 @@ def verifyCells (setup : TrustedSetup) (mask : CellMask)
     throw (.shape (.groupCount transactions.length groups.length))
   -- Each group passes its batch check.
   --
-  -- eth.md: a peer that sends an invalid cell must be disconnected, which the caller does.
+  -- eth.md: a peer that sends an invalid cell must be disconnected, which is left to the caller.
   (List.range groups.length |>.zip (groups.zip transactions)).allM
     fun (i, group, commitments, proofs) => verifyCellGroup setup mask i group commitments proofs
 

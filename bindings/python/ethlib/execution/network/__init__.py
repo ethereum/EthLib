@@ -75,7 +75,7 @@ def verify_cells(
     """Whether every group of cells of a Cells response opens the commitments of its transaction."""
     # The mask is the bitmap of the response, and the transactions follow the order of the response.
     # Each transaction gives its commitments and its cell proofs, 128 for each commitment.
-    # A group of the wrong shape, or an input that the batch check rejects, raises EthWireError.
+    # A cell that does not open returns False; any other fault raises EthWireError.
     return _native.eth_verify_cells(
         mask,
         [list(group) for group in groups],
