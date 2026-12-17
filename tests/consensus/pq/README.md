@@ -40,18 +40,20 @@ The directory `minimal/pq/` holds 1,761 cases.
 - `fork_choice/` holds 82 cases of 13 handlers, and `fast_confirmation/` 157 cases of 10 suites.
   Each one gives an anchor state and block, then steps on one store, and checks of the store after some of them.
 - `ssz_static/` holds the first case of each of the 7 suites of each of the 62 containers of PQ, 434 cases.
-  Each one keeps the files `serialized.ssz_snappy` and `roots.yaml`.
+  Each one keeps the files `manifest.yaml`, `serialized.ssz_snappy`, `roots.yaml` and `value.yaml`.
 - `ssz_static/` also holds every case of the suite `ssz_limit` for the 10 containers that have one, 50 cases.
   The suite fills each of 25 lists to its limit, and one element past it, with default elements.
-  A case at the limit keeps `roots.yaml` and `meta.yaml`, which says that it is valid.
-  A case past the limit has no `roots.yaml`, and must fail to decode with one element more than the limit.
+  Each case keeps `manifest.yaml`, `serialized.ssz_snappy` and `meta.yaml`, which says whether it is valid.
+  A case at the limit also keeps `roots.yaml`.
+  The generator writes no `value.yaml` for this suite, because the elements are defaults.
 
 The generators also write cases that these vectors leave out:
 
 - the custody cases, which are those of Fulu byte for byte and live in `tests/consensus/networking/`;
-- every static SSZ case after the first of each suite;
-- the cases of `ssz_limit` for bare list types, such as `Attestations`, which EthLib does not name as containers.
+- every static SSZ case after the first of each of the 7 other suites;
+- the cases of `ssz_limit` for bare list types, such as `Attestations`, since the bindings decode only containers.
   Each of those lists is a field of a container whose cases the directory keeps.
+  The exception is `Deposits`, which no container of PQ holds.
 
 ## The mainnet preset
 
@@ -61,7 +63,8 @@ So the slice keeps, for each runner and handler above, the first case in name or
 The rewards and gossip cases have no post state, so the slice keeps the first case of each of their handlers.
 That gives 45 cases, one for each handler.
 The generators write the static SSZ cases of the mainnet preset in the random suite and in `ssz_limit`.
-The slice keeps the first random case of each of the 62 containers, and no case of `ssz_limit`.
+The slice keeps the first random case of each of the 62 containers.
+As for the other forks in `tests/consensus/ssz_static/`, it keeps no case of `ssz_limit`.
 
 The full mainnet set of these runners takes more than 300 MB, most of it in the states of the static SSZ, epoch and operation cases.
 The same commands below write it, and the selection rule picks a larger slice when one is needed.

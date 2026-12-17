@@ -171,7 +171,7 @@ SSZ_STATIC_SUITES = {
 }
 SSZ_STATIC_CONTAINERS = 62
 
-# The lists of a container that the suite of limits fills, of the 10 containers that have one.
+# The number of container fields whose cases of the suite `ssz_limit` the vectors keep, by preset.
 SSZ_LIMIT_LISTS = {"minimal": 25, "mainnet": 0}
 
 # The file of the operation of a handler, when it is not named after the handler.
@@ -446,16 +446,19 @@ def test_case_counts() -> None:
     cases = [case for case in _case_dirs("*") if _parts(case)[2] != "ssz_static"]
     found = Counter((_preset(case), _parts(case)[2], _handler(case)) for case in cases)
     assert dict(found) == COUNTS
-    # Each static SSZ suite of each container holds one case.
+    # Each static SSZ suite of each container holds one case, except the suite of limits.
     for preset, suites in SSZ_STATIC_SUITES.items():
         cases = [case for case in _case_dirs("ssz_static") if _preset(case) == preset]
         # The suite of limits holds one case at the limit and one past it for each list it fills.
         limits = [case for case in cases if _parts(case)[4] == "ssz_limit"]
-        lists = {(_handler(case), case.name.rsplit("_", 2)[0]) for case in limits}
+        ends = ("_at_limit", "_over_limit")
+        lists = {
+            (_handler(case), case.name.removesuffix(ends[0]).removesuffix(ends[1]))
+            for case in limits
+        }
         assert len(lists) == SSZ_LIMIT_LISTS[preset], preset
-        ends = ("at_limit", "over_limit")
         assert sorted((_handler(case), case.name) for case in limits) == sorted(
-            (handler, f"{field}_{end}") for handler, field in lists for end in ends
+            (handler, field + end) for handler, field in lists for end in ends
         ), preset
         cases = [case for case in cases if _parts(case)[4] != "ssz_limit"]
         containers = {_handler(case) for case in cases}
