@@ -14,7 +14,8 @@ Not yet released.
   From Glamsterdam the gas used of the header counts the gas before the refunds, and a refund is at most a fifth of it.
   `stateTransition_expectedBaseFee_le_five_fourths` and `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) are the forms of `stateTransition_expectedBaseFee_le` and `stateTransition_expectedBaseFee_lt_two_pow_64`, with `5 S / 4` in place of `S` and no Glamsterdam premise.
   `processTransaction_blockGas_le_gasUsed_of_glamsterdam` (new, `Execution/Proofs/Transactions/StateGas.lean`) and `applyTransactions_gas_le_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) bound the execution gas and the state gas of a transaction and of a body by five fourths of the gas used after the refunds.
-  `stateTransition_expectedBaseFee_le_of_glamsterdam` and `stateTransition_expectedBaseFee_lt_two_pow_64_of_glamsterdam` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) are the forms of the bounds before Glamsterdam, with `5 S / 4` in place of `S`.
+  No existing statement changes.
+
 - In Lean, from Gloas, the weight of a builder payment grows along a run only by validators that vote at the slot of its block for that block ([#6543](https://github.com/ethereum/EthLib/pull/6543)).
   `Run.slotPaymentWeight_le` (new, `Consensus/Proofs/PaymentWeight.lean`) bounds the growth by the effective balances of some validators with a same-slot vote for that block (at slot 0, any vote), each read before a block that carries its vote.
   `paymentAt_processParentExecutionPayload` and `builderFrame_processSyncAggregate` are now public, and `recordPaymentWeight_sameSlot` is now one public lemma in `Consensus/Proofs/Transition/Operations.lean`.
