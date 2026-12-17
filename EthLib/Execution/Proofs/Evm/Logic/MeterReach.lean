@@ -706,18 +706,27 @@ private theorem carried_of_meterReady {low after : Evm fork Nat}
     exact ⟨last, hl, .step first remaining, fun excess ledger =>
       ledgerRest excess (ledgerFirst excess ledger)⟩
 
-/-- A reach through checked code to a frame with no error or a revert carries to a covering frame.
-
-It starts from a frame that runs only with no error.
-
-The execution gas and the reservoir drop by at most what the counter drops. -/
+/-- A reach through checked code to a frame with no error or revert carries to a covering frame. -/
 theorem Reaches.meterCovers {low after : Evm fork Nat} {high : Evm fork StateGasMeter}
-    (r : Reaches (Step fork) low after) (supported : SupportedCode low.code = true)
+    -- The steps under one counter reach `after` from `low`.
+    (r : Reaches (Step fork) low after)
+    -- Each opcode position of the code of `low` has a supported opcode, GAS before a call or none.
+    (supported : SupportedCode low.code = true)
+    -- The jump destinations of `low` are those of its code.
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
+    -- The counter of `low` is past the end of the code or at an opcode position.
     (boundary : low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code)
-    (start : low.running = true → low.error = none) (ends : Carried after.error)
+    -- The frame `low` runs only with no error.
+    (start : low.running = true → low.error = none)
+    -- The frame `after` has no error or a revert.
+    (ends : Carried after.error)
+    -- The frame `high` under the state gas meter covers `low`.
     (covers : MeterCovers low high) :
-    ∃ high', MeterCovers after high' ∧ Reaches (Step fork) high high' ∧
+    -- Some frame `high'` covers `after`.
+    ∃ high', MeterCovers after high' ∧
+      -- The steps under the state gas meter reach `high'` from `high`.
+      Reaches (Step fork) high high' ∧
+      -- Each margin `excess` of execution gas and reservoir over the counter carries to the end.
       ∀ excess, Ledger excess low high → Ledger excess after high' :=
   carried_of_meterReady r ⟨supported, flags, fun _ => boundary⟩ start ends high covers
 
@@ -729,16 +738,27 @@ theorem MeterCovers.followsMeter_of_stopped {low : Evm fork Nat} {high : Evm for
   · rw [stopped] at runs
     cases runs
 
-/-- A normal reach through checked code to a stopped frame has the same effects.
-
-It holds under a state gas meter whose execution gas covers the counter and fits a word. -/
+/-- A normal reach through checked code to a stopped frame has the same effects. -/
 theorem Reaches.followsMeter {low after : Evm fork Nat} {meter : StateGasMeter}
-    (r : Reaches (Step fork) low after) (supported : SupportedCode low.code = true)
+    -- The steps under one counter reach `after` from `low`.
+    (r : Reaches (Step fork) low after)
+    -- Each opcode position of the code of `low` has a supported opcode, GAS before a call or none.
+    (supported : SupportedCode low.code = true)
+    -- The jump destinations of `low` are those of its code.
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
+    -- The counter of `low` is past the end of the code or at an opcode position.
     (boundary : low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code)
-    (normal : after.error = none) (stopped : after.running = false)
-    (below : low.gas ≤ meter.gasLeft) (fits : GasMeter.gasHeld meter < 2 ^ 256) :
+    -- The frame `after` has no error.
+    (normal : after.error = none)
+    -- The frame `after` has stopped.
+    (stopped : after.running = false)
+    -- The execution gas of `meter` covers the counter of `low`.
+    (below : low.gas ≤ meter.gasLeft)
+    -- The gas that `meter` holds fits a word.
+    (fits : GasMeter.gasHeld meter < 2 ^ 256) :
+    -- Some meter `m` has execution gas that covers the counter of `after`.
     ∃ m, after.gas ≤ m.gasLeft ∧
+      -- The steps under the state gas meter reach `after` with `m` from `low` with `meter`.
       Reaches (Step fork) (withStateGas low meter) (withStateGas after m) := by
   obtain ⟨_, covers, reached, -⟩ := r.meterCovers supported flags boundary
     (fun _ => normal_of_meterReady r ⟨supported, flags, fun _ => boundary⟩ normal) (.inl normal)
@@ -746,16 +766,27 @@ theorem Reaches.followsMeter {low after : Evm fork Nat} {meter : StateGasMeter}
   obtain ⟨m, hm, rfl⟩ := covers.followsMeter_of_stopped stopped
   exact ⟨m, hm, reached⟩
 
-/-- A reach through checked code from a normal frame to a revert has the same effects.
-
-It holds under a state gas meter whose execution gas covers the counter and fits a word. -/
+/-- A reach through checked code from a normal frame to a revert has the same effects. -/
 theorem Reaches.followsMeter_revert {low after : Evm fork Nat} {meter : StateGasMeter}
-    (r : Reaches (Step fork) low after) (supported : SupportedCode low.code = true)
+    -- The steps under one counter reach `after` from `low`.
+    (r : Reaches (Step fork) low after)
+    -- Each opcode position of the code of `low` has a supported opcode, GAS before a call or none.
+    (supported : SupportedCode low.code = true)
+    -- The jump destinations of `low` are those of its code.
     (flags : low.validJumpDestinations = validJumpDestinations low.code)
+    -- The counter of `low` is past the end of the code or at an opcode position.
     (boundary : low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code)
-    (start : low.error = none) (reverted : after.error = some .revert)
-    (below : low.gas ≤ meter.gasLeft) (fits : GasMeter.gasHeld meter < 2 ^ 256) :
+    -- The frame `low` has no error.
+    (start : low.error = none)
+    -- The frame `after` has the error of a revert.
+    (reverted : after.error = some .revert)
+    -- The execution gas of `meter` covers the counter of `low`.
+    (below : low.gas ≤ meter.gasLeft)
+    -- The gas that `meter` holds fits a word.
+    (fits : GasMeter.gasHeld meter < 2 ^ 256) :
+    -- Some meter `m` has execution gas that covers the counter of `after`.
     ∃ m, after.gas ≤ m.gasLeft ∧
+      -- The steps under the state gas meter reach `after` with `m` from `low` with `meter`.
       Reaches (Step fork) (withStateGas low meter) (withStateGas after m) := by
   obtain ⟨_, covers, reached, -⟩ := r.meterCovers supported flags boundary (fun _ => start)
     (.inr reverted) ⟨fits, .inl ⟨meter, below, rfl⟩⟩
@@ -776,14 +807,25 @@ theorem zero_boundary (code : ByteArray) : code.size ≤ 0 ∨ 0 ∈ opcodePosit
   · exact .inr (mem_opcodePositions_iff.mpr (.here (by omega)))
 
 /-- A frame of checked code at an opcode position is ready for the state gas meter. -/
-theorem At.ready {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
+theorem At.ready
+    -- Take the fields of the frame, and the frame `low`.
+    {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
     {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
     {returnData : ByteArray} {low : Evm fork Nat}
+    -- The frame `low` is a running frame of `code` at `pc`, with these fields.
     (hat : At code message pc stack memory gas state substate returnData low)
+    -- Each opcode position of `code` holds a supported opcode, GAS before a call, or none.
     (supported : SupportedCode code = true)
+    -- The counter is past the end of the code or at an opcode position.
     (boundary : code.size ≤ pc ∨ pc ∈ opcodePositions code) :
-    SupportedCode low.code = true ∧ low.validJumpDestinations = validJumpDestinations low.code ∧
-      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none := by
+    -- The code of `low` is supported.
+    SupportedCode low.code = true ∧
+      -- Its jump destinations are those of its code.
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      -- Its counter is past the end of the code or at an opcode position.
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧
+      -- It has no error.
+      low.error = none := by
   obtain ⟨hc, hf, -, hp, -, -, -, -, he, -⟩ := hat
   subst hc hp
   exact ⟨supported, hf, boundary, he⟩

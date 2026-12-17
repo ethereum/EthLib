@@ -60,16 +60,21 @@ private theorem exists_lists {pairs : List (Point × Point2)}
     | zero => exact ⟨ha0, hb0⟩
     | succ i => simpa using hrep i (by simpa using hi)
 
-/-- Every pair that ECPAIRING decodes has a discrete logarithm for each point.
-
-So lists `a` and `b` exist with `P_i = a_i P1` and `Q_i = b_i P2`. -/
+/-- Every pair that ECPAIRING decodes has a discrete logarithm for each point. -/
 theorem exists_represents_of_decodePairs {data : ByteArray} {n : Nat}
+    -- Take a list of pairs of a point of the curve and a point of the twist.
     {pairs : List (Point × Point2)}
+    -- The first `n` pairs of the data decode to that list.
     (hdec : (List.range n).mapM (decodePair data) = .ok pairs) :
+    -- There are lists `a` and `b` of scalars, and `a` has one scalar for each pair.
     ∃ a b : List (ZMod Fr.modulus), ∃ (ha : a.length = pairs.length)
+      -- The list `b` also has one scalar for each pair.
       (hb : b.length = pairs.length),
+      -- For each index `i` of a pair, the two facts below hold.
       ∀ i (hi : i < pairs.length),
+        -- The first point of the pair is `a_i P1`.
         (pairs[i]).1.Represents (a[i]'(ha ▸ hi)) ∧
+          -- The second point of the pair is `b_i P2`.
           (pairs[i]).2.Represents (b[i]'(hb ▸ hi)) := by
   refine exists_lists fun pair hpair => ?_
   obtain ⟨index, -, hraw⟩ := EthLib.Base.mapM_ok_mem hdec pair hpair
@@ -77,13 +82,21 @@ theorem exists_represents_of_decodePairs {data : ByteArray} {n : Nat}
 
 /-- Every call of ECPAIRING that succeeds has decoded pairs and scalars for them. -/
 theorem exists_represents_of_ecpairing {fork : Fork} {data : ByteArray} {gas : Nat}
+    -- The call succeeds with the output `out`.
     {out : ByteArray} (h : ecpairing fork data gas = .ok out) :
+    -- There is a list of pairs.
     ∃ pairs : List (Point × Point2),
+      -- The first `data.size / 192` pairs of the input decode to that list.
       (List.range (data.size / 192)).mapM (decodePair data) = .ok pairs ∧
+      -- There are lists `a` and `b` of scalars, and `a` has one scalar for each pair.
       ∃ a b : List (ZMod Fr.modulus), ∃ (ha : a.length = pairs.length)
+        -- The list `b` also has one scalar for each pair.
         (hb : b.length = pairs.length),
+        -- For each index `i` of a pair, the two facts below hold.
         ∀ i (hi : i < pairs.length),
+          -- The first point of the pair is `a_i P1`.
           (pairs[i]).1.Represents (a[i]'(ha ▸ hi)) ∧
+            -- The second point of the pair is `b_i P2`.
             (pairs[i]).2.Represents (b[i]'(hb ▸ hi)) := by
   obtain ⟨-, -, pairs, hdec, -⟩ := (ecpairing_eq_ok_iff fork data gas out).mp h
   exact ⟨pairs, hdec, exists_represents_of_decodePairs hdec⟩
@@ -95,18 +108,23 @@ theorem ecpairingWord_injective : Function.Injective ecpairingWord := by
   intro a b h
   cases a <;> cases b <;> simp_all [ecpairingWord]
 
-/-- On a successful call, ECPAIRING returns the word 1 exactly when `sum_i a_i * b_i = 0`.
-
-Here `(P_i, Q_i)` are the decoded pairs, with `P_i = a_i P1` and `Q_i = b_i P2`.
-
-Every successful call has such `a` and `b`, so the theorem is never vacuous. -/
+/-- On a successful call, ECPAIRING returns the word 1 exactly when `sum_i a_i * b_i = 0`. -/
 theorem ecpairing_eq_one_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
+    -- The call succeeds with the output `out`.
     (h : ecpairing fork data gas = .ok out) {pairs : List (Point × Point2)}
+    -- The first `data.size / 192` pairs of the input decode to the list `pairs`.
     (hdec : (List.range (data.size / 192)).mapM (decodePair data) = .ok pairs)
-    {a b : List (ZMod Fr.modulus)} (ha : a.length = pairs.length) (hb : b.length = pairs.length)
+    -- Take two lists `a` and `b` of scalars.
+    {a b : List (ZMod Fr.modulus)}
+    -- The list `a` has one scalar for each pair.
+    (ha : a.length = pairs.length)
+    -- The list `b` has one scalar for each pair.
+    (hb : b.length = pairs.length)
+    -- Each pair `(P_i, Q_i)` has `P_i = a_i P1` and `Q_i = b_i P2`, as some lists always give.
     (hrep : ∀ i (hi : i < pairs.length),
       (pairs[i]).1.Represents (a[i]'(ha ▸ hi)) ∧
         (pairs[i]).2.Represents (b[i]'(hb ▸ hi))) :
+    -- The output is the word 1 exactly when `sum_i a_i * b_i = 0`.
     out = ⟨(ecpairingWord true).toArray⟩ ↔ (List.zipWith (· * ·) a b).sum = 0 := by
   obtain ⟨-, -, pairs', hdec', rfl⟩ := (ecpairing_eq_ok_iff fork data gas out).mp h
   rw [hdec] at hdec'
@@ -124,16 +142,23 @@ theorem ecpairing_eq_one_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out :
   · intro hcheck
     simp [ecpairingWord, hcheck]
 
-/-- On a successful call, ECPAIRING returns the word 0 exactly when `sum_i a_i * b_i ≠ 0`.
-
-Here `(P_i, Q_i)` are the decoded pairs, with `P_i = a_i P1` and `Q_i = b_i P2`. -/
+/-- On a successful call, ECPAIRING returns the word 0 exactly when `sum_i a_i * b_i ≠ 0`. -/
 theorem ecpairing_eq_zero_iff {fork : Fork} {data : ByteArray} {gas : Nat} {out : ByteArray}
+    -- The call succeeds with the output `out`.
     (h : ecpairing fork data gas = .ok out) {pairs : List (Point × Point2)}
+    -- The first `data.size / 192` pairs of the input decode to the list `pairs`.
     (hdec : (List.range (data.size / 192)).mapM (decodePair data) = .ok pairs)
-    {a b : List (ZMod Fr.modulus)} (ha : a.length = pairs.length) (hb : b.length = pairs.length)
+    -- Take two lists `a` and `b` of scalars.
+    {a b : List (ZMod Fr.modulus)}
+    -- The list `a` has one scalar for each pair.
+    (ha : a.length = pairs.length)
+    -- The list `b` has one scalar for each pair.
+    (hb : b.length = pairs.length)
+    -- Each pair `(P_i, Q_i)` has `P_i = a_i P1` and `Q_i = b_i P2`.
     (hrep : ∀ i (hi : i < pairs.length),
       (pairs[i]).1.Represents (a[i]'(ha ▸ hi)) ∧
         (pairs[i]).2.Represents (b[i]'(hb ▸ hi))) :
+    -- The output is the word 0 exactly when `sum_i a_i * b_i ≠ 0`.
     out = ⟨(ecpairingWord false).toArray⟩ ↔ (List.zipWith (· * ·) a b).sum ≠ 0 := by
   obtain ⟨-, -, pairs', hdec', rfl⟩ := (ecpairing_eq_ok_iff fork data gas out).mp h
   rw [hdec] at hdec'
@@ -370,20 +395,26 @@ private theorem decodePair_encodePair {pair : Point × Point2}
     List.take_left' hlen1, List.drop_left' hlen1, bytesToG1_g1ToBytes hp, bytesToG2_g2ToBytes hq]
   simp [hord, bind, Except.bind, pure, Except.pure]
 
-/-- With enough gas, ECPAIRING on encoded pairs returns the word 1 when `sum_i a_i * b_i = 0`.
-
-Otherwise it returns the word 0.
-
-Here `P_i = a_i P1` and `Q_i = b_i P2`.
-
-The list of pairs may be empty, as EIP-197 allows. -/
-theorem ecpairing_encodePairs {pairs : List (Point × Point2)}
-    {a b : List (ZMod Fr.modulus)} (ha : a.length = pairs.length) (hb : b.length = pairs.length)
+/-- With enough gas, ECPAIRING on encoded pairs returns the word 1 when `sum_i a_i * b_i = 0`. -/
+theorem ecpairing_encodePairs
+    -- Take a list of pairs, which may be empty, as EIP-197 allows.
+    {pairs : List (Point × Point2)}
+    -- Take two lists `a` and `b` of scalars.
+    {a b : List (ZMod Fr.modulus)}
+    -- The list `a` has one scalar for each pair.
+    (ha : a.length = pairs.length)
+    -- The list `b` has one scalar for each pair.
+    (hb : b.length = pairs.length)
+    -- Each pair `(P_i, Q_i)` has `P_i = a_i P1` and `Q_i = b_i P2`.
     (hrep : ∀ i (hi : i < pairs.length),
       (pairs[i]).1.Represents (a[i]'(ha ▸ hi)) ∧ (pairs[i]).2.Represents (b[i]'(hb ▸ hi)))
+    -- Take a fork and the gas of the call.
     {fork : Fork} {gas : Nat}
+    -- The gas covers the price of ECPAIRING on an input of 192 bytes for each pair.
     (hgas : ecpairingGas fork (192 * pairs.length) ≤ gas) :
+    -- ECPAIRING on the encodings of the pairs, one after another, succeeds.
     ecpairing fork ⟨(pairs.map encodePair).flatten.toArray⟩ gas =
+      -- It returns the word 1 when `sum_i a_i * b_i = 0`, and the word 0 otherwise.
       .ok ⟨(ecpairingWord (decide ((List.zipWith (· * ·) a b).sum = 0))).toArray⟩ := by
   set data : ByteArray := ⟨(pairs.map encodePair).flatten.toArray⟩ with hdata
   have hsize : data.size = 192 * pairs.length := by

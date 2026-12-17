@@ -47,16 +47,17 @@ def precompileEnd {Meter : Type} [GasMeter Meter] (fork : Fork) (address : Nat)
       (runPrecompile fork address evm).getD { evm with running := false } := by
   simp [precompileEnd, enabled]
 
-/-- A message to a precompile ends in the frame that the precompile stops in, from its entry frame.
-
-The entry frame starts after the move of the value of the message, if it has one.
-
-The frame that ends the message is rolled back on a failure. -/
+/-- A message to a precompile ends in the frame that the precompile stops in. -/
 theorem processMessage_map_val_precompile {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    -- The message, the state and substate before it, and those it enters.
     {message : Message fork} {state entry : TransactionState} {substate entrySubstate : Substate}
+    -- A meter that holds at most the gas of the message, and the address of the precompile.
     {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas} {address : Nat}
+    -- The entry frame starts after the move of the value of the message, if it has one.
     (entered : Entered fork message state substate entry entrySubstate)
+    -- The message calls the precompile at `address`.
     (precompile : precompileAddress fork message = some address) :
+    -- The message ends where the precompile stops, rolled back on a failure.
     (processMessage fork message state substate meter held).map Subtype.val =
       .ok (rollbackOnError state
         (precompileEnd fork address (startFrame message entry entrySubstate meter))) := by
@@ -112,46 +113,72 @@ theorem meets_runsPrecompile (bound : Nat) :
 variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteArray} {gas : Nat}
   {state : TransactionState} {substate : Substate} {returnData : ByteArray}
 
-/-- A call that sends no value of its own, to an address that the transaction maps to a precompile.
-
-It covers either outcome, for each kind of call.
-
-The frame that ends the message is where the precompile stops, rolled back on a failure.
-
-It starts from the state of the caller and the child of its substate. -/
-private theorem callKindPrecompile_route (hfork : .berlin ≤ fork) {kind : CallKind}
-    {byte : UInt8} {op : Op} {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+/-- A call with no value of its own to a precompile, for each kind of call and either outcome. -/
+private theorem callKindPrecompile_route
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the kind of call, the byte at `pc` and its opcode.
+    {kind : CallKind} {byte : UInt8} {op : Op}
+    -- Take the assumption on the frames that end messages.
+    {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take the code of `to` and the address of the precompile that `to` maps to.
     {calleeCode : ByteArray} {mapped : Address}
-    (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    (decoded : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is `byte`.
+    (hbyte : code[pc] = byte)
+    -- That byte decodes to `op` at this fork.
+    (decoded : Op.ofByte fork byte = some op)
+    -- The opcode has no plain instruction, since it is one that may send a message.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of a call of kind `kind`: CALL, CALLCODE, DELEGATECALL or STATICCALL.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The gas covers the access to `to` and the growth of memory.
     (hgas : (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses))) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
+    -- Name the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost
       (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)))
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
       (At code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
           inputStart :: inputSize :: outputStart :: outputSize :: rest))
         memory gas state substate returnData)
+      -- It reaches a frame `after`, from a caller that sends the message of the call.
       fun after => ∃ caller msg, CallSends kind message memory gas state substate asked to
           inputStart inputSize outputStart outputSize calleeCode none caller msg ∧
+        -- The frame that ends the message is where the precompile stops, rolled back on a failure.
         let child := rollbackOnError caller.state (precompileEnd fork mapped.toU256.toNat
+          -- That frame starts from the state of the caller and the child of its substate.
           (startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas))
+        -- The frame `after` is at `pc + 1`, with 1 pushed when the precompile has no error, else 0.
         At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
+          -- Memory grows, and the output range holds the start of the output of the precompile.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
             (child.output.extract 0 (min outputSize.toNat child.output.size)))
+          -- The caller gets back the gas that the frame of the precompile leaves.
           (gas - (call.cost + expand.cost) + child.gas)
+          -- It takes in the state and the substate of the frame of the precompile.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is the output of the precompile.
           child.output after := by
   intro expand call
   refine (callKindRoute (route := none) hfork hlt hbyte decoded hnone hrun hcode hdel hdepth
@@ -175,17 +202,20 @@ private theorem callKindPrecompile_route (hfork : .berlin ≤ fork) {kind : Call
   subst ended
   simpa only [routeCost, Nat.add_zero] using hat
 
-/-- A precompile that succeeds on the data and gas of its message stops with its output.
-
-It charges its price, since a precompile with less gas fails. -/
+/-- A precompile that succeeds on the data and gas of its message stops with its output. -/
 private theorem precompileEnd_startFrame_ok {msg : Message fork} {entry : TransactionState}
+    -- The substate it enters, the address of the precompile and its output.
     {entrySubstate : Substate} {address : Nat} {output : ByteArray}
+    -- The message runs precompiles.
     (enabled : msg.disablePrecompiles = false)
+    -- The precompile returns `output` on the data and the gas of the message.
     (runs : Precompiles.run fork address msg.data msg.gas = some (.ok output)) :
+    -- The frame stops with that output, and its gas loses the price of the precompile.
     precompileEnd fork address (startFrame msg entry entrySubstate msg.gas) =
       { startFrame msg entry entrySubstate msg.gas with
         gas := msg.gas - (Precompiles.price fork address msg.data).getD 0, output,
         running := false } := by
+  -- The gas covers the price, since a precompile with less gas fails.
   have room : ¬msg.gas < (Precompiles.price fork address msg.data).getD 0 := by
     obtain ⟨cost, hcost, enough⟩ := Precompiles.run_ok_price runs
     simpa [hcost] using enough
@@ -212,66 +242,78 @@ private theorem exists_run_eq_error {address : Nat} {data : ByteArray} {gas : Na
       ((Precompiles.price_isSome_iff fork _ data).mpr hadded)
     exact Precompiles.run_outOfGas hcost (by simpa [hcost] using short)
 
-/-- A call that sends no value of its own to an address mapped to a precompile, which succeeds.
-
-The caller pushes 1, writes the start of `output` and gets back the gas that the price leaves.
-
-The 1 says only that the frame did not halt with an error, not what `output` says.
-
-So a precompile that answers no with an empty output, as P256VERIFY does, still gives 1. -/
-theorem callKindPrecompile (hfork : .berlin ≤ fork) {kind : CallKind} {byte : UInt8} {op : Op}
+/-- A call that sends no value of its own to an address mapped to a precompile, which succeeds. -/
+theorem callKindPrecompile
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the kind of call, the byte at `pc` and its opcode.
+    {kind : CallKind} {byte : UInt8} {op : Op}
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
-    (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    -- The opcode at the program counter runs the step of a call of kind `kind`.
-    --
-    -- Its cases are CALL, CALLCODE, DELEGATECALL and STATICCALL.
-    (decoded : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is `byte`.
+    (hbyte : code[pc] = byte)
+    -- That byte decodes to `op` at this fork.
+    (decoded : Op.ofByte fork byte = some op)
+    -- The opcode has no plain instruction, since it is one that may send a message.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of a call of kind `kind`: CALL, CALLCODE, DELEGATECALL or STATICCALL.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    -- The depth has room, and the gas covers the access to `to` and the growth of memory.
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The gas covers the access to `to` and the growth of memory.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
     -- Assume the precompile returns `output` with the gas of the message.
-    --
-    -- Then the message holds its price, since a precompile with less gas fails.
     Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.ok output) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
       -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
       (At code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
           inputStart :: inputSize :: outputStart :: outputSize :: rest))
         memory gas state substate returnData)
+      -- It reaches a frame `after`, from a caller that sends the message of the call.
       fun after => ∃ caller msg, CallSends kind message memory gas state substate asked to
           inputStart inputSize outputStart outputSize calleeCode none caller msg ∧
         -- The frame of the precompile stops with its output and the gas its price leaves.
         let child : Evm fork Nat :=
           { startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas with
             gas := msg.gas - price, output, running := false }
+        -- The frame `after` is at `pc + 1` with 1 pushed, even if `output` means no (P256VERIFY).
         At code message (pc + 1) (1 :: rest)
+          -- Memory grows, and the output range holds the start of `output`.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
             (output.extract 0 (min outputSize.toNat output.size)))
+          -- The caller gets back the gas that the price leaves.
           (gas - (call.cost + expand.cost) + (call.subCall - price))
+          -- It takes in the state and the substate of the frame of the precompile.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is `output`.
           output after := by
   intro expand call data price ran
   subst hcold
@@ -292,65 +334,78 @@ theorem callKindPrecompile (hfork : .berlin ≤ fork) {kind : CallKind} {byte : 
   rw [msgGas] at hat ⊢
   exact hat
 
-/-- A call that sends no value of its own to an address mapped to a precompile, which fails.
-
-The caller pushes 0, writes nothing into the output range, and gets back no gas.
-
-The frame of the precompile halts and is rolled back to the state of the caller. -/
-theorem callKindPrecompile_fails (hfork : .berlin ≤ fork) {kind : CallKind} {byte : UInt8}
-    {op : Op} {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+/-- A call that sends no value of its own to an address mapped to a precompile, which fails. -/
+theorem callKindPrecompile_fails
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the kind of call, the byte at `pc` and its opcode.
+    {kind : CallKind} {byte : UInt8} {op : Op}
+    -- Take the assumption on the frames that end messages.
+    {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
-    (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    -- The opcode at the program counter runs the step of a call of kind `kind`.
-    --
-    -- Its cases are CALL, CALLCODE, DELEGATECALL and STATICCALL.
-    (decoded : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is `byte`.
+    (hbyte : code[pc] = byte)
+    -- That byte decodes to `op` at this fork.
+    (decoded : Op.ofByte fork byte = some op)
+    -- The opcode has no plain instruction, since it is one that may send a message.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- It runs the step of a call of kind `kind`: CALL, CALLCODE, DELEGATECALL or STATICCALL.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    -- The depth has room, and the gas covers the access to `to` and the growth of memory.
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The gas covers the access to `to` and the growth of memory.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- The growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
-    -- Assume the precompile fails with the gas of the message, or its price exceeds that gas.
-    --
-    -- A price above the gas is a failure of the precompile too.
+    -- Assume the precompile fails with the gas of the message.
     ((∃ e, Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.error e)) ∨
+      -- Or its price is above that gas.
       call.subCall < (Precompiles.price fork mapped.toU256.toNat data).getD 0) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
       -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
       (At code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
           inputStart :: inputSize :: outputStart :: outputSize :: rest))
         memory gas state substate returnData)
+      -- It reaches a frame `after`, from a caller that sends the message of the call.
       fun after => ∃ caller msg, CallSends kind message memory gas state substate asked to
           inputStart inputSize outputStart outputSize calleeCode none caller msg ∧
         -- The frame of the precompile halts with its error, which leaves no gas and no output.
-        --
-        -- Its state is rolled back to that of the caller.
         let child : Evm fork Nat := rollbackOnError caller.state (exceptionalHalt
           (startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas)
           (.precompile mapped.toU256.toNat))
+        -- The frame `after` is at `pc + 1`, with 0 pushed.
         At code message (pc + 1) (0 :: rest)
+          -- Memory grows, and nothing is written into the output range.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat .empty)
+          -- The caller gets back no gas.
           (gas - (call.cost + expand.cost))
+          -- It takes in that frame, whose state is rolled back to that of the caller.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is empty.
           .empty after := by
   intro expand call data failed
   subst hcold
@@ -374,118 +429,139 @@ theorem callKindPrecompile_fails (hfork : .berlin ≤ fork) {kind : CallKind} {b
   simp only [call, expand]
   simpa using hat
 
-/-- CALL with no value to an address that the transaction maps to a precompile, which succeeds.
-
-The caller pushes 1, writes the start of `output` and gets back the gas that the price leaves.
-
-The 1 says only that the frame did not halt with an error, not what `output` says.
-
-So a precompile that answers no with an empty output, as P256VERIFY does, still gives 1. -/
-theorem callPrecompile (hfork : .berlin ≤ fork)
+/-- CALL with no value to an address that the transaction maps to a precompile, which succeeds. -/
+theorem callPrecompile
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf1)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALL.
+    (hbyte : code[pc] = 0xf1)
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    -- The depth has room, and the gas covers the access to `to` and the growth of memory.
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The gas covers the access to `to` and the growth of memory.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
     -- Assume the precompile returns `output` with the gas of the message.
-    --
-    -- Then the message holds its price, since a precompile with less gas fails.
     Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.ok output) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALL, a value of 0, on the stack.
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, from a caller that sends the message of the call.
       fun after => ∃ caller msg, CallSends .call message memory gas state substate asked to
           inputStart inputSize outputStart outputSize calleeCode none caller msg ∧
         -- The frame of the precompile stops with its output and the gas its price leaves.
         let child : Evm fork Nat :=
           { startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas with
             gas := msg.gas - price, output, running := false }
+        -- The frame `after` is at `pc + 1` with 1 pushed, even if `output` means no (P256VERIFY).
         At code message (pc + 1) (1 :: rest)
+          -- Memory grows, and the output range holds the start of `output`.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
             (output.extract 0 (min outputSize.toNat output.size)))
+          -- The caller gets back the gas that the price leaves.
           (gas - (call.cost + expand.cost) + (call.subCall - price))
+          -- It takes in the state and the substate of the frame of the precompile.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is `output`.
           output after :=
   callKindPrecompile (kind := .call) hfork precompiles hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
     messageInstruction_call hcode hdel hdepth hcold hgas hmap hadded
 
-/-- CALL with no value to an address that the transaction maps to a precompile, which fails.
-
-The caller pushes 0, writes nothing into the output range, and gets back no gas.
-
-The frame of the precompile halts and is rolled back to the state of the caller. -/
-theorem callPrecompile_fails (hfork : .berlin ≤ fork)
+/-- CALL with no value to an address that the transaction maps to a precompile, which fails. -/
+theorem callPrecompile_fails
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf1)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALL.
+    (hbyte : code[pc] = 0xf1)
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
-    -- The depth has room, and the gas covers the access to `to` and the growth of memory.
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The gas covers the access to `to` and the growth of memory.
     (hgas : (callBaseCost fork cold) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- The growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork 0 asked.toNat gas expand.cost (callBaseCost fork cold)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
-    -- Assume the precompile fails with the gas of the message, or its price exceeds that gas.
-    --
-    -- A price above the gas is a failure of the precompile too.
+    -- Assume the precompile fails with the gas of the message.
     ((∃ e, Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.error e)) ∨
+      -- Or its price is above that gas.
       call.subCall < (Precompiles.price fork mapped.toU256.toNat data).getD 0) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALL, a value of 0, on the stack.
       (At code message pc
         (asked :: to :: 0 :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, from a caller that sends the message of the call.
       fun after => ∃ caller msg, CallSends .call message memory gas state substate asked to
           inputStart inputSize outputStart outputSize calleeCode none caller msg ∧
         -- The frame of the precompile halts with its error, which leaves no gas and no output.
-        --
-        -- Its state is rolled back to that of the caller.
         let child : Evm fork Nat := rollbackOnError caller.state (exceptionalHalt
           (startFrame msg (startState fork msg caller.state) caller.substate.child msg.gas)
           (.precompile mapped.toU256.toNat))
+        -- The frame `after` is at `pc + 1`, with 0 pushed.
         At code message (pc + 1) (0 :: rest)
+          -- Memory grows, and nothing is written into the output range.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat .empty)
+          -- The caller gets back no gas.
           (gas - (call.cost + expand.cost))
+          -- It takes in that frame, whose state is rolled back to that of the caller.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is empty.
           .empty after :=
   callKindPrecompile_fails (kind := .call) hfork precompiles hlt hbyte
     (ofByte_of_decode (op := .call) rfl (Fork.frontier_le _)) instruction_call
@@ -505,76 +581,100 @@ private theorem getAccount_startState (message : Message fork) (state : Transact
     · exact TransactionState.getAccount_touchAccount same
   · rfl
 
-/-- CALL with a value that is not 0, to an address that the transaction maps to a precompile.
-
-It covers either outcome.
-
-The value moves first, and the frame that ends the message is where the precompile stops.
-
-That frame is rolled back on a failure. -/
-private theorem callValuePrecompile_route (hfork : .berlin ≤ fork)
+/-- CALL with a value that is not 0 to an address mapped to a precompile, for either outcome. -/
+private theorem callValuePrecompile_route
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf1)
-    -- The frame may change the state, and the current account holds at least `v`.
-    (hv : v ≠ 0) (hstatic : message.isStatic = false)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALL.
+    (hbyte : code[pc] = 0xf1)
+    -- The value is not 0.
+    (hv : v ≠ 0)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The current account holds at least `v`.
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- Assume the balance of `to` has room for `v` when `to` is another account.
-    --
-    -- So the move of the value succeeds.
+    -- Assume the balance of `to` has room for `v` when `to` is another account, so `v` can move.
     (hfit : message.currentTarget ≠ toAddressMasked to →
       (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The gas covers the access, the value, a new account and the growth of memory.
     (hgas : (callBaseCost fork cold +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
+    -- Name the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
         callValueCost fork v)
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALL, the value `v`, on the stack.
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, with a caller, a message and the state that it enters.
       fun after => ∃ caller msg entry entrySubstate,
-        -- The caller and the message are those of CALL with a value, with precompiles on.
+        -- The caller has recorded the reads of `to` and of the current account.
         (caller.state = (state.recordAccountRead (toAddressMasked to)).recordAccountRead
             message.currentTarget ∧
+          -- It has accessed `to`.
           caller.substate = { substate with
             accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
+          -- The message has the gas of the call.
           msg.gas = call.subCall ∧
+          -- It goes from the current account to `to`.
           msg.caller = message.currentTarget ∧ msg.currentTarget = toAddressMasked to ∧
+          -- Its target and its code address are `to`.
           msg.target = some (toAddressMasked to) ∧ msg.codeAddress = some (toAddressMasked to) ∧
+          -- It runs the code of `to`.
           msg.code = calleeCode ∧
+          -- Its data is the input range of memory.
           msg.data = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
             inputSize.toNat ∧
+          -- It moves `v`, one frame deeper.
           msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- It may change the state, runs precompiles, and is no CALLCODE.
           msg.isStatic = false ∧ msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
+          -- It keeps the environment of the transaction.
           msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after the move of `v` to the address of `to`.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
+        -- The frame that ends the message is where the precompile stops, rolled back on a failure.
         let child := rollbackOnError caller.state (precompileEnd fork mapped.toU256.toNat
           (startFrame msg entry entrySubstate msg.gas))
+        -- The frame `after` is at `pc + 1`, with 1 pushed when the precompile has no error, else 0.
         At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
+          -- Memory grows, and the output range holds the start of the output of the precompile.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
             (child.output.extract 0 (min outputSize.toNat child.output.size)))
+          -- The caller gets back the gas that the frame of the precompile leaves.
           (gas - (call.cost + expand.cost) + child.gas)
+          -- It takes in the state and the substate of the frame of the precompile.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is the output of the precompile.
           child.output after := by
   intro expand call
   refine (callValue hfork hlt hbyte hv hstatic hbal hcode hdel hdepth hcold hgas).consequence
@@ -608,43 +708,50 @@ private theorem callValuePrecompile_route (hfork : .berlin ≤ fork)
   exact ⟨caller, msg, entry, _, ⟨hcs, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd, hmv, hmtr,
     hmdep, hmst, hmdis, hmcc, hmtx⟩, entered, hat⟩
 
-/-- CALL with a value that is not 0 to an address mapped to a precompile, which succeeds.
-
-The value moves to the address of `to`, then the caller pushes 1 and writes the start of `output`.
-
-It gets back the gas that the price leaves. -/
-theorem callValuePrecompile (hfork : .berlin ≤ fork)
+/-- CALL with a value that is not 0 to an address mapped to a precompile, which succeeds. -/
+theorem callValuePrecompile
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf1)
-    -- The frame may change the state, and the current account holds at least `v`.
-    (hv : v ≠ 0) (hstatic : message.isStatic = false)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALL.
+    (hbyte : code[pc] = 0xf1)
+    -- The value is not 0.
+    (hv : v ≠ 0)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The current account holds at least `v`.
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- Assume the balance of `to` has room for `v` when `to` is another account.
-    --
-    -- So the move of the value succeeds.
+    -- Assume the balance of `to` has room for `v` when `to` is another account, so `v` can move.
     (hfit : message.currentTarget ≠ toAddressMasked to →
       (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The gas covers the access, the value, a new account and the growth of memory.
     (hgas : (callBaseCost fork cold +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callNewAccountGas fork state (toAddressMasked to) v +
@@ -654,36 +761,50 @@ theorem callValuePrecompile (hfork : .berlin ≤ fork)
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
     -- Assume the precompile returns `output` with the gas of the message, stipend included.
     Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.ok output) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALL, the value `v`, on the stack.
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, with a caller, a message and the state that it enters.
       fun after => ∃ caller msg entry entrySubstate,
-        -- The caller and the message are those of CALL with a value, with precompiles on.
+        -- The caller has recorded the reads of `to` and of the current account.
         (caller.state = (state.recordAccountRead (toAddressMasked to)).recordAccountRead
             message.currentTarget ∧
+          -- It has accessed `to`.
           caller.substate = { substate with
             accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
+          -- The message has the gas of the call.
           msg.gas = call.subCall ∧
+          -- It goes from the current account to `to`.
           msg.caller = message.currentTarget ∧ msg.currentTarget = toAddressMasked to ∧
+          -- Its target and its code address are `to`.
           msg.target = some (toAddressMasked to) ∧ msg.codeAddress = some (toAddressMasked to) ∧
+          -- It runs the code of `to`, on the input range of memory.
           msg.code = calleeCode ∧ msg.data = data ∧
+          -- It moves `v`, one frame deeper.
           msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- It may change the state, runs precompiles, and is no CALLCODE.
           msg.isStatic = false ∧ msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
+          -- It keeps the environment of the transaction.
           msg.txEnv = message.txEnv) ∧
-        -- The frame of the precompile starts after the move of `v` to the address of `to`.
-        --
-        -- From Glamsterdam, a move to another account also adds a log, by EIP-7708.
+        -- The frame starts after `v` moves; from Glamsterdam a move to another account logs it.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
         -- The frame of the precompile stops with its output and the gas its price leaves.
         let child : Evm fork Nat :=
           { startFrame msg entry entrySubstate msg.gas with
             gas := msg.gas - price, output, running := false }
+        -- The frame `after` is at `pc + 1`, with 1 pushed.
         At code message (pc + 1) (1 :: rest)
+          -- Memory grows, and the output range holds the start of `output`.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
             (output.extract 0 (min outputSize.toNat output.size)))
+          -- The caller gets back the gas that the price leaves.
           (gas - (call.cost + expand.cost) + (call.subCall - price))
+          -- It takes in the state and the substate of the frame of the precompile.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is `output`.
           output after := by
   intro expand call data price ran
   refine (callValuePrecompile_route hfork precompiles hlt hbyte hv hstatic hbal hfit hcode hdel
@@ -702,41 +823,48 @@ theorem callValuePrecompile (hfork : .berlin ≤ fork)
   rw [hmg] at hat ⊢
   exact hat
 
-/-- CALL with a value that is not 0 to an address mapped to a precompile, which fails.
-
-The caller pushes 0, writes nothing into the output range, and gets back no gas.
-
-The frame of the precompile halts, and its state, the moved value included, is rolled back. -/
-theorem callValuePrecompile_fails (hfork : .berlin ≤ fork)
+/-- CALL with a value that is not 0 to an address mapped to a precompile, which fails. -/
+theorem callValuePrecompile_fails
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf1)
-    -- The frame may change the state, and the current account holds at least `v`.
-    (hv : v ≠ 0) (hstatic : message.isStatic = false)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALL.
+    (hbyte : code[pc] = 0xf1)
+    -- The value is not 0.
+    (hv : v ≠ 0)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The current account holds at least `v`.
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- Assume the balance of `to` has room for `v` when `to` is another account.
-    --
-    -- So the move of the value succeeds.
+    -- Assume the balance of `to` has room for `v` when `to` is another account, so `v` can move.
     (hfit : message.currentTarget ≠ toAddressMasked to →
       (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The gas covers the access, the value, a new account and the growth of memory.
     (hgas : (callBaseCost fork cold +
             callNewAccountGas fork state (toAddressMasked to) v + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- The growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
@@ -745,39 +873,52 @@ theorem callValuePrecompile_fails (hfork : .berlin ≤ fork)
         callValueCost fork v)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
-    -- Assume the precompile fails with the gas of the message, or its price exceeds that gas.
-    --
-    -- A price above the gas is a failure of the precompile too.
+    -- Assume the precompile fails with the gas of the message.
     ((∃ e, Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.error e)) ∨
+      -- Or its price is above that gas.
       call.subCall < (Precompiles.price fork mapped.toU256.toNat data).getD 0) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALL, the value `v`, on the stack.
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, with a caller, a message and the state that it enters.
       fun after => ∃ caller msg entry entrySubstate,
-        -- The caller and the message are those of CALL with a value, with precompiles on.
+        -- The caller has recorded the reads of `to` and of the current account.
         (caller.state = (state.recordAccountRead (toAddressMasked to)).recordAccountRead
             message.currentTarget ∧
+          -- It has accessed `to`.
           caller.substate = { substate with
             accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
+          -- The message has the gas of the call.
           msg.gas = call.subCall ∧
+          -- It goes from the current account to `to`.
           msg.caller = message.currentTarget ∧ msg.currentTarget = toAddressMasked to ∧
+          -- Its target and its code address are `to`.
           msg.target = some (toAddressMasked to) ∧ msg.codeAddress = some (toAddressMasked to) ∧
+          -- It runs the code of `to`, on the input range of memory.
           msg.code = calleeCode ∧ msg.data = data ∧
+          -- It moves `v`, one frame deeper.
           msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- It may change the state, runs precompiles, and is no CALLCODE.
           msg.isStatic = false ∧ msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
+          -- It keeps the environment of the transaction.
           msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after the move of `v` to the address of `to`.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
         -- The frame of the precompile halts with its error, which leaves no gas and no output.
-        --
-        -- Its state is rolled back to that of the caller.
         let child : Evm fork Nat := rollbackOnError caller.state (exceptionalHalt
           (startFrame msg entry entrySubstate msg.gas) (.precompile mapped.toU256.toNat))
+        -- The frame `after` is at `pc + 1`, with 0 pushed.
         At code message (pc + 1) (0 :: rest)
+          -- Memory grows, and nothing is written into the output range.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat .empty)
+          -- The caller gets back no gas.
           (gas - (call.cost + expand.cost))
+          -- It takes in that frame, whose state is rolled back, the moved value included.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is empty.
           .empty after := by
   intro expand call data failed
   -- A price above the gas makes the precompile fail.
@@ -801,66 +942,93 @@ theorem callValuePrecompile_fails (hfork : .berlin ≤ fork)
 
 /-! ## CALLCODE with a value -/
 
-/-- CALLCODE with a value that is not 0, to an address that the transaction maps to a precompile.
-
-It covers either outcome.
-
-The value moves from the current account to itself, and then the precompile runs.
-
-The frame that ends the message is where the precompile stops, rolled back on a failure. -/
-private theorem callcodeValuePrecompile_route (hfork : .berlin ≤ fork)
+/-- CALLCODE with a value that is not 0 to a mapped precompile, for either outcome. -/
+private theorem callcodeValuePrecompile_route
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
-    -- The value is not 0, the current account holds it, and the frame may be static.
-    (hv : v ≠ 0) (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALLCODE.
+    (hbyte : code[pc] = 0xf2)
+    -- The value is not 0, and the frame may be static.
+    (hv : v ≠ 0)
+    -- The current account holds at least `v`.
+    (hbal : v ≤ (state.getAccount message.currentTarget).balance)
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The gas covers the access, the value and the growth of memory.
     (hgas : (callBaseCost fork cold + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
+    -- Name the growth of memory and the gas of the message.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALLCODE, the value `v`, on the stack.
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, with a caller, a message and the state that it enters.
       fun after => ∃ caller msg entry entrySubstate,
-        -- The caller and the message are those of CALLCODE with a value, with precompiles on.
+        -- The caller has recorded the reads of `to` and of the current account.
         (caller.state = (state.recordAccountRead (toAddressMasked to)).recordAccountRead
             message.currentTarget ∧
+          -- It has accessed `to`.
           caller.substate = { substate with
             accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
+          -- The message has the gas of the call.
           msg.gas = call.subCall ∧
+          -- It goes from the current account to itself.
           msg.caller = message.currentTarget ∧ msg.currentTarget = message.currentTarget ∧
+          -- Its target is the current account.
           msg.target = some message.currentTarget ∧
+          -- Its code address is `to`, and it runs the code of `to`.
           msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧
+          -- Its data is the input range of memory.
           msg.data = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
             inputSize.toNat ∧
+          -- It moves `v`, one frame deeper.
           msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- It is static when the frame is, and runs precompiles.
           msg.isStatic = message.isStatic ∧ msg.disablePrecompiles = false ∧
+          -- It is CALLCODE, and keeps the environment of the transaction.
           msg.isCallCode = true ∧ msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after `v` moves from the current account to itself.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
+        -- The frame that ends the message is where the precompile stops, rolled back on a failure.
         let child := rollbackOnError caller.state (precompileEnd fork mapped.toU256.toNat
           (startFrame msg entry entrySubstate msg.gas))
+        -- The frame `after` is at `pc + 1`, with 1 pushed when the precompile has no error, else 0.
         At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
+          -- Memory grows, and the output range holds the start of the output of the precompile.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
             (child.output.extract 0 (min outputSize.toNat child.output.size)))
+          -- The caller gets back the gas that the frame of the precompile leaves.
           (gas - (call.cost + expand.cost) + child.gas)
+          -- It takes in the state and the substate of the frame of the precompile.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is the output of the precompile.
           child.output after := by
   intro expand call
   refine (callcodeValue hfork hlt hbyte hbal hcode hdel hdepth hcold hgas).consequence
@@ -887,36 +1055,44 @@ private theorem callcodeValuePrecompile_route (hfork : .berlin ≤ fork)
   exact ⟨caller, msg, entry, _, ⟨hcs, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd, hmv, hmtr,
     hmdep, hmst, hmdis, hmcc, hmtx⟩, entered, hat⟩
 
-/-- CALLCODE with a value that is not 0 to an address mapped to a precompile, which succeeds.
-
-The value moves from the current account to itself.
-
-Then the caller pushes 1, writes the start of `output` and gets back the gas the price leaves. -/
-theorem callcodeValuePrecompile (hfork : .berlin ≤ fork)
+/-- CALLCODE with a value that is not 0 to an address mapped to a precompile, which succeeds. -/
+theorem callcodeValuePrecompile
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code, the precompile it maps to, and the output.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address} {output : ByteArray}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
-    -- The value is not 0, the current account holds it, and the frame may be static.
-    (hv : v ≠ 0) (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALLCODE.
+    (hbyte : code[pc] = 0xf2)
+    -- The value is not 0, and the frame may be static.
+    (hv : v ≠ 0)
+    -- The current account holds at least `v`.
+    (hbal : v ≤ (state.getAccount message.currentTarget).balance)
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The gas covers the access, the value and the growth of memory.
     (hgas : (callBaseCost fork cold + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
-    -- The growth of memory, the gas of the message and its data.
+    -- Name the growth of memory, the gas of the message, its data and the price of the precompile.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
     let call := messageCallGas fork v asked.toNat gas expand.cost
       (callBaseCost fork cold + callValueCost fork v)
@@ -925,22 +1101,33 @@ theorem callcodeValuePrecompile (hfork : .berlin ≤ fork)
     let price := (Precompiles.price fork mapped.toU256.toNat data).getD 0
     -- Assume the precompile returns `output` with the gas of the message, stipend included.
     Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.ok output) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALLCODE, the value `v`, on the stack.
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, with a caller, a message and the state that it enters.
       fun after => ∃ caller msg entry entrySubstate,
-        -- The caller and the message are those of CALLCODE with a value, with precompiles on.
+        -- The caller has recorded the reads of `to` and of the current account.
         (caller.state = (state.recordAccountRead (toAddressMasked to)).recordAccountRead
             message.currentTarget ∧
+          -- It has accessed `to`.
           caller.substate = { substate with
             accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
+          -- The message has the gas of the call.
           msg.gas = call.subCall ∧
+          -- It goes from the current account to itself.
           msg.caller = message.currentTarget ∧ msg.currentTarget = message.currentTarget ∧
+          -- Its target is the current account.
           msg.target = some message.currentTarget ∧
+          -- Its code address is `to`, and it runs the code of `to` on the input range of memory.
           msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧ msg.data = data ∧
+          -- It moves `v`, one frame deeper.
           msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- It is static when the frame is, and runs precompiles.
           msg.isStatic = message.isStatic ∧ msg.disablePrecompiles = false ∧
+          -- It is CALLCODE, and keeps the environment of the transaction.
           msg.isCallCode = true ∧ msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after `v` moves from the current account to itself.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
@@ -948,11 +1135,16 @@ theorem callcodeValuePrecompile (hfork : .berlin ≤ fork)
         let child : Evm fork Nat :=
           { startFrame msg entry entrySubstate msg.gas with
             gas := msg.gas - price, output, running := false }
+        -- The frame `after` is at `pc + 1`, with 1 pushed.
         At code message (pc + 1) (1 :: rest)
+          -- Memory grows, and the output range holds the start of `output`.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat
             (output.extract 0 (min outputSize.toNat output.size)))
+          -- The caller gets back the gas that the price leaves.
           (gas - (call.cost + expand.cost) + (call.subCall - price))
+          -- It takes in the state and the substate of the frame of the precompile.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is `output`.
           output after := by
   intro expand call data price ran
   refine (callcodeValuePrecompile_route hfork precompiles hlt hbyte hv hbal hcode hdel hdepth
@@ -971,34 +1163,42 @@ theorem callcodeValuePrecompile (hfork : .berlin ≤ fork)
   rw [hmg] at hat ⊢
   exact hat
 
-/-- CALLCODE with a value that is not 0 to an address mapped to a precompile, which fails.
-
-The caller pushes 0, writes nothing into the output range, and gets back no gas.
-
-The frame of the precompile halts, and its state is rolled back to that of the caller. -/
-theorem callcodeValuePrecompile_fails (hfork : .berlin ≤ fork)
+/-- CALLCODE with a value that is not 0 to an address mapped to a precompile, which fails. -/
+theorem callcodeValuePrecompile_fails
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Assume each frame that ends a message meets the assumption on precompiles.
     (precompiles : ∀ caller message child, callee caller message child →
       RunsPrecompile caller message child)
+    -- Take the operands of the call and the rest of the stack.
     {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    -- Take whether `to` is cold, its code and the precompile it maps to.
     {cold : Bool} {calleeCode : ByteArray} {mapped : Address}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
-    -- The value is not 0, the current account holds it, and the frame may be static.
-    (hv : v ≠ 0) (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- The state holds the code of `to`, and from Pectra that code is no delegation.
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is CALLCODE.
+    (hbyte : code[pc] = 0xf2)
+    -- The value is not 0, and the frame may be static.
+    (hv : v ≠ 0)
+    -- The current account holds at least `v`.
+    (hbal : v ≤ (state.getAccount message.currentTarget).balance)
+    -- The state holds the code of `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The depth leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The flag `cold` says whether `to` is not yet an accessed address.
     (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
     -- The gas covers the access, the value and the growth of memory.
     (hgas : (callBaseCost fork cold + callValueCost fork v) +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas)
-    -- Assume the transaction maps `to` to the address of a precompile that the fork has.
-    --
-    -- With the default map, which sends each address to itself, that is the address of `to`.
+    -- The transaction maps `to` to `mapped`, which the default map makes the address of `to`.
     (hmap : message.txEnv.precompiles (toAddressMasked to) = some mapped)
+    -- The fork has a precompile at `mapped`.
     (hadded : Precompiles.isPrecompile fork mapped.toU256.toNat = true) :
     -- The growth of memory, the gas of the message and its data.
     let expand := extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]
@@ -1006,39 +1206,52 @@ theorem callcodeValuePrecompile_fails (hfork : .berlin ≤ fork)
       (callBaseCost fork cold + callValueCost fork v)
     let data := memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
       inputSize.toNat
-    -- Assume the precompile fails with the gas of the message, or its price exceeds that gas.
-    --
-    -- A price above the gas is a failure of the precompile too.
+    -- Assume the precompile fails with the gas of the message.
     ((∃ e, Precompiles.run fork mapped.toU256.toNat data call.subCall = some (.error e)) ∨
+      -- Or its price is above that gas.
       call.subCall < (Precompiles.price fork mapped.toU256.toNat data).getD 0) →
+    -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
+      -- The frame is at `pc` with the operands of CALLCODE, the value `v`, on the stack.
       (At code message pc
         (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
         memory gas state substate returnData)
+      -- It reaches a frame `after`, with a caller, a message and the state that it enters.
       fun after => ∃ caller msg entry entrySubstate,
-        -- The caller and the message are those of CALLCODE with a value, with precompiles on.
+        -- The caller has recorded the reads of `to` and of the current account.
         (caller.state = (state.recordAccountRead (toAddressMasked to)).recordAccountRead
             message.currentTarget ∧
+          -- It has accessed `to`.
           caller.substate = { substate with
             accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
+          -- The message has the gas of the call.
           msg.gas = call.subCall ∧
+          -- It goes from the current account to itself.
           msg.caller = message.currentTarget ∧ msg.currentTarget = message.currentTarget ∧
+          -- Its target is the current account.
           msg.target = some message.currentTarget ∧
+          -- Its code address is `to`, and it runs the code of `to` on the input range of memory.
           msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧ msg.data = data ∧
+          -- It moves `v`, one frame deeper.
           msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+          -- It is static when the frame is, and runs precompiles.
           msg.isStatic = message.isStatic ∧ msg.disablePrecompiles = false ∧
+          -- It is CALLCODE, and keeps the environment of the transaction.
           msg.isCallCode = true ∧ msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after `v` moves from the current account to itself.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
         -- The frame of the precompile halts with its error, which leaves no gas and no output.
-        --
-        -- Its state is rolled back to that of the caller.
         let child : Evm fork Nat := rollbackOnError caller.state (exceptionalHalt
           (startFrame msg entry entrySubstate msg.gas) (.precompile mapped.toU256.toNat))
+        -- The frame `after` is at `pc + 1`, with 0 pushed.
         At code message (pc + 1) (0 :: rest)
+          -- Memory grows, and nothing is written into the output range.
           (memoryWrite (memoryExtend memory expand.expandBy) outputStart.toNat .empty)
+          -- The caller gets back no gas.
           (gas - (call.cost + expand.cost))
+          -- It takes in that frame, whose state is rolled back to that of the caller.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is empty.
           .empty after := by
   intro expand call data failed
   -- A price above the gas makes the precompile fail.

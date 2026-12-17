@@ -65,16 +65,30 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory memory' 
   {returnData returnData' : ByteArray}
 
 /-- PUSHn of the address of a block, then JUMP to it, keeps the stack and costs 11 gas. -/
-theorem pushJump {n : Fin 33} {entry : U256} {stack : List U256} (hn : n.val ≠ 0)
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+theorem pushJump {n : Fin 33} {entry : U256} {stack : List U256}
+    -- The push has at least one byte of data, so it is no PUSH0.
+    (hn : n.val ≠ 0)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte there is PUSHn.
+    (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+    -- That byte decodes to the push of `n` bytes.
     (decoded : Op.decode (0x5f + UInt8.ofNat n.val) = some (.push n))
-    (hword : pushData code pc n = entry) (hjlt : pc + (1 + n) < code.size)
+    -- The `n` bytes after it read as the word `entry`.
+    (hword : pushData code pc n = entry)
+    -- The byte after those bytes is within the code.
+    (hjlt : pc + (1 + n) < code.size)
+    -- That byte is JUMP.
     (hjump : code[pc + (1 + n)] = 0x56)
+    -- The address of the block is a JUMPDEST of the code.
     (ventry : isValidJumpDest (validJumpDestinations code) entry.toNat = true)
+    -- The stack has room for the pushed address, below the limit of 1024 words.
     (hpush : stack.length < STACK_LIMIT)
     -- The push pays 3 and the jump 8.
     (hgas : 11 ≤ gas) :
+    -- From the frame at the push, the run goes on.
     Hoare fork (At code message pc stack memory gas state substate returnData)
+      -- It reaches the block with the same stack, having paid 11 gas.
       (At code message entry.toNat stack memory (gas - 11) state substate returnData) := by
   have h1 := push (fork := fork) (code := code) (message := message) (pc := pc) (stack := stack)
     (memory := memory) (gas := gas) (state := state) (substate := substate)
@@ -85,27 +99,40 @@ theorem pushJump {n : Fin 33} {entry : U256} {stack : List U256} (hn : n.val ≠
   rw [show gas - 3 - 8 = gas - 11 by omega] at h2
   exact h1.seq h2
 
-/-- A call of a subroutine: PUSHn of the address of its block, then JUMP to it.
-
-The frame reaches the return address with the results of the block on its stack. -/
+/-- A call of a subroutine: PUSHn of the address of its block, then JUMP to it. -/
 theorem callSubroutine {n : Fin 33} {entry ret : U256} {args results rest : List U256}
+    -- Take the room and the gas of the block.
     {room cost : Nat}
+    -- The block at `entry` meets its specification as a subroutine.
     (h : Subroutine code message entry.toNat args results room cost memory memory' state state'
       substate substate' returnData returnData')
-    (hn : n.val ≠ 0) (hlt : pc < code.size) (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+    -- The push has at least one byte of data, so it is no PUSH0.
+    (hn : n.val ≠ 0)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte there is PUSHn.
+    (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+    -- That byte decodes to the push of `n` bytes.
     (decoded : Op.decode (0x5f + UInt8.ofNat n.val) = some (.push n))
-    (hword : pushData code pc n = entry) (hjlt : pc + (1 + n) < code.size)
+    -- The `n` bytes after it read as the word `entry`.
+    (hword : pushData code pc n = entry)
+    -- The byte after those bytes is within the code.
+    (hjlt : pc + (1 + n) < code.size)
+    -- That byte is JUMP.
     (hjump : code[pc + (1 + n)] = 0x56)
-    -- The address of the block is a JUMPDEST of the code, and so is the return address.
+    -- The address of the block is a JUMPDEST of the code.
     (ventry : isValidJumpDest (validJumpDestinations code) entry.toNat = true)
+    -- The return address is a JUMPDEST of the code.
     (vret : isValidJumpDest (validJumpDestinations code) ret.toNat = true)
     -- The stack under the return address leaves room for the words that the block pushes.
     (hroom : args.length + 1 + rest.length + room ≤ STACK_LIMIT)
     -- The stack also has room for the address of the block, below the limit of 1024 words.
-    --
+    (hpush : args.length + 1 + rest.length < STACK_LIMIT)
     -- The call pays 3 for the push and 8 for the jump, then the gas of the block.
-    (hpush : args.length + 1 + rest.length < STACK_LIMIT) (hgas : 11 + cost ≤ gas) :
+    (hgas : 11 + cost ≤ gas) :
+    -- From a frame with the arguments on top of the return address, the run goes on.
     Hoare fork (At code message pc (args ++ ret :: rest) memory gas state substate returnData)
+      -- It reaches the return address with the results of the block on the rest of the stack.
       (At code message ret.toNat (results ++ rest) memory' (gas - (11 + cost)) state'
         substate' returnData') := by
   have h3 := h ret rest (gas - 11) vret hroom (by omega)
@@ -137,27 +164,44 @@ def KnownSubroutine (code : ByteArray) (message : Message fork) (entry : Nat)
       (Known code message ret.toNat (results ++ rest) size' facts' (gas - cost) state' substate'
         returnData')
 
-/-- A call of a subroutine over frames that know ranges of memory: PUSHn of its address, then JUMP.
-
-It has the hypotheses of a call of a subroutine over exact memory.
-
-The push and the jump keep the size of memory and every fact. -/
+/-- A call of a subroutine over frames that know ranges of memory: PUSHn, then JUMP. -/
 theorem callKnownSubroutine {n : Fin 33} {entry ret : U256} {args results rest : List U256}
+    -- Take the room and the gas of the block, and the size and facts of memory before and after it.
     {room cost size size' : Nat} {facts facts' : List (Nat × ByteArray)}
+    -- The block at `entry` meets its specification over frames that know ranges of memory.
     (h : KnownSubroutine code message entry.toNat args results room cost size size' facts facts'
       state state' substate substate' returnData returnData')
-    (hn : n.val ≠ 0) (hlt : pc < code.size) (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+    -- The push has at least one byte of data, so it is no PUSH0.
+    (hn : n.val ≠ 0)
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte there is PUSHn.
+    (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+    -- That byte decodes to the push of `n` bytes.
     (decoded : Op.decode (0x5f + UInt8.ofNat n.val) = some (.push n))
-    (hword : pushData code pc n = entry) (hjlt : pc + (1 + n) < code.size)
+    -- The `n` bytes after it read as the word `entry`.
+    (hword : pushData code pc n = entry)
+    -- The byte after those bytes is within the code.
+    (hjlt : pc + (1 + n) < code.size)
+    -- That byte is JUMP.
     (hjump : code[pc + (1 + n)] = 0x56)
+    -- The address of the block is a JUMPDEST of the code.
     (ventry : isValidJumpDest (validJumpDestinations code) entry.toNat = true)
+    -- The return address is a JUMPDEST of the code.
     (vret : isValidJumpDest (validJumpDestinations code) ret.toNat = true)
+    -- The stack under the return address leaves room for the words that the block pushes.
     (hroom : args.length + 1 + rest.length + room ≤ STACK_LIMIT)
-    (hpush : args.length + 1 + rest.length < STACK_LIMIT) (hgas : 11 + cost ≤ gas) :
+    -- The stack also has room for the address of the block, below the limit of 1024 words.
+    (hpush : args.length + 1 + rest.length < STACK_LIMIT)
+    -- The call pays 3 for the push and 8 for the jump, then the gas of the block.
+    (hgas : 11 + cost ≤ gas) :
+    -- From a frame with the arguments on top of the return address, the run goes on.
     Hoare fork (Known code message pc (args ++ ret :: rest) size facts gas state substate
         returnData)
+      -- It reaches the return address with the results of the block on the rest of the stack.
       (Known code message ret.toNat (results ++ rest) size' facts' (gas - (11 + cost)) state'
         substate' returnData') := by
+  -- The push and the jump keep the size of memory and every fact.
   have h1 := Known.of_at (size := size) (facts := facts) fun memory =>
     pushJump (fork := fork) (message := message) (memory := memory) (state := state) (gas := gas)
       (stack := args ++ ret :: rest)

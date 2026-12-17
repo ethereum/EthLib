@@ -346,11 +346,11 @@ theorem of_hoare {P Q : Evm fork Meter → Prop} (h : Hoare fork P Q) :
   let ⟨after, hreach, hq⟩ := h evm hp
   ⟨after, hreach.mono fun hs => .step hs, .inl hq⟩
 
-/-- A step that sends a message, to a frame of `Q` from every frame that ends it.
-
-From each frame of `P`, the step asks for a message. -/
+/-- A step that sends a message, to a frame of `Q` from every frame that ends it. -/
 theorem of_child [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop}
+    -- Each frame of `P` is running, with a caller, a message and a resume.
     (h : ∀ evm, P evm → evm.running = true ∧ ∃ caller message resume,
+      -- Its step asks for the message, from the caller, to go on with the resume.
       step fork evm = .ok (.child caller message resume) ∧
       -- Each frame that ends the message with at most its gas, and meets the assumption, resumes.
       ∀ child, GasMeter.gasHeld child.gas ≤ message.gas → callee caller message child →
@@ -358,6 +358,7 @@ theorem of_child [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop}
         (∃ after, resume child = .ok after ∧ Q after) ∨
           -- Or it fails with an error that does not abort, and the exceptional halt is in `Q`.
           ∃ e, resume child = .error e ∧ e.aborts = false ∧ Q (exceptionalHalt evm e)) :
+    -- Under the assumption, each frame of `P` reaches a frame of `Q`, or one whose run aborts.
     HoareUnder fork callee P Q := by
   intro bound runChild meets evm hp within
   obtain ⟨running, caller, message, resume, sent, hresume⟩ := h evm hp

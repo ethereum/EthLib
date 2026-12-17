@@ -234,18 +234,21 @@ theorem swap (n : Fin 16) {top x : U256} {rest : List U256} (hlt : pc < code.siz
         returnData) :=
   (swapG n hlt hbyte hx hgas).toHoare
 
-/-- EXP puts `base` to the power `exponent` in place of both.
-
-It pays 10 and the price per byte of the exponent that the fork sets.
-
-It holds over the steps from frames that are monotone in gas and never abort with less gas. -/
-theorem expGA {base exponent : U256} {rest : List U256} (hlt : pc < code.size)
+/-- EXP puts `base` to the power `exponent` in place of both. -/
+theorem expGA {base exponent : U256} {rest : List U256}
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte there is EXP.
     (hbyte : code[pc] = 0x0a)
+    -- The frame has 10 gas and the price per byte of the exponent that the fork sets.
     (hgas : OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent ≤
       gas) :
+    -- Over steps monotone in gas that never abort with less gas, the run goes on from the frame.
     HoareGA fork
       (At code message pc (base :: exponent :: rest) memory gas state substate returnData)
+      -- It reaches the frame one byte on, with the power in place of both words.
       (At code message (pc + 1) (Evm.exp base exponent :: rest) memory
+        -- It pays that price; memory, the state, the substate and the return data stay.
         (gas - (OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE *
           exponentBytes exponent)) state substate returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode (op := .exp) rfl (Fork.frontier_le _))
@@ -255,30 +258,38 @@ theorem expGA {base exponent : U256} {rest : List U256} (hlt : pc < code.size)
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, hmem, by simp [hg], hrun, herr, hout, hs, hss,
     hrd⟩
 
-/-- EXP puts `base` to the power `exponent` in place of both.
-
-It pays 10 and the price per byte of the exponent that the fork sets.
-
-It holds over the steps from frames that are monotone in gas. -/
-theorem expG {base exponent : U256} {rest : List U256} (hlt : pc < code.size)
+/-- EXP puts `base` to the power `exponent` in place of both. -/
+theorem expG {base exponent : U256} {rest : List U256}
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte there is EXP.
     (hbyte : code[pc] = 0x0a)
+    -- The frame has 10 gas and the price per byte of the exponent that the fork sets.
     (hgas : OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent ≤
       gas) :
+    -- Over steps from frames monotone in gas, from `base` and `exponent` on top, the run goes on.
     HoareG fork (At code message pc (base :: exponent :: rest) memory gas state substate returnData)
+      -- It reaches the frame one byte on, with the power in place of both words.
       (At code message (pc + 1) (Evm.exp base exponent :: rest) memory
+        -- It pays that price; memory, the state, the substate and the return data stay.
         (gas - (OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE *
           exponentBytes exponent)) state substate returnData) :=
   (expGA hlt hbyte hgas).toG
 
-/-- EXP puts `base` to the power `exponent` in place of both.
-
-It pays 10 and the price per byte of the exponent that the fork sets. -/
-theorem exp {base exponent : U256} {rest : List U256} (hlt : pc < code.size)
+/-- EXP puts `base` to the power `exponent` in place of both. -/
+theorem exp {base exponent : U256} {rest : List U256}
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte there is EXP.
     (hbyte : code[pc] = 0x0a)
+    -- The frame has 10 gas and the price per byte of the exponent that the fork sets.
     (hgas : OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent ≤
       gas) :
+    -- From a frame with `base` and `exponent` on top of its stack, the run goes on.
     Hoare fork (At code message pc (base :: exponent :: rest) memory gas state substate returnData)
+      -- It reaches the frame one byte on, with the power in place of both words.
       (At code message (pc + 1) (Evm.exp base exponent :: rest) memory
+        -- It pays that price; memory, the state, the substate and the return data stay.
         (gas - (OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE *
           exponentBytes exponent)) state substate returnData) :=
   (expG hlt hbyte hgas).toHoare
