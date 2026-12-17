@@ -2631,13 +2631,15 @@ It asks that the runner meet `A` at every bound.
 Its frame ends as the precompile stops, from the frame that the message enters, rolled back on a failure.
 `Logic.meets_runsPrecompile` proves that the runner of the interpreter, with the one-counter gas meter, meets it, at every bound.
 It needs no induction, since a precompile sends no message.
-`Logic.callPrecompile` is a rule, from Berlin and with the one-counter gas meter, for CALL with no value to an address that the transaction maps to a precompile.
+`Logic.callKindPrecompile` is a rule, from Berlin and with the one-counter gas meter, for a call to an address that the transaction maps to a precompile.
+The call sends no value of its own: it is CALL or CALLCODE with no value, STATICCALL or DELEGATECALL.
 When the precompile returns an output with the gas of the message, the caller pushes 1.
 It then writes the start of that output, the value of `Precompiles.run`, into its output range, and gets back the gas that the price leaves.
-`Logic.callPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails, or its price exceeds the gas of the message.
+`Logic.callKindPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails, or its price exceeds the gas of the message.
 There the frame of the precompile halts with the error of the precompile, and is rolled back to the state of the caller.
-No rule reads a precompile from STATICCALL, DELEGATECALL, CALLCODE or a CALL that moves value, though `Logic.meets_runsPrecompile` covers their messages.
-Both rules take the map of the transaction from `to` to the precompile as a premise.
+`Logic.callPrecompile` and `Logic.callPrecompile_fails` are the two rules at CALL.
+No rule reads a precompile from a CALL or CALLCODE that moves value, though `Logic.meets_runsPrecompile` covers their messages.
+All four rules take the map of the transaction from `to` to the precompile as a premise.
 The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
 The pushed value reads only whether the frame halted with an error.
 P256VERIFY answers an invalid signature with an empty output and no error, so the caller then pushes 1.

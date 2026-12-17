@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Berlin and with the one-counter gas meter, the program logic reads a precompile from STATICCALL, DELEGATECALL and CALLCODE with no value, as it did from CALL with no value ([#6481](https://github.com/ethereum/EthLib/pull/6481)).
+  `callKindPrecompile` and `callKindPrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) take the kind of the call and give the frame after a precompile that succeeds or fails.
+  `callPrecompile` and `callPrecompile_fails` follow from them at CALL.
+  No existing statement changes.
+
 - In Lean, a node whose sampling columns are found and added to its fork choice sources requests each of them for every root ([#6484](https://github.com/ethereum/EthLib/pull/6484)).
   `BlockSources.mem_sampled_of_withSampling` (new, `Consensus/Proofs/ForkChoice/Sampling.lean`) states it.
   No existing statement changes.
