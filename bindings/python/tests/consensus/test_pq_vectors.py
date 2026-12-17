@@ -765,6 +765,7 @@ def test_proposer_slashing_checks_the_leaf_in_the_signature() -> None:
     # Slot zero uses the proposer domain of epoch zero.
     assert u64(header, 0) == 0
     root = signing_root(pre, header_root(header), domain_type=0, epoch=0)
+    # leanXMSS signs the root padded with zero bytes to 36 bytes.
     message = root + bytes(4)
     py_lean_pq.xmss_verify(key.public_key, message, original)
 
