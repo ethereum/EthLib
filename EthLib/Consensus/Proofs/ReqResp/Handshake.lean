@@ -59,15 +59,16 @@ theorem statusVerdict_of_getCheckpointBlock {root : Root} (same : peer.forkDiges
 
 That block is not the local finalized block, as after a checkpoint sync. -/
 theorem statusVerdict_of_unknownBlock {missing : Root} (same : peer.forkDigest = localDigest)
-    (notLater : peer.finalizedEpoch ≤ store.finalizedCheckpoint.epoch)
-    (notGenesis : ¬ (peer.finalizedEpoch = GENESIS_EPOCH ∧ peer.finalizedRoot = Base.ZERO_HASH))
     (walk : store.getCheckpointBlock store.finalizedCheckpoint.root peer.finalizedEpoch =
       .error (.unknownBlock missing))
     (older : missing ≠ store.finalizedCheckpoint.root) :
     statusVerdict localDigest store peer = .ok .keep := by
-  have notLt : ¬ store.finalizedCheckpoint.epoch < peer.finalizedEpoch := by
-    simpa [UInt64.not_lt] using notLater
-  simp [statusVerdict, same, notLt, notGenesis, walk, older, pure, Except.pure]
+  -- A later epoch or the genesis zero root keeps the peer before the walk.
+  by_cases later : store.finalizedCheckpoint.epoch < peer.finalizedEpoch
+  · exact statusVerdict_of_finalizedEpoch_lt same later
+  by_cases genesis : peer.finalizedEpoch = GENESIS_EPOCH ∧ peer.finalizedRoot = Base.ZERO_HASH
+  · exact statusVerdict_of_genesis same genesis.1 genesis.2
+  simp [statusVerdict, same, later, genesis, walk, older, pure, Except.pure]
 
 /-- A disconnect for another finalized block names the local block at the peer's epoch.
 
@@ -116,7 +117,9 @@ theorem statusVerdict_eq_otherFinalized_iff {root : Root} :
 
 /-- A peer that sends the local fork digest and the local finalized checkpoint is kept.
 
-The local finalized block is at or before the start of its epoch, as in a store from genesis. -/
+The local finalized block is at or before the start of its epoch.
+
+That holds in a store from genesis or from an anchor at the start of an epoch. -/
 theorem statusVerdict_of_own {block : BeaconBlock preset storeFork} {start : Slot}
     (same : peer.forkDigest = localDigest)
     (epoch : peer.finalizedEpoch = store.finalizedCheckpoint.epoch)
@@ -155,5 +158,15 @@ theorem shouldSyncFrom_asymm {own : Status ownFork}
   rcases behind with lt | ⟨eq, lt⟩
   · exact ⟨UInt64.not_lt.mpr (UInt64.le_of_lt lt), .inl (UInt64.ne_of_lt lt).symm⟩
   · exact ⟨by simp [eq, UInt64.lt_irrefl], .inr (UInt64.not_lt.mpr (UInt64.le_of_lt lt))⟩
+
+/-- One side of a handshake syncs from the other exactly when their statuses differ.
+
+They differ in finalized epoch or in head slot. -/
+theorem shouldSyncFrom_or_iff {own : Status ownFork} :
+    (shouldSyncFrom own peer = true ∨ shouldSyncFrom peer own = true) ↔
+      ¬ (own.finalizedEpoch = peer.finalizedEpoch ∧ own.headSlot = peer.headSlot) := by
+  simp only [shouldSyncFrom, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq,
+    ← UInt64.toNat_inj, UInt64.lt_iff_toNat_lt]
+  constructor <;> intro h <;> omega
 
 end EthLib.Consensus.Proofs.ReqResp.Handshake

@@ -52,7 +52,7 @@ def statusVerdict (localDigest : ForkDigest) (store : Store preset storeFork)
     else return .keep
   | .error e => throw e
 
-/-- Whether a node should request blocks from a peer that it keeps after the status handshake.
+/-- Whether a node should request blocks from a peer, once the handshake keeps it.
 
 It should when its finalized epoch is lower, or the epochs are equal and its head slot is lower. -/
 def shouldSyncFrom {ownFork : Base.Fork} (own : Status ownFork) (peer : Status fork) : Bool :=
