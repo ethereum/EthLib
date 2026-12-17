@@ -455,33 +455,52 @@ theorem runBurns_runFrame [LawfulGasMeter Meter] {bound : Nat}
     cases h
     exact ⟨.empty, .stopped _ (Bool.eq_false_iff.mpr (by assumption))⟩
 
-private theorem childRelByKind_burns {caller : Evm fork Meter} {message : Message fork}
-    {child : Evm fork Meter}
+private theorem childRelByKind_burns
+    -- The caller, the message it sends and the frame the message ends in.
+    {caller : Evm fork Meter} {message : Message fork} {child : Evm fork Meter}
+    -- The caller and the ended frame are related by the kind of the message.
     (c : ChildRelByKind
+      -- For a call, a certificate of the run from the call ends in the frame, and the parent stays.
       (fun (message : Message fork) state substate (meter : Meter) ended =>
         (∃ log, RunBurns fork Meter (.call message state substate meter) ended log) ∧
           ended.state.parent = state.parent)
+      -- For a creation, a certificate from the creation ends in the frame, and the parent stays.
       (fun (message : Message fork) state substate (meter : Meter) ended =>
         (∃ log, RunBurns fork Meter (.create message state substate meter) ended log) ∧
           ended.state.parent = state.parent) caller message child) :
+    -- A certificate of the run from the start of the message ends in the frame `child`.
     (∃ log, RunBurns fork Meter (BurnStart.child caller message) child log) ∧
+      -- The state of that frame has the parent of the state of the caller.
       child.state.parent = caller.state.parent := by
   unfold ChildRelByKind ChildRel at c
   unfold BurnStart.child
   split at c <;> rename_i h <;> simp only [h] <;> exact c
 
-/-- Every successful call and creation has a certificate of its run.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_runBurns [LawfulGasMeter Meter] (n : Nat) :
+/-- Every successful call and creation has a certificate of its run. -/
+theorem processMessage_runBurns [LawfulGasMeter Meter]
+    -- The gas of the message.
+    (n : Nat) :
+    -- The first part covers every call, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The call succeeds and ends with `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- A certificate of the run from the call ends in that frame, with some log of burns.
         ∃ log, RunBurns fork Meter (.call message state substate meter) ended.val log) ∧
+    -- The second part covers every creation, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The creation succeeds and ends with `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- A certificate of the run from the creation ends in that frame, with some log of burns.
         ∃ log, RunBurns fork Meter (.create message state substate meter) ended.val log) := by
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   have key := processMessage_frame_byKind (fork := fork) (Meter := Meter)
     (F := fun a b => (∃ log, RunBurns fork Meter (.body a) b log) ∧
       b.state.parent = a.state.parent)

@@ -143,22 +143,36 @@ private theorem hasCodes_rollback {snapshot after : TransactionState} {evm : Evm
   · exact ⟨parent, hasCodes_restoreTxState parent, hasPreCodes_restoreTxState parent⟩
   · exact ⟨parent, codes, preCodes⟩
 
-/-- Every successful call and creation keeps the code of each account available.
-
-That holds for the accounts of the state and for those before the transaction, at every fork.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
+/-- Every successful call and creation keeps the code of each account available. -/
+theorem processMessage_hasCodes [LawfulGasMeter Meter]
+    -- The gas of the message, at any fork.
+    (n : Nat) :
+    -- The first part covers every call, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The call succeeds and ends with `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- If the state holds the code of every account, so does the state at the end.
         (HasCodes state → HasCodes ended.val.state) ∧
+          -- If it holds the code of every account before the transaction, so does the end.
           (HasPreCodes state → HasPreCodes ended.val.state)) ∧
+    -- The second part covers every creation, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The creation succeeds and ends with `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- If the state holds the code of every account, so does the state at the end.
         (HasCodes state → HasCodes ended.val.state) ∧
+          -- If it holds the code of every account before the transaction, so does the end.
           (HasPreCodes state → HasPreCodes ended.val.state)) := by
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
+
   -- Every step keeps the code of each account available, and so does a run of a frame.
   have keeps := (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage
     (M := fun _ state _ _ ended => ended.state.parent = state.parent ∧

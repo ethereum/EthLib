@@ -28,19 +28,26 @@ open GasCosts
 
 variable {fork : Fork} {message : Message fork} {returnData : ByteArray}
 
-/-- The three words that start a record of 76 bytes, after the bytes `pre` from offset 0.
-
-Each write starts where the bytes before it end, so it overwrites the tail of the word before. -/
-theorem holds_head {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
-    (hpre : Holds M 0 pre) (hoff : pre.size = off)
-    -- The first word holds the address in its first 20 bytes.
+/-- The three words that start a record of 76 bytes, after the bytes `pre` from offset 0. -/
+theorem holds_head
+    -- The memories, the bytes before, the offset, the growths and the three words.
+    {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
+    -- Memory `M` holds `pre` from offset 0.
+    (hpre : Holds M 0 pre)
+    -- The bytes `pre` have size `off`.
+    (hoff : pre.size = off)
+    -- The first word, written at `off`, holds the address in its first 20 bytes.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
-    -- The second holds the first 32 bytes of the key.
+    -- The second, the first 32 bytes of the key, starts at `off + 20`, over the tail of the first.
     (hM₂ : M₂ = memoryWrite (memoryExtend M₁ e₂) (off + 20) (wordBytes v₁))
-    -- The third holds the end of the key in its first 16 bytes, under the mask of the code.
+    -- The third, at `off + 52`, holds the end of the key in its first 16 bytes, under the mask.
     (hM₃ : M₃ = memoryWrite (memoryExtend M₂ e₃) (off + 52) (wordBytes (bitwiseAnd
       0xffffffffffffffffffffffffffffffff00000000000000000000000000000000#256 v₂)))
-    (h₁ : off + 32 ≤ M.size + e₁) (h₂ : off + 20 + 32 ≤ M₁.size + e₂)
+    -- The first growth covers the first word.
+    (h₁ : off + 32 ≤ M.size + e₁)
+    -- The second growth covers the second word.
+    (h₂ : off + 20 + 32 ≤ M₁.size + e₂)
+    -- The third growth covers the third word.
     (h₃ : off + 52 + 32 ≤ M₂.size + e₃) :
     -- Memory then holds `pre`, the address, the second word and the first 16 bytes of the third.
     Holds M₃ 0 (pre ++ ((wordBytes v₀).extract 12 32 ++ wordBytes v₁ ++

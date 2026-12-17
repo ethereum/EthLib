@@ -341,19 +341,25 @@ theorem createsFresh_depositCode {state prepared : TransactionState} {address : 
       rw [(TransactionState.getAccount_setCode hs).2 x hne] at hcode
       exact h.kept x hx hcode
 
-/-- The frame that resumes after a message creates only fresh accounts from the frame that sends it.
-
-The caller must do so, and the child from the caller, a creation apart from its own address.
-
-The step that sends a creation checks that its address has nonce 0 and no code. -/
-theorem createsFresh_resume {evm caller child after : Evm fork Meter} {message : Message fork}
+/-- After a message, the resumed frame creates only fresh accounts from the frame that sent it. -/
+theorem createsFresh_resume
+    -- The frame, the caller, the child, the resumed frame, the message and the resume function.
+    {evm caller child after : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) (resumed : resume child = .ok after)
+    -- The step sends `message` from the frame `caller`.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The caller resumes with the child and gives the frame `after`.
+    (resumed : resume child = .ok after)
+    -- The caller creates only fresh accounts from the frame.
     (hcaller : CreatesFresh (fun _ => False) evm.state caller.state)
+    -- A call child creates only fresh accounts from the caller, and a creation also its address.
     (hchild : ChildRelByKind (Meter := Meter)
+      -- A call creates only fresh accounts.
       (fun _ state _ _ ended => CreatesFresh (fun _ => False) state ended.state)
+      -- A creation creates only fresh accounts and its own address.
       (fun message state _ _ ended => CreatesFresh (· = message.currentTarget) state ended.state)
       caller message child) :
+    -- The resumed frame creates only fresh accounts from the frame.
     CreatesFresh (fun _ => False) evm.state after.state := by
   have hs : after.state = child.state :=
     (sameContext_of_step_eq_child h resumed).state.trans (state_incorporateChild caller child)
@@ -368,19 +374,29 @@ theorem createsFresh_resume {evm caller child after : Evm fork Meter} {message :
   · simp only [ht] at hchild
     exact hcaller.trans hchild fun _ h => h.elim
 
-/-- The frame that resumes after a message keeps the message and the code of the frame before.
-
-It creates only fresh accounts from that frame, under the conditions of the theorem before. -/
-theorem createsFresh_messageCode_resume {evm caller child after : Evm fork Meter}
+/-- The frame that resumes after a message keeps the message and the code of the frame before. -/
+theorem createsFresh_messageCode_resume
+    -- The frame, the caller, the child, the resumed frame, the message and the resume function.
+    {evm caller child after : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) (resumed : resume child = .ok after)
+    -- The step sends `message` from the frame `caller`.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The caller resumes with the child and gives the frame `after`.
+    (resumed : resume child = .ok after)
+    -- The caller creates only fresh accounts from the frame.
     (hcaller : CreatesFresh (fun _ => False) evm.state caller.state ∧
+      -- The caller keeps the message and the code of the frame.
       caller.message = evm.message ∧ caller.code = evm.code)
+    -- A call child creates only fresh accounts from the caller, and a creation also its address.
     (hchild : ChildRelByKind (Meter := Meter)
+      -- A call creates only fresh accounts.
       (fun _ state _ _ ended => CreatesFresh (fun _ => False) state ended.state)
+      -- A creation creates only fresh accounts and its own address.
       (fun message state _ _ ended => CreatesFresh (· = message.currentTarget) state ended.state)
       caller message child) :
+    -- The resumed frame creates only fresh accounts from the frame.
     CreatesFresh (fun _ => False) evm.state after.state ∧
+      -- The resumed frame keeps the message and the code of the frame.
       after.message = evm.message ∧ after.code = evm.code := by
   have same := sameContext_of_step_eq_child h resumed
   refine ⟨createsFresh_resume h resumed hcaller.1 hchild, ?_, ?_⟩
@@ -389,20 +405,25 @@ theorem createsFresh_messageCode_resume {evm caller child after : Evm fork Meter
   · rw [same.code, code_incorporateChild]
     exact hcaller.2.2
 
-/-- Every call that returns a frame creates only fresh accounts, a creation also its own address.
-
-That holds at every fork.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem createsFresh_processMessage_induction [LawfulGasMeter Meter] (n : Nat) :
+/-- At every fork, a successful call creates only fresh accounts, a creation also its address. -/
+theorem createsFresh_processMessage_induction [LawfulGasMeter Meter]
+    -- The gas that the messages below carry.
+    (n : Nat) :
+    -- Take a call message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call runs and ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The call creates only fresh accounts.
         CreatesFresh (fun _ => False) state ended.val.state) ∧
+    -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The creation creates only fresh accounts and its own address.
         CreatesFresh (· = message.currentTarget) state ended.val.state) := by
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   have T := (stepRules_createsFresh (fork := fork) (Meter := Meter)).and stepRules_messageCode
   have steps : ∀ {evm : Evm fork Meter} {result : StepResult fork Meter}, True →
       step fork evm = .ok result →

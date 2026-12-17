@@ -38,20 +38,30 @@ private theorem inputWord_hash (hash : Hash32) :
   rw [wordBytes, U256.toBeBytes_fromBeBytes] at h
   exact h
 
-/-- From Pectra, a system call with a hash as its data stores the word of that hash.
-
-It stores it at the slot of the parent number, and keeps the code of the contract.
-
-So the storage of the block after the call is one write of a run. -/
-theorem systemCall_set_hash (hfork : .pectra ≤ fork) {env : BlockEnvironment fork}
+/-- From Pectra, a system call with a hash as its data makes one write of a run. -/
+theorem systemCall_set_hash
+    -- The fork is Pectra or later.
+    (hfork : .pectra ≤ fork)
+    -- The environment of the block and the state of the block before the call.
+    {env : BlockEnvironment fork}
     {block : BlockState}
     -- The account at the history storage address must hold the code of EIP-2935.
-    (hcode : codeAt block HISTORY_STORAGE_ADDRESS = .ok CODE) (hash : Hash32)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ env.number) (hbound : env.number < 2 ^ 256) :
+    (hcode : codeAt block HISTORY_STORAGE_ADDRESS = .ok CODE)
+    -- The hash that the call passes as its data.
+    (hash : Hash32)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ env.number)
+    -- The block number is less than `2^256`.
+    (hbound : env.number < 2 ^ 256) :
+    -- The system call to the contract with the hash as its data succeeds with a result `out`.
     ∃ out, systemCall env block HISTORY_STORAGE_ADDRESS ⟨hash.toArray⟩ = .ok out ∧
-      out.error = none ∧ out.output = .empty ∧
+      -- The call ends with no error.
+      out.error = none ∧
+      -- The call returns no data.
+      out.output = .empty ∧
+      -- The contract keeps its code.
       codeAt out.block HISTORY_STORAGE_ADDRESS = .ok CODE ∧
+      -- The slot of the parent number holds the word of the hash, and every other slot is kept.
       ∀ s, storageOf (.ofBlock out.block) HISTORY_STORAGE_ADDRESS s =
         if s = slot (env.number - 1) then U256.fromBeBytes hash
         else storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS s := by
@@ -114,16 +124,20 @@ theorem storage_unchanged_of_lt {height parent : Nat} {before after : U256 → U
     after (slot height) = before (slot height) :=
   (hwrite _).trans (ite_eq_right (slot_ne_of_lt hlt hwindow))
 
-/-- After the run, the slot of each of the last 8191 numbers holds the hash of that number.
-
-A number before the run keeps the word of the storage before the run. -/
-theorem storage_at_height {base count : Nat} (hash : Nat → Hash32) (read : Nat → U256 → U256)
+/-- After the run, the slot of each of the last 8191 numbers holds the hash of that number. -/
+theorem storage_at_height
+    -- The first number and the count of the run, the hashes and the storage after each write.
+    {base count : Nat} (hash : Nat → Hash32) (read : Nat → U256 → U256)
     -- Assumed: the write `i` stores the word of `hash (base + i)` at its slot, and nothing else.
     (hwrite : ∀ i, i < count → ∀ s, read (i + 1) s =
       if s = slot (base + i) then U256.fromBeBytes (hash (base + i)) else read i s)
+    -- The number `height` is less than `base + count`.
     {height : Nat} (hlt : height < base + count)
+    -- The number `base + count` is at most `height + 8191`.
     (hwindow : base + count ≤ height + HISTORY_SERVE_WINDOW) :
+    -- After the run, the slot of `height` holds its hash if the run wrote it.
     read count (slot height) =
+      -- A number before the run keeps the word of the storage before the run.
       if base ≤ height then U256.fromBeBytes (hash height) else read 0 (slot height) := by
   induction count with
   | zero =>
@@ -137,12 +151,16 @@ theorem storage_at_height {base count : Nat} (hash : Nat → Hash32) (read : Nat
       exact ih (fun j hj => hwrite j (by omega)) (by omega) (by omega)
 
 /-- After a run of at least 8191 writes, the slot of the next write holds the hash 8191 below. -/
-theorem storage_before_eviction {base count : Nat} (hash : Nat → Hash32)
+theorem storage_before_eviction
+    -- The first number and the count of the run, the hashes and the storage after each write.
+    {base count : Nat} (hash : Nat → Hash32)
     (read : Nat → U256 → U256)
     -- Assumed: the write `i` stores the word of `hash (base + i)` at its slot, and nothing else.
     (hwrite : ∀ i, i < count → ∀ s, read (i + 1) s =
       if s = slot (base + i) then U256.fromBeBytes (hash (base + i)) else read i s)
+    -- The run has at least 8191 writes.
     (hfull : HISTORY_SERVE_WINDOW ≤ count) :
+    -- After the run, the slot of `base + count` holds the hash of `base + count - 8191`.
     read count (slot (base + count)) =
       U256.fromBeBytes (hash (base + count - HISTORY_SERVE_WINDOW)) := by
   have hpositive : 0 < HISTORY_SERVE_WINDOW := by decide
@@ -163,21 +181,41 @@ section MeteredRead
 variable {message : Message fork} {state : TransactionState} {substate : Substate}
 
 /-- From Glamsterdam, a message that runs the code returns what the read of EIP-2935 gives. -/
-private theorem processMessage_getHash (hfork : .glamsterdam ≤ fork)
+private theorem processMessage_getHash
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The message runs the code at the history storage address.
     (haddress : message.codeAddress = some HISTORY_STORAGE_ADDRESS)
+    -- The transaction maps the address to itself, as its default map of precompiles does.
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
-    (hcode : message.code = CODE) (hvalue : message.value = 0)
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
-    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ message.gas)
+    -- The message runs the code of EIP-2935.
+    (hcode : message.code = CODE)
+    -- The message sends no value.
+    (hvalue : message.value = 0)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`.
+    (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The input has fewer than `2^256` bytes.
+    (hsize : message.data.size < 2 ^ 256)
+    -- The call has at least 5,000 gas.
+    (hgas : 5000 ≤ message.gas)
+    -- The gas of the call fits in a word.
     (hfits : message.gas < 2 ^ 256) :
+    -- The message, metered from its gas and reservoir, ends with a result `ended`.
     ∃ ended, processMessage fork message state substate
         (StateGasMeter.start message.gas message.reservoir) (Nat.le_refl _) = .ok ended ∧
+      -- The state after the message reads as the state before it.
       TransactionState.ReadsAs ended.val.state state ∧
+      -- The answer follows the read of EIP-2935 on the storage of the current target.
       match (generalizing := false)
         getHash message.blockEnv.number (storageOf state message.currentTarget) message.data with
+      -- A read that gives a word returns that word with no error.
       | some word => ended.val.error = none ∧ ended.val.output = wordBytes word
+      -- A read that gives nothing reverts with no output.
       | none => ended.val.error = some .revert ∧ ended.val.output = .empty := by
   have hpre : precompileAddress fork message = none := by
     simp [precompileAddress, haddress, hprecompiles, Precompiles.isPrecompile,
@@ -185,41 +223,60 @@ private theorem processMessage_getHash (hfork : .glamsterdam ≤ fork)
   exact processMessage_answer hfork supportedCode_CODE hcode hpre hvalue hfits
     (spec_get (Nat.le_trans (by decide) hfork) hcaller hnumber hbound hsize (by exact hgas))
 
-/-- From Glamsterdam, a message that runs the code after a run of writes returns a hash.
-
-For a 32-byte input that names one of the last 8191 numbers, it returns the hash of that number.
-
-A number before the run returns the word of the storage before the run.
-
-The caller is not the system address, the call sends no value, and it has at least 5,000 gas. -/
-theorem processMessage_get_of_writes {base count : Nat} (hash : Nat → Hash32)
+/-- From Glamsterdam, a message that runs the code after a run of writes returns a hash. -/
+theorem processMessage_get_of_writes
+    -- The first number and the count of the run, the hashes and the storage after each write.
+    {base count : Nat} (hash : Nat → Hash32)
     (read : Nat → U256 → U256)
     -- Assumed: the write `i` stores the word of `hash (base + i)` at its slot, and nothing else.
     (hwrite : ∀ i, i < count → ∀ s, read (i + 1) s =
       if s = slot (base + i) then U256.fromBeBytes (hash (base + i)) else read i s)
     -- The storage of the contract is the storage after the run.
     (hstate : storageOf state HISTORY_STORAGE_ADDRESS = read count)
-    (hfork : .glamsterdam ≤ fork) (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The message runs at the history storage address.
     (htarget : message.currentTarget = HISTORY_STORAGE_ADDRESS)
+    -- The message runs the code at the history storage address.
     (haddress : message.codeAddress = some HISTORY_STORAGE_ADDRESS)
     -- The transaction maps the address to itself, as its default map of precompiles does.
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
-    (hcode : message.code = CODE) (hvalue : message.value = 0)
-    -- The call has at least 5,000 gas, and its gas fits in a word.
-    (hgas : 5000 ≤ message.gas) (hfits : message.gas < 2 ^ 256)
+    -- The message runs the code of EIP-2935.
+    (hcode : message.code = CODE)
+    -- The message sends no value.
+    (hvalue : message.value = 0)
+    -- The call has at least 5,000 gas.
+    (hgas : 5000 ≤ message.gas)
+    -- The gas of the call fits in a word.
+    (hfits : message.gas < 2 ^ 256)
     -- The call runs in the block `base + count`, whose system call made the last write, if any.
-    --
+    (hnumber : message.blockEnv.number = base + count)
     -- That number is less than `2^256`.
-    (hnumber : message.blockEnv.number = base + count) (hbound : base + count < 2 ^ 256)
-    -- The input is 32 bytes, the number `height`, one of the last 8191 before the block.
-    (hsize : message.data.size = 32) {height : Nat}
-    (hinput : (inputWord message.data).toNat = height) (hlt : height < base + count)
+    (hbound : base + count < 2 ^ 256)
+    -- The input is 32 bytes.
+    (hsize : message.data.size = 32)
+    -- A block number `height`.
+    {height : Nat}
+    -- The input, read as a big-endian word, is the number `height`.
+    (hinput : (inputWord message.data).toNat = height)
+    -- The number `height` is less than the block number `base + count`.
+    (hlt : height < base + count)
+    -- The block number `base + count` is at most `height + 8191`.
     (hwindow : base + count ≤ height + HISTORY_SERVE_WINDOW) :
+    -- The message ends with a result `ended`.
     ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
+      -- The state after the message reads as the state before it.
       TransactionState.ReadsAs ended.val.state state ∧
-      ended.val.error = none ∧ ended.val.output =
+      -- The message ends with no error.
+      ended.val.error = none ∧
+      -- It returns the hash of `height` if the run wrote it.
+      ended.val.output =
+        -- A number that the run wrote returns its hash.
         if base ≤ height then ⟨(hash height).toArray⟩
+        -- A number before the run returns the word of the storage before the run.
         else wordBytes (read 0 (slot height)) := by
   obtain ⟨ended, hrun, hreads, hanswer⟩ := processMessage_getHash (state := state)
     (substate := substate) hfork hcaller haddress hprecompiles hcode hvalue (by omega)
@@ -234,30 +291,43 @@ theorem processMessage_get_of_writes {base count : Nat} (hash : Nat → Hash32)
   · rw [wordBytes, U256.toBeBytes_fromBeBytes]
   · rfl
 
-/-- From Glamsterdam, a message that runs the code reverts with no output on an invalid input.
-
-An input is invalid when it is not 32 bytes, or its number is not one of the last 8191.
-
-The caller is not the system address, the call sends no value, and it has at least 5,000 gas. -/
-theorem processMessage_revert_of_invalid (hfork : .glamsterdam ≤ fork)
+/-- From Glamsterdam, a message that runs the code reverts with no output on an invalid input. -/
+theorem processMessage_revert_of_invalid
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The message runs the code at the history storage address.
     (haddress : message.codeAddress = some HISTORY_STORAGE_ADDRESS)
     -- The transaction maps the address to itself, as its default map of precompiles does.
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
-    (hcode : message.code = CODE) (hvalue : message.value = 0)
-    -- The call has at least 5,000 gas, and its gas fits in a word.
-    (hgas : 5000 ≤ message.gas) (hfits : message.gas < 2 ^ 256)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The message runs the code of EIP-2935.
+    (hcode : message.code = CODE)
+    -- The message sends no value.
+    (hvalue : message.value = 0)
+    -- The call has at least 5,000 gas.
+    (hgas : 5000 ≤ message.gas)
+    -- The gas of the call fits in a word.
+    (hfits : message.gas < 2 ^ 256)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`.
+    (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes, which the size word of the EVM can hold.
     (hsize : message.data.size < 2 ^ 256)
+    -- The input is not 32 bytes, or its number is not one of the last 8191 before the block.
     (hinvalid : ¬(message.data.size = 32 ∧
       (inputWord message.data).toNat < message.blockEnv.number ∧
       message.blockEnv.number ≤ (inputWord message.data).toNat + HISTORY_SERVE_WINDOW)) :
+    -- The message ends with a result `ended`.
     ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
+      -- The state after the message reads as the state before it.
       TransactionState.ReadsAs ended.val.state state ∧
-      ended.val.error = some .revert ∧ ended.val.output = .empty := by
+      -- The message reverts.
+      ended.val.error = some .revert ∧
+      -- The message returns no data.
+      ended.val.output = .empty := by
   obtain ⟨ended, hrun, hreads, hanswer⟩ := processMessage_getHash (state := state)
     (substate := substate) hfork hcaller haddress hprecompiles hcode hvalue hnumber hbound
     hsize hgas hfits

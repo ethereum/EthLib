@@ -116,18 +116,27 @@ private theorem moveEther_ne_insufficientBalance {message : Message fork}
     · exact absurd hle (BitVec.not_le.mpr hlt)
     · cases hc
 
-/-- A funded call or creation never fails for a balance below an amount.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter] (n : Nat) :
+/-- A funded call or creation never fails for a balance below an amount. -/
+theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter]
+    -- The gas that the messages below carry.
+    (n : Nat) :
+    -- Take a call message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → Funded message state →
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The caller holds the value that the message moves, if it moves value.
+      Funded message state →
+      -- The call does not fail for a balance below an amount, at any address.
       ∀ address, processMessage fork message state substate meter held ≠
         .error (.state (.insufficientBalance address))) ∧
+    -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → Funded message state →
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The caller holds the value that the message moves, if it moves value.
+      Funded message state →
+      -- The creation does not fail for a balance below an amount, at any address.
       ∀ address, processCreateMessage fork message state substate meter held ≠
         .error (.state (.insufficientBalance address))) := by
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   induction n using Nat.strongRecOn with
   | _ n ih =>
     -- Each message that a frame sends has less gas, so a funded one never fails this way.

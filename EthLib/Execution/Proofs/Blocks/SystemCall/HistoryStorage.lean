@@ -104,24 +104,27 @@ theorem toNat_setKey_lt (number : Nat) : (setKey number).toNat < HISTORY_SERVE_W
   · simp only [BitVec.toNat_ofNat, show (8191#256).toNat = 8191 from rfl]
     omega
 
-/-- A call from the system address writes the word of its input at the slot of `setKey`.
-
-It holds from Shapella, over the steps that are monotone in gas.
-
-The block number may be 0, but it must fit a word, or NUMBER fails. -/
-theorem specG_set (hfork : .shapella ≤ fork)
-    (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+/-- A call from the system address writes the word of its input at the slot of `setKey`. -/
+theorem specG_set
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is the system address.
+    (hcaller : message.caller = SYSTEM_ADDRESS)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The block number may be 0, but it is less than `2^256`, or NUMBER fails.
     (hbound : message.blockEnv.number < 2 ^ 256)
     -- The conservative one-counter budget is 30,000 gas before Glamsterdam and 150,000 from it.
     (hgas : 30000 * storageGasScale fork ≤ gas) :
+    -- Over the steps that are monotone in gas, the frame from the first byte stops as below.
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
-      -- The frame stops with no error and no output.
-      evm.error = none ∧ evm.output = .empty ∧
-      -- The state then holds the word of the input at that slot of the contract.
-      --
-      -- It keeps the storage of every other account, the accounts and the codes.
+      -- The frame stops with no error.
+      evm.error = none ∧
+      -- The frame has no output.
+      evm.output = .empty ∧
+      -- The contract holds the input word at that slot; other storage, accounts and codes stay.
       WritesStorage message.currentTarget
         (fun s => if s = setKey message.blockEnv.number then inputWord message.data
           else storageOf state message.currentTarget s)
@@ -165,24 +168,29 @@ theorem specG_set (hfork : .shapella ≤ fork)
   · simp only [h, ite_false]
     exact ho1 _ _ (.inr fun e => h (U256.toBeBytes_inj e))
 
-/-- A call from the system address sets a hash, as EIP-2935 describes.
-
-It holds from Shapella, the fork that adds PUSH0, on a frame that may change the state. -/
-theorem spec_set (hfork : .shapella ≤ fork)
-    (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+/-- A call from the system address sets a hash, as EIP-2935 describes. -/
+theorem spec_set
+    -- The fork is Shapella or later, the fork that adds PUSH0.
+    (hfork : .shapella ≤ fork)
+    -- The caller is the system address.
+    (hcaller : message.caller = SYSTEM_ADDRESS)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
-    -- The block number is at least 1 and less than `2^256`, as the code computes on words.
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`, as the code computes on words.
+    (hbound : message.blockEnv.number < 2 ^ 256)
     -- The conservative one-counter budget is 30,000 gas before Glamsterdam and 150,000 from it.
     (hgas : 30000 * storageGasScale fork ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
-      -- The frame stops with no error and no output.
-      evm.error = none ∧ evm.output = .empty ∧
-      -- The state then holds the storage after the input is set in the block, at the contract.
-      --
-      -- It keeps the storage of every other account, the accounts and the codes.
+      -- The frame stops with no error.
+      evm.error = none ∧
+      -- The frame has no output.
+      evm.output = .empty ∧
+      -- The slot of the parent number holds the input word; the rest of the state stays.
       WritesStorage message.currentTarget
         (setHash message.blockEnv.number message.data (storageOf state message.currentTarget))
         state evm.state := by
@@ -240,10 +248,16 @@ private theorem get_loadG {n : U256} (hfork : .shapella ≤ fork) (hgas : 2300 �
   exact fun evm h => h.of_readsAs ((TransactionState.ReadsAs.refl _).recordStorageRead _ _)
 
 /-- A call gets no hash for an input that is not 32 bytes, and otherwise checks its number. -/
-theorem getHash_eq (number : Nat) (read : U256 → U256) (input : ByteArray) :
+theorem getHash_eq
+    -- The block number of the call, the storage it reads and its input.
+    (number : Nat) (read : U256 → U256) (input : ByteArray) :
+    -- The hash of the input is none unless the input has 32 bytes.
     getHash number read input = if input.size = 32 then
+      -- It is none unless the input word is less than the block number.
       (if (inputWord input).toNat < number then
+        -- It is none unless the block number is at most the input word plus 8191.
         (if number ≤ (inputWord input).toNat + HISTORY_SERVE_WINDOW then
+          -- Then it is the word at the slot of the input word.
           some (read (slot (inputWord input).toNat))
         else none)
       else none)
@@ -252,21 +266,23 @@ theorem getHash_eq (number : Nat) (read : U256 → U256) (input : ByteArray) :
   by_cases h1 : input.size = 32 <;> by_cases h2 : (inputWord input).toNat < number <;>
     by_cases h3 : number ≤ (inputWord input).toNat + HISTORY_SERVE_WINDOW <;> simp [h1, h2, h3]
 
-/-- A call from an address other than the system address gets a hash.
-
-It holds from Shapella, over the steps that are monotone in gas. -/
-theorem specG_get (hfork : .shapella ≤ fork)
+/-- A call from an address other than the system address gets a hash. -/
+theorem specG_get
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`.
+    (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes.
-    --
+    (hsize : message.data.size < 2 ^ 256)
     -- The frame has at least 5,000 gas.
-    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ gas) :
+    (hgas : 5000 ≤ gas) :
+    -- Over the steps that are monotone in gas, the frame from the first byte stops as below.
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- The frame returns the hash that the storage holds for the input, or reverts with no output.
-      --
-      -- Its state reads as the state it starts from.
+      -- It returns the stored hash or reverts with no output, and its state reads as at the start.
       (Answer state (getHash message.blockEnv.number
         (storageOf state message.currentTarget) message.data)) := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
@@ -411,23 +427,23 @@ theorem specG_reads (hfork : .shapella ≤ fork)
   · evm_stepG [CODE, CODE_NUMBER]
     exact revert (by simp) (by omega)
 
-/-- A call from an address other than the system address gets a hash, as EIP-2935 describes.
-
-It holds from Shapella, with the one-counter meter.
-
-From Glamsterdam, a run with no error carries to the state gas meter of the protocol. -/
-theorem spec_get (hfork : .shapella ≤ fork)
+/-- A call from an address other than the system address gets a hash, as EIP-2935 describes. -/
+theorem spec_get
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
-    -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
-    --
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`.
+    (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The input has fewer than `2^256` bytes, which the size word of the EVM can hold.
+    (hsize : message.data.size < 2 ^ 256)
     -- The frame has at least 5,000 gas.
-    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ gas) :
+    (hgas : 5000 ≤ gas) :
+    -- One counter meters the run; from Glamsterdam, a run with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- The frame returns the hash that the storage holds for the input, or reverts with no output.
-      --
-      -- Its state reads as the state it starts from.
+      -- It returns the stored hash or reverts with no output, and its state reads as at the start.
       (Answer state (getHash message.blockEnv.number (storageOf state message.currentTarget)
         message.data)) :=
   (specG_get hfork hcaller hnumber hbound hsize hgas).toSpec
@@ -444,23 +460,25 @@ theorem addedAt_HISTORY_STORAGE_ADDRESS :
 theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
   simp [delegatedAddress, isValidDelegation, CODE, NatCode.size_ofNat, DELEGATION_SIZE]
 
-/-- From Pectra, a system call to the contract sets a hash, with the gas meter of its fork.
-
-It writes the first 32 bytes of its data, padded with zeros, at the slot of the parent number.
-
-A block passes the hash of its parent as that data, by EIP-2935. -/
-theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState} {data : ByteArray}
+/-- From Pectra, a system call to the contract sets a hash, with the gas meter of its fork. -/
+theorem systemCall_set
+    -- The block environment, the block state, and the data, which a block sets to its parent hash.
+    {env : BlockEnvironment fork} {block : State.BlockState} {data : ByteArray}
+    -- The fork is Pectra or later.
     (hfork : .pectra ≤ fork)
     -- The account at the history storage address must hold the code of EIP-2935.
     (hcode : codeAt block HISTORY_STORAGE_ADDRESS = .ok CODE)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ env.number) (hbound : env.number < 2 ^ 256) :
-    -- The call succeeds with no output, whatever its data.
-    ∃ out, systemCall env block HISTORY_STORAGE_ADDRESS data = .ok out ∧ out.error = none ∧
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ env.number)
+    -- The block number is less than `2^256`.
+    (hbound : env.number < 2 ^ 256) :
+    -- The call succeeds with a result `out`, whatever its data.
+    ∃ out, systemCall env block HISTORY_STORAGE_ADDRESS data = .ok out ∧
+      -- The call ends with no error.
+      out.error = none ∧
+      -- The call has no output.
       out.output = .empty ∧
-      -- The storage of the contract is the storage after the data is set in the block.
-      --
-      -- The call keeps the storage of every other account, the accounts and the codes.
+      -- The slot of the parent number holds the data word, zero-padded; the rest stays.
       WritesStorage HISTORY_STORAGE_ADDRESS
         (setHash env.number data (storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS))
         (.ofBlock block) out.state :=
@@ -480,19 +498,23 @@ theorem systemCall_set {env : BlockEnvironment fork} {block : State.BlockState} 
 
 /-- Empty history storage code keeps the body after the beacon call and records the address.
 
-The empty-code condition is on that intermediate state, not on the state before the beacon call.
-
 This is the silent failure required by [EIP-2935][eip2935].
 
-It holds at every fork from Pectra, with either gas meter.
-
 [eip2935]: https://eips.ethereum.org/EIPS/eip-2935#block-processing -/
-theorem startSystemCalls_of_empty {env : BlockEnvironment fork} {body mid : BodyState}
-    {out : SystemCallOutput} {parentHash : EthLib.Base.Hash32} (hfork : .pectra ≤ fork)
+theorem startSystemCalls_of_empty
+    -- The environment, the bodies before and after the beacon call, its output, the parent hash.
+    {env : BlockEnvironment fork} {body mid : BodyState}
+    {out : SystemCallOutput} {parentHash : EthLib.Base.Hash32}
+    -- The fork is Pectra or later, with either gas meter.
+    (hfork : .pectra ≤ fork)
+    -- The system call to the beacon roots contract with the parent beacon root returns `out`.
     (hbeacon : systemCall env body.block BEACON_ROOTS_ADDRESS
       ⟨(env.parentBeaconBlockRoot (Nat.le_trans (by decide) hfork)).toArray⟩ = .ok out)
+    -- Joining the state of that call to the body gives `mid`.
     (hjoin : body.join out.state = .ok mid)
+    -- The history storage code is empty in `mid`, not necessarily before the beacon call.
     (hcode : codeAt mid.block HISTORY_STORAGE_ADDRESS = .ok .empty) :
+    -- The calls that start the block give `mid` with the history storage address recorded.
     startSystemCalls env parentHash body =
       .ok { mid with builder := mid.builder.record HISTORY_STORAGE_ADDRESS id } := by
   have hdencun : .dencun ≤ fork := Nat.le_trans (by decide) hfork

@@ -66,20 +66,31 @@ theorem accessesLe_rollbackOnError (snapshot : TransactionState) (evm : Evm fork
   unfold rollbackOnError
   split <;> exact .refl _
 
-/-- Every call and creation that ends keeps every access of the substate it is sent with.
-
-That holds at every fork, whether its frame ends with an error or not.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_accessesLe [LawfulGasMeter Meter] (n : Nat) :
+/-- Every call and creation that ends keeps every access of the substate it is sent with. -/
+theorem processMessage_accessesLe [LawfulGasMeter Meter]
+    -- The gas of the message, at any fork.
+    (n : Nat) :
+    -- The first part covers every call, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The call ends with `ended`, whether its frame ends with an error or not.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The substate at the end holds every access of the substate it was sent with.
         substate.AccessesLe ended.val.substate) ∧
+    -- The second part covers every creation, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The creation ends with `ended`, whether its frame ends with an error or not.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The substate at the end holds every access of the substate it was sent with.
         substate.AccessesLe ended.val.substate) :=
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   stepRules_accessesLe.processMessage
     (M := fun _ _ substate _ ended => substate.AccessesLe ended.substate)
     (fun hentry hrun =>

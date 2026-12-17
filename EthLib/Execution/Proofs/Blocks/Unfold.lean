@@ -24,15 +24,22 @@ open EthLib.Execution.Transactions
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-- A system call with no observer unfolds to the message of a transaction from the system. -/
-theorem systemCall_unfold {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
-    (target : Address) (data : ByteArray) :
+theorem systemCall_unfold {fork : Fork}
+    -- The block environment, the block state, the target and the call data.
+    (env : BlockEnvironment fork) (block : BlockState) (target : Address) (data : ByteArray) :
+    -- The system call equals these steps.
     systemCall env block target data = (do
+      -- The message is the system message to `target` with the data `data`.
       let message := systemMessage env target data
+      -- The call starts from the block state with no write on top.
       let state := TransactionState.ofBlock block
+      -- The substate is the start substate of a system call.
       let substate := systemSubstate env target
+      -- From Glamsterdam the message runs with a meter of state gas, and before with plain gas.
       let out ← if fork ≥ .glamsterdam then
           processMessageCall (Meter := StateGasMeter) env.chainId.toNat message state substate
         else processMessageCall (Meter := Nat) env.chainId.toNat message state substate
+      -- The output keeps the state, the returned data and the error of the message.
       return ⟨out.state, out.output, out.error⟩) :=
   rfl
 
@@ -43,12 +50,18 @@ theorem BodyObserver.none_eq_ofRun {fork : Fork} :
   rfl
 
 /-- A checked system call with no observer unfolds to its checks around the system call. -/
-theorem checkedSystemCall_unfold {fork : Fork} (env : BlockEnvironment fork)
-    (block : BlockState) (target : Address) (data : ByteArray) :
+theorem checkedSystemCall_unfold {fork : Fork}
+    -- The block environment, the block state, the target and the call data.
+    (env : BlockEnvironment fork) (block : BlockState) (target : Address) (data : ByteArray) :
+    -- The checked system call equals these steps.
     checkedSystemCall env block target data = (do
+      -- It reads the code at `target` in the block state.
       let code ← (codeAt block target).mapError .aborted
+      -- It fails when that code is empty.
       if code.size = 0 then throw (.systemContractEmpty target)
+      -- It runs the system call.
       let out ← (systemCall env block target data).mapError .aborted
+      -- It fails when the call stops with an error, and gives the output otherwise.
       match out.error with
       | some error => throw (.systemCallFailed target error)
       | none => return out) := by
@@ -57,14 +70,18 @@ theorem checkedSystemCall_unfold {fork : Fork} (env : BlockEnvironment fork)
   rfl
 
 /-- The system calls at the start of a block, with no observer, unfold to the two calls. -/
-theorem startSystemCalls_unfold {fork : Fork} (env : BlockEnvironment fork) (parentHash : Hash32)
-    (body : BodyState) :
+theorem startSystemCalls_unfold {fork : Fork}
+    -- The block environment, the hash of the parent block and the state of the body.
+    (env : BlockEnvironment fork) (parentHash : Hash32) (body : BodyState) :
+    -- The system calls at the start of the block equal these steps.
     startSystemCalls env parentHash body = (do
+      -- Once the beacon roots contract exists, a call with the parent beacon root joins the body.
       let body ← if h : BEACON_ROOTS_CONTRACT.since ≤ fork then do
           let out ← systemCall env body.block BEACON_ROOTS_CONTRACT.address
             ⟨(env.parentBeaconBlockRoot h).toArray⟩
           (body.join out.state).mapError .state
         else pure body
+      -- Once the history storage contract exists, a call with the parent hash joins the body.
       if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
         let out ← systemCall env body.block HISTORY_STORAGE_CONTRACT.address ⟨parentHash.toArray⟩
         (body.join out.state).mapError .state
@@ -90,33 +107,53 @@ theorem readRequests_unfold {fork : Fork} (env : BlockEnvironment fork) (body : 
   rfl
 
 /-- The requests of a block with no observer unfold to the deposits, then the calls. -/
-theorem blockRequests_unfold {fork : Fork} (depositContract : Address)
+theorem blockRequests_unfold {fork : Fork}
+    -- The address of the deposit contract.
+    (depositContract : Address)
+    -- The block environment, the state of the body and the logs of its transactions.
     (env : BlockEnvironment fork) (body : BodyState) (logs : List Log) :
+    -- The requests of the block equal these steps.
     blockRequests depositContract env body logs = (do
+      -- From Pectra, the block has requests.
       if .pectra ≤ fork then
+        -- The deposits come from the logs of the deposit contract.
         let deposits ← (depositRequests depositContract logs).mapError .deposit
+        -- Then each request contract is called.
         let (body, requests) ← readRequests env body
+        -- The list of deposits comes first, then the lists of the calls.
         return (body, requestList DEPOSIT_REQUEST_TYPE deposits ++ requests)
+      -- Before Pectra, the body stays and there is no request.
       else return (body, [])) := by
   rw [blockRequests, blockRequestsWith]
   simp only [liftExcept_except]
   rfl
 
 /-- A transaction of a body with no observer unfolds to its checks, its run and its receipt. -/
-theorem applyTransaction_unfold {fork : Fork} (env : BlockEnvironment fork) (index : Nat)
+theorem applyTransaction_unfold {fork : Fork}
+    -- The block environment and the index of the transaction in the body.
+    (env : BlockEnvironment fork) (index : Nat)
+    -- The output of the body so far, the transaction and the overrides of a simulation.
     (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides) :
+    -- The transaction of the body equals these steps.
     applyTransaction env index before tx overrides = (do
+      -- The checks of inclusion pass on the block state so far, or the block is invalid.
       let included ← (checkInclusion env.chainId env before.gas
         (.ofBlock before.block) tx (overrides.senders index) overrides.lifted).mapError
         (.invalidTransaction index)
+      -- The transaction runs on the block state so far.
       let out ← (processTransaction env before.block included tx overrides.precompiles
         overrides.lifted).mapError .aborted
+      -- Its writes join the body, at the next index of the block access list.
       let body ← ((before.body.beginIndex (index + 1)).join out.state).mapError .state
+      -- The gas counts of the block add the gas of the transaction.
       let gas := before.gas.add out.blockGas
+      -- The cumulative gas adds the gas that the transaction used.
       let cumulativeGasUsed := before.cumulativeGasUsed + out.gasUsed
+      -- From Byzantium the receipt holds a status, and before it the state root after the run.
       let outcome : Outcome fork ← if h : .byzantium ≤ fork then pure (.status h out.error.isNone)
         else .postState (Nat.lt_of_not_le h) <$>
           (stateRoot keccak256 body.block.applyChanges).mapError .trie
+      -- The receipt, the logs and the result of the transaction join those of the body.
       return { body, gas, cumulativeGasUsed
                receipts := before.receipts ++
                  [(tx.type, makeReceipt outcome cumulativeGasUsed out.logs.toList)]
@@ -138,65 +175,103 @@ theorem applyTransactions_unfold {fork : Fork} (env : BlockEnvironment fork) (bo
   rfl
 
 /-- The body of a block with no observer unfolds to its steps in the monad of errors. -/
-theorem applyBody_unfold {fork : Fork} (config : ChainConfig) (env : BlockEnvironment fork)
+theorem applyBody_unfold {fork : Fork}
+    -- The chain configuration and the block environment.
+    (config : ChainConfig) (env : BlockEnvironment fork)
+    -- The block, the block state it starts from and the overrides of a simulation.
     (block : Block fork Transaction) (start : BlockState) (overrides : BodyOverrides) :
+    -- The body equals these steps.
     applyBody config env block start overrides = (do
+      -- The transfer of the DAO fork applies to the start state, at the block of that fork.
       let state ← daoTransfer config fork block.header.number start
+      -- The system calls at the start of the block run.
       let body ← (startSystemCalls env block.header.parentHash (.init state)).mapError .aborted
+      -- The transactions run one after another.
       let output ← applyTransactions env body block.transactions overrides
+      -- The block access list moves to the index after the last transaction.
       let body := output.body.beginIndex (block.transactions.length + 1)
+      -- From Shapella, the withdrawals apply and join the body.
       let body ← if h : .shapella ≤ fork then do
           let tx ← (withdrawalState fork body.block (block.withdrawals h)).mapError .state
           (body.join tx).mapError .state
         else pure body
+      -- The requests of the block are read.
       let (body, requests) ← blockRequests config.depositContractAddress env body output.logs
+      -- The ommers are given by their beneficiaries and numbers.
       let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
+      -- The rewards of the block and its ommers are paid.
       let state ← runAsTransaction body.block fun tx =>
         payRewards fork tx block.header.coinbase block.header.number ommers
+      -- The hash of the block access list is computed.
       let accessListHash ← accessListHashOf fork body block.header.gasLimit overrides.enforceItemCap
+      -- The output holds the state after the rewards, the requests and that hash.
       return { output with body := { body with block := state }, requests, accessListHash }) := by
   rw [applyBody, applyBodyWith]
   simp only [liftExcept_except]
   rfl
 
 /-- The roots of a block from the state after it unfold to their four computations, in order. -/
-theorem outputRoots_unfold {fork : Fork} (transactions : List Transaction)
-    (withdrawals : Since .shapella fork (List Withdrawal)) (output : BlockOutput fork)
-    (post : State) :
+theorem outputRoots_unfold {fork : Fork}
+    -- The transactions and, from Shapella, the withdrawals of the block.
+    (transactions : List Transaction) (withdrawals : Since .shapella fork (List Withdrawal))
+    -- The output of the body and the state after the block.
+    (output : BlockOutput fork) (post : State) :
+    -- The roots equal these steps.
     outputRoots transactions withdrawals output post = (do
+      -- First the root of the transactions.
       let txRoot ← (transactionsRoot transactions).mapError .trie
+      -- Then the root of the state after the block.
       let postRoot ← (stateRoot keccak256 post).mapError .trie
+      -- Then the root of the receipts.
       let receiptRoot ← (receiptsRoot output.receipts).mapError .trie
+      -- Then the root of the withdrawals, or none before Shapella.
       let withdrawalRoot ← withdrawalsRootOf withdrawals
+      -- The four roots, in that order.
       return ⟨txRoot, postRoot, receiptRoot, withdrawalRoot⟩) := by
   rw [outputRoots, outputRootsWith]
   simp only [liftExcept_except]
 
-/-- Running the body on its chain with no observer gives the output and its roots.
-
-The state root is that of the whole state after the block. -/
-theorem runBody_unfold {fork : Fork} (chain : BlockChain) (block : Block fork Transaction)
+/-- Running the body on its chain with no observer gives the output and its roots. -/
+theorem runBody_unfold {fork : Fork}
+    -- The chain and the block.
+    (chain : BlockChain) (block : Block fork Transaction)
+    -- The overrides of a simulation and the blob gas price it may give.
     (overrides : BodyOverrides) (blobGasPrice : Option Nat) :
+    -- The run of the body equals these steps.
     runBody chain block overrides blobGasPrice = (do
+      -- The hashes of the recent blocks are read from the chain.
       let hashes ← recentHashes chain.recent
+      -- The block environment comes from the configuration, those hashes and the header.
       let env := blockEnvironment chain.config hashes block.header blobGasPrice
+      -- The body runs on the state of the chain, with no write on top.
       let output ← applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
+      -- The state root is that of the whole state after the block.
       let roots ← outputRoots block.transactions block.withdrawals output output.block.applyChanges
+      -- The result holds the output and its roots.
       return ⟨output, roots⟩) := by
   rw [runBody, runBodyWith]
   simp only [wholeStateRoot, liftExcept_except]
   rfl
 
 /-- The transition with no observer gives the post-state after the checks in order. -/
-theorem stateTransition_unfold {fork : Fork} (chain : BlockChain)
-    (block : Block fork Transaction) (checkSeal : Bool) :
+theorem stateTransition_unfold {fork : Fork}
+    -- The chain, the block and whether the seal is checked.
+    (chain : BlockChain) (block : Block fork Transaction) (checkSeal : Bool) :
+    -- The transition equals these steps.
     stateTransition chain block checkSeal = (do
+      -- From Hegotá, the transition aborts, as that fork is not yet specified.
       if .hegota ≤ fork then throw (.aborted (.forkNotYetSpecified fork))
+      -- The fork active at the number and the time of the block is read from the configuration.
       let active := chain.config.activeFork block.header.number block.header.timestamp.toNat
+      -- The block fails unless that fork is the fork of the block.
       unless active = some fork do throw (.wrongFork active fork)
+      -- The checks of the block before its body pass.
       checkBlock chain.config checkSeal chain.recent block
+      -- The body runs.
       let result ← runBody chain block
+      -- The checks of the header against the output and its roots pass, in order.
       firstFailure (outputChecks block.header result.output result.roots)
+      -- The result is the state after the block.
       return result.post : Except BlockError State) := by
   rw [stateTransition, stateTransitionWith]
   simp only [liftExcept_except]

@@ -56,20 +56,25 @@ theorem createNewAccountStateGas_of_glamsterdam (h : fork ≥ .glamsterdam)
 
 /-! ## The first checks -/
 
-/-- A creation that fails its first checks runs no message.
-
-It pushes 0 and keeps its gas and its substate, so it accesses no new address.
-
-Its state only records the read of the sender. -/
-theorem launchCreate_of_preflight {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
+/-- A creation that fails its first checks runs no message and pushes 0. -/
+theorem launchCreate_of_preflight
+    -- The frame, the value, the init code, the optional salt and the result of the launch.
+    {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
     {salt : Option U256} {result : StepResult fork Meter}
+    -- A first check fails: a balance below the value, a maximal nonce or a too deep child.
     (fails : (evm.state.getAccount evm.message.currentTarget).balance < value ∨
       (evm.state.getAccount evm.message.currentTarget).nonce = MAX_NONCE ∨
       evm.message.depth + 1 > STACK_DEPTH_LIMIT)
+    -- The launch succeeds with `result`.
     (h : launchCreate evm value initCode salt = .ok result) :
+    -- The frame goes on as a frame `after`.
     ∃ after, result = .next after ∧
+      -- Its state only records the read of the sender.
       after.state = evm.state.recordAccountRead evm.message.currentTarget ∧
-      after.substate = evm.substate ∧ after.gas = GasMeter.credit evm.gas 0 0 := by
+      -- It keeps its substate, so it accesses no new address.
+      after.substate = evm.substate ∧
+      -- Its meter is credited with 0 gas and a 0 reservoir, as for a message that never ran.
+      after.gas = GasMeter.credit evm.gas 0 0 := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
   rw [ite_eq_left_of_eq_true _ _ (eq_true (by exact fails))] at h
@@ -191,18 +196,24 @@ theorem createStepUsing_run {α : Type}
     hlim⟩, hsalt ▸ hlaunch⟩
   rw [s1, s2, s3, s4]
 
-/-- A successful step of CREATE or CREATE2 launches from a frame with the same context.
-
-The launch takes the init code from the grown memory, and the salt word for CREATE2. -/
-theorem launchCreate_of_createStep {create2 : Bool} {evm : Evm fork Meter}
+/-- A successful step of CREATE or CREATE2 launches from a frame with the same context. -/
+theorem launchCreate_of_createStep
+    -- Whether the step is CREATE2, the frame, the stack words and the result of the step.
+    {create2 : Bool} {evm : Evm fork Meter}
     {value start size salt : U256} {rest : List U256} {result : StepResult fork Meter}
+    -- The stack holds the value, the offset and the size, then the salt for CREATE2.
     (hs : evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+    -- The step succeeds with `result`.
     (h : createStep create2 evm = .ok result) :
+    -- Some frame `paid` has the message, the state, the substate and the code of `evm`.
     ∃ paid, SameContext evm paid ∧
+      -- The launch from `paid` with the value gives `result`.
       launchCreate paid value
+        -- The init code is read from memory after it grows to cover the range.
         (memoryReadBytes
           (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
           start.toNat size.toNat)
+        -- CREATE2 passes the salt word, and CREATE passes none.
         (if create2 then some salt else none) = .ok result := by
   obtain ⟨run, hlaunch⟩ := createStepUsing_run h
   have same := run.stackOk.symm.trans hs
@@ -254,12 +265,14 @@ private theorem launchCreateUsing_collision {evm : Evm fork Meter} {value : U256
     simpa only [recordAccountRead, state_accessAddress, unread, Bool.not_eq_true] using collides
   · simp at halted
 
-/-- A step of CREATE or CREATE2 that collides names the address that it would create.
-
-That address has code or a nonce in the state before the step. -/
-theorem createStepWithCharges_collision {create2 : Bool} {evm : Evm fork Meter}
+/-- A step of CREATE or CREATE2 that collides names the address that it would create. -/
+theorem createStepWithCharges_collision
+    -- Whether the step is CREATE2, the frame, the result, the address and the burned gas.
+    {create2 : Bool} {evm : Evm fork Meter}
     {result : StepResult fork Meter} {address : Address} {burned : Nat}
+    -- The step succeeds and reports a collision at `address` that burns `burned` gas.
     (h : createStepWithCharges create2 evm = .ok (result, some (address, burned))) :
+    -- The stack holds the value, the offset and the size, then the salt for CREATE2.
     ∃ value start size salt rest,
       evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest) ∧
       -- The current account, its nonce, the salt of CREATE2 and the init code give the address.
@@ -270,6 +283,7 @@ theorem createStepWithCharges_collision {create2 : Bool} {evm : Evm fork Meter}
           (memoryReadBytes
             (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
             start.toNat size.toNat) = .ok address ∧
+      -- That address has code or a nonce in the state before the step.
       evm.state.accountDeployable address = false := by
   obtain ⟨run, launched⟩ := createStepUsing_run h
   obtain ⟨named, deployable⟩ := launchCreateUsing_collision launched
