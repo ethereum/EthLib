@@ -578,9 +578,15 @@ theorem le_of_mem_groupStarts (groups : List (List Record)) :
       omega
 
 /-- With groups of `k` records, the start of group `i` is the position of the record `k * i`. -/
-theorem getElem?_groupStarts {k : Nat} (hk : 0 < k) (rest : List Record) :
-    ∀ (groups : List (List Record)), (∀ g ∈ groups, g.length = k) →
+theorem getElem?_groupStarts {k : Nat}
+    -- The groups are not empty.
+    (hk : 0 < k) (rest : List Record) :
+    ∀ (groups : List (List Record)),
+    -- Every group has `k` records.
+    (∀ g ∈ groups, g.length = k) →
+    -- Group `i` is one of the groups.
     ∀ pos i, i < groups.length →
+      -- It starts where record `k * i` of the groups, then any records, starts.
       (groupStarts pos groups)[i]? = (recordStarts pos (groups.flatten ++ rest))[k * i]?
   | [], _, _, i, hi => by simp at hi
   | g :: gs, h, pos, i, hi => by
@@ -738,12 +744,15 @@ private theorem offsets_inj {xs ys : List Int}
     (l := xs.attachWith _ hx) (l' := ys.attachWith _ hy) (by simpa using h)
   simpa using congrArg List.unattach joined
 
-/-- The data of an index record reads as an index exactly when it holds its numbers, 8 bytes each.
-
-The first number and the count are below `2^64`, and each offset lies in `[-2^63, 2^63)`. -/
+/-- The data of an index record reads as an index exactly when it holds its 8-byte numbers. -/
 theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
+    -- The data reads as the index exactly when the facts below hold.
     readIndex data = .ok index ↔
-      index.start < 2 ^ 64 ∧ index.offsets.length < 2 ^ 64 ∧
+      -- The first number is below `2^64`.
+      index.start < 2 ^ 64 ∧
+        -- The count is below `2^64`.
+        index.offsets.length < 2 ^ 64 ∧
+        -- Each offset lies in `[-2^63, 2^63)`.
         (∀ offset ∈ index.offsets, -2 ^ 63 ≤ offset ∧ offset < 2 ^ 63) ∧
         -- The data is the 8-byte words that the writer gives the index.
         data = encodeIndex index := by
@@ -811,7 +820,9 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
 /-- The bytes of words, then any bytes: each word reads back from its 8 bytes. -/
 private theorem readUint_flatMap_uint64Bytes_append :
     ∀ (words : List Nat) (back : ByteArray) (j : Nat) (hj : j < words.length),
+      -- Each word is below `2^64`.
       (∀ word ∈ words, word < 2 ^ 64) →
+        -- Word `j` reads back from the 8 bytes at `8 j`, whatever bytes follow.
         Ssz.readUint (⟨(words.flatMap uint64Bytes).toArray⟩ ++ back) (8 * j) 8 = words[j]
   | [], _, j, hj, _ => absurd hj (by simp)
   | word :: words, back, j, hj, fit => by

@@ -41,10 +41,13 @@ private theorem takeTriples_stop {rs : List E2store.Record}
 
 /-- The records of some blocks, then records that take no block, give those blocks and the rest. -/
 private theorem takeTriples_flatMap (rest : List E2store.Record)
+    -- The records after the blocks take no block.
     (hrest : takeTriples rest = ([], rest)) :
     ∀ ts : List (E2store.Record × E2store.Record × E2store.Record),
+      -- Each triple has the types of a header with its proof, a body and receipts.
       (∀ t ∈ ts, t.1.type = COMPRESSED_HEADER_WITH_PROOF ∧ t.2.1.type = COMPRESSED_BODY ∧
         t.2.2.type = COMPRESSED_RECEIPTS) →
+      -- The records of the triples, then those, give the triples and the rest.
       takeTriples (ts.flatMap tripleList ++ rest) = (ts, rest)
   | [], _ => by simpa using hrest
   | t :: ts, ht => by
@@ -58,13 +61,20 @@ private theorem takeTriples_flatMap (rest : List E2store.Record)
 private theorem readE2hsBlock_parts {start i : Nat}
     {records : E2store.Record × E2store.Record × E2store.Record}
     {block : E2hsBlock} {parent : Base.Hash32}
+    -- The three records read as a block.
     (h : readE2hsBlock start i records = .ok (block, parent)) :
+    -- The header record decompresses to some bytes.
     ∃ (data : ByteArray) (withProof : HeaderWithProof),
       Networking.Snappy.decodeFrames records.1.data = .ok data ∧
+        -- Those bytes are the SSZ of a header with its proof.
         Ssz.SszType.decode data = .ok withProof ∧
+        -- Its header is the header of the block.
         withProof.header.data = block.header.data ∧
+        -- Its proof is the proof of the block.
         withProof.proof.data = block.proof.data ∧
+      -- The body record decompresses to the body.
       Networking.Snappy.decodeFrames records.2.1.data = .ok block.body ∧
+      -- The receipts record decompresses to the receipts.
       Networking.Snappy.decodeFrames records.2.2.data = .ok block.receipts := by
   obtain ⟨hr, b, r⟩ := records
   unfold readE2hsBlock at h
@@ -85,10 +95,16 @@ private theorem readE2hsBlock_congr {start i : Nat} {h b r h' b' r' : E2store.Re
 
 /-- The records that the writer makes of a block carry the SSZ of its header with its proof. -/
 private theorem e2hsBlockRecords_spec {i : Nat} {block : E2hsBlock} {recs : List E2store.Record}
+    -- The writer makes records of the block.
     (h : e2hsBlockRecords i block = .ok recs) :
+    -- Some bytes are the SSZ of a header with its proof.
     ∃ (data : ByteArray) (withProof : HeaderWithProof),
-      Ssz.SszType.encode withProof = .ok data ∧ withProof.header.data = block.header.data ∧
+      Ssz.SszType.encode withProof = .ok data ∧
+        -- Its header is the header of the block.
+        withProof.header.data = block.header.data ∧
+        -- Its proof is the proof of the block.
         withProof.proof.data = block.proof.data ∧
+        -- The records hold those bytes, the body and the receipts, each compressed.
         recs = [⟨COMPRESSED_HEADER_WITH_PROOF, Networking.Snappy.encodeFrames data⟩,
           ⟨COMPRESSED_BODY, Networking.Snappy.encodeFrames block.body⟩,
           ⟨COMPRESSED_RECEIPTS, Networking.Snappy.encodeFrames block.receipts⟩] := by
@@ -107,9 +123,15 @@ private theorem e2hsBlockRecords_spec {i : Nat} {block : E2hsBlock} {recs : List
 /-- The block that the writer made of a read block reads back as that block. -/
 private theorem readE2hsBlock_of_write {start i : Nat} {h b r : E2store.Record}
     {block : E2hsBlock} {parent : Base.Hash32} {data : ByteArray} {wp : HeaderWithProof}
+    -- The three records read as a block.
     (hr : readE2hsBlock start i (h, b, r) = .ok (block, parent))
-    (henc : Ssz.SszType.encode wp = .ok data) (hh : wp.header.data = block.header.data)
+    -- Some bytes are the SSZ of a header with its proof.
+    (henc : Ssz.SszType.encode wp = .ok data)
+    -- Its header is the header of the block.
+    (hh : wp.header.data = block.header.data)
+    -- Its proof is the proof of the block.
     (hp : wp.proof.data = block.proof.data) :
+    -- The records of those bytes, the body and the receipts, compressed, read as the same block.
     readE2hsBlock start i
       (⟨COMPRESSED_HEADER_WITH_PROOF, Networking.Snappy.encodeFrames data⟩,
         ⟨COMPRESSED_BODY, Networking.Snappy.encodeFrames block.body⟩,
@@ -141,10 +163,14 @@ private theorem readE2hsBlocks_cons_of {start i : Nat} {before : Option Base.Has
     {r : E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record)}
     {block : E2hsBlock} {parent : Base.Hash32} {bs : List E2hsBlock}
+    -- The first three records read as block `i`, with the parent hash in its header.
     (hr : readE2hsBlock start i r = .ok (block, parent))
+    -- The parent hash is the hash of the block before, if there is one.
     (hlink : ∀ hash, before = some hash → parent = hash)
+    -- The rest read as the blocks after it, with the hash of its header as the one before.
     (hbs : readE2hsBlocks start (i + 1) (some (Cryptography.Hash.Keccak.keccak256 block.header))
       rest = .ok bs) :
+    -- All the records read as that block, then those.
     readE2hsBlocks start i before (r :: rest) = .ok (block :: bs) := by
   rw [readE2hsBlocks]
   simp only [hr, bind, Except.bind, hbs]
@@ -156,10 +182,18 @@ private theorem readE2hsBlocks_cons_of {start i : Nat} {before : Option Base.Has
 private theorem e2hsBlocksRecords_spec {start : Nat}
     {ts0 : List (E2store.Record × E2store.Record × E2store.Record)} {blocks : List E2hsBlock} :
     ∀ {i : Nat} {before : Option Base.Hash32} {recs : List (List E2store.Record)},
-      readE2hsBlocks start i before ts0 = .ok blocks → e2hsBlocksRecords i blocks = .ok recs →
+      -- Some triples of records read as the blocks.
+      readE2hsBlocks start i before ts0 = .ok blocks →
+      -- The writer makes records of the blocks.
+      e2hsBlocksRecords i blocks = .ok recs →
+        -- Those records are the lists of some triples.
         ∃ ts : List (E2store.Record × E2store.Record × E2store.Record),
-          recs = ts.map tripleList ∧ readE2hsBlocks start i before ts = .ok blocks ∧
+          recs = ts.map tripleList ∧
+          -- The triples read as the same blocks.
+          readE2hsBlocks start i before ts = .ok blocks ∧
+          -- There is one triple per block.
           ts.length = blocks.length ∧
+          -- Each triple has the types of a header with its proof, a body and receipts.
           ∀ t ∈ ts, t.1.type = COMPRESSED_HEADER_WITH_PROOF ∧ t.2.1.type = COMPRESSED_BODY ∧
             t.2.2.type = COMPRESSED_RECEIPTS := by
   induction ts0 generalizing blocks with

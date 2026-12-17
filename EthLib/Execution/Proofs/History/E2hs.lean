@@ -182,11 +182,17 @@ private theorem readE2hsBlock_parts {start i : Nat}
 theorem readE2hsBlocks_link {start i : Nat} {before : Option Base.Hash32}
     {r : E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record)}
-    {blocks : List E2hsBlock} (h : readE2hsBlocks start i before (r :: rest) = .ok blocks) :
+    {blocks : List E2hsBlock}
+    -- The blocks read from the first three records and the rest after them.
+    (h : readE2hsBlocks start i before (r :: rest) = .ok blocks) :
+    -- The first three records read as block `i`, with the parent hash in its header.
     ∃ block parent bs, readE2hsBlock start i r = .ok (block, parent) ∧
+      -- The parent hash is the hash of the block before, if there is one.
       (∀ hash, before = some hash → parent = hash) ∧
+      -- The rest read as the blocks after it, with the hash of its header as the one before.
       readE2hsBlocks start (i + 1) (some (Cryptography.Hash.Keccak.keccak256 block.header))
         rest = .ok bs ∧
+      -- The blocks are that block, then those.
       blocks = block :: bs := by
   rw [readE2hsBlocks] at h
   rcases hr : readE2hsBlock start i r with e | ⟨block, parent⟩
@@ -281,17 +287,30 @@ private theorem readE2hsBlocks_chain {start i : Nat} {before : Option Base.Hash3
 
 /-- What an accepted file passed on its way: its records, its index and its blocks. -/
 private theorem decodeE2hs_facts {bytes : ByteArray} {e2hs : E2hs}
+    -- The reader accepts the bytes as the file.
     (h : decodeE2hs bytes = .ok e2hs) :
+    -- The bytes split into records, and the file has an index.
     ∃ (records : List E2store.Record) (index : E2store.Index),
       E2store.decode bytes = .ok records ∧
+      -- After the Version record, the records give 8192 blocks of three records.
       (takeTriples (records.drop 1)).1.length = E2HS_BLOCKS ∧
+      -- The index has one offset per block.
       index.offsets.length = (takeTriples (records.drop 1)).1.length ∧
+      -- The first number is a multiple of 8192.
       index.start % E2HS_BLOCKS = 0 ∧
+      -- The offset of each block is the start of its header record in the file.
       (∀ i < (takeTriples (records.drop 1)).1.length,
         index.offsets.getD i 0 = ((E2store.recordStarts 0 records).getD (1 + 3 * i) 0 : Nat)) ∧
+      -- The blocks of the file read, as a chain, from those records.
       readE2hsBlocks index.start 0 none (takeTriples (records.drop 1)).1 = .ok e2hs.blocks ∧
-      e2hs.offsets = index.offsets ∧ e2hs.startingNumber = index.start ∧
-      (∀ r ∈ e2hs.others, r.type ∉ E2HS_TYPES) ∧ index.start < 2 ^ 64 := by
+      -- The file has the offsets of the index.
+      e2hs.offsets = index.offsets ∧
+      -- The file has the first number of the index.
+      e2hs.startingNumber = index.start ∧
+      -- No other record has a type of the e2hs document.
+      (∀ r ∈ e2hs.others, r.type ∉ E2HS_TYPES) ∧
+      -- The first number is below `2^64`.
+      index.start < 2 ^ 64 := by
   unfold decodeE2hs at h
   rcases hf : E2store.decodeFile bytes with e | records
   · simp [hf, Except.mapError, bind, Except.bind] at h

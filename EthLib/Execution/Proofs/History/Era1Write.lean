@@ -30,10 +30,15 @@ private def blockTuple (block : Era1Block) : E2store.Record × E2store.Record ×
 /-- A read block has the parts of the decompressed records and the 32 bytes of the difficulty. -/
 private theorem readBlock_parts {start i : Nat} {h b r t : E2store.Record}
     {block : Era1Block} {difficulty : Nat} {parent : Base.Hash32}
+    -- The four records read as a block.
     (hr : readBlock start i (h, b, r, t) = .ok (block, difficulty, parent)) :
+    -- The header record decompresses to the header.
     Networking.Snappy.decodeFrames h.data = .ok block.header ∧
+      -- The body record decompresses to the body.
       Networking.Snappy.decodeFrames b.data = .ok block.body ∧
+      -- The receipts record decompresses to the receipts.
       Networking.Snappy.decodeFrames r.data = .ok block.receipts ∧
+      -- The last record holds 32 bytes, the total difficulty in little-endian order.
       ∃ x, bytes32Of t = .ok x ∧
         block.totalDifficulty = BitVec.ofNat 256 (Base.ByteOrder.ofLE x) := by
   unfold readBlock decompressRecord at hr
@@ -71,13 +76,18 @@ private theorem readBlocks_cons_of {start i : Nat} {before : Option (Base.Hash32
     {r : E2store.Record × E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record × E2store.Record)}
     {block : Era1Block} {difficulty : Nat} {parent : Base.Hash32} {bs : List Era1Block}
+    -- The first four records read as block `i`, with its difficulty and its parent hash.
     (hr : readBlock start i r = .ok (block, difficulty, parent))
+    -- After a block, the parent hash is its hash and the total difficulty adds this difficulty.
     (hlink : ∀ hash tdBefore, before = some (hash, tdBefore) →
       parent = hash ∧ block.totalDifficulty.toNat = tdBefore + difficulty)
+    -- A first block numbered 0 with no block before has its difficulty as total difficulty.
     (hfirst : before = none → start = 0 → block.totalDifficulty.toNat = difficulty)
+    -- The rest read as the blocks after it, with its hash and total difficulty before them.
     (hbs : readBlocks start (i + 1)
       (some (Cryptography.Hash.Keccak.keccak256 block.header, block.totalDifficulty.toNat))
       rest = .ok bs) :
+    -- All the records read as that block, then those.
     readBlocks start i before (r :: rest) = .ok (block :: bs) := by
   rw [readBlocks]
   simp only [hr, bind, Except.bind, hbs]
@@ -119,7 +129,9 @@ private theorem takeBlocks_stop {rs : List E2store.Record}
 
 /-- The records of some blocks, then records that take no block, give those blocks and the rest. -/
 private theorem takeBlocks_flatMap (rest : List E2store.Record)
+    -- The records after the blocks take no block.
     (hrest : takeBlocks rest = ([], rest)) :
+    -- The written records of any blocks, then those, give the tuples of the blocks and the rest.
     ∀ blocks : List Era1Block,
       takeBlocks (blocks.flatMap era1BlockRecords ++ rest) = (blocks.map blockTuple, rest)
   | [] => by simpa using hrest

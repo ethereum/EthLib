@@ -141,20 +141,25 @@ private theorem readBlock_item {start i : Nat}
   exact ⟨item, Base.mapError_ok_iff.mp hi, hnum ▸ Base.mapError_ok_iff.mp hn,
     Base.mapError_ok_iff.mp hd, Base.mapError_ok_iff.mp hp⟩
 
-/-- Reading blocks reads the first block, checks it against the block before, then reads on.
-
-A first block numbered from 0 with no block before has its difficulty as total difficulty. -/
+/-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
 theorem readBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Nat)}
     {r : E2store.Record × E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record × E2store.Record)}
-    {blocks : List Era1Block} (h : readBlocks start i before (r :: rest) = .ok blocks) :
+    {blocks : List Era1Block}
+    -- The blocks read from the first four records and the rest after them.
+    (h : readBlocks start i before (r :: rest) = .ok blocks) :
+    -- The first four records read as block `i`, with its difficulty and its parent hash.
     ∃ block difficulty parent bs, readBlock start i r = .ok (block, difficulty, parent) ∧
+      -- After a block, the parent hash is its hash and the total difficulty adds this difficulty.
       (∀ hash tdBefore, before = some (hash, tdBefore) →
         parent = hash ∧ block.totalDifficulty.toNat = tdBefore + difficulty) ∧
+      -- A first block numbered 0 with no block before has its difficulty as total difficulty.
       (before = none → start = 0 → block.totalDifficulty.toNat = difficulty) ∧
+      -- The rest read as the blocks after it, with its hash and total difficulty before them.
       readBlocks start (i + 1)
         (some (Cryptography.Hash.Keccak.keccak256 block.header, block.totalDifficulty.toNat))
         rest = .ok bs ∧
+      -- The blocks are that block, then those.
       blocks = block :: bs := by
   rw [readBlocks] at h
   rcases hr : readBlock start i r with e | ⟨block, difficulty, parent⟩
@@ -241,17 +246,28 @@ private theorem readBlocks_chain {start i : Nat} {before : Option (Base.Hash32 �
 
 /-- What an accepted file passed on its way: its records, its index, blocks and accumulator. -/
 private theorem decodeEra1_facts {bytes : ByteArray} {era1 : Era1}
+    -- The reader accepts the bytes as the file.
     (h : decodeEra1 bytes = .ok era1) :
+    -- The bytes split into records, and the file has an index record.
     ∃ (records : List E2store.Record) (idx : E2store.Record) (index : E2store.Index),
       E2store.decode bytes = .ok records ∧
+      -- The data of the index record reads as an index.
       E2store.readIndex idx.data = .ok index ∧
+      -- The index has one offset per block of four records after the Version record.
       index.offsets.length = (takeBlocks (records.drop 1)).1.length ∧
+      -- Counted from the index record, the offset of each block is the start of its header record.
       (∀ i < (takeBlocks (records.drop 1)).1.length,
         ((bytes.size - 8 - idx.data.size : Nat) : Int) + index.offsets.getD i 0 =
           ((E2store.recordStarts 0 records).getD (1 + 4 * i) 0 : Nat)) ∧
+      -- The blocks of the file read, as a chain, from those records.
       readBlocks index.start 0 none (takeBlocks (records.drop 1)).1 = .ok era1.blocks ∧
-      era1.offsets = index.offsets ∧ era1.startingNumber = index.start ∧
+      -- The file has the offsets of the index.
+      era1.offsets = index.offsets ∧
+      -- The file has the first number of the index.
+      era1.startingNumber = index.start ∧
+      -- The accumulator of the file is the root of its blocks.
       accumulatorRoot era1.blocks = .ok era1.accumulator ∧
+      -- No other record has a type of the era1 document.
       ∀ r ∈ era1.others, r.type ∉ ERA1_TYPES := by
   unfold decodeEra1 at h
   rcases hf : E2store.decodeFile bytes with e | records

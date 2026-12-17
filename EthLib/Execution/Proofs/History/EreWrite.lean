@@ -73,14 +73,23 @@ private theorem option_mapM_congr {α β : Type} {f : α → Except EreError β}
 
 /-- A block that reads from some records reads from the records that the writer makes of it. -/
 private theorem readEreBlock_write {start i : Nat} {orig w : BlockRecords} {block : EreBlock}
-    {parent : Base.Hash32} (hread : readEreBlock start i orig = .ok (block, parent))
+    {parent : Base.Hash32}
+    -- Some records read as the block, with the parent hash in its header.
+    (hread : readEreBlock start i orig = .ok (block, parent))
+    -- The new header record holds the header, compressed.
     (hh : w.1.data = Networking.Snappy.encodeFrames block.header)
+    -- The new body record holds the body, compressed.
     (hb : w.2.1.data = Networking.Snappy.encodeFrames block.body)
+    -- The new receipts record, if any, is the one the writer makes of the receipts.
     (hr : w.2.2.1 = block.receipts.map (partRecord COMPRESSED_SLIM_RECEIPTS))
+    -- The new record of the total difficulty, if any, is the one the writer makes of it.
     (ht : w.2.2.2.1 = block.totalDifficulty.map tdRecord)
+    -- A proof of the block gives the new proof record that the writer makes of it.
     (hp : ∀ p, block.proof = some p → ∃ record, ereProofRecord i p = .ok record ∧
       w.2.2.2.2 = some record)
+    -- A block with no proof has no new proof record.
     (hp' : block.proof = none → w.2.2.2.2 = none) :
+    -- The new records read as the same block, with the same parent hash.
     readEreBlock start i w = .ok (block, parent) := by
   obtain ⟨hdec, hrecs, htds, hprfs⟩ := readEreBlock_parts hread
   obtain ⟨hdec1, hsr, hst, hsp, -⟩ := readEreBlock_spec hread
@@ -149,14 +158,20 @@ private theorem readEreBlock_write {start i : Nat} {orig w : BlockRecords} {bloc
 /-- Reading blocks reads on from the first block if it passes its checks. -/
 private theorem readEreBlocks_cons_of {start i : Nat} {before : Option (Base.Hash32 × Option Nat)}
     {r : BlockRecords} {rest : List BlockRecords} {block : EreBlock} {parent : Base.Hash32}
-    {bs : List EreBlock} (hr : readEreBlock start i r = .ok (block, parent))
+    {bs : List EreBlock}
+    -- The first records read as block `i`, with the parent hash in its header.
+    (hr : readEreBlock start i r = .ok (block, parent))
+    -- After a block, the parent hash is its hash, and a total difficulty adds this difficulty.
     (hlink : ∀ hash tdBefore, before = some (hash, tdBefore) → parent = hash ∧
       ∀ tb v, tdBefore = some tb → block.totalDifficulty = some v →
         v.toNat = tb + block.difficulty)
+    -- A first block numbered 0 with no block before has its difficulty as total difficulty.
     (hfirst : before = none → start = 0 →
       ∀ v, block.totalDifficulty = some v → v.toNat = block.difficulty)
+    -- The rest read as the blocks after it, with its hash and total difficulty before them.
     (hbs : readEreBlocks start (i + 1) (some (Cryptography.Hash.Keccak.keccak256 block.header,
       block.totalDifficulty.map (·.toNat))) rest = .ok bs) :
+    -- All the records read as that block, then those.
     readEreBlocks start i before (r :: rest) = .ok (block :: bs) := by
   rw [readEreBlocks]
   simp only [hr, bind, Except.bind, hbs]
@@ -181,10 +196,15 @@ private theorem readEreBlocks_cons_of {start i : Nat} {before : Option (Base.Has
 private theorem readEreBlocks_congr {start : Nat} {ts : List BlockRecords}
     {blocks : List EreBlock} :
     ∀ {i : Nat} {before : Option (Base.Hash32 × Option Nat)} {ts' : List BlockRecords},
-      readEreBlocks start i before ts = .ok blocks → ts'.length = ts.length →
+      -- The first records read as the blocks.
+      readEreBlocks start i before ts = .ok blocks →
+      -- The other records have as many entries.
+      ts'.length = ts.length →
+      -- Each entry of the others reads alone as the block that the first entry reads as.
       (∀ k (hk : k < ts.length) (hk' : k < ts'.length) block parent,
         readEreBlock start (i + k) ts[k] = .ok (block, parent) →
           readEreBlock start (i + k) ts'[k] = .ok (block, parent)) →
+      -- The other records read as the same blocks.
       readEreBlocks start i before ts' = .ok blocks := by
   induction ts generalizing blocks with
   | nil =>
@@ -245,7 +265,10 @@ private theorem partOf_filterMap {α : Type} (f : α → Option E2store.Record) 
 
 /-- Blocks that hold no proof write no Proof record. -/
 private theorem ereProofRecords_none : ∀ (blocks : List EreBlock) (i : Nat),
-    (∀ b ∈ blocks, b.proof = none) → ereProofRecords i blocks = .ok []
+    -- No block holds a proof.
+    (∀ b ∈ blocks, b.proof = none) →
+    -- The writer makes no Proof record.
+    ereProofRecords i blocks = .ok []
   | [], _, _ => rfl
   | b :: bs, i, h => by
     rw [ereProofRecords, h b (by simp)]
@@ -256,8 +279,13 @@ private theorem ereProofRecords_none : ∀ (blocks : List EreBlock) (i : Nat),
 /-- Blocks that all hold a proof write one Proof record each, as the writer makes it of a block. -/
 private theorem ereProofRecords_some :
     ∀ (blocks : List EreBlock) (i : Nat) (recs : List E2store.Record),
-    (∀ b ∈ blocks, b.proof.isSome) → ereProofRecords i blocks = .ok recs →
+    -- Each block holds a proof.
+    (∀ b ∈ blocks, b.proof.isSome) →
+    -- The writer makes Proof records of the blocks.
+    ereProofRecords i blocks = .ok recs →
+      -- There is one record per block.
       recs.length = blocks.length ∧ ∀ k (hk : k < blocks.length) (hk2 : k < recs.length),
+        -- Each record is the one that the writer makes of the proof of its block.
         ∃ p, blocks[k].proof = some p ∧ ereProofRecord (i + k) p = .ok recs[k]
   | [], _, recs, _, h => by
     rw [ereProofRecords] at h
@@ -302,22 +330,33 @@ private theorem filterMap_length_or {α β : Type} (f : α → Option β) (L : L
 
 /-- The blocks of an accepted file read from the records that the writer makes of them. -/
 private theorem readEreBlocks_write {start : Nat} {parts : List BlockRecords}
-    {blocks : List EreBlock} (hrb : readEreBlocks start 0 none parts = .ok blocks)
+    {blocks : List EreBlock}
+    -- Some records read as the blocks, from the first block on.
+    (hrb : readEreBlocks start 0 none parts = .ok blocks)
+    -- Either every block has receipts or none has.
     (hr : (∀ b ∈ blocks, b.receipts.isSome) ∨ ∀ b ∈ blocks, b.receipts = none)
+    -- Either every block has a total difficulty or none has.
     (ht : (∀ b ∈ blocks, b.totalDifficulty.isSome) ∨
       ∀ b ∈ blocks, b.totalDifficulty = none)
+    -- Either every block has a proof or none has.
     (hp : (∀ b ∈ blocks, b.proof.isSome) ∨ ∀ b ∈ blocks, b.proof = none)
     {H B R T P : List E2store.Record}
+    -- The header records hold the headers, compressed.
     (hH : H = blocks.map fun block =>
       (⟨COMPRESSED_HEADER, Networking.Snappy.encodeFrames block.header⟩ : E2store.Record))
+    -- The body records hold the bodies, compressed.
     (hB : B = blocks.map fun block =>
       (⟨COMPRESSED_BODY, Networking.Snappy.encodeFrames block.body⟩ : E2store.Record))
+    -- The receipts records hold the receipts that there are, compressed.
     (hR : R = blocks.filterMap fun block =>
       block.receipts.map fun receipts =>
         (⟨COMPRESSED_SLIM_RECEIPTS, Networking.Snappy.encodeFrames receipts⟩ : E2store.Record))
+    -- The records of the total difficulty hold those that there are, on 32 bytes, little-endian.
     (hT : T = blocks.filterMap fun block => block.totalDifficulty.map fun td =>
       (⟨TOTAL_DIFFICULTY, ⟨(Base.ByteOrder.toLE 32 td.toNat).toArray⟩⟩ : E2store.Record))
+    -- The proof records are the ones that the writer makes.
     (hP : ereProofRecords 0 blocks = .ok P) :
+    -- Those parts, joined block by block, read as the same blocks.
     readEreBlocks start 0 none (H.zip (B.zip ((partOf R blocks.length).zip
       ((partOf T blocks.length).zip (partOf P blocks.length))))) = .ok blocks := by
   have hlen := (readEreBlocks_spec hrb).1
@@ -436,7 +475,10 @@ private theorem ereProofRecord_type {i : Nat} {p : EreProof} {q : E2store.Record
 
 /-- The Proof records that the writer makes have the type of a Proof record. -/
 private theorem ereProofRecords_type : ∀ (blocks : List EreBlock) (i : Nat)
-    (recs : List E2store.Record), ereProofRecords i blocks = .ok recs →
+    (recs : List E2store.Record),
+    -- The writer makes Proof records of the blocks.
+    ereProofRecords i blocks = .ok recs →
+      -- Each of them has the type of a Proof record.
       ∀ r ∈ recs, r.type = PROOF
   | [], _, recs, h => by
     rw [ereProofRecords] at h
@@ -479,10 +521,17 @@ private theorem checkPart_of {type : UInt16} {run : List E2store.Record} {count 
 
 /-- Rows built part by part have one entry per part, each from the run of its part. -/
 private theorem foldr_rows (run : UInt16 → List Nat) (f : Nat → Int) (n : Nat) :
-    ∀ (cs : List UInt16), (∀ c ∈ cs, (run c).length = n) → ∀ rows : List (List Int),
+    ∀ (cs : List UInt16),
+    -- The run of each part has `n` entries.
+    (∀ c ∈ cs, (run c).length = n) → ∀ rows : List (List Int),
+    -- The rows are built part by part, from the last part to the first.
     rows = cs.foldr (fun type rows => List.zipWith (fun (start : Nat) row => f start :: row)
       (run type) rows) (List.replicate n []) →
-    rows.length = n ∧ ∀ i, i < n → ∃ row, rows[i]? = some row ∧ row.length = cs.length ∧
+    -- There are `n` rows.
+    rows.length = n ∧ ∀ i, i < n →
+      -- Each row has one entry per part.
+      ∃ row, rows[i]? = some row ∧ row.length = cs.length ∧
+      -- Entry `k` of row `i` comes from entry `i` of the run of part `k`.
       ∀ k (hk : k < cs.length), row[k]? = ((run cs[k])[i]?).map f
   | [], _, rows, hr => by
     subst hr
@@ -515,8 +564,13 @@ private theorem length_componentTypes (r t p : Bool) :
 
 /-- A place in rows of one length, joined, is a place in one row. -/
 private theorem getElem?_flatten_mul_add {α : Type} {c : Nat} :
-    ∀ (rows : List (List α)), (∀ r ∈ rows, r.length = c) →
-    ∀ i k, k < c → rows.flatten[c * i + k]? = (rows[i]?).bind (·[k]?)
+    ∀ (rows : List (List α)),
+    -- Every row has `c` entries.
+    (∀ r ∈ rows, r.length = c) →
+    -- A place `k` within a row.
+    ∀ i k, k < c →
+    -- Place `c * i + k` of the joined rows is place `k` of row `i`.
+    rows.flatten[c * i + k]? = (rows[i]?).bind (·[k]?)
   | [], _, i, k, _ => by simp
   | r :: rs, h, i, k, hk => by
     have hr := h r (by simp)
