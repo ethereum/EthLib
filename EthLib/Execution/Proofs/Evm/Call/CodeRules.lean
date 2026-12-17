@@ -86,7 +86,7 @@ end KeepsCodeRules
 /-! ## Steps of a frame -/
 
 /-- The move of the balance of a self-destructing account keeps the written codes. -/
-private theorem codeWrites_selfdestructTransfer {tx tx' : TransactionState}
+theorem codeWrites_selfdestructTransfer {tx tx' : TransactionState}
     {originator beneficiary : Address}
     (h : selfdestructTransfer fork tx originator beneficiary = .ok tx') :
     tx'.codeWrites = tx.codeWrites := by

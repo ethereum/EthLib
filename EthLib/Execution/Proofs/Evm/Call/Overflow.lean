@@ -49,7 +49,7 @@ theorem SupplyRoom.lt {supply : Nat} (room : SupplyRoom fork supply) : supply < 
 Before Cancun, the beneficiary gains the balance of the account.
 
 So it ends with at most twice the supply. -/
-private theorem selfdestructTransfer_ne_balanceOverflow {tx : TransactionState}
+theorem selfdestructTransfer_ne_balanceOverflow {tx : TransactionState}
     (room : SupplyRoom fork tx.supply) (originator beneficiary address : Address) :
     selfdestructTransfer fork tx originator beneficiary ≠ .error (.balanceOverflow address) := by
   intro h

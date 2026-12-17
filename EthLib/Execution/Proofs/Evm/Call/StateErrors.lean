@@ -135,7 +135,7 @@ private theorem cls_incrementNonce (tx : TransactionState) (address : Address) :
 /-- A move of the balance of a destroyed account fails only when a balance would overflow.
 
 It moves the whole balance that it reads, so it never lacks that amount. -/
-private theorem selfdestructTransfer_eq_error (tx : TransactionState)
+theorem selfdestructTransfer_eq_error (tx : TransactionState)
     (originator beneficiary : Address) {s : StateError}
     (h : selfdestructTransfer fork tx originator beneficiary = .error s) :
     ∃ address, s = .balanceOverflow address := by

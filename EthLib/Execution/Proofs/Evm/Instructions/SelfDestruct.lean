@@ -227,6 +227,104 @@ theorem selfdestructTransfer_eq_ok {state after : TransactionState}
   · obtain ⟨credited, hcredit, h⟩ := Base.bind_ok_iff.mp h
     exact .inr ⟨‹_›, credited, hcredit, h⟩
 
+/-- The account at each address after a successful transfer of SELFDESTRUCT, at every fork.
+
+Only the balances of the originator and the beneficiary change; the read omits storage. -/
+theorem getAccount_selfdestructTransfer {state after : TransactionState}
+    {originator beneficiary : Address}
+    (h : selfdestructTransfer fork state originator beneficiary = .ok after) (address : Address) :
+    after.getAccount address =
+      if address = originator then
+        { state.getAccount originator with
+          -- The originator keeps its balance only as its own beneficiary, if it burns nothing.
+          balance :=
+            -- It burns it before Cancun, and before Glamsterdam if the transaction created it.
+            if originator = beneficiary ∧
+                ¬(fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ state.createdAccounts)) then
+              (state.getAccount originator).balance
+            else 0 }
+      -- Another beneficiary gains the balance of the originator.
+      else if address = beneficiary then
+        { state.getAccount beneficiary with
+          balance :=
+            (state.getAccount beneficiary).balance + (state.getAccount originator).balance }
+      -- Every other account is unchanged.
+      else state.getAccount address := by
+  -- After a write of a balance, only the written address has a new balance.
+  have set : ∀ {tx tx' : TransactionState} {a : Address} {v : U256},
+      tx.setAccountBalance fork a v = .ok tx' → ∀ q, tx'.getAccount q =
+        if q = a then { tx.getAccount a with balance := v } else tx.getAccount q := by
+    intro tx tx' a v hs q
+    obtain ⟨hself, hrest⟩ := TransactionState.getAccount_setAccountBalance hs
+    split
+    · subst q
+      exact hself
+    · simp only [TransactionState.getAccount, hrest q ‹_›]
+  rcases selfdestructTransfer_eq_ok h with
+      ⟨hd, moved, hm, ⟨hc, hs⟩ | ⟨hc, rfl⟩⟩ | ⟨hd, credited, hcr, hs⟩
+  -- From Cancun to BPO5, the move, then a created originator drops to 0.
+  · rw [TransactionState.createdAccounts_moveEther hm] at hc
+    have burns : fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ state.createdAccounts) :=
+      .inr hc
+    rw [set hs]
+    by_cases same : originator = beneficiary
+    · subst same
+      obtain ⟨hself, hrest⟩ := TransactionState.moveEther_self hm
+      split
+      · simp [hself, burns]
+      · rename_i hne
+        simp [hrest address hne]
+    · obtain ⟨-, -, ho, hb, hrest⟩ := TransactionState.moveEther_eq_ok same hm
+      split
+      · simp [ho, same]
+      · rename_i hne
+        split
+        · subst address
+          exact hb
+        · exact hrest address hne ‹_›
+  -- From Cancun, with nothing to burn, the move alone.
+  · rw [TransactionState.createdAccounts_moveEther hm] at hc
+    have keeps : ¬(fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ state.createdAccounts)) :=
+      fun burns => burns.elim (Nat.not_lt.mpr hd) hc
+    by_cases same : originator = beneficiary
+    · subst same
+      obtain ⟨hself, hrest⟩ := TransactionState.moveEther_self hm
+      split
+      · subst address
+        simp [hself, keeps]
+      · rename_i hne
+        simp [hrest address hne]
+    · obtain ⟨-, -, ho, hb, hrest⟩ := TransactionState.moveEther_eq_ok same hm
+      split
+      · subst address
+        simp [ho, same]
+      · rename_i hne
+        split
+        · subst address
+          exact hb
+        · exact hrest address hne ‹_›
+  -- Before Cancun, the credit of the beneficiary, then the originator drops to 0.
+  · obtain ⟨account, hf, hb, hrest⟩ := TransactionState.modifyState_eq_ok hcr
+    -- A credit that would overflow fails, so the credit here added the balance.
+    unfold State.Account.credit at hf
+    split at hf
+    · cases hf
+      have burns : fork < .dencun ∨ (fork < .glamsterdam ∧ originator ∈ state.createdAccounts) :=
+        .inl (Nat.lt_of_not_le hd)
+      rw [set hs]
+      split
+      · subst address
+        by_cases same : originator = beneficiary
+        · subst same
+          simp [hb, burns]
+        · simp [hrest originator same, burns]
+      · rename_i hne
+        split
+        · subst address
+          exact hb
+        · exact hrest address ‹_›
+    · cases hf
+
 /-- From Glamsterdam, the transfer of SELFDESTRUCT moves the whole balance, and nothing more.
 
 So SELFDESTRUCT burns no ether, by EIP-8246. -/
@@ -287,19 +385,12 @@ theorem finishSelfdestruct_balance_of_glamsterdam (h : fork ≥ .glamsterdam)
 /-- From Cancun to BPO5, an account created in the transaction that names itself burns its ether.
 
 Its balance drops to 0. -/
-theorem selfdestructTransfer_self_burns (h : fork ≥ .dencun) (hlt : fork < .glamsterdam)
+theorem selfdestructTransfer_self_burns (_h : fork ≥ .dencun) (hlt : fork < .glamsterdam)
     {state after : TransactionState} {originator : Address}
     (created : originator ∈ state.createdAccounts)
     (ht : selfdestructTransfer fork state originator originator = .ok after) :
     (after.getAccount originator).balance = 0 := by
-  simp only [selfdestructTransfer, h, ↓reduceIte] at ht
-  obtain ⟨moved, hm, ht⟩ := Base.bind_ok_iff.mp ht
-  have keeps : moved.createdAccounts = state.createdAccounts :=
-    TransactionState.createdAccounts_moveEther hm
-  simp only [hlt, keeps, created, and_self, ↓reduceIte] at ht
-  obtain ⟨account, hf, hread, -⟩ := TransactionState.modifyState_eq_ok ht
-  cases hf
-  rw [hread]
+  simp [getAccount_selfdestructTransfer ht, hlt, created]
 
 /-! ## The price -/
 

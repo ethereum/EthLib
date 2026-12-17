@@ -257,13 +257,7 @@ theorem loadWord_wordBytes (word : U256) : loadWord (wordBytes word) 0 32 = word
 /-- The bytes of the word of the first 32 bytes of a block are those bytes. -/
 theorem wordBytes_loadWord {b : ByteArray} (h : 32 ≤ b.size) :
     wordBytes (loadWord b 0 32) = memoryReadBytes b 0 32 := by
-  have hbb : bufferBytes b 0 32 = memoryReadBytes b 0 32 := by
-    have hs : (b.extract 0 32).size = 32 := by
-      simp only [ByteArray.size_extract]; omega
-    unfold bufferBytes memoryReadBytes
-    simp only [show 0 < b.size by omega, ↓reduceIte, Nat.zero_add, Nat.min_eq_left h, hs,
-      show (32 : Nat) ≠ 0 by decide]
-  rw [← hbb, bufferBytes_eq]
+  rw [memoryReadBytes_eq_bufferBytes h, bufferBytes_eq]
   simp only [wordBytes]
   congr 1
   rw [← toList_toBeBytes_loadWord b 0]
@@ -524,9 +518,8 @@ theorem size_byte (b : UInt8) : (⟨#[b]⟩ : ByteArray).size = 1 := rfl
 /-- A read within some bytes is the read of the same range of them as a buffer. -/
 theorem memoryReadBytes_eq_bufferRead (bytes : ByteArray) {offset length : Nat}
     (h : offset + length ≤ bytes.size) :
-    memoryReadBytes bytes offset length = ⟨(bufferRead bytes offset length).toArray⟩ := by
-  have hr := memoryReadBytes_bufferRead bytes (start := 0) h
-  rwa [bufferRead_zero_size, Nat.zero_add] at hr
+    memoryReadBytes bytes offset length = ⟨(bufferRead bytes offset length).toArray⟩ :=
+  (memoryReadBytes_eq_bufferBytes h).trans (bufferBytes_eq ..)
 
 /-- A read within the first bytes of a join is the read of those bytes. -/
 theorem bufferRead_append_left (first second : ByteArray) {start length : Nat}

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the accounts after SELFDESTRUCT moves a balance have one closed form, at every fork.
+  `getAccount_selfdestructTransfer` (new, `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) gives the account at each address.
+  The originator keeps its balance only as its own beneficiary, when it burns no ether.
+  `isAccountAlive_eq_false_iff_getAccount_eq_empty` (new, `Execution/Proofs/State/Tracker.lean`) states that an address is dead exactly when it reads as the empty account.
+  `getAccount_setAccountBalance` (new, same file) states that a write of a balance changes that field of that account, and nothing else.
+  `memoryReadBytes_eq_bufferBytes` (new, `Execution/Proofs/Evm/Machine/Memory.lean`) states that a read that ends within memory gives what a read of a buffer gives.
+  `selfdestructTransfer_eq_error` (`Execution/Proofs/Evm/Call/StateErrors.lean`), `selfdestructTransfer_ne_balanceOverflow` (`Call/Overflow.lean`) and `codeWrites_selfdestructTransfer` (`Call/CodeRules.lean`) are now public.
+  No existing statement changes, but the first hypothesis of `selfdestructTransfer_self_burns` is now named `_h`, since its proof no longer needs it.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic reads a precompile from CALL with a value that is not 0 ([#6497](https://github.com/ethereum/EthLib/pull/6497)).
   The value moves to the address of the precompile before it runs, and from Glamsterdam a move to another account adds a log, by EIP-7708.
   `callValuePrecompile` and `callValuePrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) give the frame after a precompile that succeeds or fails.
