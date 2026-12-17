@@ -28,19 +28,26 @@ open Base Uint64 Models
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {J : Set ValidatorIndex}
 
-/-- The gain budget read at the source pays the unslashed rise within four epochs.
-
-A run from a genesis state reaches the source, before Gloas.
-
-The guard of the bound holds at the source, for the window up to four epochs after it. -/
+/-- The gain budget read at the source pays the unslashed rise within four epochs. -/
 theorem runBalanceRiseWithin_of_gainBudget {g : ForkedBeaconState preset}
+    -- A run reaches the source from the state `g`.
     {source : BeaconState preset fork} (shared : Run config checks g ⟨fork, source⟩)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset meets the conditions of the direct-safety proof.
+    (parameters : DirectSafety.Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam)
+    -- The a priori guard holds at the source, for the window up to four epochs after it.
     (guard : DirectSafety.Apriori.aprioriGuardAt config ⟨fork, source⟩
       ((getCurrentEpoch source).toNat + 3)) :
+    -- Within four epochs, positions unslashed later rise by at most the gain budget at the source.
     RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source
       (DirectSafety.Apriori.gainBudget (config := config) ⟨fork, source⟩
         ((getCurrentEpoch source).toNat + 3)) := by
@@ -57,27 +64,40 @@ theorem runBalanceRiseWithin_of_gainBudget {g : ForkedBeaconState preset}
       cases slashed : v.slashed <;>
       simp [activeBalanceAt, active, found, slashed, balanceAt, effectiveAt]
 
-/-- With a seed lookahead of at least four, the guard at the source gives the drift reserve.
-
-The honest fall is paid by the a priori drift, the unslashed rise by the gain budget.
-
-The joins are read from the source; the rise of the positions slashed later is assumed. -/
+/-- The guard at the source gives the drift reserve, with the slashed rise assumed. -/
 theorem runDriftReserve_of_guard {g : ForkedBeaconState preset}
+    -- A run reaches the source from the state `g`.
     {source : BeaconState preset fork} (shared : Run config checks g ⟨fork, source⟩)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (early : fork < .glamsterdam)
+    -- The preset meets the conditions of the direct-safety proof.
+    (parameters : DirectSafety.Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The seed lookahead is at least four epochs.
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The a priori guard holds at the source, for the window up to four epochs after it.
     (guard : DirectSafety.Apriori.aprioriGuardAt config ⟨fork, source⟩
       ((getCurrentEpoch source).toNat + 3))
+    -- A bound on the rise of the positions slashed later.
     {slashedRise : ℕ}
+    -- Within four epochs, the positions slashed later rise by at most that bound, as assumed.
     (slashedRises : RunSlashedRiseWithin (config := config) (checks := checks) (J := J) source
       slashedRise) :
+    -- The fall is half the a priori drift read at the source.
     let fall := DirectSafety.Apriori.drift (config := config) ⟨fork, source⟩
       ((getCurrentEpoch source).toNat + 3) / 2
+    -- The rise is the activations due within four epochs, the gain budget and the slashed rise.
     let rise := activationReserveWithin source 4 +
       (DirectSafety.Apriori.gainBudget (config := config) ⟨fork, source⟩
         ((getCurrentEpoch source).toNat + 3) + slashedRise)
+    -- The drift reserve is three falls, the rise and the rise of the proposer score it allows.
     RunDriftReserve (config := config) (checks := checks) (J := J) source
       (3 * fall + rise + scoreRiseBound preset config rise) :=
   runDriftReserve_of_within

@@ -34,16 +34,21 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {anchorBlock : BeaconBlock preset fork} {assignment : Assignment preset}
   {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
 
-/-- An up-to-date store that accepts an attestation of its view holds the state of its target.
-
-The store is a fixed point of that move, and the move stores the target state. -/
+/-- An up-to-date store that accepts an attestation of its view holds the state of its target. -/
 private theorem UpToDate.checkpointState_of_accepted {time : ℕ}
+    -- A view, a store and the store after the attestation.
     {view : Set (Message preset fork)} {store after : Store preset fork}
+    -- An attestation and its indexed form.
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
+    -- The store is up to date at `time` with the view, so each move with it keeps the store.
     (upToDate : UpToDate config checks sources time view store)
+    -- The attestation is in the view.
     (seen : .attestation attestation ∈ view)
+    -- The handler of attestations accepts it, as received from the network.
     (accepted : store.onAttestation config checks attestation false = .ok after)
+    -- The store reads it as `indexed`, in the state of its target, which that read stores.
     (reads : ReadsAttestation config checks store attestation indexed) :
+    -- The store holds the state of the attestation's target.
     ∃ state, store.checkpointState attestation.data.target = .ok state := by
   have fixed : after = store := upToDate.2 after (.attestation seen accepted)
   obtain ⟨withTarget, stored, result⟩ := Store.onAttestation_eq_of_reads accepted reads
@@ -113,20 +118,26 @@ private theorem getVotingSource_le
     exact UInt64.le_trans (UInt64.le_trans (holds stateFound).settled (getPreviousEpoch_le state))
       (forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ stateFound)
 
-/-- Before Gloas, the viability of a held leaf can be computed.
-
-The current epoch must leave room for the voting source's two epochs of grace.
-
-The checkpoint block of the leaf at the finalized epoch must read. -/
+/-- Before Gloas, the viability of a held leaf can be computed. -/
 private theorem isViableLeaf_exists
+    -- The handlers build the store from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
+    -- The store reads its current epoch `epoch`.
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
+    -- The current epoch leaves room for the voting source's two epochs of grace.
     (room : epoch.toNat + 2 < 2 ^ 64) {node : ForkChoiceNode}
+    -- The store holds the block of the leaf.
     {block : BeaconBlock preset fork} (found : store.blocks[node.root]? = some block)
+    -- The checkpoint block of the leaf at the finalized epoch reads.
     (finalOk : ∃ checkpoint,
       store.getCheckpointBlock node.root store.finalizedCheckpoint.epoch = .ok checkpoint) :
+    -- The viability of the leaf can be computed.
     ∃ viable, store.isViableLeaf config node = .ok viable := by
   obtain ⟨source, sourceOk, sourceLe⟩ :=
     getVotingSource_le forward sound slots anchorSlot epochOk found
@@ -139,23 +150,28 @@ private theorem isViableLeaf_exists
   simp only [epochOk, sourceOk, checkpointOk, boundOk, bind, Except.bind, Except.mapError]
   split <;> exact ⟨_, rfl⟩
 
-/-- The viable nodes of a forward-reachable store can be computed.
-
-The store must hold its justified block.
-
-The epoch of the latest 64-bit time plus the history of mixes must fit in 64 bits.
-
-The history of mixes must span two epochs, the grace of a voting source. -/
+/-- The viable nodes of a forward-reachable store can be computed. -/
 private theorem getFilteredNodeTree_exists
+    -- The handlers build the store from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The slot of the anchor block is the first slot of an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    -- The epoch of the latest 64-bit time plus the history of mixes fits in 64 bits.
     (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The history of mixes spans two epochs, the grace of a voting source.
     (history : 2 ≤ preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The store holds its justified block.
     (justifiedHeld : ∃ block, store.blocks[store.justifiedCheckpoint.root]? = some block) :
+    -- The filtered tree of the store can be computed.
     ∃ nodes, store.getFilteredNodeTree config = .ok nodes := by
   have reachable := forward.reachable
   have lower := reachable.parentsBelow anchorSlot unknown
@@ -288,30 +304,45 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset fork}
   rw [same]
   simp [Store.checkpointState, kept, pure, Except.pure]
 
-/-- An up-to-date honest store holds the state of its justified checkpoint.
-
-Otherwise bounded honest stores collide, or a store's finalized checkpoints give evidence.
-
-The evidence is that of direct safety, relative to the anchor. -/
+/-- An up-to-date honest store holds the state of its justified checkpoint, or evidence holds. -/
 private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
+    -- The bound on the times that the assumptions read.
     {last : ℕ}
+    -- Synchrony with delay `Δ`, positive slots, and the block and prompt assumptions to `last`.
     (dutyCtx : DutyCtx (e := e) Δ last)
+    -- Honest duties due by `last` give votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
+    -- Honest stores start at the anchor, whose block is at the state's slot, the first of an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- Up to `last`, each honest justified checkpoint after the anchor's has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
-    (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
+    -- Up to `last`, honest stores hold only blocks with nonzero state roots.
+    (roots : HeldBlockStateRootsNonzero (e := e) last)
+    -- Up to `last`, honest stores do not hold the parent of the anchor block.
+    (absent : AnchorParentAbsent (e := e) last)
+    -- Up to `last`, honest stores have current epochs within the horizon.
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The preset meets the conditions of the direct-safety proof.
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run reaches the anchor state from `g`.
+    (pre : Run config checks g ⟨fork, anchorState⟩)
+    -- Up to `last`, each held honest state is before the next configured fork.
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
+    -- Each run to a held state meets the stake floor of direct safety at the horizon.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    -- Eligible held terminal states have more than three halves of an increment in stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
+    -- Up to `last`, each up-to-date honest store holds the state of its justified checkpoint.
     (∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →
       ∃ state, ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
         .ok state) ∨
+    -- Or two honest stores hold different blocks at one root, by `last`.
     HonestCollision (e := e) last ∨
+    -- Or an honest store has two runs from the anchor that give direct-safety evidence.
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
@@ -468,25 +499,36 @@ private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
   have kept := e.checkpointStates_of_le w arrivalLe (Store.checkpointState_ok_iff.mp stateOk)
   exact Store.checkpointState_ok_iff.mpr kept
 
-/-- An honest store that holds its justified state computes its viable nodes.
-
-It is forward reachable from the anchor, which the head computation reads too.
-
-The epoch of the latest 64-bit time plus the history of mixes must fit in 64 bits. -/
+/-- An honest store that holds its justified state computes its viable nodes. -/
 private theorem Execution.filteredTree_of_justifiedState {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (sound : Invariant anchorState)
-    (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The slot of the anchor block is the first slot of an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- The epoch of the latest 64-bit time plus the history of mixes fits in 64 bits.
     (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The history of mixes spans two epochs, the grace of a voting source.
     (history : 2 ≤ preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The validator `w` is honest, read at event `k`.
     {w : ValidatorIndex} (hw : w ∈ J) (k : ℕ)
+    -- Its store does not hold the parent of the anchor block.
     (unknown : ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
+    -- The state of the store's justified checkpoint is `state`.
     {state : BeaconState preset fork}
     (stateOk : ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
       .ok state) :
+    -- The handlers build the store from the anchor, and no tick sets its time back.
     Store.ForwardReachable config anchorState anchorBlock ((e.world k).state w) ∧
+      -- The filtered tree of the store can be computed.
       ∃ nodes, ((e.world k).state w).getFilteredNodeTree config = .ok nodes := by
   have reached := e.forwardReachableWith
     (fun u hu => (start u hu) ▸ Store.ForwardReachableWith.anchor anchored) k w hw
@@ -564,23 +606,35 @@ theorem Execution.honestHeadsExist_or_evidence {Δ : ℕ}
 
 /-! ## From Gloas: active equivocators are registered or evidence holds -/
 
-/-- A held block reads the store's finalized checkpoint when it comes from the block's state.
-
-It may come from the state itself or from its pull-up, or be at the anchor's epoch. -/
+/-- A held block reads the store's finalized checkpoint when it comes from the block's state. -/
 private theorem finalized_read_of_held {store : Store preset fork}
+    -- The handlers build the store from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- That slot is the first slot of an epoch.
     (boundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The root of the anchor state is not zero.
     (nonzero : Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
+    -- A root and a state.
     {root : Root} {state : BeaconState preset fork}
+    -- The store holds `state` as the state of the block at `root`.
     (held : store.blockStates[root]? = some state)
+    -- After the anchor's epoch, the store's finalized checkpoint is that of `state`.
     (own : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch →
       store.finalizedCheckpoint = state.finalizedCheckpoint ∨
+        -- Or it is the one of `state` after the justification and finalization step.
         ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
           store.finalizedCheckpoint = pulled.finalizedCheckpoint) :
+    -- The chain of `root` holds the store's finalized checkpoint.
     store.getCheckpointBlock root store.finalizedCheckpoint.epoch =
       .ok store.finalizedCheckpoint.root := by
   by_cases later : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch
@@ -601,26 +655,37 @@ private theorem finalized_read_of_held {store : Store preset fork}
     rw [epochEq]
     exact reachable.getCheckpointBlock_anchor anchorSlot boundary unknown found hashed
 
-/-- Each held block reads, on its own chain, a finalized checkpoint its store held earlier.
-
-That checkpoint is at the finalized epoch of the block's state or later.
-
-The store starts at the anchor store and stays reachable from the anchor along its run. -/
+/-- Each held block reads, on its own chain, a finalized checkpoint its store held earlier. -/
 private theorem Execution.heldFinalized_read {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- That slot is the first slot of an epoch.
     (boundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The root of the anchor state is not zero.
     (nonzero : Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
+    -- The store of `w` starts at the anchor store.
     {w : ValidatorIndex} (start : e.start w = anchor)
+    -- At each event, the handlers build that store from the anchor.
     (reachable : ∀ i, Store.Reachable config anchorState anchorBlock ((e.world i).state w)) (n : ℕ)
+    -- Up to event `n`, the store does not hold the parent of the anchor block.
     (unknown : ∀ k ≤ n, ((e.world k).state w).blocks[anchorBlock.parentRoot]? = none)
+    -- A root and a state.
     {root : Root} {state : BeaconState preset fork}
+    -- At event `n`, the store holds `state` as the state of the block at `root`.
     (held : ((e.world n).state w).blockStates[root]? = some state) :
+    -- At some event `i` up to `n`, the chain of `root` holds the store's finalized checkpoint.
     ∃ i ≤ n, ((e.world i).state w).getCheckpointBlock root
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root ∧
+      -- That checkpoint is at the finalized epoch of `state` or later.
       state.finalizedCheckpoint.epoch ≤ ((e.world i).state w).finalizedCheckpoint.epoch := by
   induction n generalizing root state with
   | zero =>
@@ -713,20 +778,33 @@ private def HonestActiveEquivocatorsRegistered (last : ℕ) : Prop :=
     ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint = .ok state →
     ActiveEquivocatorsRegistered ((e.world k).state w) state
 
-/-- Honest justified states register the equivocators active in held blocks, or evidence holds.
-
-The evidence is relative to the anchor. -/
+/-- Honest justified states register the equivocators active in held blocks, or evidence holds. -/
 private theorem Execution.activeEquivocatorsRegistered_or_evidence {anchor : Store preset fork}
+    -- Honest stores start at the anchor, whose block is at the state's slot, the first of an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- A slot lasts a positive time.
     (slots : 0 < config.SLOT_DURATION_MS)
+    -- Up to `last`, honest stores have current epochs within the horizon.
     {horizon : Epoch} {last : ℕ} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
-    (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
+    -- Up to `last`, honest stores hold only blocks with nonzero state roots.
+    (roots : HeldBlockStateRootsNonzero (e := e) last)
+    -- Up to `last`, honest stores do not hold the parent of the anchor block.
+    (absent : AnchorParentAbsent (e := e) last)
+    -- The preset meets the conditions of the direct-safety proof.
     (parameters : DirectSafety.Parameters preset) {g : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (pre : Run config checks g ⟨fork, anchorState⟩)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run reaches the anchor state from `g`.
+    (pre : Run config checks g ⟨fork, anchorState⟩)
+    -- Up to `last`, each held honest state is before the next configured fork.
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
+    -- Each run to a held state meets the stake floor of direct safety at the horizon.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    -- Eligible held terminal states have more than three halves of an increment in stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last) :
+    -- Up to `last`, honest justified states register the active equivocators of held blocks.
     HonestActiveEquivocatorsRegistered (e := e) last ∨
+      -- Or an honest store has two runs from the anchor that give direct-safety evidence.
       HistoricalDirectSafetyEvidence (e := e) pre last := by
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
   -- With no honest event in time, every store claim is vacuous.

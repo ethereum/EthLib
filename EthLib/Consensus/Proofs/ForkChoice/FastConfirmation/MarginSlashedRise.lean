@@ -55,27 +55,37 @@ theorem runSlashedRiseWithin_of_room {g : ForkedBeaconState preset}
       cases slashed : v.slashed <;>
       simp [activeBalanceAt, active, found, slashed, balanceAt, effectiveAt]
 
-/-- With a seed lookahead of at least four, the guard at the source gives the drift reserve.
-
-The honest fall is paid by the a priori drift, the unslashed rise by the gain budget.
-
-The joins are read from the source, and the slashed rise is paid by the room there.
-
-From Electra that room is far above the active stake, so the reserve is useful only before it. -/
+/-- The guard at the source gives the drift reserve, with the slashed rise paid by the room. -/
 theorem runDriftReserve_of_guard_of_room {g : ForkedBeaconState preset}
+    -- A run reaches the source from the state `g`.
     {source : BeaconState preset fork} (shared : Run config checks g ⟨fork, source⟩)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) (early : fork < .glamsterdam)
+    -- The preset meets the conditions of the direct-safety proof.
+    (parameters : DirectSafety.Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The seed lookahead is at least four epochs.
+    (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The a priori guard holds at the source, for the window up to four epochs after it.
     (guard : DirectSafety.Apriori.aprioriGuardAt config ⟨fork, source⟩
       ((getCurrentEpoch source).toNat + 3)) :
+    -- The fall is half the a priori drift read at the source.
     let fall := DirectSafety.Apriori.drift (config := config) ⟨fork, source⟩
       ((getCurrentEpoch source).toNat + 3) / 2
+    -- The rise is the activations due within four epochs and the gain budget.
     let rise := activationReserveWithin source 4 +
       (DirectSafety.Apriori.gainBudget (config := config) ⟨fork, source⟩
           ((getCurrentEpoch source).toNat + 3) +
+        -- It adds the room below the largest effective balance, far above the stake from Electra.
         DirectSafety.slashedRiseBudget ⟨fork, source⟩ ((getCurrentEpoch source).toNat + 3))
+    -- The drift reserve is three falls, the rise and the rise of the proposer score it allows.
     RunDriftReserve (config := config) (checks := checks) (J := J) source
       (3 * fall + rise + scoreRiseBound preset config rise) :=
   runDriftReserve_of_guard shared genesis parameters caps aligned twoSlots lookahead early guard

@@ -443,18 +443,18 @@ private theorem score_sub_le {before after : BeaconState preset fork} {score sou
     exact Nat.mul_le_mul_right _ quotientLe
   omega
 
-/-- Separate bounds on the honest fall and the active rise give the drift reserve.
-
-The proposer score's rise follows from the active rise.
-
-Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
+/-- Separate bounds on the honest fall and the active rise give the drift reserve. -/
 theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise : ℕ}
+    -- Each position of each registry that the runs reach within four epochs fits a 64-bit index.
     (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
       state.RegistryIndexable)
+    -- Within four epochs, the honest validators lose at most `fall` of unslashed active stake.
     (falls : RunFallWithin (config := config) (checks := checks) (J := J) source fall)
+    -- Within four epochs, the active stake rises by at most `rise`.
     (rises : RunRiseWithin (config := config) (checks := checks) (J := J) source rise) :
+    -- The drift reserve is three falls, the rise and the rise of the proposer score it allows.
     RunDriftReserve (config := config) (checks := checks) (J := J) source
       (3 * fall + rise + scoreRiseBound preset config rise) := by
   intro state score sourceScore run gap clean scoreOk sourceScoreOk p honest
@@ -699,25 +699,31 @@ theorem runRiseWithin_of_balanceRise {source : BeaconState preset fork} {rise sl
     exact Nat.add_le_add (rises state run gap clean) (slashedRises state run gap clean)
   omega
 
-/-- With a seed lookahead of at least four, bounds on the effective balances give the reserve.
-
-The scheduled exits and activations are read from the source.
-
-Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
+/-- With a seed lookahead of at least four, bounds on the effective balances give the reserve. -/
 theorem runDriftReserve_of_balances {source : BeaconState preset fork}
+    -- The bounds on the fall, on the unslashed rise and on the slashed rise.
     {fall rise slashedRise : ℕ}
+    -- The seed lookahead is at least four epochs.
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- Each position of each registry that the runs reach within four epochs fits a 64-bit index.
     (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
       state.RegistryIndexable)
+    -- Within four epochs, the honest validators active later lose at most `fall`.
     (falls : RunBalanceFallWithin (config := config) (checks := checks) (J := J) source fall)
+    -- Within four epochs, the positions unslashed later rise by at most `rise`.
     (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise)
+    -- Within four epochs, the positions slashed later rise by at most `slashedRise`.
     (slashedRises : RunSlashedRiseWithin (config := config) (checks := checks) (J := J) source
       slashedRise) :
+    -- The runs keep a drift reserve made of three parts.
     RunDriftReserve (config := config) (checks := checks) (J := J) source
+      -- Three times the active stake scheduled to exit within four epochs, plus the fall.
       (3 * (exitReserveWithin source 4 + fall) +
+        -- The stake of the activations due within four epochs, plus both rises.
         (activationReserveWithin source 4 + (rise + slashedRise)) +
+        -- The rise of the proposer score that this rise allows.
         scoreRiseBound preset config (activationReserveWithin source 4 + (rise + slashedRise))) :=
   runDriftReserve_of_within indexable
     (runFallWithin_of_balanceFall lookahead (indexable source ⟨.nil⟩ (Nat.le_add_right _ _)) falls)

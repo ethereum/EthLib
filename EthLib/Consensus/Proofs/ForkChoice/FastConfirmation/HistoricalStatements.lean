@@ -327,17 +327,27 @@ theorem honestRegistries_of_gated {last : ℕ}
   exact fun _ _ _ _ => ⟨fun _ state _ => BeaconState.registryWithinLimit_of_lt before state,
     fun state _ => BeaconState.registryWithinLimit_of_lt before state⟩
 
-/-- From Gloas, honest registries stay within the limit while the stores' epochs stay bounded.
-
-The anchor's registry must leave room up to that bound, and the anchor state must be sound.
--/
-theorem Execution.honestRegistries_of_room (slots : 0 < config.SLOT_DURATION_MS)
+/-- From Gloas, honest registries stay within the limit while the stores' epochs stay bounded. -/
+theorem Execution.honestRegistries_of_room
+    -- A slot lasts a positive number of milliseconds.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    (sound : Invariant anchorState) {horizon : Epoch} {last : ℕ}
+    -- Each honest validator starts from the anchor's store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- An epoch horizon and a last time.
+    {horizon : Epoch} {last : ℕ}
+    -- Up to time `last`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The anchor's registry leaves room under the limit for deposits up to the horizon.
     (room : AnchorRegistryRoom preset anchorState horizon) :
+    -- Up to time `last`, honest held and justified states have registries within the limit.
     HonestRegistriesWithinLimit (e := e) last := by
   intro w member k time
   have forward := e.forwardReachable
