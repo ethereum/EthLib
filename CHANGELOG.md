@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean and Python, a peer ID reads from and writes to its two text forms, the legacy base58btc multihash and the CID ([#PR](https://github.com/ethereum/EthLib/pull/PR), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
+- In Lean and Python, a peer ID reads from and writes to its two text forms, the legacy base58btc multihash and the CID ([#6565](https://github.com/ethereum/EthLib/pull/6565), fixes [#6544](https://github.com/ethereum/EthLib/issues/6544)).
   `Base58.encode` and `Base58.decode` (new, `Networking/Encoding/Base58.lean`) are base58btc with the Bitcoin alphabet, one `1` for each leading zero byte, built on `Base58Error`, `encodeDigit`, `decodeDigit`, `digits`, `value`, `encodeList` and `decodeList` (new, same file).
   `peerIdText` and `peerIdCidText` (new, `Networking/Libp2p/PeerId.lean`) write the legacy text and the CIDv1 of multicodec `libp2p-key` (`libp2pKeyCodec`, new) in lowercase base32.
   `multihashOfText` and `decodePeerIdText` (new, same file) read a text that starts with `1`, `Qm`, `b` or `B`, and reject any other with a `PeerIdTextError` (new, codes from 101 in `PeerIdTextError.code`).
