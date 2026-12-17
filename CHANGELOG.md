@@ -197,7 +197,7 @@ Not yet released.
   They leave the namespace `Security`, so a caller writes `Bls.G1.ofFr_injective` for `Bls.Security.G1.ofFr_injective`; no module of EthLib and no file of `tests/downstream` names the old form.
   `G2.Represents.unique` (new, same file) is the `G2` form of the uniqueness of a represented scalar, and both forms follow from these two theorems.
   The Python function `bls.batch_verify` takes the keys, messages, signatures and 32-byte scalars; the tests run the four `batch_verify` cases of `ethereum/bls12-381-tests` v0.1.2 with drawn scalars.
-- In Lean and Python, the cells of an eth/72 Cells response are checked against the commitments and the cell proofs of their transactions ([#PR](https://github.com/ethereum/EthLib/pull/PR)).
+- In Lean and Python, the cells of an eth/72 Cells response are checked against the commitments and the cell proofs of their transactions ([#6556](https://github.com/ethereum/EthLib/pull/6556)).
   `verifyCells` and `verifyCellGroup` (new, `Execution/Network/Cells.lean`) run the batch check of EIP-7594 on the cells, at the commitment, index and proof that the layout of "Cells (0x15)" gives each one.
   `CellsError` gains `proofCount` (code 408) and `kzg` (code 409), and no longer derives `DecidableEq`.
   `getElem?_cellOpenings`, `length_cellOpenings`, `verifyCellGroup_eq_ok_iff` and `verifyCells_eq_ok_true_iff` (new, `Execution/Proofs/Network/Cells.lean`) state the layout and when the check passes.
