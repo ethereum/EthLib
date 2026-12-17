@@ -310,17 +310,18 @@ theorem nonceOrCodeSlots_prepareCreation (hs : SlotsOf slots P) (hP : ¬P 0 0)
 
 /-- A rollback to a snapshot on the same block counts the slots of the snapshot. -/
 theorem nonceOrCodeSlots_restoreTxState
-    -- The set `slots` holds exactly the slots whose words satisfy `P`.
+    -- In every state, `slots` holds exactly the slots whose original and current words satisfy `P`.
     (hs : SlotsOf slots P) {tx snapshot : TransactionState}
     -- The state and the snapshot are on the same block.
     (hparent : tx.parent = snapshot.parent)
     -- The rolled-back state keeps every account that the snapshot created.
     (hkept : ∀ address, address ∈ snapshot.createdAccounts → address ∈ tx.createdAccounts)
-    -- An account created since the snapshot has no nonce or code in it; its old words may differ.
+    -- An account created since the snapshot has no nonce or code in the snapshot.
     (hnew : ∀ address, address ∈ tx.createdAccounts → address ∉ snapshot.createdAccounts →
       ¬HasNonceOrCode snapshot address) :
     -- The rollback counts the same slots as the snapshot.
     nonceOrCodeSlots slots (tx.restoreTxState snapshot) = nonceOrCodeSlots slots snapshot := by
+  -- Its words before the transaction may differ, but none of its slots is counted.
   refine nonceOrCodeSlots_congr hs (fun other => HasNonceOrCode.congr ?_)
     fun other hc key => ⟨TransactionState.getStorage_restoreTxState hparent other key, ?_⟩
   · simp only [TransactionState.getAccount,

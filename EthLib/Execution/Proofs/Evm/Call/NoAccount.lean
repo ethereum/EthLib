@@ -82,7 +82,7 @@ private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Mes
 private theorem runFrame_ne_noAccount [LawfulGasMeter Meter] {bound : Nat}
     -- The runner of the messages that the frame sends.
     {runChild : MessageRunner fork Meter bound}
-    -- Each creation, and each call with code only at a settled address, never fails that way.
+    -- Each creation, and each call with code only at a settled address, never fails for no account.
     (never : ∀ caller message lt, (message.target ≠ none → Hosts fork message caller.state) →
       ∀ address, runChild caller message lt ≠ .error (.state (.noAccount address)))
     -- Each message that the runner completes keeps every settled account.

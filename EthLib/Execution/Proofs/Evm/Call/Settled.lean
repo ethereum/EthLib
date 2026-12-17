@@ -275,6 +275,7 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
         CreateSettled message state substate meter ended.val) := by
   -- No step lowers a nonce, and only the deposit of code changes a code hash.
   have T := (stepRules_settledStep (fork := fork) (Meter := Meter)).and stepRules_messageCode
+  -- A call keeps its message, so a creation knows where its init code ran.
   refine processMessage_rel_byKind
     (R := fun a b => SettledStep a b ∧ b.message = a.message ∧ b.code = a.code)
     (Inv := fun _ => True)

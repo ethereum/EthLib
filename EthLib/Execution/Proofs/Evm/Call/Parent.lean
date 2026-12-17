@@ -150,14 +150,14 @@ theorem exists_rollbackOnError_processMessage [LawfulGasMeter Meter] {message : 
 theorem processMessage_parent [LawfulGasMeter Meter]
     -- The gas of the message, the measure of a strong induction over calls and creations together.
     (n : Nat) :
-    -- Take a call with gas `n`, from a state, a substate and a meter within its gas.
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The call succeeds with a frame `ended` that ends it.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
         -- The state of that frame has the block of the starting state.
         ended.val.state.parent = state.parent) ∧
-    -- Take a creation with gas `n`, from a state, a substate and a meter within its gas.
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation succeeds with a frame `ended` that ends it.

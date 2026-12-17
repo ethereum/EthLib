@@ -100,7 +100,7 @@ theorem finishCall_of_balance_lt [GasMeter Meter] {kind : CallKind} {call : Call
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     -- The frame goes on with a state `after`.
     ∃ after, result = .next after ∧
-      -- It drains the reservoir, refills `newAccount`, then credits `subCall` and the reservoir.
+      -- It drains the reservoir, refills `newAccount` state gas, then credits `subCall` and it.
       after.gas = GasMeter.credit (GasMeter.refill (GasMeter.drain evm.gas) newAccount) subCall
         (GasMeter.reservoir evm.gas) := by
   unfold finishCall finishCallUsing at h
@@ -574,7 +574,7 @@ theorem finishCall_of_skip {kind : CallKind} {call : CallOperands}
       after = advance { evm with
         -- Its memory grows by `expandBy`.
         memory := memoryExtend evm.memory expandBy
-        -- It drains the reservoir, refills `newAccount`, then credits `subCall` and the reservoir.
+        -- It drains the reservoir, refills `newAccount` state gas, then credits `subCall` and it.
         gas := GasMeter.credit (GasMeter.refill (GasMeter.drain evm.gas) newAccount) subCall
           (GasMeter.reservoir evm.gas)
         -- Its state records a read of the current account.
@@ -843,9 +843,9 @@ theorem gas_accessDelegation [GasMeter Meter] {evm after : Evm fork Meter}
 
 /-- A call delegated to an address that the transaction maps to a precompile runs no code. -/
 theorem processMessage_callMessage_of_delegatedPrecompile [GasMeter Meter] [LawfulGasMeter Meter]
-    -- The call, its callee, the gas and the reservoir it passes on, and the calling frame.
+    -- The call, its callee, and the gas and the reservoir that it passes on.
     {kind : CallKind} {call : CallOperands} {callee : Callee} {subCall reservoir : Nat}
-    -- The state, the substate and the meter that the message starts with.
+    -- The calling frame, and the state, substate and meter that the message starts with.
     {evm : Evm fork Meter} {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ (callMessage kind call callee subCall reservoir evm).gas}

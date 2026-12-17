@@ -23,8 +23,7 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {σ τ : Type}
 
-/-- An observed run of a frame, with its state mapped, is the run of the observer it maps to.
- -/
+/-- An observed run of a frame, with its state mapped, is the run of the observer it maps to. -/
 theorem runFrameWith_map
     -- The map `h` of the states of the two observers.
     (h : σ → τ)

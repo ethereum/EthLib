@@ -223,7 +223,7 @@ private theorem prepend_mk (evm : Evm fork Meter) (pc : Nat) (stack : Stack)
     (memory code : ByteArray) (valid : Array Bool) (gas : Meter) (running : Bool)
     (message : Message fork) (output returnData : ByteArray) (state : TransactionState)
     (error : Option EvmError) :
-    -- The frame built from these parts and the substate with the logs in front.
+    -- Take the frame built from these parts and the substate with the logs in front.
     (Evm.mk pc stack memory code valid gas running message output returnData state
         (evm.prependSimulatedLogs logs).substate error) =
       -- It is the frame built from these parts and the plain substate, with the logs put in front.
@@ -853,7 +853,7 @@ private theorem runFrameWith_prepend [LawfulGasMeter Meter] (logs : Array Blocks
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
     -- The frame with the logs in front holds at most the gas bound too.
     (within' : GasMeter.gasHeld (evm.prependSimulatedLogs logs).gas ≤ bound) :
-    -- The run of the frame with the logs in front.
+    -- Take the run of the frame with the logs in front.
     runFrameWith (fun _ => pure ()) (step fork) (step_decreases fork) bound runChild
         (evm.prependSimulatedLogs logs) within' =
       -- It ends as the run of the plain frame, with the logs put in front.
@@ -916,7 +916,7 @@ private theorem startFrame_mk (logs : Array Blocks.Log) (message : Message fork)
     (logs' rest : Array Blocks.Log) (touched : Std.ExtTreeSet Address) (refund : Int)
     (addresses : Std.ExtTreeSet Address)
     (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) (meter : Meter) :
-    -- The frame of the message from the substate with `logs` in front of `rest`.
+    -- Take the frame of the message from the substate with `logs` in front of `rest`.
     startFrame message state
         (Substate.mk accountsToDelete logs' (logs ++ rest) touched refund addresses keys) meter =
       -- It is the frame from the substate with `rest` alone, with `logs` put in front.

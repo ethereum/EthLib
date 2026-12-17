@@ -154,7 +154,7 @@ private theorem keeps_child {evm caller : Evm fork Meter} {message : Message for
       after.memory.size = caller.memory.size ∧
         -- It holds at most the gas of the caller and the child together.
         GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld caller.gas + GasMeter.gasHeld child.gas) :
-    -- The caller and each frame that resumes after a child within its gas keep the potential.
+    -- The caller and each frame resuming after a child of potential at most its gas keep it.
     StepResult.Keeps PotentialKept ChildPotential evm (.child caller message resume) := by
   refine ⟨fun _ => ⟨aligned, by omega⟩, fun child after hres hc _ => ?_⟩
   obtain ⟨size, gas⟩ := resumes child after hres
@@ -199,7 +199,7 @@ private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call 
     -- The end of the call, with memory grown for the ranges, succeeds with `result`.
     (h : finishCall kind call callee subCall newAccount
       (extendMemory evm.memory.size ranges).expandBy e = .ok result) :
-    -- The result, and each frame resuming after a child within its gas, keeps the potential.
+    -- The result, and each frame resuming after a child of potential at most its gas, keep it.
     StepResult.Keeps PotentialKept ChildPotential evm result := by
   -- The calling frame holds the grown memory, and it has paid for the growth and the message.
   have size : (callerFrame e (extendMemory evm.memory.size ranges).expandBy).memory.size =
@@ -429,7 +429,7 @@ private theorem framePotential_depositCode [LawfulGasMeter Meter] {snapshot : Tr
 
 /-- Every call and creation that returns a frame ends with a potential of at most its meter. -/
 private theorem processMessage_framePotential_induction [LawfulGasMeter Meter]
-    -- An amount of gas.
+    -- The gas of the messages, for a strong induction on calls and creations together.
     (n : Nat) :
     -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)

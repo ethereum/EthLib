@@ -333,14 +333,14 @@ private theorem step_keptStep {evm : Evm fork Meter} {result : StepResult fork M
 private theorem processMessage_message [LawfulGasMeter Meter]
     -- The gas of the messages.
     (n : Nat) :
-    -- Take a call with gas `n`, from a state, a substate and a meter within its gas.
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The call succeeds with a frame `ended` that ends it.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
         -- That frame carries the message of the call.
         ended.val.message = message) ∧
-    -- Take a creation with gas `n`, from a state, a substate and a meter within its gas.
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation succeeds with a frame `ended` that ends it.
@@ -887,7 +887,7 @@ private theorem runBody_agrees [LawfulGasMeter Meter]
     -- The message, its substate, and a meter that holds at most its gas.
     {message : Message fork}
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- Below its gas, the runner agrees from agreeing callers if the first run ends in the sets.
+    -- Below its gas, the runner agrees from agreeing callers when the first run reads in the sets.
     (sim : ∀ c1 c2 m lt ended, FrameAgrees account slot code c1 c2 →
       -- The first caller has code from the block or writes, and has read the target.
       CodeOrigin block c1.state → m.currentTarget ∈ c1.state.accountReads →

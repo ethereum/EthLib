@@ -383,10 +383,10 @@ private theorem LogPrice.processMessage_logs_induction (p : LogPrice) [LawfulGas
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- The factor times the log weight, plus the gas held, ends at most at its start value.
+        -- The factor times the log weight, plus the gas held, rises at most by the bound below.
         p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter +
-            -- The bound adds the allowance of the message.
+            -- The bound is the allowance of the message.
             p.messageAllowance message) ∧
     -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
@@ -394,10 +394,10 @@ private theorem LogPrice.processMessage_logs_induction (p : LogPrice) [LawfulGas
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- The factor times the log weight, plus the gas held, ends at most at its start value.
+        -- The factor times the log weight, plus the gas held, rises at most by the bound below.
         p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter +
-            -- The bound adds the allowance of the message.
+            -- The bound is the allowance of the message.
             p.messageAllowance message) :=
   processMessage_frame_byKind (F := fun a b => p.potential b ≤ p.potential a)
     (Mcall := MessagePaid p) (Mcreate := MessagePaid p)
@@ -457,10 +457,10 @@ theorem processMessage_logsWeight_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- Four times the log weight, plus the gas held, ends at most at its start value.
+        -- Four times the log weight, plus the gas held, rises at most by the bound below.
         4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter +
-            -- The bound adds the allowance of the message.
+            -- The bound is the allowance of the message.
             messageAllowance message) ∧
     -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
@@ -468,10 +468,10 @@ theorem processMessage_logsWeight_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- Four times the log weight, plus the gas held, ends at most at its start value.
+        -- Four times the log weight, plus the gas held, rises at most by the bound below.
         4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter +
-            -- The bound adds the allowance of the message.
+            -- The bound is the allowance of the message.
             messageAllowance message) :=
   LogPrice.four.processMessage_logs_induction n
 

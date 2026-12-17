@@ -448,7 +448,9 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
       exact hrefund
 
 /-- From Spurious Dragon, by induction on gas, every call and creation ends as it should. -/
-private theorem refund_induction [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
+private theorem refund_induction [LawfulGasMeter Meter]
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
     -- The gas `n` of the message.
     (n : Nat) :
     -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
@@ -480,7 +482,9 @@ private theorem refund_induction [LawfulGasMeter Meter] (hfork : .spuriousDragon
     (fun hp hm hd => createRefund_depositCode hfork hp hm hd) n
 
 /-- From Spurious Dragon, a call that succeeds gains at least the refund of the slots it clears. -/
-theorem processMessage_clearedRefund_le [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
+theorem processMessage_clearedRefund_le [LawfulGasMeter Meter]
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
     -- The message, and the state, substate and meter that it starts from.
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message, and `ended` is the frame that ends the call.
@@ -601,7 +605,11 @@ theorem counterEnds_depositCode {message : Message fork} {state prepared : Trans
     exact hm hevm
 
 /-- Before Istanbul, a message that succeeds ends with at least the counter it starts from. -/
-private theorem counter_induction [LawfulGasMeter Meter] (hfork : fork < .istanbul) (n : Nat) :
+private theorem counter_induction [LawfulGasMeter Meter]
+    -- The fork is before Istanbul.
+    (hfork : fork < .istanbul)
+    -- The gas `n` of the message.
+    (n : Nat) :
     -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →

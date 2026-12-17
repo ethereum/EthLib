@@ -140,7 +140,7 @@ private theorem runFrame_ne_balanceOverflow [LawfulGasMeter Meter]
 theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter]
     -- The gas of the message, the measure of a strong induction over calls and creations together.
     (n : Nat) :
-    -- Take a call with gas `n`, from a state, a substate and a meter within its gas.
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The supply of the state leaves room for every credit of a message.
@@ -148,7 +148,7 @@ theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter]
         -- The call does not fail with an overflow of the balance at any address.
         processMessage fork message state substate meter held ≠
           .error (.state (.balanceOverflow address))) ∧
-    -- Take a creation with gas `n`, from a state, a substate and a meter within its gas.
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The supply of the state leaves room for every credit of a message.

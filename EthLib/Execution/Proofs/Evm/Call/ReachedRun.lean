@@ -71,7 +71,7 @@ private theorem process_inv_of_reaches
         processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) ∧
-      -- Take a creation whose prepared calls reach only frames from `top`, with the invariant.
+      -- Take a creation whose prepared calls reach only frames reached from `top`, and `inv s`.
       (∀ state substate (meter : Meter) held s r,
         (∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
           ∀ x, RunReaches fork Meter (.call message prepared substate meter) x →

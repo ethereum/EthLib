@@ -212,7 +212,7 @@ private theorem stateGasUsed_rollbackOnError_of_failed {snapshot : TransactionSt
 
 /-- A call ends as it should, once its frame ends related to its start frame. -/
 private theorem callPays_rollbackOnError {message : Message fork}
-    -- The message, its states before and after entry, its substates, and the meter.
+    -- The states before and after entry, the substates, and the meter.
     {state entry : TransactionState} {substate entrySubstate : Substate} {meter : StateGasMeter}
     -- The frame that ends the run of the call.
     {ended : Evm fork StateGasMeter}
@@ -384,7 +384,11 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
     exact hfloor.trans hg
 
 /-- From Glamsterdam, by induction on gas, every call and creation ends as it should. -/
-private theorem pays_induction (hfork : .glamsterdam ≤ fork) (n : Nat) :
+private theorem pays_induction
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The gas `n` of the message.
+    (n : Nat) :
     -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : StateGasMeter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
@@ -416,7 +420,11 @@ private theorem pays_induction (hfork : .glamsterdam ≤ fork) (n : Nat) :
     (fun hp hm hd => createPays_depositCode hfork hp hm hd) n
 
 /-- From Glamsterdam, a call pays for the slots it counts. -/
-theorem processMessage_messagePays (hfork : .glamsterdam ≤ fork) {message : Message fork}
+theorem processMessage_messagePays
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The message of the call.
+    {message : Message fork}
     -- The state, substate and meter that the message starts from.
     {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
     -- The meter holds at most the gas of the message, and `ended` is the frame that ends the call.
@@ -425,7 +433,7 @@ theorem processMessage_messagePays (hfork : .glamsterdam ≤ fork) {message : Me
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
     -- The call ends with the frame `ended`, with or without an error.
     (h : processMessage fork message state substate meter held = .ok ended) :
-    -- Net state gas is at least the lesser of the meter's, rolled back or not, plus the slots' gas.
+    -- The frame keeps its reservoir and committed spill, and pays state gas for each slot it adds.
     MessagePays message state substate meter ended.val :=
   ((pays_induction hfork message.gas).1 message state substate meter held rfl ended h
     hcode).2.2.2.2
