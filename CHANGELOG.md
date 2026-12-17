@@ -32,6 +32,16 @@ Not yet released.
   `DepositCall.Carries` (new, `Consensus/DepositContract.lean`) states that a call holds the fields and the amount in wei of a deposit data.
   `DepositContract.deposit_eq_ok_iff` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) states exactly when a deposit succeeds.
   `ByteOrder.toList_toLE_zero_right` and `ByteOrder.toList_toLE_append_replicate` (new, `Base/Proofs/ByteOrder.lean`) write zero on `n` bytes, and widen a little-endian number below `256^n` with zero bytes.
+- In Lean and Python, the chain view serves `txpool_status`, `txpool_content` and `txpool_contentFrom` of execution-apis over a pool that the caller gives ([#6561](https://github.com/ethereum/EthLib/pull/6561)).
+  `poolSplit` (new, `Execution/Rpc/TxPool.lean`) splits the pool, one transaction per sender and nonce, into pending and queued transactions at the nonces of the accounts after the head.
+  `isPending_iff` (new, `Execution/Proofs/Rpc/TxPool.lean`) shows that a transaction is pending exactly when its nonce is at least the nonce of the account and the pool holds a transaction of its sender for every nonce from that one up to its own.
+  `mem_pending_iff_not_mem_queued` (new, same file) shows that a listed transaction at or above that nonce is pending or queued, never both, and `exists_pending_of_le` (new, same file) that the pending nonces of a sender have no gap.
+  `mem_of_mem_keepFirst`, `exists_mem_keepFirst` and `pairwise_keepFirst` (new, same file) show that the listed transactions are those of the pool, one for each sender and nonce, and `exists_eq_append_of_mem_keepFirst` (new, same file) that each is the first of its sender and nonce in the order of the pool.
+  `mem_queued_iff` (new, same file) shows that a listed transaction is queued exactly when the pool lacks a nonce of its sender from the nonce of the account up to its own, and `not_mem_split_of_lt` (new, same file) that a transaction below the nonce of its account is neither pending nor queued.
+  The Python function `rpc.serve_pool` takes the inputs of `rpc.serve` except the pruned access lists, then the pool as texts of signed transaction objects.
+  The tests run the three fixtures of the methods, with the transactions of the content file as the pool.
+  The other methods do not read the pool, so `eth_getTransactionByHash` does not find a pool transaction.
+  No existing statement changes.
 - In Lean and Python, the chain view serves `testing_buildBlockV1` of execution-apis ([#6557](https://github.com/ethereum/EthLib/pull/6557)).
   `serveTesting` (new, `Engine/Testing.lean`) answers the method, passes every other method to the view, and returns no new view.
   `buildBlock` (new, same file) builds a payload on the canonical block of the parent hash, through `buildBlockAt` (new, same file), with the payload builder of the Engine API.

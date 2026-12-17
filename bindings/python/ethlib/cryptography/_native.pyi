@@ -2417,6 +2417,10 @@ def rpc_apply_overrides(state: bytes, overrides: object, /) -> bytes:
     """The state root after the account overrides of one block of `eth_simulateV1`."""
     ...
 
+def rpc_serve_pool(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]] | tuple[tuple[str, bytes], ...], tuple[bytes, bytes, bytes], int, bool], pool: list[str] | tuple[str, ...], requests: list[str] | tuple[str, ...], /) -> list[str | None]:
+    """Answer requests from the chain that the arguments build, with the methods of a pool."""
+    ...
+
 def pyvalue_echo(value: object, /) -> object:
     """The value that Python passes, back to Python, with each failure tuple read as a failure."""
     ...

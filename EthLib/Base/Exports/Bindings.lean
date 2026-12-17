@@ -2813,6 +2813,10 @@ def bindings : List Binding := [
   ⟨"rpc_apply_overrides", `EthLib.Execution.Rpc.Exports.applyOverridesExport,
     "(state: bytes, overrides: object) -> bytes",
     [`EthLib.Execution.State.StateInputError], some "RpcError"⟩,
+  ⟨"rpc_serve_pool", `EthLib.Execution.Rpc.Exports.servePoolExport,
+    "(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], " ++
+      "int, bool], pool: list[str], requests: list[str]) -> list[str | None]",
+    [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
   ⟨"pyvalue_echo", `EthLib.Exports.pyValueEcho,
     "(value: object) -> object",
     [], some "BindingError"⟩

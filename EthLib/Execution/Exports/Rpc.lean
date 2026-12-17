@@ -8,6 +8,7 @@ public import EthLib.Execution.Rpc.BlockParam
 public import EthLib.Execution.Rpc.Errors
 public import EthLib.Execution.Rpc.Methods
 public import EthLib.Execution.Rpc.FilterChanges
+public import EthLib.Execution.Rpc.TxPool
 public import EthLib.Execution.Rpc.Simulate
 public import EthLib.Execution.Exports.Transition
 
@@ -410,5 +411,36 @@ An object outside the schema has code 32602, the code of invalid parameters with
 @[export eth_rpc_apply_overrides]
 def applyOverridesExport (args : PyValue) : Result PyValue :=
   pyExport applyOverridesOf args
+
+/-- The responses of the chain view that its inputs build, with the methods of a pool, as text.
+
+Each transaction of the pool is the text of a signed transaction object. -/
+def servePoolOf (args : ViewInputs × List String × List String) :
+    Result (List (Option String)) := do
+  let view ← viewOf args.1
+  -- The pool is the choice of the node, so no transaction is checked against the state.
+  --
+  -- Each one needs a sender and a hash, which are found once for every request.
+  let pool ← args.2.1.mapM fun text => toResult (some "pool") <|
+    (Base.Json.ofText text >>= transactionOfJson >>= view.poolTransaction).mapError readerRejection
+  -- Each text is read by the total reader of RFC 8259, and a notification gets none.
+  return args.2.2.map fun text => (view.servePool pool (Base.Json.ofText text)).map Base.Json.toText
+
+/-- Answer requests from the chain that the arguments build, with the methods of a pool.
+
+The arguments are those of the export that answers the other methods, without pruned lists.
+
+Then come the transactions of the pool, each as the text of a signed transaction object.
+
+A block that does not decode or fails its transition has the code of its block error.
+
+A pool transaction that does not read, or has no sender or no hash, has code 32602.
+
+That is the code of invalid parameters, without the sign.
+
+Any other bad input has code 0. -/
+@[export eth_rpc_serve_pool]
+def servePoolExport (args : PyValue) : Result PyValue :=
+  pyExport servePoolOf args
 
 end EthLib.Execution.Rpc.Exports

@@ -1304,6 +1304,7 @@ static PyMethodDef methods[] = {
   {"rpc_serve", py_rpc_serve, METH_VARARGS, DOC_rpc_serve},
   {"rpc_serve_filters", py_rpc_serve_filters, METH_VARARGS, DOC_rpc_serve_filters},
   {"rpc_serve_testing", py_rpc_serve_testing, METH_VARARGS, DOC_rpc_serve_testing},
+  {"rpc_serve_pool", py_rpc_serve_pool, METH_VARARGS, DOC_rpc_serve_pool},
   {"rpc_encode_block_access_list", py_rpc_encode_block_access_list, METH_VARARGS,
    DOC_rpc_encode_block_access_list},
   {"rpc_apply_overrides", py_rpc_apply_overrides, METH_VARARGS,
