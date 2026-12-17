@@ -10,9 +10,11 @@ from unittest.mock import Mock, patch
 import pytest
 
 from ethlib import consensus
+from ethlib.consensus import _aggregate
 from ethlib.networking import snappy
 from raising import raises
 
+from . import test_gossip_validation as gossip
 from .ssz_bytes import container, uint
 
 TESTS = Path(__file__).resolve().parents[4] / "tests"
@@ -80,8 +82,6 @@ def test_protocol_6_accepts_votes_signed_at_the_same_leaf_for_two_targets() -> N
     """The reference proofs bind the key and message without enforcing the EIP-8530 leaf rule."""
     import py_lean_pq
 
-    from ethlib.consensus import _aggregate
-
     # Record what Lean sends while the real verifier checks both proofs.
     with patch.object(_aggregate, "verify", wraps=_aggregate.verify) as verify:
         assert process(*votes()) == read("post")
@@ -145,6 +145,41 @@ def test_missing_verifier() -> None:
         ):
             process(first, second)
         assert process(flip(first, -1), second, verify=False) == read("post")
+
+
+def test_missing_dependency_of_the_verifier() -> None:
+    class MissingDependency:
+        """Fail the import of the verifier as a missing dependency of it would."""
+
+        def find_spec(self, name: str, path: object, target: object = None) -> None:
+            if name == "py_lean_pq":
+                raise ModuleNotFoundError("No module named 'dependency'", name="dependency")
+
+    with (
+        patch.dict(sys.modules),
+        patch.object(sys, "meta_path", [MissingDependency(), *sys.meta_path]),
+        raises(ModuleNotFoundError, "No module named 'dependency'"),
+    ):
+        # The verifier must not come from an earlier import.
+        sys.modules.pop("py_lean_pq", None)
+        process(*votes())
+
+
+def test_first_verifier_error_stops_later_checks() -> None:
+    # Both aggregates of this case carry a proof, and gossip validation goes on after a rejection.
+    case = MINIMAL / (
+        "networking/gossip_beacon_aggregate_and_proof/pyspec_tests/"
+        "gossip_beacon_aggregate_and_proof__valid_two_aggregators_same_data"
+    )
+    calls: list[bytes] = []
+
+    def fail(proof: bytes, claims: list[tuple[bytes, bytes]]) -> bool:
+        calls.append(proof)
+        raise LookupError("verifier failed")
+
+    with patch.object(_aggregate, "verify", fail), raises(LookupError, "verifier failed"):
+        gossip.gossip_outcomes("minimal", "pq", case, run=consensus.gossip_validation)
+    assert len(calls) == 1
 
 
 def test_block_without_attestations_needs_no_verifier() -> None:
