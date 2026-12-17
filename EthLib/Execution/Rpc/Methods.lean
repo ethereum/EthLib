@@ -174,7 +174,7 @@ def dispatchMethod (v : ChainView) (method : String) (params : List Json) : Exce
     let block ← readParam (blockNumberOrTagOrHash "block") b
     optionJson (listJson receiptInfoJson) <$> v.blockReceipts block
   | "eth_getLogs" => oneParam params fun f => do
-    listJson logInfoJson <$> v.getLogs (← readParam filterOfJson f)
+    listJson (logInfoJson false) <$> v.getLogs (← readParam filterOfJson f)
   | "eth_getBalance" => match params with
     | a :: rest => do
       quantityJson <$> (·.toNat) <$>

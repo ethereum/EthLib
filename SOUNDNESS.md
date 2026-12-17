@@ -9180,6 +9180,20 @@ The module header gives the choice for each, and follows the official fixtures w
 A log with fewer topics than the filter has positions does not match, even when each extra position takes any topic (`Filter.selects_eq_false_of_length_lt`).
 No fixture filter ends with a position that takes any topic, and no text of the source decides the case.
 A filter with more than four topic positions is rejected with `-32602`, a choice of EthLib, though the schema allows it.
+
+The node also keeps the filters of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/filter.yaml) between calls (`Execution/Rpc/FilterChanges.lean`).
+A poll of a log filter compares the chain view of its last poll with the current one.
+A block left the chain when it was canonical in the old view and its hash is not canonical in the new one.
+Only blocks at or above the lowest block of the new view count, since the blocks below are pruned there.
+A block entered the chain when it left with the views swapped.
+The poll reports the selected logs of the blocks that left, with `removed: true` as [`subscribe.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/subscribe.yaml) says, then those of the blocks that entered.
+Each reported removed log is a selected log of a block that left and that the filter reads, and each added log one of a block that entered (`Filter.changes_removed_sound`, `Filter.changes_added_sound`).
+Every such log is reported, whenever the poll answers (`Filter.changes_removed_complete`, `Filter.changes_added_complete`).
+Between a view and itself a poll reports nothing (`Filter.changes_self`), and when each old canonical block at or above the new lowest block is still canonical, no log is removed (`ChainView.leftBlocks_eq_nil_iff`, `Filter.changes_not_removed`).
+An install returns a fresh identifier (`Filters.install_fresh`, `Filters.find_install`), a second poll at the same view and pool reports nothing (`Filters.changes_changes`), and an uninstalled identifier fails a poll (`Filters.find_uninstall`, `Filters.changes_uninstall`).
+The source leaves open the order of removed logs, the range of a polled filter, and the error of an unknown identifier.
+EthLib reports removed logs in chain order, reads only the numeric bounds of a range, and answers `-32001` "Resource not found".
+The pool of the node is an input, as its contents are the node's own choice.
 Such a filter would take no log of the EVM, which writes at most four topics.
 The check runs after the bounds and the block hash are read, so their errors come first.
 

@@ -55,21 +55,21 @@ structure LogInfo where
   /-- The timestamp of the block. -/
   blockTimestamp : Nat
 
-/-- The object of a log as JSON, which a node never reports as removed. -/
-def logInfoJson (l : LogInfo) : Json :=
+/-- The object of a log as JSON, with whether a reorg removed it from the canonical chain. -/
+def logInfoJson (removed : Bool) (l : LogInfo) : Json :=
   -- The object writes every field, as the fixtures do.
   --
   -- The schema requires the address, the data, the topics and the transaction hash.
   --
-  -- Only the text of subscriptions explains removal, for reorgs.
+  -- Only the text of subscriptions explains removal: a reorg removed the log.
   --
-  -- A log of a block that the node holds is not removed, so false, as the fixtures show.
+  -- A log of a block on the chain is not removed, so false, as the fixtures show.
   Json.mkObj [("address", dataJson l.log.address.toList),
     ("topics", listJson hash32Json l.log.topics), ("data", dataJson l.log.data.toList),
     ("blockNumber", quantityJson l.blockNumber), ("transactionHash", hash32Json l.transactionHash),
     ("transactionIndex", quantityJson l.transactionIndex), ("blockHash", hash32Json l.blockHash),
     ("blockTimestamp", quantityJson l.blockTimestamp), ("logIndex", quantityJson l.logIndex),
-    ("removed", .bool false)]
+    ("removed", .bool removed)]
 
 /-- The outcome of a transaction: the state root after it, or whether it succeeded. -/
 def outcomeOf {fork : Fork} : Outcome fork → Hash32 ⊕ Bool
@@ -129,7 +129,7 @@ def receiptInfoJson (r : ReceiptInfo) : Json :=
     ("to", optionJson (fun (a : Address) => dataJson a.toList) r.to),
     ("cumulativeGasUsed", quantityJson r.cumulativeGasUsed), ("gasUsed", quantityJson r.gasUsed),
     ("contractAddress", optionJson (fun (a : Address) => dataJson a.toList) r.contractAddress),
-    ("logs", listJson logInfoJson r.logs), ("logsBloom", dataJson r.logsBloom.toList),
+    ("logs", listJson (logInfoJson false) r.logs), ("logsBloom", dataJson r.logsBloom.toList),
     ("effectiveGasPrice", quantityJson r.effectiveGasPrice)] ++ outcomeFields r.outcome ++
     match r.blob with
     -- The blob gas and its price, for a blob transaction only.

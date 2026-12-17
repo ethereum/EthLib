@@ -4821,6 +4821,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the node keeps the filters of `filter.yaml` between calls, and a poll reports the logs that a reorg removes ([#PR](https://github.com/ethereum/EthLib/pull/PR)).
+  `logInfoJson` (`Execution/Rpc/Receipt.lean`) takes the flag `removed` as its first argument.
+  Every existing caller passes `false`, so no answer changes.
+  `Execution/Rpc/FilterChanges.lean` (new) gives the blocks that leave and enter the canonical chain between two chain views, and the log changes of a filter between them.
+  It gives the table of installed filters, the six methods `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_getFilterChanges`, `eth_getFilterLogs` and `eth_uninstallFilter`, and a dispatcher that passes every other method to the chain view.
+  `Execution/Proofs/Rpc/FilterChanges.lean` (new) proves the soundness and completeness of the removed and added logs, that a poll between a view and itself reports nothing, and that no log is removed without a reorg.
+  It also proves that install identifiers are fresh, that a second poll reports nothing, and that an uninstalled filter cannot be polled.
+  `matchingLogs_eq_ok`, `matchingLogs_sound`, `matchingLogs_complete` and `matchingLogs_complete_log` (new, `Execution/Proofs/Rpc/Filter.lean`) state the log match for any list of blocks; the theorems of `eth_getLogs` now follow from them, with the same statements.
+  Migration: write `logInfoJson false` where `logInfoJson` was.
+
 - In Lean, the update of an effective balance fails with a division by zero on a zero divisor, as the consensus specification does ([#6501](https://github.com/ethereum/EthLib/pull/6501)).
   `updatedEffectiveBalance` (`Consensus/Transition/EpochUpdates.lean`) divides the increment by `HYSTERESIS_QUOTIENT`, and fails on a zero quotient.
   When the balance leaves its band of hysteresis, it takes the remainder by `EFFECTIVE_BALANCE_INCREMENT`, and fails on a zero increment.
