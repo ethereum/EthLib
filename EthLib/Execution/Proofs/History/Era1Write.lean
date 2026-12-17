@@ -9,9 +9,9 @@ import EthLib.Base.Proofs.U256
 /-!
 # Proofs: the writer of an era1 file
 
-An accepted file that the writer writes reads back with the same contents.
+Contents that the reader read from a file, written again, read back with the same contents.
 
-Only the offsets of its index change, since the writer compresses each part anew.
+Only the offsets of the index change, to those of the writer, since it compresses each part anew.
 -/
 
 @[expose] public section
@@ -78,7 +78,7 @@ private theorem readBlocks_cons_of {start i : Nat} {before : Option (Base.Hash32
     {block : Era1Block} {difficulty : Nat} {parent : Base.Hash32} {bs : List Era1Block}
     -- The first four records read as block `i`, with its difficulty and its parent hash.
     (hr : readBlock start i r = .ok (block, difficulty, parent))
-    -- After a block, the parent hash is its hash and the total difficulty adds this difficulty.
+    -- The parent hash is the hash of the block before, and the total difficulty adds this one.
     (hlink : ∀ hash tdBefore, before = some (hash, tdBefore) →
       parent = hash ∧ block.totalDifficulty.toNat = tdBefore + difficulty)
     -- A first block numbered 0 with no block before has its difficulty as total difficulty.
@@ -153,9 +153,43 @@ private theorem era1BlockRecords_type (block : Era1Block) (r : E2store.Record)
   · exact (by decide : COMPRESSED_RECEIPTS ≠ E2store.VERSION)
   · exact (by decide : TOTAL_DIFFICULTY ≠ E2store.VERSION)
 
-/-- If the writer writes an accepted file, the bytes read back as that file with the new offsets.
+/-- The era1 writer succeeds exactly when the first number and every record fit their sizes. -/
+theorem encodeEra1_ok_iff {era1 : Era1} :
+    (∃ out, encodeEra1 era1 = .ok out) ↔
+      -- The first number fits the 8 bytes of the index.
+      era1.startingNumber < 2 ^ 64 ∧
+      -- Each record before the index has fewer than `2^32` bytes of data.
+      (∀ record ∈ era1FrontRecords era1, record.data.size < 2 ^ 32) ∧
+      -- So has the index: 8 bytes for the first number, for each block and for the count.
+      16 + 8 * era1.blocks.length < 2 ^ 32 := by
+  -- The index record of the writer, of 8 bytes per word.
+  have hidx : (E2store.encodeIndex ⟨era1.startingNumber, era1Offsets era1⟩).size =
+      16 + 8 * era1.blocks.length := by
+    simp only [E2store.encodeIndex, E2store.uint64Bytes, E2store.int64Bytes, ByteArray.size,
+      List.size_toArray, List.length_append, Vector.length_toList, List.length_flatMap,
+      era1Offsets, List.length_map, E2store.length_groupStarts]
+    simp [List.map_const', Function.comp_def, E2store.length_groupStarts]
+    omega
+  unfold encodeEra1
+  by_cases hs : era1.startingNumber < 2 ^ 64
+  · simp only [hs, ↓reduceIte, true_and]
+    constructor
+    · rintro ⟨out, h⟩
+      obtain ⟨hsz, -⟩ := E2store.encode_eq_ok_iff.mp (Base.mapError_ok_iff.mp h)
+      refine ⟨fun r hr => hsz r (List.mem_append_left _ hr), ?_⟩
+      have := hsz _ (List.mem_append_right _ (List.mem_singleton_self _))
+      rwa [hidx] at this
+    · rintro ⟨hf, hi⟩
+      refine ⟨_, Base.mapError_ok_iff.mpr (E2store.encode_eq_ok_iff.mpr ⟨fun r hr => ?_, rfl⟩)⟩
+      rcases List.mem_append.mp hr with hr | hr
+      · exact hf r hr
+      · rw [List.mem_singleton.mp hr]
+        exact hidx ▸ hi
+  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-The writer fails only on a record of `2^32` bytes or more.
+/-- Contents that the reader read from a file, written again, read back with the same contents.
+
+Only the offsets change, to those of the writer.
 
 If the written file has fewer than `2^63` bytes, each offset fits in 8 signed bytes. -/
 theorem decodeEra1_encodeEra1 {bytes out : ByteArray} {era1 : Era1}
@@ -169,7 +203,7 @@ theorem decodeEra1_encodeEra1 {bytes out : ByteArray} {era1 : Era1}
   have hacc := decodeEra1_accumulator decoded
   have hrb := readBlocks_blockTuple hrb0
   unfold encodeEra1 era1Offsets at written
-  dsimp only at written
+  simp only [hstart, ↓reduceIte] at written
   generalize hidx : E2store.encodeIndex _ = idxData at written
   obtain ⟨hsizes, hout⟩ := E2store.encode_eq_ok_iff.mp (Base.mapError_ok_iff.mp written)
   generalize hfront : era1FrontRecords era1 = front at hidx hsizes hout written

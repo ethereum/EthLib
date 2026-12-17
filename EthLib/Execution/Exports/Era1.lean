@@ -72,6 +72,9 @@ def encodeEra1Of
       -- A total difficulty of at least `2^256` has code 0.
       | rejectArgument none s!"a total difficulty of {td}, not below 2^256"
     return ({ header, body, receipts, totalDifficulty } : Era1Block)
+  -- A record of a type of the era1 document would break the file, so it has code 0.
+  if let some (type, _) := others.find? (ERA1_TYPES.contains ·.1) then
+    rejectArgument none s!"an other record of the type {type}, a type of the era1 document"
   let others := others.map fun (type, data) => ({ type, data } : Record)
   toResult "era1 file not written"
     (encodeEra1 { startingNumber, offsets := [], blocks, others, accumulator })
@@ -84,9 +87,34 @@ An argument of the wrong shape has code 0.
 
 So do a first number of `2^64` or more and a total difficulty of `2^256` or more.
 
+So does an other record with a type of the era1 document.
+
 A record of `2^32` bytes or more has the code of that fault. -/
 @[export eth_era1_encode]
 def encodeEra1Export (args : PyValue) : Result PyValue :=
   pyExport encodeEra1Of args
+
+/-- The accumulator root of the blocks of an era1 file, or why they give none.
+
+Each block is its header as RLP and its total difficulty. -/
+def era1AccumulatorRootOf (blocks : List (ByteArray × Nat)) : Result Bytes32 := do
+  let blocks ← blocks.mapM fun (header, td) => do
+    let some totalDifficulty := U256.ofNat? td
+      -- A total difficulty of at least `2^256` has code 0.
+      | rejectArgument none s!"a total difficulty of {td}, not below 2^256"
+    -- The root reads only the hash of the header and the total difficulty.
+    return ({ header, body := .empty, receipts := .empty, totalDifficulty } : Era1Block)
+  toResult "accumulator root not computed" (accumulatorRoot blocks)
+
+/-- The accumulator root of the blocks of an era1 file.
+
+Each block is its header as RLP and its total difficulty.
+
+An argument of the wrong shape, or a total difficulty of `2^256` or more, has code 0.
+
+More than 8192 blocks have the code of that fault. -/
+@[export eth_era1_accumulator_root]
+def era1AccumulatorRootExport (args : PyValue) : Result PyValue :=
+  pyExport era1AccumulatorRootOf args
 
 end EthLib.Execution.History.Exports

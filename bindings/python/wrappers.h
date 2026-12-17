@@ -745,6 +745,7 @@ PyObject* py_snap_verify_account_range                    (PyObject* self, PyObj
 PyObject* py_snap_verify_storage_ranges                   (PyObject* self, PyObject* args);
 PyObject* py_era1_decode                                  (PyObject* self, PyObject* args);
 PyObject* py_era1_encode                                  (PyObject* self, PyObject* args);
+PyObject* py_era1_accumulator_root                        (PyObject* self, PyObject* args);
 PyObject* py_e2hs_decode                                  (PyObject* self, PyObject* args);
 PyObject* py_e2hs_file_name                               (PyObject* self, PyObject* args);
 PyObject* py_e2hs_encode                                  (PyObject* self, PyObject* args);
@@ -757,6 +758,7 @@ PyObject* py_history_verify_ere_proof                     (PyObject* self, PyObj
 PyObject* py_history_verify_e2hs_proof                    (PyObject* self, PyObject* args);
 PyObject* py_history_check_epoch_root                     (PyObject* self, PyObject* args);
 PyObject* py_ere_encode                                   (PyObject* self, PyObject* args);
+PyObject* py_ere_accumulator_root                         (PyObject* self, PyObject* args);
 PyObject* py_era_decode                                   (PyObject* self, PyObject* args);
 PyObject* py_receipt_reencode                             (PyObject* self, PyObject* args);
 PyObject* py_receipt_logs_bloom                           (PyObject* self, PyObject* args);

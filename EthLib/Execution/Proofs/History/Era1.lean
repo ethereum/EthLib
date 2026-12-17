@@ -150,7 +150,7 @@ theorem readBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Nat)}
     (h : readBlocks start i before (r :: rest) = .ok blocks) :
     -- The first four records read as block `i`, with its difficulty and its parent hash.
     ∃ block difficulty parent bs, readBlock start i r = .ok (block, difficulty, parent) ∧
-      -- After a block, the parent hash is its hash and the total difficulty adds this difficulty.
+      -- The parent hash is the hash of the block before, and the total difficulty adds this one.
       (∀ hash tdBefore, before = some (hash, tdBefore) →
         parent = hash ∧ block.totalDifficulty.toNat = tdBefore + difficulty) ∧
       -- A first block numbered 0 with no block before has its difficulty as total difficulty.

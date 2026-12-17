@@ -266,12 +266,17 @@ def e2hsOffsets (groups : List (List Record)) : List Int :=
 
 /-- The bytes of an e2hs file, with the index of its blocks.
 
-The writer compresses each part anew, so it computes the offsets of the index from the new records.
+The e2hs format is deprecated in favour of ere, so the writer is meant for existing archives.
 
-It writes the first number modulo `2^64`.
+It compresses each part anew, so it computes the offsets of the index from the new records.
 
-It fails only on a header or a proof over its SSZ limit, or on a record of `2^32` bytes or more. -/
+It returns an error for a first number of `2^64` or more, which the index cannot hold.
+
+It also returns one for a header or a proof over its SSZ limit or a record of `2^32` bytes or more.
+-/
 def encodeE2hs (e2hs : E2hs) : Except E2hsError ByteArray := do
+  -- The index holds the first number in 8 bytes.
+  unless e2hs.startingNumber < 2 ^ 64 do throw (.e2store (.startTooLarge e2hs.startingNumber))
   -- A file is the Version record, three records per block, the other records, and the index.
   let groups ← e2hsBlocksRecords 0 e2hs.blocks
   let front := (⟨E2store.VERSION, .empty⟩ :: groups.flatten) ++ e2hs.others

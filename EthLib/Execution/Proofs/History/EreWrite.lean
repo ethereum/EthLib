@@ -10,9 +10,11 @@ import EthLib.Base.Proofs.U256
 /-!
 # Proofs: the writer of an ere file
 
-An accepted file that the writer writes reads back with the same contents.
+Contents that the reader read from a file, written again, read back with the same contents.
 
-Only the offsets of its index change, since the writer compresses each part anew.
+Only the offsets of the index change, to those of the writer, since it compresses each part anew.
+
+The writer reads neither the list of the parts nor the difficulty of each block.
 -/
 
 @[expose] public section
@@ -161,7 +163,7 @@ private theorem readEreBlocks_cons_of {start i : Nat} {before : Option (Base.Has
     {bs : List EreBlock}
     -- The first records read as block `i`, with the parent hash in its header.
     (hr : readEreBlock start i r = .ok (block, parent))
-    -- After a block, the parent hash is its hash, and a total difficulty adds this difficulty.
+    -- The parent hash is the hash of the block before, and a total difficulty adds this one.
     (hlink : ∀ hash tdBefore, before = some (hash, tdBefore) → parent = hash ∧
       ∀ tb v, tdBefore = some tb → block.totalDifficulty = some v →
         v.toNat = tb + block.difficulty)
@@ -704,20 +706,18 @@ theorem readDynamicIndex_encodeDynamicIndex {index : DynamicIndex}
   have hb := hrange _ (List.getElem_mem hi') _ (List.getElem_mem hk')
   exact toInt_ofNat_toNat_emod hb.1 hb.2
 
-/-- If the writer writes an accepted file, the bytes read back as that file with the new offsets.
+/-- The bytes of contents that the reader read, written again, read back with these contents.
 
-The offsets are those of the runs of records that the writer makes of the blocks.
-
-Writing fails only on a proof object that RLP cannot hold, or a record of `2^32` bytes or more.
+Only the offsets change, to those of some runs of records that the writer makes of the blocks.
 
 If the written file has fewer than `2^63` bytes, each offset fits in 8 signed bytes. -/
-theorem decodeEre_encodeEre {bytes out : ByteArray} {ere : Ere}
+private theorem decodeEre_encodeEre_runs {bytes out : ByteArray} {ere : Ere}
     (decoded : decodeEre bytes = .ok ere) (written : encodeEre ere = .ok out)
     (fits : out.size < 2 ^ 63) :
     ∃ runs, ereRuns ere.blocks = .ok runs ∧
       decodeEre out = .ok { ere with offsets := ereOffsets ere runs } := by
   unfold encodeEre ereRuns ereOffsets ereFrontRecords EreRuns.components at written
-  simp only [bind, Except.bind] at written
+  simp only [decodeEre_startingNumber_lt decoded, ↓reduceIte, bind, Except.bind] at written
   rcases hPr : ereProofRecords 0 ere.blocks with e | P'
   · simp [hPr] at written
   rw [hPr] at written
@@ -1235,5 +1235,37 @@ theorem decodeEre_encodeEre {bytes out : ByteArray} {ere : Ere}
       rfl
     rw [hA']
     simp [Option.mapM, pure, Except.pure, hTe', ereBytes32Of, hroot, Functor.map, Except.map]
+
+/-- Contents that the reader read, written again, read back with the offsets of the writer. -/
+theorem decodeEre_encodeEre {bytes out : ByteArray} {ere : Ere} {runs : EreRuns}
+    -- The reader read the contents from the bytes.
+    (decoded : decodeEre bytes = .ok ere)
+    -- The writer writes them as `out`.
+    (written : encodeEre ere = .ok out)
+    -- The writer makes the runs of records `runs` of the blocks.
+    (records : ereRuns ere.blocks = .ok runs)
+    -- The written file has fewer than `2^63` bytes, so each offset fits in 8 signed bytes.
+    (fits : out.size < 2 ^ 63) :
+    -- The written bytes read back with the same contents and the offsets of those runs.
+    decodeEre out = .ok { ere with offsets := ereOffsets ere runs } := by
+  obtain ⟨runs', hruns, hread⟩ := decodeEre_encodeEre_runs decoded written fits
+  rw [records] at hruns
+  cases hruns
+  exact hread
+
+/-- The Proof records of blocks do not depend on the difficulty of each block. -/
+theorem ereProofRecords_difficulty (d i : Nat) (blocks : List EreBlock) :
+    ereProofRecords i (blocks.map fun block => { block with difficulty := d }) =
+      ereProofRecords i blocks := by
+  induction blocks generalizing i with
+  | nil => rfl
+  | cons block rest ih => simp only [List.map_cons, ereProofRecords, ih]
+
+/-- The ere writer reads neither the list of the parts nor the difficulty of each block. -/
+theorem encodeEre_components_difficulty (ere : Ere) (components : List UInt16) (d : Nat) :
+    encodeEre { ere with components, blocks := ere.blocks.map fun block =>
+      { block with difficulty := d } } = encodeEre ere := by
+  simp only [encodeEre, ereRuns, ereProofRecords_difficulty, ereFrontRecords, ereOffsets,
+    List.map_map, List.filterMap_map, List.length_map, Function.comp_def]
 
 end EthLib.Execution.History

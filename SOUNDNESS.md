@@ -5147,14 +5147,44 @@ For era1 and ere, they count from the index record, as the reader counts them.
 For e2hs, they count from the start of the file, as the published files and the reader count them, and not as the BlockIndex text does ([The block index of an e2hs file](#the-block-index-of-an-e2hs-file)).
 The ere writer also ignores the list of the parts, which it finds from the blocks as the reader finds it from the records.
 It ignores the difficulty of each block too, which the reader takes from the header.
-Other contents that no file holds, such as a broken chain of parent hashes, can give bytes that the reader rejects.
-The proof of block 0 of an ere file, which the reader keeps unread, is written back as it was read.
+`encodeEre_components_difficulty` (`Execution/Proofs/History/EreWrite.lean`) states both: the bytes do not change with the list of the parts or with the difficulties.
+The proof of block 0 of an ere file that starts at block 0, which the reader keeps unread, is written back as it was read.
+The e2hs format is deprecated in favour of ere ([e2store-format-specs#38](https://github.com/eth-clients/e2store-format-specs/pull/38)), so its writer is meant to write existing archives again.
 
-The writers write the first number modulo `2^64`, and fail only on a record of `2^32` bytes or more, an e2hs header or proof over its SSZ limit, or an ere proof object that RLP cannot hold.
-The exports reject a first number of `2^64` or more, which the 8 bytes of the index cannot hold.
+The writers copy the accumulator, and the reader checks it against the root of the blocks.
+The era1 document says that the Accumulator is computed from the header records of the blocks, and the ere document computes the AccumulatorRoot only from the blocks before the Merge.
+In Python, `era1_accumulator_root` and `ere_accumulator_root` (`ethlib.execution.history`) compute these roots from the blocks, with `accumulatorRoot` and `preMergeRoot` of the readers.
+The ere root takes the difficulty of each block from its header, as the reader does.
+In the epoch of the Merge, the blocks after the Merge carry the final total difficulty, and the root leaves them out.
+EthLib keeps the copy in the writers, so that a file read and written again keeps its accumulator, and the round trips below need no computation of it.
+
+The writers check none of the rules of the reader on the contents.
+So they write contents that the reader rejects, such as:
+
+- a first number that is not a multiple of 8192, for e2hs and ere;
+- other than 8192 blocks for e2hs, more than 8192 for era1 and ere, or no block for ere;
+- ere blocks that do not all hold the same parts;
+- total difficulties that break the rules of their presence, or that do not add up;
+- an ere accumulator without total difficulties, or an accumulator that is not the root of the blocks;
+- block numbers that do not follow the first number, or a broken chain of parent hashes.
+
+A producer of a file should read the written bytes back with the reader.
+
+`encodeEra1_ok_iff` (`Execution/Proofs/History/Era1Write.lean`) states when the era1 writer succeeds: when the first number is below `2^64` and every record has fewer than `2^32` bytes.
+The e2hs and ere writers return an error for a first number of `2^64` or more, which the 8 bytes of the index cannot hold, and for a record of `2^32` bytes or more.
+The e2hs writer also returns one for a header or a proof over its SSZ limit, and the ere writer for a proof object that RLP cannot hold.
+The exports reject a first number of `2^64` or more with code 0, before the writers.
 The era1 and ere exports also reject a total difficulty of `2^256` or more, and the ere export a proof type outside 0 to 4.
-`decodeEra1_encodeEra1`, `decodeE2hs_encodeE2hs` and `decodeEre_encodeEre` (`Execution/Proofs/History`) show that when the writer writes a file that the reader accepts, the bytes read back with the same contents and the offsets of the writer.
+The three exports reject another record whose type is a record type of their document, since the file would not read back with it.
+The ere export rejects a proof without a type except at block 0 of a file that starts at block 0, and a proof with a type there, since neither reads back.
+
+`decodeEra1_encodeEra1`, `decodeE2hs_encodeE2hs` and `decodeEre_encodeEre` (`Execution/Proofs/History`) show that when contents that the reader accepted are written again, the bytes read back with the same contents and the offsets of the writer.
 They assume that the written file has fewer than `2^63` bytes, so that each offset fits in 8 signed bytes.
+They say nothing of contents that no file was read from: EthLib states no rule that makes such contents read back.
+
+That the reader accepts a file means that the file is consistent with itself: its index, its parts, its chain of parent hashes, its total difficulties and its accumulator agree.
+It does not mean that the file holds the canonical history of mainnet.
+Only the checks against trusted roots tie a file to mainnet: of its accumulator against the root of its epoch, or of the header proofs of its blocks ([The header proofs of history files](#the-header-proofs-of-history-files)).
 
 ### Weak subjectivity
 

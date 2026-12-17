@@ -592,10 +592,14 @@ The writer compresses each part anew, so it computes the offsets of the index fr
 
 The parts that the file holds are those that its blocks hold, so the writer reads no list of them.
 
-It writes the first number modulo `2^64`.
+It copies the accumulator, which the reader checks against the blocks before the Merge.
 
-It fails only on a proof object that RLP cannot hold, or on a record of `2^32` bytes or more. -/
+It returns an error for a first number of `2^64` or more, which the index cannot hold.
+
+It also returns one for a proof object that RLP cannot hold or a record of `2^32` bytes or more. -/
 def encodeEre (ere : Ere) : Except EreError ByteArray := do
+  -- The index holds the first number in 8 bytes.
+  unless ere.startingNumber < 2 ^ 64 do throw (.e2store (.startTooLarge ere.startingNumber))
   let runs ← ereRuns ere.blocks
   -- The index names the parts that the runs hold.
   let index := encodeDynamicIndex ⟨ere.startingNumber, runs.components.length, ereOffsets ere runs⟩

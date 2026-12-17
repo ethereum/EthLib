@@ -10,9 +10,9 @@ import EthLib.Base.Proofs.List
 /-!
 # Proofs: the writer of an e2hs file
 
-An accepted file that the writer writes reads back with the same contents.
+Contents that the reader read from a file, written again, read back with the same contents.
 
-Only the offsets of its index change, since the writer compresses each part anew.
+Only the offsets of the index change, to those of the writer, since it compresses each part anew.
 -/
 
 @[expose] public section
@@ -227,27 +227,26 @@ private theorem e2hsBlocksRecords_spec {start : Nat}
       · exact ⟨rfl, rfl, rfl⟩
       · exact htypes t ht
 
-/-- If the writer writes an accepted file, the bytes read back as that file with the new offsets.
-
-The offsets are those of the records that the writer makes of the blocks.
-
-Writing fails only on a header or a proof over its SSZ limit, or a record of `2^32` bytes or more.
-
-If the written file has fewer than `2^63` bytes, each offset fits in 8 signed bytes. -/
+/-- Contents that the reader read, written again, read back with the offsets of the writer. -/
 theorem decodeE2hs_encodeE2hs {bytes out : ByteArray} {e2hs : E2hs}
-    (decoded : decodeE2hs bytes = .ok e2hs) (written : encodeE2hs e2hs = .ok out)
+    {groups : List (List E2store.Record)}
+    -- The reader read the contents from the bytes.
+    (decoded : decodeE2hs bytes = .ok e2hs)
+    -- The writer writes them as `out`.
+    (written : encodeE2hs e2hs = .ok out)
+    -- The writer makes the records `groups` of the blocks.
+    (records : e2hsBlocksRecords 0 e2hs.blocks = .ok groups)
+    -- The written file has fewer than `2^63` bytes, so each offset fits in 8 signed bytes.
     (fits : out.size < 2 ^ 63) :
-    ∃ groups, e2hsBlocksRecords 0 e2hs.blocks = .ok groups ∧
-      decodeE2hs out = .ok { e2hs with offsets := e2hsOffsets groups } := by
+    -- The written bytes read back with the same contents and the offsets of those records.
+    decodeE2hs out = .ok { e2hs with offsets := e2hsOffsets groups } := by
   obtain ⟨tuples, hrb0⟩ := decodeE2hs_readBlocks decoded
   have hstart := decodeE2hs_startingNumber_lt decoded
   have hothers := fun r => decodeE2hs_others decoded (record := r)
   obtain ⟨hlen, hmod, -⟩ := decodeE2hs_blocks_length decoded
   unfold encodeE2hs e2hsOffsets at written
-  rcases hrec : e2hsBlocksRecords 0 e2hs.blocks with e | recs
-  · simp [hrec, bind, Except.bind] at written
-  simp only [hrec, bind, Except.bind] at written
-  obtain ⟨ts, hrecs, hrb, htl, htypes⟩ := e2hsBlocksRecords_spec hrb0 hrec
+  simp only [hstart, ↓reduceIte, records, bind, Except.bind] at written
+  obtain ⟨ts, hrecs, hrb, htl, htypes⟩ := e2hsBlocksRecords_spec hrb0 records
   subst hrecs
   generalize hidx : E2store.encodeIndex _ = idxData at written
   obtain ⟨hsizes, hout⟩ := E2store.encode_eq_ok_iff.mp (Base.mapError_ok_iff.mp written)
@@ -338,7 +337,6 @@ theorem decodeE2hs_encodeE2hs {bytes out : ByteArray} {e2hs : E2hs}
   have hoffsEq : e2hsOffsets (ts.map tripleList) = offs := by
     rw [← hoffs]
     rfl
-  refine ⟨ts.map tripleList, rfl, ?_⟩
   rw [hoffsEq]
   unfold decodeE2hs
   rw [hfile]

@@ -16,7 +16,13 @@ import archives
 from e2store_files import accumulator_root, header_rlp, int64, record, rlp
 from ethlib.cryptography import keccak
 from ethlib.errors import Era1Error
-from ethlib.execution.history import Era1Block, Era1File, decode_era1, encode_era1
+from ethlib.execution.history import (
+    Era1Block,
+    Era1File,
+    decode_era1,
+    encode_era1,
+    era1_accumulator_root,
+)
 from ethlib.networking import snappy
 from raising import raises, raises_shape
 
@@ -319,6 +325,33 @@ def test_starting_number_of_65_bits_is_not_written() -> None:
         encode_era1(era1)
 
 
+@pytest.mark.parametrize("type_", [HEADER, TOTAL_DIFFICULTY, ACCUMULATOR, VERSION, BLOCK_INDEX])
+def test_other_record_of_an_era1_type_is_not_written(type_: int) -> None:
+    blocks = _chain(0, 2)
+    era1 = Era1File(
+        starting_number=0,
+        blocks=tuple(blocks),
+        others=((type_, b"x"),),
+        accumulator=era1_accumulator_root(blocks),
+    )
+    message = f"an other record of the type {type_}, a type of the era1 document"
+    with raises(Era1Error, message) as info:
+        encode_era1(era1)
+    assert info.value.code == 0
+
+
+@pytest.mark.parametrize(("start", "count"), [(0, 0), (0, 5), (8192, 3)])
+def test_accumulator_root_is_the_root_of_the_header_records(start: int, count: int) -> None:
+    blocks = _chain(start, count)
+    root = era1_accumulator_root(blocks)
+    assert root == accumulator_root(
+        [(keccak.keccak256(b.header), b.total_difficulty) for b in blocks]
+    )
+    # A file written with that root reads back with the same contents.
+    era1 = Era1File(starting_number=start, blocks=tuple(blocks), others=(), accumulator=root)
+    assert decode_era1(encode_era1(era1)) == era1
+
+
 @pytest.mark.archive(ARCHIVE)
 def test_mainnet_era_0() -> None:
     data = archives.download(ARCHIVE).read_bytes()
@@ -332,5 +365,6 @@ def test_mainnet_era_0() -> None:
     assert era1.accumulator == accumulator_root(
         [(keccak.keccak256(b.header), b.total_difficulty) for b in era1.blocks]
     )
+    assert era1_accumulator_root(era1.blocks) == era1.accumulator
     # Written again, the file reads back with the same contents.
     assert decode_era1(encode_era1(era1)) == era1

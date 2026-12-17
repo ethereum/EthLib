@@ -47,11 +47,17 @@ def decode_era1(data: bytes) -> Era1File:
 
 
 def encode_era1(era1: Era1File) -> bytes:
-    """The bytes of an era1 file with these contents."""
+    """The bytes of an era1 file with these contents and new offsets; read them back to check."""
+    # The writer copies the accumulator, which must be `era1_accumulator_root` of the blocks.
     blocks = [
         (block.header, block.body, block.receipts, block.total_difficulty) for block in era1.blocks
     ]
     return _native.era1_encode(era1.starting_number, blocks, list(era1.others), era1.accumulator)
+
+
+def era1_accumulator_root(blocks: Sequence[Era1Block]) -> bytes:
+    """The accumulator of an era1 file with these blocks: the root of their hashes and totals."""
+    return _native.era1_accumulator_root([(b.header, b.total_difficulty) for b in blocks])
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -89,7 +95,7 @@ def decode_e2hs(data: bytes) -> E2hsFile:
 
 
 def encode_e2hs(e2hs: E2hsFile) -> bytes:
-    """The bytes of an e2hs file with these contents."""
+    """The bytes of an e2hs file with new offsets, for old archives (deprecated); read them back."""
     blocks = [(block.header, block.proof, block.body, block.receipts) for block in e2hs.blocks]
     return _native.e2hs_encode(e2hs.starting_number, blocks, list(e2hs.others))
 
@@ -233,8 +239,10 @@ def check_epoch_root(
 
 
 def encode_ere(ere: EreFile) -> bytes:
-    """The bytes of an ere file with these contents."""
-    # The writer finds the parts from the blocks and the difficulty of a block from its header.
+    """The bytes of an ere file with these contents, new offsets and new parts; read them back."""
+    # The writer finds the parts from the blocks, and reads no difficulty.
+    # It copies the accumulator, which must be `ere_accumulator_root` of the blocks.
+    # In the epoch of the Merge, the blocks after it carry the final total difficulty.
     blocks = [
         (
             block.header,
@@ -246,6 +254,12 @@ def encode_ere(ere: EreFile) -> bytes:
         for block in ere.blocks
     ]
     return _native.ere_encode(ere.starting_number, blocks, list(ere.others), ere.accumulator)
+
+
+def ere_accumulator_root(blocks: Sequence[EreBlock]) -> bytes:
+    """The accumulator of an ere file with these blocks: the root of those before the Merge."""
+    # Each block needs its total difficulty; its header gives its difficulty.
+    return _native.ere_accumulator_root([(b.header, b.total_difficulty) for b in blocks])
 
 
 __all__ = [
@@ -270,6 +284,8 @@ __all__ = [
     "encode_e2hs",
     "encode_era1",
     "encode_ere",
+    "era1_accumulator_root",
+    "ere_accumulator_root",
     "ere_file_name",
     "frozen_accumulator_root",
     "verify_e2hs_proof",

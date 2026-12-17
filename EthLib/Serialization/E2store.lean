@@ -53,6 +53,10 @@ inductive E2storeError where
   | versionData (index : Nat)
   /-- The data of an index record, of `size` bytes, is not 16 bytes plus 8 for each entry. -/
   | indexSize (size : Nat)
+  /-- The first number of an index is `start`, `2^64` or more, which its 8 bytes cannot write.
+
+  Only the encoder raises it. -/
+  | startTooLarge (start : Nat)
   deriving Repr, DecidableEq
 
 /-- The stable code of an error, one per constructor.
@@ -66,6 +70,7 @@ def E2storeError.code : E2storeError → UInt32
   | .noVersion _ => 5
   | .versionData _ => 6
   | .indexSize _ => 7
+  | .startTooLarge _ => 8
 
 /-- The header of a record of the type `type` whose data has `length` bytes.
 

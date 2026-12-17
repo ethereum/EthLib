@@ -354,10 +354,12 @@ def era1Offsets (era1 : Era1) : List Int :=
 
 The writer compresses each part anew, so it computes the offsets of the index from the new records.
 
-It writes the first number modulo `2^64`.
+It copies the accumulator, which the reader checks against the root of the blocks.
 
-It fails only on a record of `2^32` bytes or more. -/
-def encodeEra1 (era1 : Era1) : Except Era1Error ByteArray :=
+It fails only on a first number of `2^64` or more, or on a record of `2^32` bytes or more. -/
+def encodeEra1 (era1 : Era1) : Except Era1Error ByteArray := do
+  -- The index holds the first number in 8 bytes.
+  unless era1.startingNumber < 2 ^ 64 do throw (.e2store (.startTooLarge era1.startingNumber))
   -- `block-index := starting-number | index | index | index ... | count`.
   let index := E2store.encodeIndex ⟨era1.startingNumber, era1Offsets era1⟩
   (E2store.encode (era1FrontRecords era1 ++ [⟨BLOCK_INDEX, index⟩])).mapError .e2store

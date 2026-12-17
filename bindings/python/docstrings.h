@@ -1325,6 +1325,9 @@
 #define DOC_era1_encode \
   "The bytes of an era1 file with the given contents, or why they make no file."
 
+#define DOC_era1_accumulator_root \
+  "The accumulator root of the blocks of an era1 file, or why they give none."
+
 #define DOC_e2hs_decode \
   "The contents of an e2hs file, as plain values."
 
@@ -1360,6 +1363,9 @@
 
 #define DOC_ere_encode \
   "The bytes of an ere file with the given contents, or why they make no file."
+
+#define DOC_ere_accumulator_root \
+  "The accumulator root of the blocks of an ere file, or why they give none."
 
 #define DOC_era_decode \
   "The name of the file and its groups, as plain values."

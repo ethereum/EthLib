@@ -1821,6 +1821,10 @@ def era1_encode(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, in
     """The bytes of an era1 file with the given contents, or why they make no file."""
     ...
 
+def era1_accumulator_root(blocks: list[tuple[bytes, int]] | tuple[tuple[bytes, int], ...], /) -> bytes:
+    """The accumulator root of the blocks of an era1 file, or why they give none."""
+    ...
+
 def e2hs_decode(data: bytes, /) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], list[tuple[int, bytes]]]:
     """The contents of an e2hs file, as plain values."""
     ...
@@ -1867,6 +1871,10 @@ def history_check_epoch_root(epoch_roots: list[bytes] | tuple[bytes, ...], start
 
 def ere_encode(starting_number: int, blocks: list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None]] | tuple[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None], ...], others: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...], accumulator: bytes | None, /) -> bytes:
     """The bytes of an ere file with the given contents, or why they make no file."""
+    ...
+
+def ere_accumulator_root(blocks: list[tuple[bytes, int | None]] | tuple[tuple[bytes, int | None], ...], /) -> bytes:
+    """The accumulator root of the blocks of an ere file, or why they give none."""
     ...
 
 def era_decode(name: str, config: dict[str, Any] | None, data: bytes, /) -> tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, list[tuple[int, bytes]]]]]:

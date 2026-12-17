@@ -253,14 +253,18 @@ Not yet released.
   `executionBlockHashGindex_eq_of_lt` and the field lemmas under it (`Consensus/Proofs/LightClient/Containers.lean`) now hold from the Merge, not only from Capella, and `BeaconBlock.getGeneralizedIndex_body` (new, `Consensus/Proofs/Containers/Block.lean`) reads a node of the body from the block.
   In Python, `frozen_accumulator_root`, `check_mainnet_epoch_roots`, `verify_header_proof`, `verify_ere_proof`, `verify_e2hs_proof` and `check_epoch_root` (`ethlib.execution.history`) expose them, and raise `HeaderProofError`.
 
-- In Lean, era1, e2hs and ere files can be written, and when the writer writes a file that the reader accepts, the bytes read back with the same contents and new offsets, if the written file has fewer than `2^63` bytes ([#6558](https://github.com/ethereum/EthLib/pull/6558)).
+- In Lean, era1, e2hs and ere files can be written, and when contents that the reader accepted are written again, the bytes read back with the same contents and the offsets of the writer, if the written file has fewer than `2^63` bytes ([#6558](https://github.com/ethereum/EthLib/pull/6558)).
   `encodeEra1`, `encodeE2hs` and `encodeEre` (new, `Execution/History`) write the records and the index; `encodeEre` finds the parts that a file holds from its blocks.
-  They write the first number modulo `2^64`, and fail only on a record of `2^32` bytes or more, an e2hs header or proof over its SSZ limit, or an ere proof object that RLP cannot hold.
+  They copy the accumulator and check none of the rules of the reader, so a producer should read the written bytes back.
+  They return an error for a first number of `2^64` or more, for a record of `2^32` bytes or more, for an e2hs header or proof over its SSZ limit, and for an ere proof object that RLP cannot hold.
+  `startTooLarge` (new, `Serialization/E2store.lean`, code 8) is the error of a first number of `2^64` or more.
   `era1Offsets`, `e2hsOffsets` and `ereOffsets` (new, same files) give the offsets that the writers compute from the records that they write.
   `era1BlockRecords`, `era1FrontRecords`, `e2hsBlockRecords`, `e2hsBlocksRecords`, `ereProofRecord`, `ereProofRecords` and `encodeDynamicIndex` (new, same files) write the records of the blocks, the records of an era1 file before its index, and the index of an ere file.
   `EreRuns`, `ereRuns`, `EreRuns.components` and `ereFrontRecords` (new, `Execution/History/Ere.lean`) give the runs of records of the parts of an ere file, the parts that they hold and the records before the index.
   `encodedSize`, `groupStarts`, `uint64Bytes`, `int64Bytes` and `encodeIndex` (new, `Serialization/E2store.lean`) give the size of records, the start of each group of records, the 8-byte words of an index and the data of an index.
-  `decodeEra1_encodeEra1`, `decodeE2hs_encodeE2hs` and `decodeEre_encodeEre` (new, `Execution/Proofs/History`) state the round trip: if the writer succeeds, the bytes read back as the file with the offsets of the writer.
+  `decodeEra1_encodeEra1`, `decodeE2hs_encodeE2hs` and `decodeEre_encodeEre` (new, `Execution/Proofs/History`) state the round trip: contents that the reader read, written again, read back with the offsets of the writer.
+  `encodeEra1_ok_iff` (new, `Execution/Proofs/History/Era1Write.lean`) states that the era1 writer succeeds exactly when the first number is below `2^64` and every record has fewer than `2^32` bytes.
+  `encodeEre_components_difficulty` and `ereProofRecords_difficulty` (new, `Execution/Proofs/History/EreWrite.lean`) state that the ere writer reads neither the list of the parts nor the difficulty of each block.
   `readIndex_encodeIndex` (new, `Serialization/Proofs/E2store.lean`) and `readDynamicIndex_encodeDynamicIndex` (new, `Execution/Proofs/History/EreWrite.lean`) read an index back.
   `encodedSize_nil`, `encodedSize_cons`, `encodedSize_append`, `size_of_encode_eq_ok`, `le_of_mem_recordStarts`, `recordStarts_append`, `getElem?_recordStarts_append_left`, `getElem?_recordStarts_append_right`, `length_groupStarts`, `le_of_mem_groupStarts`, `getElem?_groupStarts` and `readUint_flatMap_uint64Bytes` (new, `Serialization/Proofs/E2store.lean`) give the sizes and the positions of written records and read back their words; `readInt64_bounds` and `readUint_eight_lt` (same file) are now public.
   `U256.ofNat_ofLE_toLE` (new, `Base/Proofs/U256.lean`) reads back a word written on 32 little-endian bytes.
@@ -268,6 +272,8 @@ Not yet released.
   `decodeE2hs_readBlocks` and `decodeE2hs_startingNumber_lt` (new, `Execution/Proofs/History/E2hs.lean`) give the same facts for e2hs files; `takeTriples_go`, `takeTriples_cons` and `readE2hsBlocks_link` (same file) are now public.
   `decodeEre_readBlocks`, `decodeEre_checkMerge`, `decodeEre_startingNumber_lt`, `readDynamicIndex_bounds` and `takeRun_run` (new, `Execution/Proofs/History/Ere.lean`) give the same facts for ere files, the check of the Merge, the bounds of a read index and the split of a run; `partOf_length`, `partOf_isSome`, `readEreBlock_spec`, `readEreBlock_parts`, `readEreBlocks_link`, `readEreBlocks_spec`, `readEreBlocks_each` and `mem_componentTypes` (same file) are now public.
   In Python, `encode_era1`, `encode_e2hs` and `encode_ere` (`ethlib.execution.history`) write a file from the contents that the readers give; a first number of `2^64` or more, a total difficulty of `2^256` or more or an ere proof type outside 0 to 4 raises an error.
+  So does another record with a record type of the format, and in ere a proof without a type away from block 0 of a file that starts at 0, or with a type there.
+  `era1_accumulator_root` and `ere_accumulator_root` (same module) compute the accumulator of a file from its blocks; the ere root covers only the blocks before the Merge, by the difficulty of their headers.
   `readIndex_eq_ok_iff` (`Serialization/Proofs/E2store.lean`) now states its last condition as `data = encodeIndex index`, which says the same of the bytes as the list that it replaces.
 
 - In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALLCODE with a value ([#6499](https://github.com/ethereum/EthLib/pull/6499)).

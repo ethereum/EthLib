@@ -85,20 +85,33 @@ def encodeEreOf
   -- A first number of at least `2^64` has code 0, since the index holds it in 8 bytes.
   unless startingNumber < 2 ^ 64 do
     rejectArgument none s!"a starting number of {startingNumber}, not below 2^64"
-  let blocks ← blocks.mapM fun (header, body, receipts, td, proof) => do
+  let blocks ← blocks.mapIdxM fun i (header, body, receipts, td, proof) => do
     let totalDifficulty ← td.mapM fun td => match U256.ofNat? td with
       | some td => pure td
       -- A total difficulty of at least `2^256` has code 0.
       | none => rejectArgument none s!"a total difficulty of {td}, not below 2^256"
+    -- The reader keeps the Proof record of block 0 unread in a file that starts at 0.
+    let genesis := startingNumber + i = 0
     let proof ← proof.mapM fun
-      -- A proof without a type is the record of block 0, written back as it was read.
-      | (none, data) => pure (EreProof.genesis data)
-      | (some type, object) => match ProofType.ofNat? type with
-        | some proofType => pure (EreProof.typed proofType object)
-        -- A proof type outside 0 to 4 has code 0.
-        | none => rejectArgument none s!"a proof type of {type}, not 0 to 4"
+      -- A proof without a type is that record, written back as it was read.
+      | (none, data) =>
+        if genesis then pure (EreProof.genesis data)
+        -- Elsewhere the reader reads a proof with its type, so one without a type has code 0.
+        else rejectArgument none
+          s!"a proof without a type at block {i}, not block 0 of a file that starts at 0"
+      | (some type, object) =>
+        -- There a typed proof would read back as its record, so it has code 0.
+        if genesis then
+          rejectArgument none "a proof with a type at block 0 of a file that starts at 0"
+        else match ProofType.ofNat? type with
+          | some proofType => pure (EreProof.typed proofType object)
+          -- A proof type outside 0 to 4 has code 0.
+          | none => rejectArgument none s!"a proof type of {type}, not 0 to 4"
     -- The writer does not read the difficulty, which the header holds.
     return ({ header, body, receipts, totalDifficulty, proof, difficulty := 0 } : EreBlock)
+  -- A record of a type of the ere document would break the file, so it has code 0.
+  if let some (type, _) := others.find? (ERE_TYPES.contains ·.1) then
+    rejectArgument none s!"an other record of the type {type}, a type of the ere document"
   let others := others.map fun (type, data) => ({ type, data } : Record)
   -- The writer finds the parts from the blocks, so the list of the parts is left empty.
   toResult "ere file not written"
@@ -112,7 +125,11 @@ An argument of the wrong shape has code 0.
 
 So do a first number of `2^64` or more and a total difficulty of `2^256` or more.
 
-So does an unknown proof type.
+So does an unknown proof type, and an other record with a type of the ere document.
+
+So does a proof without a type, except at block 0 of a file that starts at block 0.
+
+So does a proof with a type there, since the reader keeps that record unread.
 
 A proof object that RLP cannot hold has the code of that fault.
 
@@ -120,6 +137,40 @@ So does a record of `2^32` bytes or more. -/
 @[export eth_ere_encode]
 def encodeEreExport (args : PyValue) : Result PyValue :=
   pyExport encodeEreOf args
+
+/-- The accumulator root of the blocks of an ere file, or why they give none.
+
+Each block is its header as RLP and its total difficulty.
+
+Only the blocks before the Merge, of nonzero difficulty in their headers, are in the root. -/
+def ereAccumulatorRootOf (blocks : List (ByteArray × Option Nat)) : Result Bytes32 := do
+  let blocks ← blocks.mapIdxM fun i (header, td) => do
+    -- The root needs the total difficulty of each block.
+    let some td := td | rejectArgument none s!"no total difficulty at block {i}"
+    let some totalDifficulty := U256.ofNat? td
+      | rejectArgument none s!"a total difficulty of {td}, not below 2^256"
+    -- The difficulty of a block is the one that its header holds, as the reader takes it.
+    let difficulty ← toResult "accumulator root not computed"
+      ((ereRlpItem i header).bind fun item =>
+        (Execution.Network.headerDifficulty item).mapError (.rlp i))
+    let block : EreBlock :=
+      ⟨header, .empty, none, some totalDifficulty, none, difficulty⟩
+    return block
+  toResult "accumulator root not computed" (preMergeRoot blocks)
+
+/-- The accumulator root of the blocks of an ere file.
+
+Each block is its header as RLP and its total difficulty.
+
+An argument of the wrong shape has code 0.
+
+So do a block without a total difficulty and a total difficulty of `2^256` or more.
+
+A header that does not read, or more than 8192 blocks before the Merge, has the code of that fault.
+-/
+@[export eth_ere_accumulator_root]
+def ereAccumulatorRootExport (args : PyValue) : Result PyValue :=
+  pyExport ereAccumulatorRootOf args
 
 /-- The name of an ere file on the network `network`, or the fault of the file.
 

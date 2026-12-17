@@ -61,6 +61,9 @@ def encodeE2hsOf
     rejectArgument none s!"a starting number of {startingNumber}, not below 2^64"
   let blocks := blocks.map fun (header, proof, body, receipts) =>
     ({ header, proof, body, receipts } : E2hsBlock)
+  -- A record of a type of the e2hs document would break the file, so it has code 0.
+  if let some (type, _) := others.find? (E2HS_TYPES.contains ·.1) then
+    rejectArgument none s!"an other record of the type {type}, a type of the e2hs document"
   let others := others.map fun (type, data) => ({ type, data } : Record)
   toResult "e2hs file not written" (encodeE2hs { startingNumber, offsets := [], blocks, others })
 
@@ -68,7 +71,11 @@ def encodeE2hsOf
 
 The arguments are those that the reader gives back.
 
+The e2hs format is deprecated in favour of ere, so the writer is meant for existing archives.
+
 An argument of the wrong shape, or a first number of at least `2^64`, has code 0.
+
+So does an other record with a type of the e2hs document.
 
 A header or a proof over its SSZ limit has the code of that fault.
 

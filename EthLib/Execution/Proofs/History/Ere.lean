@@ -266,7 +266,7 @@ theorem readEreBlocks_link {start i : Nat} {before : Option (Base.Hash32 × Opti
     (h : readEreBlocks start i before (r :: rest) = .ok blocks) :
     -- The first records read as block `i`, with the parent hash in its header.
     ∃ block parent bs, readEreBlock start i r = .ok (block, parent) ∧
-      -- After a block, the parent hash is its hash.
+      -- The parent hash is the hash of the block before.
       (∀ hash tdBefore, before = some (hash, tdBefore) → parent = hash ∧
         -- Where both have one, the total difficulty adds this difficulty to the one before.
         ∀ tb v, tdBefore = some tb → block.totalDifficulty = some v →

@@ -224,6 +224,15 @@ def test_starting_number_of_65_bits_is_not_written(chain: list[E2hsBlock]) -> No
         encode_e2hs(e2hs)
 
 
+@pytest.mark.parametrize("type_", [HEADER_WITH_PROOF, RECEIPTS, BLOCK_INDEX])
+def test_other_record_of_an_e2hs_type_is_not_written(chain: list[E2hsBlock], type_: int) -> None:
+    e2hs = E2hsFile(starting_number=BLOCKS, blocks=tuple(chain), others=((type_, b"x"),))
+    message = f"an other record of the type {type_}, a type of the e2hs document"
+    with raises(E2hsError, message) as info:
+        encode_e2hs(e2hs)
+    assert info.value.code == 0
+
+
 @pytest.mark.archive(ARCHIVE)
 def test_mainnet_era_0() -> None:
     data = archives.download(ARCHIVE).read_bytes()

@@ -2274,6 +2274,9 @@ def bindings : List Binding := [
     "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, int]], " ++
       "others: list[tuple[int, bytes]], accumulator: bytes) -> bytes",
     [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
+  ⟨"era1_accumulator_root", `EthLib.Execution.History.Exports.era1AccumulatorRootOf,
+    "(blocks: list[tuple[bytes, int]]) -> bytes",
+    [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
   ⟨"e2hs_decode", `EthLib.Execution.History.Exports.decodeE2hsOf,
     "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], " ++
       "list[tuple[int, bytes]]]",
@@ -2319,6 +2322,9 @@ def bindings : List Binding := [
     "(starting_number: int, blocks: list[tuple[bytes, bytes, " ++
       "bytes | None, int | None, tuple[int | None, bytes] | None]], " ++
       "others: list[tuple[int, bytes]], accumulator: bytes | None) -> bytes",
+    [`EthLib.Execution.History.EreError], some "EreError"⟩,
+  ⟨"ere_accumulator_root", `EthLib.Execution.History.Exports.ereAccumulatorRootOf,
+    "(blocks: list[tuple[bytes, int | None]]) -> bytes",
     [`EthLib.Execution.History.EreError], some "EreError"⟩,
   ⟨"era_decode", `EthLib.Consensus.History.Exports.decodeEraOf,
     "(name: str, config: dict[str, Any] | None, data: bytes) -> " ++
