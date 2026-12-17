@@ -155,7 +155,11 @@ def serve_testing(
     check_seal: bool = True,
     pruned_access_lists: Collection[int] = (),
 ) -> list[str | None]:
-    """Answer JSON-RPC requests from a chain as serve does, and also testing_buildBlockV1."""
+    """
+    Answer requests from a chain as serve does, with the testing methods.
+
+    Each request sees the chain that the requests before it left, so a commit moves the head.
+    """
     view = (config, state, list(blocks), forkchoice, network_id, check_seal)
     return _native.rpc_serve_testing(view, list(pruned_access_lists), requests)
 

@@ -104,7 +104,7 @@ Not yet released.
   The other methods do not read the pool, so `eth_getTransactionByHash` does not find a pool transaction.
   No existing statement changes.
 - In Lean and Python, the chain view serves `testing_buildBlockV1` of execution-apis ([#6557](https://github.com/ethereum/EthLib/pull/6557)).
-  `serveTesting` (new, `Engine/Testing.lean`) answers the method, passes every other method to the view, and returns no new view.
+  `serveTesting` (new, `Engine/Testing.lean`) answers the method and passes every other method to the view.
   `buildBlock` (new, same file) builds a payload on the canonical block of the parent hash, through `buildBlockAt` (new, same file), with the payload builder of the Engine API.
   It takes exactly the given transactions, or none for `null`, and the given extra data, or none.
   `stateTransition_of_buildBlock` (new, `Engine/Proofs/Testing.lean`) shows that a block it returns sits on the first canonical block with the requested stored hash.
@@ -5140,6 +5140,25 @@ Not yet released.
   `era1_accumulator_root` and `ere_accumulator_root` (same module) compute the accumulator of a file from its blocks; the ere root covers only the blocks before the Merge, by the difficulty of their headers.
   `readIndex_eq_ok_iff` (`Serialization/Proofs/E2store.lean`) now states its last condition as `data = encodeIndex index`, which says the same of the bytes as the list that it replaces.
 
+- In Lean and Python, the chain view serves `testing_commitBlockV1` of execution-apis, which builds a block on the head and makes it the new head ([#6582](https://github.com/ethereum/EthLib/pull/6582)).
+  `serveTesting`, `answerTesting` and `dispatchTesting` (`Engine/Testing.lean`) now return the view after the request with the response; a caller that reads only the response takes the first component.
+  A batch answers each request on the view that the one before it left.
+  The export `eth_rpc_serve_testing` and its Python wrapper `serve_testing` keep their signatures, but now answer each request on the chain that the requests before it left, where they answered each one on the same chain before.
+  `commitBlock` (new, `Engine/Testing.lean`) builds through `buildBlockAt` at `ChainView.headIndex` (new, `Execution/Rpc/View.lean`), and appends the record of the block with `ChainView.pushHead` (new, same file), which also drops the pending block and any side block with the same hash.
+  `buildOnParams` (new, `Engine/Testing.lean`) reads the attributes, the transactions and the extra data, for `buildBlockParams` and for `commitBlockParams` (new, same file), which takes the head as parent.
+  `ChainView.head_eq_getElem` and `ChainView.follows_of_ofRun` (new, `Execution/Proofs/Rpc/View.lean`) show that the head is the canonical block at the head index, and that a record of a run follows its chain when its block passes the transition.
+  `commitBlock_eq_ok` (new, `Engine/Proofs/Testing.lean`) shows that a commit that succeeds appends one block, the one that a build on the head gives.
+  The record holds the hash of its header, and the block follows the old head by the state transition.
+  `commitBlock_head` (new, same file) shows that, on a valid view, the new head has the old head as parent and is numbered one above it.
+  `valid_commitBlock`, `valid_answerTesting` and `valid_serveTesting` (new, same file) show that every answer keeps a valid view valid.
+  `dispatchTesting_view` (new, same file) shows that only a commit that succeeds changes the view, and that it answers the hash of the new head.
+  `buildOnParams_parentHash` and `commitBlockParams_parentHash` (new, same file) show that the parameters keep the given parent hash, and that a commit names the head.
+  `dispatchTesting_error` (new, same file) shows that a method that fails, a commit included, leaves the view as it was.
+  `buildBlockAt_eq_ok` (new, same file) gives the contents of a block built at an index, so the fields of a committed block follow too.
+  `checkBlock_seal_of_paris_le` and `stateTransition_seal_of_paris_le` (new, `Execution/Proofs/Blocks/Transition.lean`) show that from Paris the checks and the transition of a block do not depend on the seal flag.
+  The four commit files of execution-apis that need no transaction pool run in order on one view.
+  `buildBlockParams` now reads the parent hash before the other parameters, so a request with several bad parameters may get another message.
+  No existing theorem statement changes.
 - In Lean, under synchrony, the block checks of an honest receiver pass on a timely honest block, unless the receiver's finalized checkpoint is off the parent's chain or roots collide ([#6555](https://github.com/ethereum/EthLib/pull/6555)).
   So the head theorems of an honest proposal no longer assume that the receiver's block checks pass; they assume only that the handler finishes a block whose checks pass.
   `ProposalAt.validateOnBlock_ok_of_synchronous` (new, `Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) shows that an up-to-date receiver, `Δ` after the proposal, holds a block at its root or validates it.

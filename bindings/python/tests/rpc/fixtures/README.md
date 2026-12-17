@@ -70,15 +70,12 @@ The tests also check how the reader reads that block parameter.
 
 ## Methods that are not vendored
 
-The source has six method directories under `tests/` that EthLib does not vendor.
-Five of them answer from state of the node that the test chain alone does not fix:
+The source has five method directories under `tests/` that EthLib does not vendor.
+They answer from state of the node that the test chain alone does not fix:
 
 - `eth_gasPrice` and `eth_maxPriorityFeePerGas` read the gas price oracle of the node;
 - `eth_syncing` reads the sync state of the node;
 - `net_listening` and `net_peerCount` read the peers of the node.
-
-`testing_commitBlockV1` builds a new block and makes it the head.
-The chain view only reads the chain, so it does not serve this method.
 
 ## The build fixtures
 
@@ -87,6 +84,15 @@ EthLib vendors three of them.
 It leaves out `build-block-from-mempool.io`, which takes its transactions from the transaction pool of the node.
 
 The file with an invalid transaction expects code -32000, which the method does not list; the tests compare only that code.
+
+## The commit fixtures
+
+The files of `testing_commitBlockV1` build a block on the head and make it the new head.
+They run in the order of their names on one node, as the notes on ordering in `tools/testgen/generators.go` of the source say, so each starts from the head that the file before it left.
+EthLib vendors four of them, and the tests run them in that order on one chain view.
+It leaves out `commit-block-z-from-mempool.io`, which takes its transactions from the transaction pool of the node.
+
+The file with an invalid transaction expects code -32000 too, and the head that it reads afterwards is the head before the call.
 
 ## The transaction pool fixtures
 

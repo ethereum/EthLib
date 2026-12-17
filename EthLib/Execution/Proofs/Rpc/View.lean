@@ -131,6 +131,28 @@ theorem resolve_mem {v : ChainView} {p : BlockParam} {r : BlockRecord}
     obtain rfl : v.lowest = r := by simpa [ChainView.resolve, ChainView.byTag] using h
     exact .inl (List.mem_append_left _ (List.head_mem _))
 
+/-- The head is the canonical block at the index of the head. -/
+theorem head_eq_getElem (v : ChainView) : v.head = v.canonical[v.headIndex.1] := by
+  simp [ChainView.head, ChainView.headIndex, List.getLast_eq_getElem]
+
+/-- The record that a run of a body gives follows its chain, when the block passes the transition.
+-/
+theorem follows_of_ofRun {chain : BlockChain} {checkSeal : Bool} {fork : Fork}
+    {block : Block fork Execution.Transactions.Transaction} {hash : Hash32}
+    {state : Execution.State.State} {r : BlockRecord}
+    (hs : stateTransition chain block checkSeal = .ok state)
+    (h : BlockRecord.ofRun chain block hash state = .ok r) : Follows chain checkSeal r := by
+  unfold BlockRecord.ofRun at h
+  cases hrun : runBody chain block with
+  | error e => simp [hrun, bind, Except.bind] at h
+  | ok result =>
+    simp only [hrun, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    refine ⟨hs, result, hrun, rfl, rfl, fun bal hbal => ?_⟩
+    simp only [Option.map_eq_some_iff] at hbal
+    obtain ⟨_, -, rfl⟩ := hbal
+    rfl
+
 /-- The last recent block of the chain after the canonical block at index `i` is that block. -/
 theorem chainAt_getLast {v : ChainView} (i : Nat) (hi : i < v.canonical.length) :
     (v.chainAt i hi).recent.getLast? = some v.canonical[i].recent := by
@@ -182,8 +204,7 @@ theorem Valid.resolve_number {v : ChainView} {checkSeal : Bool} (hv : v.Valid ch
     ∃ r, v.resolve (.number n) = .ok (some r) := by
   have hlen := v.nonempty
   have hpos : 0 < v.canonical.length := List.length_pos_iff.mpr hlen
-  have hhead : v.head = v.canonical[v.canonical.length - 1] := by
-    simp [ChainView.head, List.getLast_eq_getElem]
+  have hhead : v.head = v.canonical[v.canonical.length - 1] := v.head_eq_getElem
   have hlast := hv.number (v.canonical.length - 1) (by omega)
   rw [hhead, hlast] at hhigh
   have hi : n - v.lowest.block.header.number < v.canonical.length := by omega
