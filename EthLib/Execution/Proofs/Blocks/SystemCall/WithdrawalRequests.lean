@@ -1,13 +1,14 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
-public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests.Record
+public import EthLib.Execution.Proofs.Blocks.SystemCall.AmountBytes
 public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueTail
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddCost
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddPath
 public import EthLib.Execution.Proofs.Evm.Logic.MeterCost
+public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests.Record
 
 /-!
 # Proofs: the withdrawal request contract of EIP-7002 does what its EIP describes
@@ -218,17 +219,21 @@ theorem feePathCode_CODE :
     byte3 := by evm_code [CODE, CODE_NUMBER_eq] }
 
 /-- The code starts its system call from byte 203, for at most 16 requests. -/
-theorem dequeueStartCode_CODE : DequeueStartCode CODE 0xcb MAX_WITHDRAWAL_REQUESTS_PER_BLOCK where
+theorem dequeueStartCode_CODE : DequeueStartCode CODE 0xcb 1 MAX_WITHDRAWAL_REQUESTS_PER_BLOCK where
   size_le := by simp [CODE, NatCode.size_ofNat]
-  dest_lt := by decide
+  width_pos := by decide
+  width_le := by decide
   max_lt := by decide
-  byte := DequeueStartCode.byte_ofNat (by decide +kernel)
+  dest_lt := by decide
+  before := DequeueStartCode.before_ofNat (by decide +kernel)
+  pushOp := by evm_code [CODE, CODE_NUMBER_eq]
+  after := DequeueStartCode.after_ofNat (by decide +kernel)
   push1 := by evm_code [CODE, CODE_NUMBER_eq]
   push4 := by evm_code [CODE, CODE_NUMBER_eq]
-  push11 := by evm_code [CODE, CODE_NUMBER_eq, MAX_WITHDRAWAL_REQUESTS_PER_BLOCK]
-  push14 := by evm_code [CODE, CODE_NUMBER_eq]
-  push18 := by evm_code [CODE, CODE_NUMBER_eq, MAX_WITHDRAWAL_REQUESTS_PER_BLOCK]
-  dest20 := by evm_dest [CODE, CODE_NUMBER_eq]
+  pushMax := by evm_code [CODE, CODE_NUMBER_eq, MAX_WITHDRAWAL_REQUESTS_PER_BLOCK]
+  pushDest := by evm_code [CODE, CODE_NUMBER_eq]
+  pushMax' := by evm_code [CODE, CODE_NUMBER_eq, MAX_WITHDRAWAL_REQUESTS_PER_BLOCK]
+  dest := by evm_dest [CODE, CODE_NUMBER_eq]
 
 /-- The code ends its system call from byte 387, for a target of 2 and records of 76 bytes. -/
 theorem dequeueTailCode_CODE : DequeueTailCode CODE 387 2 76 where
@@ -286,6 +291,11 @@ theorem addPathCode_CODE : AddPathCode CODE 0 2 56 where
       (by simp; omega)
   pushSize := by evm_code [CODE, CODE_NUMBER_eq]
   pushLog := by evm_code [CODE, CODE_NUMBER_eq]
+
+/-- The code writes the amount of a record little-endian from byte 317. -/
+theorem amountBytesCode_CODE : AmountBytesCode CODE 317 where
+  size_le := by simp [CODE, NatCode.size_ofNat]
+  byte := AmountBytesCode.byte_ofNat (by decide +kernel)
 
 /-! The proofs read the code through the equation above, never by unfolding it.
 
@@ -493,7 +503,6 @@ private theorem deq_amount {S : TransactionState} {ss : Substate} {M R : ByteArr
         g' S ss returnData) Q) :
     Spec fork (At CODE message 308 [v, o, BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S
       ss returnData) Q := by
-  have hD : Holds M (76 * k + 76) ⟨([] : List UInt8).toArray⟩ := holds_empty (by omega)
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
@@ -503,79 +512,16 @@ private theorem deq_amount {S : TransactionState} {ss : Substate} {M R : ByteArr
   evm_step [CODE, CODE_NUMBER_eq]
   have h68 : (add 16#256 o).toNat = 76 * k + 68 := toNat_add_ofNat_of_lt ho (by omega)
   generalize add 16#256 o = o' at h68 ⊢
+  -- The eight bytes of the amount, the low 8 bytes of the word shifted right by 64 bits.
+  refine amountBytesCode_CODE.spec (Nat.le_trans (by decide) hfork) h68 (by omega) hR hRs
+    (holds_empty (by omega)) (by simp) (by omega) fun M' hR' hs' => ?_
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    (toNat_add_ofNat_of_lt h68 (by omega)) hR (by omega) hD (by omega) (by omega)
-    fun M₄ hR₄ hD₄ hs₄ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    (toNat_add_ofNat_of_lt h68 (by omega)) hR₄ (by omega) hD₄ (by omega) (by omega)
-    fun M₅ hR₅ hD₅ hs₅ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    (toNat_add_ofNat_of_lt h68 (by omega)) hR₅ (by omega) hD₅ (by omega) (by omega)
-    fun M₆ hR₆ hD₆ hs₆ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    (toNat_add_ofNat_of_lt h68 (by omega)) hR₆ (by omega) hD₆ (by omega) (by omega)
-    fun M₇ hR₇ hD₇ hs₇ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    (toNat_add_ofNat_of_lt h68 (by omega)) hR₇ (by omega) hD₇ (by omega) (by omega)
-    fun M₈ hR₈ hD₈ hs₈ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    (toNat_add_ofNat_of_lt h68 (by omega)) hR₈ (by omega) hD₈ (by omega) (by omega)
-    fun M₉ hR₉ hD₉ hs₉ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    (toNat_add_ofNat_of_lt h68 (by omega)) hR₉ (by omega) hD₉ (by omega) (by omega)
-    fun M₁₀ hR₁₀ hD₁₀ hs₁₀ => ?_
-  refine mstore8_step (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
-    h68 hR₁₀ (by omega) hD₁₀ (by omega) (by omega) fun M₁₁ hR₁₁ hD₁₁ hs₁₁ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  rw [amount_bytes] at hD₁₁
+  rw [extract_wordBytes_shr, ByteArray.append_empty] at hR'
   exact Spec.reshape (s' := [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, r2, tail])
-    (by rw [add, BitVec.ofNat_add_ofNat, Nat.add_comm]) rfl rfl
-    (next M₁₁ _ (hR₁₁.append (by rw [Nat.zero_add, hRs]; exact hD₁₁)) (by omega) (by omega))
+    (by rw [add, BitVec.ofNat_add_ofNat, Nat.add_comm]) rfl rfl (next M' _ hR' hs' (by omega))
 
 /-- From the head of the loop at byte 225, one run writes the record `k` places after the head.
 
@@ -713,9 +659,10 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
       WritesStorage message.currentTarget (afterDequeue 16 2 r) S evm.state := by
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 16 r ≤ 16 := Nat.min_le_right _ _
-  have hdg := deqGas_le hc2
+  have hdg := deqGas_le 9000 hc2
   -- Memory holds the records so far, in whole words.
-  refine deq_loop (fun k M => Holds M 0 (taken record r k) ∧ M.size % 32 = 0) deq_exit
+  refine deq_loop 9000 (fun k M => Holds M 0 (taken record r k) ∧ M.size % 32 = 0)
+    deq_exit
     (fun hk hread hM hg next => deq_body hfork hk hc2 hread hM.1 hM.2 hg
       fun M' S' g' ss' h1 h2 hw hg' => next M' S' g' ss' ⟨h1, h2⟩ hw hg')
     (numDequeued 16 r) (by omega) hr ⟨holds_empty (Nat.le_refl _), rfl⟩ (by omega)

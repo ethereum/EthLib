@@ -58,6 +58,10 @@ class StatementComments(unittest.TestCase):
         text = "theorem t (h : True) : True := by\n" + "  trivial\n" * 10
         self.assertEqual(statements(text), [])
 
+    def test_structure_instance_fields_do_not_count(self):
+        text = "theorem t : S where\n" + "  f := trivial\n" * 10
+        self.assertEqual(statements(text), [])
+
 
 class LineLength(unittest.TestCase):
     def test_limit(self):
