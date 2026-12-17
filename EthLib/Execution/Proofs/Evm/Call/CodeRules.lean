@@ -202,14 +202,28 @@ private theorem keepsCodeRules_depositCode {state prepared : TransactionState}
   · exact (hprep.trans hk).trans (.setCode hrules hs)
 
 /-- By induction on gas, calls and creations keep the rules of the written codes. -/
-private theorem keepsCodeRules_induction [LawfulGasMeter Meter] (n : Nat) :
+private theorem keepsCodeRules_induction [LawfulGasMeter Meter]
+    -- The gas of the message.
+    (n : Nat) :
+    -- The first part covers every call, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The call ends with `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- Each code written at the end was written before, or meets the rules of the fork.
         KeepsCodeRules (CodeRules fork) state ended.val.state) ∧
+    -- The second part covers every creation, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The creation ends with `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- Each code written at the end was written before, or meets the rules of the fork.
         KeepsCodeRules (CodeRules fork) state ended.val.state) :=
   (stepRules_keepsCodeRules (CodeRules fork)).processMessage
     (M := fun _ state _ _ ended => KeepsCodeRules (CodeRules fork) state ended.state)

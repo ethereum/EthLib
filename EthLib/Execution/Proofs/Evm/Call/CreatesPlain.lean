@@ -120,26 +120,30 @@ theorem code_size_ne_zero_of_step_child {evm caller : Evm fork Meter} {message :
   · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
     cases h
 
-/-- A message that a step sends meets the hypothesis that its kind of message asks for.
-
-A call runs code only at an account with a nonce or code.
-
-A creation goes to an address with no nonce or code.
-
-The step must run code only at an account with a nonce or code, and its caller must keep them. -/
+/-- A message that a step sends meets the hypothesis that its kind of message asks for. -/
 theorem childRelByKind_of_step
+    -- The relations of a call and of a creation with the frame that ends it.
     {Mcall Mcreate : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
+    -- The frame, the caller, the child, the message and the resume function of the step.
     {evm caller child : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hinv : CodeAtNonceOrCode evm) (h : step fork evm = .ok (.child caller message resume))
+    -- The frame runs code only at an account with a nonce or code.
+    (hinv : CodeAtNonceOrCode evm)
+    -- The step sends `message` from the frame `caller`.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The caller lowers no nonce, and keeps a nonce or code wherever the frame has one.
     (hcaller : KeepsNonceOrCode evm.state caller.state)
+    -- The child meets the relation of its kind under the hypothesis that this kind asks for.
     (hchild : ChildRelByKind
+      -- A call meets its relation when it runs code only at an account with a nonce or code.
       (fun message state substate meter ended =>
         (message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget) →
           Mcall message state substate meter ended)
+      -- A creation meets its relation when it goes to an address with no nonce or code.
       (fun message state substate meter ended =>
         ¬HasNonceOrCode state message.currentTarget → Mcreate message state substate meter ended)
       caller message child) :
+    -- The child meets the relation of its kind with no extra hypothesis.
     ChildRelByKind Mcall Mcreate caller message child := by
   have hcur : HasNonceOrCode evm.state evm.message.currentTarget :=
     hinv (code_size_ne_zero_of_step_child h)

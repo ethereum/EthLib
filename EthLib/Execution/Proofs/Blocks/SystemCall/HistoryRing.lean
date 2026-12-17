@@ -70,13 +70,23 @@ theorem goodAt_of_writesStorage {S tx : TransactionState} {number : Nat} {word :
   exact hring slot hslot
 
 /-- The frame of a call that runs the code, from the system address or not, at any gas. -/
-private theorem hoare_frame (hyp : CodeHyp CODE) (hfork : .shapella ≤ fork)
+private theorem hoare_frame
+    -- The hash of the code is not that of the empty code, and the code names no delegate.
+    (hyp : CodeHyp CODE)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The message, the state and the substate of the frame.
     {message : Message fork}
     {state : TransactionState} {substate : Substate}
+    -- The contract holds its code and its storage is a ring.
     (good : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring state)
+    -- The frame runs at the address of the contract, with gas `g`.
     (hat : message.currentTarget = HISTORY_STORAGE_ADDRESS) {g : Nat}
+    -- The gas is at least 30,000 times the storage gas factor of the fork.
     (hg : 30000 * storageGasScale fork ≤ g) :
+    -- From the start of the code, the steps from gas-monotone frames reach a frame `z`.
     HoareG fork (At CODE message 0 [] .empty g state substate .empty) fun z =>
+      -- The frame `z` has stopped with the code and the ring kept, or `z` is stuck.
       (z.running = false ∧ GoodAt HISTORY_STORAGE_ADDRESS CODE Ring z.state) ∨ Stuck z := by
   have hscale := one_le_storageGasScale fork
   -- The account of the contract exists, since it holds code.

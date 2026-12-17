@@ -211,24 +211,37 @@ set_option hygiene false in
 local macro "head_code" : tactic => `(tactic| evm_code [hc.head, hl, ne_eq, Nat.reduceEqDiff,
   Nat.reduceLeDiff, not_false_eq_true, ADD_HEAD_NUMBER, Nat.add_assoc])
 
-/-- From byte `o + 143`, the code counts the request, stores the caller and the first input word.
-
-It reaches byte `o + 175` with the slot of the next word and the tail.
-
-It spends at most 72,200 gas, five times that from Glamsterdam. -/
-theorem head_then (hc : AddPathCode code o n size) {S : TransactionState} {ss : Substate}
-    {g : Nat} {Q : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+/-- From byte `o + 143`, the code counts the request, stores the caller and the first input word. -/
+theorem head_then
+    -- The code holds the add path of `n` input words and `size` bytes, at offset `o`.
+    (hc : AddPathCode code o n size)
+    -- The state, the substate, the gas and the postcondition.
+    {S : TransactionState} {ss : Substate} {g : Nat} {Q : Evm fork Nat → Prop}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame is not static.
+    (hstatic : message.isStatic = false)
+    -- The account of the contract exists in the state `S`.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The frame has at least 100,000 gas, five times that from Glamsterdam.
     (hgas : 100000 * storageGasScale fork ≤ g)
-    (next : ∀ S' g' ss', WritesStorage message.currentTarget
+    -- Every run on from byte `o + 175` that starts as below meets `Q`.
+    (next : ∀ S' g' ss',
+      -- Only the contract storage changes: the count plus one, the caller, the first input word.
+      WritesStorage message.currentTarget
         (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
           (storageOf S message.currentTarget) 2) S S' →
+      -- The account of the contract still exists.
       (S'.getAccountOptional message.currentTarget).isSome = true →
-      g ≤ g' + 72200 * storageGasScale fork → ss'.logs = ss.logs →
+      -- At most 72,200 gas is spent, five times that from Glamsterdam.
+      g ≤ g' + 72200 * storageGasScale fork →
+      -- The logs stay.
+      ss'.logs = ss.logs →
+      -- The stack holds the slot of the next word, then the tail.
       Spec fork (At code message (o + 175)
         [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) + BitVec.ofNat 256 2,
           storageOf S message.currentTarget 3] .empty g' S' ss' returnData) Q) :
+    -- The run from byte `o + 143`, with an empty stack and no memory, meets `Q`.
     Spec fork (At code message (o + 143) [] .empty g S ss returnData) Q := by
   have hscale := one_le_storageGasScale fork
   have hl : ∀ i, i < 203 → o + i < code.size := fun i h => by have := hc.size_le; omega
@@ -312,29 +325,52 @@ set_option hygiene false in
 local macro "word_code" : tactic => `(tactic| evm_code [hw, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, ADD_WORD_NUMBER, Nat.add_assoc])
 
-/-- From byte `o + 175 + 8 * (j - 1)`, the code stores the word `j` of the input.
-
-It goes to the slot `j + 1` of the request.
-
-It reaches the block of the next word, for at most 22,200 gas, five times that from Glamsterdam. -/
-theorem word_then (hc : AddPathCode code o n size) {j : Nat} (hj1 : 1 ≤ j) (hj2 : j + 2 ≤ n)
+/-- From byte `o + 175 + 8 * (j - 1)`, the code stores the word `j` of the input. -/
+theorem word_then
+    -- The code holds the add path of `n` input words and `size` bytes, at offset `o`.
+    (hc : AddPathCode code o n size)
+    -- The position of a word of the input.
+    {j : Nat}
+    -- The word `j` is not the first word of the input.
+    (hj1 : 1 ≤ j)
+    -- The word `j` is not the last word of the input.
+    (hj2 : j + 2 ≤ n)
+    -- The states, the substates, the gas and the postcondition.
     {S S' : TransactionState} {ss ss' : Substate} {g g' : Nat} {Q : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame is not static.
+    (hstatic : message.isStatic = false)
+    -- The starting gas `g` is at least 25,000 times `n + 4`, five times that from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
+    -- Only the contract storage changes in `S'`: the count plus one, the first `j + 1` words.
     (hw' : WritesStorage message.currentTarget
       (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
         (storageOf S message.currentTarget) (j + 1)) S S')
+    -- The account of the contract exists in the state `S'`.
     (hacc : (S'.getAccountOptional message.currentTarget).isSome = true)
-    (hg : g ≤ g' + storageGasScale fork * (50000 + 22200 * j)) (hlogs : ss'.logs = ss.logs)
-    (next : ∀ S'' g'' ss'', WritesStorage message.currentTarget
+    -- At most 50,000 plus 22,200 times `j` gas is spent, five times that from Glamsterdam.
+    (hg : g ≤ g' + storageGasScale fork * (50000 + 22200 * j))
+    -- The logs are those of the start.
+    (hlogs : ss'.logs = ss.logs)
+    -- Every run on from the block of the next word that starts as below meets `Q`.
+    (next : ∀ S'' g'' ss'',
+      -- The contract also holds the word `j` of the input, in the slot `j + 1` of the request.
+      WritesStorage message.currentTarget
         (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
           (storageOf S message.currentTarget) (j + 2)) S S'' →
+      -- The account of the contract still exists.
       (S''.getAccountOptional message.currentTarget).isSome = true →
-      g ≤ g'' + storageGasScale fork * (50000 + 22200 * (j + 1)) → ss''.logs = ss.logs →
+      -- At most 50,000 plus 22,200 times `j + 1` gas is spent, five times that from Glamsterdam.
+      g ≤ g'' + storageGasScale fork * (50000 + 22200 * (j + 1)) →
+      -- The logs stay.
+      ss''.logs = ss.logs →
+      -- The stack holds the slot of the next word, then the tail.
       Spec fork (At code message (o + 175 + 8 * j)
         [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) +
           BitVec.ofNat 256 (j + 2), storageOf S message.currentTarget 3] .empty g'' S'' ss''
           returnData) Q) :
+    -- The run from the block of the word `j`, with the slot of that word and the tail, meets `Q`.
     Spec fork (At code message (o + 175 + 8 * (j - 1))
       [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) +
         BitVec.ofNat 256 (j + 1), storageOf S message.currentTarget 3] .empty g' S' ss'
@@ -407,24 +443,38 @@ set_option hygiene false in
 local macro "log_code" : tactic => `(tactic| evm_code [hlg, hl2, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, ADD_LOG_NUMBER, Nat.add_assoc])
 
-/-- From byte `o + 175 + 8 * (n - 2)`, the code stores the last word, logs the request and stops.
-
-The tail grows by one, and the request is added. -/
-theorem last_then (hc : AddPathCode code o n size) {S S' : TransactionState} {ss ss' : Substate}
-    {g g' : Nat} (hfork : .shapella ≤ fork)
-    (hstatic : message.isStatic = false) (hsize : message.data.size = size)
+/-- From byte `o + 175 + 8 * (n - 2)`, the code stores the last word, logs the request and stops. -/
+theorem last_then
+    -- The code holds the add path of `n` input words and `size` bytes, at offset `o`.
+    (hc : AddPathCode code o n size)
+    -- The states, the substates and the gas.
+    {S S' : TransactionState} {ss ss' : Substate} {g g' : Nat}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame is not static.
+    (hstatic : message.isStatic = false)
+    -- The input has `size` bytes.
+    (hsize : message.data.size = size)
+    -- The starting gas `g` is at least 25,000 times `n + 4`, five times that from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
+    -- Only the contract storage changes in `S'`: the count plus one, the first `n` words.
     (hw' : WritesStorage message.currentTarget
       (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
         (storageOf S message.currentTarget) n) S S')
+    -- The account of the contract exists in the state `S'`.
     (hacc : (S'.getAccountOptional message.currentTarget).isSome = true)
+    -- At most 50,000 plus 22,200 times `n - 1` gas is spent, five times that from Glamsterdam.
     (hg : g ≤ g' + storageGasScale fork * (50000 + 22200 * (n - 1)))
+    -- The logs are those of the start.
     (hlogs : ss'.logs = ss.logs) :
+    -- The run from the block of the last word, with its slot and the tail, stops as below.
     Spec fork (At code message (o + 175 + 8 * (n - 2))
       [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) + BitVec.ofNat 256 n,
         storageOf S message.currentTarget 3] .empty g' S' ss' returnData) fun evm =>
+      -- The request is added: its words are stored, the tail grows by one, and it is logged.
       Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
         (requestLog message.caller message.data) S ss evm ∧
+      -- At most 25,000 times `n + 4` gas is spent in all, five times that from Glamsterdam.
       g ≤ evm.gas + 25000 * storageGasScale fork * (n + 4) := by
   have hscale := one_le_storageGasScale fork
   have h9 := hc.le_eight
@@ -542,24 +592,47 @@ theorem last_then (hc : AddPathCode code o n size) {S S' : TransactionState} {ss
   · rw [hss, hlog2]
     simp only [hl1, hlogs]
 
-/-- From the block of the word `j`, the code adds the request.
-
-`k` middle words are left, the word `j` included. -/
-theorem words_then (hc : AddPathCode code o n size) {S : TransactionState} {ss : Substate}
-    {g : Nat} (hfork : .shapella ≤ fork)
-    (hstatic : message.isStatic = false) (hsize : message.data.size = size)
-    (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g) (k : Nat) :
-    ∀ j, j + k + 1 = n → 1 ≤ j → ∀ S' g' ss', WritesStorage message.currentTarget
-      (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
-        (storageOf S message.currentTarget) (j + 1)) S S' →
+/-- From the block of the word `j`, the code adds the request. -/
+theorem words_then
+    -- The code holds the add path of `n` input words and `size` bytes, at offset `o`.
+    (hc : AddPathCode code o n size)
+    -- The state, the substate and the gas.
+    {S : TransactionState} {ss : Substate} {g : Nat}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame is not static.
+    (hstatic : message.isStatic = false)
+    -- The input has `size` bytes.
+    (hsize : message.data.size = size)
+    -- The starting gas `g` is at least 25,000 times `n + 4`, five times that from Glamsterdam.
+    (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
+    -- The number of middle words left.
+    (k : Nat) :
+    -- For each word `j` with `k` middle words left, the word `j` included.
+    ∀ j, j + k + 1 = n →
+      -- The word `j` is not the first of the input.
+      1 ≤ j →
+      -- For each state, gas and substate of the frame at the block of the word `j`.
+      ∀ S' g' ss',
+      -- Only the contract storage changes in `S'`: the count plus one, the first `j + 1` words.
+      WritesStorage message.currentTarget
+        (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
+          (storageOf S message.currentTarget) (j + 1)) S S' →
+      -- The account of the contract exists in the state `S'`.
       (S'.getAccountOptional message.currentTarget).isSome = true →
-      g ≤ g' + storageGasScale fork * (50000 + 22200 * j) → ss'.logs = ss.logs →
+      -- At most 50,000 plus 22,200 times `j` gas is spent, five times that from Glamsterdam.
+      g ≤ g' + storageGasScale fork * (50000 + 22200 * j) →
+      -- The logs are those of the start.
+      ss'.logs = ss.logs →
+      -- The run from the block of the word `j`, with its slot and the tail, stops as below.
       Spec fork (At code message (o + 175 + 8 * (j - 1))
         [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) +
           BitVec.ofNat 256 (j + 1), storageOf S message.currentTarget 3] .empty g' S' ss'
           returnData) fun evm =>
+        -- The request is added: its words are stored, the tail grows by one, and it is logged.
         Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
           (requestLog message.caller message.data) S ss evm ∧
+        -- At most 25,000 times `n + 4` gas is spent in all, five times that from Glamsterdam.
         g ≤ evm.gas + 25000 * storageGasScale fork * (n + 4) := by
   induction k with
   | zero =>
@@ -576,12 +649,19 @@ theorem words_then (hc : AddPathCode code o n size) {S : TransactionState} {ss :
     have h := ih (j + 1) (by omega) (by omega) S'' g'' ss'' hw' hacc' hg' hlogs'
     rwa [Nat.add_sub_cancel] at h
 
-/-- From byte `o + 143`, the code adds the request of the caller and the input.
-
-It stores the words of the request at the tail of the queue, and logs the caller and the input. -/
-theorem spec_add (hc : AddPathCode code o n size) {S : TransactionState} {ss : Substate} {g : Nat}
-    (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+/-- From byte `o + 143`, the code adds the request of the caller and the input. -/
+theorem spec_add
+    -- The code holds the add path of `n` input words and `size` bytes, at offset `o`.
+    (hc : AddPathCode code o n size)
+    -- The state, the substate and the gas.
+    {S : TransactionState} {ss : Substate} {g : Nat}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame is not static.
+    (hstatic : message.isStatic = false)
+    -- The account of the contract exists in the state `S`.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The input has `size` bytes.
     (hsize : message.data.size = size)
     -- The frame has 25,000 gas for each of the `n + 3` writes of the storage.
     --
@@ -591,6 +671,7 @@ theorem spec_add (hc : AddPathCode code o n size) {S : TransactionState} {ss : S
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At code message (o + 143) [] .empty g S ss returnData) fun evm =>
+      -- The request is stored at the tail of the queue, and the caller and the input are logged.
       Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
         (requestLog message.caller message.data) S ss evm ∧
       -- The run spends at most that gas.

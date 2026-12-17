@@ -183,11 +183,16 @@ theorem fee_loop {S : TransactionState} {ss : Substate} {e m g : Nat} {Q : Evm f
   exact next g' (by omega) evm hat
 
 /-- A call from another address reaches byte `o + 135` with the fee, or reverts on the inhibitor. -/
-theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
+theorem spec_fee
+    -- The bound on the steps of the loop of the fee, and the postcondition.
+    {m : Nat} {Q : Evm fork Nat → Prop}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
         (effectiveExcess target (storageOf state message.currentTarget)) m)
+    -- The frame has at least 4,400 gas, and 87 more for each step of the loop.
     (hgas : 4400 + 87 * m ≤ gas)
     -- The revert while the inhibitor holds meets `Q`.
     (hrev : storageOf state message.currentTarget 0 = EXCESS_INHIBITOR →
@@ -200,6 +205,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
           (effectiveExcess target (storageOf state message.currentTarget))
           REQUEST_FEE_UPDATE_FRACTION (by decide))]
         .empty g (readExcessAndCount state message.currentTarget) ss returnData) Q) :
+    -- The run from byte `o + 26`, with an empty stack and no memory, meets `Q`.
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData) Q := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have ht := hc.target_lt
@@ -273,14 +279,22 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
         hcont hinh g' _ (by omega) (hl₂.trans hl₁)
 
 /-- A call from another address, whose input is not `size` bytes, gets the fee or reverts. -/
-theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data.size ≠ size)
+theorem spec_getFee
+    -- The bound on the steps of the loop of the fee.
+    {m : Nat}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The input is not `size` bytes.
+    (hsize : message.data.size ≠ size)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
     (hbound : message.data.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
         (effectiveExcess target (storageOf state message.currentTarget)) m)
+    -- The frame has at least 4,500 gas, and 87 more for each step of the loop.
     (hgas : 4500 + 87 * m ≤ gas) :
+    -- The run from byte `o + 26`, with an empty stack and no memory, ends as below.
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData)
       -- The frame returns the fee as a word or reverts with no output.
       --
@@ -340,12 +354,18 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
       exact hread _ _ h
 
 /-- A call from another address with `size` bytes of input reaches byte `o + 158` with the fee. -/
-theorem spec_input {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
+theorem spec_input
+    -- The bound on the steps of the loop of the fee, and the postcondition.
+    {m : Nat} {Q : Evm fork Nat → Prop}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The input is `size` bytes.
     (hsize : message.data.size = size)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
         (effectiveExcess target (storageOf state message.currentTarget)) m)
+    -- The frame has at least 4,500 gas, and 87 more for each step of the loop.
     (hgas : 4500 + 87 * m ≤ gas)
     -- The revert while the inhibitor holds meets `Q`.
     (hrev : storageOf state message.currentTarget 0 = EXCESS_INHIBITOR →
@@ -358,6 +378,7 @@ theorem spec_input {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ 
           (effectiveExcess target (storageOf state message.currentTarget))
           REQUEST_FEE_UPDATE_FRACTION (by decide))]
         .empty g (readExcessAndCount state message.currentTarget) ss returnData) Q) :
+    -- The run from byte `o + 26`, with an empty stack and no memory, meets `Q`.
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData) Q := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hz : equal (BitVec.ofNat 256 size) (BitVec.ofNat 256 message.data.size) ≠ 0 := by
@@ -478,16 +499,28 @@ local macro "tail_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.
   Nat.reduceLeDiff, not_false_eq_true, BUILDER_TAIL_NUMBER, Nat.add_assoc])
 
 /-- From `o + 29`, the code writes the excess of EIP-8282, resets the count, and returns records. -/
-theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
-    {x : U256} (hfork : .shapella ≤ fork)
+theorem spec_excess
+    -- The state, the substate, the memory, the gas and the number of records `x`.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
+    {x : U256}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame is not static.
     (hstatic : message.isStatic = false)
+    -- The account of the contract exists in the state `S`.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The previous excess plus the count of the block is less than `2^256`.
     (hb : previousExcess (storageOf S message.currentTarget 0) +
       (storageOf S message.currentTarget 1).toNat < 2 ^ 256)
+    -- The input has fewer than `2^256` bytes.
     (hdata : message.data.size < 2 ^ 256)
+    -- Memory has at least `size` times `x` bytes, the product taken as a word.
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
+    -- The frame has at least 60,000 gas, five times that from Glamsterdam.
     (hg : 60000 * storageGasScale fork ≤ g) :
+    -- The run from byte `o + 29`, with `x` alone on the stack, ends as below.
     Spec fork (At code message (o + 29) [x] M g S ss returnData)
+      -- It stops with no error, returns those bytes, and sets the next excess and a zero count.
       (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
         (setSlot (setSlot (storageOf S message.currentTarget) 0
           (nextExcess target message.data (storageOf S message.currentTarget))) 1 0) S) := by
@@ -649,18 +682,32 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
     exact hc.finish.spec hfork hstatic hacc hM (by omega)
 
 /-- From `o`, the code moves the head, writes the excess, and returns the records in memory. -/
-theorem spec_tail {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}
-    {r : U256 → U256} (hfork : .shapella ≤ fork)
+theorem spec_tail
+    -- The state, the substate, the memory, the gas, the most requests per block, the storage.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}
+    {r : U256 → U256}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame is not static.
     (hstatic : message.isStatic = false)
+    -- The account of the contract exists in the state `S`.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    (hr : storageOf S message.currentTarget = r) (hb : Bounded r)
+    -- The contract holds the storage `r`.
+    (hr : storageOf S message.currentTarget = r)
+    -- The counters of `r` meet the bounds under which the code computes as the EIP.
+    (hb : Bounded r)
     -- The input has fewer than `2^256` bytes, so that its size is a word.
     (hdata : message.data.size < 2 ^ 256)
     -- The records of the most requests that a block takes fit in a word.
     (hmax : size * max < 2 ^ 256)
-    (hMs : size * numDequeued max r ≤ M.size) (hg : 110000 * storageGasScale fork ≤ g) :
+    -- Memory has at least `size` bytes for each request taken.
+    (hMs : size * numDequeued max r ≤ M.size)
+    -- The frame has at least 110,000 gas, five times that from Glamsterdam.
+    (hg : 110000 * storageGasScale fork ≤ g) :
+    -- The run from byte `o`, with the number taken twice, the head and the tail, ends as below.
     Spec fork (At code message o [BitVec.ofNat 256 (numDequeued max r),
         BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData)
+      -- It stops with no error, returns those bytes, and holds the storage after the system call.
       (Returned message.currentTarget M (size * numDequeued max r)
         (afterSystemCall max target message.data r) S) := by
   have hscale := one_le_storageGasScale fork

@@ -442,15 +442,29 @@ private theorem FeeLoopCode.toNat_dest (hc : FeeLoopCode code o) {k : Nat} (hk :
   have := hc.dest_lt
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
 
-/-- At the head of the loop at byte `o + 77`, an accumulator of 0 leaves the loop.
-
-The code divides the sum by the fraction, and reaches byte `o + 113` with the fee, for 49 gas. -/
-theorem feeLoop_exit (hfork : .shapella ≤ fork) (hc : FeeLoopCode code o) {x : U256}
-    {d j g : Nat} (hpos : 0 < d) (hacc : accum 1 x.toNat d j = 0)
-    (hps : partialSum 1 x.toNat d j < 2 ^ 256) (hd : d < 2 ^ 256) (hg : 49 ≤ g) :
+/-- At the head of the loop at byte `o + 77`, an accumulator of 0 leaves the loop. -/
+theorem feeLoop_exit
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The code runs the loop of the fee from byte `o + 69`.
+    (hc : FeeLoopCode code o)
+    -- The excess `x`, the fraction `d`, the step `j` and the gas `g`.
+    {x : U256} {d j g : Nat}
+    -- The fraction is positive.
+    (hpos : 0 < d)
+    -- The accumulator at step `j` is 0.
+    (hacc : accum 1 x.toNat d j = 0)
+    -- The sum of the first `j` accumulators is less than `2^256`.
+    (hps : partialSum 1 x.toNat d j < 2 ^ 256)
+    -- The fraction is less than `2^256`.
+    (hd : d < 2 ^ 256)
+    -- The frame has at least 49 gas.
+    (hg : 49 ≤ g) :
+    -- The frame starts at the head with the sum, the accumulator, `j + 1`, `x` and `d` stacked.
     Hoare fork (At code message (o + 77) [BitVec.ofNat 256 (partialSum 1 x.toNat d j),
         BitVec.ofNat 256 (accum 1 x.toNat d j), BitVec.ofNat 256 (j + 1), x, BitVec.ofNat 256 d]
         memory g state substate returnData)
+      -- It divides the sum by the fraction and reaches byte `o + 113` with the fee, for 49 gas.
       (At code message (o + 113) [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory
         (g - 49) state substate returnData) := by
   have hl : ∀ i, i < 113 → o + i < code.size := fun i h => by have := hc.size; omega
@@ -477,19 +491,29 @@ theorem feeLoop_exit (hfork : .shapella ≤ fork) (hc : FeeLoopCode code o) {x :
   refine reshape ?_ rfl rfl
   rw [fakeExponential_eq_partialSum hacc, div_ofNat hps hd]
 
-/-- At the head of the loop at byte `o + 77`, a run of the loop adds the accumulator to the sum.
-
-It then computes the next accumulator, and comes back to the head, for 87 gas.
-
-The products and the sum stay below `2^256`. -/
-theorem feeLoop_body (hfork : .shapella ≤ fork) (hc : FeeLoopCode code o) {x : U256}
-    {d j g : Nat} (hacc : accum 1 x.toNat d j ≠ 0)
+/-- At the head of the loop at byte `o + 77`, a run of the loop adds the accumulator to the sum. -/
+theorem feeLoop_body
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The code runs the loop of the fee from byte `o + 69`.
+    (hc : FeeLoopCode code o)
+    -- The excess `x`, the fraction `d`, the step `j` and the gas `g`.
+    {x : U256} {d j g : Nat}
+    -- The accumulator at step `j` is not 0.
+    (hacc : accum 1 x.toNat d j ≠ 0)
+    -- The product of that accumulator and the excess is less than `2^256`.
     (hmul : accum 1 x.toNat d j * x.toNat < 2 ^ 256)
-    (hps : partialSum 1 x.toNat d (j + 1) < 2 ^ 256) (hd : d * (j + 1) < 2 ^ 256)
+    -- The sum of the first `j + 1` accumulators is less than `2^256`.
+    (hps : partialSum 1 x.toNat d (j + 1) < 2 ^ 256)
+    -- The divisor, the fraction times `j + 1`, is less than `2^256`.
+    (hd : d * (j + 1) < 2 ^ 256)
+    -- The frame has at least 87 gas.
     (hg : 87 ≤ g) :
+    -- The frame starts at the head with the sum, the accumulator, `j + 1`, `x` and `d` stacked.
     Hoare fork (At code message (o + 77) [BitVec.ofNat 256 (partialSum 1 x.toNat d j),
         BitVec.ofNat 256 (accum 1 x.toNat d j), BitVec.ofNat 256 (j + 1), x, BitVec.ofNat 256 d]
         memory g state substate returnData)
+      -- It comes back to the head with the stack of step `j + 1`, for 87 gas.
       (At code message (o + 77) [BitVec.ofNat 256 (partialSum 1 x.toNat d (j + 1)),
         BitVec.ofNat 256 (accum 1 x.toNat d (j + 1)), BitVec.ofNat 256 (j + 1 + 1), x,
         BitVec.ofNat 256 d] memory (g - 87) state substate returnData) := by
@@ -538,15 +562,27 @@ theorem feeLoop_body (hfork : .shapella ≤ fork) (hc : FeeLoopCode code o) {x :
     Nat.add_comm (accum _ _ _ _), Nat.add_comm 1 (j + 1)]
   rfl
 
-/-- From the head of the loop at byte `o + 77`, after `j` of the `m` steps, the loop ends.
-
-It reaches byte `o + 113` with the fee, for at most 49 gas and 87 more for each step left. -/
-theorem feeLoop_head (hfork : .shapella ≤ fork) (hc : FeeLoopCode code o) {x : U256}
-    {d m : Nat} (hpos : 0 < d) (hfits : FeeFits 1 d x.toNat m) (n : Nat) :
+/-- From the head of the loop at byte `o + 77`, after `j` of the `m` steps, the loop ends. -/
+theorem feeLoop_head
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The code runs the loop of the fee from byte `o + 69`.
+    (hc : FeeLoopCode code o)
+    -- The excess `x`, the fraction `d` and the step count `m`.
+    {x : U256} {d m : Nat}
+    -- The fraction is positive.
+    (hpos : 0 < d)
+    -- The loop of the fee stops within `m` steps and computes on words with no overflow.
+    (hfits : FeeFits 1 d x.toNat m)
+    -- The number `n` of steps left.
+    (n : Nat) :
+    -- Take a step `j` with `n` steps left and a gas `g` of at least 49 plus 87 per step left.
     ∀ j g, j + n = m → 49 + 87 * n ≤ g →
+    -- The frame starts at the head with the sum, the accumulator, `j + 1`, `x` and `d` stacked.
     Hoare fork (At code message (o + 77) [BitVec.ofNat 256 (partialSum 1 x.toNat d j),
         BitVec.ofNat 256 (accum 1 x.toNat d j), BitVec.ofNat 256 (j + 1), x, BitVec.ofNat 256 d]
         memory g state substate returnData)
+      -- It reaches byte `o + 113` with the fee, for at most 49 gas plus 87 per step left.
       (fun evm => ∃ g', g - (49 + 87 * n) ≤ g' ∧ At code message (o + 113)
         [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory g' state substate returnData
           evm) := by
@@ -636,22 +672,32 @@ variable {fork : EthLib.Base.Fork} {code : ByteArray} {message : Message fork}
   {memory : ByteArray} {substate : Substate} {returnData : ByteArray}
 
 /-- From Berlin, SSTORE writes `new` at the slot `key` with a conservative one-counter budget. -/
-theorem sstore_writes (hfork : .berlin ≤ fork) {pc : Nat}
+theorem sstore_writes
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The counter, the slot, the word, the rest of the stack, the gas and the state.
+    {pc : Nat}
     {key new : U256} {rest : List U256} {gas : Nat} {S : State.TransactionState}
+    -- The counter `pc` is within the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is SSTORE.
+    (hbyte : code[pc] = 0x55)
     -- The frame may change the state.
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
+    (hstatic : message.isStatic = false)
     -- The account of the contract exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     -- The budget is 25,000 gas before Glamsterdam and 125,000 from Glamsterdam.
     (hgas : 25000 * storageGasScale fork ≤ gas) :
-    -- The write changes one slot.
+    -- Some state `S'` changes one slot; other storage, the accounts and the codes stay.
     ∃ S', WritesStorage message.currentTarget
         (setSlot (storageOf S message.currentTarget) key new) S S' ∧
+      -- From `pc`, with `key` and `new` above `rest`, the SSTORE step leads to a frame as below.
       Hoare fork (At code message pc (key :: new :: rest) memory gas S substate returnData)
         -- It pays at most 22,100 gas before Glamsterdam and 110,500 from it.
-        --
-        -- It keeps the logs.
-        fun evm => ∃ g ss, gas ≤ g + 22100 * storageGasScale fork ∧ ss.logs = substate.logs ∧
+        fun evm => ∃ g ss, gas ≤ g + 22100 * storageGasScale fork ∧
+          -- It keeps the logs.
+          ss.logs = substate.logs ∧
+          -- The frame is at `pc + 1` with `rest` on the stack and the state `S'`.
           At code message (pc + 1) rest memory g S' ss returnData evm := by
   have hscale := one_le_storageGasScale fork
   have hcost := sstoreTotalCost_le hfork
@@ -675,20 +721,36 @@ theorem sstore_writes (hfork : .berlin ≤ fork) {pc : Nat}
   · simp only [hk, ite_false]
     exact ho _ _ (.inr fun e => hk (U256.toBeBytes_inj e))
 
-/-- SSTORE of `new` at the slot `key`, followed by a specification from the frame after it.
-
-It holds from each state that writes the slot, with the scaled write budget charged. -/
-theorem sstore_then (hfork : .berlin ≤ fork) {pc : Nat}
+/-- SSTORE of `new` at the slot `key`, followed by a specification from the frame after it. -/
+theorem sstore_then
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The counter, the slot, the word, the rest of the stack, the gas, the state and the goal.
+    {pc : Nat}
     {key new : U256} {rest : List U256} {gas : Nat} {S : State.TransactionState}
-    {Q : Evm fork Nat → Prop} (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
+    {Q : Evm fork Nat → Prop}
+    -- The counter `pc` is within the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is SSTORE.
+    (hbyte : code[pc] = 0x55)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the contract exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The scaled write budget is 25,000 gas before Glamsterdam and 125,000 from it.
     (hgas : 25000 * storageGasScale fork ≤ gas)
+    -- Take each state `S'` that writes the slot and keeps the rest.
     (next : ∀ S', WritesStorage message.currentTarget
         (setSlot (storageOf S message.currentTarget) key new) S S' →
+      -- The account of the contract still exists in `S'`.
       (S'.getAccountOptional message.currentTarget).isSome = true → ∀ g ss,
-      gas ≤ g + 22100 * storageGasScale fork → ss.logs = substate.logs →
+      -- The step paid at most 22,100 gas before Glamsterdam and 110,500 from it.
+      gas ≤ g + 22100 * storageGasScale fork →
+      -- The step kept the logs.
+      ss.logs = substate.logs →
+      -- From `pc + 1`, with `rest` on the stack and the state `S'`, the code ends in `Q`.
       Spec fork (At code message (pc + 1) rest memory g S' ss returnData) Q) :
+    -- Then the code from `pc`, with `key` and `new` above `rest` on the stack, ends in `Q`.
     Spec fork (At code message pc (key :: new :: rest) memory gas S substate returnData) Q := by
   obtain ⟨S', hw, h⟩ := sstore_writes (rest := rest) (memory := memory) (substate := substate)
     (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
@@ -743,16 +805,37 @@ theorem extendMemory_cost_le {size : Nat} {start : U256} (hmod : size % 32 = 0)
   · rw [extendMemory_of_le (by omega)]
     decide
 
-/-- MSTORE of a word that ends by byte 1,248, followed by a specification from the frame after it.
-
-Memory grows by `e` bytes to a multiple of 32 that holds the word, for at most 200 gas. -/
-theorem mstore_grow {code : ByteArray} {pc t : Nat} {start value : U256}
+/-- MSTORE of a word that ends by byte 1,248, then a specification from the frame after it. -/
+theorem mstore_grow
+    -- The code, the counter, the offset, the word, the stack, memory, gas, states and the goal.
+    {code : ByteArray} {pc t : Nat} {start value : U256}
     {rest : List U256} {M : ByteArray} {gas : Nat} {S : State.TransactionState} {ss : Substate}
-    {Q : Evm fork Nat → Prop} (hlt : pc < code.size) (hbyte : code[pc] = 0x52)
-    (hmod : M.size % 32 = 0) (ht : start.toNat = t) (hend : t + 32 ≤ 1248) (hgas : 200 ≤ gas)
+    {Q : Evm fork Nat → Prop}
+    -- The counter `pc` is within the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is MSTORE.
+    (hbyte : code[pc] = 0x52)
+    -- Memory has whole words.
+    (hmod : M.size % 32 = 0)
+    -- The offset `start` of the write is `t`.
+    (ht : start.toNat = t)
+    -- The word ends at or before byte 1,248.
+    (hend : t + 32 ≤ 1248)
+    -- The frame has at least 200 gas.
+    (hgas : 200 ≤ gas)
+    -- Take memory `M'`: `M` grown by `e` bytes, with the word written at `t`.
     (next : ∀ M' e g', M' = memoryWrite (memoryExtend M e) t (wordBytes value) →
-      t + 32 ≤ M.size + e → M'.size = M.size + e → M'.size % 32 = 0 → gas ≤ g' + 200 →
+      -- The grown memory holds the word.
+      t + 32 ≤ M.size + e →
+      -- `M'` has the size of the grown memory.
+      M'.size = M.size + e →
+      -- `M'` has whole words.
+      M'.size % 32 = 0 →
+      -- The step spent at most 200 gas.
+      gas ≤ g' + 200 →
+      -- From `pc + 1`, with `rest` on the stack and memory `M'`, the code ends in `Q`.
       Spec fork (At code message (pc + 1) rest M' g' S ss returnData) Q) :
+    -- Then the code from `pc`, with `start` and `value` above `rest` on the stack, ends in `Q`.
     Spec fork (At code message pc (start :: value :: rest) M gas S ss returnData) Q := by
   have hcost := extendMemory_cost_le (size := M.size) hmod (ht ▸ hend)
   refine Triple.seq (mstore hlt hbyte (by omega)) ?_
@@ -775,7 +858,9 @@ theorem mstore_grow {code : ByteArray} {pc t : Nat} {start value : U256}
   omega
 
 /-- MSTORE of a word right after the bytes `R` that memory holds from offset 0. -/
-theorem mstore_append {pc t : Nat} {start value : U256}
+theorem mstore_append
+    -- The counter, the offset, the word, the stack, memory, its bytes, gas, states and the goal.
+    {pc t : Nat} {start value : U256}
     {rest : List U256} {M R : ByteArray} {gas : Nat} {S : State.TransactionState} {ss : Substate}
     {Q : Evm fork Nat → Prop}
     -- The counter `pc` is within the code.
@@ -898,7 +983,9 @@ theorem deqGas_le (cost : Nat) {n max : Nat} (hn : n ≤ max) :
   exact Nat.add_le_add_left (Nat.mul_le_mul_left cost hn) 30
 
 /-- From the head of a dequeue loop at `head`, the loop writes the records from `k` up to `c`. -/
-theorem deq_loop {fork : Fork} {code : ByteArray} {message : Message fork} {returnData : ByteArray}
+theorem deq_loop
+    -- The frame, the bytes of the loop head and exit, the count `c`, the storage and the goal.
+    {fork : Fork} {code : ByteArray} {message : Message fork} {returnData : ByteArray}
     {head exit c : Nat} {read : U256 → U256} {r2 tail : U256} {Q : Evm fork Nat → Prop}
     -- Each run of the loop costs at most `cost` gas.
     (cost : Nat)
@@ -922,6 +1009,7 @@ theorem deq_loop {fork : Fork} {code : ByteArray} {message : Message fork} {retu
         ss returnData) Q')
     -- The loop has `n` runs left.
     (n : Nat) :
+    -- Take a state, a substate, a memory, a gas and a count `k`.
     ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat},
     -- The count `k` of records written so far is `n` below `c`.
     k + n = c →
@@ -1015,17 +1103,25 @@ theorem extract_wordBytes_and (v : U256) :
   · exact byteAtOrZero_wordBytes_and v (by omega)
   · rfl
 
-/-- The three words that start a record, after the bytes `pre` from offset 0.
-
-Each write starts where the bytes before it end, so it overwrites the tail of the word before. -/
-theorem holds_recordHead {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
-    (hpre : Holds M 0 pre) (hoff : pre.size = off)
-    -- The first word holds the address in its first 20 bytes.
+/-- The three words that start a record, after the bytes `pre` from offset 0. -/
+theorem holds_recordHead
+    -- The memories, the bytes before, the offset, the growths and the three words.
+    {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
+    -- Memory `M` holds `pre` from offset 0.
+    (hpre : Holds M 0 pre)
+    -- The bytes `pre` number `off`.
+    (hoff : pre.size = off)
+    -- The first word, written at `off`, holds the address in its first 20 bytes.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
-    -- The second holds the first 32 bytes of the key, and the third the rest from its start.
+    -- The second, the first 32 bytes of the key, starts at `off + 20`, over the tail of the first.
     (hM₂ : M₂ = memoryWrite (memoryExtend M₁ e₂) (off + 20) (wordBytes v₁))
+    -- The third, the rest of the key from its start, starts at `off + 52`, where the second ends.
     (hM₃ : M₃ = memoryWrite (memoryExtend M₂ e₃) (off + 52) (wordBytes v₂))
-    (h₁ : off + 32 ≤ M.size + e₁) (h₂ : off + 20 + 32 ≤ M₁.size + e₂)
+    -- The first growth covers the first word.
+    (h₁ : off + 32 ≤ M.size + e₁)
+    -- The second growth covers the second word.
+    (h₂ : off + 20 + 32 ≤ M₁.size + e₂)
+    -- The third growth covers the third word.
     (h₃ : off + 52 + 32 ≤ M₂.size + e₃) :
     -- Memory then holds `pre`, the address, the second word and the first 16 bytes of the third.
     Holds M₃ 0 (pre ++ ((wordBytes v₀).extract 12 32 ++ wordBytes v₁ ++
@@ -1204,25 +1300,27 @@ def Dequeues (fork : Fork) (budget : Nat) : Prop :=
         (c.after message.data (storageOf state message.currentTarget)) state evm.state
 
 /-- From Paris, the system call of a block to the contract takes its requests. -/
-theorem systemCall_dequeue {fork : Fork} {env : BlockEnvironment fork}
-    {block : State.BlockState} {data : ByteArray} {budget : Nat} (hfork : .paris ≤ fork)
+theorem systemCall_dequeue
+    -- The fork, the block environment, the block state, the input and the budget.
+    {fork : Fork} {env : BlockEnvironment fork}
+    {block : State.BlockState} {data : ByteArray} {budget : Nat}
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
     -- The code takes the requests from a frame with the budget.
-    --
-    -- The scaled budget fits in the gas of a system call.
     (hdeq : c.Dequeues fork budget)
+    -- The scaled budget fits in the gas of a system call.
     (hbudget : budget * storageGasScale fork ≤ SYSTEM_TRANSACTION_GAS)
     -- The account at the address of the contract holds its code.
     (hcode : codeAt block c.entry.address = .ok c.code)
     -- The counters of its storage meet the bounds of the queue.
     (hbounded : Bounded (storageOf (.ofBlock block) c.entry.address)) :
-    -- The call runs with the gas meter of its fork.
-    --
-    -- It succeeds with the input `data`, and returns the records of the requests it takes.
-    ∃ out, systemCall env block c.entry.address data = .ok out ∧ out.error = none ∧
+    -- The call with the input `data` runs with the gas meter of its fork and returns `out`.
+    ∃ out, systemCall env block c.entry.address data = .ok out ∧
+      -- The call ends with no error.
+      out.error = none ∧
+      -- The call returns the records of the requests it takes.
       out.output = dequeued c.maxPerBlock c.record (storageOf (.ofBlock block) c.entry.address) ∧
-      -- The storage of the contract is then the storage after the call with that input.
-      --
-      -- The call keeps the storage of every other account, the accounts and the codes.
+      -- The contract holds its storage after the call; other storage, accounts and codes stay.
       WritesStorage c.entry.address (c.after data (storageOf (.ofBlock block) c.entry.address))
         (.ofBlock block) out.state :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ hfork (fun _ => c.supported)

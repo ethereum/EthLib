@@ -142,6 +142,7 @@ def pays (read : U256 → U256) (value : U256) : Bool :=
 
 /-- The number of the code as a run of 14 bytes, then ten runs of 40 bytes. -/
 theorem CODE_NUMBER_eq : CODE_NUMBER =
+    -- The first run holds 14 bytes, and each later run holds 40 bytes, the first byte highest.
     ((((((((((0x3373ffffffffffffffffffffffff * 256 ^ 40 +
     0xfffffffffffffffe1460d35760115f54807fffffffffffffffffffffffffffffffffffffffffffff) * 256 ^ 40 +
     0xffffffffffffffffffff1461019a57600182026001905f5b5f821115606857810190830284830290) * 256 ^ 40 +
@@ -277,13 +278,16 @@ theorem addPathCode_CODE : AddPathCode CODE 0 3 96 where
 variable {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
 
-/-- A call from another address, whose input is not 96 bytes, gets the fee or reverts.
-
-It holds from Shapella, with the one-counter meter.
-
-From Glamsterdam, a run with no error carries to the state gas meter of the protocol. -/
-theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size ≠ 96)
+/-- A call from another address, whose input is not 96 bytes, gets the fee or reverts. -/
+theorem spec_getFee
+    -- A bound on the steps of the loop of the fee.
+    {m : Nat}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input is not 96 bytes.
+    (hsize : message.data.size ≠ 96)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
     (hbound : message.data.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
@@ -292,10 +296,11 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
         (storageOf state message.currentTarget 0).toNat m)
     -- The frame has at least 100,000 gas, and 100 more for each of these steps.
     (hgas : 100000 + 100 * m ≤ gas) :
+    -- From Glamsterdam, a run with no error carries to the state gas meter of the protocol.
+    --
+    -- With the one-counter meter, the frame stops, and its state reads as the one it starts from.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- The frame returns the fee as a word or reverts with no output, as the code of the EIP does.
-      --
-      -- Its state reads as the state it starts from.
       (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) :=
   CONSOLIDATION_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound
@@ -303,11 +308,16 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
 
 /-! ## A call that adds a request -/
 
-/-- A call from another address with 96 bytes of input adds a request, as EIP-7251 describes.
-
-It holds from Shapella, with the one-counter meter, on a frame that may change the state. -/
-theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+/-- A call from another address with 96 bytes of input adds a request, as EIP-7251 describes. -/
+theorem spec_add
+    -- A bound on the steps of the loop of the fee.
+    {m : Nat}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the source validator, then that of the target validator.
@@ -316,9 +326,7 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_CONSOLIDATION_REQUEST_FEE CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION
         (storageOf state message.currentTarget 0).toNat m)
-    -- The frame has at least 200,000 gas before Glamsterdam and 1,000,000 from it.
-    --
-    -- It has 100 more for each of these steps.
+    -- The gas is at least 200,000, five times that from Glamsterdam, plus 100 for each step.
     (hgas : 200000 * storageGasScale fork + 100 * m ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     --
@@ -340,13 +348,16 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
   rintro evm ⟨⟨herr, hout, hw, hlog⟩, -⟩
   exact ⟨herr, hout, hw, by rw [hlog, hlogs]; rfl⟩
 
-/-- The rule of a call that adds a request holds under the state gas meter of EIP-8037.
-
-That meter is the one of every fork from Glamsterdam.
-
-Its execution gas alone must cover `gas`, and the reservoir is not used. -/
-theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+/-- The rule of a call that adds a request holds under the state gas meter of EIP-8037. -/
+theorem spec_add_covered
+    -- A bound on the steps of the loop of the fee.
+    {m : Nat}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the source validator, then that of the target validator.
@@ -355,16 +366,20 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_CONSOLIDATION_REQUEST_FEE CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION
         (storageOf state message.currentTarget 0).toNat m)
-    -- The frame has at least 200,000 gas before Glamsterdam and 1,000,000 from it.
-    --
-    -- It has 100 more for each of these steps.
+    -- The gas is at least 200,000, five times that from Glamsterdam, plus 100 for each step.
     (hgas : 200000 * storageGasScale fork + 100 * m ≤ gas) :
+    -- The run uses the state gas meter of EIP-8037, the meter of every fork from Glamsterdam.
     Spec (Meter := StateGasMeter) fork
+      -- It starts where the execution gas alone covers `gas`, and the reservoir is not used.
       (Covered (At CODE message 0 [] .empty gas state substate returnData))
+      -- It reaches a frame that follows a one-counter frame of the rule below.
       (Covered fun evm =>
+        -- When the value pays the fee, the frame adds the request of the caller and the input.
         if pays (storageOf state message.currentTarget) message.value then
+          -- It stores the request at the tail of the queue, and logs the caller and the input.
           Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
             (logData message.caller message.data) state substate evm
+        -- Otherwise it reverts with no output, and its state reads as the state it starts from.
         else Answer state none evm) :=
   (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
     (fun _ hat => hat.ready supportedCode_CODE (zero_boundary CODE)) fun _ => carried_of_added
@@ -376,21 +391,32 @@ private theorem size_record (read : U256 → U256) (index : U256) :
     (record read index).size = 116 := by
   simp [record, ByteArray.size_append, size_wordBytes]
 
-/-- The four writes of a record of 116 bytes, after the bytes `pre` from offset 0.
-
-The first word holds the address in its first 20 bytes, the next three the words of the record.
-
-Each write starts where the bytes before it end, so it overwrites the tail of the first word.
-
-Memory then holds `pre`, then the address and the three words. -/
-theorem holds_record {M M₁ M₂ M₃ M₄ pre : ByteArray} {off e₁ e₂ e₃ e₄ : Nat}
-    {v₀ v₁ v₂ v₃ : U256} (hpre : Holds M 0 pre) (hoff : pre.size = off)
+/-- The four writes of a record of 116 bytes, after the bytes `pre` from offset 0. -/
+theorem holds_record
+    -- The memories, the bytes `pre`, the offset, the extensions and the four words.
+    {M M₁ M₂ M₃ M₄ pre : ByteArray} {off e₁ e₂ e₃ e₄ : Nat}
+    {v₀ v₁ v₂ v₃ : U256}
+    -- Memory `M` holds `pre` from offset 0.
+    (hpre : Holds M 0 pre)
+    -- The bytes `pre` end at `off`.
+    (hoff : pre.size = off)
+    -- The first write puts `v₀` shifted up 96 bits at `off`, so its last 20 bytes come first.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
+    -- The second write puts `v₁` at `off + 20`, where the 20 bytes end, over the first word.
     (hM₂ : M₂ = memoryWrite (memoryExtend M₁ e₂) (off + 20) (wordBytes v₁))
+    -- The third write puts `v₂` at `off + 52`, where the bytes before it end.
     (hM₃ : M₃ = memoryWrite (memoryExtend M₂ e₃) (off + 52) (wordBytes v₂))
+    -- The fourth write puts `v₃` at `off + 84`, where the bytes before it end.
     (hM₄ : M₄ = memoryWrite (memoryExtend M₃ e₄) (off + 84) (wordBytes v₃))
-    (h₁ : off + 32 ≤ M.size + e₁) (h₂ : off + 52 ≤ M₁.size + e₂)
-    (h₃ : off + 84 ≤ M₂.size + e₃) (h₄ : off + 116 ≤ M₃.size + e₄) :
+    -- The first write ends within `M` extended by `e₁` bytes.
+    (h₁ : off + 32 ≤ M.size + e₁)
+    -- The second write ends within `M₁` extended by `e₂` bytes.
+    (h₂ : off + 52 ≤ M₁.size + e₂)
+    -- The third write ends within `M₂` extended by `e₃` bytes.
+    (h₃ : off + 84 ≤ M₂.size + e₃)
+    -- The fourth write ends within `M₃` extended by `e₄` bytes.
+    (h₄ : off + 116 ≤ M₃.size + e₄) :
+    -- Memory `M₄` holds `pre`, then the last 20 bytes of `v₀`, then `v₁`, `v₂` and `v₃`.
     Holds M₄ 0 (pre ++ ((wordBytes v₀).extract 12 32 ++ wordBytes v₁ ++ wordBytes v₂ ++
       wordBytes v₃)) := by
   have s := size_wordBytes
@@ -433,18 +459,34 @@ theorem holds_record {M M₁ M₂ M₃ M₄ pre : ByteArray} {off e₁ e₂ e₃
     (by rw [ByteArray.size_append, ByteArray.size_append, hsA, s, s]; exact hD₄)
   exact Holds.append hP₄ (by rw [Nat.zero_add, hoff]; exact hR)
 
-/-- From the head of the loop at byte 233, one run writes the record of the request `k`.
-
-The memory holds the first `k` records, and grows to hold one more. -/
-private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Substate}
+/-- From the head of the loop at byte 233, one run writes the record of the request `k`. -/
+private theorem deq_body
+    -- The storage `read`, the state and the substate.
+    {read : U256 → U256} {S : TransactionState} {ss : Substate}
+    -- The memory, the gas, the index `k`, the count `c`, the tail and the property `Q`.
     {M : ByteArray} {g k c : Nat} {tail : U256} {Q : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (hk : k < c) (hc : c ≤ 2)
-    (hread : storageOf S message.currentTarget = read) (hM : Holds M 0 (taken record read k))
-    (hMs : M.size = 128 * k) (hg : 9000 ≤ g)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The index `k` is less than the count `c`.
+    (hk : k < c)
+    -- The count `c` is at most 2.
+    (hc : c ≤ 2)
+    -- The storage of the current target is `read`.
+    (hread : storageOf S message.currentTarget = read)
+    -- Memory holds the records of the first `k` requests from offset 0.
+    (hM : Holds M 0 (taken record read k))
+    -- The memory has 128 bytes for each of those records.
+    (hMs : M.size = 128 * k)
+    -- The gas is at least 9,000.
+    (hg : 9000 ≤ g)
+    -- The code reaches `Q` from every frame that one run can leave at byte 233.
     (next : ∀ M' S' g' ss', Holds M' 0 (taken record read (k + 1)) → M'.size = 128 * (k + 1) →
+      -- The storage is kept, and the run spent at most 9,000 gas.
       WritesStorage message.currentTarget read S S' → g ≤ g' + 9000 →
+      -- Such a frame holds `k + 1`, `c`, the head and the tail on the stack.
       Spec fork (At CODE message 233 [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, read 2, tail]
         M' g' S' ss' returnData) Q) :
+    -- From byte 233, with `k`, `c`, the head and the tail on the stack, the code reaches `Q`.
     Spec fork (At CODE message 233 [BitVec.ofNat 256 k, BitVec.ofNat 256 c, read 2, tail] M g S
       ss returnData) Q := by
   have hne : equal (BitVec.ofNat 256 k) (BitVec.ofNat 256 c) = 0 := by
@@ -566,18 +608,30 @@ private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss 
   evm_step [CODE, CODE_NUMBER_eq]
   exact next _ (by omega)
 
-/-- From the head of the loop at byte 233, with memory empty, the code takes the requests.
-
-It returns their records, and holds the storage after the requests are taken. -/
-private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
+/-- From the head of the loop at byte 233, with memory empty, the code takes the requests. -/
+private theorem deq_rest
+    -- The state, the substate, the gas and the storage `r`.
+    {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
+    -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the current target exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    (hr : storageOf S message.currentTarget = r) (hb : Bounded r)
+    -- The storage of the current target is `r`.
+    (hr : storageOf S message.currentTarget = r)
+    -- The head is not past the tail, and the previous excess plus the count fits in a word.
+    (hb : Bounded r)
+    -- The gas is at least 140,000, five times that from Glamsterdam.
     (hg : 140000 * storageGasScale fork ≤ g) :
+    -- From byte 233, with 0, the count taken, the head and the tail on the stack, the code stops.
     Spec fork (At CODE message 233 [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued 2 r), r 2,
         r 3] .empty g S ss returnData) fun evm =>
-      evm.error = none ∧ evm.output = taken record r (numDequeued 2 r) ∧
+      -- The frame has no error.
+      evm.error = none ∧
+      -- It returns the records of the requests it took.
+      evm.output = taken record r (numDequeued 2 r) ∧
+      -- The state holds the storage after at most 2 requests are taken, for a target of 1.
       WritesStorage message.currentTarget (afterDequeue 2 1 r) S evm.state := by
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 2 r ≤ 2 := Nat.min_le_right _ _
@@ -599,11 +653,14 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
   rw [size_taken size_record] at this
   exact this
 
-/-- A call from the system address takes requests from the queue, as EIP-7251 describes.
-
-It holds from Shapella, on a frame that may change the state. -/
-theorem spec_dequeue (hfork : .shapella ≤ fork)
-    (hcaller : message.caller = SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+/-- A call from the system address takes requests from the queue, as EIP-7251 describes. -/
+theorem spec_dequeue
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is the system address.
+    (hcaller : message.caller = SYSTEM_ADDRESS)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The counters of the storage meet the bounds under which the code computes as the EIP.
@@ -641,18 +698,22 @@ theorem dequeues (hfork : .shapella ≤ fork) : CONSOLIDATION_REQUEST.Dequeues f
   fun _ _ _ _ hcaller hstatic hacc hread hgas =>
     spec_dequeue hfork hcaller hstatic hacc hread hgas
 
-/-- From Pectra, the system call of a block to the contract takes its requests.
-
-It runs with the gas meter of its fork. -/
-theorem systemCall_dequeue {env : BlockEnvironment fork} {block : State.BlockState}
-    {data : ByteArray} (hfork : .pectra ≤ fork)
+/-- From Pectra, the system call of a block to the contract takes its requests. -/
+theorem systemCall_dequeue
+    -- The environment of the block, the state of the block and the data of the call.
+    {env : BlockEnvironment fork} {block : State.BlockState}
+    {data : ByteArray}
+    -- The fork is Pectra or later.
+    (hfork : .pectra ≤ fork)
     -- The account at the consolidation request address must hold the code of EIP-7251.
     (hcode : codeAt block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
     -- The counters of its storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS)) :
-    -- The call succeeds, whatever its data, and returns the records of at most 2 requests.
+    -- The call, with the gas meter of its fork, succeeds whatever its data, with an output `out`.
     ∃ out, systemCall env block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
+      -- The call ends with no error.
       out.error = none ∧
+      -- It returns the records of at most 2 requests from the head.
       out.output = dequeued MAX_CONSOLIDATION_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) ∧
       -- The storage of the contract is then the storage after the requests are taken.

@@ -85,22 +85,36 @@ set_option hygiene false in
 local macro "head_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, DEQUEUE_HEAD_NUMBER, Nat.add_assoc])
 
-/-- From `o`, the code moves the head of the queue past `c` requests, or empties the queue.
-
-It reaches `o + 29` with `c` alone on the stack.
-
-It spends at most 50,000 gas, five times that from Glamsterdam. -/
-theorem move_then {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : Nat}
-    {r : U256 → U256} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
+/-- From `o`, the code moves the head of the queue past `c` requests, or empties the queue. -/
+theorem move_then
+    -- The state, the substate, the memory, the gas, the count `c` and the storage `r`.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : Nat}
+    {r : U256 → U256}
+    -- The property `Q` of the frame that the code reaches.
+    {Q : Evm fork Nat → Prop}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the current target exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The storage of the current target is `r`.
     (hr : storageOf S message.currentTarget = r)
     -- The head does not move past the tail.
-    (hle : (r 2).toNat + c ≤ (r 3).toNat) (hg : 50000 * storageGasScale fork ≤ g)
+    (hle : (r 2).toNat + c ≤ (r 3).toNat)
+    -- The gas is at least 50,000, five times that from Glamsterdam.
+    (hg : 50000 * storageGasScale fork ≤ g)
+    -- The code reaches `Q` from every frame that the move can leave at `o + 29`.
     (next : ∀ S' g' ss', WritesStorage message.currentTarget (afterHead r c) S S' →
+      -- The account of the current target still exists.
       (S'.getAccountOptional message.currentTarget).isSome = true →
-      g ≤ g' + 50000 * storageGasScale fork → ss'.logs = ss.logs →
+      -- The move spent at most 50,000 gas, five times that from Glamsterdam.
+      g ≤ g' + 50000 * storageGasScale fork →
+      -- The logs are those before the move.
+      ss'.logs = ss.logs →
+      -- Such a frame holds `c` alone on the stack.
       Spec fork (At code message (o + 29) [BitVec.ofNat 256 c] M g' S' ss' returnData) Q) :
+    -- From `o`, with `c` twice, the head and the tail on the stack, the code reaches `Q`.
     Spec fork (At code message o [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r 2, r 3] M g S ss
       returnData) Q := by
   have hl : ∀ i, i < 30 → o + i < code.size := fun _ h => by have := hc.size_le; omega
@@ -214,15 +228,25 @@ local macro "end_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.r
   not_false_eq_true, DEQUEUE_END_NUMBER, Nat.add_assoc])
 
 /-- From `o`, the code writes the excess `v`, resets the count, and returns the records. -/
-theorem spec {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
-    {v x : U256} (hfork : .shapella ≤ fork)
+theorem spec
+    -- The state, the substate, the memory, the gas, the excess `v` and the count `x` taken.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
+    {v x : U256}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the current target exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    -- Memory holds the records, `size` bytes for each of the `x` requests taken.
+    -- The memory has room for `size` bytes for each of the `x` requests taken.
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
+    -- The gas is at least 50,000, five times that from Glamsterdam.
     (hg : 50000 * storageGasScale fork ≤ g) :
+    -- From `o`, with `v` and `x` on the stack, the code stops.
     Spec fork (At code message o [v, x] M g S ss returnData)
+      -- It has no error and returns `size * x` bytes of memory, the product modulo `2^256`.
       (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+        -- The storage holds `v` at slot 0 and 0 at slot 1, and the state keeps the rest.
         (setSlot (setSlot (storageOf S message.currentTarget) 0 v) 1 0) S) := by
   have hl : ∀ i, i < 12 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hscale := one_le_storageGasScale fork
@@ -355,19 +379,30 @@ set_option hygiene false in
 local macro "tail_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
 
-/-- From `o + 74`, the code computes the new excess from the previous excess `p` and the count.
-
-The previous excess plus the count is below `2^256`. -/
-theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p : Nat}
-    {x : U256} (hfork : .shapella ≤ fork)
+/-- From `o + 74`, the code computes the new excess from the previous excess `p` and the count. -/
+theorem spec_count
+    -- The state, the substate, the memory, the gas, the previous excess `p` and the count `x`.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g p : Nat}
+    {x : U256}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the current target exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The previous excess plus the count of the block in slot 1 is less than `2^256`.
     (hp : p + (storageOf S message.currentTarget 1#256).toNat < 2 ^ 256)
+    -- The memory has room for `size` bytes for each of the `x` requests taken.
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
+    -- The gas is at least 60,000, five times that from Glamsterdam.
     (hg : 60000 * storageGasScale fork ≤ g) :
+    -- From `o + 74`, with `p` and `x` on the stack, the code stops.
     Spec fork (At code message (o + 74) [BitVec.ofNat 256 p, x] M g S ss returnData)
+      -- It has no error and returns `size * x` bytes of memory, the product modulo `2^256`.
       (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+        -- The storage holds the new excess at slot 0 and 0 at slot 1, and the state keeps the rest.
         (setSlot (setSlot (storageOf S message.currentTarget) 0
+          -- The new excess is `p` plus the count less the target, or 0 when that is not positive.
           (BitVec.ofNat 256 (if p + (storageOf S message.currentTarget 1#256).toNat > target then
             p + (storageOf S message.currentTarget 1#256).toNat - target else 0))) 1 0) S) := by
   have hl : ∀ i, i < 113 → o + i < code.size := fun _ h => hc.lt_size h
@@ -440,19 +475,29 @@ theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p :
     exact Spec.consequence (hc.finish.spec hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
       (post _)
 
-/-- From `o + 29`, the code updates the excess for the target per block, and resets the count.
-
-It then returns the records, `size` bytes for each request taken. -/
-theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
-    {x : U256} (hfork : .shapella ≤ fork)
+/-- From `o + 29`, the code updates the excess for the target per block, and resets the count. -/
+theorem spec_excess
+    -- The state, the substate, the memory, the gas and the count `x` of requests taken.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
+    {x : U256}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the current target exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The previous excess plus the count of the block in slot 1 is less than `2^256`.
     (hb : previousExcess (storageOf S message.currentTarget 0) +
       (storageOf S message.currentTarget 1#256).toNat < 2 ^ 256)
+    -- The memory has room for `size` bytes for each of the `x` requests taken.
     (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
+    -- The gas is at least 70,000, five times that from Glamsterdam.
     (hg : 70000 * storageGasScale fork ≤ g) :
+    -- From `o + 29`, with `x` alone on the stack, the code stops.
     Spec fork (At code message (o + 29) [x] M g S ss returnData)
+      -- It has no error, and returns the records, `size` bytes for each request taken.
       (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+        -- The storage holds the new excess at slot 0 and 0 at slot 1, and the state keeps the rest.
         (setSlot (setSlot (storageOf S message.currentTarget) 0
           (BitVec.ofNat 256 (newExcess target (storageOf S message.currentTarget 0)
             (storageOf S message.currentTarget 1)))) 1 0) S) := by
@@ -526,19 +571,31 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
     rw [hp]
     exact h
 
-/-- From `o`, the code moves the head of the queue, or empties it, then updates the excess.
-
-It returns the records of the requests it took, which memory holds. -/
-theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}
-    {r : U256 → U256} (hfork : .shapella ≤ fork)
+/-- From `o`, the code moves the head of the queue, or empties it, then updates the excess. -/
+theorem spec_head
+    -- The state, the substate, the memory, the gas, the most requests `max` and the storage `r`.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}
+    {r : U256 → U256}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the current target exists.
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    (hr : storageOf S message.currentTarget = r) (hb : Bounded r)
+    -- The storage of the current target is `r`.
+    (hr : storageOf S message.currentTarget = r)
+    -- The head is not past the tail, and the previous excess plus the count fits in a word.
+    (hb : Bounded r)
     -- The records of the most requests that a block takes fit in a word.
     (hmax : size * max < 2 ^ 256)
-    (hMs : size * numDequeued max r ≤ M.size) (hg : 120000 * storageGasScale fork ≤ g) :
+    -- The memory has room for the records of the requests that the block takes.
+    (hMs : size * numDequeued max r ≤ M.size)
+    -- The gas is at least 120,000, five times that from Glamsterdam.
+    (hg : 120000 * storageGasScale fork ≤ g) :
+    -- From `o`, with the count taken twice, the head and the tail on the stack, the code stops.
     Spec fork (At code message o [BitVec.ofNat 256 (numDequeued max r),
         BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData)
+      -- It returns the records of the requests it took, and holds the storage after the call.
       (Returned message.currentTarget M (size * numDequeued max r) (afterDequeue max target r)
         S) := by
   have hscale := one_le_storageGasScale fork

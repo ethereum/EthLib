@@ -507,14 +507,22 @@ private theorem noAbort_depositCode [LawfulGasMeter Meter] {snapshot : Transacti
   exact start
 
 /-- Every call and creation that returns a frame records no error that aborts. -/
-private theorem processMessage_noAbort [LawfulGasMeter Meter] (n : Nat) :
+private theorem processMessage_noAbort [LawfulGasMeter Meter]
+    -- The gas that the messages below carry.
+    (n : Nat) :
+    -- Take a call message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call runs and ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The end frame records no error that aborts.
         NoAbort ended.val) ∧
+    -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The end frame records no error that aborts.
         NoAbort ended.val) :=
   processMessage_frame_byKind (F := fun a b => NoAbort a → NoAbort b)
     (Mcall := fun _ _ _ _ ended => NoAbort ended) (Mcreate := fun _ _ _ _ ended => NoAbort ended)

@@ -63,25 +63,29 @@ private theorem framePotential_processCreateMessageWith {f : RunEvent fork Meter
   rw [h] at e
   exact Nat.le_trans (processCreateMessage_framePotential e.symm) held
 
-/-- An observed run of a message or a creation with a property `Q` keeps an invariant.
-
-The record must keep it at each frame whose message has `Q`, given its gas bound.
-
-That bound counts the gas the frame holds plus the price of its memory. -/
-private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
+/-- An observed run of a message or a creation with a property `Q` keeps an invariant. -/
+private theorem process_inv
+    -- The property of messages and the invariant of the record.
+    (Q : Message fork → Prop) (inv : σ → Prop)
+    -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- A step keeps `inv` at a frame with `Q` whose gas and memory price sum to at most its gas.
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
       inv s → inv (f (.step evm result) s))
+    -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
     -- Each message that such a frame sends has `Q`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       framePotential evm ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message) :
+    -- Take a message with `Q`.
     ∀ message : Message fork, Q message →
+      -- A successful run of it as a call, from a record with `inv`, ends with a record with `inv`.
       (∀ state substate (meter : Meter) held s r, inv s →
         processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) ∧
+      -- The same holds for a successful run of it as a creation.
       (∀ state substate (meter : Meter) held s r, inv s →
         processCreateMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
@@ -116,96 +120,138 @@ private theorem process_inv (Q : Message fork → Prop) (inv : σ → Prop)
     fun state substate meter held s r => both.2 state substate meter held s r
       fun _ _ => ⟨holds, held⟩⟩
 
-/-- From a message within the depth limit, a run that succeeds keeps an invariant of its record.
-
-The record needs to keep the invariant only at frames within the limit.
-
-It must keep it at the end of every message too.
-
-So no step that the observer sees is on a frame deeper than the limit. -/
-theorem processMessageWith_inv_of_depth_le (inv : σ → Prop)
+/-- From a message within the depth limit, a run that succeeds keeps an invariant of its record. -/
+theorem processMessageWith_inv_of_depth_le
+    -- The invariant of the record.
+    (inv : σ → Prop)
+    -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- The record of a step keeps `inv` at a frame within the depth limit; no deeper frame is seen.
     (keeps : ∀ evm result s, evm.message.depth ≤ STACK_DEPTH_LIMIT → inv s →
       inv (f (.step evm result) s))
+    -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    {message : Message fork} (within : message.depth ≤ STACK_DEPTH_LIMIT)
+    -- The call message.
+    {message : Message fork}
+    -- The depth of the message is at most the depth limit.
+    (within : message.depth ≤ STACK_DEPTH_LIMIT)
+    -- The start state, substate and meter of the message.
     (state : TransactionState) (substate : Substate) (meter : Meter)
-    (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas)
+    -- The start record has `inv`.
+    {s : σ} (start : inv s)
+    -- The end frame and record of the run.
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
+    -- The observed run succeeds with `r`.
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
+    -- The end record has `inv`.
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start) ends
     (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).1
     state substate meter held s r start run
 
-/-- From a creation within the depth limit, a run that succeeds keeps an invariant of its record.
-
-The record needs to keep the invariant only at frames within the limit.
-
-It must keep it at the end of every message too. -/
-theorem processCreateMessageWith_inv_of_depth_le (inv : σ → Prop)
+/-- From a creation within the depth limit, a run that succeeds keeps an invariant of its record. -/
+theorem processCreateMessageWith_inv_of_depth_le
+    -- The invariant of the record.
+    (inv : σ → Prop)
+    -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- The record of a step keeps `inv` at a frame within the depth limit.
     (keeps : ∀ evm result s, evm.message.depth ≤ STACK_DEPTH_LIMIT → inv s →
       inv (f (.step evm result) s))
+    -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
-    {message : Message fork} (within : message.depth ≤ STACK_DEPTH_LIMIT)
+    -- The creation message.
+    {message : Message fork}
+    -- The depth of the message is at most the depth limit.
+    (within : message.depth ≤ STACK_DEPTH_LIMIT)
+    -- The start state, substate and meter of the message.
     (state : TransactionState) (substate : Substate) (meter : Meter)
-    (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas)
+    -- The start record has `inv`.
+    {s : σ} (start : inv s)
+    -- The end frame and record of the run.
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
+    -- The observed run succeeds with `r`.
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
+    -- The end record has `inv`.
     inv r.2 :=
   (process_inv (fun message => message.depth ≤ STACK_DEPTH_LIMIT) inv f
     (fun evm result s depth _ start => keeps evm result s depth start) ends
     (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) message within).2
     state substate meter held s r start run
 
-/-- From a message with a property `Q`, a run that succeeds keeps an invariant of its record.
-
-The record needs to keep the invariant only at frames whose message has `Q`.
-
-It must keep it at the end of every message too.
-
-It may use that the frame holds at most the gas of its message, with the price of its memory.
-
-Each message that such a frame sends must have `Q`. -/
-theorem processMessageWith_inv_of (Q : Message fork → Prop) (inv : σ → Prop)
+/-- From a message with a property `Q`, a run that succeeds keeps an invariant of its record. -/
+theorem processMessageWith_inv_of
+    -- The property of messages and the invariant of the record.
+    (Q : Message fork → Prop) (inv : σ → Prop)
+    -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- A step keeps `inv` at a frame with `Q` whose gas and memory price sum to at most its gas.
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
       inv s → inv (f (.step evm result) s))
+    -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
+    -- Each message that such a frame sends has `Q`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       framePotential evm ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message)
-    {message : Message fork} (holds : Q message)
+    -- The call message.
+    {message : Message fork}
+    -- The message has `Q`.
+    (holds : Q message)
+    -- The start state, substate and meter of the message.
     (state : TransactionState) (substate : Substate) (meter : Meter)
-    (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas)
+    -- The start record has `inv`.
+    {s : σ} (start : inv s)
+    -- The end frame and record of the run.
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
+    -- The observed run succeeds with `r`.
     (run : processMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
+    -- The end record has `inv`.
     inv r.2 :=
   (process_inv Q inv f keeps ends closed message holds).1 state substate meter held s r start
     run
 
-/-- From a creation with a property `Q`, a run that succeeds keeps an invariant of its record.
-
-The rules are those of a message. -/
-theorem processCreateMessageWith_inv_of (Q : Message fork → Prop) (inv : σ → Prop)
+/-- From a creation with a property `Q`, a run that succeeds keeps an invariant of its record. -/
+theorem processCreateMessageWith_inv_of
+    -- The property of messages and the invariant of the record.
+    (Q : Message fork → Prop) (inv : σ → Prop)
+    -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- A step keeps `inv` at a frame with `Q` whose gas and memory price sum to at most its gas.
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
       inv s → inv (f (.step evm result) s))
+    -- The record of the end of a message keeps `inv`.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
+    -- Each message that such a frame sends has `Q`.
     (closed : ∀ (evm caller : Evm fork Meter) message resume, Q evm.message →
       framePotential evm ≤ evm.message.gas →
       step fork evm = .ok (.child caller message resume) → Q message)
-    {message : Message fork} (holds : Q message)
+    -- The creation message.
+    {message : Message fork}
+    -- The message has `Q`.
+    (holds : Q message)
+    -- The start state, substate and meter of the message.
     (state : TransactionState) (substate : Substate) (meter : Meter)
-    (held : GasMeter.gasHeld meter ≤ message.gas) {s : σ} (start : inv s)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas)
+    -- The start record has `inv`.
+    {s : σ} (start : inv s)
+    -- The end frame and record of the run.
     {r : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } × σ}
+    -- The observed run succeeds with `r`.
     (run : processCreateMessageWith (M := StateT σ (Except EvmError)) fork
       (fun event => modify (f event)) message state substate meter held s = .ok r) :
+    -- The end record has `inv`.
     inv r.2 :=
   (process_inv Q inv f keeps ends closed message holds).2 state substate meter held s r start
     run
