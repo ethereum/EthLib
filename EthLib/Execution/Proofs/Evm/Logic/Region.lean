@@ -219,18 +219,32 @@ theorem mstore8_within {code : ByteArray} {pc t : Nat} {start value : U256}
   rw [memoryExtend_zero, ht, Nat.add_zero]
   exact next
 
-/-- MSTORE8 of a byte just before the bytes `l`, followed by a specification after it.
-
-Memory holds `R` from offset 0, below the byte, and `l` from the byte after it.
-
-It then holds `R`, and the byte followed by `l`. -/
+/-- MSTORE8 of a byte just before the bytes `l`, followed by a specification after it. -/
 theorem mstore8_step {code : ByteArray} {pc t s : Nat} {start value : U256}
+    -- The rest of the stack, memory, the bytes `R` and `l`, the gas and the state.
     {rest : List U256} {M R : ByteArray} {l : List UInt8} {gas : Nat} {S : TransactionState}
-    {ss : Substate} {Q : Evm fork Nat → Prop} (hlt : pc < code.size) (hbyte : code[pc] = 0x53)
-    (ht : start.toNat = t) (hR : Holds M 0 R) (hRs : R.size ≤ t)
-    (hD : Holds M s ⟨l.toArray⟩) (hs : t + 1 = s) (hgas : 3 ≤ gas)
+    -- The substate and the postcondition.
+    {ss : Substate} {Q : Evm fork Nat → Prop}
+    -- The counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is MSTORE8.
+    (hbyte : code[pc] = 0x53)
+    -- The offset on the stack is `t`.
+    (ht : start.toNat = t)
+    -- Memory holds `R` from offset 0.
+    (hR : Holds M 0 R)
+    -- The bytes `R` end at or before the byte at `t`.
+    (hRs : R.size ≤ t)
+    -- Memory holds `l` from `s`.
+    (hD : Holds M s ⟨l.toArray⟩)
+    -- The bytes `l` start at the byte after `t`.
+    (hs : t + 1 = s)
+    -- The frame has at least 3 gas.
+    (hgas : 3 ≤ gas)
+    -- After the step, `Q` holds from each memory of that size with `R`, and the byte then `l`.
     (next : ∀ M', Holds M' 0 R → Holds M' t ⟨(UInt8.ofNat value.toNat :: l).toArray⟩ →
       M'.size = M.size → Spec fork (At code message (pc + 1) rest M' (gas - 3) S ss returnData) Q) :
+    -- The specification holds from the frame before the step.
     Spec fork (At code message pc (start :: value :: rest) M gas S ss returnData) Q := by
   subst hs
   have h1 : (⟨#[UInt8.ofNat value.toNat]⟩ : ByteArray).size = 1 := rfl

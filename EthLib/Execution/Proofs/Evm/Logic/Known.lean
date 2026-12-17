@@ -316,20 +316,27 @@ theorem Known.of_at
   exact ⟨after, hreach, by rw [hm]; exact hat', by rw [hm]; exact hsize, hmod,
     by rw [hm]; exact hall⟩
 
-/-- A frame after a write to memory, which grew first for some ranges, is known.
-
-The written range has some bytes and is one of those ranges.
-
-Memory has the size before the growth plus the growth, and holds the facts of the write. -/
+/-- A frame after a write to memory, which grew first for some ranges, is known. -/
 theorem known_of_write {memory value : ByteArray} {start length : U256}
-    -- The range has some bytes, since a write of no bytes touches no range.
-    {ranges : List (U256 × U256)} {evm : Evm fork Nat} (hz : length ≠ 0)
-    (hlen : value.size = length.toNat) (hmem : (start, length) ∈ ranges)
-    (hsize : memory.size = size) (hmod : size % 32 = 0) (hall : HoldsAll memory facts)
+    -- The ranges that memory grew for, and the frame.
+    {ranges : List (U256 × U256)} {evm : Evm fork Nat}
+    -- The written range has some bytes, since a write of no bytes touches no range.
+    (hz : length ≠ 0)
+    -- The written bytes fill the range.
+    (hlen : value.size = length.toNat)
+    -- The written range is one of the ranges that memory grew for.
+    (hmem : (start, length) ∈ ranges)
+    -- Memory before the growth has the size `size`.
+    (hsize : memory.size = size)
+    -- That size is a multiple of 32.
+    (hmod : size % 32 = 0)
+    -- Memory before the growth holds the facts.
+    (hall : HoldsAll memory facts)
+    -- The frame holds that memory, grown for the ranges, with the bytes written from the start.
     (h : At code message pc' stack'
       (memoryWrite (memoryExtend memory (extendMemory size ranges).expandBy) start.toNat value)
       gas' state' substate' returnData evm) :
-    -- Memory grows by the growth for the ranges of the write, which depends only on its size.
+    -- The frame is known, with the old size plus the growth, which depends only on that size.
     Known code message pc' stack' (size + (extendMemory size ranges).expandBy)
       -- The write keeps the parts of each fact outside its range, and adds the fact it writes.
       ((start.toNat, value) :: keep start.toNat length.toNat facts) gas' state'
@@ -511,18 +518,22 @@ theorem keccak256_known {start length : U256} {bytes : ByteArray} {rest : List U
   exact ⟨after, hreach, by rw [hm]; exact hat', by rw [hm]; exact hsize, hmod,
     by rw [hm]; exact hall⟩
 
-/-- KECCAK256 of a range that the facts cover pushes the hash of the bytes read along them.
-
-The range may lie within one fact, or run along adjacent facts.
-
-It pays its price on those bytes, and memory does not grow. -/
+/-- KECCAK256 of a range that the facts cover pushes the hash of the bytes read along them. -/
 theorem keccak256_known_read {start length : U256} {bytes : ByteArray} {rest : List U256}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x20)
+    -- The counter is within the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is KECCAK256.
+    (hbyte : code[pc] = 0x20)
+    -- The range, within one fact or along adjacent facts, reads as the bytes `bytes`.
     (hread : readFacts facts start.toNat length.toNat = some bytes)
+    -- The frame has the gas for the hash of `length` bytes.
     (hgas : keccak256Cost length ≤ gas) :
+    -- A known frame at the counter has the start and the length on top of its stack.
     Hoare fork (Known code message pc (start :: length :: rest) size facts gas state substate
         returnData)
+      -- It reaches the next instruction with the hash pushed, and memory does not grow.
       (Known code message (pc + 1) (keccak bytes :: rest) size facts
+        -- It pays the price of the hash, and keeps the state and the substate.
         (gas - keccak256Cost length) state substate returnData) := by
   rintro evm hk
   have hk' := hk.readFacts hread
@@ -611,21 +622,35 @@ theorem Known.append_memory {evm : Evm fork Nat}
   · exact (h.2.2.2 _ hf).append hmore
   · exact h.2.2.2 fact hfact
 
-/-- From Dencun, MCOPY of the range of a fact writes the fact at the destination.
-
-It keeps the parts of the facts outside the destination.
-
-It pays 3, 3 gas a word and the growth of memory for both ranges, which depends on its size. -/
-theorem mcopy_known (hfork : .dencun ≤ fork) {destination source length : U256}
-    {bytes : ByteArray} {rest : List U256} (hlt : pc < code.size) (hbyte : code[pc] = 0x5e)
-    (hz : length ≠ 0) (hfact : (source.toNat, bytes) ∈ facts) (hlen : bytes.size = length.toNat)
+/-- From Dencun, MCOPY of the range of a fact writes the fact at the destination. -/
+theorem mcopy_known
+    -- The fork is Dencun or later, so MCOPY exists.
+    (hfork : .dencun ≤ fork)
+    -- The operands of the copy, the bytes of the fact and the rest of the stack.
+    {destination source length : U256} {bytes : ByteArray} {rest : List U256}
+    -- The counter is within the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is MCOPY.
+    (hbyte : code[pc] = 0x5e)
+    -- The copy has some bytes.
+    (hz : length ≠ 0)
+    -- A fact holds the bytes `bytes` from the source.
+    (hfact : (source.toNat, bytes) ∈ facts)
+    -- Those bytes fill the copied range.
+    (hlen : bytes.size = length.toNat)
+    -- The frame has 3, 3 gas a word and the growth of memory for both ranges.
     (hgas : 3 + 3 * wordCount length.toNat +
       (extendMemory size [(source, length), (destination, length)]).cost ≤ gas) :
+    -- A known frame at the counter has the destination, the source and the length on its stack.
     Hoare fork (Known code message pc (destination :: source :: length :: rest) size facts gas
         state substate returnData)
+      -- It reaches the next instruction with the three operands popped.
       (Known code message (pc + 1) rest
+        -- Memory grows for both ranges, by a growth that depends only on its size.
         (size + (extendMemory size [(source, length), (destination, length)]).expandBy)
+        -- It keeps the parts of the facts outside the destination, and adds the copied fact.
         ((destination.toNat, bytes) :: keep destination.toNat length.toNat facts)
+        -- It pays 3, 3 gas a word and the growth, and keeps the state and the substate.
         (gas - (3 + 3 * wordCount length.toNat +
           (extendMemory size [(source, length), (destination, length)]).cost)) state substate
             returnData) := by
@@ -639,28 +664,39 @@ theorem mcopy_known (hfork : .dencun ≤ fork) {destination source length : U256
   rw [hread, hsize] at hat'
   exact ⟨after, hreach, known_of_write hz hlen (by simp) hsize hmod hall hat'⟩
 
-/-- From Dencun, MCOPY with both ranges within the range of a fact writes the copy into it.
-
-The source and the destination may overlap: the copy reads the source before it writes.
-
-It keeps the parts of the facts outside the destination.
-
-It pays 3 and 3 gas a word, and memory does not grow. -/
-theorem mcopy_known_within (hfork : .dencun ≤ fork) {destination source length : U256}
-    {base : Nat} {bytes : ByteArray} {rest : List U256} (hlt : pc < code.size)
-    (hbyte : code[pc] = 0x5e) (hfact : (base, bytes) ∈ facts)
-    -- Both ranges lie within the range of the fact.
-    (hsource : base ≤ source.toNat) (hsource' : source.toNat + length.toNat ≤ base + bytes.size)
+/-- From Dencun, MCOPY with both ranges within the range of a fact writes the copy into it. -/
+theorem mcopy_known_within
+    -- The fork is Dencun or later, so MCOPY exists.
+    (hfork : .dencun ≤ fork)
+    -- The operands of the copy, the start and the bytes of the fact, and the rest of the stack.
+    {destination source length : U256} {base : Nat} {bytes : ByteArray} {rest : List U256}
+    -- The counter is within the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is MCOPY.
+    (hbyte : code[pc] = 0x5e)
+    -- A fact holds the bytes `bytes` from `base`.
+    (hfact : (base, bytes) ∈ facts)
+    -- The source starts at or after `base`.
+    (hsource : base ≤ source.toNat)
+    -- The source ends at or before the end of the fact.
+    (hsource' : source.toNat + length.toNat ≤ base + bytes.size)
+    -- The destination starts at or after `base`.
     (hdest : base ≤ destination.toNat)
+    -- The destination ends at or before the end of the fact, and may overlap the source.
     (hdest' : destination.toNat + length.toNat ≤ base + bytes.size)
+    -- The frame has 3 and 3 gas a word.
     (hgas : 3 + 3 * wordCount length.toNat ≤ gas) :
+    -- A known frame at the counter has the destination, the source and the length on its stack.
     Hoare fork (Known code message pc (destination :: source :: length :: rest) size facts gas
         state substate returnData)
+      -- It reaches the next instruction with the three operands popped, and memory does not grow.
       (Known code message (pc + 1) rest size
-        -- The fact holds its bytes with the copy of its source part written at the destination.
+        -- The fact holds its bytes with the source part, read before the write, at the destination.
         ((base, memoryWrite bytes (destination.toNat - base)
             (memoryReadBytes bytes (source.toNat - base) length.toNat)) ::
+          -- It keeps the parts of the facts outside the destination.
           keep destination.toNat length.toNat facts)
+        -- It pays 3 and 3 gas a word, and keeps the state and the substate.
         (gas - (3 + 3 * wordCount length.toNat)) state substate returnData) := by
   rintro evm ⟨hat, hsize, hmod, hall⟩
   have hold : Holds evm.memory base bytes := hall _ hfact
@@ -696,20 +732,28 @@ theorem mcopy_known_within (hfork : .dencun ≤ fork) {destination source length
   · rw [← hvsize] at hf
     exact holdsAll_memoryWrite_keep hw hall fact (List.mem_cons_of_mem _ hf)
 
-/-- CALLDATACOPY of a range of some bytes writes the fact of the call data, with zeros past its end.
-
-It keeps the parts of the facts outside the range.
-
-It pays 3, 3 gas a word and the growth of memory, which depends on its size. -/
+/-- CALLDATACOPY of a range of some bytes writes the fact of the call data, zero-padded. -/
 theorem calldatacopy_known {start offset length : U256} {rest : List U256}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x37) (hz : length ≠ 0)
+    -- The counter is within the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is CALLDATACOPY.
+    (hbyte : code[pc] = 0x37)
+    -- The copy has some bytes.
+    (hz : length ≠ 0)
+    -- The frame has 3, 3 gas a word and the growth of memory.
     (hgas : 3 + 3 * wordCount length.toNat + (extendMemory size [(start, length)]).cost ≤ gas) :
+    -- A known frame at the counter has the start, the offset and the length on its stack.
     Hoare fork (Known code message pc (start :: offset :: length :: rest) size facts gas state
         substate returnData)
+      -- It moves on with the operands popped, and memory grows by the growth for its size.
       (Known code message (pc + 1) rest (size + (extendMemory size [(start, length)]).expandBy)
+        -- It adds the fact of the call data from the offset, with zeros past its end.
         ((start.toNat, ⟨(bufferRead message.data offset.toNat length.toNat).toArray⟩) ::
+          -- It keeps the parts of the facts outside the range.
           keep start.toNat length.toNat facts)
+        -- It pays 3, 3 gas a word and the growth.
         (gas - (3 + 3 * wordCount length.toNat + (extendMemory size [(start, length)]).cost))
+        -- It keeps the state and the substate.
         state substate returnData) := by
   rintro evm ⟨hat, hsize, hmod, hall⟩
   rw [← hsize] at hgas
@@ -718,20 +762,28 @@ theorem calldatacopy_known {start offset length : U256} {rest : List U256}
   exact ⟨after, hreach, known_of_write hz (size_bufferRead _ _ _) (List.mem_singleton_self _)
     hsize hmod hall hat'⟩
 
-/-- CODECOPY of a range of some bytes writes the fact of the code, with zeros past its end.
-
-It keeps the parts of the facts outside the range.
-
-It pays 3, 3 gas a word and the growth of memory, which depends on its size. -/
+/-- CODECOPY of a range of some bytes writes the fact of the code, with zeros past its end. -/
 theorem codecopy_known {start offset length : U256} {rest : List U256}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x39) (hz : length ≠ 0)
+    -- The counter is within the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is CODECOPY.
+    (hbyte : code[pc] = 0x39)
+    -- The copy has some bytes.
+    (hz : length ≠ 0)
+    -- The frame has 3, 3 gas a word and the growth of memory.
     (hgas : 3 + 3 * wordCount length.toNat + (extendMemory size [(start, length)]).cost ≤ gas) :
+    -- A known frame at the counter has the start, the offset and the length on its stack.
     Hoare fork (Known code message pc (start :: offset :: length :: rest) size facts gas state
         substate returnData)
+      -- It moves on with the operands popped, and memory grows by the growth for its size.
       (Known code message (pc + 1) rest (size + (extendMemory size [(start, length)]).expandBy)
+        -- It adds the fact of the code from the offset, with zeros past its end.
         ((start.toNat, ⟨(bufferRead code offset.toNat length.toNat).toArray⟩) ::
+          -- It keeps the parts of the facts outside the range.
           keep start.toNat length.toNat facts)
+        -- It pays 3, 3 gas a word and the growth.
         (gas - (3 + 3 * wordCount length.toNat + (extendMemory size [(start, length)]).cost))
+        -- It keeps the state and the substate.
         state substate returnData) := by
   rintro evm ⟨hat, hsize, hmod, hall⟩
   rw [← hsize] at hgas
@@ -740,24 +792,35 @@ theorem codecopy_known {start offset length : U256} {rest : List U256}
   exact ⟨after, hreach, known_of_write hz (size_bufferRead _ _ _) (List.mem_singleton_self _)
     hsize hmod hall hat'⟩
 
-/-- From Byzantium, RETURNDATACOPY of a range of some bytes writes the fact of the return data.
-
-The range ends within the return data.
-
-It keeps the facts apart from the range, and the return data.
-
-It pays 3, 3 gas a word and the growth of memory, which depends on its size. -/
-theorem returndatacopy_known (hfork : .byzantium ≤ fork) {start offset length : U256}
-    {rest : List U256} (hlt : pc < code.size) (hbyte : code[pc] = 0x3e) (hz : length ≠ 0)
+/-- From Byzantium, RETURNDATACOPY of a range of some bytes writes the fact of the return data. -/
+theorem returndatacopy_known
+    -- The fork is Byzantium or later, so RETURNDATACOPY exists.
+    (hfork : .byzantium ≤ fork)
+    -- The operands of the copy and the rest of the stack.
+    {start offset length : U256} {rest : List U256}
+    -- The counter is within the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is RETURNDATACOPY.
+    (hbyte : code[pc] = 0x3e)
+    -- The copy has some bytes.
+    (hz : length ≠ 0)
+    -- The copied range ends within the return data.
     (fit : offset.toNat + length.toNat ≤ returnData.size)
+    -- The frame has 3, 3 gas a word and the growth of memory.
     (hgas : 3 + 3 * wordCount length.toNat + (extendMemory size [(start, length)]).cost ≤ gas) :
     Hoare fork
+      -- A known frame at the counter has the start, the offset and the length on its stack.
       (Known code message pc (start :: offset :: length :: rest) size facts gas state substate
         returnData)
+      -- It moves on with the operands popped, and memory grows by the growth for its size.
       (Known code message (pc + 1) rest (size + (extendMemory size [(start, length)]).expandBy)
+        -- It adds the fact of the return data from the offset.
         ((start.toNat, memoryReadBytes returnData offset.toNat length.toNat) ::
+          -- It keeps the facts apart from the range.
           facts.filter (Apart start.toNat length.toNat))
+        -- It pays 3, 3 gas a word and the growth.
         (gas - (3 + 3 * wordCount length.toNat + (extendMemory size [(start, length)]).cost))
+        -- It keeps the state, the substate and the return data.
         state substate returnData) := by
   rintro evm ⟨hat, hsize, hmod, hall⟩
   rw [← hsize] at hgas
@@ -766,33 +829,43 @@ theorem returndatacopy_known (hfork : .byzantium ≤ fork) {start offset length 
   exact ⟨after, hreach, (known_of_write hz (size_memoryReadBytes fit) (List.mem_singleton_self _)
     hsize hmod hall hat').mono (sub_keep _)⟩
 
-/-- From Berlin to before Glamsterdam, EXTCODECOPY of a range of some bytes writes a fact.
-
-The fact is the code `c` of the account of the address, with zeros past its end.
-
-It keeps the facts apart from the range. -/
-theorem extcodecopy_known (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
+/-- From Berlin to before Glamsterdam, EXTCODECOPY of a range of some bytes writes a fact. -/
+theorem extcodecopy_known
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The fork is before Glamsterdam.
+    (hglam : fork < .glamsterdam)
+    -- The operands, the rest of the stack, whether the address is cold, and the code `c`.
     {word start offset length : U256} {rest : List U256} {cold : Bool} {c : ByteArray}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x3c) (hz : length ≠ 0)
+    -- The counter is within the code.
+    (hlt : pc < code.size)
+    -- The byte at the counter is EXTCODECOPY.
+    (hbyte : code[pc] = 0x3c)
+    -- The copy has some bytes.
+    (hz : length ≠ 0)
+    -- The account of the address has the code `c` in the state.
     (hcode : state.getCode (state.getAccount (Base.toAddressMasked word)).codeHash = .ok c)
+    -- The flag `cold` says whether the address is not yet accessed.
     (hcold : decide (Base.toAddressMasked word ∉ substate.accessedAddresses) = cold)
-    -- The copy pays 2600 for a cold address and 100 for a warm one.
-    --
-    -- It also pays 3 gas a word and the growth of memory.
+    -- The frame has 2600 for a cold address or 100 for a warm one, 3 gas a word and the growth.
     (hgas : (if cold then 2600 else 100) + 3 * wordCount length.toNat +
       (extendMemory size [(start, length)]).cost ≤ gas) :
     Hoare fork
+      -- A known frame at the counter has the address, start, offset and length on its stack.
       (Known code message pc (word :: start :: offset :: length :: rest) size facts gas state
         substate returnData)
+      -- It moves on with the operands popped, and memory grows by the growth for its size.
       (Known code message (pc + 1) rest (size + (extendMemory size [(start, length)]).expandBy)
+        -- It adds the fact of the code `c` from the offset, with zeros past its end.
         ((start.toNat, ⟨(bufferRead c offset.toNat length.toNat).toArray⟩) ::
+          -- It keeps the facts apart from the range.
           facts.filter (Apart start.toNat length.toNat))
+        -- It pays the access, 3 gas a word and the growth.
         (gas - ((if cold then 2600 else 100) + 3 * wordCount length.toNat +
           (extendMemory size [(start, length)]).cost))
-        -- The copy adds the address to the accessed addresses.
-        --
-        -- It records the read of the account.
+        -- It records the read of the account in the state.
         (state.recordAccountRead (Base.toAddressMasked word))
+        -- It adds the address to the accessed addresses.
         { substate with
           accessedAddresses :=
             substate.accessedAddresses.insert (Base.toAddressMasked word) } returnData) := by

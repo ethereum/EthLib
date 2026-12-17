@@ -93,8 +93,11 @@ theorem keepReads_map {α β : Type} {e₁ e₂ : Evm fork Meter} {h₁ : Evm fo
 omit [GasMeter Meter] in
 /-- An access to an address changes only the accessed addresses, from Berlin. -/
 theorem accessAddress_eq (evm : Evm fork Meter) (address : Address) :
+    -- The access gives a flag and a frame.
     accessAddress evm address =
+      -- The flag holds exactly when the fork is Berlin or later and the address is not accessed.
       (decide (fork ≥ .berlin) && decide (address ∉ evm.substate.accessedAddresses),
+        -- The frame is the same, but from Berlin the address joins the accessed addresses.
         { evm with
           substate := if fork ≥ .berlin then
             { evm.substate with
@@ -106,9 +109,13 @@ theorem accessAddress_eq (evm : Evm fork Meter) (address : Address) :
 omit [GasMeter Meter] in
 /-- An access to a storage key changes only the accessed storage keys, from Berlin. -/
 theorem accessStorageKey_eq (evm : Evm fork Meter) (address : Address) (key : Bytes32) :
+    -- The access gives a flag and a frame.
     accessStorageKey evm address key =
+      -- The flag needs the fork to be Berlin or later.
       (decide (fork ≥ .berlin) &&
+          -- It also needs the key not to be among the accessed keys of the address.
           decide (key ∉ evm.substate.accessedStorageKeys.getD address ∅),
+        -- The frame is the same, but from Berlin the key joins the accessed keys of the address.
         { evm with
           substate := if fork ≥ .berlin then
             { evm.substate with

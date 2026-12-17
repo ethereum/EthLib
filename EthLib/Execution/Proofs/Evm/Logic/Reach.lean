@@ -138,17 +138,20 @@ section Loop
 
 variable [LawfulGasMeter Meter] {bound : Nat} {runChild : MessageRunner fork Meter bound}
 
-/-- The loop runs a frame as it runs each frame that the frame reaches.
-
-Each step must hold at most the gas of its frame, and the loop must run its two frames alike. -/
+/-- The loop runs a frame as it runs each frame that the frame reaches. -/
 theorem runFrame_eq_of_reaches {S : Evm fork Meter → Evm fork Meter → Prop}
+    -- Each step holds at most the gas of the frame it starts from.
     (le : ∀ {a b}, S a b → GasMeter.gasHeld b.gas ≤ GasMeter.gasHeld a.gas)
+    -- The loop runs the two frames of each step alike.
     (same : ∀ {a b} (h : S a b) (within : GasMeter.gasHeld a.gas ≤ bound),
       runFrame (step fork) (step_decreases fork) bound runChild a within =
         runFrame (step fork) (step_decreases fork) bound runChild b
           (Nat.le_trans (le h) within))
+    -- The frame `evm` reaches the frame `mid` by such steps.
     {evm mid : Evm fork Meter} (h : Reaches S evm mid)
+    -- The frame `evm` holds at most `bound`.
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The loop runs `evm` as it runs `mid`.
     runFrame (step fork) (step_decreases fork) bound runChild evm within =
       runFrame (step fork) (step_decreases fork) bound runChild mid
         (Nat.le_trans (h.gasHeld_le le) within) := by
