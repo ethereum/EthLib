@@ -14,6 +14,8 @@ Not yet released.
   It fails with the first record whose data is too long, in the first list and then in the second.
   `decode_append_iff` (new, same file) states that after bytes that decode, more bytes decode to more records exactly when they decode alone.
   `decodeFile_append` (new, same file) states the same for two e2store files, as when two files are concatenated.
+  No existing statement changes.
+
 - In Lean, a payload attestation that gossip accepts names a member of the payload timeliness committee of its slot ([#6494](https://github.com/ethereum/EthLib/pull/6494)).
   Its block is at that slot, and the committee is read in the state after that block.
   The signature checks accept the vote's signature by that member, under the committee's domain at the epoch of the slot.
