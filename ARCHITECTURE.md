@@ -37,10 +37,9 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - leanXMSS and leanSPHINCS are post-quantum hash-based signatures.
   The specification passes the bytes of each leanXMSS key, message and signature to leanVM for verification.
   The caller supplies the check of aggregate STARK proofs and the prover.
-  The Python bindings pass a verifier to the Lean exports as a function from `PyValue` to `Bool`.
-  Lean supplies the proof and the pairs of key and message.
-  Protocol 6 omits the leaf index from each claim, so the bindings cannot enforce the [attestation leaf rule](README.md#pq-signature-checks-in-python).
-  The function calls the [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) on those arguments.
+  The Python bindings pass the Lean exports a verifier, a function from `PyValue` to `Bool`.
+  It calls the [leanVM aggregate verifier](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/bindings/python/README.md#aggregate) on the proof and the pairs of key and message.
+  Like the pinned reference, neither check enforces the [leaf rule of draft EIP-8530](README.md#pq-signature-checks-in-python).
   The bindings run the leanSPHINCS verification of lean-sphincs for blocks and transactions, through one export.
 - The VRF tree of EIP-8530: a Keccak Merkle tree of secrets, with the check of a reveal against its root.
 

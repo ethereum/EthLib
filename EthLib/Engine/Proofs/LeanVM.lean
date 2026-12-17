@@ -16,7 +16,9 @@ From PQ they check a signature with leanVM's leanXMSS verification of the same b
 
 The aggregate check passes the proof and every key and message to the supplied verifier.
 
-These claims omit the leaf index, so the theorem gives no guarantee about the signing leaf.
+Each pair omits the leaf index, so nothing here constrains the signing leaf.
+
+These theorems hold for every verifier, including one that accepts every proof.
 
 The PQ vectors use a separate check.
 -/

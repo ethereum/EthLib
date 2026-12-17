@@ -227,7 +227,6 @@ def validate_bid(
 
     `verify` covers only the fork choice replay.
     At PQ, replay with `verify=True` checks STARK proofs through the `pq` extra.
-    These checks do not enforce the leaf restrictions in draft EIP-8530.
     The bid signature is checked even with `verify=False`.
     """
     # The steps of the fork choice case build the proposer's store.
@@ -268,7 +267,7 @@ def submit_signed_block_status(name: str, fork: str, state: bytes, signed: bytes
     """
     The status of a Gloas Builder API request that submits a full signed block: 202 or 400.
 
-    At PQ the builder checks STARK proofs without enforcing the leaf rules in draft EIP-8530.
+    At PQ it checks leanXMSS signatures, and STARK proofs through the `pq` extra.
     """
     # The block is valid when it passes the state transition from the builder's state.
     # The builder uses the checks of `state_transition` with `verify=True`.
@@ -927,8 +926,7 @@ def process_operation(
     The SSZ bytes of a beacon state after one block operation, or TransitionError.
 
     At PQ, `verify=True` checks leanXMSS signatures where the operation requires them.
-    For an attester slashing, the `pq` extra also checks both STARK proofs.
-    These checks do not enforce the leaf restrictions in draft EIP-8530.
+    For an attester slashing, it also checks both STARK proofs through the `pq` extra.
     A PQ `attestation` operation carries neither a signature nor a proof, so none is checked.
     """
     return _native.consensus_process_operation(
@@ -980,7 +978,7 @@ def state_transition(
     The SSZ bytes of a beacon state after a signed block, or TransitionError.
 
     At PQ, `verify=True` checks leanXMSS signatures and uses the `pq` extra for STARK proofs.
-    These checks do not enforce the leaf restrictions in draft EIP-8530.
+    Neither check enforces the leaf rule of draft EIP-8530, as the README explains.
     `verify=False` skips both signature and aggregate verification.
     Both settings check the state root and the proposer's VRF reveal.
     A block without attestations must carry an empty block proof under either setting.
@@ -997,11 +995,7 @@ def state_transition_across(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """
-    The SSZ bytes of a state after a block of the same or a later fork, or TransitionError.
-
-    As in `state_transition`, PQ checks do not enforce the leaf rules in draft EIP-8530.
-    """
+    """The SSZ bytes of a state after a block of the same or a later fork, or TransitionError."""
     # `verify` has the same meaning as in `state_transition`.
     return _native.consensus_state_transition_across(
         name, fork, pre, block_fork, block, config, verify
@@ -1016,11 +1010,7 @@ def state_transitions(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """
-    The SSZ bytes of a beacon state after signed blocks in order, or TransitionError.
-
-    As in `state_transition`, PQ checks do not enforce the leaf rules in draft EIP-8530.
-    """
+    """The SSZ bytes of a beacon state after signed blocks in order, or TransitionError."""
     # Each block uses the checks of `state_transition`.
     return _native.consensus_state_transitions(name, fork, pre, list(blocks), config, verify)
 
@@ -1034,11 +1024,7 @@ def state_transitions_across(
     verify: bool = True,
     config: dict[str, Any] | None = None,
 ) -> bytes:
-    """
-    The SSZ bytes of a state after blocks of the same or later forks, or TransitionError.
-
-    As in `state_transition`, PQ checks do not enforce the leaf rules in draft EIP-8530.
-    """
+    """The SSZ bytes of a state after blocks of the same or later forks, or TransitionError."""
     # `verify` has the same meaning as in `state_transition`.
     return _native.consensus_state_transitions_across(
         name, fork, pre, block_forks, list(blocks), config, verify
@@ -1063,8 +1049,8 @@ def fork_choice(
     A rejected block gives only its rejection, and its carried operations do not run.
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
 
-    At PQ, `verify=True` checks signatures and STARK proofs in blocks and attester slashings.
-    These checks do not enforce the leaf restrictions in draft EIP-8530.
+    At PQ, `verify=True` checks signatures, and the STARK proofs of blocks and attester slashings
+    through the `pq` extra.
     A PQ attestation step carries neither a signature nor a proof, so check its proof separately.
     """
     # A step is (kind, data), and its data is one of these:
@@ -1964,7 +1950,6 @@ def gossip_validation(
 
     At PQ, `verify=True` checks leanXMSS signatures and uses the `pq` extra for STARK proofs.
     This covers blocks imported into the store, aggregates and attester slashings.
-    These checks do not enforce the leaf restrictions in draft EIP-8530.
     """
     # A block after the anchor is (1 if failed, 2 if pending, else 0; payload status; SSZ bytes).
     # Kind 3 gives a block that the store holds already, such as the anchor, for its envelope.
@@ -2013,7 +1998,6 @@ def api_post(
     The status, the failed items and the events of each request to a pool or publish endpoint.
 
     At PQ, `verify=True` uses the `pq` extra where the validation level checks STARK proofs.
-    These checks do not enforce the leaf restrictions in draft EIP-8530.
     """
     # The store is built as for gossip_validation, from the anchor and the later blocks.
     # A request is (time in milliseconds, endpoint name such as "attestations", SSZ items).
@@ -2496,7 +2480,6 @@ def compute_new_state_root(
 
     `verify` covers the slots before this unsigned block and the operations of the block.
     At PQ, `verify=True` checks leanXMSS signatures and uses the `pq` extra for STARK proofs.
-    These checks do not enforce the leaf restrictions in draft EIP-8530.
     """
     return _native.consensus_compute_new_state_root(name, fork, state, block, config, verify)
 

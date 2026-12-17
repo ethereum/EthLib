@@ -19,13 +19,14 @@ Changes to a key, a message or a proof must invalidate the corresponding attesta
 ## Signing leaves
 
 The [reference test helper](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/tests/core/pyspec/eth_consensus_specs/test/helpers/signatures.py#L4-L15) signs every test message at leaf 1.
-This is a test convention. A real signer must never use a leaf for two different messages.
+This is a test convention.
+A real signer must never use a leaf for two different messages.
 
 The regression reads the [four-byte leaf index](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/formal/Statement/LeanXmss.lean#L119-L145) from each original signature.
 It verifies all eight signatures against the keys and messages that Lean sends to the real verifier.
-The four keys are the same for targets 2 and 1, the messages differ and all eight indices are 1.
+Both targets use the same four keys and different messages, and all eight leaf indices are 1.
 Both proofs pass because [protocol 6 claims](https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/doc/leanvm/body/10-ethereum.tex#L6-L10) omit the index.
-The proofs alone cannot establish the [leaf restriction in draft EIP-8530](../../../README.md#pq-signature-checks-in-python).
+The proofs alone cannot establish the [leaf rule of draft EIP-8530](../../../README.md#pq-signature-checks-in-python).
 
 ## Sources
 

@@ -32,25 +32,23 @@ They also include the event of the payload attributes of a proposer at Gloas, on
 
 Those exports check BLS signatures before PQ, and from PQ leanXMSS signatures with leanVM.
 
-For STARK proofs the bindings supply [leanVM's aggregate verifier][aggregate], protocol 6.
+For STARK proofs the caller supplies a verifier: the bindings pass [leanVM's][aggregate].
 
-[Draft EIP-8530, Keys and Signatures][leaves] requires a permitted leaf for each message.
-
-For attestations the target epoch determines that leaf.
-
-Neither the individual checks nor the aggregate checks here enforce this rule.
-
-[leaves]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
-
-[aggregate]: https://github.com/leanEthereum/leanVM/blob/ae8153db6b1d4e1baa47e4921bbf64352d99e7f0/doc/leanvm/body/10-ethereum.tex#L6-L30
+Like the pinned reference, neither check enforces the leaf rule of [draft EIP-8530][leaves].
 
 Every export here accepts PQ, except that event, which the Beacon API gives only before Heze.
 
 At PQ the upgrade checks no signature, and the other exports run the leanXMSS check.
 
+Each export takes the verifier first, so that all of them have the same C interface.
+
 Gossip validation and the publish endpoints need the block hash of an execution header.
 
 So the module sits among the Engine exports, which may import both layers.
+
+[leaves]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures
+
+[aggregate]: https://github.com/leanEthereum/leanVM/blob/549c90a78fec7eb4a74efc0d5b986fc7f69eac06/doc/leanvm/body/10-ethereum.tex#L6-L10
 -/
 
 @[expose] public section
@@ -64,7 +62,7 @@ open Cryptography.Xmss
 
 Each claim pairs a leanXMSS key with the full message, without the signing leaf index.
 
-The verifier sorts the pairs and counts each distinct pair once. -/
+leanVM's verifier ignores the order and the repeats of the pairs. -/
 def aggregateProofArgs (statements : Array XMSSAggregateStatement) (proof : ByteArray) :
     PyValue :=
   -- Recursive aggregation: the proof travels separately from its claims.
@@ -90,7 +88,7 @@ The preset, the configuration and the fork are named by `str`, and the handler t
 
 The signature checks run unless the verify flag is false.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530.
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs.
 
 The last argument is the answer of the execution layer to a payload. -/
 @[export eth_consensus_process_operation]
@@ -104,7 +102,7 @@ The preset, the configuration and the fork are named by `str`.
 
 The signature checks run unless the last argument is false.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530.
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs.
 
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transition]
@@ -137,7 +135,7 @@ The preset, the configuration and both forks are named by `str`, each fork up to
 
 The signature checks run unless the last argument is false.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530.
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs.
 
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transition_across]
@@ -153,7 +151,7 @@ The first block that fails stops the call with its error.
 
 The signature checks run unless the last argument is false.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530.
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs.
 
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transitions]
@@ -175,7 +173,7 @@ The first block that fails stops the call with its error, as does a count of for
 
 The signature checks run unless the last argument is false.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530.
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs.
 
 The execution layer accepts every payload, as in the vectors, which fix no answer for blocks. -/
 @[export eth_consensus_state_transitions_across]
@@ -199,7 +197,7 @@ The arguments are the preset, the fork, the anchor state and the anchor block in
 
 Then come whether the signature checks run, and replacements of values of the configuration.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_fork_choice]
 def forkChoiceExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -211,7 +209,7 @@ The first seven arguments are those of the fork choice run.
 
 Then come the optimistic roots, the root of the head of the node and the code of its status.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_is_optimistic_node]
 def isOptimisticNodeExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -221,7 +219,7 @@ def isOptimisticNodeExport (verifyProof : PyValue → Bool) (args : PyValue) :
 
 The signature checks of the operations run unless the last argument is false.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530.
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs.
 
 The execution layer accepts every payload, as in the vectors. -/
 @[export eth_consensus_compute_new_state_root]
@@ -237,7 +235,7 @@ The arguments are the preset, the fork, the anchor state and the anchor block in
 
 Then come whether the signature checks run, and the queries.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_resolve]
 def apiResolveExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -249,7 +247,7 @@ The first arguments build the store as a fork choice case does.
 
 The last argument is the SSZ bytes of the signed block.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_header]
 def apiHeaderExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -261,7 +259,7 @@ The first arguments build the store as a fork choice case does.
 
 Then come the SSZ bytes of the signed headers that the node holds, the slot and the parent root.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_headers]
 def apiHeadersExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -273,7 +271,7 @@ The first arguments build the store as a fork choice case does.
 
 Then come the root of the block and the SSZ bytes of the signed envelope.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_payload_envelope]
 def apiPayloadEnvelopeExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -283,7 +281,7 @@ def apiPayloadEnvelopeExport (verifyProof : PyValue → Bool) (args : PyValue) :
 
 The arguments are those of the JSON answer.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_payload_envelope_ssz]
 def apiPayloadEnvelopeSszExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -295,7 +293,7 @@ The first arguments build the store as a fork choice case does.
 
 Then come the roots not yet verified, the slot and the committee index.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_attestation_data]
 def apiAttestationDataExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -307,7 +305,7 @@ The first arguments build the store as a fork choice case does.
 
 Then come the slot, and whether the payload and its blob data were seen.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_payload_attestation_data]
 def apiPayloadAttestationDataExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -321,7 +319,7 @@ Then come the roots not yet verified, the syncing flag and the offline flag.
 
 Last come replacements of the configuration, or None.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_syncing]
 def apiSyncingExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -333,7 +331,7 @@ The first arguments build the store as a fork choice case does.
 
 Then come the roots not yet verified, and replacements of the configuration or None.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_fork_choice]
 def apiForkChoiceExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -345,7 +343,7 @@ The first arguments build the store as a fork choice case does.
 
 Then come the roots not yet verified, and replacements of the configuration or None.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_chain_heads]
 def apiChainHeadsExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -361,7 +359,7 @@ Then come the genesis root, and the roots of the blocks whose payload is not yet
 
 Last come replacements of the configuration, or None.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_chain_events]
 def apiChainEventsExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -377,7 +375,7 @@ The slot of the clock is that of the store at the run.
 
 A case with no run that passed gives code 0.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_fast_confirmation_event]
 def apiFastConfirmationEventExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -387,7 +385,7 @@ def apiFastConfirmationEventExport (verifyProof : PyValue → Bool) (args : PyVa
 
 The arguments are the name of the preset, the fork, the state and the signed block.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_submit_signed_block_status]
 def submitSignedBlockStatusExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -405,7 +403,7 @@ The signed bid comes last.
 
 Bytes that do not decode have code 0, and a value that cannot be read keeps its own code.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_validate_bid]
 def validateBidExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -428,7 +426,7 @@ Then come replacements of values of the configuration, and whether the signature
 
 Every topic that the fork of the case carries is specified here up to PQ, but the light client's.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_gossip_validation]
 def gossipValidationExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -446,7 +444,7 @@ Each answer gives its status code, the position and the message of each item tha
 
 It also gives the events of the request, each as the name of its topic and its JSON data.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_consensus_api_post]
 def apiPostExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -464,7 +462,7 @@ Last come whether the signature checks run, and configuration replacements.
 
 The finalized hash is that of the store.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_engine_prepare_execution_payload_gloas]
 def prepareExecutionPayloadGloasExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
@@ -476,7 +474,7 @@ The arguments are the preset, the fork, the anchor state and the anchor block, a
 
 Then come whether the signature checks run, and replacements of values of the configuration.
 
-From PQ leanVM checks signatures and proofs without enforcing the leaf rule of EIP-8530. -/
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
 @[export eth_engine_finalized_execution_block_hash]
 def finalizedExecutionBlockHashExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=

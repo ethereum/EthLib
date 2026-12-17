@@ -54,10 +54,10 @@ The theorems about a module live under `Proofs/` in its layer, and the C exports
 ## PQ signature checks in Python
 
 For post-quantum (PQ) aggregate verification, use Python 3.11 or later and install the `pq` extra.
-In this checkout, run `uv sync --frozen --extra pq`.
+From PyPI, run `pip install "ethlib[pq]"`; in this checkout, run `uv sync --frozen --extra pq`.
 It installs [py-lean-pq 0.23.0](https://pypi.org/project/py-lean-pq/0.23.0/), which verifies leanVM protocol 6 proofs.
 
-**At PQ, `verify=True` does not enforce the leaf restrictions in [draft EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures).**
+**At PQ, `verify=True` does not enforce the leaf rule of [draft EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#keys-and-signatures).**
 A leaf is a one-time signing key in the leanXMSS tree.
 The draft requires the target epoch to determine which leaf may sign an attestation.
 
@@ -67,7 +67,8 @@ A protocol 6 aggregate proof binds each attester's key to the signed message and
 A successful check cannot tell you whether an attester used the permitted leaf.
 
 If the package is missing or uses another protocol, the call raises an exception when it needs an aggregate proof.
-This applies to gossip validation, attester slashings, pool and publish requests, and fork choice.
+Any other failure of the verifier, except a malformed or rejected proof, also raises.
+This applies to blocks with attestations, attester slashings, gossip validation, pool and publish requests, and fork choice.
 It also applies when `is_optimistic_node` or a Beacon, Builder or Engine API function replays fork choice steps to build a store.
 Operations that need no aggregate proof can run without the extra.
 
