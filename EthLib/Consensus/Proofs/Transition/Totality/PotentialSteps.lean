@@ -325,14 +325,21 @@ theorem potentialShare_congr {old new : Validator} (slashed : new.slashed = old.
 
 /-- An exit changes one validator, keeps the rest of the potential, and does not raise it. -/
 theorem initiateValidatorExit_facts {s t : BeaconState preset fork} {i : ValidatorIndex}
+    -- The exit of the validator at `i` takes `s` to `t`, and an epoch.
     (ok : initiateValidatorExit config s i = .ok t) (epoch : Nat) :
+    -- The balances and the slashed balances stay.
     t.balances = s.balances ∧ t.slashings = s.slashings ∧
+      -- The pending deposits stay.
       t.pendingDeposits = s.pendingDeposits ∧
+      -- The size of the registry stays.
       t.validators.data.size = s.validators.data.size ∧
+      -- Each other validator stays.
       (∀ j, j ≠ i.toNat → t.validators.data[j]? = s.validators.data[j]?) ∧
+      -- The validator at `i` keeps its slashed flag and its effective balance.
       (∀ old, s.validators.data[i.toNat]? = some old → ∃ new,
         t.validators.data[i.toNat]? = some new ∧ new.slashed = old.slashed ∧
           new.effectiveBalance = old.effectiveBalance) ∧
+      -- The supply potential at the epoch does not rise.
       supplyPotential t epoch ≤ supplyPotential s epoch := by
   obtain ⟨validator, found, ⟨-, rfl⟩ |
     ⟨far, queued, exitEpoch, withdrawableEpoch, queue, -, set⟩⟩ :=
@@ -405,16 +412,21 @@ theorem potentialRise_decreaseBalance {epoch : Nat} {s t : BeaconState preset fo
 
 /-! ## Slashings -/
 
-/-- A slashing of a slashable validator moves its share to the slashed balances.
-
-It then pays at most the whistleblower reward, which is its effective balance over the quotient.
--/
+/-- A slashing of a slashable validator moves its share to the slashed balances. -/
 theorem slashValidator_potential {a b : BeaconState preset fork} {i : ValidatorIndex}
+    -- The whistleblower, if any, the validator and an epoch.
     {whistleblower : Option ValidatorIndex} {validator : Validator} {epoch : Nat}
-    (current : (getCurrentEpoch a).toNat = epoch) (found : getValidator a i = .ok validator)
+    -- The epoch is the current epoch of `a`.
+    (current : (getCurrentEpoch a).toNat = epoch)
+    -- The index `i` reads `validator` in `a`.
+    (found : getValidator a i = .ok validator)
+    -- The validator is slashable at the current epoch.
     (slashable : isSlashableValidator validator (getCurrentEpoch a) = true)
+    -- The slashing takes `a` to `b`.
     (ok : slashValidator config a i whistleblower = .ok b) :
+    -- The slashed balances do not shrink.
     slashedBalanceSum a ≤ slashedBalanceSum b ∧
+      -- The potential rises by at most the whistleblower reward, the slashed rise over a quotient.
       supplyPotential b epoch ≤ supplyPotential a epoch +
         (slashedBalanceSum b - slashedBalanceSum a) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat := by

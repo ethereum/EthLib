@@ -495,16 +495,28 @@ private theorem kept_of_eq {xs ys : Array ParticipationFlags} (same : ys = xs) :
   fun _ _ found => .inl (same ▸ found)
 
 /-- An upgrade that keeps the slot, activity, and each flag or a zero keeps the flags active. -/
-private theorem FlagsActive.of_upgrade {post : Fork} {other : BeaconState preset post}
-    (holds : FlagsActive state) (altair : .altair ≤ fork)
-    (kept : ActiveKept (activityFixedEpoch state) state other) (slot : other.slot = state.slot)
+private theorem FlagsActive.of_upgrade
+    -- A state `other` at a fork `post`.
+    {post : Fork} {other : BeaconState preset post}
+    -- The flags of `state` are set only at active validators.
+    (holds : FlagsActive state)
+    -- The fork of `state` is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The two states agree on activity in each epoch up to the fixed epoch of `state`.
+    (kept : ActiveKept (activityFixedEpoch state) state other)
+    -- The slot stays.
+    (slot : other.slot = state.slot)
+    -- The registry of `other` has at most as many validators as that of `state`.
     (le : other.validators.data.size ≤ state.validators.data.size)
+    -- Each flag of the previous epoch in `other` is that of `state`, or zero.
     (previous : ∀ altair' : .altair ≤ post, ∀ (i : Nat) flags,
       (other.previousEpochParticipation altair').data[i]? = some flags →
         (state.previousEpochParticipation altair).data[i]? = some flags ∨ flags = 0)
+    -- Each flag of the current epoch in `other` is that of `state`, or zero.
     (current : ∀ altair' : .altair ≤ post, ∀ (i : Nat) flags,
       (other.currentEpochParticipation altair').data[i]? = some flags →
         (state.currentEpochParticipation altair).data[i]? = some flags ∨ flags = 0) :
+    -- The flags of `other` are set only at active validators.
     FlagsActive other := by
   have currentEq : getCurrentEpoch other = getCurrentEpoch state := by
     simp only [getCurrentEpoch, slot]
@@ -534,12 +546,20 @@ theorem isActiveAt_of_getPendingAttestingIndices {attestation : PendingAttestati
   exact isActiveAt_of_getBeaconCommittee committeeOk (mem_of_committeeAttesters listedOk mem)
 
 /-- A translated attestation sets flags of the previous epoch only at its signers. -/
-private theorem translateAttestation_positions {altair : .altair ≤ fork}
+private theorem translateAttestation_positions
+    -- At Altair or later, a pending attestation.
+    {altair : .altair ≤ fork}
     {attestation : PendingAttestation preset}
-    (computed : translateAttestation state altair attestation = .ok after) {j : Nat}
+    -- Its translation into flags takes `state` to `after`.
+    (computed : translateAttestation state altair attestation = .ok after)
+    -- A position and its flags.
+    {j : Nat}
     {flags : ParticipationFlags}
+    -- The previous epoch of `after` holds those flags at that position.
     (found : (after.previousEpochParticipation altair).data[j]? = some flags) :
+    -- The previous epoch of `state` already held them there.
     (state.previousEpochParticipation altair).data[j]? = some flags ∨
+      -- Or the signers of the attestation are computed, and one of them is at that position.
       ∃ attesters, getPendingAttestingIndices state attestation = .ok attesters ∧
         ∃ attester ∈ attesters, attester.toNat = j := by
   simp only [translateAttestation, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
@@ -564,14 +584,24 @@ private theorem translateAttestation_positions {altair : .altair ≤ fork}
   · exact .inr ⟨attesters, liftAccessor_ok.mp attestersOk, attester, mem, place⟩
 
 /-- The upgrade to Altair sets flags only at active signers of previous pending attestations. -/
-private theorem flagsActive_upgradeToAltair {pre : BeaconState preset .phase0}
-    {middle post : BeaconState preset .altair} (wellFormed : PendingWellFormed pre)
+private theorem flagsActive_upgradeToAltair
+    -- A Phase 0 state, and two Altair states.
+    {pre : BeaconState preset .phase0}
+    {middle post : BeaconState preset .altair}
+    -- The pending attestations of `pre` are well formed.
+    (wellFormed : PendingWellFormed pre)
+    -- Translating the previous pending attestations, from the carried fields, gives `middle`.
     (folded : (pre.previousEpochAttestations (by decide)).data.toList.foldlM
       (fun state attestation => translateAttestation state (by decide) attestation)
       (carryFields config .altair pre (by decide) (by decide)) = .ok middle)
-    (validators : post.validators = middle.validators) (slot : post.slot = pre.slot)
+    -- The registry of `post` is that of `middle`.
+    (validators : post.validators = middle.validators)
+    -- The slot of `post` is that of `pre`.
+    (slot : post.slot = pre.slot)
+    -- The flags of both epochs of `post` are those of `middle`.
     (previous : post.previousEpochParticipation = middle.previousEpochParticipation)
     (current : post.currentEpochParticipation = middle.currentEpochParticipation) :
+    -- The flags of `post` are set only at active validators.
     FlagsActive post := by
   obtain ⟨zeros, zeros', -⟩ := carryFields_of_lt_altair (config := config) (post := .altair) pre
     (by decide) (by decide) (by decide) (by decide)

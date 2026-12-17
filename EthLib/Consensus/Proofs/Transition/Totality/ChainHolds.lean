@@ -528,20 +528,22 @@ structure ChainHolds (config : Config) (start : RunStart) (step : BlockStep)
   /-- Each validator with a participation flag set is active at the epoch of the flag. -/
   flagged : FlagsActive state
 
-/-- Before any block, the slashings of a chain have charged nothing.
-
-The supply is within the start plus the issuance of the epochs since the first one.
-
-The slashed balances are within the start, and each validator has a balance.
-
-The effective balances are within the budget, which the potential counts. -/
-theorem ChainCharge.zero {start : RunStart} {step : BlockStep} {budget startEpoch : Nat}
+/-- Before any block, the slashings of a chain have charged nothing. -/
+theorem ChainCharge.zero
+    -- The start of the bounds, the block step, the budget and the first epoch of the chain.
+    {start : RunStart} {step : BlockStep} {budget startEpoch : Nat}
     {fork : Fork} {state : BeaconState preset fork}
+    -- The supply is within the start plus the issuance of the epochs since the first one.
     (supplied : balanceSum state + pendingDepositSum state ≤
       start.supply + ((getCurrentEpoch state).toNat - startEpoch) *
         preset.epochIssuanceBeforeAltair budget)
-    (slashed : slashedBalanceSum state ≤ start.slashed) (matched : BalancesMatch state)
+    -- The slashed balances are within the start.
+    (slashed : slashedBalanceSum state ≤ start.slashed)
+    -- Each validator has a balance.
+    (matched : BalancesMatch state)
+    -- The effective balances are within the budget.
     (budgeted : effectiveBalanceSum state ≤ budget) :
+    -- With no block, no whistleblower reward and no rise of the slashed balances, the charge holds.
     ChainCharge start step budget startEpoch 0 state 0 0 := by
   have shared := sharedPotential_le_supply state (getCurrentEpoch state).toNat matched
   have slack : (if fork < .pectra then budget else 0) ≤ budget := by split <;> omega
@@ -550,23 +552,25 @@ theorem ChainCharge.zero {start : RunStart} {step : BlockStep} {budget startEpoc
   refine ⟨Nat.le_refl _, by omega, ?_, ?_⟩ <;> simp only [RunStart.afterBlocks] <;> omega
 
 /-- Within the blocks and the epochs of a chain, the charge stays within the top of the potential.
-
-Times 511, the whistleblower rewards are at most that top.
-
-The rise of the slashed balances is at most that top plus the whistleblower rewards.
-
-The shares of the validators that left the active set, or leave now, must fit the departure bound.
 -/
-theorem ChainCharge.le_top {start : RunStart} {step : BlockStep}
+theorem ChainCharge.le_top
+    -- The start of the bounds, the block step, the counts of the chain and the charge so far.
+    {start : RunStart} {step : BlockStep}
     {budget epochs startEpoch blocks whistled raised : Nat} {fork : Fork}
     {state : BeaconState preset fork}
+    -- The slashings so far charged `whistled` rewards and a rise `raised` of the slashed balances.
     (charge : ChainCharge start step budget startEpoch blocks state whistled raised)
+    -- The blocks are at most the most blocks of the epochs.
     (within : blocks ≤ preset.chainBlocks epochs)
+    -- The epochs since the first one are at most `epochs`.
     (le : (getCurrentEpoch state).toNat - startEpoch ≤ epochs)
+    -- The shares of the validators that left the active set, or leave now, fit the departure bound.
     (departed : preset.departureReward *
       (departedSince state startEpoch + departingAt state (getCurrentEpoch state).toNat) ≤
         step.departures) :
+    -- Times 511, the whistleblower rewards are at most the top of the potential.
     511 * whistled ≤ start.potentialTop preset step budget epochs ∧
+      -- The rise of the slashed balances is at most that top plus the whistleblower rewards.
       raised ≤ start.potentialTop preset step budget epochs + whistled := by
   have potential := charge.potential
   have quotient := charge.quotient
@@ -624,12 +628,18 @@ private theorem ChainHolds.of_processSlot {start : RunStart} {step : BlockStep}
     holds.exiting, holds.queued, holds.flagged⟩
 
 /-- A state of a chain within its epochs meets the conditions of a run at its blocks. -/
-theorem ChainHolds.run {start : RunStart} {step : BlockStep}
+theorem ChainHolds.run
+    -- The start of the bounds, the block step, the counts of the chain, and a state.
+    {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {fork : Fork}
     {state : BeaconState preset fork}
+    -- The chain meets its conditions.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks state)
+    -- The current epoch is at most the first epoch of the chain plus `epochs`.
     (counted : (getCurrentEpoch state).toNat ≤ startEpoch + epochs) :
+    -- The conditions of a run hold, raised by the blocks so far and the epochs since the first.
     RunConditions preset config
       (start.afterChain step blocks ((getCurrentEpoch state).toNat - startEpoch)) budget epochs
       lastEpoch := by
@@ -744,23 +754,30 @@ private theorem processUpgrades_sharedPotential_le {forked after : ForkedBeaconS
     · rw [ite_eq_right early]
       omega
 
-/-- One slot keeps the facts of a chain, before the upgrades of the slot it reaches.
-
-When the slot it reaches starts an epoch, a stronger bound on the supply holds there.
-
-That bound counts the rewards of the past epochs, and not of the current one. -/
-private theorem ChainHolds.of_advanceSlot {start : RunStart} {step : BlockStep}
+/-- One slot keeps the facts of a chain, before the upgrades of the slot it reaches. -/
+private theorem ChainHolds.of_advanceSlot
+    -- The start of the bounds, the block step, the counts of the chain, and two states.
+    {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {fork : Fork}
     {state advanced : BeaconState preset fork}
+    -- The chain meets its conditions.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
+    -- The state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks state)
+    -- The epoch of the next slot is at most the first epoch of the chain plus the epochs.
     (within : (state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
+    -- At the end of an epoch, the signers hold at most the active balance.
     (signers : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot state = .ok cached → SignersWithinActive cached)
+    -- The slot takes `state` to `advanced`.
     (computed : advanceSlot config checks state = .ok advanced) :
+    -- The state reached keeps the facts of the chain.
     ChainHolds config start step budget startEpoch blocks advanced ∧
+      -- Take the case that the slot reached starts an epoch.
       (advanced.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 →
+        -- A stronger bound on the supply holds there, with the rewards of past epochs only.
         ∃ whistled raised, FreshCharge start step budget startEpoch blocks advanced whistled
           raised) := by
   have stateEpoch := getCurrentEpoch_toNat state
@@ -946,19 +963,26 @@ private theorem processUpgrades_activeKept {forked after : ForkedBeaconState pre
         (upgradeFrame_upgradeNext stepOk).slot.trans slot⟩)
     ⟨ActiveKept.refl _ _, rfl⟩ computed).1
 
-/-- The upgrades due at a slot keep the facts of a chain, while the epoch is within the chain.
-
-At the first slot of an epoch, the stronger bound on the supply must hold. -/
-private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockStep}
+/-- The upgrades due at a slot keep the facts of a chain, while the epoch is within the chain. -/
+private theorem ChainHolds.of_processUpgrades
+    -- The start of the bounds, the block step, the counts of the chain, and two forked states.
+    {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {forked after : ForkedBeaconState preset}
+    -- The chain meets its conditions.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
+    -- The current epoch is at most the first epoch of the chain plus `epochs`.
     (counted : (getCurrentEpoch forked.state).toNat ≤ startEpoch + epochs)
+    -- The state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
+    -- At the first slot of an epoch, the stronger bound on the supply holds.
     (fresh : forked.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∃ whistled raised, FreshCharge start step budget startEpoch blocks forked.state whistled
         raised)
+    -- The upgrades due take `forked` to `after`.
     (computed : processUpgrades config checks forked = .ok after) :
+    -- The state after the upgrades keeps the facts of the chain.
     ChainHolds config start step budget startEpoch blocks after.state := by
   by_cases first : forked.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0
   swap
@@ -1016,22 +1040,25 @@ private theorem ChainHolds.of_processUpgrades {start : RunStart} {step : BlockSt
   · rw [epochEq]
     exact bounded.of_processUpgrades budgeted firstLe computed
 
-/-- One slot of a chain keeps its facts, with the upgrades on the way.
-
-The epoch of the next slot is at most the first epoch of the chain plus the number of epochs.
-
-The chain then ends by the last epoch of the conditions.
-
-At the end of an epoch, the signers hold at most the active balance. -/
-theorem ChainHolds.of_advanceSlotAcross {start : RunStart} {step : BlockStep}
+/-- One slot of a chain keeps its facts, with the upgrades on the way. -/
+theorem ChainHolds.of_advanceSlotAcross
+    -- The start of the bounds, the block step, the counts of the chain, and two forked states.
+    {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {forked next : ForkedBeaconState preset}
+    -- The chain meets its conditions.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
+    -- The state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
+    -- The epoch of the next slot is at most the first epoch of the chain plus the epochs.
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
+    -- At the end of an epoch, the signers hold at most the active balance.
     (signers : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
+    -- The slot and the upgrades due take `forked` to `next`.
     (computed : advanceSlotAcross config checks forked = .ok next) :
+    -- The state reached keeps the facts of the chain.
     ChainHolds config start step budget startEpoch blocks next.state := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
   have advancedEpoch : (getCurrentEpoch advanced).toNat ≤ startEpoch + epochs := by
@@ -1044,23 +1071,26 @@ theorem ChainHolds.of_advanceSlotAcross {start : RunStart} {step : BlockStep}
 
 /-- One slot of a chain succeeds, with the upgrades due at the slot it reaches. -/
 theorem ChainHolds.advanceSlotAcross_exists_ok
+    -- The encoding of the state of each fork is lawful.
     [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
+    -- Three lengths of the preset are positive.
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    -- The start of the bounds, the block step, the counts of the chain, and a forked state.
     {start : RunStart} {step : BlockStep} {budget epochs lastEpoch startEpoch blocks : Nat}
     {forked : ForkedBeaconState preset}
+    -- The chain meets its conditions.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
+    -- The state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
     -- From Gloas, the state is sized, so that the slot can take its root.
     (sized : .glamsterdam ≤ forked.fork → Serialization.Ssz.SszType.Sized forked.state)
     -- The epoch of the next slot is at most the first epoch of the chain plus the epochs.
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
-    -- At the end of an epoch, the signers hold at most the active balance.
-    --
-    -- Blocks carry attestations, so this is a hypothesis at every epoch, not only early on.
+    -- If the slot ends an epoch, the signers there hold at most the active balance.
     (signers : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
     -- At the end of an epoch, the draws of the epoch transition end.
@@ -1073,6 +1103,7 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
     -- Before Altair, the epoch is within the limit before Altair.
     (limit : forked.fork < .altair →
       (getCurrentEpoch forked.state).toNat ≤ preset.epochLimitBeforeAltair) :
+    -- The slot and the upgrades due succeed.
     ∃ next, advanceSlotAcross config checks forked = .ok next := by
   have started := holds.started
   have stateEpoch := getCurrentEpoch_toNat forked.state

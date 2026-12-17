@@ -105,17 +105,23 @@ private theorem queuePreActivation_load {fork : Fork} {state after : BeaconState
   simp only [BeaconState.putValidator, BeaconState.putBalance, Array.getElem?_set]
   split <;> simp_all [eq_comm]
 
-/-- The queueing of the validators not yet active adds one deposit for each.
-
-It keeps the registry size, and leaves each queued balance at zero. -/
-private theorem foldlM_queuePreActivation_load {fork : Fork} {electra : .pectra ≤ fork} :
+/-- The queueing of the validators not yet active adds one deposit for each. -/
+private theorem foldlM_queuePreActivation_load
+    -- A fork from Electra.
+    {fork : Fork} {electra : .pectra ≤ fork} :
+    -- For a list of indices and two states.
     ∀ (indices : List ValidatorIndex) {state after : BeaconState preset fork},
+      -- Queueing the validator at each index, in order, takes `state` to `after`.
       indices.foldlM (fun state index => queuePreActivation state electra index) state =
           .ok after →
+        -- The pending deposits grow by one for each index.
         (after.pendingDeposits electra).data.size =
             (state.pendingDeposits electra).data.size + indices.length ∧
+          -- The registry size stays.
           after.validators.data.size = state.validators.data.size ∧
+          -- A zero balance stays zero.
           (∀ j : Nat, state.balances.data[j]? = some 0 → after.balances.data[j]? = some 0) ∧
+          -- Each queued balance is zero.
           ∀ index ∈ indices, after.balances.data[index.toNat]? = some 0 := by
   intro indices
   induction indices with
@@ -168,15 +174,19 @@ private theorem queueCompoundingExcess_load {fork : Fork} {state after : BeaconS
     · simp only [above, ↓reduceIte]
       exact Nat.le_refl _
 
-/-- The queueing of the excess balances never raises the pending deposits.
-
-This holds once the balances above the activation balance are added to them. -/
-private theorem foldlM_queueCompoundingExcess_load {fork : Fork} {electra : .pectra ≤ fork}
+/-- The queueing of the excess balances never raises the pending deposits. -/
+private theorem foldlM_queueCompoundingExcess_load
+    -- A fork from Electra, and the size of the registry.
+    {fork : Fork} {electra : .pectra ≤ fork}
     {count : Nat} :
+    -- For a list of positions and two states.
     ∀ (indices : List Nat) {state after : BeaconState preset fork},
+      -- The registry of `state` has `count` validators.
       state.validators.data.size = count →
+      -- Queueing the excess at each position, in order, takes `state` to `after`.
       indices.foldlM (fun state index => queueCompoundingExcess state electra index) state =
           .ok after →
+        -- The count of pending deposits and of balances above the activation balance does not grow.
         (after.pendingDeposits electra).data.size +
             excessCount preset count after.balances.data ≤
           (state.pendingDeposits electra).data.size +

@@ -32,15 +32,27 @@ theorem balance_le_balanceSum (state : BeaconState preset fork) {i : Nat}
   apply List.single_le_sum (fun _ _ => Nat.zero_le _)
   exact List.mem_map.mpr ⟨state.balances.data[i], by simp, rfl⟩
 
-private theorem moveBalance_exists_ok (state : BeaconState preset fork)
+private theorem moveBalance_exists_ok
+    -- A state, a source and a target index, the amount to move and the source balance.
+    (state : BeaconState preset fork)
     (source target : ValidatorIndex) (amount balance : Gwei)
-    (sourceRead : getBalance state source = .ok balance) (bounded : amount ≤ balance)
+    -- The source index reads `balance` in the balances.
+    (sourceRead : getBalance state source = .ok balance)
+    -- The amount is at most that balance.
+    (bounded : amount ≤ balance)
+    -- The target index is in the balances.
     (targetInside : target.toNat < state.balances.data.size)
+    -- The sum of the balances is below `2^64`.
     (budget : balanceSum state < 2 ^ 64) :
+    -- The debit of the source and the credit of the target succeed with a state `after`.
     ∃ after, (do
       let lowered ← decreaseBalance state source amount
       increaseBalance lowered target amount) = .ok after ∧
-      SameSizes state after ∧ after.validators = state.validators ∧
+      -- The registry and the balances keep their sizes.
+      SameSizes state after ∧
+      -- The registry stays.
+      after.validators = state.validators ∧
+      -- The sum of the balances stays.
       balanceSum after = balanceSum state := by
   obtain ⟨sourceInside, -⟩ :=
     Array.getElem?_eq_some_iff.mp (getBalance_eq_ok_iff.mp sourceRead)
@@ -66,13 +78,19 @@ private theorem moveBalance_exists_ok (state : BeaconState preset fork)
   · simp only [down, up, bind, Except.bind]
   · omega
 
-private theorem passPendingConsolidations_exists_ok (nextEpoch : Epoch)
+private theorem passPendingConsolidations_exists_ok
+    -- The next epoch and a list of pending consolidations.
+    (nextEpoch : Epoch)
     (consolidations : List PendingConsolidation) :
+    -- For each state that has one balance per validator.
     ∀ (state : BeaconState preset fork), BalancesMatch state →
+      -- The balances of that state sum to below `2^64`.
       balanceSum state < 2 ^ 64 →
+      -- Its registry holds both indices of each consolidation of the list.
       (∀ consolidation ∈ consolidations,
         consolidation.sourceIndex.toNat < state.validators.data.size ∧
           consolidation.targetIndex.toNat < state.validators.data.size) →
+      -- The pass over the list succeeds.
       ∃ result, passPendingConsolidations nextEpoch state consolidations = .ok result := by
   induction consolidations with
   | nil => intro state _ _ _; exact ⟨(state, 0), rfl⟩
@@ -118,20 +136,23 @@ private theorem passPendingConsolidations_exists_ok (nextEpoch : Epoch)
             simpa [lowered, bind, Except.bind] using moved
           simp [raised, passed, pure, Except.pure]
 
-/-- From Electra, pending consolidations succeed under index and balance bounds.
-
-The registry has one balance per validator, and the sum of those balances is below `2^64`.
-
-Both indices of every queued consolidation must be in that registry.
-
-The current epoch plus one must fit in 64 bits. -/
-theorem processPendingConsolidations_total (state : BeaconState preset fork)
-    (electra : .pectra ≤ fork) (matched : BalancesMatch state)
+/-- From Electra, pending consolidations succeed under index and balance bounds. -/
+theorem processPendingConsolidations_total
+    -- A state.
+    (state : BeaconState preset fork)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The registry has one balance per validator.
+    (matched : BalancesMatch state)
+    -- The sum of those balances is below `2^64`.
     (budget : balanceSum state < 2 ^ 64)
+    -- Both indices of every queued consolidation are in the registry.
     (inside : ∀ consolidation ∈ (state.pendingConsolidations electra).data,
       consolidation.sourceIndex.toNat < state.validators.data.size ∧
         consolidation.targetIndex.toNat < state.validators.data.size)
+    -- The current epoch plus one fits in 64 bits.
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64) :
+    -- The pending consolidations succeed.
     ∃ after, processPendingConsolidations state electra = .ok after := by
   have next : addChecked (getCurrentEpoch state) 1 = .ok (getCurrentEpoch state + 1) :=
     addChecked_of_lt (by simpa using fits)

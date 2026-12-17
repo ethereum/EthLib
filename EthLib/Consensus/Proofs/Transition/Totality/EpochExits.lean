@@ -250,32 +250,38 @@ private theorem ExitsKept.of_edge {config : Config} {checks : SignatureChecks}
       (fun _ _ _ prior step => prior.trans (.of_updateEffectiveBalance step)) (.refl s) edge
   all_goals exact absurd ⟨nofun, nofun⟩ plain
 
-/-- From Electra, one epoch keeps a ceiling on the exit queue, raised by the cost owed.
-
-After the epoch, the end of the exit queue and each exit epoch that is set are at most a sum.
-
-That sum is the ceiling plus the cost of the exits not yet started before the epoch.
-
-To apply this again at the next epoch, the ceiling must grow by one more epoch. -/
-theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureChecks}
-    -- The epoch must succeed.
-    (electra : .pectra ≤ fork) (computed : processEpoch config checks state = .ok after)
-    -- The registry stays within its limit, and its effective balances sum below 2^64.
-    (within : state.RegistryWithinLimit) (summed : effectiveBalanceSum state < 2 ^ 64)
-    -- The increment must be positive.
+/-- From Electra, one epoch keeps a ceiling on the exit queue, raised by the cost owed. -/
+theorem processEpoch_exits_of_electra
+    -- A configuration and the signature checks.
+    {config : Config} {checks : SignatureChecks}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The epoch processing takes `state` to `after`.
+    (computed : processEpoch config checks state = .ok after)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The effective balances sum to below 2^64.
+    (summed : effectiveBalanceSum state < 2 ^ 64)
+    -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT)
-    -- The least churn and the largest exit churn must each be at least one increment.
+    -- The least churn is at least one increment.
     (minimum : preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA)
+    -- The largest churn of activations and exits is at least one increment.
     (maximum :
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
+    -- A ceiling on the exit queue.
     {ceiling : Nat}
-    -- These and the bounds below on the exit queue are those that the registry updates need.
+    -- The ceiling is at least the first epoch at which a new exit can take effect.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
+    -- The end of the exit queue and each exit epoch that is set are at most the ceiling.
     (bounded : ExitsAtMost electra ceiling state)
+    -- The ceiling plus the cost of unstarted exits and the withdrawal delay is below `2^64 - 1`.
     (room : ceiling + exitCost preset state + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat <
       2 ^ 64 - 1)
+    -- The churn carried for exits plus three churn bounds is below `2^64`.
     (carried : (state.exitBalanceToConsume electra).toNat + 3 * exitChurnCeiling config state <
       2 ^ 64) :
+    -- The queue end and each set exit epoch are at most the ceiling plus the unstarted exit cost.
     ExitsAtMost electra (ceiling + exitCost preset state) after ∧
       -- The churn carried for exits is at most the larger of the one before and one churn bound.
       (after.exitBalanceToConsume electra).toNat ≤
@@ -337,6 +343,8 @@ theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureCheck
   -- So the ceiling rises by at most that amount in each epoch.
   --
   -- The registry updates move the exit queue by at most the cost owed.
+  --
+  -- The bounds on the ceiling and the exit queue are those that the registry updates need.
   obtain ⟨registered, registeredOk, queued, exits, carried', -⟩ :=
     processRegistryUpdates_total_of_electra (config := config) before electra quotient
       (by unfold BeaconState.RegistryWithinLimit; rw [validators]; exact within)
@@ -361,14 +369,15 @@ theorem processEpoch_exits_of_electra {config : Config} {checks : SignatureCheck
   rw [kept.2.1]
   exact carried'
 
-/-- Before Electra, one epoch keeps a ceiling on the exit epochs, raised by the registry size.
-
-After the epoch, each exit epoch that is set is at most the ceiling plus the registry size.
-
-At the next epoch, take this ceiling plus one, since the current epoch has risen by one. -/
-theorem processEpoch_exits_of_lt_electra {config : Config} {checks : SignatureChecks}
-    -- The epoch must succeed.
-    (before : fork < .pectra) (computed : processEpoch config checks state = .ok after)
+/-- Before Electra, one epoch keeps a ceiling on the exit epochs, raised by the registry size. -/
+theorem processEpoch_exits_of_lt_electra
+    -- A configuration and the signature checks.
+    {config : Config} {checks : SignatureChecks}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The epoch processing takes `state` to `after`.
+    (computed : processEpoch config checks state = .ok after)
+    -- A ceiling on the exit epochs.
     {ceiling : Nat}
     -- The ceiling must be at least the first epoch at which a new exit can take effect.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
@@ -376,11 +385,11 @@ theorem processEpoch_exits_of_lt_electra {config : Config} {checks : SignatureCh
     (exits : ∀ validator ∈ state.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.exitEpoch.toNat ≤ ceiling)
     -- The ceiling plus the registry size and the withdrawal delay must stay below 2^64.
-    --
-    -- These are the bounds that the registry updates need.
     (room : ceiling + state.validators.data.size +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64) :
+    -- Take a validator after the epoch whose exit epoch is set.
     ∀ validator ∈ after.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
+      -- Its exit epoch is at most the ceiling plus the registry size before the epoch.
       validator.exitEpoch.toNat ≤ ceiling + state.validators.data.size := by
   obtain ⟨middle, next, head, registryOk, tail⟩ := processEpoch_registryCut computed
   -- The steps before the registry updates keep the validators and the slot.
@@ -406,6 +415,8 @@ theorem processEpoch_exits_of_lt_electra {config : Config} {checks : SignatureCh
   -- The registry updates succeed, so the churn quotient that they read is not 0.
   obtain ⟨_, _, _, _, churnOk, -⟩ := processRegistryUpdates_activationEpochs before registryOk
   -- They set each exit epoch to at most the ceiling plus the registry size.
+  --
+  -- The hypotheses are the bounds that the registry updates need.
   obtain ⟨registered, registeredOk, bounded⟩ :=
     processRegistryUpdates_total_of_lt_electra (config := config) middle before
       (getValidatorChurnLimit_ok_iff.mp churnOk).1 ceiling

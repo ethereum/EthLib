@@ -120,22 +120,30 @@ private theorem joined_processDeposit {before : fork < .hegota} {deposit : Depos
     · exact Joined.push (by simpa using addValidatorToRegistry_validators_eq_push added)
         (getValidatorFromDeposit_effectiveBalance_le_max (.inl early))
 
-/-- A relation holds across a block when it holds across each step that keeps the registry.
-
-Such a step keeps the size of the registry and each effective balance in it.
-
-Before Heze, the deposits of the block may sit between two parts in the relation. -/
-private theorem processBlock_cut_of (R : BeaconState preset fork → BeaconState preset fork → Prop)
-    (refl : ∀ s, R s s) (trans : ∀ {s t u}, R s t → R t u → R s u)
+/-- A relation holds across a block when it holds across each step that keeps the registry. -/
+private theorem processBlock_cut_of
+    -- A relation between two states of the fork.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
+    (refl : ∀ s, R s s)
+    -- The relation is transitive.
+    (trans : ∀ {s t u}, R s t → R t u → R s u)
+    -- It holds across a step that keeps each effective balance and the size of the registry.
     (kept : ∀ {s t}, EffectiveKept s t → t.validators.data.size = s.validators.data.size → R s t)
+    -- An engine, the states before and after, and a block.
     {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The relation holds across the whole block.
     R state after ∨
+      -- Or, before Heze, it holds up to a state `attested` and from a state `deposited`.
       ∃ (before : fork < .hegota) (attested deposited : BeaconState preset fork),
         R state attested ∧
+        -- The deposits of the block take `attested` to `deposited`.
         (block.body.deposits before).data.toList.foldlM (processDeposit config checks before)
           attested = .ok deposited ∧
+        -- The relation holds from `deposited` to `after`.
         R deposited after := by
   have same {s t : BeaconState preset fork} (data : t.validators.data = s.validators.data) :
       R s t :=

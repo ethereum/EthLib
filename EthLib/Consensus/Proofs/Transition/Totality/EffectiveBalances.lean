@@ -44,13 +44,20 @@ theorem Preset.hysteresisBandsBelow_minimal : Preset.minimal.HysteresisBandsBelo
   decide
 
 /-- An updated effective balance succeeds with positive divisors and each amount below 2^63 Gwei. -/
-private theorem updatedEffectiveBalance_exists_ok {largest balance effectiveBalance : Gwei}
+private theorem updatedEffectiveBalance_exists_ok
+    -- The largest effective balance, the balance and the old effective balance.
+    {largest balance effectiveBalance : Gwei}
     -- The rounding of a balance that leaves its band takes a remainder by the increment.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The hysteresis step divides the increment by the quotient.
     (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
-    (bands : preset.HysteresisBandsBelow) (low : balance.toNat < 2 ^ 63)
+    -- The two bands of hysteresis of the preset are below 2^63 Gwei.
+    (bands : preset.HysteresisBandsBelow)
+    -- The balance is below 2^63 Gwei.
+    (low : balance.toNat < 2 ^ 63)
+    -- The old effective balance is below 2^63 Gwei.
     (old : effectiveBalance.toNat < 2 ^ 63) :
+    -- The update of the effective balance succeeds.
     ∃ result, updatedEffectiveBalance preset largest balance effectiveBalance = .ok result := by
   -- The update adds a band of hysteresis to each balance and to each effective balance.
   --
@@ -104,16 +111,24 @@ private theorem updateEffectiveBalance_keeps {index : Nat}
       (balances _ (Array.mem_of_getElem? (getBalanceAt_eq_ok_iff.mp read)))
       (effective _ (Array.mem_of_getElem? (getValidatorAt_eq_ok_iff.mp found))) updated
 
-/-- The update of one effective balance keeps the balances, and replaces one validator.
-
-The new validator is the old one at the position, with its updated effective balance. -/
-private theorem updateEffectiveBalance_ok {index : Nat}
+/-- The update of one effective balance keeps the balances, and replaces one validator. -/
+private theorem updateEffectiveBalance_ok
+    -- A position of the registry.
+    {index : Nat}
+    -- The update of the effective balance at that position takes `state` to `after`.
     (computed : updateEffectiveBalance state index = .ok after) :
-    after.balances = state.balances ∧ ∃ validator balance effectiveBalance,
+    -- The balances stay.
+    after.balances = state.balances ∧
+      -- There are a validator, its balance and its new effective balance.
+      ∃ validator balance effectiveBalance,
+      -- The position holds that validator in the registry.
       state.validators.data[index]? = some validator ∧
+        -- The position holds that balance in the balances.
         state.balances.data[index]? = some balance ∧
+        -- The new effective balance is the update of the old one, with that balance.
         updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator)
           balance validator.effectiveBalance = .ok effectiveBalance ∧
+        -- The position holds the old validator with the new effective balance; others stay.
         ∀ j, after.validators.data[j]? = if index = j
           then some { validator with effectiveBalance } else state.validators.data[j]? := by
   simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at computed
@@ -124,20 +139,25 @@ private theorem updateEffectiveBalance_ok {index : Nat}
   simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set,
     Array.getElem?_set]
 
-/-- The update of one effective balance succeeds at a position of the registry.
-
-The increment and the hysteresis quotient must be positive.
-
-Every amount must be below 2^63 Gwei, and the registry must hold one balance per validator. -/
-private theorem updateEffectiveBalance_exists_ok {index : Nat}
+/-- The update of one effective balance succeeds at a position of the registry. -/
+private theorem updateEffectiveBalance_exists_ok
+    -- A position.
+    {index : Nat}
     -- The rounding of a balance that leaves its band takes a remainder by the increment.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The hysteresis step divides the increment by the quotient.
     (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
-    (bands : preset.HysteresisBandsBelow) (matched : BalancesMatch state)
+    -- The two bands of hysteresis of the preset are below 2^63 Gwei.
+    (bands : preset.HysteresisBandsBelow)
+    -- The registry holds one balance per validator.
+    (matched : BalancesMatch state)
+    -- The position is in the registry.
     (lt : index < state.validators.data.size)
+    -- Each balance is below 2^63 Gwei.
     (balances : ∀ balance ∈ state.balances.data, balance.toNat < 2 ^ 63)
+    -- Each effective balance is below 2^63 Gwei.
     (effective : ∀ validator ∈ state.validators.data, validator.effectiveBalance.toNat < 2 ^ 63) :
+    -- The update of the effective balance at that position succeeds.
     ∃ after, updateEffectiveBalance state index = .ok after := by
   have balanceLt : index < state.balances.data.size := by
     unfold BalancesMatch at matched
@@ -217,15 +237,19 @@ theorem processEffectiveBalanceUpdates_owned
   rw [balances] at amountAt
   exact ⟨amount, amountAt⟩
 
-/-- A successful pass applies the scalar effective-balance update at each validator's index.
-
-It uses the original validator and balance, and keeps every other field of that validator. -/
+/-- A successful pass applies the scalar effective-balance update at each validator's index. -/
 theorem processEffectiveBalanceUpdates_effectiveBalance_eq
-    (computed : processEffectiveBalanceUpdates state = .ok after) {index : Nat}
+    -- The update of the effective balances takes `state` to `after`.
+    (computed : processEffectiveBalanceUpdates state = .ok after)
+    -- A position that holds `validator` in the registry of `state`.
+    {index : Nat}
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- The position holds `balance` in the balances of `state`.
     {balance : Gwei} (owned : state.balances.data[index]? = some balance) :
+    -- The position holds the original validator with a new effective balance, all else kept.
     ∃ effectiveBalance : Gwei,
       after.validators.data[index]? = some { validator with effectiveBalance } ∧
+        -- That effective balance is the update from the original validator and balance.
         updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator)
           balance validator.effectiveBalance = .ok effectiveBalance := by
   unfold processEffectiveBalanceUpdates at computed
@@ -287,21 +311,23 @@ theorem processEffectiveBalanceUpdates_effectiveBalance_eq
   rw [changed index (List.mem_range.mpr inside) rfl, found]
   exact ⟨effectiveBalance, by simp only [H, Option.map_some, scalar], scalar⟩
 
-/-- After the update, each validator keeps every field except its effective balance.
-
-The new effective balance is the old one, or at most the balance.
-
-In the second case it is also at most the largest effective balance of the validator.
-
-The largest value is that of the fork, which from Electra depends on the credentials. -/
+/-- After the update, each validator keeps every field except its effective balance. -/
 theorem processEffectiveBalanceUpdates_effectiveBalance
-    (computed : processEffectiveBalanceUpdates state = .ok after) {index : Nat}
+    -- The update of the effective balances takes `state` to `after`.
+    (computed : processEffectiveBalanceUpdates state = .ok after)
+    -- A position that holds `validator` in the registry of `state`.
+    {index : Nat}
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- The position holds `balance` in the balances of `state`.
     {balance : Gwei} (owned : state.balances.data[index]? = some balance) :
+    -- The position holds the validator with a new effective balance, all else kept.
     ∃ effectiveBalance : Gwei,
       after.validators.data[index]? = some { validator with effectiveBalance } ∧
+        -- The new effective balance is the old one, or the two bounds below hold.
         (effectiveBalance = validator.effectiveBalance ∨
+          -- It is at most the balance.
           effectiveBalance ≤ balance ∧
+            -- It is at most the largest effective balance of the fork, read from the credentials.
             effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator) := by
   obtain ⟨effectiveBalance, updated, computed⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq computed found owned
