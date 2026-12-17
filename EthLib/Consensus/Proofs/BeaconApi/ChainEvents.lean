@@ -80,14 +80,23 @@ private theorem chainEvents_head_event {config : Config}
 /-- A head event reads the head block, its state, and the two dependent roots of that state. -/
 private theorem headEvent_spec {config : Config} {store : Store preset fork}
     {genesisRoot : Root} {previous : Slot} {head : ForkChoiceNode} {event : HeadEvent}
+    -- The head event is made for the head node `head`.
     (made : headEvent config store optimistic genesisRoot previous head = .ok event) :
-    ∃ state, store.blockState head.root = .ok state ∧ event.block = head.root ∧
+    -- The store holds a post state of the head block.
+    ∃ state, store.blockState head.root = .ok state ∧
+      -- The event names the head block.
+      event.block = head.root ∧
+      -- The fork of the event is that of the epoch of its slot.
       event.fork = config.consensusForkAtEpoch (computeEpochAtSlot preset event.slot) ∧
+      -- The payload status is the one that the view of the fork choice gives the head.
       event.payloadStatus = viewStatus store config head ∧
+      -- The current-epoch dependent root is the block root just before the previous epoch.
       dependentRoot state 1 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.currentEpochDependentRoot ∧
+      -- The next-epoch dependent root is the block root just before the epoch of the head.
       dependentRoot state 0 (computeEpochAtSlot preset event.slot) genesisRoot =
         .ok event.nextEpochDependentRoot ∧
+      -- The flag of optimistic execution is that of the head node.
       event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
   unfold headEvent at made
   rcases h1 : store.block head.root with _ | block <;>
@@ -266,20 +275,20 @@ theorem computeEpochAtSlot_succ_lt (slot : Slot) (twoSlots : 2 ≤ preset.SLOTS_
     Nat.div_le_div_left twoSlots (by omega)
   omega
 
-/-- The dependent roots of a head event are those of the attester duties, from the head state.
-
-The first is that of the duties of the epoch of the head, and the second that of the next epoch.
-
-The second needs the next epoch to fit in 64 bits, as it does with at least two slots in an epoch.
--/
+/-- The dependent roots of a head event are those of the attester duties, from the head state. -/
 theorem chainEvents_dependent_roots_duties {config : Config}
     {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    -- The events of one move of the store, from `before` to `after`.
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- A head event among them.
     {event : HeadEvent} (listed : .head event ∈ events) :
+    -- The new store holds a post state of the head block.
     ∃ state, after.blockState event.block = .ok state ∧
+      -- The first root is that of the attester duties of the epoch of the head.
       (∀ indices envelope, dutiesResponse config state .attester
           (computeEpochAtSlot preset event.slot) indices genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.currentEpochDependentRoot) ∧
+      -- The second is that of the next epoch when it fits, as with at least 2 slots an epoch.
       ((computeEpochAtSlot preset event.slot).toNat + 1 < 2 ^ 64 →
         ∀ indices envelope, dutiesResponse config state .attester
           (computeEpochAtSlot preset event.slot + 1) indices genesisRoot = .ok envelope →
@@ -294,15 +303,18 @@ theorem chainEvents_dependent_roots_duties {config : Config}
     obtain ⟨root, read, carried⟩ := dutiesResponse_attester answer
     rw [carried, Except.ok.inj (read.symm.trans (dependentRoot_succ_of_ok room next))]
 
-/-- At the Gloas fork epoch, the root of the PTC duties is the next-epoch root of a head event.
-
-The head must lie in that epoch, and the duties must come from the head state. -/
+/-- At the Gloas fork epoch, the root of the PTC duties is the next-epoch root of a head event. -/
 theorem chainEvents_ptc_root_at_fork {config : Config}
     {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
+    -- The events of one move of the store, from `before` to `after`.
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- A head event among them.
     {event : HeadEvent} (listed : .head event ∈ events)
+    -- The head lies in the Gloas fork epoch.
     (atFork : computeEpochAtSlot preset event.slot = config.GLOAS_FORK_EPOCH) :
+    -- The new store holds a post state of the head block.
     ∃ state, after.blockState event.block = .ok state ∧
+      -- The PTC duties of that epoch, from the head state, carry the next-epoch root.
       ∀ indices envelope, dutiesResponse config state .ptc config.GLOAS_FORK_EPOCH indices
           genesisRoot = .ok envelope →
         envelope.dependentRoot = some event.nextEpochDependentRoot := by
@@ -393,9 +405,13 @@ theorem chainEvents_finalized_epoch_of_handles {config : Config}
     {genesisRoot : Root} {checks : SignatureChecks} {sources : BlockSources preset fork}
     {time : ℕ} {view : Set (Models.Network.Message preset fork)}
     {before after : Store preset fork} {events : List ChainEvent}
+    -- A handler of the fork choice moves the store from `before` to `after`.
     (step : Models.Network.Handles config checks sources time view before after)
+    -- The events of that move.
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- A finalized event among them.
     {event : FinalizedCheckpointEvent} (listed : .finalizedCheckpoint event ∈ events) :
+    -- Its epoch is greater than the old finalized epoch.
     before.finalizedCheckpoint.epoch < event.epoch :=
   chainEvents_finalized_epoch made step.checkpointsAdvance.2 listed
 

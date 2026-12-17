@@ -87,18 +87,21 @@ theorem receiveGossip_of_pass {context : SubmitContext preset fork} {seen after 
     simp only [receiveGossip, gossip, eventsOfGossip, ValidationResult.isAccept]
     cases objectEventOf message <;> rfl
 
-/-- An object that a publish endpoint does not refuse gives the events it gives from a peer.
-
-The messages seen after it are those that the endpoint keeps. -/
+/-- An object that a publish endpoint does not refuse gives the events it gives from a peer. -/
 theorem publish_receiveGossip {context : SubmitContext preset fork} {seen : Seen}
     {level : BroadcastValidation} {message : GossipMessage preset fork}
+    -- The later checks of the level, consensus and rival, then the integration into the store.
     {consensus : Unit → Option String} {rival : Unit → Bool}
     {integrate : Unit → Except ForkChoiceError (Store preset fork)}
+    -- The endpoint does not refuse the object.
     (notRefused : ∀ reason,
       (publish context seen level message consensus rival integrate).1 ≠ .refused reason) :
+    -- From a peer, the message fails only when the event of its topic cannot be built.
     receiveGossip context seen message =
       ((objectEventOf message).mapError .ssz).map fun event =>
+        -- Else it is accepted, and the messages seen after it are those that the endpoint keeps.
         (.accept, (publish context seen level message consensus rival integrate).2.2,
+          -- It gives the event of its topic, if its topic has one.
           event.toList) :=
   receiveGossip_of_pass (by simp [messageFailure, (publish_passes notRefused).2, failureReason])
 
@@ -107,16 +110,19 @@ theorem publish_receiveGossip {context : SubmitContext preset fork} {seen : Seen
 variable {config : Config} {checks : SignatureChecks} {sources : BlockSources preset fork}
   {store after : Store preset fork} {optimistic : OptimisticStore preset fork}
 
-/-- An imported block has a root, and the store after it is the one that the block handler gives.
-
-The block event comes when the store did not hold that root before. -/
+/-- An imported block has a root, and the store after it is the one that the block handler gives. -/
 theorem eventsOfBlockImport_ok {signed : SignedBeaconBlock preset fork}
     {events : List (ObjectEvent preset fork)}
+    -- The import of the block gives the store `after` and the events.
     (imported : eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after, events)) :
+    -- The block has a root.
     ∃ root, SszType.hashTreeRoot signed.message = .ok root ∧
+      -- The block handler accepts the block, with the store `after`.
       store.onBlock config checks sources signed = .ok after ∧
+      -- A store that held the root before gives no event.
       events = if store.blocks.contains root then [] else
+        -- Else the event has the slot, the root, the optimistic flag and the bid of the block.
         [.block ⟨signed.message.slot, root,
           optimistic.isPendingOptimistic config root signed.message,
           blockBid config signed.message⟩] := by
@@ -150,10 +156,16 @@ theorem eventsOfBlockImport_block {signed : SignedBeaconBlock preset fork}
 
 /-- A new block that the handler accepts gives its block event. -/
 theorem eventsOfBlockImport_new {signed : SignedBeaconBlock preset fork} {root : Root}
-    (rooted : SszType.hashTreeRoot signed.message = .ok root) (new : ¬ store.blocks.contains root)
+    -- The block has the root `root`.
+    (rooted : SszType.hashTreeRoot signed.message = .ok root)
+    -- The store does not hold that root.
+    (new : ¬ store.blocks.contains root)
+    -- The block handler accepts the block, with the store `after`.
     (handled : store.onBlock config checks sources signed = .ok after) :
+    -- The import gives the store `after` and one block event.
     eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after,
+        -- The event has the slot, the root, the optimistic flag and the bid of the block.
         [.block ⟨signed.message.slot, root,
           optimistic.isPendingOptimistic config root signed.message,
           blockBid config signed.message⟩]) := by
@@ -219,18 +231,20 @@ theorem isNodeExecutionOptimistic_of_blockFork_lt {node : ForkChoiceNode}
   · rw [optimistic.isNodeOptimisticAtFork_of_blockFork_lt gloas known early]
   · rw [optimistic.isNodeOptimisticAtFork_of_lt_glamsterdam config (Nat.lt_of_not_le gloas)]
 
-/-- A block event of a block from Gloas names the builder and the block hash of its bid.
-
-A block before Gloas names neither, even in a store from Gloas. -/
+/-- A block event of a block from Gloas names the builder and the block hash of its bid. -/
 theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}
     {events : List (ObjectEvent preset fork)} {event : BlockEvent}
+    -- The import of the block gives the store `after` and the events.
     (imported : eventsOfBlockImport config checks sources store optimistic signed =
       .ok (after, events))
+    -- The block event `event` is among them.
     (emitted : .block event ∈ events) :
     event.bid =
+      -- With a store and a block from Gloas, the event names the builder and hash of the bid.
       if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config signed.message then
         some ((signed.message.body.signedExecutionPayloadBid gloas.1).message.builderIndex,
           (signed.message.body.signedExecutionPayloadBid gloas.1).message.blockHash)
+      -- A block before Gloas names neither, even in a store from Gloas.
       else none := by
   obtain ⟨root, -, -, rfl⟩ := eventsOfBlockImport_ok imported
   cases known : store.blocks.contains root
@@ -240,18 +254,18 @@ theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}
     rfl
   · simp [known] at emitted
 
-/-- From Gloas, the handler accepted an imported envelope.
-
-The store after it counts its payload as verified.
-
-Its payload event comes when the store before it had no payload for its block. -/
+/-- From Gloas, the handler accepted an imported envelope. -/
 theorem eventsOfEnvelopeImport_ok {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork}
     {events : List (ObjectEvent preset fork)}
+    -- The import of the envelope gives the store `after` and the events.
     (imported : eventsOfEnvelopeImport config checks sources store optimistic gloas signed =
       .ok (after, events)) :
+    -- The handler of envelopes accepts it, with the store `after`.
     store.onExecutionPayloadEnvelope config checks sources gloas signed = .ok after ∧
+      -- Its payload event comes when the store before it had no payload for its block.
       events = (envelopeEvent? config store optimistic gloas signed.message).toList ∧
+      -- The store after it counts its payload as verified.
       after.isPayloadVerified gloas signed.message.beaconBlockRoot = true := by
   unfold eventsOfEnvelopeImport at imported
   rcases handled : store.onExecutionPayloadEnvelope config checks sources gloas signed with
@@ -338,10 +352,14 @@ theorem publishBlock_eventsOfBlockImport {signed : SignedBeaconBlock preset fork
 /-- A block that a publish endpoint integrates gives its gossip event, then its block event. -/
 theorem publishBlockEvents_integrated {signed : SignedBeaconBlock preset fork}
     {event : Option BlockEvent}
+    -- The endpoint integrates the block into the fork choice store.
     (integrated : (publishBlock context sources seen level signed).1 = .integrated)
+    -- The store before the block gives the block event `event`, none if it held the block.
     (found : blockEvent? context.config context.store optimistic signed = .ok event) :
+    -- The events of the publication are those below.
     publishBlockEvents context seen optimistic signed
         (publishBlock context sources seen level signed).1 =
+      -- The gossip event of the block comes first, then the block event if there is one.
       (objectEventOf (.beaconBlock signed : GossipMessage preset fork)).map fun gossip =>
         gossip.toList ++ (event.map .block).toList := by
   have notRefused : ∀ reason,
@@ -380,11 +398,15 @@ theorem publishEnvelope_eventsOfEnvelopeImport {gloas : .glamsterdam ≤ fork}
 -/
 theorem publishEnvelopeEvents_integrated {gloas : .glamsterdam ≤ fork}
     {signed : SignedExecutionPayloadEnvelope preset fork}
+    -- The endpoint integrates the envelope into the fork choice store.
     (integrated : (publishEnvelope context sources seen level gloas signed).1 = .integrated) :
+    -- The events of the publication are those below.
     publishEnvelopeEvents context seen optimistic gloas signed
         (publishEnvelope context sources seen level gloas signed).1 =
+      -- The gossip event of the envelope comes first.
       (objectEventOf (.executionPayloadEnvelope gloas signed : GossipMessage preset fork)).map
         fun gossip => gossip.toList ++
+          -- Then the payload event, when the store before it had no payload for its block.
           (envelopeEvent? context.config context.store optimistic gloas signed.message).toList := by
   have notRefused : ∀ reason,
       (publishEnvelope context sources seen level gloas signed).1 ≠ .refused reason := by

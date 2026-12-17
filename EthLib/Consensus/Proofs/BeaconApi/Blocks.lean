@@ -177,16 +177,18 @@ theorem blockBlobs_versionedHash {blobs : List Blob} {commitments : List KZGComm
   rw [List.getElem?_zip_eq_some] at found
   exact ⟨place, c, found.1, found.2, requestedHash⟩
 
-/-- Each blob of the answer commits to a commitment of the block whose versioned hash is requested.
-
-Each blob of the block must commit to the commitment at its place. -/
+/-- Each blob of the answer commits to a block commitment whose versioned hash is requested. -/
 theorem blockBlobs_commitment {setup : TrustedSetup} {blobs : List Blob}
     {commitments : List KZGCommitment} {hashes : Option (List VersionedHash)}
+    -- Each blob of the block commits to the commitment at its place.
     (committed : ∀ place (blobLt : place < blobs.length)
       (commitmentLt : place < commitments.length),
       blobToKzgCommitment setup blobs[place] = .ok commitments[place])
+    -- The blob is in the answer for the requested versioned hashes, if any.
     {blob : Blob} (mem : blob ∈ blockBlobs blobs commitments hashes) :
+    -- The blob commits to some commitment of the block.
     ∃ commitment ∈ commitments, blobToKzgCommitment setup blob = .ok commitment ∧
+      -- When versioned hashes are requested, that of the commitment is among them.
       ∀ requested ∈ hashes, kzgCommitmentToVersionedHash commitment ∈ requested := by
   obtain ⟨place, commitment, blobAt, commitmentAt, requested⟩ :=
     blockBlobs_versionedHash (hashes := hashes) mem
@@ -278,10 +280,15 @@ theorem selectHeaders_mem {headers : List SignedBeaconBlockHeader} {slot : Optio
 theorem headersOf_mem {config : Config} {store : Store preset fork}
     {headers : List SignedBeaconBlockHeader} {slot : Option Slot} {parentRoot : Option Root}
     {answers : List HeaderResponse}
+    -- The headers endpoint gives the answers from the held headers and the two filters.
     (computed : headersOf config store headers slot parentRoot = .ok answers)
+    -- The response is one of those answers.
     {response : HeaderResponse} (mem : response ∈ answers) :
+    -- The response is the answer for a held header.
     ∃ header ∈ headers, headerOf config store header = .ok response ∧
+      -- When a slot is requested, the header has that slot.
       (∀ s ∈ slot, header.message.slot = s) ∧
+      -- When a parent root is requested, the header has that parent root.
       ∀ parent ∈ parentRoot, header.message.parentRoot = parent := by
   unfold headersOf at computed
   cases chosen : headersSlot config store slot parentRoot with
@@ -340,11 +347,18 @@ theorem columnsResponse_before_fulu {sidecars : List (DataColumnSidecar preset f
 /-- An envelope answer is the given envelope, whose message has the root of the stored one. -/
 theorem payloadEnvelopeOf_ok {store : Store preset fork} {root : Root}
     {signed answer : SignedExecutionPayloadEnvelope preset fork}
+    -- The envelope endpoint answers for the block root `root` and the given envelope.
     (computed : payloadEnvelopeOf store root signed = .ok answer) :
-    answer = signed ∧ ∃ (gloas : .glamsterdam ≤ fork)
+    -- The answer is the given envelope.
+    answer = signed ∧
+      -- The fork is Gloas or later, and the store holds an envelope with a root `held`.
+      ∃ (gloas : .glamsterdam ≤ fork)
       (stored : ExecutionPayloadEnvelope preset fork) (held : Root),
+        -- The store holds the envelope `stored` for the block.
         (store.payloads gloas)[root]? = some stored ∧
+        -- The stored envelope has the root `held`.
         Serialization.Ssz.SszType.hashTreeRoot stored = .ok held ∧
+        -- The message of the given envelope has the same root.
         Serialization.Ssz.SszType.hashTreeRoot signed.message = .ok held := by
   unfold payloadEnvelopeOf at computed
   split at computed

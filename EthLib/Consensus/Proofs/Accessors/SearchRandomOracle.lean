@@ -144,18 +144,22 @@ theorem evalWithAnswerFn_querySearch (preset : Preset) (fork : Base.Fork)
   simp only [Function.comp_apply, evalWithAnswerFn_pure]
   exact searchOfVerdicts_congr _ rfl (Nat.two_pow_pos 64) fun j _ small => getD_map_range _ _ small
 
-/-- The search succeeds when each window not yet filled accepts a draw at or after the current one.
-
-Window `w` holds the draw numbers from `w * width` up to `(w + 1) * width`, excluded, below `2^64`.
-
-Every verdict below `2^64` must be given rather than fail. -/
+/-- The search succeeds when each unfilled window accepts a draw at or after the current one. -/
 private theorem searchOfVerdicts_isOk_of_windows {verdict : Nat → Except AccessorError Bool}
+    -- The candidates, their order, the number `size` of members and the `width` of a window.
     {indices : Array ValidatorIndex} {order : Nat → Nat} {size width : Nat}
-    (room : size * width < 2 ^ 64) (given : ∀ j < 2 ^ 64, ∃ b, verdict j = .ok b) :
+    -- The `size` windows of `width` draws all lie below `2^64`.
+    (room : size * width < 2 ^ 64)
+    -- Every verdict below `2^64` is given rather than fail.
+    (given : ∀ j < 2 ^ 64, ∃ b, verdict j = .ok b) :
+    -- From any draw `i` and any members selected so far, where `left` counts the draws to `2^64`.
     ∀ left, ∀ {selected : Array ValidatorIndex} {bound : selected.size ≤ size} {i : Nat},
       left = 2 ^ 64 - i →
+      -- Each window `w` not yet filled accepts a draw `j` at or after `i`.
       (∀ w, selected.size ≤ w → w < size →
+        -- Window `w` holds the draw numbers from `w * width` up to `(w + 1) * width`, excluded.
         ∃ j, i ≤ j ∧ w * width ≤ j ∧ j < (w + 1) * width ∧ verdict j = .ok true) →
+      -- Then the search from draw `i` succeeds.
       (searchOfVerdicts verdict indices order size selected bound i).isOk = true := by
   intro left
   induction left using Nat.strongRecOn with
@@ -368,19 +372,24 @@ private theorem search_bound_le {size width b : Nat} (few : 2 ^ 24 ≤ width)
         mul_le_mul (by exact_mod_cast small) windows (pow_nonneg reject _) (by positivity)
     _ ≤ (2 ^ 128)⁻¹ := by norm_num
 
-/-- A search of at most `2^32` members fails with probability at most `2^-128`.
-
-The sync committee and the payload timeliness committee have 512 members on mainnet.
-
-It needs the hypotheses of the bound for `n` members. -/
+/-- A search of at most `2^32` members fails with probability at most `2^-128`. -/
 theorem prEvent_querySearch_fails_le_of_size_le (preset : Preset) (fork : Base.Fork)
-    (fits : DrawFits preset fork) (positive : 0 < drawCap preset fork)
+    -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    (fits : DrawFits preset fork)
+    -- The largest balance that a draw compares against is positive.
+    (positive : 0 < drawCap preset fork)
+    -- The candidates, their balances, the order, the seed, the number of members and the cache.
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
     (seed : Bytes32) (size : Nat) (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- There is at least one candidate.
     (nonempty : 0 < indices.size)
+    -- Every balance read is at most the cap.
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
+    -- The cache holds no draw input of the seed.
     (fresh : ∀ i < 2 ^ 64, cache (drawInput seed (i / drawsPerHash fork)) = none)
+    -- At most `2^32` members: on mainnet, the sync and payload timeliness committees have 512.
     (small : size ≤ 2 ^ 32) :
+    -- Run on the random oracle from that cache, the search fails with chance at most `2^-128`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (querySearch preset fork indices balances order seed size)).run' cache}[z.isOk = false] ≤
       (2 ^ 128 : ℝ≥0∞)⁻¹ := by

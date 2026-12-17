@@ -33,25 +33,26 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- A bootstrap served from a reachable store starts a light client that trusts its block.
-
-It needs the fork schedule to put the forks from Capella to Heze in order.
-
-It needs the sizes of the preset that the block and the state hold to be nonzero.
-
-It needs the state type to be lawful. -/
-theorem bootstrapFor_valid_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+/-- A bootstrap served from a reachable store starts a light client that trusts its block. -/
+theorem bootstrapFor_valid_of_reachable
+    -- The sizes of the preset that the block and the state hold are nonzero.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat]
+    -- The state type is lawful.
     [LawfulSszType (BeaconState preset fork)]
+    -- The handlers build the store from an anchor block and the state after it.
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     {bootstrap : LightClientBootstrap preset fork}
+    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
+    -- The store serves the bootstrap for the block of `root`.
     (served : bootstrapFor config store root = .ok bootstrap) :
+    -- A light client that trusts the block of `root` starts from the bootstrap.
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   cases held : store.blocks[root]? with
   | none =>

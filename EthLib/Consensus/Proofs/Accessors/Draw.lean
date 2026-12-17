@@ -135,19 +135,20 @@ theorem drawAccepts_eq_of_before_pectra (preset : Preset) (fork : Base.Fork)
     checked_draw_comparison preset.MAX_EFFECTIVE_BALANCE e
       (random[i % 32]'(Nat.mod_lt i (by decide))).toUInt64 (2 ^ 8 - 1) leftFits rightFits'
 
-/-- From Electra, the draw compares the two selected bytes as a little-endian natural number.
-
-The bytes start at `2 * (i mod 16)`.
-
-The largest effective balance times `2^16 - 1` must fit in 64 bits.
-
-The balance must be at most the largest effective balance. -/
+/-- From Electra, the draw compares the two selected bytes as a little-endian natural number. -/
 theorem drawAccepts_eq_of_pectra (preset : Preset) (fork : Base.Fork)
-    (electra : .pectra ≤ fork) (random : Bytes32) (i : Nat) (e : Gwei)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The digest `random` of the draw, the number `i` of the draw and the balance `e`.
+    (random : Bytes32) (i : Nat) (e : Gwei)
+    -- The largest effective balance times `2^16 - 1` fits in 64 bits.
     (fits : preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64)
+    -- The balance is at most the largest effective balance.
     (balance : e.toNat ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat) :
+    -- The draw succeeds, and accepts when `M * value ≤ e * (2^16 - 1)` for the largest balance `M`.
     drawAccepts preset fork random i e = .ok (decide
       (preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat *
+        -- The value is the byte at `2 * (i mod 16)` plus 256 times the next byte.
         ((random[i % 16 * 2]'(by have := Nat.mod_lt i (by decide : 0 < 16); omega)).toNat +
           256 * (random[i % 16 * 2 + 1]'(by
             have := Nat.mod_lt i (by decide : 0 < 16); omega)).toNat) ≤

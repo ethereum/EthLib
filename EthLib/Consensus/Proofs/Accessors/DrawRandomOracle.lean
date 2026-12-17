@@ -51,18 +51,23 @@ private theorem run_queryProposerDraw_of_fresh (preset : Preset) (fork : Base.Fo
   rw [map_eq_bind_pure_comp]
   rfl
 
-/-- Before Electra, a fresh draw input accepts with probability `(⌊e * (2^8 - 1) / M⌋ + 1) / 2^8`.
-
-It needs `0 < M`, `e ≤ M` and `M * (2^8 - 1) < 2^64`, where `M` is the largest effective balance.
-
-Other inputs may already have answers in the shared cache. -/
+/-- Before Electra, a fresh draw accepts with probability `(⌊e * (2^8 - 1) / M⌋ + 1) / 2^8`. -/
 theorem prEvent_queryProposerDraw_of_before_pectra (preset : Preset) (fork : Base.Fork)
-    (before : ¬ .pectra ≤ fork) (seed : Bytes32) (i : Nat) (e : Gwei)
+    -- The fork is before Electra.
+    (before : ¬ .pectra ≤ fork)
+    -- The seed, the number `i` of the draw and the balance `e`.
+    (seed : Bytes32) (i : Nat) (e : Gwei)
+    -- The shared cache of the oracle; other inputs may already have answers in it.
     (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- The input that the block of draw `i` hashes has no answer in the cache yet.
     (fresh : cache (drawInput seed (i / drawsPerHash fork)) = none)
+    -- The largest effective balance `M` is positive.
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- The balance is at most `M`.
     (balance : e.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- `M` times `2^8 - 1` fits in 64 bits.
     (fits : preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64) :
+    -- Run on the random oracle from that cache, the draw accepts with that chance.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryProposerDraw preset fork seed i e)).run cache}[z.1 = .ok true] =
       ((e.toNat * (2 ^ 8 - 1) / preset.MAX_EFFECTIVE_BALANCE.toNat + 1 : Nat) : ℝ≥0∞) /
@@ -70,18 +75,23 @@ theorem prEvent_queryProposerDraw_of_before_pectra (preset : Preset) (fork : Bas
   rw [run_queryProposerDraw_of_fresh preset fork seed i e cache fresh, prEvent_map]
   exact prEvent_drawAccepts_uniform_of_before_pectra preset fork before i e positive balance fits
 
-/-- From Electra, a fresh draw input accepts with probability `(⌊e * (2^16 - 1) / M⌋ + 1) / 2^16`.
-
-It needs `0 < M`, `e ≤ M` and `M * (2^16 - 1) < 2^64`, where `M` is the largest effective balance.
-
-Other inputs may already have answers in the shared cache. -/
+/-- From Electra, a fresh draw accepts with probability `(⌊e * (2^16 - 1) / M⌋ + 1) / 2^16`. -/
 theorem prEvent_queryProposerDraw_of_pectra (preset : Preset) (fork : Base.Fork)
-    (electra : .pectra ≤ fork) (seed : Bytes32) (i : Nat) (e : Gwei)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The seed, the number `i` of the draw and the balance `e`.
+    (seed : Bytes32) (i : Nat) (e : Gwei)
+    -- The shared cache of the oracle; other inputs may already have answers in it.
     (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- The input that the block of draw `i` hashes has no answer in the cache yet.
     (fresh : cache (drawInput seed (i / drawsPerHash fork)) = none)
+    -- The largest effective balance `M` is positive.
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat)
+    -- The balance is at most `M`.
     (balance : e.toNat ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat)
+    -- `M` times `2^16 - 1` fits in 64 bits.
     (fits : preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64) :
+    -- Run on the random oracle from that cache, the draw accepts with that chance.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryProposerDraw preset fork seed i e)).run cache}[z.1 = .ok true] =
       ((e.toNat * (2 ^ 16 - 1) / preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat + 1 : Nat) : ℝ≥0∞) /
@@ -89,20 +99,23 @@ theorem prEvent_queryProposerDraw_of_pectra (preset : Preset) (fork : Base.Fork)
   rw [run_queryProposerDraw_of_fresh preset fork seed i e cache fresh, prEvent_map]
   exact prEvent_drawAccepts_uniform_of_pectra preset fork electra i e positive balance fits
 
-/-- Two distinct inputs absent from the shared cache both accept with the product probability.
-
-The factors are the acceptance probabilities of two uniform digests.
-
-This does not cover two draws that share an input, and so read one digest. -/
+/-- Two distinct inputs absent from the shared cache both accept with the product probability. -/
 theorem prEvent_queryProposerDraw_pair_of_fresh (preset : Preset) (fork : Base.Fork)
-    (seed : Bytes32) (i j : Nat) (e f : Gwei) (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- The seed, the numbers `i` and `j` of the two draws, and their balances `e` and `f`.
+    (seed : Bytes32) (i j : Nat) (e f : Gwei)
+    -- The shared cache of the oracle.
+    (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- The two draws hash different inputs; two draws that share an input read one digest.
     (different : drawInput seed (i / drawsPerHash fork) ≠ drawInput seed (j / drawsPerHash fork))
+    -- Neither input has an answer in the cache yet.
     (leftFresh : cache (drawInput seed (i / drawsPerHash fork)) = none)
     (rightFresh : cache (drawInput seed (j / drawsPerHash fork)) = none) :
+    -- Run on the random oracle from that cache, the chance that both draws accept.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle (do
       let left ← queryProposerDraw preset fork seed i e
       let right ← queryProposerDraw preset fork seed j f
       pure (left, right))).run cache}[z.1.1 = .ok true ∧ z.1.2 = .ok true] =
+      -- It is the product of the chances that each draw accepts on a uniform digest.
       Pr{let random ← $ᵗ Bytes32}[drawAccepts preset fork random i e = .ok true] *
         Pr{let random ← $ᵗ Bytes32}[drawAccepts preset fork random j f = .ok true] := by
   -- Caching the first answer leaves the second, distinct input fresh.
@@ -147,17 +160,20 @@ theorem evalWithAnswerFn_queryDraws (preset : Preset) (fork : Base.Fork) (seed :
     rw [List.mapM_cons, List.map_cons, ← evalWithAnswerFn_queryProposerDraw, ← ih]
     simp only [evalWithAnswerFn_bind, evalWithAnswerFn_pure]
 
-/-- Draws that share a uniform digest per block are equal in distribution to independent draws.
-
-Each draw reads its own positions of the digest, and no two draws of one block share a position.
-
-The table has one more cell than there are draws, so every block and every draw has a cell. -/
-private theorem evalDistEq_uniformSample_blocks {β : Type} (n d k : Nat)
+/-- Draws that share a uniform digest per block are equal in distribution to independent draws. -/
+private theorem evalDistEq_uniformSample_blocks {β : Type}
+    -- There are `n` draws, `d` per block, and each draw reads `k` bytes.
+    (n d k : Nat)
+    -- Draw `i` maps a digest to `h i`, through `H i` on the bytes at the positions `pos i`.
     (h : Nat → Bytes32 → β) (H : Nat → (Fin k → UInt8) → β) (pos : Nat → Fin k → Fin 32)
+    -- Each draw depends on the digest only through the bytes at its own positions.
     (reads : ∀ i random, h i random = H i fun j => random[(pos i j).val])
+    -- No two draws of one block share a position.
     (apart : ∀ i i' j j', i / d = i' / d → pos i j = pos i' j' → i = i' ∧ j = j') :
+    -- With one more cell than there are draws, each draw reads the uniform digest of its block.
     ((fun T : Fin (n + 1) → Bytes32 => (List.range n).map fun i =>
       h i (T ⟨i / d % (n + 1), Nat.mod_lt _ n.succ_pos⟩)) <$> ($ᵗ (Fin (n + 1) → Bytes32))) =ᵈ
+      -- This has the law of the draws when each reads a uniform digest of its own.
       ((fun S : Fin (n + 1) → Bytes32 => (List.range n).map fun i =>
         h i (S ⟨i % (n + 1), Nat.mod_lt _ n.succ_pos⟩)) <$> ($ᵗ (Fin (n + 1) → Bytes32))) := by
   let cell (i : Nat) : Fin (n + 1) := ⟨i % (n + 1), Nat.mod_lt _ n.succ_pos⟩
@@ -276,22 +292,29 @@ theorem run_queryDraws_evalDistEq (preset : Preset) (fork : Base.Fork) (seed : B
   rw [fresh i (List.mem_range.mp hi)]
   rfl
 
-/-- The first `n` draws have the product chance, from the chance of each draw to accept.
-
-Each draw must return a verdict rather than fail. -/
+/-- The first `n` draws have the product chance, from the chance of each draw to accept. -/
 private theorem prEvent_queryDraws_of_chance (preset : Preset) (fork : Base.Fork) (seed : Bytes32)
+    -- The balance of each draw, the number `n` of draws and the shared cache of the oracle.
     (balance : Nat → Gwei) (n : Nat) (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- There are at most `2^64` draws.
     (bounded : n ≤ 2 ^ 64)
+    -- The inputs of the first `n` draws have no answer in the cache yet.
     (fresh : ∀ i < n, cache (drawInput seed (i / drawsPerHash fork)) = none)
+    -- The chance that each draw accepts.
     (chance : Nat → ℝ≥0∞)
+    -- On every digest, each draw returns a verdict rather than fail.
     (verdict : ∀ i < n, ∀ random, ∃ b, drawAccepts preset fork random i (balance i) = .ok b)
+    -- On a uniform digest, draw `i` accepts with chance `chance i`.
     (accepts : ∀ i < n,
       Pr{let random ← $ᵗ Bytes32}[drawAccepts preset fork random i (balance i) = .ok true] =
         chance i)
+    -- The outcome asked of each draw.
     (outcome : Nat → Bool) :
+    -- Run on the random oracle from that cache, the chance that each draw has its outcome.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryDraws preset fork seed balance n)).run' cache}[
         z = (List.range n).map fun i => .ok (outcome i)] =
+      -- It is the product of the chance of each outcome: `chance i` or `1 - chance i`.
       ∏ i ∈ Finset.range n, if outcome i then chance i else 1 - chance i := by
   rw [(run_queryDraws_evalDistEq preset fork seed balance n cache bounded fresh).prEvent_eq,
     prEvent_mapM_eq_map, ← List.toFinset_range, List.prod_toFinset _ List.nodup_range]
