@@ -6,7 +6,9 @@ public import EthLib.Execution.Transactions.SignedData
 /-!
 # Proofs: the signed data of ERC-191
 
-Signed data is never one RLP item, so it is never the preimage of a transaction signing hash.
+Signed data never decodes as one RLP item, so it differs from the bytes that a transaction signs.
+
+Their hashes are equal only if Keccak-256 collides.
 
 Two messages with the same signed data of version `0x45` are equal.
 -/
@@ -85,7 +87,7 @@ private theorem signingInput_legacy_hashItems {fork : Fork} {tx : LegacyTransact
 
 /-- A signing hash of a transaction equal to the hash of signed data names a Keccak-256 collision.
 
-The other input is the bytes that the transaction signs: an RLP list, or its type and a list. -/
+The other input is an RLP list, or the type of the transaction and a list, that hashes to it. -/
 theorem signingInput_eq_keccak256_signedData_collision {fork : Fork} {tx : Transaction}
     {hash : Hash32} {id : Fin 2} (h : signingInput fork tx = .ok (hash, id))
     (version : UInt8) (versionData data : ByteArray)

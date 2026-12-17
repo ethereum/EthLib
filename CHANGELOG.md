@@ -13,8 +13,8 @@ Not yet released.
   `signedData`, `personalMessage` and `personalDigest` (new, `Execution/Transactions/SignedData.lean`) give the signed data of any version, that of version `0x45`, and its Keccak-256 hash.
   `decode_signedData` (new, `Execution/Proofs/Transactions/SignedData.lean`) shows that signed data never decodes as one RLP item, and gives the error of the decoder.
   `hashItems_eq_keccak256_signedData_collision` (new, same file) shows that the hash of an RLP list equal to the hash of signed data names a Keccak-256 collision.
-  `hashTypedItems_eq_keccak256_signedData_collision` (new, same file) shows the same for a type byte other than `0x19`, then a list, which covers the hash that an authorization of EIP-7702 signs.
-  `signingInput_eq_keccak256_signedData_collision` (new, same file) shows it for the hash that any transaction signs, with the bytes that the transaction signs as the other input.
+  `hashTypedItems_eq_keccak256_signedData_collision` (new, same file) shows the same for a type byte other than `0x19`, then a list, which applies to the hash that an authorization of EIP-7702 signs.
+  `signingInput_eq_keccak256_signedData_collision` (new, same file) shows it for the hash that any transaction signs, with an RLP list, or the type of the transaction and a list, that hashes to it as the other input.
   `personalMessage_injective` (new, same file) shows that two messages never share their signed data.
   `hashItems_eq_ok_iff` and `hashTypedItems_eq_ok_iff` (`Execution/Proofs/Transactions/Signature.lean`) are now public.
   The Python function `transactions.personal_digest` gives the digest; the tests recover the address of the example of `eth_sign` in execution-apis from its signature.
