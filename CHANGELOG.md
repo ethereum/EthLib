@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the block access list that a block commits to has an entry for each system contract that the block calls and for the sender of each transaction, from Glamsterdam until Hegotá ([#6589](https://github.com/ethereum/EthLib/pull/6589)).
+  When the block has a transaction, the list also has an entry for the fee recipient.
+  EIP-7928 asks for the first two in Scope and Inclusion, and for the fee recipient in Recording Semantics by Change Type, even with a priority fee of 0.
+  `Execution/Proofs/Blocks/AccessListComplete.lean`: `stateTransition_accessList_namesAccount_systemContracts`, `stateTransition_accessList_namesAccount_senders` and `stateTransition_accessList_namesAccount_coinbase` (new) show it for the list whose hash is in the header of a block that passes its transition.
+  `applyBody_namesAccount_systemContracts` and `applyBody_namesAccount_senders` (new, same file) show it at every fork for the list that the builder builds after the body, each contract from its own fork.
+  `applyBody_namesAccount_coinbase` (new, same file) shows it before Spurious Dragon and from Paris.
+  `Execution/Proofs/Transactions/NoninterferenceRun.lean`: `sender_mem_processTransaction` shows that a transaction that succeeds has read its sender, now at every fork.
+  `coinbase_mem_processTransaction` (new, same file) shows that before Spurious Dragon and from Paris it has read the fee recipient, and `readsLe_payBeneficiary` (new) that the payment of the fee recipient keeps every read.
+  From Spurious Dragon until Paris, a fee of 0 wei to a fee recipient with balance 0 credits nothing.
+  So these two theorems leave out those forks.
+  `readsLe_settleGas` moves from `Execution/Proofs/Transactions/StorageAt.lean` to `Execution/Proofs/Transactions/NoninterferenceRun.lean`, which that file imports.
+
 - In Lean, the hash to `G2` is indifferentiable from a random oracle onto the multiples of `g2`, given a random oracle for the message expansion and a sum of the two maps to the curve close to uniform ([#6590](https://github.com/ethereum/EthLib/pull/6590), closes [#6534](https://github.com/ethereum/EthLib/issues/6534)).
   `encodeG2` (new, `Cryptography/Proofs/Bls/HashToG2Indifferentiable.lean`) is the hash after the expansion: it reads two elements of `Fp2` from 256 bytes, maps each to the twist, adds them and clears the cofactor.
   `hashToG2_eq_encodeG2` (new, same file) shows that the hash to `G2` is `encodeG2` of the expanded bytes, when the expansion succeeds.
@@ -5142,6 +5154,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `sender_mem_processTransaction` (`Execution/Proofs/Transactions/NoninterferenceRun.lean`) holds at every fork, and no longer takes `.paris ≤ fork` ([#6589](https://github.com/ethereum/EthLib/pull/6589)).
+  Migration: drop the bound from each call.
 
 - In Lean, `Snappy.declaredLength` (`Networking/Snappy/Block.lean`) now gives the error of the whole preamble, as decompression does ([#6588](https://github.com/ethereum/EthLib/pull/6588)).
   Five bytes with the continuation bit, then a sixth byte, give `preambleTooLong`.

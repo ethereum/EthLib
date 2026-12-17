@@ -4,6 +4,9 @@ public import EthLib.Execution.Proofs.Blocks.AccessListCoverage
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.Withdrawal
+import EthLib.Execution.Proofs.Blocks.CallsAgree
+import EthLib.Execution.Proofs.Transactions.Inclusion
+import EthLib.Execution.Proofs.Transactions.NoninterferenceRun
 
 /-!
 # Proofs: the block access list covers every call of the body
@@ -271,6 +274,77 @@ theorem applyBody_namesAccount_withdrawals {config : ChainConfig} {env : BlockEn
   exact fun w hw => hCovers.build.accountRead _
     ((mem_accountReads_withdrawalState_iff hTx).mpr (List.mem_map_of_mem hw))
 
+/-- The list that the builder builds after a body names each system contract that the block calls.
+
+Each contract joins at its own fork, so before Dencun there is none. -/
+theorem applyBody_namesAccount_systemContracts {config : ChainConfig}
+    {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
+    {output : BlockOutput fork} (h : applyBody config env block start = .ok output) :
+    ∀ contract ∈ systemContracts fork, output.body.builder.build.NamesAccount contract.address := by
+  obtain ⟨_, _, _, _, -, -, -, hStart, -, -, -, -, hRequests⟩ := applyBody_covers h
+  intro contract hContract
+  cases hKind : contract.kind with
+  | start =>
+    -- At its start, the block calls the beacon roots and then the history storage contract.
+    have hFirst : contract ∈
+        [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT].filter (·.since ≤ fork) := by
+      rw [← systemContracts_start]
+      exact List.mem_filter.mpr ⟨hContract, by simp [hKind]⟩
+    simp only [List.mem_filter, List.mem_cons, List.not_mem_nil, or_false,
+      decide_eq_true_eq] at hFirst
+    obtain ⟨rfl | rfl, hSince⟩ := hFirst
+    · obtain ⟨out, _, hOut, -, hCovers, -⟩ := hStart hSince
+      -- A system call that succeeds reads its contract, and the list covers every read account.
+      exact hCovers.build.accountRead _ (mem_accountReads_systemCall hOut)
+    · obtain ⟨_, _, -, -, -, hSecond⟩ := hStart (Nat.le_trans (by decide) hSince)
+      obtain ⟨out, hOut, hCovers⟩ := hSecond hSince
+      exact hCovers.build.accountRead _ (mem_accountReads_systemCall hOut)
+  | requests type =>
+    -- The block reads the requests of the contract, with the type of its kind.
+    have hRequest : (type, contract.address) ∈ requestContracts fork :=
+      List.mem_filterMap.mpr ⟨contract, hContract, by simp [SystemContract.requestContract?, hKind]⟩
+    -- Before Pectra the block reads no request.
+    have hPectra : .pectra ≤ fork := Nat.le_of_not_lt fun hLt => by
+      rw [requestContracts_of_lt_pectra hLt] at hRequest
+      cases hRequest
+    obtain ⟨j, hj, hEntry⟩ := List.mem_iff_getElem.mp hRequest
+    -- The block reads the requests of the contract with a checked call, after the withdrawals.
+    obtain ⟨_, out, -, hCall, hCovers⟩ := hRequests hPectra j hj
+    rw [hEntry] at hCall
+    exact hCovers.build.accountRead _
+      (mem_accountReads_systemCall (checkedSystemCall_ok hCall).2.1)
+
+/-- The list that the builder builds after a body names the sender of each transaction.
+
+The sender is the address that the signature of the transaction recovers. -/
+theorem applyBody_namesAccount_senders {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (h : applyBody config env block start = .ok output) :
+    ∀ tx ∈ block.transactions, ∃ sender,
+      recoverSender fork tx = .ok sender ∧ output.body.builder.build.NamesAccount sender := by
+  obtain ⟨_, _, -, -, hRuns⟩ := applyBody_covers_transaction h
+  intro tx hTx
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hTx
+  obtain ⟨_, included, out, -, hIncluded, hOut, hCovers⟩ := hRuns i hi
+  -- The check of inclusion recovers the sender, and the run of the transaction reads it.
+  exact ⟨included.sender, (checkInclusion_eq_ok_iff.mp hIncluded).2.1,
+    hCovers.build.accountRead _ (sender_mem_processTransaction hOut)⟩
+
+/-- The list that the builder builds after a body names the beneficiary of the block.
+
+It holds before Spurious Dragon and from Paris, for a body with a transaction.
+
+That transaction pays the beneficiary its priority fee, even 0 wei. -/
+theorem applyBody_namesAccount_coinbase {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (hFork : fork < .spuriousDragon ∨ .paris ≤ fork) (hTransactions : block.transactions ≠ [])
+    (h : applyBody config env block start = .ok output) :
+    output.body.builder.build.NamesAccount env.coinbase := by
+  obtain ⟨_, _, -, -, hRuns⟩ := applyBody_covers_transaction h
+  -- The first transaction runs, and its run reads the beneficiary.
+  obtain ⟨_, _, out, -, -, hOut, hCovers⟩ := hRuns 0 (List.length_pos_iff.mpr hTransactions)
+  exact hCovers.build.accountRead _ (coinbase_mem_processTransaction hFork hOut)
+
 /-! ## The list of the block -/
 
 /-- From Glamsterdam, a block that passes the transition commits to the list that its builder built.
@@ -382,5 +456,79 @@ theorem stateTransition_accessList_namesAccount_withdrawals {chain : BlockChain}
         output.body.builder.build.NamesAccount w.address := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   exact ⟨hashes, output, hHashes, hOutput, hHash, applyBody_namesAccount_withdrawals _ hOutput⟩
+
+/-- From Glamsterdam, a block that passes commits to a list naming each of its system contracts. -/
+theorem stateTransition_accessList_namesAccount_systemContracts {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Glamsterdam or later.
+    (hFork : .glamsterdam ≤ fork)
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition reads the recent hashes `hashes`, and the body gives `output`.
+    ∃ hashes output,
+      -- The recent hashes of the chain.
+      recentHashes chain.recent = .ok hashes ∧
+      -- The body runs on the state of the chain, in the environment of the header.
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+      -- The hash in its header is the hash of the list that the builder built after the body.
+      BlockAccessList.hash output.body.builder.build =
+        .ok (block.header.blockAccessListHash hFork) ∧
+      -- That list has an entry for each system contract that the block calls.
+      ∀ contract ∈ systemContracts fork,
+        output.body.builder.build.NamesAccount contract.address := by
+  obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
+  exact ⟨hashes, output, hHashes, hOutput, hHash, applyBody_namesAccount_systemContracts hOutput⟩
+
+/-- From Glamsterdam, a block that passes the transition commits to a list naming each sender. -/
+theorem stateTransition_accessList_namesAccount_senders {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Glamsterdam or later.
+    (hFork : .glamsterdam ≤ fork)
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition reads the recent hashes `hashes`, and the body gives `output`.
+    ∃ hashes output,
+      -- The recent hashes of the chain.
+      recentHashes chain.recent = .ok hashes ∧
+      -- The body runs on the state of the chain, in the environment of the header.
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+      -- The hash in its header is the hash of the list that the builder built after the body.
+      BlockAccessList.hash output.body.builder.build =
+        .ok (block.header.blockAccessListHash hFork) ∧
+      -- Each transaction has a sender, as follows.
+      ∀ tx ∈ block.transactions, ∃ sender,
+        -- The signature of the transaction recovers the address `sender`.
+        recoverSender fork tx = .ok sender ∧
+        -- That list has an entry for `sender`.
+        output.body.builder.build.NamesAccount sender := by
+  obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
+  exact ⟨hashes, output, hHashes, hOutput, hHash, applyBody_namesAccount_senders hOutput⟩
+
+/-- From Glamsterdam, a block that passes commits to a list naming its beneficiary. -/
+theorem stateTransition_accessList_namesAccount_coinbase {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Glamsterdam or later.
+    (hFork : .glamsterdam ≤ fork)
+    -- The block has a transaction, which pays the beneficiary its priority fee, even 0 wei.
+    (hTransactions : block.transactions ≠ [])
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition reads the recent hashes `hashes`, and the body gives `output`.
+    ∃ hashes output,
+      -- The recent hashes of the chain.
+      recentHashes chain.recent = .ok hashes ∧
+      -- The body runs on the state of the chain, in the environment of the header.
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+      -- The hash in its header is the hash of the list that the builder built after the body.
+      BlockAccessList.hash output.body.builder.build =
+        .ok (block.header.blockAccessListHash hFork) ∧
+      -- That list has an entry for the beneficiary of the block.
+      output.body.builder.build.NamesAccount block.header.coinbase := by
+  obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
+  exact ⟨hashes, output, hHashes, hOutput, hHash,
+    applyBody_namesAccount_coinbase (.inr (Nat.le_trans (by decide) hFork)) hTransactions hOutput⟩
 
 end EthLib.Execution.Blocks
