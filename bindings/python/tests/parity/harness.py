@@ -13,9 +13,10 @@ import pytest
 
 import archives
 from ethlib import JsonValue
-from json_values import as_str
+from json_values import as_list, as_object, as_str, load
 
-from .catalogue import DEVNETS, EXCLUDED_FORMATS, Case
+from . import reorg
+from .catalogue import BOGOTA_NETWORKS, DEVNETS, EXCLUDED_FORMATS, Case
 from .runners import FORMAT_RUNNERS, NOT_YET, RUNNERS, plan, reads, runner
 
 # The environment variable that names the shard of a run, as `k/n` with 1 <= k <= n.
@@ -213,3 +214,37 @@ def check_disagreements(
     keys = {key for case in runnable(cases) for key in ((case.id, case.group), (case.id, None))}
     for key in suite_disagreements:
         assert key in keys, key
+
+
+def reorg_parts(name: str, cases: list[Case]) -> dict[Case, str | None]:
+    """Each reorg case outside Bogota, with the unspecified part of a node it needs, or `None`."""
+    # Every reorg case at a Bogota network already has the plan of its network.
+    chosen = [
+        case
+        for case in cases
+        if case.group == "blockchain_test_engine_reorg" and case.fork not in BOGOTA_NETWORKS
+    ]
+    if not chosen:
+        return {}
+    root = archives.unpack(name, *sorted({case.path for case in chosen}))
+    parts: dict[Case, str | None] = {}
+    for case in chosen:
+        # The steps are read here, not through the runner, so that the check stays apart from it.
+        pending = list(as_list(as_object(load(root / case.path), case.id), "steps"))
+        needed: set[str] = set()
+        while pending:
+            step = as_object(pending.pop())
+            if (part := reorg.UNSPECIFIED.get(as_str(step, "type"))) is not None:
+                needed.add(part)
+            for branch in as_object(step.get("branches", {})).values():
+                pending.extend(as_list(branch))
+        assert len(needed) <= 1, (case.id, needed)
+        parts[case] = next(iter(needed), None)
+    return parts
+
+
+def check_reorg_plans(parts: Mapping[Case, str | None]) -> None:
+    """Check that a reorg case has no runner, and its part as plan, exactly when it needs a part."""
+    assert parts
+    for case, part in parts.items():
+        assert (runner(case) is None, plan(case)) == (part is not None, part), case.id

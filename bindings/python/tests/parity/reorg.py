@@ -21,6 +21,17 @@ SYNC = "EthLib specifies no sync from peers, so the node export cannot fetch the
 # The steps that need such a part of a node, each with the part.
 UNSPECIFIED = {"sendRawTransaction": POOL, "servePeer": SYNC}
 
+# The tests of the source whose fixtures send transactions to the pool, by module and function.
+# Their cases get a plan, and a script of any other test that sends one fails the check of `run`.
+POOL_TESTS = frozenset(
+    {
+        "tests/reorg/test_payload_building_reorg.py::test_pool_tx_built_after_reorg_out",
+        "tests/reorg/test_payload_building_reorg.py::test_pool_tx_reorged_out_of_built_payload",
+        "tests/reorg/test_payload_building_reorg.py::test_two_built_payloads_same_parent",
+        "tests/reorg/test_tx_receipts_logs_reorg.py::test_txpool_reinjection_after_reorg",
+    }
+)
+
 # The observations of the chain that the runner does not check, each with its reason.
 UNCHECKED = {"assertTxStatus": POOL}
 
