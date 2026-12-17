@@ -30,6 +30,11 @@ theorem toList_eq_data_toList (bytes : ByteArray) : bytes.toList = bytes.data.to
   unfold ByteArray.toList
   simpa using loop 0 [] (Nat.zero_le _)
 
+/-- The list of a slice of a byte array is the same slice of its list. -/
+theorem toList_extract (bytes : ByteArray) (start stop : Nat) :
+    (bytes.extract start stop).toList = bytes.toList.extract start stop := by
+  rw [toList_eq_data_toList, toList_eq_data_toList, ByteArray.data_extract, Array.toList_extract]
+
 /-- A byte array has as many bytes in its list as in its array. -/
 theorem length_toList_eq_size (bytes : ByteArray) : bytes.toList.length = bytes.size := by
   rw [toList_eq_data_toList]

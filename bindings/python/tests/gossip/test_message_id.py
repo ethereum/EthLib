@@ -68,7 +68,7 @@ def test_altair_empty() -> None:
 
 def test_phase0_long_preamble() -> None:
     # The length 0 written in six preamble bytes, one more than a 32-bit length ever needs.
-    # The decoder reads at most five preamble bytes, so the data is hashed as it is.
+    # No byte among the first five terminates the length, so the message ID hashes the raw data.
     # python-snappy decompresses it to the empty payload, which would give _id(VALID) instead.
     data = bytes.fromhex("808080808000")
     expected = bytes.fromhex("f50bf126b68e05a9aa7f6c4f039ab9ad253fd405")

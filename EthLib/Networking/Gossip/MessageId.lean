@@ -86,7 +86,9 @@ def messageId (fork : Base.Fork) (maxPayloadSize : UInt64) (topic data : ByteArr
   --
   -- Data decompresses when the Snappy block decoder accepts it.
   --
-  -- That decoder reads at most five preamble bytes, which hold any length up to 2^32 - 1.
+  -- Five bytes suffice for the length.
+  --
+  -- The reader uses a sixth byte to distinguish an overlong preamble from a truncated one.
   --
   -- Clients reject a payload above the payload cap, and the message ID rules do not mention it.
   --

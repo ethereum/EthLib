@@ -81,6 +81,39 @@ theorem readPreamble_take {bs rest : List UInt8} {len : Nat}
       exact ⟨_, rfl⟩
   · split at h <;> cases h
 
+/-- The preamble gives the same length or error from the first six bytes as from all of them.
+
+A sixth byte tells a preamble that runs past five bytes from one that the input cuts short. -/
+theorem readPreamble_map_fst_take (bs : List UInt8) :
+    (readPreamble (bs.take (preambleMaxLength + 1))).map (·.1) = (readPreamble bs).map (·.1) := by
+  have window : (bs.take (preambleMaxLength + 1)).take preambleMaxLength =
+      bs.take preambleMaxLength := by
+    rw [List.take_take, Nat.min_eq_left (Nat.le_succ _)]
+  simp only [readPreamble, window]
+  split
+  · rename_i inside
+    -- The varint ends inside the window, so the first six bytes hold all of it.
+    have last : (bs.take preambleMaxLength).findIdx (·.toNat < Encoding.Varint.continuation) + 1 ≤
+        preambleMaxLength + 1 := by
+      have := List.length_take_le preambleMaxLength bs
+      omega
+    rw [List.take_take, Nat.min_eq_left last]
+    split <;> rfl
+  · -- A sixth byte follows the window exactly when the input has one.
+    have sixth : preambleMaxLength < (bs.take (preambleMaxLength + 1)).length ↔
+        preambleMaxLength < bs.length := by
+      rw [List.length_take]
+      omega
+    simp only [sixth]
+
+/-- The length that the first bytes of a block declare is the length that its preamble declares.
+
+The two agree on every input, errors included. -/
+theorem declaredLength_eq_readPreamble (bs : ByteArray) :
+    declaredLength bs = (readPreamble bs.toList).map (·.1) := by
+  rw [declaredLength, Base.toList_extract]
+  simpa [List.extract] using readPreamble_map_fst_take bs.toList
+
 /-! ## Copies (§2.2) -/
 
 /-- A successful copy of `n` bytes lengthens the output by `n`. -/
@@ -327,12 +360,8 @@ theorem decompressElements_literal {declared : Nat} {data : List UInt8} (hne : d
 theorem declaredLength_of_decompress {bs out : ByteArray} (h : decompress bs = .ok out) :
     declaredLength bs = .ok out.size := by
   obtain ⟨rest, hpre⟩ := decompress_size_eq_declared h
-  obtain ⟨rest', h'⟩ := readPreamble_take hpre
-  have hl : (bs.extract 0 preambleMaxLength).toList = bs.toList.take preambleMaxLength := by
-    rw [Base.toList_eq_data_toList, Base.toList_eq_data_toList, ByteArray.data_extract,
-      Array.toList_extract]
-    simp [List.extract]
-  simp [declaredLength, hl, h', Except.map]
+  rw [declaredLength_eq_readPreamble, hpre]
+  rfl
 
 /-! ## Error codes -/
 
