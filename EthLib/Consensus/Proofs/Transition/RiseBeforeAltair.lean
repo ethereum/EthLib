@@ -181,16 +181,21 @@ private theorem sum_range_ite_le {α : Type} (n : ℕ) (key value : α → ℕ) 
         _ = value a := by simp
     omega
 
-/-- The unslashed signers of pending attestations of the previous epoch are active in it.
-
-The pending attestations must be well formed. -/
+/-- The unslashed signers of pending attestations of the previous epoch are active in it. -/
 private theorem active_of_getUnslashedAttestingIndices {state : BeaconState preset fork}
-    (wellFormed : PendingWellFormed state) (before : fork < .altair)
+    -- The pending attestations of the state are well formed.
+    (wellFormed : PendingWellFormed state)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- Some pending attestations.
     {attestations : Array (PendingAttestation preset)}
+    -- Each of them is a pending attestation of the previous epoch.
     (sub : ∀ attestation ∈ attestations,
       attestation ∈ (state.previousEpochAttestations before).data)
+    -- Their unslashed attesting indices are `attesters`.
     {attesters : List ValidatorIndex}
     (listed : getUnslashedAttestingIndices state attestations = .ok attesters) :
+    -- Each of those validator indices is active at the previous epoch.
     ∀ index ∈ attesters, isActiveAt state (getPreviousEpoch state) index.toNat = true := by
   intro index member
   obtain ⟨⟨attestation, pending, signers, ok, signed⟩, -⟩ :=

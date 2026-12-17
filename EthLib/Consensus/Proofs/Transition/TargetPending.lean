@@ -78,11 +78,16 @@ private theorem recent_bounds (state : BeaconState preset fork) (current : Bool)
 /-- The attesters of a pending attestation still cast votes of the set, with the same committees.
 -/
 private theorem votedAttesters_of {other : BeaconState preset fork}
+    -- A set of votes and a pending attestation.
     {votes : Set (ValidatorIndex × AttestationData)} {pending : PendingAttestation preset}
+    -- The committees of its target epoch are the same in `state` and `other`.
     (committees : CommitteesKept pending.data.target.epoch state other)
+    -- Its slot is in its target epoch.
     (slot : computeEpochAtSlot preset pending.data.slot = pending.data.target.epoch)
+    -- In `state`, each of its attesters casts its data as a vote of the set.
     (voted : ∀ attesters, getPendingAttestingIndices state pending = .ok attesters →
       ∀ attester ∈ attesters, (attester, pending.data) ∈ votes) :
+    -- In `other`, each of its attesters casts its data as a vote of the set.
     ∀ attesters, getPendingAttestingIndices other pending = .ok attesters →
       ∀ attester ∈ attesters, (attester, pending.data) ∈ votes := by
   intro attesters computed
@@ -258,24 +263,30 @@ theorem PendingVoted.of_processSlot {votes : Set (ValidatorIndex × AttestationD
   rw [frame.currentJustified, frame.previousJustified]
   exact source
 
-/-- Before Altair, one slot keeps the pending attestations and the epochs, or ends an epoch.
-
-Ending it makes the list of the old current epoch that of the previous one, and empties the current.
-
-Justification there makes the old current justified checkpoint the previous one.
-
-Inside an epoch the slot keeps both justified checkpoints. -/
-theorem recentPending_advanceSlot (before : fork < .altair)
+/-- Before Altair, one slot keeps the pending attestations and the epochs, or ends an epoch. -/
+theorem recentPending_advanceSlot
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- One slot takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after) :
+    -- Either the slot ends an epoch, and the old current epoch becomes the previous one.
     (getPreviousEpoch after = getCurrentEpoch state ∧
+        -- If both justified checkpoints are equal early on, the old current one becomes previous.
         (JustifiedEarly state →
           after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint) ∧
+        -- The list of the old current epoch becomes that of the previous one.
         recentPending after before false = recentPending state before true ∧
+        -- The list of the current epoch is empty.
         recentPending after before true = #[]) ∨
+      -- Or the slot stays inside the epoch, and keeps the current epoch.
       (getCurrentEpoch after = getCurrentEpoch state ∧
+        -- It keeps the previous epoch.
         getPreviousEpoch after = getPreviousEpoch state ∧
+        -- It keeps the current justified checkpoint.
         after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint ∧
+        -- It keeps the previous justified checkpoint.
         after.previousJustifiedCheckpoint = state.previousJustifiedCheckpoint ∧
+        -- It keeps both lists of pending attestations.
         ∀ current, recentPending after before current = recentPending state before current) := by
   obtain ⟨next, cached, epoched, cachedOk, rfl, split⟩ := advanceSlot_epochs computed
   have cachedFrame := frame_processSlot cachedOk

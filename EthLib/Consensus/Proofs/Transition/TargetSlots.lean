@@ -119,20 +119,28 @@ theorem JustifiedEarly.of_advanceSlot (early : JustifiedEarly state)
       rw [one, cachedEpoch, ← nextSlot_epoch_of_inside run.next_toNat inside]
       exact afterEarly'))
 
-/-- One slot ends an epoch or stays inside it.
-
-Ending it runs the epoch step on the cached state, and the old current epoch becomes the previous.
-
-Justification there makes the old current justified checkpoint the previous one.
-
-Staying inside it keeps the cached state and both epochs. -/
-theorem advanceSlot_epochs (computed : advanceSlot config checks state = .ok after) :
-    ∃ next cached epoched, processSlot state = .ok cached ∧ after = { epoched with slot := next } ∧
+/-- One slot ends an epoch or stays inside it. -/
+theorem advanceSlot_epochs
+    -- One slot takes `state` to `after`.
+    (computed : advanceSlot config checks state = .ok after) :
+    -- A next slot `next`, a cached state `cached`, and a state `epoched` after any epoch step.
+    ∃ next cached epoched,
+      -- The cache step takes `state` to `cached`.
+      processSlot state = .ok cached ∧
+      -- The state after is `epoched` at the next slot.
+      after = { epoched with slot := next } ∧
+      -- Either the slot ends the epoch, and the epoch step takes `cached` to `epoched`.
       ((processEpoch config checks cached = .ok epoched ∧
+          -- The old current epoch becomes the previous one.
           getPreviousEpoch after = getCurrentEpoch state ∧
+          -- If both justified checkpoints are equal early on, the old current one becomes previous.
           (JustifiedEarly state →
             after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint)) ∨
-        (epoched = cached ∧ getCurrentEpoch after = getCurrentEpoch state ∧
+        -- Or the slot stays inside the epoch, and keeps the cached state.
+        (epoched = cached ∧
+          -- It keeps the current epoch.
+          getCurrentEpoch after = getCurrentEpoch state ∧
+          -- It keeps the previous epoch.
           getPreviousEpoch after = getPreviousEpoch state)) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk

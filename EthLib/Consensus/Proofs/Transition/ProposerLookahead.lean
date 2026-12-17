@@ -81,15 +81,18 @@ theorem processEpoch_proposerLookahead (fulu : .fusaka ≤ fork)
     shifted _ (by omega)]
   simp only [Vector.size, inside, ↓reduceDIte]
 
-/-- From Fulu, the epoch transition fills the last epoch of the lookahead with a fresh draw.
-
-It is what the state after it draws for the epoch `MIN_SEED_LOOKAHEAD + 1` after the current one.
--/
-theorem processEpoch_proposerLookahead_last (fulu : .fusaka ≤ fork)
+/-- From Fulu, the epoch transition fills the last epoch of the lookahead with a fresh draw. -/
+theorem processEpoch_proposerLookahead_last
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The epoch transition takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- The epoch `epoch` is `MIN_SEED_LOOKAHEAD + 1` after the current epoch of `state`.
     ∃ epoch last, epoch.toNat =
         (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 ∧
+      -- The state after draws the proposers `last` for that epoch.
       getBeaconProposerIndices after epoch = .ok last ∧
+      -- The last epoch of the lookahead of `after` holds that draw, slot by slot.
       ∀ (position : Nat) (inside : position < preset.SLOTS_PER_EPOCH.toNat),
         (after.proposerLookahead fulu)[
           preset.MIN_SEED_LOOKAHEAD.toNat * preset.SLOTS_PER_EPOCH.toNat + position]? =
@@ -313,17 +316,21 @@ private theorem Run.proposerLookaheadShifted {x y : ForkedBeaconState preset}
   | snoc pre step ih =>
     exact ih.trans step.chainStep.proposerLookaheadShifted (fork_le_of_chainSteps pre.chainSteps)
 
-/-- From Fulu, a run keeps the proposer that the lookahead of its first state names for a slot.
-
-The slot is in the epochs that the lookahead covers, and the run ends at or before it.
-
-The last state then names the same proposer at the position of that slot. -/
+/-- From Fulu, a run keeps the proposer that the lookahead of its first state names for a slot. -/
 theorem Run.proposerLookahead_getElem? {x y : ForkedBeaconState preset}
-    (run : Run config checks x y) (fulu : .fusaka ≤ x.fork) {slot : Nat}
+    -- A run from `x` to `y`.
+    (run : Run config checks x y)
+    -- The fork of `x` is Fulu or later, and a slot.
+    (fulu : .fusaka ≤ x.fork) {slot : Nat}
+    -- The slot is at or after the first slot of the current epoch of `x`.
     (started : currentEpochStart x.state ≤ slot)
+    -- A validator index.
     {proposer : ValidatorIndex}
+    -- The lookahead of `x` covers the slot and names `proposer` for it.
     (found : (x.state.proposerLookahead fulu)[slot - currentEpochStart x.state]? = some proposer)
+    -- The run ends at or before the slot.
     (early : y.state.slot.toNat ≤ slot) :
+    -- The lookahead of `y` names the same proposer at the position of the slot.
     (y.state.proposerLookahead (Nat.le_trans fulu (fork_le_of_chainSteps run.chainSteps)))[slot -
         currentEpochStart y.state]? = some proposer := by
   -- The found entry lies inside the lookahead of the first state.
@@ -355,22 +362,30 @@ theorem Run.getBeaconProposerIndex_of_proposerLookahead {x y : ForkedBeaconState
   rw [reached]
   exact run.proposerLookahead_getElem? fulu started found (Nat.le_of_eq reached)
 
-/-- Along a run that leaves Electra, the last state computes the proposer the Electra state draws.
-
-The slot of the last state must lie in the initial lookahead.
-
-The draw is on the Electra state at the new slot, before any upgrade. -/
+/-- After a run leaves Electra, its last state computes the proposer the Electra state draws. -/
 theorem Run.getBeaconProposerIndex_of_upgradeToFulu {g x y : ForkedBeaconState preset}
+    -- Two Electra states, and a run from `g` to `y`.
     {before pre : BeaconState preset .pectra} (run : Run config checks g y)
+    -- A slot step from the Electra state `before` to `x`.
     {step : advanceSlotAcross config checks ⟨.pectra, before⟩ = .ok x}
-    (member : run.Contains (.slot step)) (fulu : .fusaka ≤ x.fork)
+    -- The run contains that step.
+    (member : run.Contains (.slot step))
+    -- The fork of `x` is Fulu or later.
+    (fulu : .fusaka ≤ x.fork)
+    -- The state `pre` is `before` at the new slot, before any upgrade.
     (advanced : advanceSlot config checks before = .ok pre)
+    -- An epoch offset of at most the seed lookahead.
     {offset position : Nat} (covered : offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- A position within an epoch.
     (inside : position < preset.SLOTS_PER_EPOCH.toNat)
+    -- The slot of `y` is that position of the epoch `offset` after the current epoch of `pre`.
     (reached : y.state.slot.toNat =
       currentEpochStart pre + (offset * preset.SLOTS_PER_EPOCH.toNat + position)) :
+    -- The epoch `epoch` is `offset` after the current epoch of `pre`.
     ∃ epoch proposers, epoch.toNat = (getCurrentEpoch pre).toNat + offset ∧
+      -- The state `pre` draws the proposers `proposers` for that epoch.
       getBeaconProposerIndices pre epoch = .ok proposers ∧
+      -- The proposer of `y` is the one drawn at the position.
       getBeaconProposerIndex y.state = .ok proposers[position] := by
   -- The slot step runs the Electra transition before any upgrade.
   obtain ⟨_, tail, _⟩ := run.contains_split (.slot step) member

@@ -71,16 +71,22 @@ theorem TargetFlagsVoted.of_upgradeFrame {fork post : Fork} {pre : BeaconState p
 
 /-! ## The upgrade from Phase 0 -/
 
-/-- One translated pending attestation sets a target flag only for one of its attesters.
-
-Its target root is then the root of the block at the first slot of its target epoch. -/
+/-- One translated pending attestation sets a target flag only for one of its attesters. -/
 private theorem translateAttestation_target {fork : Fork} {state after : BeaconState preset fork}
+    -- From Altair, a pending attestation.
     {altair : .altair ≤ fork} {pending : PendingAttestation preset}
-    (computed : translateAttestation state altair pending = .ok after) (position : Nat)
+    -- Translating it takes `state` to `after`.
+    (computed : translateAttestation state altair pending = .ok after)
+    -- A position with the target flag in the previous epoch flags of `after`.
+    (position : Nat)
     (flagged : TargetFlagAt (after.previousEpochParticipation altair) position) :
+    -- Either the position had the flag in `state`.
     TargetFlagAt (state.previousEpochParticipation altair) position ∨
+      -- Or the target root is the root of the block at the first slot of the target epoch.
       getBlockRoot state pending.data.target.epoch = .ok pending.data.target.root ∧
+        -- The attestation has attesters `attesters`.
         ∃ attesters, getPendingAttestingIndices state pending = .ok attesters ∧
+          -- One of them sits at the position.
           ∃ attester ∈ attesters, attester.toNat = position := by
   simp only [translateAttestation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
     Except.ok.injEq] at computed
@@ -341,12 +347,16 @@ theorem TargetFlagsVoted.of_processUpgrades_of_lt_altair
 /-- The genesis state built from deposits has equal justified checkpoints in the first two epochs.
 -/
 theorem JustifiedEarly.of_initializeBeaconStateFromEth1 {fork : Fork}
+    -- The state, and the block hash, timestamp and deposits of the genesis.
     {after : BeaconState preset fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit}
+    -- The fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis built from those deposits is `after`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- In the first two epochs, its two justified checkpoints are equal.
     JustifiedEarly after := by
   obtain ⟨_, _, activated, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   intro _
@@ -354,17 +364,20 @@ theorem JustifiedEarly.of_initializeBeaconStateFromEth1 {fork : Fork}
   rw [frame.previousJustified, frame.currentJustified]
   rfl
 
-/-- The genesis state has its previous justified epoch below the previous epoch once it counts.
-
-It is at the genesis epoch, so the separation asks nothing of it. -/
+/-- The genesis state has its previous justified epoch below the previous epoch once it counts. -/
 theorem JustifiedSeparated.of_initializeBeaconStateFromEth1 {fork : Fork}
+    -- The state, and the block hash, timestamp and deposits of the genesis.
     {after : BeaconState preset fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit}
+    -- The fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis built from those deposits is `after`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- From the third epoch on, its previous justified epoch is below its previous epoch.
     JustifiedSeparated after := by
+  -- The state is at the genesis epoch, so the separation asks nothing of it.
   intro later
   have slot := (initializeBeaconStateFromEth1_checkpoints computed).1
   simp [getCurrentEpoch, slot, GENESIS_SLOT, GENESIS_EPOCH, computeEpochAtSlot,

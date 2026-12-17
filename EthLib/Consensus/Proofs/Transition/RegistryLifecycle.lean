@@ -625,13 +625,19 @@ theorem registryLifecycle_switchToCompoundingValidator {electra : .pectra ≤ fo
     ⟨fun _ => rfl, fun _ => rfl⟩).trans (registryLifecycle_queueExcessActiveBalance run.queuedOk)
 
 /-- The source of a consolidation gets an exit epoch, which it did not have. -/
-private theorem registryLifecycle_queueConsolidation {electra : .pectra ≤ fork}
+private theorem registryLifecycle_queueConsolidation
+    -- From Electra, a source validator index and validator, and a target validator index.
+    {electra : .pectra ≤ fork}
     {sourceIndex : ValidatorIndex}
     {source : Validator} {targetIndex : ValidatorIndex}
+    -- The source index reads `source` in the registry.
     (found : state.validators.data[sourceIndex.toNat]? = some source)
+    -- The source has no exit epoch yet.
     (far : source.exitEpoch = FAR_FUTURE_EPOCH)
+    -- Queueing the consolidation takes `state` to `after`.
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
+    -- The registry keeps each validator at its index, with its assigned epochs.
     RegistryLifecycle state after := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   exact (registryLifecycle_computeConsolidationEpochAndUpdateChurn run.churned).trans <|
@@ -868,17 +874,25 @@ theorem activationQueue_nodup (small : state.validators.data.size < 2 ^ 64) :
   exact ((List.mergeSort_perm entries _).map (·.2)).nodup_iff.mpr unique
 
 private theorem foldActivateValidator_of_predicate
+    -- A relation between two states of the fork.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
     (refl : ∀ s, R s s)
+    -- The relation is transitive.
     (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- A predicate on a validator index and its validator.
     (P : ValidatorIndex → Validator → Prop)
+    -- It holds across the activation of an unactivated validator that satisfies the predicate.
     (activate : ∀ {s t : BeaconState preset fork} {i : ValidatorIndex} {v : Validator},
       P i v → getValidator s i = .ok v → v.activationEpoch = FAR_FUTURE_EPOCH →
       activateValidator s i = .ok t → R s t) :
+    -- For validator indices and two states, the indices are distinct.
     ∀ {indices : List ValidatorIndex} {state after : BeaconState preset fork},
       indices.Nodup →
+      -- Each index reads an unactivated validator in `state` that satisfies the predicate.
       (∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
         validator.activationEpoch = FAR_FUTURE_EPOCH ∧ P index validator) →
+      -- Activating the indices in turn takes `state` to `after`, so the relation holds.
       indices.foldlM activateValidator state = .ok after → R state after
   | [], state, after, _, _, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
@@ -900,21 +914,27 @@ private theorem foldActivateValidator_of_predicate
     exact ⟨otherValidator, (getValidator_setValidator_of_ne set distinct).trans otherFound,
       otherFar, otherProperty⟩
 
-/-- Fold distinct activations through a relation using their initially unassigned validators.
-
-The relation supplies its own activation invariant; the fold retains the untouched tail. -/
+/-- Fold distinct activations through a relation using their initially unassigned validators. -/
 private theorem foldActivateValidator_of_unassigned
+    -- A relation between two states of the fork.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
     (refl : ∀ s, R s s)
+    -- The relation is transitive.
     (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- It holds across the activation of a validator with no activation epoch yet.
     (activate : ∀ {s t : BeaconState preset fork} {i : ValidatorIndex} {v : Validator},
       getValidator s i = .ok v → v.activationEpoch = FAR_FUTURE_EPOCH →
       activateValidator s i = .ok t → R s t) :
+    -- For validator indices and two states, the indices are distinct.
     ∀ {indices : List ValidatorIndex} {state after : BeaconState preset fork},
       indices.Nodup →
+      -- Each index reads an unactivated validator in `state`.
       (∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
         validator.activationEpoch = FAR_FUTURE_EPOCH) →
+      -- Activating the indices in turn takes `state` to `after`, so the relation holds.
       indices.foldlM activateValidator state = .ok after → R state after := by
+  -- The relation supplies its own activation invariant, so the predicate version applies with True.
   intro indices state after unique eligible computed
   apply foldActivateValidator_of_predicate R refl trans (fun _ _ => True)
     (fun _ found far ok => activate found far ok) unique ?_ computed
@@ -924,19 +944,29 @@ private theorem foldActivateValidator_of_unassigned
 
 /-- The activation callback can read the original queue record's eligibility epoch. -/
 theorem foldActivateValidator_of_queue
+    -- A relation between two states of the fork.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
     (refl : ∀ s, R s s)
+    -- The relation is transitive.
     (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- Validator indices and two states.
     {indices : List ValidatorIndex} {state after : BeaconState preset fork}
+    -- It holds across activating a listed, unactivated validator with its eligibility from `state`.
     (activate : ∀ {s t : BeaconState preset fork} {i : ValidatorIndex} {v original : Validator},
       i ∈ indices → getValidator state i = .ok original →
       v.activationEligibilityEpoch = original.activationEligibilityEpoch →
       getValidator s i = .ok v → v.activationEpoch = FAR_FUTURE_EPOCH →
       activateValidator s i = .ok t → R s t)
+    -- The indices are distinct.
     (unique : indices.Nodup)
+    -- Each index reads an unactivated validator in `state`.
     (eligible : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.activationEpoch = FAR_FUTURE_EPOCH)
-    (computed : indices.foldlM activateValidator state = .ok after) : R state after := by
+    -- Activating the indices in turn takes `state` to `after`.
+    (computed : indices.foldlM activateValidator state = .ok after) :
+    -- The relation holds from `state` to `after`.
+    R state after := by
   let P := fun i (v : Validator) => i ∈ indices ∧ ∃ original,
     getValidator state i = .ok original ∧
       v.activationEligibilityEpoch = original.activationEligibilityEpoch
@@ -1059,24 +1089,29 @@ private theorem registryLifecycle_queuePreActivation {state after : BeaconState 
     ⟨fun _ => rfl, fun _ => rfl⟩
   exact RegistryLifecycle.trans (by exact .of_data rfl) (reset.trans (.of_data rfl))
 
-/-- An upgrade keeps any relation of states that composes and that three moves keep.
-
-The moves are a write that keeps the validators, and two queue moves of the upgrade to Electra.
-
-The queue moves queue a validator not yet active, or the excess balance of a compounding one. -/
+/-- An upgrade keeps any relation of states that composes and that three moves keep. -/
 theorem upgradeNext_rel
+    -- A relation between states of any two forks.
     (R : ∀ {f g : Base.Fork}, BeaconState preset f → BeaconState preset g → Prop)
+    -- The relation is transitive.
     (trans : ∀ {f g h : Base.Fork} {s : BeaconState preset f} {t : BeaconState preset g}
       {u : BeaconState preset h}, R s t → R t u → R s u)
+    -- It holds across a write that keeps the validators.
     (of_data : ∀ {f g : Base.Fork} {s : BeaconState preset f} {t : BeaconState preset g},
       t.validators.data = s.validators.data → R s t)
+    -- It holds across a queue move of the upgrade to Electra for a validator not yet active.
     (queued : ∀ {f : Base.Fork} {s t : BeaconState preset f} {electra : .pectra ≤ f}
       {index : ValidatorIndex}, queuePreActivation s electra index = .ok t → R s t)
+    -- It holds across the queue move of the excess balance of a compounding validator.
     (excess : ∀ {f : Base.Fork} {s t : BeaconState preset f} {electra : .pectra ≤ f}
       {index : ValidatorIndex}, queueExcessActiveBalance s electra index = .ok t → R s t)
+    -- The state before the upgrade, and the state after it at a later fork.
     {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (computed : upgradeNext config checks pre = .ok post) : R pre.state post.val.state := by
+    -- The upgrade takes `pre` to `post`.
+    (computed : upgradeNext config checks pre = .ok post) :
+    -- The relation holds from `pre` to `post`.
+    R pre.state post.val.state := by
   have fold {f : Base.Fork} {α ε : Type} {step : BeaconState preset f → α → Except ε _}
       (kept : ∀ s x s', step s x = .ok s' → R s s') {items : List α} {s t : BeaconState preset f}
       (ok : items.foldlM step s = .ok t) : R s t :=

@@ -549,14 +549,27 @@ private theorem queueCompoundingExcess {electra : .pectra ≤ fork} {index : Nat
 end SameSyncCommittees
 
 private theorem assigned_key_transfer
+    -- A property of an epoch.
     (P : Epoch → Prop)
+    -- The keys of `state` are a prefix of the keys of `after`.
     (keys : validatorKeys state <+: validatorKeys after)
-    (life : RegistryLifecycle state after) (key : BLSPubkey)
+    -- The registry keeps each validator at its index, with its assigned epochs.
+    (life : RegistryLifecycle state after)
+    -- A key.
+    (key : BLSPubkey)
+    -- In `state`, a validator `v` at a position `i` has the key.
     (prior : ∃ (i : Nat) (v : Validator),
       state.validators.data[i]? = some v ∧ v.pubkey = key ∧
-      v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ P v.activationEpoch) :
+      -- Its activation epoch is assigned.
+      v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+      -- Its activation epoch has the property.
+      P v.activationEpoch) :
+    -- In `after`, a validator `v` at a position `i` has the key.
     ∃ (i : Nat) (v : Validator), after.validators.data[i]? = some v ∧ v.pubkey = key ∧
-      v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ P v.activationEpoch := by
+      -- Its activation epoch is assigned.
+      v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+      -- Its activation epoch has the property.
+      P v.activationEpoch := by
   obtain ⟨i, v, found, keyEq, assigned, property⟩ := prior
   obtain ⟨w, read, kept⟩ := life.validators i v found
   have pubkey : w.pubkey = v.pubkey := by
@@ -569,13 +582,21 @@ private theorem assigned_key_transfer
     (fun far => assigned ((kept.activationEpoch assigned).symm.trans far)),
     (kept.activationEpoch assigned) ▸ property⟩
 
-private theorem SyncCommitteeKeys.transfer (holds : SyncCommitteeKeys P state)
+private theorem SyncCommitteeKeys.transfer
+    -- In `state`, both committees hold keys assigned activation by the next epoch, and have `P`.
+    (holds : SyncCommitteeKeys P state)
+    -- The current sync committee stays.
     (same : after.currentSyncCommittee = state.currentSyncCommittee ∧
+      -- The next sync committee stays.
       after.nextSyncCommittee = state.nextSyncCommittee)
+    -- The keys of `state` are a prefix of the keys of `after`.
     (keys : validatorKeys state <+: validatorKeys after)
+    -- The registry keeps each validator at its index, with its assigned epochs.
     (life : RegistryLifecycle state after)
+    -- The current epoch does not move back.
     (forward : (getCurrentEpoch state).toNat ≤ (getCurrentEpoch after).toNat := by
       first | assumption | exact Nat.le_refl _) :
+    -- In `after`, both committees hold keys assigned activation by the next epoch, and have `P`.
     SyncCommitteeKeys P after := by
   intro altair
   obtain ⟨current, next, currentHas, nextHas⟩ := holds altair
@@ -943,20 +964,24 @@ private theorem processEpoch_boundary (altair : .altair ≤ fork)
     (by rw [epoch]; exact boundary) edge
   exact (congrFun last.2.1 altair).trans (rotated.trans (congrFun first.2.2 altair))
 
-/-- A slot updates committees only through the epoch transition.
-
-The epoch stays, and the committees with it, or the epoch ahead starts the next one.
-
-An epoch that does not start a period keeps both committees.
-
-An epoch that starts a period makes the next committee current. -/
-private theorem advanceSlotStep (drawn : DrawGives P)
+/-- A slot updates committees only through the epoch transition. -/
+private theorem advanceSlotStep
+    -- Every successful draw of a sync committee has the property `P`.
+    (drawn : DrawGives P)
+    -- One slot takes `state` to `after`.
     (ok : Consensus.advanceSlot config checks state = .ok after) :
+    -- Both committees keep holding keys assigned activation by the next epoch, and having `P`.
     (SyncCommitteeKeys P state → SyncCommitteeKeys P after) ∧
-      ((getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat ∧ KeepsCommittees state after ∨
+      -- Either the epoch stays.
+      ((getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat ∧
+        -- Both committees stay with it.
+        KeepsCommittees state after ∨
+        -- Or the epoch ahead starts.
         (getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1 ∧
+          -- An epoch that does not start a period keeps both committees.
           ((getCurrentEpoch after).toNat % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≠ 0 →
             KeepsCommittees state after) ∧
+          -- An epoch that starts a period makes the next committee current.
           ((getCurrentEpoch after).toNat % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0 →
             ∀ altair : .altair ≤ fork,
               after.currentSyncCommittee altair = state.nextSyncCommittee altair)) := by
@@ -1034,23 +1059,35 @@ private theorem carryFields {post : Fork} (upgrade : fork < post)
   simpa [Consensus.carryFields, altair, validatorKeys, carryRooted, getCurrentEpoch]
     using holds altair
 
-private theorem carryFields_committees {post : Fork} (upgrade : fork < post)
-    (before : post < .glamsterdam) (altair : .altair ≤ fork) (a : .altair ≤ post) :
+private theorem carryFields_committees {post : Fork}
+    -- The fork `post` is after the fork of the state.
+    (upgrade : fork < post)
+    -- The fork `post` is before Gloas.
+    (before : post < .glamsterdam)
+    -- Both forks are Altair or later.
+    (altair : .altair ≤ fork) (a : .altair ≤ post) :
+    -- The carried fields keep the keys of the current sync committee.
     ((Consensus.carryFields config post state upgrade before).currentSyncCommittee
       a).value.pubkeys.toList =
       (state.currentSyncCommittee altair).value.pubkeys.toList ∧
+    -- They keep the keys of the next sync committee.
     ((Consensus.carryFields config post state upgrade before).nextSyncCommittee
       a).value.pubkeys.toList =
       (state.nextSyncCommittee altair).value.pubkeys.toList := by
   simp [Consensus.carryFields, altair]
 
 private theorem upgradeToElectra {checks : SignatureChecks} {pre : BeaconState preset .dencun}
+    -- An Electra state.
     {post : BeaconState preset .pectra}
+    -- The upgrade to Electra takes `pre` to `post`.
     (ok : Consensus.upgradeToElectra config pre = .ok post) :
+    -- Both committees keep holding keys assigned activation by the next epoch, and having `P`.
     (SyncCommitteeKeys P pre → SyncCommitteeKeys P post) ∧
+      -- The keys of the current sync committee stay.
       ∀ (a : .altair ≤ Fork.pectra) (a' : .altair ≤ Fork.dencun),
       (post.currentSyncCommittee a).value.pubkeys.toList =
         (pre.currentSyncCommittee a').value.pubkeys.toList ∧
+      -- The keys of the next sync committee stay.
       (post.nextSyncCommittee a).value.pubkeys.toList =
         (pre.nextSyncCommittee a').value.pubkeys.toList := by
   have life := registryLifecycle_upgradeNext (pre := ⟨.dencun, pre⟩)
@@ -1077,16 +1114,22 @@ private theorem upgradeToElectra {checks : SignatureChecks} {pre : BeaconState p
   · rw [congrFun same.1 a, congrFun same.2.1 a]
     exact carryFields_committees (config := config) (post := .pectra) (by decide) (by decide) a' a
 
-/-- Each upgrade either samples the first committees or carries their keys into the new registry.
-
-It also keeps the keys of both committees, at every upgrade from Altair. -/
-private theorem upgradeNextStep (drawn : DrawGives P) {pre : ForkedBeaconState preset}
+/-- Each upgrade either samples the first committees or carries their keys into the new registry. -/
+private theorem upgradeNextStep
+    -- Every successful draw of a sync committee has the property `P`.
+    (drawn : DrawGives P)
+    -- The state before the upgrade, and the state after it at a later fork.
+    {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    -- The upgrade takes `pre` to `post`.
     (ok : Consensus.upgradeNext config checks pre = .ok post) :
+    -- Both committees keep holding keys assigned activation by the next epoch, and having `P`.
     (SyncCommitteeKeys P pre.state → SyncCommitteeKeys P post.val.state) ∧
+      -- At every upgrade from Altair, the keys of the current sync committee stay.
       ∀ (a : .altair ≤ post.val.fork) (a' : .altair ≤ pre.fork),
         (post.val.state.currentSyncCommittee a).value.pubkeys.toList =
           (pre.state.currentSyncCommittee a').value.pubkeys.toList ∧
+        -- The keys of the next sync committee stay.
         (post.val.state.nextSyncCommittee a).value.pubkeys.toList =
           (pre.state.nextSyncCommittee a').value.pubkeys.toList := by
   obtain ⟨fork, state⟩ := pre
@@ -1148,13 +1191,19 @@ theorem processOperations_currentSyncCommittee {body : BeaconBlockBody preset fo
 
 /-- Block operations retain assigned activation epochs for every current sync committee key. -/
 theorem processOperations_syncCommittee_activation_assigned
+    -- A block body and a parent slot, from Altair on.
     {body : BeaconBlockBody preset fork} {parentSlot : Slot} (altair : .altair ≤ fork)
+    -- Each key of the current sync committee has a validator `v` at a position `i` of `state`.
     (holds : ∀ key ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        -- Its activation epoch is assigned.
         v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The operations of the body take `state` to `after`.
     (ok : processOperations config checks state body parentSlot = .ok after) :
+    -- Each key of the current sync committee has a validator `v` at a position `i` of `after`.
     ∀ key ∈ (after.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), after.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        -- Its activation epoch is assigned.
         v.activationEpoch ≠ FAR_FUTURE_EPOCH := by
   intro key member
   rw [processOperations_currentSyncCommittee altair ok] at member
@@ -1322,15 +1371,23 @@ private theorem Run.syncCommitteeProvenance {g x : ForkedBeaconState preset}
 
 /-- Every sync committee key activates by the next epoch of the state that holds it. -/
 theorem Run.syncCommittee_activation_bounded {g x : ForkedBeaconState preset}
+    -- A run from `g` to `x`.
     (run : Run config checks g x)
+    -- The run starts at a genesis state, and the fork of `x` is Altair or later.
     (genesis : Genesis (config := config) (checks := checks) g) (altair : .altair ≤ x.fork) :
+    -- Each key of the current sync committee has a validator `v` at a position `i` of `x`.
     (∀ key ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        -- Its activation epoch is assigned.
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+        -- Its activation epoch is at most the next epoch.
         v.activationEpoch.toNat ≤ (getCurrentEpoch x.state).toNat + 1) ∧
+    -- Each key of the next sync committee has a validator `v` at a position `i` of `x`.
     (∀ key ∈ (x.state.nextSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        -- Its activation epoch is assigned.
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+        -- Its activation epoch is at most the next epoch.
         v.activationEpoch.toNat ≤ (getCurrentEpoch x.state).toNat + 1) := by
   obtain ⟨current, next, -⟩ :=
     run.syncCommitteeProvenance (P := fun _ => True) genesis (fun _ _ _ _ => trivial) altair
@@ -1370,13 +1427,19 @@ theorem Run.syncCommittee_aggregate {g x : ForkedBeaconState preset}
 
 /-- Every sync committee key in a run from genesis has an assigned activation epoch. -/
 theorem Run.syncCommittee_activation_assigned {g x : ForkedBeaconState preset}
+    -- A run from `g` to `x`.
     (run : Run config checks g x)
+    -- The run starts at a genesis state, and the fork of `x` is Altair or later.
     (genesis : Genesis (config := config) (checks := checks) g) (altair : .altair ≤ x.fork) :
+    -- Each key of the current sync committee has a validator `v` at a position `i` of `x`.
     (∀ key ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        -- Its activation epoch is assigned.
         v.activationEpoch ≠ FAR_FUTURE_EPOCH) ∧
+    -- Each key of the next sync committee has a validator `v` at a position `i` of `x`.
     (∀ key ∈ (x.state.nextSyncCommittee altair).value.pubkeys.toList,
       ∃ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        -- Its activation epoch is assigned.
         v.activationEpoch ≠ FAR_FUTURE_EPOCH) := by
   obtain ⟨current, next⟩ := run.syncCommittee_activation_bounded genesis altair
   constructor
@@ -1434,19 +1497,26 @@ private theorem processUpgrades_committees {forked after : ForkedBeaconState pre
     (forked := forked) ⟨Nat.le_refl _, fun _ => ⟨rfl, rfl⟩⟩ upgrades
   exact kept.2 altair
 
-/-- A slot with its upgrades keeps the keys of both sync committees inside a period.
-
-When it starts the next period, the keys of the current committee are the next ones before. -/
+/-- A slot with its upgrades keeps the keys of both sync committees inside a period. -/
 private theorem advanceSlotAcross_committees {forked after : ForkedBeaconState preset}
+    -- A slot with its upgrades takes `forked` to `after`.
     (ok : advanceSlotAcross config checks forked = .ok after)
+    -- Both states are at Altair or later.
     (altair : .altair ≤ after.fork) (altair' : .altair ≤ forked.fork) :
+    -- Either the epoch stays.
     (epochOf after = epochOf forked ∧
+      -- The keys of the current committee stay.
       curKeys after altair = curKeys forked altair' ∧
+      -- The keys of the next committee stay.
       nxtKeys after altair = nxtKeys forked altair') ∨
+    -- Or the epoch ahead starts.
     (epochOf after = epochOf forked + 1 ∧
+      -- Inside a period, the keys of the current committee stay.
       (epochOf after % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≠ 0 →
         curKeys after altair = curKeys forked altair' ∧
+          -- Inside a period, the keys of the next committee stay.
           nxtKeys after altair = nxtKeys forked altair') ∧
+      -- At the start of a period, the keys of the current committee are the next ones before.
       (epochOf after % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0 →
         curKeys after altair = nxtKeys forked altair')) := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -1465,16 +1535,27 @@ private theorem advanceSlotAcross_committees {forked after : ForkedBeaconState p
         moved.2.trans (by simp only [nxtKeys, kept.2])⟩
     · exact moved.1.trans (by simp only [curKeys, nxtKeys, boundary h altair'])
 
-/-- Along a step, the keys of the committees follow the periods of the epochs.
-
-Inside a period they stay, and the first epoch of the next period makes the next keys current. -/
+/-- Along a step, the keys of the committees follow the periods of the epochs. -/
 private theorem committees_step {α : Type} {period ex em el : Nat}
-    {cx nx cm nm cl nl : List α} (low : ex ≤ em)
+    -- The current and next keys at the start `x`, the middle `m` and the end `l`.
+    {cx nx cm nm cl nl : List α}
+    -- The middle epoch is at or after the start epoch.
+    (low : ex ≤ em)
+    -- Either the last step keeps the epoch and both keys.
     (step : (el = em ∧ cl = cm ∧ nl = nm) ∨
-      (el = em + 1 ∧ (el % period ≠ 0 → cl = cm ∧ nl = nm) ∧ (el % period = 0 → cl = nm)))
+      -- Or it moves to the next epoch.
+      (el = em + 1 ∧
+        -- Inside a period, both keys stay.
+        (el % period ≠ 0 → cl = cm ∧ nl = nm) ∧
+        -- At the start of a period, the current keys are the next keys of the middle.
+        (el % period = 0 → cl = nm)))
+    -- In the period of the start, the middle keeps the keys of the start.
     (prior : (em / max 1 period = ex / max 1 period → cm = cx ∧ nm = nx) ∧
+      -- In the next period, the current keys of the middle are the next keys of the start.
       (period ≠ 0 → em / max 1 period = ex / max 1 period + 1 → cm = nx)) :
+    -- In the period of the start, the end keeps the keys of the start.
     (el / max 1 period = ex / max 1 period → cl = cx ∧ nl = nx) ∧
+      -- In the next period, the current keys of the end are the next keys of the start.
       (period ≠ 0 → el / max 1 period = ex / max 1 period + 1 → cl = nx) := by
   rcases step with ⟨rfl, rfl, rfl⟩ | ⟨rfl, inside, boundary⟩
   · exact prior
@@ -1506,17 +1587,17 @@ private theorem committees_step {α : Type} {period ex em el : Nat}
     · rw [succ] at h
       exact kept.1.trans (prior.2 nonzero h)
 
-/-- Along a run, the keys of the committees follow the periods of the epochs.
-
-Inside the period of the start they stay.
-
-In the next period the keys of the current committee are the next ones at the start. -/
+/-- Along a run, the keys of the committees follow the periods of the epochs. -/
 private theorem Run.committees_of_periods {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`.
     (tail : Run config checks x y)
+    -- Both states are at Altair or later.
     (altair : .altair ≤ y.fork) (altair' : .altair ≤ x.fork) :
+    -- Inside the period of the start, the keys of both committees stay.
     (epochOf y / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
         epochOf x / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat →
       curKeys y altair = curKeys x altair' ∧ nxtKeys y altair = nxtKeys x altair') ∧
+    -- In the next period, the keys of the current committee are the next ones at the start.
     (preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat ≠ 0 →
       epochOf y / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
         epochOf x / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1 →
@@ -1551,11 +1632,16 @@ theorem Run.currentSyncCommittee_eq_of_same_period {x y : ForkedBeaconState pres
 
 /-- Across one sync-period boundary, the current sync committee is the next one of the start. -/
 theorem Run.currentSyncCommittee_eq_nextSyncCommittee_of_next_period
+    -- A run from `x` to `y`.
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- The sync committee period is not zero.
     (syncPeriod : preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
+    -- The period of `y` is the one after the period of `x`.
     (next : (getCurrentEpoch y.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch x.state).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1)
+    -- Both states are at Altair or later.
     (altair : .altair ≤ y.fork) (altair' : .altair ≤ x.fork) :
+    -- The keys of the current committee of `y` are those of the next committee of `x`.
     (y.state.currentSyncCommittee altair).value.pubkeys.toList =
       (x.state.nextSyncCommittee altair').value.pubkeys.toList :=
   (tail.committees_of_periods altair altair').2

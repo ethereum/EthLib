@@ -175,15 +175,22 @@ private theorem addFlagReward_target {total : Gwei} {earned : List UInt64}
 
 /-- One attester keeps the size, and sets the target flag only at its own position if earned. -/
 private theorem addAttesterFlags_target {total : Gwei} {earned : List UInt64}
+    -- A validator index, the flags before and after, and the numerators before and after.
     {index : ValidatorIndex} {participation updated : EpochParticipation preset fork}
     {numerator numerator' : Gwei}
+    -- The attester step takes `participation` and `numerator` to `updated` and `numerator'`.
     (computed :
       addAttesterFlags state total earned (participation, numerator) index =
         .ok (updated, numerator')) :
+    -- The list of flags keeps its size.
     updated.data.size = participation.data.size ∧
+      -- A position with the target flag after had it before, or else these two facts hold.
       ∀ position, TargetFlagAt updated position →
         TargetFlagAt participation position ∨
-          TIMELY_TARGET_FLAG_INDEX ∈ earned ∧ index.toNat = position := by
+          -- The earned flags hold the target flag.
+          TIMELY_TARGET_FLAG_INDEX ∈ earned ∧
+          -- The position is that of the index.
+          index.toNat = position := by
   unfold addAttesterFlags at computed
   dsimp only at computed
   split at computed
@@ -233,19 +240,23 @@ theorem hasFlag_foldl_addFlag_target :
       · exact (hasFlag_addFlag_target old ⟨2, by decide⟩ middle).imp id (absurd · (by decide))
     · exact .inr (List.mem_cons_of_mem flag later)
 
-/-- A fold whose steps each set a target flag only at the position of their index, if earned.
-
-After it, a target flag was there before, or is at the position of an index of the list.
-
-The fold may carry more than the flags, which a projection reads. -/
+/-- A fold whose steps each set a target flag only at the position of their index, if earned. -/
 theorem foldlM_targetFlag {σ : Type} {earned : Prop} {flagsOf : σ → EpochParticipation preset fork}
+    -- A step that carries the flags, read by the projection `flagsOf`, and more.
     {step : σ → ValidatorIndex → Except TransitionError σ}
+    -- A flag after a step was there before, or `earned` holds and the flag is at the index.
     (each : ∀ carried index updated, step carried index = .ok updated →
       ∀ position, TargetFlagAt (flagsOf updated) position →
         TargetFlagAt (flagsOf carried) position ∨ earned ∧ index.toNat = position) :
+    -- For indices, the fold takes `start` to `finish`, and a position has the flag after it.
     ∀ (indices : List ValidatorIndex) (start finish : σ),
       indices.foldlM step start = .ok finish → ∀ position, TargetFlagAt (flagsOf finish) position →
-        TargetFlagAt (flagsOf start) position ∨ earned ∧ ∃ index ∈ indices, index.toNat = position
+        -- The flag was there before, or else these two facts hold.
+        TargetFlagAt (flagsOf start) position ∨
+          -- The condition `earned` holds.
+          earned ∧
+          -- The position is that of an index of the list.
+          ∃ index ∈ indices, index.toNat = position
   | [], start, finish, computed, position, flagged => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -260,20 +271,22 @@ theorem foldlM_targetFlag {σ : Type} {earned : Prop} {flagsOf : σ → EpochPar
       · exact .inr ⟨chosen, first, List.mem_cons_self, place⟩
     · exact .inr ⟨chosen, index, List.mem_cons_of_mem first member, place⟩
 
-/-- From Altair, setting the flags of attesters keeps the size of the list of flags.
-
-A position gains the timely target flag only if the earned flags hold it.
-
-That position is then the position of one of the attesters. -/
+/-- From Altair, setting the flags of attesters keeps the size of the list of flags. -/
 theorem foldlM_addAttesterFlags_target {total : Gwei} {earned : List UInt64}
+    -- The attesters, the flags before and after, and the numerators before and after.
     {attesters : List ValidatorIndex} {participation updated : EpochParticipation preset fork}
     {numerator numerator' : Gwei}
+    -- The attester steps take `participation` and `numerator` to `updated` and `numerator'`.
     (computed : attesters.foldlM (addAttesterFlags state total earned) (participation, numerator) =
       .ok (updated, numerator')) :
+    -- The list of flags keeps its size.
     updated.data.size = participation.data.size ∧
+      -- A position gains the timely target flag only if these two facts hold.
       ∀ position, TargetFlagAt updated position →
         TargetFlagAt participation position ∨
+          -- The earned flags hold the target flag.
           TIMELY_TARGET_FLAG_INDEX ∈ earned ∧
+            -- The position is that of one of the attesters.
             ∃ attester ∈ attesters, attester.toNat = position := by
   refine ⟨foldlM_ok_rel (fun a b : EpochParticipation preset fork × Gwei =>
       b.1.data.size = a.1.data.size) (fun _ => rfl) (fun one two => two.trans one)
