@@ -133,7 +133,7 @@ def test_file_with_code_storage_and_nonce() -> None:
         ),
     ],
 )
-def test_file_that_does_not_read(change: dict, message: str) -> None:
+def test_file_that_does_not_read(change: dict[str, object], message: str) -> None:
     # A file that does not read is refused with code 0, and the message names the field.
     with raises(BlockError, message) as error:
         blocks.genesis_block_of_file("london", SMALL | change)
