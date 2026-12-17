@@ -82,15 +82,19 @@ def getSyncSubcommitteePubkeys (committee : SyncCommittee preset) (subcommitteeI
   -- The slice of the subcommittee in the committee.
   return syncSubcommitteePubkeys committee subcommitteeIndex.toNat
 
+/-- From Altair: the subnet of the subcommittee that holds a seat of the sync committee. -/
+-- Reducible, so the statements about the subnets of a key keep the division they state.
+abbrev syncSubnetOfSeat (preset : Preset) (seat : Nat) : UInt64 :=
+  -- Let `k` be the size of a subcommittee: the seat `p` gives the subnet `floor(p / k)`.
+  (seat / syncSubcommitteeSize preset).toUInt64
+
 /-- From Altair: the subnets of the subcommittees that hold a key, each once.
 
 A key can hold several seats in a committee, and so belong to several subcommittees. -/
 def syncSubnetsOfPubkey (committee : SyncCommittee preset) (pubkey : BLSPubkey) : List UInt64 :=
-  -- Let `k` be the size of a subcommittee.
-  --
-  -- Each position `p` of the key in the committee gives the subnet `floor(p / k)`.
+  -- Each position of the key in the committee gives the subnet of that seat.
   (committee.pubkeys.toList.zipIdx.filterMap fun (key, position) =>
-    if key = pubkey then some (position / syncSubcommitteeSize preset).toUInt64 else none).eraseDups
+    if key = pubkey then some (syncSubnetOfSeat preset position) else none).eraseDups
 
 /-- From Altair: whether a selection proof makes its signer an aggregator of a subcommittee.
 

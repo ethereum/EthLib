@@ -42,11 +42,11 @@ theorem processRegistration_ok_iff {config : Config} {checks : SignatureChecks}
         previous.message.timestamp ≤ signed.message.timestamp) ∧
       -- The registration is signed.
       verifyRegistrationSignature config checks signed = .ok true := by
-  unfold processRegistration
+  unfold processRegistration checkRegistrationState
   -- Peel off each check in order so failed branches close immediately instead of multiplying.
   cases hv : validatorOfPubkey? state signed.message.pubkey with
   | none =>
-    simp [hv, throw, throwThe, MonadExceptOf.throw]
+    simp [hv, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
   | some validator =>
     cases he : isEligibleForRegistration state validator with
     | false =>
@@ -58,23 +58,28 @@ theorem processRegistration_ok_iff {config : Config} {checks : SignatureChecks}
           | none =>
             cases hs : verifyRegistrationSignature config checks signed with
             | error fault =>
-              simp [hv, he, hc, ht, hp, throw, throwThe, MonadExceptOf.throw]
+              simp [hv, he, hc, ht, hp, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+                  pure, Except.pure]
             | ok b =>
               cases b <;>
-                simp [hv, he, hc, ht, hp, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+                simp [hv, he, hc, ht, hp, bind, Except.bind, throw, throwThe,
+                  MonadExceptOf.throw, pure, Except.pure]
           | some previous =>
             by_cases ho : previous.message.timestamp ≤ signed.message.timestamp
             · cases hs : verifyRegistrationSignature config checks signed with
               | error fault =>
-                simp [hv, he, hc, ht, hp, ho, throw, throwThe, MonadExceptOf.throw]
+                simp [hv, he, hc, ht, hp, ho, bind, Except.bind, throw, throwThe,
+                  MonadExceptOf.throw, pure, Except.pure]
               | ok b =>
                 cases b <;>
-                  simp [hv, he, hc, ht, hp, ho, throw, throwThe, MonadExceptOf.throw, pure,
-                    Except.pure]
+                  simp [hv, he, hc, ht, hp, ho, bind, Except.bind, throw, throwThe,
+                    MonadExceptOf.throw, pure, Except.pure]
             · simp [hv, he, hc, ht, hp, ho, bind, Except.bind, throw, throwThe,
-                MonadExceptOf.throw]
-        · simp [hv, he, hc, ht, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
-      · simp [hv, he, hc, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+                MonadExceptOf.throw, pure, Except.pure]
+        · simp [hv, he, hc, ht, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure,
+            Except.pure]
+      · simp [hv, he, hc, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure,
+          Except.pure]
 
 /-- A registration that passes carries the signature of its key. -/
 theorem processRegistration_signature {config : Config} {checks : SignatureChecks}
@@ -108,7 +113,17 @@ theorem processRegistration_exited {config : Config} {checks : SignatureChecks}
     simp only [isEligibleForRegistration, isActiveValidator, isPendingForRegistration,
       Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not]
     exact ⟨Or.inr (UInt64.not_lt.2 exited), UInt64.not_lt.2 activated⟩
-  simp [processRegistration, found, refused, bind, Except.bind, throw, throwThe,
-    MonadExceptOf.throw]
+  simp [processRegistration, checkRegistrationState, found, refused, bind, Except.bind, throw,
+    throwThe, MonadExceptOf.throw]
+
+/-- When the checks on the state refuse a key, a builder refuses its registration with that error.
+
+Its time and its signature do not change that error. -/
+theorem processRegistration_of_checkRegistrationState {config : Config} {checks : SignatureChecks}
+    {state : BeaconState preset fork} {registry : Registry}
+    {signed : SignedValidatorRegistrationV1} {now : UInt64} {error : RegistrationError}
+    (refused : checkRegistrationState state signed.message.pubkey = .error error) :
+    processRegistration config checks state registry signed now = .error error := by
+  simp only [processRegistration, bind, Except.bind, refused]
 
 end EthLib.Consensus.BuilderApi
