@@ -5072,10 +5072,10 @@ Not yet released.
   `receiveRpc_filter_extensionsAfterFirst` (new, same file) states that an RPC that the router reads names exactly one event for a late Extensions message, and `receiveRpcs_extensionsAfterFirst` (new) that along RPCs of one peer that the router reads, from no record, the router names it exactly when `checkExtensionsOrder` rejects them.
   `receiveRpcs` (new, same file) reads those RPCs in turn, at one time and with one standing, and collects the events.
   `steps_peerExtensions_first` and `steps_peerExtensions_nodup` (new, `Networking/Proofs/Gossip/Steps.lean`) keep the record along any later steps without a disconnection, and one entry per peer from a start that has one.
-  `disconnect_peerExtensions_lookup_self` and `disconnect_peerExtensions_lookup_ne` (new, `Networking/Proofs/Gossip/Membership.lean`) state that a disconnection drops the record of the peer and keeps the others.
+  `disconnect_peerExtensions_lookup_self`, `disconnect_peerExtensions_lookup_ne` and `disconnect_peerExtensions_nodup` (new, `Networking/Proofs/Gossip/Membership.lean`) state that a disconnection drops the record of the peer and keeps the others.
   `List.nodup_map_fst_cons_of_lookup_eq_none`, `List.lookup_filter_bne_self` and `List.lookup_filter_bne_of_ne` (new, `Base/Proofs/List.lean`) state the list facts behind these records.
   They replace two private copies in `Consensus/Proofs/KeymanagerApi/Settings.lean` and one in `Networking/Proofs/Gossip/Router.lean`.
-  The public `lookup_filter_ne` of `Networking/Proofs/Gossip/Scoring.lean` now forwards to `List.lookup_filter_bne_of_ne`.
+  The public `lookup_filter_ne` of `Networking/Proofs/Gossip/Scoring.lean` is removed: use `List.lookup_filter_bne_of_ne`, which also replaces a private copy in `Execution/Proofs/Rpc/Trace.lean`.
   `apply_extensionsAfterFirst`, `afterStep_receiveRpc_extensions_penalty` and `scored_receiveRpc_extensions_penalty` (new, `Networking/Proofs/Gossip/Scoring.lean`) state that the event raises the behaviour penalty of the sender.
   The statement of `receiveRpc_graylist` (`Networking/Proofs/Gossip/Router.lean`) changes, since a graylisted RPC can now record extensions.
   It was `receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = (s, {})`.

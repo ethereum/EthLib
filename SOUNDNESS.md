@@ -4183,7 +4183,7 @@ The theorems in `Networking/Proofs/Gossip/Router.lean` state these properties.
 - Along RPCs of one peer that the router reads, from no record, it names the event exactly when `checkExtensionsOrder` rejects them (`receiveRpcs_extensionsAfterFirst`).
   The RPCs are read in turn at one time (`receiveRpcs`).
 - The event raises the behaviour penalty of the sender by at least one (`afterStep_receiveRpc_extensions_penalty`, `scored_receiveRpc_extensions_penalty`, `Networking/Proofs/Gossip/Scoring.lean`).
-- A disconnection drops the record of the peer and keeps the others (`disconnect_peerExtensions_lookup_self`, `disconnect_peerExtensions_lookup_ne`, `Networking/Proofs/Gossip/Membership.lean`).
+- A disconnection drops the record of the peer, keeps the others, and keeps one entry per peer (`disconnect_peerExtensions_lookup_self`, `disconnect_peerExtensions_lookup_ne`, `disconnect_peerExtensions_nodup`, `Networking/Proofs/Gossip/Membership.lean`).
 
 The export `gossip_disconnect` applies `disconnect` to the peer and the state that it is given, so the last theorem holds for it.
 

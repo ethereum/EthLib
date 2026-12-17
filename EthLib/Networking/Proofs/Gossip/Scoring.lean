@@ -22,11 +22,6 @@ namespace EthLib.Networking.Proofs.Gossip.Scoring
 
 open EthLib.Networking.Gossip
 
-/-- Looking a key up after the entries of another key are filtered out. -/
-theorem lookup_filter_ne {α β : Type} [BEq α] [LawfulBEq α] (l : List (α × β)) {k k' : α}
-    (h : k' ≠ k) : (l.filter (·.1 != k)).lookup k' = l.lookup k' :=
-  List.lookup_filter_bne_of_ne l h
-
 /-- The entry of a peer after the entry of one peer is replaced. -/
 theorem entry_setEntry (st : ScoreState) (q q' : PeerId) (e : PeerEntry) :
     (st.setEntry q e).entry q' = if q' = q then e else st.entry q' := by
@@ -34,7 +29,7 @@ theorem entry_setEntry (st : ScoreState) (q q' : PeerId) (e : PeerEntry) :
   by_cases h : q' = q
   · subst h; simp [List.lookup]
   · have : (q' == q) = false := by simpa using h
-    simp [List.lookup, this, h, lookup_filter_ne _ h]
+    simp [List.lookup, this, h, List.lookup_filter_bne_of_ne _ h]
 
 /-- The entry of a peer after the counters of one peer change. -/
 theorem entry_modify (st : ScoreState) (q q' : PeerId) (f : PeerCounters → PeerCounters) :
@@ -255,7 +250,7 @@ theorem afterStep_receiveRpc_graft_penalty (c : ScoringChoices) (pick : PromiseP
   exact foldl_graftInBackoff c.scoreParams now (Router.receiveRpc_graft_penalty p cc backoffMs
     pruneBackoffMs standing msgId validate now src rpc s hg hl hx ht hb) st
 
-/-- `P₇`: the score of an RPC with extensions after the first RPC adds one to the penalty. -/
+/-- `P₇`: the score of an RPC with extensions after the first adds at least one to the penalty. -/
 theorem afterStep_receiveRpc_extensions_penalty
     -- The choices of the score, and the promises that it tracks.
     (c : ScoringChoices) (pick : PromisePick)

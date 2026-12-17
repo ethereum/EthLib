@@ -510,6 +510,12 @@ theorem disconnect_peerExtensions_lookup_ne {q q' : PeerId} (s : RouterState) (h
     (disconnect q s).1.peerExtensions.lookup q' = s.peerExtensions.lookup q' :=
   List.lookup_filter_bne_of_ne s.peerExtensions h
 
+/-- A disconnection keeps at most one entry per peer in the recorded extensions. -/
+theorem disconnect_peerExtensions_nodup (q : PeerId) {s : RouterState}
+    (h : (s.peerExtensions.map (·.1)).Nodup) :
+    ((disconnect q s).1.peerExtensions.map (·.1)).Nodup :=
+  h.sublist ((List.filter_sublist).map _)
+
 /-- A peer that disconnects is named as leaving each mesh that held it, for the score. -/
 theorem disconnect_prune_event {q : PeerId} {s : RouterState} {t : String}
     (h : q ∈ peersOf s.mesh t) : (q, .prune t) ∈ (disconnect q s).2.events := by

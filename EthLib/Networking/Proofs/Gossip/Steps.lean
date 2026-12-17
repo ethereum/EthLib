@@ -272,7 +272,7 @@ theorem steps_peerExtensions_nodup (steps : List (RouterState → RouterState))
   · exact hr
   · exact List.nodup_map_fst_cons_of_lookup_eq_none e' hl hr
 
-/-- The extensions recorded for a peer are those of its first RPC, along any later run. -/
+/-- Along steps without a disconnect, a peer keeps the recorded extensions of its first RPC. -/
 theorem steps_peerExtensions_first
     -- The parameters and choices of the router, and its two backoffs in milliseconds.
     (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)

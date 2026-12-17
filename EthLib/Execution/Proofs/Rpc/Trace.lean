@@ -359,19 +359,6 @@ theorem record_storage {fork : Fork} {Meter : Type} [GasMeter Meter] (config : T
   · refine .inr ⟨_, rfl, fun hs => touchedSlot_isSome (evm := evm) ?_⟩
     cases h : touchedSlot (stepOp evm) evm result <;> simp_all
 
-/-- Leaving out the entry of one account keeps the entry of every other account. -/
-private theorem lookup_filter_ne {β : Type} {a b : Address} (hab : a ≠ b) :
-    ∀ (l : List (Address × β)), (l.filter (·.1 != b)).lookup a = l.lookup a
-  | [] => rfl
-  | (k, v) :: rest => by
-    by_cases hk : k = b
-    · subst hk
-      have hka : (a == k) = false := by simpa using hab
-      simp [List.filter, List.lookup, hka, lookup_filter_ne hab rest]
-    · have hkb : (k != b) = true := by simpa using hk
-      simp only [List.filter, hkb, List.lookup]
-      split <;> simp [lookup_filter_ne hab rest]
-
 /-- A step that fails leaves the slots that the logger has seen for each account as they were.
 
 Only the order of the accounts may change. -/
@@ -400,7 +387,7 @@ theorem record_slots_of_stepError {fork : Fork} {Meter : Type} [GasMeter Meter]
       · subst ha
         simp [List.lookup, hd]
       · have hne : (a == evm.message.currentTarget) = false := by simpa using ha
-        simp [List.lookup, hne, lookup_filter_ne ha]
+        simp [List.lookup, hne, List.lookup_filter_bne_of_ne _ ha]
     · rfl
 
 /-- With the storage disabled, a step leaves the slots that the logger has seen as they were. -/
