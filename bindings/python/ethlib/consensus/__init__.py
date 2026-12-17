@@ -1,7 +1,7 @@
 """The consensus layer: presets, configurations, containers, the shuffle, custody and networking."""
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeAlias
 
 from ethlib.consensus._types import (
     ApiAnswer,
@@ -40,7 +40,7 @@ from ethlib.errors import (
     ValidatorDutyError,
     WeakSubjectivityError,
 )
-from ethlib.networking.reqresp import ResponseChunk
+from ethlib.networking.reqresp import ErrorCodeStop, ResponseChunk, _stream_stop
 
 # TypeIs is in typing from Python 3.13; the package supports 3.10, and only checkers read it.
 # So `typing.get_type_hints` cannot resolve the annotation of `is_store_read` at run time.
@@ -466,6 +466,11 @@ def reqresp_parse_protocol_id(text: str) -> tuple[str, int]:
     return _native.consensus_reqresp_parse_protocol_id(text)
 
 
+def reqresp_may_open_stream(open_streams: list[str] | tuple[str, ...], protocol: str) -> bool:
+    """Whether a requester may open one more stream for a protocol ID, given its open streams."""
+    return _native.consensus_reqresp_may_open_stream(open_streams, protocol)
+
+
 def reqresp_message(name: str, fork: str, type_name: str, data: bytes) -> tuple[bytes, bytes]:
     """The root of a req/resp message that SSZ bytes encode, and its bytes encoded again."""
     return _native.consensus_reqresp_message(name, fork, type_name, data)
@@ -517,6 +522,53 @@ def reqresp_decode_chunk(
 
 # The status of a peer: fork digest, finalized root and epoch, head root and slot.
 StatusFields: TypeAlias = tuple[bytes, bytes, int, bytes, int]
+
+
+class ForkResponseStream(NamedTuple):
+    """The successful chunks of a response stream, each with its fork, and why reading stopped."""
+
+    chunks: list[tuple[str, ResponseChunk]]
+    # The name end_of_stream or requested_count, the error of an invalid chunk, or an error code.
+    stop: str | ConsensusError | ErrorCodeStop
+
+
+def reqresp_read_stream(
+    fork: str,
+    protocol: str,
+    genesis_validators_root: bytes,
+    max_chunks: int,
+    data: bytes,
+    name: str = "mainnet",
+    config: dict[str, Any] | None = None,
+) -> ForkResponseStream:
+    """The successful chunks of a response stream, each with the fork its context bytes name."""
+    chunks, stop = _native.consensus_reqresp_read_stream(
+        name, config, genesis_validators_root, fork, protocol, max_chunks, data
+    )
+    return ForkResponseStream(
+        [
+            (chunk_fork, ResponseChunk(code, context, payload))
+            for chunk_fork, code, context, payload in chunks
+        ],
+        _stream_stop(stop),
+    )
+
+
+class ForkRequestHandling(NamedTuple):
+    """The SSZ bytes of a request at a fork, or its error and the error chunk that answers it."""
+
+    request: bytes | ConsensusError
+    response: ResponseChunk | None
+
+
+def reqresp_handle_request(
+    fork: str, protocol: str, data: bytes, name: str = "mainnet"
+) -> ForkRequestHandling:
+    """What a responder does with a request at a fork: its SSZ bytes, or an InvalidRequest chunk."""
+    # The fork must define the protocol, and the payload must deserialize as its request type.
+    # A protocol without request content takes no bytes, and gives empty bytes.
+    request, response = _native.consensus_reqresp_handle_request(name, fork, protocol, data)
+    return ForkRequestHandling(request, None if response is None else ResponseChunk(*response))
 
 
 # What a response check reads from each item, field by field.
@@ -2647,6 +2699,7 @@ __all__ = [
     "compute_shuffled_index",
     "reqresp_protocol_ids",
     "reqresp_parse_protocol_id",
+    "reqresp_may_open_stream",
     "reqresp_message",
     "compute_min_epochs_for_block_requests",
     "gossip_topics",
@@ -2655,6 +2708,10 @@ __all__ = [
     "reqresp_request_bounds",
     "reqresp_response_bounds",
     "reqresp_decode_chunk",
+    "ForkResponseStream",
+    "reqresp_read_stream",
+    "ForkRequestHandling",
+    "reqresp_handle_request",
     "ResponseBlock",
     "ResponseSidecar",
     "ResponseEnvelope",

@@ -676,7 +676,11 @@
    "alias": "TlsFlightMessage"},
   {"name": "ForkChoiceError",
    "module": "ethlib.errors",
-   "alias": "ForkChoiceError"}],
+   "alias": "ForkChoiceError"},
+  {"name": "ReqRespError", "module": "ethlib.errors", "alias": "ReqRespError"},
+  {"name": "ConsensusError",
+   "module": "ethlib.errors",
+   "alias": "ConsensusError"}],
  "methods":
  [{"summary":
    "The aggregation of Ethereum public keys: the sum of the validated keys.",
@@ -12335,6 +12339,17 @@
    "docstring":
    "The protocol and the version that an ID names, if it names one.\n\nThe version is written in decimal with no leading zero, and is positive."},
   {"summary":
+   "Whether a requester may open one more stream for a protocol ID, given its streams to one peer.",
+   "signature":
+   "(open_streams: list[str] | tuple[str, ...], protocol: str) -> bool",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Consensus.mayOpenStream",
+   "method": "consensus_reqresp_may_open_stream",
+   "errors": [],
+   "error_class": "ConsensusError",
+   "docstring":
+   "Whether a requester may open one more stream for a protocol ID, given its streams to one peer.\n\nIt counts the open streams to that peer, each one request, given by its protocol ID."},
+  {"summary":
    "The root of the message that the bytes encode, and the bytes of that message, as a pair.",
    "signature":
    "(name: str, fork: str, type: str, data: bytes) -> tuple[bytes, bytes]",
@@ -12506,10 +12521,78 @@
       {"constructor": "lengthMismatch", "code": 6},
       {"constructor": "missingCode", "code": 7},
       {"constructor": "contextTruncated", "code": 8},
-      {"constructor": "trailingBytes", "code": 10}]}],
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]}],
    "error_class": "ConsensusError",
    "docstring":
    "One response chunk at the bounds of its fork, with that fork, the code, context and payload.\n\nThe configuration of the name holds, with the replacements that a `dict` gives."},
+  {"summary":
+   "The successful chunks of a response stream, each at its fork's bounds, and why reading stopped.",
+   "signature":
+   "(name: str, config: dict[str, Any] | None, genesis_validators_root: bytes, fork: str, protocol: str, max_chunks: int, data: bytes) -> tuple[list[tuple[str, int, bytes, bytes]], str | ConsensusError | tuple[int, bytes | ConsensusError]]",
+   "sequence_reader": null,
+   "operation": "EthLib.Consensus.readResponseStreamAtFork",
+   "method": "consensus_reqresp_read_stream",
+   "errors":
+   [{"type": "EthLib.Consensus.BoundsError",
+     "codes":
+     [{"constructor": "notAtFork", "code": 301},
+      {"constructor": "noRequest", "code": 302},
+      {"constructor": "topicNotAtFork", "code": 303},
+      {"constructor": "unknownDigest", "code": 305},
+      {"constructor": "unscheduledDigest", "code": 306}]},
+    {"type": "EthLib.Networking.ReqResp.ReqRespError",
+     "codes":
+     [{"constructor": "varint", "code": 1},
+      {"constructor": "lengthOutOfBounds", "code": 2},
+      {"constructor": "lengthBelowMinimum", "code": 9},
+      {"constructor": "arith", "code": 3},
+      {"constructor": "compressedTooLong", "code": 4},
+      {"constructor": "frame", "code": 5},
+      {"constructor": "lengthMismatch", "code": 6},
+      {"constructor": "missingCode", "code": 7},
+      {"constructor": "contextTruncated", "code": 8},
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]}],
+   "error_class": "ConsensusError",
+   "docstring":
+   "The successful chunks of a response stream, each at its fork's bounds, and why reading stopped.\n\nThe caller passes the fork of the exchange, which must define the protocol version.\n\nAt most the requested number of chunks are read, an error chunk included."},
+  {"summary":
+   "The SSZ bytes of a request at a fork, or its error and the error chunk of the response.",
+   "signature":
+   "(name: str, fork: str, protocol: str, data: bytes) -> tuple[bytes | ConsensusError, tuple[int, bytes, bytes] | None]",
+   "sequence_reader": null,
+   "operation": "EthLib.Consensus.Exports.reqRespHandleRequestExport",
+   "method": "consensus_reqresp_handle_request",
+   "errors":
+   [{"type": "EthLib.Consensus.BoundsError",
+     "codes":
+     [{"constructor": "notAtFork", "code": 301},
+      {"constructor": "noRequest", "code": 302},
+      {"constructor": "topicNotAtFork", "code": 303},
+      {"constructor": "unknownDigest", "code": 305},
+      {"constructor": "unscheduledDigest", "code": 306}]},
+    {"type": "EthLib.Networking.ReqResp.ReqRespError",
+     "codes":
+     [{"constructor": "varint", "code": 1},
+      {"constructor": "lengthOutOfBounds", "code": 2},
+      {"constructor": "lengthBelowMinimum", "code": 9},
+      {"constructor": "arith", "code": 3},
+      {"constructor": "compressedTooLong", "code": 4},
+      {"constructor": "frame", "code": 5},
+      {"constructor": "lengthMismatch", "code": 6},
+      {"constructor": "missingCode", "code": 7},
+      {"constructor": "contextTruncated", "code": 8},
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]},
+    {"type": "EthLib.Consensus.RequestError",
+     "codes":
+     [{"constructor": "bounds", "code": null},
+      {"constructor": "payload", "code": null},
+      {"constructor": "ssz", "code": 401}]}],
+   "error_class": "ConsensusError",
+   "docstring":
+   "The SSZ bytes of a request at a fork, or its error and the error chunk of the response.\n\nThe arguments are the name of the preset and the configuration, the fork, the ID and the request.\n\nThe fork must define the protocol, and the payload must deserialize as its request type.\n\nA protocol without request content takes no bytes, and gives empty bytes."},
   {"summary": "Whether a response is valid for its request, as a Boolean.",
    "signature":
    "(name: str, config: dict[str, Any] | None, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], genesis_validators_root: bytes | None) -> bool",
@@ -12743,7 +12826,8 @@
       {"constructor": "lengthMismatch", "code": 6},
       {"constructor": "missingCode", "code": 7},
       {"constructor": "contextTruncated", "code": 8},
-      {"constructor": "trailingBytes", "code": 10}]}],
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]}],
    "error_class": "ReqRespError",
    "docstring":
    "The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.\n\nIt is the worst-case size of a Snappy block of `n` bytes, from `snappy.cc` of `google/snappy`:\n<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224>\n\nThe sum is a 64-bit integer, so a value of 2^64 or more is an error."},
@@ -12766,7 +12850,8 @@
       {"constructor": "lengthMismatch", "code": 6},
       {"constructor": "missingCode", "code": 7},
       {"constructor": "contextTruncated", "code": 8},
-      {"constructor": "trailingBytes", "code": 10}]}],
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]}],
    "error_class": "ReqRespError",
    "docstring":
    "The SSZ bytes of a payload, given the payload cap and the encoding bounds of its SSZ type.\n\nThe caller deserializes the bytes, since it knows their SSZ type.\n\nThe reader of a payload stops at the chunk that completes the declared length.\n\nAny byte after that chunk makes the payload invalid."},
@@ -12789,10 +12874,59 @@
       {"constructor": "lengthMismatch", "code": 6},
       {"constructor": "missingCode", "code": 7},
       {"constructor": "contextTruncated", "code": 8},
-      {"constructor": "trailingBytes", "code": 10}]}],
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]}],
    "error_class": "ReqRespError",
    "docstring":
    "One response chunk, given the number of context bytes that the method sends.\n\nA success carries that many context bytes, and its payload has the bounds of the message type.\n\nBoth payloads are also at most the payload cap.\n\nAn error carries no context bytes, and its payload is an error message of at most 256 bytes.\n\nA chunk is a response code, then context bytes, then a payload."},
+  {"summary":
+   "The successful chunks read from a response stream, and why reading stopped.",
+   "signature":
+   "(max_payload_size: int, context_bytes: int, type_min: int, type_bound: int, max_chunks: int, data: bytes) -> tuple[list[tuple[int, bytes, bytes]], str | ReqRespError | tuple[int, bytes | ReqRespError]]",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.ReqResp.Exports.readResponseStreamExport",
+   "method": "reqresp_read_response_stream",
+   "errors":
+   [{"type": "EthLib.Networking.ReqResp.ReqRespError",
+     "codes":
+     [{"constructor": "varint", "code": 1},
+      {"constructor": "lengthOutOfBounds", "code": 2},
+      {"constructor": "lengthBelowMinimum", "code": 9},
+      {"constructor": "arith", "code": 3},
+      {"constructor": "compressedTooLong", "code": 4},
+      {"constructor": "frame", "code": 5},
+      {"constructor": "lengthMismatch", "code": 6},
+      {"constructor": "missingCode", "code": 7},
+      {"constructor": "contextTruncated", "code": 8},
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]}],
+   "error_class": "ReqRespError",
+   "docstring":
+   "The successful chunks read from a response stream, and why reading stopped.\n\nThe arguments are the payload cap, the number of context bytes and the bounds of every success.\n\nThen come the most chunks that the requester asked for, and the bytes of the stream.\n\nThe reason is a name, the error of an invalid chunk, or an error code with its message."},
+  {"summary":
+   "The SSZ bytes of a request within the header and length rules, or its error and error chunk.",
+   "signature":
+   "(max_payload_size: int, bounds: tuple[int, int] | None, data: bytes) -> tuple[bytes | ReqRespError, tuple[int, bytes, bytes] | None]",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.ReqResp.Exports.handleRequestExport",
+   "method": "reqresp_handle_request",
+   "errors":
+   [{"type": "EthLib.Networking.ReqResp.ReqRespError",
+     "codes":
+     [{"constructor": "varint", "code": 1},
+      {"constructor": "lengthOutOfBounds", "code": 2},
+      {"constructor": "lengthBelowMinimum", "code": 9},
+      {"constructor": "arith", "code": 3},
+      {"constructor": "compressedTooLong", "code": 4},
+      {"constructor": "frame", "code": 5},
+      {"constructor": "lengthMismatch", "code": 6},
+      {"constructor": "missingCode", "code": 7},
+      {"constructor": "contextTruncated", "code": 8},
+      {"constructor": "trailingBytes", "code": 10},
+      {"constructor": "unexpectedRequestBytes", "code": 11}]}],
+   "error_class": "ReqRespError",
+   "docstring":
+   "The SSZ bytes of a request within the header and length rules, or its error and error chunk.\n\nThe caller still deserializes those bytes, and answers in error if that fails.\n\nThe arguments are the payload cap, the bounds of the request payload and the bytes of the request.\n\nThe bounds are `None` for a protocol without request content, which takes no bytes."},
   {"summary":
    "A payload that decodes to `data`: its length as a varint, then a stream that compresses.",
    "signature": "(ssz_bytes: bytes) -> bytes",

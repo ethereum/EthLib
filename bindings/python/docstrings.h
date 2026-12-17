@@ -1031,6 +1031,9 @@
 #define DOC_consensus_reqresp_parse_protocol_id \
   "The protocol and the version that an ID names, if it names one."
 
+#define DOC_consensus_reqresp_may_open_stream \
+  "Whether a requester may open one more stream for a protocol ID, given its streams to one peer."
+
 #define DOC_consensus_reqresp_message \
   "The root of the message that the bytes encode, and the bytes of that message, as a pair."
 
@@ -1048,6 +1051,12 @@
 
 #define DOC_consensus_reqresp_decode_chunk \
   "One response chunk at the bounds of its fork, with that fork, the code, context and payload."
+
+#define DOC_consensus_reqresp_read_stream \
+  "The successful chunks of a response stream, each at its fork's bounds, and why reading stopped."
+
+#define DOC_consensus_reqresp_handle_request \
+  "The SSZ bytes of a request at a fork, or its error and the error chunk of the response."
 
 #define DOC_consensus_reqresp_response_valid \
   "Whether a response is valid for its request, as a Boolean."
@@ -1078,6 +1087,12 @@
 
 #define DOC_reqresp_decode_response_chunk \
   "One response chunk, given the number of context bytes that the method sends."
+
+#define DOC_reqresp_read_response_stream \
+  "The successful chunks read from a response stream, and why reading stopped."
+
+#define DOC_reqresp_handle_request \
+  "The SSZ bytes of a request within the header and length rules, or its error and error chunk."
 
 #define DOC_reqresp_encode_payload \
   "A payload that decodes to `data`: its length as a varint, then a stream that compresses."

@@ -71,6 +71,7 @@ public import EthLib.Networking.Proofs.Quic.Tls.Transcript
 public import EthLib.Networking.Proofs.Quic.Varint
 public import EthLib.Networking.Proofs.ReqResp.Bounds
 public import EthLib.Networking.Proofs.ReqResp.Encoding
+public import EthLib.Networking.Proofs.ReqResp.Stream
 public import EthLib.Networking.Proofs.Rlpx.Ecies
 public import EthLib.Networking.Proofs.Rlpx.Frame
 public import EthLib.Networking.Proofs.Rlpx.Handshake

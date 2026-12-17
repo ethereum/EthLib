@@ -504,3 +504,256 @@ WRONG_TYPES = [
 def test_encode_response_chunk_wrong_type(chunk: reqresp.ResponseChunk, message: str):
     with raises(TypeError, message):
         reqresp.encode_response_chunk(chunk)
+
+
+# A response is zero or more response chunks, one after the other, on one stream.
+# The requester stops at an error code, the end of the stream or a chunk that fails validation.
+# It also stops after the number of chunks that it asked for.
+# Each stream below is hand-assembled from the framing format.
+# The exceptions are the tests that read chunks of the encoder back.
+
+DIGEST = bytes.fromhex("6a95a1a9")
+
+
+def _success(payload: bytes, context: bytes = DIGEST) -> bytes:
+    # Code 0, the context bytes, the varint of the length, then one uncompressed chunk.
+    return bytes([0]) + context + _varint(len(payload)) + STREAM_IDENTIFIER + _uncompressed(payload)
+
+
+def _error(code: int, message: bytes) -> bytes:
+    # An error code, no context bytes, then the error message as a payload.
+    return bytes([code]) + _varint(len(message)) + STREAM_IDENTIFIER + _uncompressed(message)
+
+
+def _read(data: bytes, max_chunks: int = 10, context_bytes: int = 4) -> reqresp.ResponseStream:
+    return reqresp.read_response_stream(MAX_PAYLOAD_SIZE, context_bytes, 0, 100, max_chunks, data)
+
+
+def _assert_error(stop: object, code: int, message: str) -> None:
+    assert isinstance(stop, reqresp.ReqRespError)
+    assert (stop.code, stop.message) == (code, message)
+
+
+def test_stream_of_two_chunks():
+    stream = _success(PAYLOAD) + _success(b"\x01\x02")
+    assert _read(stream) == (
+        [
+            reqresp.ResponseChunk(0, DIGEST, PAYLOAD),
+            reqresp.ResponseChunk(0, DIGEST, b"\x01\x02"),
+        ],
+        "end_of_stream",
+    )
+
+
+def test_empty_stream():
+    # A response may have no chunk: the responder closes the stream at once.
+    assert _read(b"") == ([], "end_of_stream")
+
+
+def test_stream_stops_at_the_error_chunk():
+    # Only the last chunk may have an error code, so the reader stops there and reads nothing more.
+    stream = _success(PAYLOAD) + _error(3, b"no blocks") + b"\xff\xff"
+    assert _read(stream) == (
+        [reqresp.ResponseChunk(0, DIGEST, PAYLOAD)],
+        reqresp.ErrorCodeStop(3, b"no blocks"),
+    )
+
+
+def test_stream_stops_at_a_request_specific_code():
+    # Codes from 128 are errors too.
+    assert _read(_error(200, b"x") + _success(PAYLOAD)) == ([], reqresp.ErrorCodeStop(200, b"x"))
+
+
+def test_stream_keeps_the_code_of_an_invalid_error_message():
+    # The error code alone stops the reader, so a message above 256 bytes keeps the code.
+    read = _read(_success(PAYLOAD) + _error(2, bytes(257)))
+    assert read.chunks == [reqresp.ResponseChunk(0, DIGEST, PAYLOAD)]
+    assert isinstance(read.stop, reqresp.ErrorCodeStop)
+    assert read.stop.code == 2
+    _assert_error(read.stop.message, 2, "declared length 257 is above 256")
+
+
+def test_stream_keeps_the_code_of_an_error_without_message():
+    # An error code with nothing after it still stops the reader with that code.
+    read = _read(bytes([3]))
+    assert read.chunks == []
+    assert isinstance(read.stop, reqresp.ErrorCodeStop)
+    assert read.stop.code == 3
+    _assert_error(read.stop.message, 1, VARINT + "unterminated")
+
+
+def test_stream_stops_at_the_requested_count():
+    # The requester asked for two chunks, and a third remains unread.
+    stream = _success(b"\x01") + _success(b"\x02") + _success(b"\x03")
+    assert _read(stream, max_chunks=2) == (
+        [reqresp.ResponseChunk(0, DIGEST, b"\x01"), reqresp.ResponseChunk(0, DIGEST, b"\x02")],
+        "requested_count",
+    )
+
+
+def test_stream_with_exactly_the_requested_count():
+    # The stream ends with the last requested chunk, so the reader sees its end.
+    stream = _success(b"\x01") + _success(b"\x02")
+    assert _read(stream, max_chunks=2).stop == "end_of_stream"
+
+
+def test_stream_with_no_chunk_requested():
+    # With no chunk requested, the reader stops before any chunk, even an error chunk.
+    assert _read(_success(PAYLOAD), max_chunks=0) == ([], "requested_count")
+    assert _read(_error(3, b"x"), max_chunks=0) == ([], "requested_count")
+    assert _read(b"", max_chunks=0) == ([], "end_of_stream")
+
+
+def test_error_chunk_counts_against_the_requested_count():
+    # After the requested chunks, a following error chunk is not read.
+    stream = _success(b"\x01") + _error(3, b"x")
+    assert _read(stream, max_chunks=1) == (
+        [reqresp.ResponseChunk(0, DIGEST, b"\x01")],
+        "requested_count",
+    )
+
+
+def test_stream_stops_at_an_invalid_chunk():
+    # The chunks before the invalid one are kept, and the error says why reading stopped.
+    bad = bytes([0]) + DIGEST + _varint(4) + STREAM_IDENTIFIER + _uncompressed(PAYLOAD, checksum=0)
+    read = _read(_success(b"\x01") + bad + _success(b"\x02"))
+    assert read.chunks == [reqresp.ResponseChunk(0, DIGEST, b"\x01")]
+    _assert_error(read.stop, 5, FRAME + "checksumMismatch 0 2443234960")
+
+
+def test_stream_cut_inside_a_chunk():
+    # The last data chunk declares 8 bytes, and the stream ends after 7 of them.
+    read = _read(_success(PAYLOAD)[:-1])
+    assert read.chunks == []
+    _assert_error(read.stop, 5, FRAME + "chunkPastEnd 8 7")
+
+
+def test_stream_cut_inside_the_context_bytes():
+    read = _read(_success(PAYLOAD) + bytes([0]) + DIGEST[:2])
+    assert read.chunks == [reqresp.ResponseChunk(0, DIGEST, PAYLOAD)]
+    _assert_error(read.stop, 8, "response chunk has 2 context bytes, not the 4 of the method")
+
+
+def test_stream_chunk_above_the_type_bound():
+    read = _read(_success(bytes(101)))
+    _assert_error(read.stop, 2, "declared length 101 is above 100")
+
+
+def test_stream_reads_no_byte_past_the_compressed_bound():
+    # Declared length 4 allows 32 + 4 + 4 // 6 = 36 bytes after the prefix.
+    # The identifier (10) and a padding chunk of 4 + 11 leave 11 of the 12 bytes of the data chunk.
+    # The reader reads no further, so it sees its data chunk cut after 7 of 8 bytes.
+    padded = _varint(4) + STREAM_IDENTIFIER + _chunk(0xFE, bytes(11)) + _uncompressed(PAYLOAD)
+    read = _read(bytes([0]) + padded, context_bytes=0)
+    _assert_error(read.stop, 5, FRAME + "chunkPastEnd 8 7")
+    # The decoder of one chunk counts every byte after the prefix instead.
+    with raises(ValueError, "37 compressed bytes, more than 36"):
+        reqresp.decode_response_chunk(MAX_PAYLOAD_SIZE, 0, 0, 100, bytes([0]) + padded)
+
+
+def test_stream_reads_padding_after_a_payload_as_the_next_chunk():
+    # A chunk of the framing format after a payload starts the next response chunk.
+    # Here the padding chunk fe000000 reads as the error code 254, then a message of length 0.
+    # That message has no stream identifier, so it fails, and the reason keeps the code.
+    read = _read(_success(PAYLOAD) + _chunk(0xFE, b""))
+    assert read.chunks == [reqresp.ResponseChunk(0, DIGEST, PAYLOAD)]
+    assert isinstance(read.stop, reqresp.ErrorCodeStop)
+    assert read.stop.code == 254
+    _assert_error(read.stop.message, 5, FRAME + "missingStreamIdentifier (some 0)")
+
+
+@pytest.mark.parametrize("chunk", RESPONSE_CHUNKS)
+def test_stream_of_one_chunk_reads_as_the_chunk_decoder(chunk: reqresp.ResponseChunk):
+    # A chunk that the decoder of one chunk accepts is a stream of one chunk.
+    encoded = reqresp.encode_response_chunk(chunk)
+    size = len(chunk.payload)
+    decoded = reqresp.decode_response_chunk(
+        MAX_PAYLOAD_SIZE, len(chunk.context), size, size, encoded
+    )
+    read = reqresp.read_response_stream(
+        MAX_PAYLOAD_SIZE, len(chunk.context), size, size, 1, encoded
+    )
+    if chunk.code == 0:
+        assert read == ([decoded], "end_of_stream")
+    else:
+        assert read == ([], reqresp.ErrorCodeStop(decoded.code, decoded.payload))
+
+
+def test_stream_of_encoded_chunks():
+    # Chunks of the encoder, one after the other, read back as those chunks.
+    chunks = [reqresp.ResponseChunk(0, DIGEST, _noise(n)) for n in (0, 1, 70000, 5)]
+    stream = b"".join(reqresp.encode_response_chunk(chunk) for chunk in chunks)
+    assert reqresp.read_response_stream(MAX_PAYLOAD_SIZE, 4, 0, 70000, 4, stream) == (
+        chunks,
+        "end_of_stream",
+    )
+
+
+def test_stream_of_encoded_chunks_then_an_error():
+    chunks = [reqresp.ResponseChunk(0, DIGEST, bytes(10)), reqresp.ResponseChunk(2, b"", b"oops")]
+    stream = b"".join(reqresp.encode_response_chunk(chunk) for chunk in chunks)
+    assert reqresp.read_response_stream(MAX_PAYLOAD_SIZE, 4, 0, 100, 4, stream + b"\x00") == (
+        chunks[:1],
+        reqresp.ErrorCodeStop(2, b"oops"),
+    )
+
+
+# A responder reads one payload, and the requester half-closes the stream after it.
+# A protocol without request content, such as GetMetaData, takes no bytes at all.
+# An invalid request gets the error chunk with code 1, InvalidRequest, and an empty message.
+
+REQUEST = _varint(4) + STREAM_IDENTIFIER + _uncompressed(PAYLOAD)
+INVALID_REQUEST = reqresp.ResponseChunk(1, b"", b"")
+
+
+def test_handle_valid_request():
+    assert reqresp.handle_request(MAX_PAYLOAD_SIZE, (0, 100), REQUEST) == (PAYLOAD, None)
+
+
+def test_handle_request_without_content():
+    # No request content: the empty request is processed, as no SSZ bytes.
+    assert reqresp.handle_request(MAX_PAYLOAD_SIZE, None, b"") == (b"", None)
+
+
+@pytest.mark.parametrize("data", [b"\x00", REQUEST])
+def test_handle_request_without_content_rejects_bytes(data: bytes):
+    # Any byte makes a request without content invalid, even a valid payload.
+    request, response = reqresp.handle_request(MAX_PAYLOAD_SIZE, None, data)
+    _assert_error(request, 11, f"request without content carries {len(data)} bytes")
+    assert response == INVALID_REQUEST
+
+
+def test_handle_request_with_content_rejects_the_empty_request():
+    # With bounds, even a type of size zero needs its length prefix.
+    request, response = reqresp.handle_request(MAX_PAYLOAD_SIZE, (0, 0), b"")
+    _assert_error(request, 1, VARINT + "unterminated")
+    assert response == INVALID_REQUEST
+
+
+@pytest.mark.parametrize(
+    ("data", "code", "message"),
+    [
+        pytest.param(
+            REQUEST + _chunk(0xFE, b""),
+            10,
+            "4 bytes follow the last chunk of the payload",
+            id="bytes after",
+        ),
+        pytest.param(REQUEST[:-1], 5, FRAME + "chunkPastEnd 8 7", id="cut"),
+        pytest.param(
+            _varint(101) + STREAM_IDENTIFIER, 2, "declared length 101 is above 100", id="long"
+        ),
+        pytest.param(b"", 1, VARINT + "unterminated", id="empty"),
+    ],
+)
+def test_handle_invalid_request(data: bytes, code: int, message: str):
+    request, response = reqresp.handle_request(MAX_PAYLOAD_SIZE, (0, 100), data)
+    _assert_error(request, code, message)
+    assert response == INVALID_REQUEST
+
+
+def test_invalid_request_chunk_reads_back():
+    # The error chunk is code 1, the varint 0, then a stream with the identifier alone.
+    encoded = reqresp.encode_response_chunk(INVALID_REQUEST)
+    assert encoded == bytes([1]) + _varint(0) + STREAM_IDENTIFIER
+    assert _read(encoded) == ([], reqresp.ErrorCodeStop(1, b""))

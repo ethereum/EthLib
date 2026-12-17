@@ -24,6 +24,16 @@ eth_reqresp_decode_response_chunk(
 );
 
 extern lean_object*
+eth_reqresp_read_response_stream(
+  lean_object* args
+);
+
+extern lean_object*
+eth_reqresp_handle_request(
+  lean_object* args
+);
+
+extern lean_object*
 eth_reqresp_encode_payload(
   lean_object* data
 );
@@ -84,6 +94,22 @@ py_reqresp_decode_response_chunk(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_reqresp_decode_response_chunk, args, 5, REQRESP_ERROR);
+}
+
+PyObject*
+py_reqresp_read_response_stream(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_reqresp_read_response_stream, args, 6, REQRESP_ERROR);
+}
+
+PyObject*
+py_reqresp_handle_request(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_reqresp_handle_request, args, 3, REQRESP_ERROR);
 }
 
 PyObject*

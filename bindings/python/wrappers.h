@@ -605,12 +605,15 @@ PyObject* py_consensus_compute_shuffled_permutation      (PyObject* self, PyObje
 PyObject* py_consensus_compute_shuffled_index            (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_protocol_ids               (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_parse_protocol_id          (PyObject* self, PyObject* args);
+PyObject* py_consensus_reqresp_may_open_stream           (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_message                    (PyObject* self, PyObject* args);
 PyObject* py_consensus_compute_min_epochs_for_block_requests(PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_topics                      (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_request_bounds             (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_response_bounds            (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_decode_chunk               (PyObject* self, PyObject* args);
+PyObject* py_consensus_reqresp_read_stream                (PyObject* self, PyObject* args);
+PyObject* py_consensus_reqresp_handle_request             (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_response_valid             (PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_topic_bound                 (PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_decode_at_topic             (PyObject* self, PyObject* args);
@@ -622,6 +625,8 @@ PyObject* py_consensus_compute_subscribed_subnets         (PyObject* self, PyObj
 PyObject* py_reqresp_max_compressed_len                   (PyObject* self, PyObject* args);
 PyObject* py_reqresp_decode_payload                       (PyObject* self, PyObject* args);
 PyObject* py_reqresp_decode_response_chunk                (PyObject* self, PyObject* args);
+PyObject* py_reqresp_read_response_stream                 (PyObject* self, PyObject* args);
+PyObject* py_reqresp_handle_request                       (PyObject* self, PyObject* args);
 PyObject* py_reqresp_encode_payload                       (PyObject* self, PyObject* args);
 PyObject* py_reqresp_encode_response_chunk                (PyObject* self, PyObject* args);
 PyObject* py_block_header_hash                            (PyObject* self, PyObject* args);
