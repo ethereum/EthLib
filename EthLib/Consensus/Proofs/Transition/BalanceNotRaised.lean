@@ -306,19 +306,23 @@ theorem processRegistryUpdates_kept (computed : processRegistryUpdates config st
     ValidatorsKept state after ∧ after.pendingConsolidations = state.pendingConsolidations :=
   ⟨(kept_processRegistryUpdates computed).1, (kept_processRegistryUpdates computed).2.2.2.1⟩
 
-/-- The registry updates keep the slashed balances, the flags and the scores.
-
-They also keep the historical roots and the historical summaries.
-
-They keep the churn carried for deposits, at every fork. -/
+/-- The registry updates keep the slashed balances, the flags, the scores and other fields. -/
 theorem processRegistryUpdates_fields
+    -- The registry updates take `state` to `after`.
     (computed : processRegistryUpdates config state = .ok after) :
+    -- The slashed balances stay.
     after.slashings = state.slashings ∧
+      -- The participation flags of the previous epoch stay.
       after.previousEpochParticipation = state.previousEpochParticipation ∧
+      -- The participation flags of the current epoch stay.
       after.currentEpochParticipation = state.currentEpochParticipation ∧
+      -- The inactivity scores stay.
       after.inactivityScores = state.inactivityScores ∧
+      -- The historical roots stay.
       after.historicalRoots = state.historicalRoots ∧
+      -- The historical summaries stay.
       after.historicalSummaries = state.historicalSummaries ∧
+      -- The churn carried for deposits stays, at every fork.
       after.depositBalanceToConsume = state.depositBalanceToConsume := by
   obtain ⟨-, -, -, -, scores, slashings, previous, current, roots, summaries, churn⟩ :=
     kept_processRegistryUpdates computed
@@ -443,17 +447,19 @@ private theorem Credited.mono {weak strong : Prop} {index : Nat}
     (holds : Credited weak index state after) : Credited strong index state after :=
   ⟨holds.1, fun held => holds.2.1 (stronger held), holds.2.2⟩
 
-/-- From Altair, a new validator at the end keeps each validator and the consolidations.
-
-It keeps the balance and the score at each position that holds a validator.
-
-It takes the score zero, and no other score moves. -/
+/-- From Altair, a new validator at the end keeps each validator and the consolidations. -/
 theorem addValidatorToRegistry_keeps {pubkey : Cryptography.Bls.BLSPubkey}
     {withdrawalCredentials : Bytes32} {amount : Gwei} (altair : .altair ≤ fork)
+    -- Adding the validator takes `state` to `after`.
     (computed : addValidatorToRegistry state pubkey withdrawalCredentials amount = .ok after) :
-    ValidatorsKept state after ∧ after.pendingConsolidations = state.pendingConsolidations ∧
+    -- Each validator keeps its position, key, effective balance, credentials and slashed flag.
+    ValidatorsKept state after ∧
+      -- The pending consolidations stay.
+      after.pendingConsolidations = state.pendingConsolidations ∧
+      -- Each position that holds a validator keeps its balance and its score.
       (∀ index, index < state.validators.data.size →
         after.balances.data[index]? = state.balances.data[index]? ∧ ScoreKept index state after) ∧
+      -- Each score after is the score at its position before, or zero.
       ∀ (i : Nat) (v : UInt64), (after.inactivityScores altair).data[i]? = some v →
         (state.inactivityScores altair).data[i]? = some v ∨ v = 0 := by
   have pushed := addValidatorToRegistry_validators_eq_push computed
@@ -565,16 +571,18 @@ theorem balanceNotRaised_processPendingDeposits {electra : .pectra ≤ fork}
     BalanceNotRaised index state after :=
   (credited_processPendingDeposits computed found).2.1 unnamed
 
-/-- A pass over consolidations keeps the registry and the scores.
-
-When they all target other positions, it raises no balance at the given position. -/
+/-- A pass over consolidations keeps the registry and the scores. -/
 private theorem kept_passPendingConsolidations {nextEpoch : Epoch} {index : Nat} :
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork}
       {result : BeaconState preset fork × Nat},
+      -- The pass over the consolidations gives `result`.
       passPendingConsolidations nextEpoch state consolidations = .ok result →
+      -- The registry stays.
       result.1.validators = state.validators ∧
+        -- When every consolidation targets another position, the balance at it does not rise.
         ((∀ consolidation ∈ consolidations, consolidation.targetIndex.toNat ≠ index) →
           BalanceNotRaised index state result.1) ∧
+        -- The inactivity scores stay.
         result.1.inactivityScores = state.inactivityScores
   | [], _, _, computed => by
     simp only [passPendingConsolidations, pure, Except.pure, Except.ok.injEq] at computed
@@ -1000,16 +1008,15 @@ theorem processEpochAltair_credentials {altair : .altair ≤ fork}
     processEffectiveBalanceUpdates_effectiveBalance_eq updatedOk atKept owned
   exact ⟨{ kept with effectiveBalance := new }, by rw [afterValidators]; exact read, credentials⟩
 
-/-- From Altair, the steps of an epoch after the update of the inactivity scores keep a score.
-
-This holds when the epoch succeeds, at each position of the registry before the epoch.
-
-It needs no premise on the deposits or the consolidations. -/
+/-- From Altair, the steps of an epoch after the update of the inactivity scores keep a score. -/
 theorem scoresKept_processEpochAltair {altair : .altair ≤ fork}
+    -- The epoch succeeds, from `state` to `after`, with no premise on deposits or consolidations.
     (computed : processEpochAltair config checks state altair = .ok after) :
+    -- Justification and finalization give `justified`.
     ∃ justified scored, processJustificationAndFinalization state = .ok justified ∧
       -- The update of the scores follows justification, as in the epoch itself.
       processInactivityUpdates config justified altair = .ok scored ∧
+      -- Each position of the registry before the epoch keeps its updated score.
       (∀ index, index < state.validators.data.size → ScoreKept index scored after) ∧
       -- At every position, also past that registry, a later score is the updated one, or zero.
       ∀ (i : Nat) (v : UInt64), (after.inactivityScores altair).data[i]? = some v →

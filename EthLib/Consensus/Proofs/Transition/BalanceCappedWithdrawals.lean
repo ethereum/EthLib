@@ -40,18 +40,23 @@ theorem appendWithdrawal_withdrawnFrom_eq {withdrawals after : Array Withdrawal}
   obtain ⟨_, _, rfl, rfl⟩ := computed
   rw [Array.append_push, withdrawnFrom_push]
 
-/-- The loop of the queued partial withdrawals pays only from the entries that it reads.
-
-Each entry read is withdrawable by the epoch, and pays its validator at most its amount. -/
+/-- The loop of the queued partial withdrawals pays only from the entries that it reads. -/
 private theorem getPendingPartialWithdrawals_loop_taken {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} :
+    -- The loop runs over any queue, with withdrawals so far.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
       {result : Array Withdrawal × WithdrawalIndex × Nat},
+    -- The loop gives `result`.
     getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
       .ok result →
-    ∃ k, result.2.2 = processed + k ∧ (∀ entry ∈ queue.take k, entry.withdrawableEpoch ≤ epoch) ∧
+    -- It reads `k` more entries.
+    ∃ k, result.2.2 = processed + k ∧
+      -- Each entry read is withdrawable by the epoch.
+      (∀ entry ∈ queue.take k, entry.withdrawableEpoch ≤ epoch) ∧
+      -- What it pays each validator does not fall.
       ∀ index, withdrawnFrom withdrawals index ≤ withdrawnFrom result.1 index ∧
+        -- It rises by at most the amounts of the entries read that name the validator.
         withdrawnFrom result.1 index ≤ withdrawnFrom withdrawals index +
           (((queue.take k).filter (·.validatorIndex = index)).map (·.amount.toNat)).sum
   | [], _, _, _, _, computed => by
@@ -95,12 +100,16 @@ private theorem getPendingPartialWithdrawals_loop_taken {state : BeaconState pre
 /-- The loop of the queued partial withdrawals takes nothing from an index that no entry names. -/
 theorem getPendingPartialWithdrawals_loop_unnamed {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} {index : ValidatorIndex} :
+    -- The loop runs over any queue, with withdrawals so far.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
       {result : Array Withdrawal × WithdrawalIndex × Nat},
+    -- No entry of the queue names `index`.
     (∀ pending ∈ queue, pending.validatorIndex ≠ index) →
+    -- The loop gives `result`.
     getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
       .ok result →
+    -- What the result takes from `index` is what the withdrawals so far take.
     withdrawnFrom (prior ++ result.1) index = withdrawnFrom (prior ++ withdrawals) index := by
   intro queue withdrawals next processed result apart computed
   obtain ⟨k, -, -, sums⟩ := getPendingPartialWithdrawals_loop_taken queue withdrawals next
@@ -111,16 +120,17 @@ theorem getPendingPartialWithdrawals_loop_unnamed {state : BeaconState preset fo
   simp only [withdrawnFrom_append, List.map_nil, List.sum_nil] at high ⊢
   omega
 
-/-- From Electra: the queued partial withdrawals read only entries withdrawable by the epoch.
-
-What they pay a validator is at most the amounts of its entries read. -/
+/-- From Electra: the queued partial withdrawals read only entries withdrawable by the epoch. -/
 theorem getPendingPartialWithdrawals_taken {state : BeaconState preset fork}
     {electra : .pectra ≤ fork} {start next : WithdrawalIndex}
     {prior partials : Array Withdrawal} {count : Nat}
+    -- The pass over the queue pays `partials` and reads `count` entries.
     (computed : getPendingPartialWithdrawals state electra start prior =
       .ok (partials, next, count)) :
+    -- Each entry read is withdrawable by the current epoch.
     (∀ entry ∈ (state.pendingPartialWithdrawals electra).data.toList.take count,
         entry.withdrawableEpoch ≤ getCurrentEpoch state) ∧
+      -- What `partials` pays a validator is at most the amounts of its entries read.
       ∀ index, withdrawnFrom partials index ≤
         ((((state.pendingPartialWithdrawals electra).data.toList.take count).filter
           (·.validatorIndex = index)).map (·.amount.toNat)).sum := by
@@ -130,22 +140,27 @@ theorem getPendingPartialWithdrawals_taken {state : BeaconState preset fork}
   obtain rfl : count = k := by simpa using counted
   exact ⟨taken, fun index => by simpa [withdrawnFrom] using (sums index).2⟩
 
-/-- The loop of the sweep keeps a validator that may not yet withdraw above a floor.
-
-What the withdrawals take from it, plus a floor at most its cap, stays within its balance. -/
+/-- The loop of the sweep keeps a validator that may not yet withdraw above a floor. -/
 private theorem getValidatorsSweepWithdrawals_loop_floor {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {count limit : Nat} {index : ValidatorIndex}
     {validator : Validator} {balance : Gwei} {floor : Nat}
+    -- The validator at `index` has the balance `balance`.
     (found : state.validators.data[index.toNat]? = some validator)
     (held : state.balances.data[index.toNat]? = some balance)
+    -- It is not yet withdrawable at `epoch`.
     (unwithdrawable : epoch < validator.withdrawableEpoch)
+    -- The floor is at most its cap.
     (capped : floor ≤ (maxEffectiveBalanceAtFork preset fork validator).toNat) :
+    -- The loop starts from any position, with withdrawals so far.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (target : ValidatorIndex) (processed : Nat)
       {result : Array Withdrawal × WithdrawalIndex × Nat},
+    -- What the withdrawals so far take from it, plus the floor, is within its balance.
     withdrawnFrom (prior ++ withdrawals) index + floor ≤ balance.toNat →
+    -- The loop gives `result`.
     getValidatorsSweepWithdrawals.loop state prior epoch count limit visits withdrawals next target
       processed = .ok result →
+    -- What the result takes from it, plus the floor, is still within its balance.
     withdrawnFrom (prior ++ result.1) index + floor ≤ balance.toNat
   | 0, _, _, _, _, _, bounded, computed => by
     simp only [getValidatorsSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -207,44 +222,54 @@ private theorem getValidatorsSweepWithdrawals_loop_floor {state : BeaconState pr
       exact getValidatorsSweepWithdrawals_loop_floor found held unwithdrawable capped visits _ _ _ _
         bounded rest
 
-/-- The loop of the sweep leaves a validator that may not yet withdraw its capped balance.
-
-What the withdrawals take from it, plus its capped balance, stays within its balance. -/
+/-- The loop of the sweep leaves a validator that may not yet withdraw its capped balance. -/
 theorem getValidatorsSweepWithdrawals_loop_capped {state : BeaconState preset fork}
     {prior : Array Withdrawal} {count limit : Nat} {index : ValidatorIndex}
     {validator : Validator} {balance : Gwei}
+    -- The validator at `index` has the balance `balance`.
     (found : state.validators.data[index.toNat]? = some validator)
     (held : state.balances.data[index.toNat]? = some balance)
+    -- It is not yet withdrawable.
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch) :
+    -- The loop starts from any position, with withdrawals so far.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (target : ValidatorIndex) (processed : Nat)
       {result : Array Withdrawal × WithdrawalIndex × Nat},
+    -- What the withdrawals so far take from it, plus its capped balance, is within its balance.
     withdrawnFrom (prior ++ withdrawals) index +
         min balance.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
       balance.toNat →
+    -- The loop gives `result`.
     getValidatorsSweepWithdrawals.loop state prior (getCurrentEpoch state) count limit visits
       withdrawals next target processed = .ok result →
+    -- What the result takes from it, plus its capped balance, is still within its balance.
     withdrawnFrom (prior ++ result.1) index +
         min balance.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
       balance.toNat :=
   getValidatorsSweepWithdrawals_loop_floor found held unwithdrawable (Nat.min_le_right _ _)
 
-/-- Before Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor.
-
-The floor is the smaller of its cap and its balance less what the queued partial withdrawals pay. -/
+/-- Before Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
 theorem getExpectedWithdrawals_sweep_floor {state : BeaconState preset fork}
+    -- The fork is Capella or later and before Gloas.
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (before : fork < .glamsterdam)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected) {index : ValidatorIndex}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    -- It is not yet withdrawable.
     (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    -- Its balance is `balance`.
     (held : state.balances.data[index.toNat]? = some balance) :
+    -- The queue, none before Electra, pays `partials` and reads the entries that `expected` counts.
     ∃ partials next,
       (if electra : .pectra ≤ fork then
         getPendingPartialWithdrawals state electra (state.nextWithdrawalIndex capella) #[]
       else .ok (#[], state.nextWithdrawalIndex capella, 0)) =
         .ok (partials, next, expected.processedPartialWithdrawalsCount.toNat) ∧
+      -- The floor is the lesser of its balance less what `partials` pays it, and its cap.
       min (balance.toNat - withdrawnFrom partials index)
           (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
+        -- The floor is at most its balance less what all expected withdrawals pay it.
         balance.toNat - withdrawnFrom expected.withdrawals index := by
   have total := getExpectedWithdrawals_withdrawnFrom (.inl before) computed held
   simp only [getExpectedWithdrawals, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
@@ -266,22 +291,24 @@ theorem getExpectedWithdrawals_sweep_floor {state : BeaconState preset fork}
   simp only [Array.empty_append, Array.append_empty, withdrawnFrom_append] at floor
   omega
 
-/-- The expected withdrawals leave a validator that may not yet withdraw its capped balance.
-
-No queued partial withdrawal may name it.
-
-This holds before Gloas, and from Gloas for an index that names no builder. -/
+/-- The expected withdrawals leave a validator that may not yet withdraw its capped balance. -/
 theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} {index : ValidatorIndex}
+    -- The fork is before Gloas, or the index names no builder.
     (named : fork < .glamsterdam ∨ isBuilderIndex index = false)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected)
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    -- Its balance is `balance`.
     {balance : Gwei} (held : state.balances.data[index.toNat]? = some balance)
+    -- It is not yet withdrawable.
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch)
-    -- A queued partial withdrawal can take more than the part above the cap.
+    -- From Electra, no queued partial withdrawal names it.
     (unqueued : ∀ electra : .pectra ≤ fork,
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex ≠ index) :
+    -- What the withdrawals take from it, plus its capped balance, is within its balance.
     withdrawnFrom expected.withdrawals index +
         min balance.toNat (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
       balance.toNat := by
@@ -366,21 +393,23 @@ theorem applyWithdrawals_unnamed {index : Nat} :
         fun same => plain (builders withdrawal List.mem_cons_self same)
       simp [BeaconState.putBalance, apart]
 
-/-- The withdrawals of a block keep the capped balance of a validator that may not yet withdraw.
-
-The cap is the largest effective balance of the validator.
-
-No queued partial withdrawal may name it. -/
+/-- The withdrawals of a block keep the capped balance of a validator that may not yet withdraw. -/
 theorem processWithdrawals_capped {state after : BeaconState preset fork}
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The withdrawals of the block take `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after) {index : Nat}
+    -- The validator at `index` is not yet withdrawable.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch)
+    -- From Electra, no queued partial withdrawal names it.
     (unqueued : ∀ electra : .pectra ≤ fork,
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex.toNat ≠ index) :
+    -- Its balance before is `earlier`.
     ∀ earlier, state.balances.data[index]? = some earlier →
+      -- Its balance after is `later`.
       ∃ later, after.balances.data[index]? = some later ∧
+        -- The lesser of the balance and its largest effective balance does not fall.
         min earlier (maxEffectiveBalanceAtFork preset fork validator) ≤
           min later (maxEffectiveBalanceAtFork preset fork validator) := by
   intro earlier atEarlier
@@ -458,23 +487,27 @@ private theorem getBalanceAfterWithdrawals_congr {state : BeaconState preset for
   subst found'
   rw [ok', UInt64.toNat_inj.mp (by omega : left'.toNat = left.toNat)]
 
-/-- The loop of the queued partial withdrawals passes while the balances cover the withdrawals.
-
-Each queued entry must name a validator of the registry, and the indices must have room.
-
-What it takes from a validator only grows. -/
+/-- The loop of the queued partial withdrawals passes while the balances cover the withdrawals. -/
 private theorem getPendingPartialWithdrawals_loop_ok_mono {state : BeaconState preset fork}
     {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} {target : ValidatorIndex}
+    -- The balances and the registry have one length.
     (matched : state.balances.data.size = state.validators.data.size) :
+    -- The loop runs over any queue, with withdrawals so far.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat),
+    -- Each queued entry names a validator of the registry.
     (∀ pending ∈ queue, pending.validatorIndex.toNat < state.validators.data.size) →
+    -- The withdrawal indices have room below `2^64`.
     next.toNat + limit < 2 ^ 64 + prior.size + withdrawals.size →
+    -- The balances cover what the withdrawals so far take.
     (∀ (index : ValidatorIndex) (balance : Gwei),
       state.balances.data[index.toNat]? = some balance →
       withdrawnFrom (prior ++ withdrawals) index ≤ balance.toNat) →
+    -- The loop passes with `result`.
     ∃ result, getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next
-      processed = .ok result ∧ withdrawnFrom withdrawals target ≤ withdrawnFrom result.1 target
+      processed = .ok result ∧
+      -- What it takes from the target validator only grows.
+      withdrawnFrom withdrawals target ≤ withdrawnFrom result.1 target
   | [], _, _, _, _, _, _ => ⟨_, rfl, Nat.le_refl _⟩
   | pending :: rest, withdrawals, next, processed, inside, room, covered => by
     simp only [getPendingPartialWithdrawals.loop]
@@ -507,33 +540,42 @@ private theorem getPendingPartialWithdrawals_loop_ok_mono {state : BeaconState p
       exact Nat.le_add_right _ _
     · exact getPendingPartialWithdrawals_loop_ok_mono matched rest _ _ _ later room covered
 
-/-- The loop of the queued partial withdrawals after builder withdrawals, and with none before.
-
-The withdrawals of builders name no validator, so both runs read the same balances.
-
-The run after them stops no later than the other, which passes.
-
-It takes no more from a validator. -/
+/-- The loop of the queued partial withdrawals after builder withdrawals, and with none before. -/
 private theorem getPendingPartialWithdrawals_loop_mirror {state : BeaconState preset fork}
     {first : Array Withdrawal} {epoch : Epoch} {limitA limitB most room : Nat}
     {target : ValidatorIndex}
+    -- The balances and the registry have one length.
     (matched : state.balances.data.size = state.validators.data.size)
+    -- The registry holds at most `2^40` entries, and `first` are withdrawals of builders.
     (small : state.validators.data.size ≤ 2 ^ 40) (builders : AllBuilders first)
-    (limitAEq : limitA = min (first.size + most) room) (limitBEq : limitB = min most room) :
+    -- The run after `first` has the limit `first.size + most`, capped at `room`.
+    (limitAEq : limitA = min (first.size + most) room)
+    -- The run with none before has the limit `most`, capped at `room`.
+    (limitBEq : limitB = min most room) :
+    -- The two runs read one queue, each with its withdrawals so far.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawalsA withdrawalsB : Array Withdrawal)
       (nextA nextB : WithdrawalIndex) (processedA processedB : Nat)
       {resultA : Array Withdrawal × WithdrawalIndex × Nat},
+    -- Each queued entry names a validator of the registry.
     (∀ pending ∈ queue, pending.validatorIndex.toNat < state.validators.data.size) →
+    -- The withdrawals so far of both runs take the same from each validator.
     (∀ index, withdrawnFrom withdrawalsA index = withdrawnFrom withdrawalsB index) →
+    -- They have one size.
     withdrawalsA.size = withdrawalsB.size →
+    -- The next withdrawal index of the run after `first` is ahead by the size of `first`.
     nextA.toNat = nextB.toNat + first.size →
+    -- The balances cover what the withdrawals so far of the run with none before take.
     (∀ (index : ValidatorIndex) (balance : Gwei),
       state.balances.data[index.toNat]? = some balance →
       withdrawnFrom (#[] ++ withdrawalsB) index ≤ balance.toNat) →
+    -- The run after `first` passes with `resultA`.
     getPendingPartialWithdrawals.loop state first epoch limitA queue withdrawalsA nextA
       processedA = .ok resultA →
+    -- The run with none before passes with `resultB`.
     ∃ resultB, getPendingPartialWithdrawals.loop state #[] epoch limitB queue withdrawalsB nextB
-      processedB = .ok resultB ∧ withdrawnFrom resultA.1 target ≤ withdrawnFrom resultB.1 target
+      processedB = .ok resultB ∧
+      -- The run after `first` takes no more from the target validator.
+      withdrawnFrom resultA.1 target ≤ withdrawnFrom resultB.1 target
   | [], _, _, _, _, _, _, _, _, same, _, _, _, computed => by
     simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -611,31 +653,35 @@ private theorem getPendingPartialWithdrawals_loop_mirror {state : BeaconState pr
       exact getPendingPartialWithdrawals_loop_mirror matched small builders limitAEq limitBEq
         rest _ _ _ _ _ _ later same sized offset covered computed
 
-/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor.
-
-The floor is the smaller of its cap and its balance less what the queued partial withdrawals pay.
-
-Those are read as with no prior withdrawals: the withdrawals of builders come first from Gloas.
-
-They name no validator of a registry of at most `2^40` entries, so they take nothing from it.
-
-They may only leave less room to the queue, so it pays the validator no more. -/
+/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
 theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (gloas : .glamsterdam ≤ fork)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected)
+    -- The balances and the registry have one length.
     (matched : state.balances.data.size = state.validators.data.size)
+    -- Each queued partial withdrawal names a validator of the registry.
     (inside : ∀ electra : .pectra ≤ fork, ∀ entry ∈ (state.pendingPartialWithdrawals electra).data,
       entry.validatorIndex.toNat < state.validators.data.size)
+    -- The registry holds at most `2^40` entries.
     (small : state.validators.data.size ≤ 2 ^ 40) {index : ValidatorIndex}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    -- It is not yet withdrawable.
     (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    -- Its balance is `balance`.
     (held : state.balances.data[index.toNat]? = some balance) :
+    -- The queued partial withdrawals, read with no prior withdrawals, pay `partials`.
     ∃ partials next count,
       getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas)
           (state.nextWithdrawalIndex capella) #[] = .ok (partials, next, count) ∧
+      -- The floor is the lesser of its balance less what `partials` pays it, and its cap.
       min (balance.toNat - withdrawnFrom partials index)
           (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
+        -- The floor is at most its balance less what all expected withdrawals pay it.
         balance.toNat - withdrawnFrom expected.withdrawals index := by
+  -- No builder withdrawal names a validator of a registry of at most `2^40` entries.
   have notBuilder : isBuilderIndex index = false := isBuilderIndex_eq_false_of_lt (by
     have := (Array.getElem?_eq_some_iff.mp found).1
     omega)
@@ -662,6 +708,8 @@ theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset for
   unfold getPendingPartialWithdrawals at partialsOk
   simp only [bind_ok_iff, ensure_ok_iff] at partialsOk
   obtain ⟨room, roomOk, _, _, loopOk⟩ := partialsOk
+  -- The builder withdrawals only leave less room to the queue, so it pays the validator no more.
+  --
   -- The queue read with no prior withdrawals passes, and pays the validator no less.
   obtain ⟨resultB, okB, le⟩ := getPendingPartialWithdrawals_loop_mirror (target := index)
     (limitB := min preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat room.toNat)
@@ -688,28 +736,33 @@ theorem getExpectedWithdrawals_sweep_floor_gloas {state : BeaconState preset for
         withdrawnFrom_of_allBuilders three notBuilder] at total ⊢
       omega
 
-/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor.
-
-The floor is the smaller of its cap and its balance less what the queued partial withdrawals pay.
-
-Those are read as the payload reads them, after the withdrawals of builders.
-
-The validator lies in a registry of at most `2^40` entries, so no builder withdrawal names it. -/
+/-- From Gloas, the sweep leaves a validator that is not yet withdrawable at least a floor. -/
 theorem getExpectedWithdrawals_sweep_floor_builders {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (gloas : .glamsterdam ≤ fork)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected)
+    -- The registry holds at most `2^40` entries.
     (small : state.validators.data.size ≤ 2 ^ 40) {index : ValidatorIndex}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    -- It is not yet withdrawable.
     (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    -- Its balance is `balance`.
     (held : state.balances.data[index.toNat]? = some balance) :
+    -- The withdrawals of builders come first, from the next withdrawal index.
     ∃ builders next count partials next' count',
       getBuilderWithdrawals state gloas (state.nextWithdrawalIndex capella) #[] =
         .ok (builders, next, count) ∧
+      -- The queued partial withdrawals are read after them, as the payload reads them.
       getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
         .ok (partials, next', count') ∧
+      -- The floor is the lesser of its balance less what `partials` pays it, and its cap.
       min (balance.toNat - withdrawnFrom partials index)
           (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
+        -- The floor is at most its balance less what all expected withdrawals pay it.
         balance.toNat - withdrawnFrom expected.withdrawals index := by
+  -- No builder withdrawal names a validator of a registry of at most `2^40` entries.
   have notBuilder : isBuilderIndex index = false := isBuilderIndex_eq_false_of_lt (by
     have := (Array.getElem?_eq_some_iff.mp found).1
     omega)

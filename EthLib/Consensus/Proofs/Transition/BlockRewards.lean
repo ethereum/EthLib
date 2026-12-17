@@ -99,22 +99,23 @@ theorem foldlM_applySyncReward_balance {reward proposerReward : Gwei}
         rw [finalValue, firstValue]
         rfl
 
-/-- The reward of a sync committee member that signs, for one slot.
-
-It is the base reward per increment times the active increments, weighted by the sync weight.
-
-That product is divided by the weight denominator, the slots of an epoch and the committee size.
-
-Each division rounds down, and the base reward per increment rounds down too. -/
+/-- The reward of a sync committee member that signs, for one slot. -/
 theorem syncParticipantReward_ok {reward : Gwei}
+    -- The reward of a signing member is `reward`.
     (computed : syncParticipantReward state = .ok reward) :
+    -- The total active balance is `total`.
     ∃ total perIncrement, getTotalActiveBalance state = .ok total ∧
+      -- The base reward per increment is `perIncrement`.
       getBaseRewardPerIncrement preset total = .ok perIncrement ∧
+      -- It is the increment times the reward factor, over the root of the total, rounded down.
       perIncrement.toNat = preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         preset.BASE_REWARD_FACTOR.toNat / total.toNat.sqrt ∧
+      -- The reward is that times the active increments, weighted by the sync weight.
       reward.toNat = perIncrement.toNat *
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) * SYNC_REWARD_WEIGHT.toNat /
+          -- Rounding down, it is divided by the weight denominator and the slots of an epoch.
           WEIGHT_DENOMINATOR.toNat / preset.SLOTS_PER_EPOCH.toNat /
+            -- Rounding down, it is then divided by the committee size.
             preset.SYNC_COMMITTEE_SIZE.toNat := by
   simp only [syncParticipantReward, bind_ok_iff, liftAccessor_ok, liftArith,
     mapError_ok_iff] at computed
@@ -212,17 +213,20 @@ theorem processSyncAggregate_balance {config : Config} {checks : SignatureChecks
   rw [proposerRewardOk.2, scaledOk.2]
   rfl
 
-/-- When every member signed, the closed form of the sync rewards keeps or raises a balance.
-
-It adds at least the reward when a member has the index of that balance. -/
+/-- When every member signed, the closed form of the sync rewards keeps or raises a balance. -/
 private theorem le_foldl_syncReward_of_signed (reward proposerReward : Gwei)
     (chosen : ValidatorIndex) (j : Nat) :
+    -- Every member signed.
     ∀ {members : List (ValidatorIndex × Bool)} (start : Nat), (∀ m ∈ members, m.2 = true) →
+      -- The balance at position `j` after the rewards of the members, from `start`.
       let final := members.foldl (fun balance member =>
         if member.2 then balance + (if member.1.toNat = j then reward.toNat else 0) +
           (if chosen.toNat = j then proposerReward.toNat else 0)
         else if member.1.toNat = j then balance - reward.toNat else balance) start
-      start ≤ final ∧ ((∃ m ∈ members, m.1.toNat = j) → start + reward.toNat ≤ final)
+      -- The balance does not fall.
+      start ≤ final ∧
+        -- It gains at least the reward when a member is at `j`.
+        ((∃ m ∈ members, m.1.toNat = j) → start + reward.toNat ≤ final)
   | [], start, _ => ⟨Nat.le_refl start, fun ⟨_, absent, _⟩ => absurd absent List.not_mem_nil⟩
   | member :: members, start, signed => by
     obtain ⟨index, bit⟩ := member
@@ -310,24 +314,24 @@ def newFlagsNumerator (earned : List UInt64) (flags : ParticipationFlags) (base 
     if flag.val.toUInt64 ∈ earned ∧ hasFlag flags flag.val.toUInt64 = false then
       base.toNat * PARTICIPATION_FLAG_WEIGHTS[flag].toNat else 0).sum
 
-/-- Setting the flags of one attester in turn, with no flag twice in the list.
-
-A flag is set after the steps when it was set before, or when it is in the list and earned.
-
-The numerator gains the weighted base reward of each flag newly set, without overflow.
-
-Whether a flag is newly set is read from the flags before the first step. -/
+/-- Setting the flags of one attester in turn, with no flag twice in the list. -/
 private theorem foldlM_addFlagReward {total : Gwei} {earned : List UInt64}
     {index : ValidatorIndex} :
     ∀ {flagList : List (Fin PARTICIPATION_FLAG_WEIGHTS.length)} {flags flags' : ParticipationFlags}
+      -- No flag is twice in the list.
       {numerator numerator' : Gwei}, flagList.Nodup →
+      -- Setting the flags of the list in turn takes the flags and the numerator to new ones.
       flagList.foldlM (addFlagReward state total earned index) (flags, numerator) =
         .ok (flags', numerator') →
+      -- A flag is set after when it was set before, or when it is in the list and earned.
       (∀ flag, hasFlag flags' flag.val.toUInt64 = (hasFlag flags flag.val.toUInt64 ||
         decide (flag ∈ flagList ∧ flag.val.toUInt64 ∈ earned))) ∧
+      -- The base reward `base` is read whenever some flag of the list is newly set.
       ∃ base, (∀ flag ∈ flagList, flag.val.toUInt64 ∈ earned →
           hasFlag flags flag.val.toUInt64 = false → getBaseReward state total index = .ok base) ∧
+        -- The numerator gains `base` times the weight of each flag newly set, without overflow.
         numerator'.toNat = numerator.toNat + (flagList.map fun flag =>
+          -- A flag is newly set when it is earned and was not set before the first step.
           if flag.val.toUInt64 ∈ earned ∧ hasFlag flags flag.val.toUInt64 = false then
             base.toNat * PARTICIPATION_FLAG_WEIGHTS[flag].toNat else 0).sum
   | [], flags, flags', numerator, numerator', _, computed => by
@@ -512,46 +516,49 @@ private theorem foldlM_addAttesterFlags_full {total : Gwei} {earned : List UInt6
         omega
     · cases stepped
 
-/-- The flags of some attesters, each named once, set in turn.
-
-The flags of the other validators stay.
-
-The numerator gains, for each attester, the weighted base reward of each flag newly set.
-
-Whether a flag is newly set is read from the attester's flags before the attestation. -/
+/-- The flags of some attesters, each named once, set in turn. -/
 theorem foldlM_addAttesterFlags {total : Gwei} {earned : List UInt64} :
     ∀ {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
       {numerator : Gwei} {result : EpochParticipation preset fork × Gwei},
+      -- Each attester is named once.
       (attesters.map UInt64.toNat).Nodup →
+      -- Setting the flags of the attesters in turn gives `result`.
       attesters.foldlM (addAttesterFlags state total earned) (participation, numerator) =
         .ok result →
+      -- The flags of the other validators stay.
       (∀ i, (∀ attester ∈ attesters, attester.toNat ≠ i) →
         result.1.data[i]? = participation.data[i]?) ∧
+      -- Each attester has a share: its flags before the attestation and a base reward.
       ∃ shares : List (ValidatorIndex × ParticipationFlags × Gwei),
+        -- The shares name the attesters, in order.
         shares.map (·.1) = attesters ∧
+        -- The flags of each share are those of its attester before the attestation.
         (∀ share ∈ shares, participation.data[share.1.toNat]? = some share.2.1 ∧
+          -- If the attester earns a flag it lacks, its base reward is the one of the share.
           ∀ flag : Fin PARTICIPATION_FLAG_WEIGHTS.length, flag.val.toUInt64 ∈ earned →
             hasFlag share.2.1 flag.val.toUInt64 = false →
               getBaseReward state total share.1 = .ok share.2.2) ∧
+        -- The numerator gains, for each share, the weighted base reward of each new flag.
         result.2.toNat = numerator.toNat +
           (shares.map fun share => newFlagsNumerator earned share.2.1 share.2.2).sum := by
   intro attesters participation numerator result distinct computed
   obtain ⟨kept, shares, named, facts, -, sum⟩ := foldlM_addAttesterFlags_full distinct computed
   exact ⟨kept, shares, named, facts, sum⟩
 
-/-- After the flags of some attesters are set in turn, each attester holds its old flags.
-
-It also holds every flag that the attestation earns.
-
-Each attester must be named once. -/
+/-- After the flags of some attesters are set in turn, each attester holds its old flags. -/
 theorem foldlM_addAttesterFlags_hasFlag {total : Gwei} {earned : List UInt64}
     {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
     {numerator : Gwei} {result : EpochParticipation preset fork × Gwei}
+    -- Each attester is named once.
     (distinct : (attesters.map UInt64.toNat).Nodup)
+    -- Setting the flags of the attesters in turn gives `result`.
     (computed : attesters.foldlM (addAttesterFlags state total earned) (participation, numerator) =
       .ok result) :
+    -- Each attester has the flags `old` before.
     ∀ attester ∈ attesters, ∃ old new, participation.data[attester.toNat]? = some old ∧
+      -- It has the flags `new` after.
       result.1.data[attester.toNat]? = some new ∧
+      -- It holds a flag after exactly when it held it before or the attestation earns it.
       ∀ flag : Fin PARTICIPATION_FLAG_WEIGHTS.length, hasFlag new flag.val.toUInt64 =
         (hasFlag old flag.val.toUInt64 || decide (flag.val.toUInt64 ∈ earned)) := by
   intro attester member
