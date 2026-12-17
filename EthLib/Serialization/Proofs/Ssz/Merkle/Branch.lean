@@ -130,19 +130,26 @@ theorem isValidMerkleBranch_iff_verifyMerkleProof {leaf root : Vector UInt8 32}
     simp [count, same, -ByteArray.size_data, pure, Except.pure]
   · simp [count, throw, throwThe, MonadExceptOf.throw]
 
-/--
-Two valid branches at one depth, index and root open the same leaf, or expose a collision.
-
-The collision is two distinct 64-byte messages, one hashed in each climb, with one SHA-256 hash.
--/
-theorem isValidMerkleBranch_binding {leaf other root : Vector UInt8 32}
+/-- Two valid branches at one depth, index and root open the same leaf, or expose a collision. -/
+theorem isValidMerkleBranch_binding
+    -- Fix the two leaves, the root, the two branches, the depth and the index.
+    {leaf other root : Vector UInt8 32}
     {branch otherBranch : List (Vector UInt8 32)} {depth index : Nat}
+    -- The first leaf and its branch are valid against `root`.
     (first : isValidMerkleBranch leaf branch depth index root = true)
+    -- The other leaf and its branch are valid against `root`.
     (second : isValidMerkleBranch other otherBranch depth index root = true) :
+    -- Either the two leaves are equal.
     leaf = other ∨
+      -- Or a message `a` is one the climb of the first branch hashes.
       ∃ a ∈ branchMessages index 0 ⟨leaf.toArray⟩ (branch.map fun node => ⟨node.toArray⟩),
+      -- And a message `b` is one the climb of the other branch hashes.
       ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩ (otherBranch.map fun node => ⟨node.toArray⟩),
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- The two messages have 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- The two messages differ.
+        a ≠ b ∧
+        -- The two messages have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   obtain ⟨count, climbed⟩ := isValidMerkleBranch_eq_true_iff.mp first
   obtain ⟨otherCount, otherClimbed⟩ := isValidMerkleBranch_eq_true_iff.mp second
@@ -282,20 +289,30 @@ theorem isValidMerkleBranch_of_isValidNormalizedMerkleBranch {leaf root : Vector
   rw [two_pow_log2_add_mod (by omega : 1 ≤ gindex)]
   exact ((isValidNormalizedMerkleBranch_iff named).mp valid).2
 
-/-- Two normalized branches that verify at one index and one root open one leaf.
-
-Otherwise the search over the two climbs names two different 64-byte messages with one hash. -/
-theorem isValidNormalizedMerkleBranch_binding {leaf other root : Vector UInt8 32}
-    {branch otherBranch : List (Vector UInt8 32)} {gindex : Nat} (named : 2 ≤ gindex)
+/-- Two normalized branches at one index and one root open one leaf, or expose a collision. -/
+theorem isValidNormalizedMerkleBranch_binding
+    -- Fix the two leaves, the root, the two branches and the generalized index.
+    {leaf other root : Vector UInt8 32}
+    {branch otherBranch : List (Vector UInt8 32)} {gindex : Nat}
+    -- The generalized index names a node below the root.
+    (named : 2 ≤ gindex)
+    -- The first leaf and its normalized branch verify against `root`.
     (first : isValidNormalizedMerkleBranch leaf branch gindex root = .ok true)
+    -- The other leaf and its normalized branch verify against `root`.
     (second : isValidNormalizedMerkleBranch other otherBranch gindex root = .ok true) :
+    -- Either the two leaves are equal.
     leaf = other ∨ ∃ a b,
+      -- Or the search over both branches, without their extra front nodes, names `a` and `b`.
       findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨other.toArray⟩
           ((branch.drop (branch.length - Nat.log2 gindex)).map fun node => ⟨node.toArray⟩)
           ((otherBranch.drop (otherBranch.length - Nat.log2 gindex)).map
             fun node => ⟨node.toArray⟩) =
         some (a, b) ∧
-      a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+      -- The two messages have 64 bytes each.
+      a.size = 64 ∧ b.size = 64 ∧
+      -- The two messages differ.
+      a ≠ b ∧
+      -- The two messages have one SHA-256 digest.
       Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   have firstVerified := ((isValidNormalizedMerkleBranch_iff named).mp first).2
   have secondVerified := ((isValidNormalizedMerkleBranch_iff named).mp second).2

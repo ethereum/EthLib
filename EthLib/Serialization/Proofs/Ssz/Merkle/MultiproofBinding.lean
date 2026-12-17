@@ -107,13 +107,23 @@ private theorem accepted_of_verify {leaves proof : List Bytes} {indices : List N
     rfl
 
 /-- An accepted claim is read back from its nodes, with no node given above it, in the tree. -/
-private theorem Accepted.claim {leaves proof : List Bytes} {indices helpers : List Nat}
-    {root : Bytes} {height : Nat} (valid : Accepted leaves proof indices helpers root height)
-    {index : Nat} {value : Bytes} (member : (index, value) ∈ indices.zip leaves) :
+private theorem Accepted.claim
+    -- Fix the leaves, the proof nodes, the claimed and helper indices, the root and the height.
+    {leaves proof : List Bytes} {indices helpers : List Nat}
+    {root : Bytes} {height : Nat}
+    -- The multiproof gives the facts of acceptance in the tree of height `height`.
+    (valid : Accepted leaves proof indices helpers root height)
+    -- Fix an index and a value.
+    {index : Nat} {value : Bytes}
+    -- The request claims `value` at `index`.
+    (member : (index, value) ∈ indices.zip leaves) :
+    -- Looking up the claim's position among the given nodes finds `value`.
     (multiproofNodes height indices helpers leaves proof).lookup
         (gindexPosition height index) = some value ∧
+      -- Every given node at or above the claim's position is at that position.
       (∀ e ∈ multiproofNodes height indices helpers leaves proof,
         e.1.IsAncestor (gindexPosition height index) → e.1 = gindexPosition height index) ∧
+      -- The claim's position lies in the tree.
       InTree height (gindexPosition height index) := by
   have bounds := getHelperIndices_valid valid.helperIndices
   -- All indices of the request lie within the tree.
@@ -161,18 +171,27 @@ private theorem Accepted.claim {leaves proof : List Bytes} {indices helpers : Li
     rw [getHelperIndices_antichain valid.helperIndices index claimedIndex g gMember steps same.symm]
 
 /-- The search's two pairs are messages the verifiers hash, and they collide under SHA-256. -/
-private theorem collision_of_found {leftLeaves leftProof rightLeaves rightProof : List Bytes}
+private theorem collision_of_found
+    -- Fix the two multiproofs, their helper indices, their roots and the common height.
+    {leftLeaves leftProof rightLeaves rightProof : List Bytes}
     {leftIndices rightIndices leftHelpers rightHelpers : List Nat} {leftRoot rightRoot : Bytes}
     {height : Nat}
+    -- The left multiproof gives the facts of acceptance in the tree of height `height`.
     (left : Accepted leftLeaves leftProof leftIndices leftHelpers leftRoot height)
+    -- The right multiproof gives the facts of acceptance in the same tree.
     (right : Accepted rightLeaves rightProof rightIndices rightHelpers rightRoot height)
+    -- `c` is a candidate collision: two child pairs offered for one parent.
     {c : Collision Bytes}
+    -- The Merkle search over the two rebuilds returns the collision `c`.
     (found : Cryptography.Merkle.findMultiproofCollision sszNodeHash
       (multiproofNodes height leftIndices leftHelpers leftLeaves leftProof)
       (multiproofNodes height rightIndices rightHelpers rightLeaves rightProof) height 0 =
         some c) :
+    -- The joined left pair is a message the left verifier hashes.
     c.x.1 ++ c.x.2 ∈ verifiedMultiproofMessages leftLeaves leftProof leftIndices ∧
+      -- The joined right pair is a message the right verifier hashes.
       c.y.1 ++ c.y.2 ∈ verifiedMultiproofMessages rightLeaves rightProof rightIndices ∧
+      -- The two messages are different, have 64 bytes each and one SHA-256 digest.
       MessageCollision (c.x.1 ++ c.x.2) (c.y.1 ++ c.y.2) := by
   -- Each pair is one its own rebuild records.
   have leftRecorded := findMultiproofCollision_recorded sszNodeHash (fun _ a b => a ++ b) height 0
@@ -200,15 +219,22 @@ private theorem collision_of_found {leftLeaves leftProof rightLeaves rightProof 
 
 /-- Between accepted multiproofs, the search returns hashed messages that collide under SHA-256. -/
 theorem findMultiproofMessageCollision_valid
+    -- Fix the two multiproofs, their roots and the two messages.
     {leftLeaves leftProof rightLeaves rightProof : List Bytes} {leftIndices rightIndices : List Nat}
     {leftRoot rightRoot first second : Bytes}
+    -- The left multiproof is accepted against `leftRoot`.
     (leftAccepted : verifyMerkleMultiproof leftLeaves leftProof leftIndices leftRoot = .ok true)
+    -- The right multiproof is accepted against `rightRoot`.
     (rightAccepted :
       verifyMerkleMultiproof rightLeaves rightProof rightIndices rightRoot = .ok true)
+    -- The search over the two multiproofs returns the messages `first` and `second`.
     (found : findMultiproofMessageCollision leftLeaves leftProof leftIndices rightLeaves rightProof
       rightIndices = some (first, second)) :
+    -- The message `first` is one the left verifier hashes.
     first ∈ verifiedMultiproofMessages leftLeaves leftProof leftIndices ∧
+      -- The message `second` is one the right verifier hashes.
       second ∈ verifiedMultiproofMessages rightLeaves rightProof rightIndices ∧
+      -- The two messages are different, have 64 bytes each and one SHA-256 digest.
       MessageCollision first second := by
   obtain ⟨leftHelpers, left⟩ := accepted_of_verify leftAccepted
     (Nat.le_max_left (gindexHeight leftIndices) (gindexHeight rightIndices))
@@ -219,21 +245,29 @@ theorem findMultiproofMessageCollision_valid
   cases pair
   exact collision_of_found left right hc
 
-/-- Two accepted requests for one root agree where they both claim a position.
-
-Otherwise the search over the two rebuilds finds a SHA-256 collision. -/
+/-- Two accepted requests for one root agree at every position both claim, or expose a collision. -/
 theorem verifyMerkleMultiproof_overlap_binding
+    -- Fix the two multiproofs, the root, the two claimed values and the shared index.
     {leftLeaves leftProof rightLeaves rightProof : List Bytes}
     {leftIndices rightIndices : List Nat} {root firstValue secondValue : Bytes} {index : Nat}
+    -- The left multiproof is accepted against `root`.
     (leftAccepted : verifyMerkleMultiproof leftLeaves leftProof leftIndices root = .ok true)
+    -- The right multiproof is accepted against `root`.
     (rightAccepted : verifyMerkleMultiproof rightLeaves rightProof rightIndices root = .ok true)
+    -- The left request claims `firstValue` at `index`.
     (leftClaim : (index, firstValue) ∈ leftIndices.zip leftLeaves)
+    -- The right request claims `secondValue` at `index`.
     (rightClaim : (index, secondValue) ∈ rightIndices.zip rightLeaves) :
+    -- Either the two claimed values are equal.
     firstValue = secondValue ∨
+      -- Or the search over the two rebuilds returns two messages `first` and `second`.
       ∃ first second, findMultiproofMessageCollision leftLeaves leftProof leftIndices
           rightLeaves rightProof rightIndices = some (first, second) ∧
+        -- The message `first` is one the left verifier hashes.
         first ∈ verifiedMultiproofMessages leftLeaves leftProof leftIndices ∧
+        -- The message `second` is one the right verifier hashes.
         second ∈ verifiedMultiproofMessages rightLeaves rightProof rightIndices ∧
+        -- The two messages are different, have 64 bytes each and one SHA-256 digest.
         MessageCollision first second := by
   -- Compare both rebuilds in the tree as deep as the deeper request.
   obtain ⟨leftHelpers, left⟩ := accepted_of_verify leftAccepted
@@ -251,18 +285,25 @@ theorem verifyMerkleMultiproof_overlap_binding
     simp only [findMultiproofMessageCollision, left.helperIndices, right.helperIndices, hc,
       Option.map_some]
 
-/-- Two accepted multiproofs for the same positions bind every claimed value.
-
-Otherwise the search over the two rebuilds finds a SHA-256 collision. -/
-theorem verifyMerkleMultiproof_binding {leftLeaves leftProof rightLeaves rightProof : List Bytes}
+/-- Accepted multiproofs for the same positions and root bind the leaves, or expose a collision. -/
+theorem verifyMerkleMultiproof_binding
+    -- Fix the two multiproofs, their shared indices and the root.
+    {leftLeaves leftProof rightLeaves rightProof : List Bytes}
     {indices : List Nat} {root : Bytes}
+    -- The left multiproof is accepted against `root`.
     (leftAccepted : verifyMerkleMultiproof leftLeaves leftProof indices root = .ok true)
+    -- The right multiproof is accepted against `root`.
     (rightAccepted : verifyMerkleMultiproof rightLeaves rightProof indices root = .ok true) :
+    -- Either the two lists of leaves are equal.
     leftLeaves = rightLeaves ∨
+      -- Or the search over the two rebuilds returns two messages `first` and `second`.
       ∃ first second, findMultiproofMessageCollision leftLeaves leftProof indices
           rightLeaves rightProof indices = some (first, second) ∧
+        -- The message `first` is one the left verifier hashes.
         first ∈ verifiedMultiproofMessages leftLeaves leftProof indices ∧
+        -- The message `second` is one the right verifier hashes.
         second ∈ verifiedMultiproofMessages rightLeaves rightProof indices ∧
+        -- The two messages are different, have 64 bytes each and one SHA-256 digest.
         MessageCollision first second := by
   -- Equal request positions give equal list lengths, so unequal claims differ at some position.
   obtain ⟨_, left⟩ := accepted_of_verify leftAccepted (Nat.le_refl _)

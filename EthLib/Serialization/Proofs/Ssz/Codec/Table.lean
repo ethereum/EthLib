@@ -92,21 +92,24 @@ private theorem readUint_offset (front rest : Bytes) {start : Nat}
   simpa using (readUint_append front _ 0 bytesPerOffset).trans
     (readUint_uintBytes_prefix rest _ _ bound)
 
-/--
-The fixed part reads back the slots that wrote it.
-
-The front is what already lies behind the read, which is how the induction moves along without the bounds it checks against changing.
--/
+/-- The fixed part reads back the slots that wrote it. -/
 theorem readSlots_headOf :
+    -- Take any field types and parts, the bytes before and after the fixed part, and a body start.
     ∀ (fields : List Desc) (parts : List Bytes) (front bodies : Bytes) (bodyStart : Nat),
+      -- There are as many parts as fields.
       fields.length = parts.length →
+      -- Each part of a fixed-size field is as long as that size.
       (∀ pair ∈ fields.zip parts, ∀ width, pair.1.fixedSize = some width → pair.2.size = width) →
+      -- The body start plus the length of the bodies is less than 2^32.
       bodyStart + bodyWidth (slotsOf fields parts) < 2 ^ (8 * bytesPerOffset) →
+      -- The fields are read from the end of `front`, over the fixed part and then `bodies`.
       readSlots fields (front ++ (headOf bodyStart (slotsOf fields parts) ++ bodies))
           front.size
+        -- The read gives the expected slots and stops at the end of the fixed part.
         = .ok (expectedSlots bodyStart fields parts,
             front.size + headWidth (slotsOf fields parts)) := by
   intro fields
+  -- The front is what already lies behind the read, so the bounds the read checks never change.
   induction fields with
   | nil =>
     intro parts front bodies bodyStart _ _ _

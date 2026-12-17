@@ -71,24 +71,34 @@ instance [CountsBounded α] : AlwaysSized α :=
 theorem hashTreeRoot_bytes32 (root : Vector UInt8 32) : hashTreeRoot root = .ok root :=
   hashTreeRoot_ok_iff.mpr (hashTreeRoot_chunk (by simp [bytesPerChunk]))
 
-/--
-Two values with one root are equal, or a search finds a SHA-256 collision.
-
-The search compares the hash inputs of the two root computations.
-
-It returns two different 64-byte messages with one digest, one hashed in each computation.
-
-Every variable-size count in either value must fit the 256-bit word mixed into its root.
--/
-theorem hashTreeRoot_binding {a b : α} {root : Vector UInt8 32}
+/-- Two values with one root are equal, or a search finds a SHA-256 collision. -/
+theorem hashTreeRoot_binding
+    -- Fix two values `a` and `b` and a 32-byte root.
+    {a b : α} {root : Vector UInt8 32}
+    -- Every variable-size count in `a` fits the 256-bit word mixed into its root.
     (leftSized : CommitmentSized (desc α) (toValue a))
+    -- Every variable-size count in `b` fits the 256-bit word mixed into its root.
     (rightSized : CommitmentSized (desc α) (toValue b))
-    (left : hashTreeRoot a = .ok root) (right : hashTreeRoot b = .ok root) :
-    a = b ∨ ∃ leftTree rightTree,
-      valueTree (desc α) (toValue a) = .ok leftTree ∧
-      valueTree (desc α) (toValue b) = .ok rightTree ∧
-      ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
-        x ∈ leftTree.messages ∧ y ∈ rightTree.messages ∧ MessageCollision x y := by
+    -- The root of `a` is `root`.
+    (left : hashTreeRoot a = .ok root)
+    -- The root of `b` is `root` too.
+    (right : hashTreeRoot b = .ok root) :
+    -- Either the two values are equal.
+    a = b ∨
+      -- Or there are two root computations `leftTree` and `rightTree`.
+      ∃ leftTree rightTree,
+        -- The value `a` expands to the root computation `leftTree`.
+        valueTree (desc α) (toValue a) = .ok leftTree ∧
+        -- The value `b` expands to the root computation `rightTree`.
+        valueTree (desc α) (toValue b) = .ok rightTree ∧
+        -- The search over the hash inputs of the two computations returns `x` and `y`.
+        ∃ x y, findMessageCollision leftTree.messages rightTree.messages = some (x, y) ∧
+          -- The message `x` is hashed in the computation of `a`.
+          x ∈ leftTree.messages ∧
+          -- The message `y` is hashed in the computation of `b`.
+          y ∈ rightTree.messages ∧
+          -- The messages are different, 64 bytes each, with one SHA-256 digest.
+          MessageCollision x y := by
   rcases Ssz.hashTreeRoot_binding LawfulSszType.wellFormed (LawfulSszType.fits a)
       (LawfulSszType.fits b) leftSized rightSized (hashTreeRoot_ok_iff.mp left)
       (hashTreeRoot_ok_iff.mp right) with same | collision

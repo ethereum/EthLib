@@ -8,22 +8,34 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.ProgressiveClosure
 
 namespace EthLib.Serialization.Ssz
 
+/-- Reads built from a closed contents tree, with an optional word mixed in, are closed. -/
 private theorem assemble_closed
+    -- `read` reads nodes by index, and `contents` reads the contents tree by index and depth.
     (read : Nat → Except Err Bytes) (contents : Nat → Nat → Except Err Bytes)
+    -- `word` is an optional word to mix in, and `root` is the root of the contents.
     (word : Option Bytes) (root : Bytes)
+    -- The read at index 1 gives the root, hashed with the word when there is one.
     (rootRead : read 1 = .ok (match word with
       | none => root | some mixed => combine root mixed))
+    -- The contents read at depth 0 gives the root, for every index.
     (contentsRoot : ∀ index, contents index 0 = .ok root)
+    -- Each contents read at a positive depth hashes with its sibling into its parent one level up.
     (contentsClosed : ∀ index depth, 0 < depth → ∀ node, contents index depth = .ok node →
       ∃ parent sibling, contents (index / 2) (depth - 1) = .ok parent ∧
         contents (gindexSibling index) depth = .ok sibling ∧
         parent = if index % 2 = 0 then combine node sibling else combine sibling node)
+    -- Each read below the root is a contents read, or the word to the right of the root.
     (reads : ∀ index, 2 ≤ index → read index = match word with
+      -- With no word, the read is the contents read at the depth of the index.
       | none => contents index (Nat.log2 index)
       | some mixed =>
+        -- With a word, a first turn to the right gives the word at depth 1 and fails deeper.
         if gindexBit index (Nat.log2 index - 1) then
           if Nat.log2 index - 1 = 0 then .ok mixed else .error .pathIntoMixin
-        else contents index (Nat.log2 index - 1)) : WalkerClosed read := by
+        -- A first turn to the left gives the contents read one level less deep.
+        else contents index (Nat.log2 index - 1)) :
+    -- Every non-root read exposes its sibling and their parent.
+    WalkerClosed read := by
   -- Parent and sibling indices preserve the leading path except at the single mixing boundary.
   intro index node named readNode
   have depth := gindexDepthOf_parent named

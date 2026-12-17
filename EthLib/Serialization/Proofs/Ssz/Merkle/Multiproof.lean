@@ -85,13 +85,23 @@ theorem multiproofNodes_eq {indices helpers : List Nat} {leaves proof : List Byt
   rw [multiproofNodes, List.map_append, List.zip_append (by simp [leafCount]), back]
 
 /-- The SSZ multiproof root, read through the Merkle rebuild of its nodes. -/
-theorem calculateMultiMerkleRootUnchecked_eq {indices helpers : List Nat}
-    {leaves proof : List Bytes} (built : getHelperIndices indices = .ok helpers)
-    (leafCount : leaves.length = indices.length) (proofCount : proof.length = helpers.length) :
+theorem calculateMultiMerkleRootUnchecked_eq
+    -- Fix the claimed indices, the helper indices, the leaves and the proof nodes.
+    {indices helpers : List Nat}
+    {leaves proof : List Bytes}
+    -- Computing the helper indices of the claimed indices gives `helpers`.
+    (built : getHelperIndices indices = .ok helpers)
+    -- There is one leaf per claimed index.
+    (leafCount : leaves.length = indices.length)
+    -- There is one proof node per helper index.
+    (proofCount : proof.length = helpers.length) :
+    -- The multiproof root is the Merkle rebuild of the nodes, in the tree as deep as the indices.
     calculateMultiMerkleRootUnchecked leaves proof indices =
       match (rebuild sszNodeHash (multiproofNodes (gindexHeight indices) indices helpers leaves
           proof) (gindexHeight indices)).run with
+      -- A rebuilt root is returned.
       | some root => .ok root
+      -- A rebuild that finds no root gives the error of an incomplete proof.
       | none => .error .proofIncomplete := by
   obtain ⟨accepted, shape⟩ := getHelperIndices_ok built
   -- The checks pass, and the helper positions have as many entries as the helper indices.
@@ -161,15 +171,24 @@ theorem calculateMultiMerkleRootUnchecked_complete {leaves proof : List Bytes}
   simp [rebuilt]
 
 /-- A successful reconstruction agrees with the finite tree supplying its nodes. -/
-theorem calculateMultiMerkleRootUnchecked_agrees {tree : Nat → Bytes}
+theorem calculateMultiMerkleRootUnchecked_agrees
+    -- `tree` gives the node at each generalized index.
+    {tree : Nat → Bytes}
+    -- Fix the leaves, the proof nodes, the claimed indices and the helper indices.
     {leaves proof : List Bytes} {indices helpers : List Nat}
+    -- Computing the helper indices of the claimed indices gives `helpers`.
     (helperIndices : getHelperIndices indices = .ok helpers)
+    -- Each leaf is the node of the tree at its claimed index.
     (leafValues : NodesAgree tree (indices.zip leaves))
+    -- Each proof node is the node of the tree at its helper index.
     (proofValues : NodesAgree tree (helpers.zip proof))
+    -- Each parent is the hash of its children, for children no deeper than the deepest given node.
     (parents : ParentsAgree tree
       (((indices.zip leaves ++ helpers.zip proof).map fun pair => gindexDepthOf
           pair.1).foldl max 0))
+    -- The rebuild from these nodes succeeds with a root `root`.
     {root : Bytes} (built : calculateMultiMerkleRootUnchecked leaves proof indices = .ok root) :
+    -- That root is the root of the tree.
     root = tree 1 := by
   -- The counts were checked before the rebuild.
   obtain ⟨helpers', again, leafCount, proofCount, rebuilt⟩ :=
@@ -221,15 +240,24 @@ theorem calculateMultiMerkleRootUnchecked_agrees {tree : Nat → Bytes}
   simpa [H, positionGindex] using same
 
 /-- An accepted multiproof names the root of the finite tree supplying its nodes. -/
-theorem verifyMerkleMultiproof_agrees {tree : Nat → Bytes}
+theorem verifyMerkleMultiproof_agrees
+    -- `tree` gives the node at each generalized index.
+    {tree : Nat → Bytes}
+    -- Fix the leaves, the proof nodes, the claimed indices and the helper indices.
     {leaves proof : List Bytes} {indices helpers : List Nat}
+    -- Computing the helper indices of the claimed indices gives `helpers`.
     (helperIndices : getHelperIndices indices = .ok helpers)
+    -- Each leaf is the node of the tree at its claimed index.
     (leafValues : NodesAgree tree (indices.zip leaves))
+    -- Each proof node is the node of the tree at its helper index.
     (proofValues : NodesAgree tree (helpers.zip proof))
+    -- Each parent is the hash of its children, for children no deeper than the deepest given node.
     (parents : ParentsAgree tree
       (((indices.zip leaves ++ helpers.zip proof).map fun pair => gindexDepthOf
           pair.1).foldl max 0))
+    -- The multiproof is accepted against `root`.
     {root : Bytes} (accepted : verifyMerkleMultiproof leaves proof indices root = .ok true) :
+    -- That root is the root of the tree.
     root = tree 1 := by
   -- Width checks can reject a proof, but only reconstruction can accept its root.
   unfold verifyMerkleMultiproof calculateMultiMerkleRoot at accepted

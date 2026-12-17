@@ -15,12 +15,19 @@ def WalkerClosed (read : Nat → Except Err Bytes) : Prop :=
       read (gindexSibling index) = .ok sibling ∧
       parent = if index % 2 = 0 then combine node sibling else combine sibling node
 
+/-- Below the top of a tree over the leaves, a node and its sibling hash into their parent. -/
 private theorem boundedTreeNode_parent (chunks : Array Bytes) (height index depth start : Nat)
-    (positive : 0 < depth) (inside : depth ≤ height) :
+    -- The depth is positive.
+    (positive : 0 < depth)
+    -- The depth is at most the height.
+    (inside : depth ≤ height) :
+    -- The parent, at index `index / 2` one level up, is the hash of the node and its sibling.
     boundedTreeNode chunks height (index / 2) (depth - 1) start =
+      -- An even index is a left child, so the node comes first.
       if index % 2 = 0 then
         combine (boundedTreeNode chunks height index depth start)
           (boundedTreeNode chunks height (gindexSibling index) depth start)
+      -- An odd index is a right child, so its sibling comes first.
       else combine (boundedTreeNode chunks height (gindexSibling index) depth start)
         (boundedTreeNode chunks height index depth start) := by
   -- Parity identifies the current child and the other half of its parent's interval.
@@ -36,14 +43,24 @@ private theorem boundedTreeNode_parent (chunks : Array Bytes) (height index dept
 
 /-- A successful bounded read has a sibling and parent whenever nested values do. -/
 theorem boundedNode_closed (layout : MerkleLayout) (budget : Nat) (chunks : Array Bytes)
+    -- The leaves of the layout, as nodes, are `chunks`.
     (materialized : layoutChunksAt budget layout = .ok chunks)
+    -- Each nested child has nesting at most `budget`, and its node reads expose parent and sibling.
     (children : ∀ slots, layout.leaves = .nested slots → ∀ child inner,
       some (child, inner) ∈ slots → child.nesting ≤ budget ∧ WalkerClosed (nodeRoot child inner))
-    (index depth start capacity : Nat) (positive : 0 < depth)
+    -- Fix a node index, a depth, the first leaf position and the leaf capacity.
+    (index depth start capacity : Nat)
+    -- The depth is positive.
+    (positive : 0 < depth)
+    -- The bounded read at `index` and `depth` gives `node`.
     (node : Bytes) (read : boundedNode budget layout index depth start capacity = .ok node) :
+    -- There are a parent and a sibling.
     ∃ parent sibling,
+      -- The read at `index / 2`, one level up, gives the parent.
       boundedNode budget layout (index / 2) (depth - 1) start capacity = .ok parent ∧
+      -- The read at the sibling index, at the same depth, gives the sibling.
       boundedNode budget layout (gindexSibling index) depth start capacity = .ok sibling ∧
+      -- The parent is the hash of the node and its sibling, the left child first.
       parent = if index % 2 = 0 then combine node sibling else combine sibling node := by
   -- Above leaf depth, all three reads are materialized binary intervals.
   -- Every interval read uses the same fully materialized leaves as the original value root.

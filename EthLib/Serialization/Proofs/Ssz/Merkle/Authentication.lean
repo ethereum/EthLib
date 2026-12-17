@@ -70,19 +70,32 @@ theorem findBranchCollision_self (index level : Nat) (node : Bytes) (proof : Lis
   rw [Cryptography.Merkle.findCollision_self]
   rfl
 
-/-- Between branches of complete nodes, the search returns two different 64-byte messages.
-
-They have one digest.
-
-It needs every digest of the hash to have 32 bytes. -/
-theorem findBranchCollision_valid_of_width (hash : ByteArray → ByteArray)
-    (width : ∀ x, (hash x).size = 32) {index level : Nat} {left right : Bytes}
+/-- Between branches of complete nodes, the search returns two different 64-byte messages. -/
+theorem findBranchCollision_valid_of_width
+    -- `hash` is the node hash.
+    (hash : ByteArray → ByteArray)
+    -- Every digest of the hash has 32 bytes.
+    (width : ∀ x, (hash x).size = 32)
+    -- Fix the index, the starting level, the two starting nodes, their branches and two messages.
+    {index level : Nat} {left right : Bytes}
     {leftProof rightProof : List Bytes} {a b : Bytes}
-    (leftWidth : left.size = bytesPerChunk) (rightWidth : right.size = bytesPerChunk)
+    -- The left starting node is one 32-byte chunk.
+    (leftWidth : left.size = bytesPerChunk)
+    -- The right starting node is one 32-byte chunk.
+    (rightWidth : right.size = bytesPerChunk)
+    -- Every node of the left branch is one 32-byte chunk.
     (leftWidths : ∀ node ∈ leftProof, node.size = bytesPerChunk)
+    -- Every node of the right branch is one 32-byte chunk.
     (rightWidths : ∀ node ∈ rightProof, node.size = bytesPerChunk)
+    -- The search over the two branches returns the messages `a` and `b`.
     (found : findBranchCollision index level left right leftProof rightProof hash = some (a, b)) :
-    a.size = 2 * bytesPerChunk ∧ b.size = 2 * bytesPerChunk ∧ a ≠ b ∧
+    -- The message `a` has 64 bytes.
+    a.size = 2 * bytesPerChunk ∧
+      -- The message `b` has 64 bytes.
+      b.size = 2 * bytesPerChunk ∧
+      -- The two messages differ.
+      a ≠ b ∧
+      -- The two messages have one digest.
       hash a = hash b := by
   -- The two messages are those of a node collision.
   obtain ⟨c, hc, pair⟩ := Option.map_eq_some_iff.mp found
@@ -102,16 +115,28 @@ theorem findBranchCollision_valid_of_width (hash : ByteArray → ByteArray)
   · -- The two pairs hash to one parent, which is the digest of their messages.
     exact joined
 
-/-- Between branches of complete nodes, the search returns two different 64-byte messages.
-
-They have one SHA-256 digest. -/
-theorem findBranchCollision_valid {index level : Nat} {left right : Bytes}
+/-- Between branches of complete nodes, the search returns two different 64-byte messages. -/
+theorem findBranchCollision_valid
+    -- Fix the index, the starting level, the two starting nodes, their branches and two messages.
+    {index level : Nat} {left right : Bytes}
     {leftProof rightProof : List Bytes} {a b : Bytes}
-    (leftWidth : left.size = bytesPerChunk) (rightWidth : right.size = bytesPerChunk)
+    -- The left starting node is one 32-byte chunk.
+    (leftWidth : left.size = bytesPerChunk)
+    -- The right starting node is one 32-byte chunk.
+    (rightWidth : right.size = bytesPerChunk)
+    -- Every node of the left branch is one 32-byte chunk.
     (leftWidths : ∀ node ∈ leftProof, node.size = bytesPerChunk)
+    -- Every node of the right branch is one 32-byte chunk.
     (rightWidths : ∀ node ∈ rightProof, node.size = bytesPerChunk)
+    -- The search with SHA-256 over the two branches returns the messages `a` and `b`.
     (found : findBranchCollision index level left right leftProof rightProof = some (a, b)) :
-    a.size = 2 * bytesPerChunk ∧ b.size = 2 * bytesPerChunk ∧ a ≠ b ∧
+    -- The message `a` has 64 bytes.
+    a.size = 2 * bytesPerChunk ∧
+      -- The message `b` has 64 bytes.
+      b.size = 2 * bytesPerChunk ∧
+      -- The two messages differ.
+      a ≠ b ∧
+      -- The two messages have one SHA-256 digest.
       Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b :=
   findBranchCollision_valid_of_width _ Cryptography.Hash.Sha256.hash_size leftWidth rightWidth
     leftWidths rightWidths found
@@ -223,18 +248,28 @@ theorem calculateMerkleRootUnchecked_shape {leaf root : Bytes} {proof : List Byt
     · simp only [pure, Except.pure, Except.ok.injEq] at built
       exact ⟨by simp_all, built⟩
 
-/-- Conflicting accepted openings at one index expose a collision of two 64-byte SHA-256 messages.
-
-They are the messages the search returns, and each is one its own branch hashes.
-
-No injectivity or collision-resistance axiom is assumed. -/
-theorem verifyMerkleProof_binding {left right root : Bytes} {leftProof rightProof : List Bytes}
-    {index : Nat} (first : verifyMerkleProof left leftProof index root = .ok true)
+/-- Conflicting accepted openings at one index expose a collision of two 64-byte messages. -/
+theorem verifyMerkleProof_binding
+    -- Fix the two leaves, the root, the two branches and the generalized index.
+    {left right root : Bytes} {leftProof rightProof : List Bytes}
+    {index : Nat}
+    -- The left leaf and its branch are accepted against `root` at `index`.
+    (first : verifyMerkleProof left leftProof index root = .ok true)
+    -- The right leaf and its branch are accepted against `root` at `index`.
     (second : verifyMerkleProof right rightProof index root = .ok true) :
+    -- Either the two leaves are equal.
     left = right ∨
+      -- Or the search from the leaves returns two messages `a` and `b`.
       ∃ a b, findBranchCollision index 0 left right leftProof rightProof = some (a, b) ∧
-        a ∈ branchMessages index 0 left leftProof ∧ b ∈ branchMessages index 0 right rightProof ∧
-        a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+        -- The message `a` is one the left branch hashes.
+        a ∈ branchMessages index 0 left leftProof ∧
+        -- The message `b` is one the right branch hashes.
+        b ∈ branchMessages index 0 right rightProof ∧
+        -- The two messages have 64 bytes each.
+        a.size = 64 ∧ b.size = 64 ∧
+        -- The two messages differ.
+        a ≠ b ∧
+        -- The two messages have one SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   -- Acceptance supplies the widths and common branch depth required by collision extraction.
   obtain ⟨leftWidth, leftWidths, leftBuilt⟩ := (verifyMerkleProof_eq_true_iff ..).mp first
@@ -242,7 +277,7 @@ theorem verifyMerkleProof_binding {left right root : Bytes} {leftProof rightProo
   -- A shared generalized index gives equal branch depths even when sibling bytes differ.
   obtain ⟨leftLength, leftRoot⟩ := calculateMerkleRootUnchecked_shape leftBuilt
   obtain ⟨rightLength, rightRoot⟩ := calculateMerkleRootUnchecked_shape rightBuilt
-  -- Compare the two actual upward computations without assuming hash injectivity.
+  -- Compare the two upward computations, with no injectivity or collision-resistance axiom.
   rcases climbBranch_binding (leftLength.trans rightLength.symm)
       (leftRoot.trans rightRoot.symm) with
     leaves | found

@@ -39,18 +39,30 @@ theorem ParentsAgree.branchConsistent {tree : Nat → Bytes} {height index : Nat
     simpa [gindexParent, gindexSibling_half] using parent
 
 /-- A claim read from a finite tree also has a valid single-branch opening. -/
-theorem multiproof_claim_verifies {tree : Nat → Bytes}
+theorem multiproof_claim_verifies
+    -- `tree` gives the node at each generalized index.
+    {tree : Nat → Bytes}
+    -- Fix the leaves, the proof nodes, the claimed indices, the helper indices and the root.
     {leaves proof : List Bytes} {indices helpers : List Nat} {root : Bytes}
+    -- Computing the helper indices of the claimed indices gives `helpers`.
     (helperIndices : getHelperIndices indices = .ok helpers)
+    -- Each leaf is the node of the tree at its claimed index.
     (leafValues : NodesAgree tree (indices.zip leaves))
+    -- Each proof node is the node of the tree at its helper index.
     (proofValues : NodesAgree tree (helpers.zip proof))
+    -- Each parent is the hash of its children, for children no deeper than the deepest given node.
     (parents : ParentsAgree tree
       (((indices.zip leaves ++ helpers.zip proof).map fun pair => gindexDepthOf
           pair.1).foldl max 0))
+    -- Every node of the tree is one 32-byte chunk.
     (widths : ∀ index, (tree index).size = bytesPerChunk)
+    -- The multiproof is accepted against `root`.
     (accepted : verifyMerkleMultiproof leaves proof indices root = .ok true)
+    -- `index` is one of the claimed indices.
     {index : Nat} (claimed : index ∈ indices) :
+    -- Computing the branch indices of `index` gives some `branch`.
     ∃ branch, getBranchIndices index = .ok branch ∧
+      -- The node of the tree at `index`, with the tree's nodes on that branch, verifies.
       verifyMerkleProof (tree index) (branch.map tree) index root = .ok true := by
   -- The accepted multiproof fixes the root, while the selected path supplies its single-branch opening.
   have valid := (getHelperIndices_frontier helperIndices).2.1 index claimed
