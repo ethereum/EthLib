@@ -128,18 +128,21 @@ theorem statusVerdict_eq_otherFinalized_iff {root : Root} :
     rw [statusVerdict_of_getCheckpointBlock same notLater notGenesis walk]
     simp [other]
 
-/-- A peer that sends the local fork digest and the local finalized checkpoint is kept.
-
-The local finalized block is at or before the start of its epoch.
-
-That holds in a store from genesis or from an anchor at the start of an epoch. -/
+/-- A peer that sends the local fork digest and the local finalized checkpoint is kept. -/
 theorem statusVerdict_of_own {block : BeaconBlock preset storeFork} {start : Slot}
+    -- The peer sends the local fork digest.
     (same : peer.forkDigest = localDigest)
+    -- The peer sends the epoch of the local finalized checkpoint.
     (epoch : peer.finalizedEpoch = store.finalizedCheckpoint.epoch)
+    -- The peer sends the root of the local finalized checkpoint.
     (root : peer.finalizedRoot = store.finalizedCheckpoint.root)
+    -- The store holds the block `block` at that root.
     (held : store.blocks[store.finalizedCheckpoint.root]? = some block)
+    -- The finalized epoch starts at the slot `start`.
     (startSlot : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok start)
+    -- The block is at or before that slot, as in a store from genesis or from an epoch start.
     (early : block.slot ≤ start) :
+    -- The verdict on the peer is to keep it.
     statusVerdict localDigest store peer = .ok .keep := by
   by_cases genesis : peer.finalizedEpoch = GENESIS_EPOCH ∧ peer.finalizedRoot = Base.ZERO_HASH
   · exact statusVerdict_of_genesis same genesis.1 genesis.2

@@ -167,21 +167,22 @@ theorem signingValue_inj {first second : Value} {firstDomain secondDomain : Doma
       first = second ∧ firstDomain = secondDomain := by
   simp [signingValue, Vector.toArray_inj]
 
-/-- Two different pairs of an object and a domain with one signing root have one root of two values.
-
-The two values are the signing data of the pairs, with each object in place of its root.
-
-They differ, and the root of each is the signing root.
-
-It needs the type of the objects to be lawful. -/
+/-- Two different object and domain pairs with one signing root have one root of two values. -/
 theorem signingValues_of_computeSigningRoot_eq {α : Type} [SszType α] [LawfulSszType α]
+    -- Two objects of a lawful type, two domains and a root.
     {first second : α} {firstDomain secondDomain : Domain} {root : Root}
+    -- The two pairs of an object and a domain differ.
     (differ : (first, firstDomain) ≠ (second, secondDomain))
+    -- The first pair has the signing root `root`.
     (firstSigned : computeSigningRoot first firstDomain = .ok root)
+    -- The second pair has the same signing root.
     (secondSigned : computeSigningRoot second secondDomain = .ok root) :
+    -- The signing data of the pairs, with each object in place of its root, differ.
     signingValue (toValue first) firstDomain ≠ signingValue (toValue second) secondDomain ∧
+      -- The root of the first is the signing root.
       Serialization.Ssz.hashTreeRoot (signingShape (desc α))
           (signingValue (toValue first) firstDomain) = .ok ⟨root.toArray⟩ ∧
+      -- The root of the second is the signing root.
       Serialization.Ssz.hashTreeRoot (signingShape (desc α))
           (signingValue (toValue second) secondDomain) = .ok ⟨root.toArray⟩ := by
   rw [computeSigningRoot_eq_hashTreeRoot] at firstSigned secondSigned
@@ -213,22 +214,25 @@ So they hold the messages of the tree of the object too. -/
 def signingMessages {α : Type} [SszType α] (object : α) (domain : Domain) : List Bytes :=
   valueMessages (signingShape (desc α)) (signingValue (toValue object) domain)
 
-/-- Two different objects of one type have two different signing roots, or SHA-256 collides.
-
-The collision is between messages of their two signing roots.
-
-The domains may differ.
-
-It needs every variable-size count in both objects to fit its 256-bit word, and a lawful type. -/
+/-- Two different objects of one type have two different signing roots, or SHA-256 collides. -/
 theorem computeSigningRoot_ne_or_collision {α : Type} [SszType α] [LawfulSszType α]
+    -- Two objects of a lawful type, in two domains that may differ.
     {first second : α}
     {firstDomain secondDomain : Domain} {firstRoot secondRoot : Root}
+    -- Every variable-size count in the first object fits its 256-bit word.
     (firstSized : CommitmentSized (desc α) (toValue first))
+    -- Every variable-size count in the second object fits its 256-bit word.
     (secondSized : CommitmentSized (desc α) (toValue second))
+    -- The two objects differ.
     (differ : first ≠ second)
+    -- The first object in the first domain has the signing root `firstRoot`.
     (firstSigned : computeSigningRoot first firstDomain = .ok firstRoot)
+    -- The second object in the second domain has the signing root `secondRoot`.
     (secondSigned : computeSigningRoot second secondDomain = .ok secondRoot) :
-    firstRoot ≠ secondRoot ∨ ∃ x ∈ signingMessages first firstDomain,
+    -- The two signing roots differ.
+    firstRoot ≠ secondRoot ∨
+      -- Or a message of the first signing root collides with one of the second.
+      ∃ x ∈ signingMessages first firstDomain,
       ∃ y ∈ signingMessages second secondDomain, MessageCollision x y := by
   by_cases same : firstRoot = secondRoot
   · subst same
@@ -287,18 +291,25 @@ private theorem signingData_commitmentSized (data : SigningData) :
   repeat' rcases member with rfl | member
   all_goals exact .byteVector _ _
 
-/-- Two objects signed in two different domains have different signing roots, or SHA-256 collides.
-
-The objects may be of two types, and the collision is between messages of their signing data. -/
+/-- Objects signed in two different domains have different signing roots, or SHA-256 collides. -/
 theorem computeSigningRoot_ne_or_collision_of_domain_ne {α β : Type} [SszType α]
+    -- The two objects may be of two types.
     [SszType β] {first : α} {second : β} {firstDomain secondDomain : Domain}
     {firstObjectRoot secondObjectRoot firstRoot secondRoot : Root}
+    -- The two domains differ.
     (differ : firstDomain ≠ secondDomain)
+    -- The first object has the root `firstObjectRoot`.
     (firstObject : hashTreeRoot first = .ok firstObjectRoot)
+    -- The second object has the root `secondObjectRoot`.
     (secondObject : hashTreeRoot second = .ok secondObjectRoot)
+    -- The first object in the first domain has the signing root `firstRoot`.
     (firstSigned : computeSigningRoot first firstDomain = .ok firstRoot)
+    -- The second object in the second domain has the signing root `secondRoot`.
     (secondSigned : computeSigningRoot second secondDomain = .ok secondRoot) :
-    firstRoot ≠ secondRoot ∨ ∃ x ∈ signingDataMessages firstObjectRoot firstDomain,
+    -- The two signing roots differ.
+    firstRoot ≠ secondRoot ∨
+      -- Or a message of the first signing data collides with one of the second.
+      ∃ x ∈ signingDataMessages firstObjectRoot firstDomain,
       ∃ y ∈ signingDataMessages secondObjectRoot secondDomain, MessageCollision x y := by
   by_cases same : firstRoot = secondRoot
   · subst same
@@ -317,28 +328,33 @@ theorem computeSigningRoot_ne_or_collision_of_domain_ne {α β : Type} [SszType 
         exact bMember
   · exact .inl same
 
-/-- Two objects signed under two domain types have two different signing roots, or SHA-256 collides.
-
-Each domain is that of its domain type, of any fork version and of any genesis validators root.
-
-So, unless the node hash collides, no signing root in one domain type is one in another.
-
-For instance, no attestation has the signing root of a deposit. -/
+/-- Objects signed under two domain types have different signing roots, or SHA-256 collides. -/
 theorem computeSigningRoot_ne_or_collision_of_domainType_ne {config : Config} {α β : Type}
+    -- Two objects, of two types that may differ, and two domain types, versions and chains.
     [SszType α] [SszType β] {first : α} {second : β} {firstType secondType : DomainType}
     {firstVersion secondVersion : Version} {firstGenesis secondGenesis : Root}
     {firstDomain secondDomain : Domain}
     {firstObjectRoot secondObjectRoot firstRoot secondRoot : Root}
+    -- The two domain types differ.
     (differ : firstType ≠ secondType)
+    -- The first domain is that of the first type, of any fork version and genesis validators root.
     (firstDomained :
       computeDomain config firstType firstVersion firstGenesis = .ok firstDomain)
+    -- The second domain is that of the second type, of any version and genesis validators root.
     (secondDomained :
       computeDomain config secondType secondVersion secondGenesis = .ok secondDomain)
+    -- The first object has the root `firstObjectRoot`.
     (firstObject : hashTreeRoot first = .ok firstObjectRoot)
+    -- The second object has the root `secondObjectRoot`.
     (secondObject : hashTreeRoot second = .ok secondObjectRoot)
+    -- The first object in the first domain has the signing root `firstRoot`.
     (firstSigned : computeSigningRoot first firstDomain = .ok firstRoot)
+    -- The second object in the second domain has the signing root `secondRoot`.
     (secondSigned : computeSigningRoot second secondDomain = .ok secondRoot) :
-    firstRoot ≠ secondRoot ∨ ∃ x ∈ signingDataMessages firstObjectRoot firstDomain,
+    -- The two signing roots differ.
+    firstRoot ≠ secondRoot ∨
+      -- Or a message of the first signing data collides with one of the second.
+      ∃ x ∈ signingDataMessages firstObjectRoot firstDomain,
       ∃ y ∈ signingDataMessages secondObjectRoot secondDomain, MessageCollision x y :=
   computeSigningRoot_ne_or_collision_of_domain_ne
     (computeDomain_ne differ firstDomained secondDomained) firstObject secondObject firstSigned
@@ -353,18 +369,21 @@ theorem computeForkDigest_of_lt_fulu {config : Config} {genesisValidatorsRoot ro
       .ok (Vector.ofFn fun i => root[i.val]) := by
   simp [computeForkDigest, rooted, beforeFulu, bind, Except.bind, pure, Except.pure]
 
-/-- From Fulu, the fork digest masks those four bytes with the hash of the blob parameters.
-
-The hash is SHA-256 of the first epoch and the blob limit of the parameters, 8 bytes each.
-
-So the digest reads the blob limit, which a BPO fork changes without a new fork version. -/
+/-- From Fulu, the fork digest masks those four bytes with the hash of the blob parameters. -/
 theorem computeForkDigest_of_fulu_le {config : Config} {genesisValidatorsRoot root : Root}
-    {epoch : Epoch} {parameters : BlobParameters} (fulu : config.FULU_FORK_EPOCH ≤ epoch)
+    {epoch : Epoch} {parameters : BlobParameters}
+    -- The epoch is at or after the Fulu fork epoch.
+    (fulu : config.FULU_FORK_EPOCH ≤ epoch)
+    -- The fork data of the fork version of the epoch has the root `root`.
     (rooted : computeForkDataRoot (config.computeForkVersion epoch) genesisValidatorsRoot =
       .ok root)
+    -- The blob parameters at the epoch are `parameters`.
     (scheduled : config.getBlobParameters epoch = parameters) :
+    -- Each of the four bytes of the digest is that byte of the root, xor that byte of the hash.
     computeForkDigest config genesisValidatorsRoot epoch =
+      -- The hash is SHA-256 of two numbers, as 8 little-endian bytes each.
       .ok (Vector.ofFn fun i => root[i.val] ^^^ (Cryptography.Hash.Sha256.hash32
+        -- The input is the first epoch of the parameters, then their blob limit.
         ⟨(ByteOrder.toLE 8 parameters.epoch.toNat).toArray ++
           (ByteOrder.toLE 8 parameters.maxBlobsPerBlock.toNat).toArray⟩)[i.val]) := by
   have notBefore : ¬epoch < config.FULU_FORK_EPOCH := UInt64.not_lt.mpr fulu

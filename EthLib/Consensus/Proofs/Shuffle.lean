@@ -72,16 +72,18 @@ theorem bitAt_replicate_zero (position : Nat) :
     bitAt (Vector.replicate 32 0) position = false := by
   simp [bitAt]
 
-/-- A round that hashes each bucket once agrees with byte-array buckets, for every index.
-
-A position whose bucket is absent reads a zero bit in both forms. -/
+/-- A round that hashes each bucket once agrees with byte-array buckets, for every index. -/
 theorem round_eq_byteArray (seed : Bytes32) (count roundNumber : Nat) (indices : Array Nat) :
+    -- The round on the indices is the map below.
     round seed count roundNumber indices =
+      -- The `count / 256 + 1` buckets are the SHA-256 digests of their inputs, as byte arrays.
       let buckets := Array.ofFn (n := count / 256 + 1) fun bucket =>
         Cryptography.Hash.Sha256.hash (bucketInput seed roundNumber bucket.val)
+      -- A bit reads from its bucket, and a position whose bucket is absent reads a zero bit.
       let bit position :=
         (buckets.getD (position / 256) ByteArray.empty)[position % 256 / 8]?.getD 0 >>>
           (position % 8).toUInt8 &&& 1 == 1
+      -- Each index goes through the swap or not with the pivot of the round and those bits.
       indices.map (swapOrNot count (pivot seed roundNumber count) bit) := by
   unfold round
   dsimp only
