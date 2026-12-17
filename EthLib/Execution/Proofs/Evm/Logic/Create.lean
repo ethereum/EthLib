@@ -8,13 +8,13 @@ public import EthLib.Execution.Proofs.Evm.Call.Create
 
 CREATE and CREATE2 send a message that runs init code from memory at a new address, or push 0.
 
-The rules hold with one counter of gas, at the forks that each one names.
-
-The rules of a creation that sends its message hold from Berlin to the fork before Glamsterdam.
+The rules take one counter of gas; those of a sent message hold from Berlin to before Glamsterdam.
 
 Out of scope: a creation in a static frame, and the deposit.
 
-Sources: EIP-150, EIP-684, EIP-1014, EIP-2681, EIP-2929, EIP-3860, EIP-7928 and EIP-8037.
+Sources: EIP-150, EIP-211, EIP-684, EIP-1014, EIP-2681, EIP-2929 and EIP-3860.
+
+From Glamsterdam, the sources are also EIP-7928, EIP-8037 and EIP-8038.
 -/
 
 @[expose] public section
@@ -599,7 +599,7 @@ theorem create2With (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
     (messageInstruction_create2 (Nat.le_trans (by decide) hfork)) hstatic hinit hbal hnonce hdepth
     haddr hdeploy hgas
 
-/-- At every fork, CREATE or CREATE2 that the balance, the nonce or the depth stops pushes 0. -/
+/-- CREATE, or CREATE2 from Constantinople, that the balance, nonce or depth stops pushes 0. -/
 theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
     {value start size salt : U256} {rest : List U256}
     -- The program counter is within the code.
@@ -653,7 +653,7 @@ theorem createKindSkip {create2 : Bool} {byte : UInt8} {op : Op}
     (by simp only [hc, hpc, hbyte]; exact decoded) hnone hrun]
   exact hstep
 
-/-- At every fork, CREATE or CREATE2 at an address with code or a nonce pushes 0. -/
+/-- CREATE, or CREATE2 from Constantinople, at an address with code or a nonce pushes 0. -/
 theorem createKindCollision {create2 : Bool} {byte : UInt8} {op : Op}
     {value start size salt : U256} {rest : List U256} {address : Address}
     -- The program counter is within the code.
