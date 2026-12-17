@@ -190,7 +190,7 @@ theorem spec_set
       evm.error = none ∧
       -- The frame has no output.
       evm.output = .empty ∧
-      -- The parent slot holds the input word; all other storage, accounts and codes stay.
+      -- The slot of the parent number holds the input word; the rest of the state stays.
       WritesStorage message.currentTarget
         (setHash message.blockEnv.number message.data (storageOf state message.currentTarget))
         state evm.state := by
@@ -282,7 +282,7 @@ theorem specG_get
     (hgas : 5000 ≤ gas) :
     -- Over the steps that are monotone in gas, the frame from the first byte stops as below.
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- It returns the stored hash for the input or reverts, and its state reads as the start.
+      -- It returns the stored hash or reverts with no output, and its state reads as at the start.
       (Answer state (getHash message.blockEnv.number
         (storageOf state message.currentTarget) message.data)) := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
@@ -443,7 +443,7 @@ theorem spec_get
     (hgas : 5000 ≤ gas) :
     -- One counter meters the run; from Glamsterdam, a run with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- It returns the stored hash for the input or reverts, and its state reads as the start.
+      -- It returns the stored hash or reverts with no output, and its state reads as at the start.
       (Answer state (getHash message.blockEnv.number (storageOf state message.currentTarget)
         message.data)) :=
   (specG_get hfork hcaller hnumber hbound hsize hgas).toSpec
@@ -472,13 +472,13 @@ theorem systemCall_set
     (hnumber : 1 ≤ env.number)
     -- The block number is less than `2^256`.
     (hbound : env.number < 2 ^ 256) :
-    -- The call returns an output `out`, whatever its data.
+    -- The call succeeds with a result `out`, whatever its data.
     ∃ out, systemCall env block HISTORY_STORAGE_ADDRESS data = .ok out ∧
       -- The call ends with no error.
       out.error = none ∧
       -- The call has no output.
       out.output = .empty ∧
-      -- The parent slot holds the zero-padded data word; other storage, accounts, codes stay.
+      -- The slot of the parent number holds the data word, zero-padded; the rest stays.
       WritesStorage HISTORY_STORAGE_ADDRESS
         (setHash env.number data (storageOf (.ofBlock block) HISTORY_STORAGE_ADDRESS))
         (.ofBlock block) out.state :=

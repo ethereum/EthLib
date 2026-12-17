@@ -49,9 +49,11 @@ theorem systemCall_set_hash
     (hcode : codeAt block HISTORY_STORAGE_ADDRESS = .ok CODE)
     -- The hash that the call passes as its data.
     (hash : Hash32)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ env.number) (hbound : env.number < 2 ^ 256) :
-    -- The system call to the contract with the hash as its data succeeds with an output `out`.
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ env.number)
+    -- The block number is less than `2^256`.
+    (hbound : env.number < 2 ^ 256) :
+    -- The system call to the contract with the hash as its data succeeds with a result `out`.
     ∃ out, systemCall env block HISTORY_STORAGE_ADDRESS ⟨hash.toArray⟩ = .ok out ∧
       -- The call ends with no error.
       out.error = none ∧
@@ -189,12 +191,18 @@ private theorem processMessage_getHash
     -- The transaction maps the address to itself, as its default map of precompiles does.
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
-    -- The code of the message is the code of EIP-2935, and the message sends no value.
-    (hcode : message.code = CODE) (hvalue : message.value = 0)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
-    -- The input has fewer than `2^256` bytes, and the call has at least 5,000 gas.
-    (hsize : message.data.size < 2 ^ 256) (hgas : 5000 ≤ message.gas)
+    -- The message runs the code of EIP-2935.
+    (hcode : message.code = CODE)
+    -- The message sends no value.
+    (hvalue : message.value = 0)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`.
+    (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The input has fewer than `2^256` bytes.
+    (hsize : message.data.size < 2 ^ 256)
+    -- The call has at least 5,000 gas.
+    (hgas : 5000 ≤ message.gas)
     -- The gas of the call fits in a word.
     (hfits : message.gas < 2 ^ 256) :
     -- The message, metered from its gas and reservoir, ends with a result `ended`.
@@ -236,14 +244,22 @@ theorem processMessage_get_of_writes
     -- The transaction maps the address to itself, as its default map of precompiles does.
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
-    -- The code of the message is the code of EIP-2935, and the message sends no value.
-    (hcode : message.code = CODE) (hvalue : message.value = 0)
-    -- The call has at least 5,000 gas, and its gas fits in a word.
-    (hgas : 5000 ≤ message.gas) (hfits : message.gas < 2 ^ 256)
-    -- The call runs in the block `base + count`, whose number is less than `2^256`.
-    (hnumber : message.blockEnv.number = base + count) (hbound : base + count < 2 ^ 256)
-    -- The input is 32 bytes, and `height` is a block number.
-    (hsize : message.data.size = 32) {height : Nat}
+    -- The message runs the code of EIP-2935.
+    (hcode : message.code = CODE)
+    -- The message sends no value.
+    (hvalue : message.value = 0)
+    -- The call has at least 5,000 gas.
+    (hgas : 5000 ≤ message.gas)
+    -- The gas of the call fits in a word.
+    (hfits : message.gas < 2 ^ 256)
+    -- The call runs in the block `base + count`, whose system call made the last write, if any.
+    (hnumber : message.blockEnv.number = base + count)
+    -- That number is less than `2^256`.
+    (hbound : base + count < 2 ^ 256)
+    -- The input is 32 bytes.
+    (hsize : message.data.size = 32)
+    -- A block number `height`.
+    {height : Nat}
     -- The input, read as a big-endian word, is the number `height`.
     (hinput : (inputWord message.data).toNat = height)
     -- The number `height` is less than the block number `base + count`.
@@ -258,8 +274,9 @@ theorem processMessage_get_of_writes
       ended.val.error = none ∧
       -- It returns the hash of `height` if the run wrote it.
       ended.val.output =
-        -- A number before the run returns the word of the storage before the run.
+        -- A number that the run wrote returns its hash.
         if base ≤ height then ⟨(hash height).toArray⟩
+        -- A number before the run returns the word of the storage before the run.
         else wordBytes (read 0 (slot height)) := by
   obtain ⟨ended, hrun, hreads, hanswer⟩ := processMessage_getHash (state := state)
     (substate := substate) hfork hcaller haddress hprecompiles hcode hvalue (by omega)
@@ -285,12 +302,18 @@ theorem processMessage_revert_of_invalid
     -- The transaction maps the address to itself, as its default map of precompiles does.
     (hprecompiles :
       message.txEnv.precompiles HISTORY_STORAGE_ADDRESS = some HISTORY_STORAGE_ADDRESS)
-    -- The code of the message is the code of EIP-2935, and the message sends no value.
-    (hcode : message.code = CODE) (hvalue : message.value = 0)
-    -- The call has at least 5,000 gas, and its gas fits in a word.
-    (hgas : 5000 ≤ message.gas) (hfits : message.gas < 2 ^ 256)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The message runs the code of EIP-2935.
+    (hcode : message.code = CODE)
+    -- The message sends no value.
+    (hvalue : message.value = 0)
+    -- The call has at least 5,000 gas.
+    (hgas : 5000 ≤ message.gas)
+    -- The gas of the call fits in a word.
+    (hfits : message.gas < 2 ^ 256)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`.
+    (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes, which the size word of the EVM can hold.
     (hsize : message.data.size < 2 ^ 256)
     -- The input is not 32 bytes, or its number is not one of the last 8191 before the block.

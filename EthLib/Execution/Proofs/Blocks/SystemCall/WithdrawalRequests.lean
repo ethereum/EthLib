@@ -315,7 +315,7 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
 
 /-- A call from another address, whose input is not 56 bytes, gets the fee or reverts. -/
 theorem spec_getFee
-    -- The number `m` of steps of the loop of the fee.
+    -- A bound on the steps of the loop of the fee.
     {m : Nat}
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
@@ -333,7 +333,7 @@ theorem spec_getFee
     (hgas : 100000 + 100 * m ≤ gas) :
     -- One counter meters the run; from Glamsterdam, a run with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- It returns the fee word or reverts as the EIP code does, and its state reads as the start.
+      -- It returns the fee as a word or reverts with no output; its state reads as at the start.
       (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) :=
   WITHDRAWAL_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound
@@ -343,7 +343,7 @@ theorem spec_getFee
 
 /-- A call from another address with 56 bytes of input adds a request, as the EIP-7002 code does. -/
 theorem spec_add
-    -- The number `m` of steps of the loop of the fee.
+    -- A bound on the steps of the loop of the fee.
     {m : Nat}
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
@@ -359,13 +359,13 @@ theorem spec_add
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_WITHDRAWAL_REQUEST_FEE WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION
         (storageOf state message.currentTarget 0).toNat m)
-    -- The frame has 200,000 gas before Glamsterdam, 1,000,000 from it, and 100 more per step.
+    -- The frame has at least 200,000 gas, 1,000,000 from Glamsterdam, and 100 more per step.
     (hgas : 200000 * storageGasScale fork + 100 * m ≤ gas) :
-    -- From Glamsterdam, one counter models EIP-8037; a revert or a stop with no error carries over.
+    -- A one-counter model, not EIP-8037; a revert or clean stop carries to the state gas meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
       -- When the value pays the fee, the frame adds the request of the caller and the input.
       if pays (storageOf state message.currentTarget) message.value then
-        -- It queues caller and input, the amount big-endian unlike the pseudocode, and logs both.
+        -- It queues and logs the caller and the input, the amount big-endian unlike the pseudocode.
         Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
           (logData message.caller message.data) state substate evm
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
@@ -381,7 +381,7 @@ theorem spec_add
 
 /-- The rule of a call that adds a request holds under the state gas meter of EIP-8037. -/
 theorem spec_add_covered
-    -- The number `m` of steps of the loop of the fee.
+    -- A bound on the steps of the loop of the fee.
     {m : Nat}
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
@@ -397,7 +397,7 @@ theorem spec_add_covered
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_WITHDRAWAL_REQUEST_FEE WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION
         (storageOf state message.currentTarget 0).toNat m)
-    -- The frame has 200,000 gas before Glamsterdam, 1,000,000 from it, and 100 more per step.
+    -- The frame has at least 200,000 gas, 1,000,000 from Glamsterdam, and 100 more per step.
     (hgas : 200000 * storageGasScale fork + 100 * m ≤ gas) :
     -- The meter is the state gas meter, the one of every fork from Glamsterdam.
     Spec (Meter := StateGasMeter) fork
@@ -417,7 +417,7 @@ theorem spec_add_covered
 
 /-- From Shapella, a call that pays the fee adds its request, for at most the gas of the bound. -/
 theorem costs_add
-    -- The number `m` of steps of the loop of the fee.
+    -- A bound on the steps of the loop of the fee.
     {m : Nat}
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
@@ -444,7 +444,7 @@ theorem costs_add
         -- It holds the request words at the tail of the queue, and the log.
         Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
           (logData message.caller message.data) state substate evm)
-      -- The bound is 2,266, 87 per loop step, and 150,000 for storage, times 5 from Glamsterdam.
+      -- The bound is 2,266 plus 87 per step plus 150,000 for storage, 750,000 from Glamsterdam.
       (2266 + 87 * m + 150000 * storageGasScale fork) := by
   -- The request has two input words: five writes and one budget for the reads and the log.
   refine ((WITHDRAWAL_REQUEST.costs_add feePathCode_CODE addPathCode_CODE (fun _ => rfl) rfl hfork
@@ -453,7 +453,7 @@ theorem costs_add
 
 /-- From Shapella, a call that pays the fee adds its request under the meter of EIP-8037. -/
 theorem costs_add_covered
-    -- The number `m` of steps of the loop of the fee.
+    -- A bound on the steps of the loop of the fee.
     {m : Nat}
     -- The fork is Shapella or later.
     (hfork : .shapella ≤ fork)
@@ -517,7 +517,7 @@ private theorem deq_amount
     (hfork : .shapella ≤ fork)
     -- Memory holds `R` from offset 0.
     (hR : Holds M 0 R)
-    -- `R` is the first `k` records, then the first 68 bytes of the record at offset `76 * k`.
+    -- `R` has `76 * k + 68` bytes: `k` records of 76 bytes, then 68 bytes of the next.
     (hRs : R.size = 76 * k + 68)
     -- Memory has at least `76 * k + 76` bytes, the end of that record.
     (hM : 76 * k + 76 ≤ M.size)

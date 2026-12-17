@@ -296,9 +296,7 @@ theorem spec_getFee
     (hgas : 4500 + 87 * m ≤ gas) :
     -- The run from byte `o + 26`, with an empty stack and no memory, ends as below.
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData)
-      -- The frame returns the fee as a word or reverts with no output.
-      --
-      -- Its state reads as the state it starts from.
+      -- It returns the fee as a word or reverts with no output; its state reads as at the start.
       (Answer state (feeResult (countedFee target (storageOf state message.currentTarget))
         message.data message.value)) := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega

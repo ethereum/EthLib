@@ -308,17 +308,14 @@ theorem spec_getFee
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
+        -- The excess is the stored one plus the requests of the block above the target of 2.
         (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
         m)
     -- The frame has at least 4,521 gas, and 87 more for each of these steps.
     (hgas : 4521 + 87 * m ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- The frame returns the fee as a word or reverts with no output, as the code of the EIP does.
-      --
-      -- The fee counts the requests of the block so far above the target of 2.
-      --
-      -- Its state reads as the state it starts from.
+      -- It returns the fee as a word or reverts with no output; its state reads as at the start.
       (Answer state (BUILDER_EXIT_REQUEST.getFeeResult (storageOf state message.currentTarget)
         message.data message.value)) := by
   refine user_start hcaller (by omega) ?_
@@ -348,9 +345,7 @@ theorem spec_add
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
         (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
         m)
-    -- The frame has at least 200,000 gas before Glamsterdam and 1,000,000 from it.
-    --
-    -- It has 100 more for each of these steps.
+    -- The frame has at least 200,000 gas, 1,000,000 from Glamsterdam, and 100 more per step.
     (hgas : 200000 * storageGasScale fork + 100 * m ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
@@ -437,9 +432,7 @@ theorem spec_add_covered
       FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION
         (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
         m)
-    -- The frame has at least 200,000 gas before Glamsterdam and 1,000,000 from it.
-    --
-    -- It has 100 more for each of these steps.
+    -- The frame has at least 200,000 gas, 1,000,000 from Glamsterdam, and 100 more per step.
     (hgas : 200000 * storageGasScale fork + 100 * m ≤ gas) :
     -- The run is under the state gas meter of EIP-8037, the meter of every fork from Glamsterdam.
     Spec (Meter := StateGasMeter) fork
@@ -673,12 +666,9 @@ theorem spec_dequeue
       -- It returns the records, of 68 bytes each, of at most 16 requests from the head.
       evm.output = dequeued MAX_EXIT_REQUESTS_PER_BLOCK record
         (storageOf state message.currentTarget) ∧
-      -- The state holds the storage after the requests are taken and the count reset.
-      --
-      -- An input sets the inhibitor; no input clears it or updates the excess as EIP-7002 does.
-      --
-      -- It keeps the storage of every other account, the accounts and the codes.
+      -- The contract holds the storage after the take and the count reset; the rest stays.
       WritesStorage message.currentTarget
+        -- An input sets the inhibitor; no input clears it or updates the excess as EIP-7002 does.
         (afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK message.data
           (storageOf state message.currentTarget))
         state evm.state :=
@@ -705,9 +695,7 @@ theorem systemCall_dequeue
       -- Its output is the records, of 68 bytes each, of at most 16 requests from the head.
       out.output = dequeued MAX_EXIT_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) BUILDER_EXIT_CONTRACT_ADDRESS) ∧
-      -- The storage of the contract is then the storage after the call with that data.
-      --
-      -- The call keeps the storage of every other account, the accounts and the codes.
+      -- The contract holds the storage after the call; other storage, accounts and codes stay.
       WritesStorage BUILDER_EXIT_CONTRACT_ADDRESS
         (afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK data
           (storageOf (.ofBlock block) BUILDER_EXIT_CONTRACT_ADDRESS))

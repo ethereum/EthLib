@@ -136,7 +136,7 @@ theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter]
       -- The creation does not fail for a balance below an amount, at any address.
       ∀ address, processCreateMessage fork message state substate meter held ≠
         .error (.state (.insufficientBalance address))) := by
-  -- Strong induction on the gas of the message, for calls and creations together.
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   induction n using Nat.strongRecOn with
   | _ n ih =>
     -- Each message that a frame sends has less gas, so a funded one never fails this way.

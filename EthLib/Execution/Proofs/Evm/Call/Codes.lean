@@ -171,8 +171,8 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter]
         (HasCodes state → HasCodes ended.val.state) ∧
           -- If it holds the code of every account before the transaction, so does the end.
           (HasPreCodes state → HasPreCodes ended.val.state)) := by
-  -- By strong induction on the gas of the message, for calls and creations together.
-  --
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
+
   -- Every step keeps the code of each account available, and so does a run of a frame.
   have keeps := (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage
     (M := fun _ state _ _ ended => ended.state.parent = state.parent ∧

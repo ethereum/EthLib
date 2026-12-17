@@ -105,7 +105,9 @@ theorem move_then
     -- The gas is at least 50,000, five times that from Glamsterdam.
     (hg : 50000 * storageGasScale fork ≤ g)
     -- The code reaches `Q` from every frame that the move can leave at `o + 29`.
-    (next : ∀ S' g' ss', WritesStorage message.currentTarget (afterHead r c) S S' →
+    (next : ∀ S' g' ss',
+      -- The contract holds the storage after the head moves, and the rest of the state stays.
+      WritesStorage message.currentTarget (afterHead r c) S S' →
       -- The account of the current target still exists.
       (S'.getAccountOptional message.currentTarget).isSome = true →
       -- The move spent at most 50,000 gas, five times that from Glamsterdam.
@@ -495,7 +497,7 @@ theorem spec_excess
     (hg : 70000 * storageGasScale fork ≤ g) :
     -- From `o + 29`, with `x` alone on the stack, the code stops.
     Spec fork (At code message (o + 29) [x] M g S ss returnData)
-      -- It has no error, and returns the records, `size` bytes for each request taken.
+      -- It has no error, and returns `size` bytes of memory for each request taken.
       (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
         -- The storage holds the new excess at slot 0 and 0 at slot 1, and the state keeps the rest.
         (setSlot (setSlot (storageOf S message.currentTarget) 0
@@ -595,7 +597,7 @@ theorem spec_head
     -- From `o`, with the count taken twice, the head and the tail on the stack, the code stops.
     Spec fork (At code message o [BitVec.ofNat 256 (numDequeued max r),
         BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData)
-      -- It returns the records of the requests it took, and holds the storage after the call.
+      -- It returns `size` bytes of memory per request taken, and holds the storage after the call.
       (Returned message.currentTarget M (size * numDequeued max r) (afterDequeue max target r)
         S) := by
   have hscale := one_le_storageGasScale fork

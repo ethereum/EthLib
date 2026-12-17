@@ -119,7 +119,7 @@ private theorem processMessage_createdRead [LawfulGasMeter Meter]
         -- The same holds for the creation when its new address is also read at the start.
         (CreatedRead state →
           message.currentTarget ∈ state.accountReads → CreatedRead ended.val.state)) := by
-  -- Strong induction on the gas of the message, for calls and creations together.
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   have rules := stepRules_createdRel (fork := fork) (Meter := Meter)
   refine processMessage_rel_byKind (Inv := fun _ => True)
     (Mcall := fun _ state _ _ ended =>

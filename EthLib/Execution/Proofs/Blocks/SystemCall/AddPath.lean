@@ -343,7 +343,7 @@ theorem word_then
     (hstatic : message.isStatic = false)
     -- The starting gas `g` is at least 25,000 times `n + 4`, five times that from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
-    -- Only the contract storage changes in `S'`: the count plus one, the first `j + 1` words.
+    -- Only the contract storage changes in `S'`: the count plus one, the caller, `j` input words.
     (hw' : WritesStorage message.currentTarget
       (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
         (storageOf S message.currentTarget) (j + 1)) S S')
@@ -457,7 +457,7 @@ theorem last_then
     (hsize : message.data.size = size)
     -- The starting gas `g` is at least 25,000 times `n + 4`, five times that from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
-    -- Only the contract storage changes in `S'`: the count plus one, the first `n` words.
+    -- Only the contract storage changes in `S'`: the count plus one, all words but the last.
     (hw' : WritesStorage message.currentTarget
       (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
         (storageOf S message.currentTarget) n) S S')
@@ -614,7 +614,7 @@ theorem words_then
       1 ≤ j →
       -- For each state, gas and substate of the frame at the block of the word `j`.
       ∀ S' g' ss',
-      -- Only the contract storage changes in `S'`: the count plus one, the first `j + 1` words.
+      -- Only the contract storage changes in `S'`: the count plus one, the caller, `j` input words.
       WritesStorage message.currentTarget
         (addedPrefix (n + 1) (requestWordsOf n message.caller message.data)
           (storageOf S message.currentTarget) (j + 1)) S S' →
@@ -663,11 +663,7 @@ theorem spec_add
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     -- The input has `size` bytes.
     (hsize : message.data.size = size)
-    -- The frame has 25,000 gas for each of the `n + 3` writes of the storage.
-    --
-    -- It has 25,000 more for the two reads and the log.
-    --
-    -- From Glamsterdam, each of these budgets is five times larger.
+    -- The `n + 3` writes and the reads with the log get 25,000 gas each, 125,000 from Glamsterdam.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At code message (o + 143) [] .empty g S ss returnData) fun evm =>

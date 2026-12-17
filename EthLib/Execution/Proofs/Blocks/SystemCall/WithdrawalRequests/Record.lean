@@ -34,7 +34,7 @@ theorem holds_head
     {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
     -- Memory `M` holds `pre` from offset 0.
     (hpre : Holds M 0 pre)
-    -- The bytes `pre` number `off`.
+    -- The bytes `pre` have size `off`.
     (hoff : pre.size = off)
     -- The first word, written at `off`, holds the address in its first 20 bytes.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))

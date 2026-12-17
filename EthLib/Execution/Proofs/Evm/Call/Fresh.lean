@@ -423,7 +423,7 @@ theorem createsFresh_processMessage_induction [LawfulGasMeter Meter]
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         -- The creation creates only fresh accounts and its own address.
         CreatesFresh (· = message.currentTarget) state ended.val.state) := by
-  -- Strong induction on the gas of the message, for calls and creations together.
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   have T := (stepRules_createsFresh (fork := fork) (Meter := Meter)).and stepRules_messageCode
   have steps : ∀ {evm : Evm fork Meter} {result : StepResult fork Meter}, True →
       step fork evm = .ok result →

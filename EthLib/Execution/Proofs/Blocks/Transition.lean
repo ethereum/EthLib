@@ -39,13 +39,9 @@ variable {fork : Fork}
 theorem recentHashes_eq_ok_iff {recent : List RecentBlock} {hashes : List Hash32} :
     -- With no recent block there is no hash.
     recentHashes recent = .ok hashes ↔ (recent = [] ∧ hashes = []) ∨
-      -- Otherwise the hash of the header of the last block must succeed.
+      -- Otherwise the list has a last block, and the hash of its header succeeds.
       ∃ last hash, recent.getLast? = some last ∧ last.header.hash = .ok hash ∧
-        -- The hashes are then the parent hashes of the last 255 blocks.
-        --
-        -- With fewer blocks, they are the parent hashes of all of them.
-        --
-        -- The hash of the last block comes after them.
+        -- The hashes are the parent hashes of the last 255 blocks, or of all if fewer, then `hash`.
         hashes = (recent.drop (recent.length - 255)).map (·.header.parentHash) ++ [hash] := by
   unfold recentHashes
   cases hr : recent.getLast? with

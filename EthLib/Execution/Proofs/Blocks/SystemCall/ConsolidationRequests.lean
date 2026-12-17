@@ -296,11 +296,9 @@ theorem spec_getFee
         (storageOf state message.currentTarget 0).toNat m)
     -- The frame has at least 100,000 gas, and 100 more for each of these steps.
     (hgas : 100000 + 100 * m ≤ gas) :
-    -- From Glamsterdam, a run with no error carries to the state gas meter of the protocol.
-    --
-    -- With the one-counter meter, the frame stops, and its state reads as the one it starts from.
+    -- One counter meters the run; from Glamsterdam, a run with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- The frame returns the fee as a word or reverts with no output, as the code of the EIP does.
+      -- It returns the fee as a word or reverts with no output; its state reads as at the start.
       (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) :=
   CONSOLIDATION_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound
@@ -328,9 +326,7 @@ theorem spec_add
         (storageOf state message.currentTarget 0).toNat m)
     -- The gas is at least 200,000, five times that from Glamsterdam, plus 100 for each step.
     (hgas : 200000 * storageGasScale fork + 100 * m ≤ gas) :
-    -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
-    --
-    -- A run that reverts or stops with no error carries to a state gas meter with this gas left.
+    -- A one-counter model, not EIP-8037; a revert or clean stop carries to the state gas meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
       -- When the value pays the fee, the frame adds the request of the caller and the input.
       if pays (storageOf state message.currentTarget) message.value then
@@ -398,7 +394,7 @@ theorem holds_record
     {v₀ v₁ v₂ v₃ : U256}
     -- Memory `M` holds `pre` from offset 0.
     (hpre : Holds M 0 pre)
-    -- The bytes `pre` end at `off`.
+    -- The bytes `pre` have size `off`.
     (hoff : pre.size = off)
     -- The first write puts `v₀` shifted up 96 bits at `off`, so its last 20 bytes come first.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
@@ -480,9 +476,15 @@ private theorem deq_body
     -- The gas is at least 9,000.
     (hg : 9000 ≤ g)
     -- The code reaches `Q` from every frame that one run can leave at byte 233.
-    (next : ∀ M' S' g' ss', Holds M' 0 (taken record read (k + 1)) → M'.size = 128 * (k + 1) →
-      -- The storage is kept, and the run spent at most 9,000 gas.
-      WritesStorage message.currentTarget read S S' → g ≤ g' + 9000 →
+    (next : ∀ M' S' g' ss',
+      -- Memory holds the records of the first `k + 1` requests from offset 0.
+      Holds M' 0 (taken record read (k + 1)) →
+      -- The memory has 128 bytes for each of those records.
+      M'.size = 128 * (k + 1) →
+      -- The storage is kept, and the rest of the state stays.
+      WritesStorage message.currentTarget read S S' →
+      -- The run spent at most 9,000 gas.
+      g ≤ g' + 9000 →
       -- Such a frame holds `k + 1`, `c`, the head and the tail on the stack.
       Spec fork (At CODE message 233 [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, read 2, tail]
         M' g' S' ss' returnData) Q) :
@@ -674,11 +676,7 @@ theorem spec_dequeue
       -- It returns the records, of 116 bytes each, of at most 2 requests from the head.
       evm.output = dequeued MAX_CONSOLIDATION_REQUESTS_PER_BLOCK record
         (storageOf state message.currentTarget) ∧
-      -- The state holds the storage after the requests are taken and the count reset.
-      --
-      -- The excess is updated for a target of 1 request per block.
-      --
-      -- It keeps the storage of every other account, the accounts and the codes.
+      -- It takes the requests, resets the count, sets the excess for a target of 1, keeps the rest.
       WritesStorage message.currentTarget
         (afterDequeue MAX_CONSOLIDATION_REQUESTS_PER_BLOCK TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK
           (storageOf state message.currentTarget))
@@ -709,16 +707,14 @@ theorem systemCall_dequeue
     (hcode : codeAt block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
     -- The counters of its storage meet the bounds under which the code computes as the EIP.
     (hbounded : Bounded (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS)) :
-    -- The call, with the gas meter of its fork, succeeds whatever its data, with an output `out`.
+    -- The call, with the gas meter of its fork, succeeds whatever its data, with a result `out`.
     ∃ out, systemCall env block CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
       -- The call ends with no error.
       out.error = none ∧
       -- It returns the records of at most 2 requests from the head.
       out.output = dequeued MAX_CONSOLIDATION_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) ∧
-      -- The storage of the contract is then the storage after the requests are taken.
-      --
-      -- The call keeps the storage of every other account, the accounts and the codes.
+      -- The contract holds the storage after the take; other storage, accounts and codes stay.
       WritesStorage CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS
         (afterDequeue MAX_CONSOLIDATION_REQUESTS_PER_BLOCK TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK
           (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS))

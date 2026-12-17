@@ -69,7 +69,7 @@ private theorem process_inv
     (Q : Message fork → Prop) (inv : σ → Prop)
     -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
-    -- A step keeps `inv` at a frame with `Q` whose gas and memory price sum to at most its gas.
+    -- A step keeps `inv` at a frame with `Q`, its gas plus memory price at most the message gas.
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
       inv s → inv (f (.step evm result) s))
     -- The record of the end of a message keeps `inv`.
@@ -192,7 +192,7 @@ theorem processMessageWith_inv_of
     (Q : Message fork → Prop) (inv : σ → Prop)
     -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
-    -- A step keeps `inv` at a frame with `Q` whose gas and memory price sum to at most its gas.
+    -- A step keeps `inv` at a frame with `Q`, its gas plus memory price at most the message gas.
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
       inv s → inv (f (.step evm result) s))
     -- The record of the end of a message keeps `inv`.
@@ -227,7 +227,7 @@ theorem processCreateMessageWith_inv_of
     (Q : Message fork → Prop) (inv : σ → Prop)
     -- The record of each event of the run.
     (f : RunEvent fork Meter → σ → σ)
-    -- A step keeps `inv` at a frame with `Q` whose gas and memory price sum to at most its gas.
+    -- A step keeps `inv` at a frame with `Q`, its gas plus memory price at most the message gas.
     (keeps : ∀ evm result s, Q evm.message → framePotential evm ≤ evm.message.gas →
       inv s → inv (f (.step evm result) s))
     -- The record of the end of a message keeps `inv`.

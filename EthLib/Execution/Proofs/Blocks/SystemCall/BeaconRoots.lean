@@ -171,11 +171,11 @@ theorem spec_set
     (hgas : 50000 * storageGasScale fork ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
-      -- The frame stops with no error and no output.
-      evm.error = none ∧ evm.output = .empty ∧
-      -- The storage of the contract is then the storage after the timestamp and the input are set.
-      --
-      -- It keeps the storage of every other account, the accounts and the codes.
+      -- The frame stops with no error.
+      evm.error = none ∧
+      -- It has no output.
+      evm.output = .empty ∧
+      -- The contract holds the storage after the timestamp and the input are set; the rest stays.
       WritesStorage message.currentTarget
         (setRoot message.blockEnv.timestamp message.data (storageOf state message.currentTarget))
         state evm.state := by
@@ -347,9 +347,7 @@ theorem specG_get
     (hgas : 5100 ≤ gas) :
     -- Over the steps that are monotone in gas, the run from byte 0 ends as below.
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- The frame returns the root that the storage holds for the input, or reverts with no output.
-      --
-      -- Its state reads as the state it starts from.
+      -- It returns the stored root or reverts with no output, and its state reads as at the start.
       (Answer state (getRoot (storageOf state message.currentTarget)
         message.data)) := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
@@ -390,9 +388,7 @@ theorem spec_get
     (hgas : 5100 ≤ gas) :
     -- From Glamsterdam, a run of this one-counter frame with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
-      -- The frame returns the root that the storage holds for the input, or reverts with no output.
-      --
-      -- Its state reads as the state it starts from.
+      -- It returns the stored root or reverts with no output, and its state reads as at the start.
       (Answer state (getRoot (storageOf state message.currentTarget) message.data)) :=
   (specG_get hfork hcaller hsize hgas).toSpec
 
@@ -424,9 +420,7 @@ theorem systemCall_set
       out.error = none ∧
       -- It has no output.
       out.output = .empty ∧
-      -- The contract storage gets the block timestamp, and the first 32 bytes of the data as root.
-      --
-      -- The call keeps the storage of every other account, the accounts and the codes.
+      -- The contract storage gets the timestamp and the first data word as root; the rest stays.
       WritesStorage BEACON_ROOTS_ADDRESS
         (setRoot env.timestamp data (storageOf (.ofBlock block) BEACON_ROOTS_ADDRESS))
         (.ofBlock block) out.state :=

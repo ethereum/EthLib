@@ -500,7 +500,7 @@ theorem processMessage_runBurns [LawfulGasMeter Meter]
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         -- A certificate of the run from the creation ends in that frame, with some log of burns.
         ∃ log, RunBurns fork Meter (.create message state substate meter) ended.val log) := by
-  -- By strong induction on the gas of the message, for calls and creations together.
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   have key := processMessage_frame_byKind (fork := fork) (Meter := Meter)
     (F := fun a b => (∃ log, RunBurns fork Meter (.body a) b log) ∧
       b.state.parent = a.state.parent)

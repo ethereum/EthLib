@@ -97,7 +97,7 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
 private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [GasMeter Meter]
     -- The gas meter follows the laws of a meter.
     [LawfulGasMeter Meter]
-    -- The fork is Spurious Dragon or later, where a created account starts at nonce 1.
+    -- From Spurious Dragon, a created account starts at nonce 1, so it may hold storage.
     (hfork : .spuriousDragon ≤ fork)
     -- The block environment, the block state, the target, the call data and the output.
     {env : BlockEnvironment fork}
@@ -145,7 +145,7 @@ theorem systemCall_rebuildState {fork : Fork}
     -- Each code read in the block state has that hash.
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
-    -- The block state holds no delegation at an account with nonce 0.
+    -- No account of the block state with nonce 0 has the code hash of a delegation.
     (delegations : DelegationsHaveNonce (.ofBlock block))
     -- The system call to `target` succeeds with the output `out`.
     (h : systemCall env block target data = .ok out) :
@@ -193,6 +193,7 @@ theorem exists_rebuildReady_systemCall {fork : Fork}
   have hpre : Precompiles.addedAt BEACON_ROOTS_ADDRESS.toU256.toNat = none := by
     rw [BEACON_ROOTS_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
     rfl
+  -- The call goes to the beacon roots address, which holds no code in the empty block state.
   have hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok .empty := by
     unfold codeAt TransactionState.getAccount TransactionState.getAccountOptional
       TransactionState.getCode TransactionState.ofBlock State.getAccountOptional

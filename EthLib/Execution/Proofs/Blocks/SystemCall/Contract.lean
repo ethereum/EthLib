@@ -228,7 +228,7 @@ theorem processMessage_answer
       match (generalizing := false) result with
       -- A word is returned as its 32 bytes, with no error.
       | some word => ended.val.error = none ∧ ended.val.output = wordBytes word
-      -- No word reverts with no output.
+      -- With no word, the message reverts with no output.
       | none => ended.val.error = some .revert ∧ ended.val.output = .empty := by
   -- Both outcomes of the answer carry from the one-counter run.
   have hcovered := hspec.covered (fun _ hat =>

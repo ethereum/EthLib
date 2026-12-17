@@ -214,7 +214,7 @@ private theorem callStep_child_gas
     (h : callStep kind evm = .ok (.child caller message resume)) :
     -- The frame holds at least 100 execution gas.
     100 ≤ GasMeter.gasHeld evm.gas ∧
-      -- The message gets at most all but one 64th of that gas, less 100.
+      -- The message gets at most all but one 64th of what is left after 100 of that gas.
       message.gas ≤ maxMessageCallGas (GasMeter.gasHeld evm.gas - 100) := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -315,7 +315,7 @@ theorem gas_le_of_step_eq_child
     (h : step fork evm = .ok (.child caller message resume)) :
     -- The frame holds at least 100 execution gas.
     100 ≤ GasMeter.gasHeld evm.gas ∧
-      -- The message gets at most all but one 64th of the gas the step holds, less 100.
+      -- The message gets at most all but one 64th of what is left after 100 of the gas it holds.
       message.gas ≤ maxMessageCallGas (GasMeter.gasHeld evm.gas - 100) := by
   rcases step_eq_child_cases h with ⟨_, h⟩ | ⟨_, h⟩
   · exact callStep_child_gas hfork charge h

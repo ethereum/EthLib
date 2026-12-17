@@ -993,18 +993,38 @@ theorem deq_loop
     (Mem : Nat → ByteArray → Prop)
     -- With `c` records written, the loop leaves for at most 30 gas.
     (leave : ∀ {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
-      {Q' : Evm fork Nat → Prop}, 30 ≤ g →
+      {Q' : Evm fork Nat → Prop},
+      -- The frame has at least 30 gas.
+      30 ≤ g →
+      -- The frame at the exit meets `Q'` once at most 30 gas is spent.
       (∀ g', g ≤ g' + 30 → Spec fork (At code message exit
         [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g' S ss returnData) Q') →
+      -- Then so does the frame at the loop head.
       Spec fork (At code message head [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S
         ss returnData) Q')
     -- Otherwise one run writes record `k` for at most `cost` gas, and only reads the storage.
     (body : ∀ {k : Nat} {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
-      {Q' : Evm fork Nat → Prop}, k < c → storageOf S message.currentTarget = read → Mem k M →
+      {Q' : Evm fork Nat → Prop},
+      -- Fewer than `c` records are written.
+      k < c →
+      -- The storage of the contract is `read`.
+      storageOf S message.currentTarget = read →
+      -- Memory holds the first `k` records.
+      Mem k M →
+      -- The frame has at least `cost` gas.
       cost ≤ g →
-      (∀ M' S' g' ss', Mem (k + 1) M' → WritesStorage message.currentTarget read S S' →
-        g ≤ g' + cost → Spec fork (At code message head
+      -- The frame at the loop head after the run meets `Q'`.
+      (∀ M' S' g' ss',
+        -- Memory holds the first `k + 1` records.
+        Mem (k + 1) M' →
+        -- The contract keeps the storage `read`, and the rest of the state stays.
+        WritesStorage message.currentTarget read S S' →
+        -- At most `cost` gas is spent.
+        g ≤ g' + cost →
+        -- The frame at the loop head with `k + 1` records meets `Q'`.
+        Spec fork (At code message head
           [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, r2, tail] M' g' S' ss' returnData) Q') →
+      -- Then so does the frame with `k` records.
       Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S
         ss returnData) Q')
     -- The loop has `n` runs left.
@@ -1020,8 +1040,14 @@ theorem deq_loop
     -- The frame has the gas of `n` runs and the exit.
     deqGas cost n ≤ g →
     -- The frame at `exit`, with all `c` records written, meets `Q`.
-    (∀ M' S' g' ss', Mem c M' → WritesStorage message.currentTarget read S S' →
+    (∀ M' S' g' ss',
+      -- Memory holds all `c` records.
+      Mem c M' →
+      -- The contract keeps the storage `read`, and the rest of the state stays.
+      WritesStorage message.currentTarget read S S' →
+      -- At most the gas of `n` runs and the exit is spent.
       g ≤ g' + deqGas cost n →
+      -- The frame at `exit` meets `Q`.
       Spec fork (At code message exit [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M' g'
         S' ss' returnData) Q) →
     -- Then so does the frame at the loop head.
@@ -1109,7 +1135,7 @@ theorem holds_recordHead
     {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
     -- Memory `M` holds `pre` from offset 0.
     (hpre : Holds M 0 pre)
-    -- The bytes `pre` number `off`.
+    -- The bytes `pre` have size `off`.
     (hoff : pre.size = off)
     -- The first word, written at `off`, holds the address in its first 20 bytes.
     (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))

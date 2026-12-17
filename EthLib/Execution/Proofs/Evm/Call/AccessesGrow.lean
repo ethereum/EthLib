@@ -90,7 +90,7 @@ theorem processMessage_accessesLe [LawfulGasMeter Meter]
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         -- The substate at the end holds every access of the substate it was sent with.
         substate.AccessesLe ended.val.substate) :=
-  -- By strong induction on the gas of the message, for calls and creations together.
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   stepRules_accessesLe.processMessage
     (M := fun _ _ substate _ ended => substate.AccessesLe ended.substate)
     (fun hentry hrun =>
