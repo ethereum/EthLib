@@ -9773,8 +9773,16 @@ Take a next block at the fork that the history gives it, where the chain sets th
 The last blob base fee is then the blob base fee of that block (`ChainView.Valid.nextBlobBaseFee`).
 `eth_baseFee` gives the last base fee of the history of the head alone (`ChainView.baseFee_eq_feeHistory`).
 The lists of base fees have one more entry than the list of gas ratios (`ChainView.feeHistory_length`).
-Each reward of a block with transactions, whose receipts match them, is the tip of one of them (`BlockRecord.mem_rewards`).
+In a nonempty block with one receipt per transaction, each reward comes from a transaction and the gas used at its index (`BlockRecord.mem_rewards`).
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).
+
+For a regular transaction the tip per gas is its effective gas price less the base fee (`tipPerGas_of_not_frame`).
+A frame transaction can pay more per gas than the [price it sees during execution](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#fee-budget).
+At [settlement](https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#transaction-settlement), unused gas can leave more of the budget for the tip after the base fees for gas and blob gas burn.
+The schema requires an integer and leaves the rounding open.
+EthLib divides the tip paid to the coinbase by the gas used and rounds down to whole wei per gas.
+Suppose the transaction passes the fee check and uses at most its maximum gas.
+Then `tipPerGas_frame` proves that using the maximum fee in place of the escrow gives the same quotient.
 
 The source leaves several points of the fee history open, and EthLib decides them.
 The source says only that the entries of the next block "can be derived from the newest block".

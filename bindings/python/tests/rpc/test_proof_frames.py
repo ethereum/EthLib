@@ -65,7 +65,6 @@ NUMBER: Final = 8
 GAS_LIMIT: Final = 9
 TIMESTAMP: Final = 11
 BASE_FEE: Final = 15
-EXCESS_BLOB_GAS: Final = 18
 PARENT_BEACON_BLOCK_ROOT: Final = 19
 SLOT_NUMBER: Final = 22
 
@@ -91,11 +90,13 @@ OUTPUT_ERROR: Final = re.compile(
 # The code of `BlockError.invalidTransaction` (`EthLib/Execution/Blocks/Validate.lean`).
 INVALID_TRANSACTION: Final = 224
 
+# Use a different update fraction from the fork default to test the chain's blob price.
+BLOB_UPDATE_FRACTION: Final = 2**21
 CONFIG: Final = {
     "chainId": CHAIN_ID,
     "depositContractAddress": "0x" + "00" * 20,
     "activations": [["frontier", "block", 0], [FORK, "time", 0]],
-    "blobSchedules": [["time", 0, 14, 21, 11684671]],
+    "blobSchedules": [["time", 0, 14, 21, BLOB_UPDATE_FRACTION]],
 }
 
 
@@ -155,6 +156,7 @@ def _genesis() -> bytes:
         extra_data=b"",
         mix_hash=bytes(32),
         nonce=bytes(8),
+        excess_blob_gas=BLOB_UPDATE_FRACTION,
     )
 
 
@@ -168,7 +170,13 @@ def _proof_frame(verifier: bytes, key: bytes, proof: bytes, gas: int) -> list[It
     return frame(Mode.PROOF, execution=gas, target=verifier, data=key + bytes(32) + proof)
 
 
-def _transaction(proofs: list[Item], calls: list[Item], secp256k1_proof: bytes) -> list[Item]:
+def _transaction(
+    proofs: list[Item],
+    calls: list[Item],
+    secp256k1_proof: bytes,
+    fee_fields: tuple[int, int],
+    blob_hashes: tuple[bytes, ...],
+) -> list[Item]:
     """The proof frames, the sender's approval and the calls it authorizes."""
     frames: list[Item] = [
         *proofs,
@@ -176,16 +184,31 @@ def _transaction(proofs: list[Item], calls: list[Item], secp256k1_proof: bytes) 
         frame(Mode.VERIFY, execution=50_000, flags=APPROVE_EXECUTION_AND_PAYMENT),
         *calls,
     ]
-    return [int_bytes(CHAIN_ID), [], b"", SENDER, frames, [int_bytes(10**16), int_bytes(1)], []]
+    max_fee, tip = fee_fields
+    return [
+        int_bytes(CHAIN_ID),
+        [],
+        b"",
+        SENDER,
+        frames,
+        [int_bytes(max_fee), int_bytes(tip)],
+        list(blob_hashes),
+    ]
 
 
-def _signed_frames(proofs: list[Item], calls: list[Item]) -> bytes:
+def _signed_frames(
+    proofs: list[Item],
+    calls: list[Item],
+    *,
+    fee_fields: tuple[int, int] = (10**16, 1),
+    blob_hashes: tuple[bytes, ...] = (),
+) -> bytes:
     # The signature hash holds the length of each proof, not its bytes.
-    message = signature_hash(_transaction(proofs, calls, bytes(65)))
+    message = signature_hash(_transaction(proofs, calls, bytes(65), fee_fields, blob_hashes))
     signature = secp256k1.sign(SENDER_KEY, message)
     # The secp256k1 verifier takes v || r || s, and the signer gives r || s || v.
     proof = signature[64:] + signature[:64]
-    return b"\x06" + rlp.encode(_transaction(proofs, calls, proof))
+    return b"\x06" + rlp.encode(_transaction(proofs, calls, proof, fee_fields, blob_hashes))
 
 
 def _signed(key: bytes, leansphincs_proof: bytes) -> bytes:
@@ -219,6 +242,7 @@ def _parent() -> list[tuple[str, bytes, list[bytes]]]:
 def _first_header() -> list[Item]:
     """The header of block 1, without the fields that the run of its body gives."""
     parent = _header(_genesis())
+    # EIP-7918 keeps the excess unchanged because the reserve binds and genesis used no blobs.
     header = list(parent)
     header[PARENT_HASH] = blocks.header_hash(FORK, rlp.encode(parent))
     header[NUMBER] = int_bytes(1)
@@ -229,7 +253,6 @@ def _first_header() -> list[Item]:
     header[BASE_FEE] = int_bytes(
         fees.calculate_base_fee_per_gas(as_int(parent[GAS_LIMIT]), 0, base_fee)
     )
-    header[EXCESS_BLOB_GAS] = int_bytes(fees.calc_excess_blob_gas(FORK, 0, 0, base_fee))
     return header
 
 
@@ -274,7 +297,7 @@ def _request(method: str, params: list[object]) -> str:
 def test_case_signs_the_signature_hash() -> None:
     # The proofs leave the signature hash, so a placeholder of the right length gives it.
     claim = _proof_frame(LEANSPHINCS_VERIFIER, _claim_key(), bytes(len(_proof())), 30_000)
-    sig_hash = signature_hash(_transaction([claim], [], bytes(65)))
+    sig_hash = signature_hash(_transaction([claim], [], bytes(65), (10**16, 1), ()))
     # The verifier checks a signature of the 32-byte message of the claim, then four zero bytes.
     assert _case().message == sig_hash + bytes(4)
 
@@ -293,6 +316,67 @@ def test_block_with_the_proof_is_served() -> None:
     assert result["hash"] == "0x" + blocks.header_hash(FORK, rlp.encode(_header(block))).hex()
     tx_hash = transactions.tx_hash(FORK, _signed(_claim_key(), _proof()))
     assert result["transactions"] == ["0x" + tx_hash.hex()]
+
+
+# The rewards follow eth_feeHistory in src/eth/fee_market.yaml at the pin in Rpc/Fees.lean.
+# The frame fees follow EIP-8141, Fee budget and Transaction settlement.
+# Repository: ethereum/EIPs
+# Commit: 2a8d5a46622e01fe04eb602965c33fdd1cc6d57f
+def test_fee_history_of_a_frame_transaction() -> None:
+    """An empty block gives zeroes, then the frame transaction pays the full 1 wei per gas."""
+    request = _request("eth_feeHistory", ["0x2", "latest", [0, 50, 100]])
+    [reply] = _serve(_valid_block(), [request])
+    assert reply is not None
+    assert json_values.as_list(json_values.parse(reply), "result", "reward") == [
+        ["0x0", "0x0", "0x0"],
+        ["0x1", "0x1", "0x1"],
+    ]
+
+
+@pytest.mark.parametrize("ordinary_index", [0, 1])
+def test_fee_history_of_a_capped_frame_transaction(ordinary_index: int) -> None:
+    """The frame tip uses the gas charged at settlement and excludes the blob fee."""
+    # EIP-8141, Gas Accounting. The claim has 44 zero and 20 nonzero bytes.
+    # All 65 bytes of the proof count as nonzero.
+    intrinsic = 12_000 + 2 * 475 + 4 * (44 + 4 * (20 + 65))
+    max_gas = intrinsic + 10_000 + 50_000
+    # The proof costs its limit and VERIFY pays only the warm access to the sender.
+    # Both totals exceed the calldata floor of 12000 + 64 * (162 + 11) gas.
+    used = intrinsic + 10_000 + 100
+    # EIP-1559 lowers the base fee of the empty genesis block by one eighth.
+    base_fee = 875_000_000
+    # EIP-4844 gives fake_exponential(1, 2**21, 2**21) = 2 wei per blob gas.
+    # The fork's default update fraction would give 1.
+    blob_fee = 2 * 2**17
+    # The budget covers the base fees at maximum gas exactly, so GASPRICE gives only the base fee.
+    budget = max_gas * base_fee + blob_fee
+    bid = 2_000_000_000
+    framed = _signed_frames([], [], fee_fields=(budget, bid), blob_hashes=(b"\x01" + bytes(31),))
+    txs = [framed]
+    txs.insert(ordinary_index, _ordinary_call())
+    # At settlement the unused gas frees part of the budget for the tip.
+    paid = budget - used * base_fee - blob_fee
+    assert 0 < paid < used * bid
+    # EthLib rounds the settled tip down to whole wei per gas.
+    reward, remainder = divmod(paid, used)
+    assert (reward, remainder) == (1_775_909_053, 22_942)
+    beneficiary = "0x" + "00" * 20
+    balance, history = _serve(
+        _block(*txs),
+        [
+            _request("eth_getBalance", [beneficiary, "latest"]),
+            _request("eth_feeHistory", ["0x1", "latest", [0, 38, 39, 50, 100]]),
+        ],
+    )
+    assert balance is not None and history is not None
+    # The type 2 call pays 3 wei per gas on 15000 gas (EIP-2780), two PUSH0s and LOG0.
+    # Its 15379 gas covers between 38 and 39 percent of the 39965 gas in both receipts.
+    assert int(as_str(json_values.parse(balance), "result"), 16) == paid + 3 * (15_000 + 4 + 375)
+    result = as_object(json_values.parse(history), "result")
+    assert json_values.as_list(result, "baseFeePerBlobGas")[0] == "0x2"
+    assert json_values.as_list(result, "reward") == [
+        ["0x3", "0x3", hex(reward), hex(reward), hex(reward)]
+    ]
 
 
 def _frame_hash(tx: bytes) -> str:
