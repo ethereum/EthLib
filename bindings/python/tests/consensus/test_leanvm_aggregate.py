@@ -44,10 +44,13 @@ def votes() -> tuple[bytes, bytes]:
     )
 
 
+def slashing(first: bytes, second: bytes) -> bytes:
+    return container([("first", None), ("second", None)], {"first": first, "second": second})
+
+
 def process(first: bytes, second: bytes, *, verify: bool = True) -> bytes:
-    slashing = container([("first", None), ("second", None)], {"first": first, "second": second})
     return consensus.process_operation(
-        "minimal", "pq", "attester_slashing", read("pre"), slashing, verify=verify
+        "minimal", "pq", "attester_slashing", read("pre"), slashing(first, second), verify=verify
     )
 
 
@@ -75,6 +78,44 @@ def test_proof_digests() -> None:
 @WITH_LEANVM
 def test_direct_and_recursive_proofs() -> None:
     assert process(*votes()) == read("post")
+
+
+@WITH_LEANVM
+def test_gossip_records_only_the_valid_slashing() -> None:
+    """After each proof fails in turn, gossip must still accept the valid slashing once."""
+    case = MINIMAL / (
+        "networking/gossip_attester_slashing/pyspec_tests/gossip_attester_slashing__valid"
+    )
+    meta = gossip.gossip_meta(case)
+    store = gossip.case_store("minimal", "pq", case, meta)
+    assert store["verify"] is True
+
+    first, second = votes()
+    valid = slashing(first, second)
+    # The last two bytes of each indexed attestation belong to its proof.
+    unseen = slashing(flip(first, -2), second)
+    messages = [
+        (0, 0, slashing(flip(first, -1), second)),
+        (0, 0, slashing(first, flip(second, -1))),
+        (0, 0, valid),
+        (0, 0, valid),
+        # This message has new bytes and the same four validator indices.
+        (0, 0, unseen),
+    ]
+    # The first four outcomes match the fixtures reject_invalid_stark_{1,2} and ignore_already_seen.
+    assert consensus.gossip_validation(
+        "minimal", "pq", topic=meta["topic"], messages=messages, **store
+    ) == [
+        ("reject", "invalid indexed attestation 1 stark"),
+        ("reject", "invalid indexed attestation 2 stark"),
+        ("valid", None),
+        ("ignore", "all attester slashing indices already seen"),
+        ("ignore", "all attester slashing indices already seen"),
+    ]
+    # Without the recorded indices, the same message must fail the first proof check.
+    assert consensus.gossip_validation(
+        "minimal", "pq", topic=meta["topic"], messages=[(0, 0, unseen)], **store
+    ) == [("reject", "invalid indexed attestation 1 stark")]
 
 
 @WITH_LEANVM
