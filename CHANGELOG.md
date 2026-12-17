@@ -11,9 +11,10 @@ Not yet released.
 
 - In Lean, an honest vote of an anchored epoch has the anchored block as its target and keeps its justified source (Part 1 of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `link_of_anchored_duty` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root at the first slot of the epoch, after the anchor block, that covers every up-to-date honest head over a stretch, and no premise on the target of the vote.
-  `HonestVoteData.target_read_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) and `Store.Reachable.lookahead_history_ancestor_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) read the target from a head that is not the anchor block, with no held-root premise.
+  `HonestVoteData.target_read_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) and `Store.Reachable.lookahead_history_ancestor_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) read the target from a head that is not the anchor block, with no held-root premise and no anchor at an epoch boundary.
   `Store.Reachable.currentJustified_of_isAncestor` and `processSlots_currentJustified` (new, same file) keep the current justified checkpoint within an epoch.
   `Store.Reachable.anchorSlot_le_of_blockState` and `Store.Reachable.anchorSlot_le` move from `BlockRuns.lean` to `BlockStates.lean`.
+  `epoch_eq_of_between` (`Consensus/Proofs/Time.lean`, from `BlockStates.lean`) is now public: a slot between two slots of one epoch is in that epoch.
   No existing statement changes.
 
 - In Lean, Casper FFG accountable safety on the beacon chain stated for a fork, under caller assumptions: two validated runs from a shared state `x`, at Electra or later, that finalize conflicting checkpoints ([#6526](https://github.com/ethereum/EthLib/pull/6526)).

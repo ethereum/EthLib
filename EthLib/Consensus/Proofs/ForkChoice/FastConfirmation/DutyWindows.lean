@@ -113,7 +113,6 @@ public theorem link_of_anchored_duty {anchor : Store preset fork}
     -- The honest stores start from the anchor store, whose block is at the slot of its state.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     {time : ℕ} (roots : HeldBlockStateRootsNonzero (e := e) time)
     -- The root is covered over a stretch: it is an ancestor of every up-to-date honest head.
@@ -128,7 +127,7 @@ public theorem link_of_anchored_duty {anchor : Store preset fork}
     {epoch : Epoch} {boundary : Slot} (inEpoch : computeEpochAtSlot preset data.slot = epoch)
     (boundaryOk : computeStartSlotAtEpoch preset epoch = .ok boundary)
     (afterAnchor : anchorBlock.slot < boundary)
-    -- The voter's store holds the root only as a block at that first slot.
+    -- The block that the voter's store holds at the root is at that first slot.
     (atBoundary : ∀ block : BeaconBlock preset fork,
       ((e.world k).state v).blocks[root]? = some block → block.slot = boundary) :
     -- The target of the vote is the root at the epoch.
@@ -161,38 +160,26 @@ public theorem link_of_anchored_duty {anchor : Store preset fork}
     · have bounds := processSlots_slot slotsOk
       exact UInt64.le_of_lt (bounds.2 ▸ bounds.1)
     · exact UInt64.le_refl _
-  -- Every slot from the first slot of the epoch to the vote is in the epoch.
-  have boundaryNat := (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2
-  have dataNat : data.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = epoch.toNat := by
-    rw [← inEpoch]
-    simp [computeEpochAtSlot, UInt64.toNat_div]
-  have epochOf : ∀ s : Slot, boundary ≤ s → s.toNat ≤ data.slot.toNat →
-      computeEpochAtSlot preset s = epoch := by
-    intro s lower upper
-    apply UInt64.toNat_inj.mp
-    rw [computeEpochAtSlot, UInt64.toNat_div]
-    apply Nat.le_antisymm
-    · rw [← dataNat]
-      exact Nat.div_le_div_right upper
-    · rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
-      · rw [zero, Nat.div_zero] at dataNat ⊢
-        omega
-      · exact (Nat.le_div_iff_mul_le positive).mpr
-          (boundaryNat ▸ UInt64.le_iff_toNat_le.mp lower)
-  have headInside : headState.slot.toNat ≤ data.slot.toNat := by
-    rw [dataSlot]
-    exact UInt64.le_iff_toNat_le.mp headLe
-  have headEpoch := epochOf _ (headSlot ▸ rootSlot ▸ rootLe) headInside
-  have rootEpoch := epochOf _ (UInt64.le_of_eq rootSlot.symm) (by
-    rw [rootSlot, boundaryNat, ← dataNat]
-    exact Nat.div_mul_le_self _ _)
+  -- The first slot of the epoch is in the epoch, and so is every slot up to the vote.
+  have boundaryEpoch : computeEpochAtSlot preset boundary = epoch := by
+    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+    · have empty : preset.SLOTS_PER_EPOCH = 0 := UInt64.toNat_inj.mp zero
+      simp [← inEpoch, computeEpochAtSlot, empty]
+    · exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
+        boundaryOk
+  have headEpoch := (epoch_eq_of_between (headSlot ▸ rootSlot ▸ rootLe)
+    (dataSlot ▸ headLe) (by rw [inEpoch, boundaryEpoch])).trans boundaryEpoch
   -- The vote targets the epoch, and the head reads the root as its checkpoint block there.
   have epochEq : data.target.epoch = epoch := by
     rw [targetEpoch, ← inEpoch, dataSlot]
     rfl
   obtain ⟨head', headOk', read⟩ := HonestVoteData.target_read_of_ne_anchor reachable anchorSlot
-    anchorBoundary (roots v honest k bound)
+    (roots v honest k bound)
     ⟨head, block, headState, state, headOk, found, stored, advanced, dataOk⟩
+    -- The first slot of the target epoch is after the anchor.
+    (fun first firstOk => by
+      rw [epochEq, boundaryOk, Except.ok.injEq] at firstOk
+      exact firstOk ▸ anchorSlot ▸ UInt64.le_of_lt afterAnchor)
     fun head'' block' headOk'' found' => by
       rw [headOk, Except.ok.injEq] at headOk''
       subst head''
@@ -215,7 +202,8 @@ public theorem link_of_anchored_duty {anchor : Store preset fork}
     · exact processSlots_currentJustified slotsOk (by rw [inEpoch, headEpoch])
     · rfl
   rw [source, kept, reachable.currentJustified_of_isAncestor (UInt64.le_of_eq anchorSlot)
-    rootFound found rootStored stored' supports (by rw [← headSlot, headEpoch, rootEpoch])]
+    rootFound found rootStored stored' supports
+    (by rw [← headSlot, headEpoch, rootSlot, boundaryEpoch])]
 
 /-- A store's justified checkpoint descends from a root, given an honest duty vote for it.
 

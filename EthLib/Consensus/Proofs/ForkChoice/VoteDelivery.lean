@@ -99,9 +99,12 @@ theorem VoteAt.data_head {anchor : Store preset fork}
 private theorem HonestVoteData.target_read_of_history {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor starts at an epoch boundary.
-    (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
+    -- The anchor starts at an epoch boundary, or is no later than the start of the target epoch.
+    {data : AttestationData}
+    (after : isStartSlotAtEpoch preset anchorBlock.slot = .ok true ∨
+      ∀ first, computeStartSlotAtEpoch preset data.target.epoch = .ok first →
+        anchorState.slot ≤ first)
+    {slot : Slot} {committeeIndex : CommitteeIndex}
     (made : HonestVoteData config checks store slot committeeIndex data)
     -- A target read in lookahead from the head state after the anchor slot agrees with the walk.
     (history : ∀ {head : ForkChoiceNode} {block : BeaconBlock preset fork}
@@ -148,29 +151,32 @@ private theorem HonestVoteData.target_read_of_history {store : Store preset fork
       unfold getBlockRoot at read
       rw [← epoch, firstOk] at read
       exact read
-    have firstAfter : anchorState.slot ≤ first :=
-      le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch
-        (by rw [← anchorSlot]; exact anchorAtBoundary) anchorLe
-        (computeStartSlotAtEpoch_computeEpochAtSlot state.slot)
+    have firstAfter : anchorState.slot ≤ first := by
+      rcases after with anchorAtBoundary | after
+      · exact le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch
+          (by rw [← anchorSlot]; exact anchorAtBoundary) anchorLe
+          (computeStartSlotAtEpoch_computeEpochAtSlot state.slot)
+      · exact after first firstOk
     exact history headOk found stored' advanced read' firstAfter
 
 /-- An honest vote whose head is not the anchor block names the checkpoint of its voter's head. -/
 theorem HonestVoteData.target_read_of_ne_anchor {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor starts at an epoch boundary.
-    (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     -- Nonzero state roots prevent repeated header filling.
     (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
       block.stateRoot ≠ Vector.replicate 32 0)
     {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
     (made : HonestVoteData config checks store slot committeeIndex data)
+    -- The anchor state is no later than the first slot of the target epoch.
+    (after : ∀ first, computeStartSlotAtEpoch preset data.target.epoch = .ok first →
+      anchorState.slot ≤ first)
     -- The block of the head is not the anchor block.
     (notAnchor : ∀ head block, store.getHead config = .ok head →
       store.blocks[head.root]? = some block → block ≠ anchorBlock) :
     ∃ head, store.getHead config = .ok head ∧
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root :=
-  made.target_read_of_history reachable anchorSlot anchorAtBoundary
+  made.target_read_of_history reachable anchorSlot (.inr after)
     fun headOk _ stored advanced read later =>
       reachable.lookahead_history_ancestor_of_ne_anchor (UInt64.le_of_eq anchorSlot) nonzero
         stored (fun block known => notAnchor _ block headOk known) advanced read later .pending
@@ -196,7 +202,7 @@ theorem HonestVoteData.target_read {store other : Store preset fork}
     (known : other.blocks[data.target.root]? = some targetBlock) :
     ∃ head, store.getHead config = .ok head ∧
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root :=
-  made.target_read_of_history reachable anchorSlot anchorAtBoundary
+  made.target_read_of_history reachable anchorSlot (.inl anchorAtBoundary)
     fun _ _ stored advanced read later =>
       reachable.lookahead_history_ancestor_of_held (UInt64.le_of_eq anchorSlot) nonzero holder
         stored known advanced read later .pending
