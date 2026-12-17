@@ -19,7 +19,7 @@ The rules under a specification of the callee code carry, with the gas of the ca
 
 Sources: EIP-150, EIP-161, EIP-2929, EIP-7702, EIP-8037 and EIP-8038.
 
-Out of scope: CREATE, CALLCODE with value, and a call out of gas.
+Out of scope: CREATE, CALLCODE with a value above the balance, and a call out of gas.
 -/
 
 @[expose] public section
@@ -404,6 +404,77 @@ theorem callStep_value_low (hfork : .berlin ≤ fork)
       GasMeter.gasLeft, GasMeter.drain, hstatic, hE,
       hgas', Nat.not_lt.mpr hmin, hbal, skipCall, refillStateGas, GasMeter.refill, GasMeter.credit,
       pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
+
+/-- The step of CALLCODE with a value runs the code of the address on the current account.
+
+The message carries the value, with the current account as its sender and its target. -/
+theorem callStep_callcode_value (hfork : .berlin ≤ fork)
+    {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
+    (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
+    -- The current account holds at least the value, and the frame may be static.
+    (hbal : v ≤ (evm.state.getAccount evm.message.currentTarget).balance)
+    (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The extra price is the access of EIP-2929 and the price of the value.
+    --
+    -- CALLCODE creates no account, so it pays for none.
+    (hgas : (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          callValueCost fork v) +
+      (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+    -- The frame pops the operands.
+    ∃ stack : Stack, stack.val = rest ∧
+      let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
+      let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
+      let callGas := messageCallGas fork v g.toNat evm.gas growth.cost
+        (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          callValueCost fork v)
+      -- The calling frame and the message are those that every call builds after the payment.
+      let caller := callerFrame
+        { evm with
+          stack
+          -- The frame pays the extra price and the growth of memory for both ranges.
+          --
+          -- It also pays the gas that it passes on.
+          gas := evm.gas - (callGas.cost + growth.cost)
+          -- It accesses the address and records its read.
+          state := evm.state.recordAccountRead (toAddressMasked a)
+          substate := { evm.substate with accessedAddresses := accessed } }
+        growth.expandBy
+      callStep .callcode evm = .ok (.child caller
+        -- The message gets the gas it passes on, with the stipend of a value, and no reservoir.
+        (callMessage .callcode ⟨g, toAddressMasked a, v, i, isz, o, osz⟩
+          ⟨toAddressMasked a, calleeCode, false, 0⟩ callGas.subCall 0 caller)
+        (resumeCall fork caller 0 o osz)) := by
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+    state, substate, error⟩
+  simp only at hst
+  subst hst
+  simp only at hcode hgas hdepth hbal ⊢
+  have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+    split
+    · exact hdel ‹_›
+    · rfl
+  have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
+  have hbal' : ¬(state.getAccount message.currentTarget).balance < v := by
+    simpa [BitVec.lt_def, BitVec.le_def] using hbal
+  -- CALLCODE pays in one charge at every fork, as CALL does before Glamsterdam.
+  generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+    callValueCost fork v = E at hgas ⊢
+  generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M at hgas ⊢
+  have hmin : min g.toNat (maxMessageCallGas (gas - M - E)) + E + M ≤ gas := by
+    have : maxMessageCallGas (gas - M - E) ≤ gas - M - E := Nat.sub_le _ _
+    omega
+  simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
+    Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, accessDelegation,
+    bindDelegation, accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
+    callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas,
+    payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
+    finishCall, finishCallUsing, genericCall, keepReads,
+    GasMeter.gasLeft, GasMeter.reservoir, Nat.not_lt.mpr hdepth, hE, hM,
+    hgas, Nat.not_lt.mpr hgas, Nat.not_lt.mpr hmin, hbal']
+  simp at hl
+  omega
 
 /-- From Berlin to before Glamsterdam, a call pays 2600 for a cold address, 100 for a warm one. -/
 theorem callBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
@@ -1002,6 +1073,93 @@ theorem callcodeWith (hfork : .berlin ≤ fork)
   callKindWith (kind := .callcode) hfork hlt hbyte
     (ofByte_of_decode (op := .callcode) rfl (Fork.frontier_le _)) instruction_callcode
     messageInstruction_callcode hcode hdel hdepth hcold hgas
+
+/-- From Berlin, CALLCODE with a value `v` to `to`, with two ranges.
+
+The value moves from the current account to itself, and the frame may be static. -/
+theorem callcodeValue (hfork : .berlin ≤ fork)
+    {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    {asked to v inputStart inputSize outputStart outputSize : U256} {rest : List U256}
+    {cold : Bool} {calleeCode : ByteArray} (hlt : pc < code.size) (hbyte : code[pc] = 0xf2)
+    -- The current account holds at least `v`.
+    (hbal : v ≤ (state.getAccount message.currentTarget).balance)
+    -- The callee runs the code of `to`, which the state holds.
+    (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation.
+    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    (hcold : decide (toAddressMasked to ∉ substate.accessedAddresses) = cold)
+    -- The call pays the access of EIP-2929, the price of the value and the growth of memory.
+    --
+    -- A value that is not 0 costs 9000, and 11300 from Glamsterdam, by EIP-8038.
+    --
+    -- CALLCODE creates no account, so it pays for none.
+    (hgas : (callBaseCost fork cold + callValueCost fork v) +
+      (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
+        gas) :
+    HoareUnder fork callee
+      (At code message pc
+        (asked :: to :: v :: inputStart :: inputSize :: outputStart :: outputSize :: rest)
+        memory gas state substate returnData)
+      -- The rule holds for every frame that ends the message and meets the assumption.
+      fun after => ∃ caller msg child, callee caller msg child ∧
+        child.gas ≤ msg.gas ∧
+        caller.state = (state.recordAccountRead (toAddressMasked to)).recordAccountRead
+          message.currentTarget ∧
+        caller.substate = { substate with
+          accessedAddresses := substate.accessedAddresses.insert (toAddressMasked to) } ∧
+        -- The message gets the gas that EIP-150 allows, and the stipend of 2300 when `v` is not 0.
+        msg.gas = (messageCallGas fork v asked.toNat gas
+            (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
+            (callBaseCost fork cold + callValueCost fork v)).subCall ∧
+        -- The message runs the code of `to` on the current account, which is also its sender.
+        msg.caller = message.currentTarget ∧ msg.currentTarget = message.currentTarget ∧
+        msg.target = some message.currentTarget ∧
+        msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧
+        msg.data = memoryReadBytes (memoryExtend memory
+          (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
+          inputStart.toNat inputSize.toNat ∧
+        -- It carries the value, which moves from the current account to itself.
+        msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
+        -- The message is static when the frame is.
+        msg.isStatic = message.isStatic ∧
+        -- It runs precompiles, is a CALLCODE, and keeps the transaction of the current message.
+        msg.disablePrecompiles = false ∧ msg.isCallCode = true ∧ msg.txEnv = message.txEnv ∧
+        At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
+          (memoryWrite (memoryExtend memory
+            (extendMemory memory.size
+              [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
+            outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
+          (gas - ((messageCallGas fork v asked.toNat gas
+            (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
+            (callBaseCost fork cold + callValueCost fork v)).cost +
+            (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
+            child.gas)
+          -- The rule says nothing of the state beyond what that frame gives.
+          (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          child.output after := by
+  apply HoareUnder.of_child
+  rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
+  subst hm hg hs hss hcold hmem
+  obtain ⟨stack, hstack, hstep⟩ := callStep_callcode_value hfork hst hbal hcode hdel hdepth hgas
+  rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
+    (by
+      simp only [hc, hpc, hbyte]
+      exact ofByte_of_decode (op := .callcode) rfl (Fork.frontier_le _))
+    instruction_callcode messageInstruction_callcode, hstep]
+  refine ⟨hrun, _, _, _, rfl, fun child hchild hcallee => ?_⟩
+  refine .inl ((resumeCall_eq (child := child) (o := outputStart) (osz := outputSize) ?_).elim
+    fun after ⟨hres, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ =>
+      ⟨after, hres, _, _, child, hcallee, hchild, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, a1.trans hc, a2.trans hj, a3,
+        a4.trans (by rw [pc_callerFrame, hpc]), a5.trans (by rw [stack_callerFrame, hstack]), a6,
+        a7.trans (by rfl), a8.trans hrun, a9.trans herr, ao.trans hout, a10, a11, a12⟩)
+  show stack.val.length < STACK_LIMIT
+  have := evm.stack.property
+  rw [hst] at this
+  rw [hstack]
+  simp at this
+  omega
 
 /-- CALL with a value `v`, which is not 0, to the address `to`, with ranges of input and output. -/
 theorem callValue (hfork : .berlin ≤ fork)

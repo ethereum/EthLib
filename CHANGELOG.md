@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rules for CALLCODE with a value.
+  `callcodeValue` (new, `Execution/Proofs/Evm/Logic/Call.lean`) runs the code of the callee on the current account, and holds in a static frame too.
+  `callStep_callcode_value` (new, same file) gives its step.
+  The value moves from the current account to itself, and CALLCODE creates no account, so it pays for none.
+  `callcodeValuePrecompile` and `callcodeValuePrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) read a precompile from CALLCODE with a value that is not 0, when it succeeds or fails.
 - In Lean, the block access list that a block commits to has an entry for the recipient of each withdrawal, from Glamsterdam until Hegotá ([#6500](https://github.com/ethereum/EthLib/pull/6500)).
   EIP-7928 asks for that entry whatever the amount of the withdrawal, even 0 wei.
   `Execution/Proofs/Blocks/AccessListComplete.lean`: `stateTransition_accessList_namesAccount_withdrawals` (new) shows it for the list whose hash is in the header of a block that passes its transition.
