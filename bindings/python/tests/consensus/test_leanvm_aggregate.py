@@ -82,7 +82,7 @@ def test_direct_and_recursive_proofs() -> None:
 
 @WITH_LEANVM
 def test_gossip_records_only_the_valid_slashing() -> None:
-    """After either proof fails, gossip must still accept the valid slashing once."""
+    """After each proof fails in turn, gossip must still accept the valid slashing once."""
     case = MINIMAL / (
         "networking/gossip_attester_slashing/pyspec_tests/gossip_attester_slashing__valid"
     )
@@ -102,7 +102,7 @@ def test_gossip_records_only_the_valid_slashing() -> None:
         # This message has new bytes and the same four validator indices.
         (0, 0, unseen),
     ]
-    # The outcomes follow reject_invalid_stark_1, reject_invalid_stark_2 and ignore_already_seen.
+    # The first four outcomes match the fixtures reject_invalid_stark_{1,2} and ignore_already_seen.
     assert consensus.gossip_validation(
         "minimal", "pq", topic=meta["topic"], messages=messages, **store
     ) == [
