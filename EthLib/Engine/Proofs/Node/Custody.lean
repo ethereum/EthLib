@@ -256,16 +256,20 @@ theorem forkchoiceUpdatedCustodyStep_custody_of_some {node : Node} {builder : Bu
   rw [forkchoiceUpdatedCustodyStep_custody, h, Option.some_or]
 
 /-- From version 4, a decoded update leaves the node with the custody columns of its third value.
-
-That holds whatever the answer.
-
-`null` there gives none, and the node keeps its set. -/
+-/
 theorem forkchoiceUpdatedCustodyStep_custody_of_decoded {node : Node} {builder : Builder}
-    {version : Nat} (four : 4 ≤ version) {stateJson attributes custody : Lean.Json}
+    {version : Nat}
+    -- The version is at least 4.
+    (four : 4 ≤ version)
+    {stateJson attributes custody : Lean.Json}
     {s : ForkchoiceState} {columns : Option (Vector UInt8 16)}
+    -- The first value decodes as the forkchoice state `s`.
     (hs : forkchoiceStateOfJson stateJson = .ok s)
+    -- The second value, the attributes, is `null` or an object.
     (ha : attributes = .null ∨ ∃ kvs, attributes = .obj kvs)
+    -- The third value decodes as the custody columns `columns`, none for `null`.
     (decoded : custodyColumnsOfJson custody = .ok columns) :
+    -- Whatever the answer, the node holds those columns, or keeps its set when there are none.
     (node.forkchoiceUpdatedCustodyStep builder version
         (.arr #[stateJson, attributes, custody])).2.custody = columns.or node.custody := by
   rw [forkchoiceUpdatedCustodyStep_custody, forkchoiceUpdatedCustody_of_decoded four hs ha decoded]

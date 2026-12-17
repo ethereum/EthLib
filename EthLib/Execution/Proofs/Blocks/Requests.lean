@@ -42,21 +42,25 @@ theorem requestsHash_filter (requests : List ByteArray) :
     requestsHash (requests.filter (·.size > 1)) = requestsHash requests := by
   simp [requestsHash, List.filter_filter]
 
-/-- Two lists with one requests hash agree on their lists with data, or SHA-256 collides.
-
-The collision is between the two joined digests, or between a list of each side. -/
+/-- Two lists with one requests hash agree on their lists with data, or SHA-256 collides. -/
 theorem eq_or_collision_of_requestsHash_eq {xs ys : List ByteArray}
+    -- The two lists of request lists have one requests hash.
     (h : requestsHash xs = requestsHash ys) :
+    -- Case 1: they agree on their lists with data, those with more than their type byte.
     xs.filter (·.size > 1) = ys.filter (·.size > 1) ∨
+      -- Case 2: the joined digests of the lists with data differ between the two sides.
       ((xs.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty ≠
           (ys.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty ∧
+        -- The two joined digests have one SHA-256 hash, so they collide.
         Cryptography.Hash.Sha256.hash32
             ((xs.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r)
               .empty) =
           Cryptography.Hash.Sha256.hash32
             ((ys.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r)
               .empty)) ∨
+      -- Case 3: a list with data on each side.
       ∃ a ∈ xs.filter (·.size > 1), ∃ b ∈ ys.filter (·.size > 1),
+        -- The two lists differ and have one SHA-256 digest, so they collide.
         a ≠ b ∧ Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b := by
   -- Distinct joined digests with one hash are the outer collision.
   by_cases hj : (xs.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r)
@@ -125,7 +129,9 @@ private theorem check_eq_ok {ε : Type} (c : Prop) [Decidable c] (e : ε) :
 
 /-- The parser accepts a log exactly when it has 576 bytes and the words of the layout. -/
 theorem depositRequestOfEvent_eq_ok_iff (data request : ByteArray) :
+    -- The parser turns the log into the request exactly when the three facts below hold.
     depositRequestOfEvent data = .ok request ↔
+      -- The log has the length of a deposit event, 576 bytes.
       data.size = DEPOSIT_EVENT_LENGTH ∧
       -- The parser checks ten words of the layout: five offsets in the head and five sizes.
       --

@@ -177,17 +177,24 @@ theorem mem_view_iff (h : node.view networkId setup = some v) (hash : Hash32) :
     obtain ⟨post, hp⟩ := Option.isSome_iff_exists.mp hv
     exact mem_view_of_validPostState h hp
 
-/-- A node that knows one valid block with no transaction as its head views it alone.
-
-The block must not be its own parent. -/
+/-- A node that knows one valid block with no transaction as its head views it alone. -/
 private theorem view_of_single {hash : Hash32} {fork : Fork}
     {block : Execution.Blocks.Block fork Execution.Transactions.Transaction}
     {pow : Option (Nat × Nat)} {post : Execution.State.State}
+    -- The node knows only the block `block` under `hash`, valid with the state `post`.
     (hb : node.blocks = (∅ : ByHash KnownBlock).insert hash ⟨⟨fork, block⟩, pow, .valid post⟩)
-    (hhead : node.forkchoice.headBlockHash = hash) (hparent : block.header.parentHash ≠ hash)
+    -- That block is the head.
+    (hhead : node.forkchoice.headBlockHash = hash)
+    -- The block is not its own parent.
+    (hparent : block.header.parentHash ≠ hash)
+    -- The block has no transaction.
     (htx : block.transactions = []) :
+    -- The node has a view `v`.
     ∃ v, node.view networkId setup = some v ∧
-      v.canonical = [⟨fork, block, hash, post, [], [], none⟩] ∧ v.side = [] := by
+      -- Its canonical chain is the block alone, with no receipt, no log and no access list.
+      v.canonical = [⟨fork, block, hash, post, [], [], none⟩] ∧
+      -- It has no side block.
+      v.side = [] := by
   have hv : node.validPostState hash = some post := by simp [validPostState, hb]
   have hpv : node.validPostState block.header.parentHash = none := by
     simp [validPostState, hb, ByHash.getElem?_insert_of_ne _ _ hparent]

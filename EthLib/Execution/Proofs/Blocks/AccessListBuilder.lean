@@ -146,15 +146,23 @@ theorem acceptsToken_build (b : AccessListBuilder) (gasLimit : Nat) :
 namespace AccessListBuilder
 
 /-- A field change at the current position sets or drops its value there, and keeps the others.
-
-It sets the value when the field changed, and drops it when it did not. -/
+-/
 theorem setField_at {α : Type} (b : AccessListBuilder) (address : Address) (changed : Bool)
+    -- The value, the field of a record that holds the changes, and the way to replace that field.
     (value : α) (field : AccountRecord → Std.ExtTreeMap UInt32 α)
     (update : AccountRecord → Std.ExtTreeMap UInt32 α → AccountRecord)
-    (hfield : ∀ r m, field (update r m) = m) (hempty : field {} = ∅) (index : UInt32) :
+    -- The field of a record after a replacement holds the new changes.
+    (hfield : ∀ r m, field (update r m) = m)
+    -- The empty record has no change in the field.
+    (hempty : field {} = ∅)
+    -- A position of the block.
+    (index : UInt32) :
+    -- The change of the field at `index` for the account, after the field change, is as below.
     ((b.setField address changed value field update).accounts[address]?.bind
         fun r => (field r)[index]?) =
+      -- At the current position, it is the value when the field changed, and none when it did not.
       if index = b.index then (if changed then some value else none)
+      -- At another position, it is the change that was there before.
       else b.accounts[address]?.bind fun r => (field r)[index]? := by
   unfold setField record amend
   cases changed <;> cases h : b.accounts[address]? <;>
@@ -241,18 +249,23 @@ theorem mem_recordAccountWrite {b b' : AccessListBuilder} {tx : State.Transactio
     exact keep _ _ _ _ _ (keep _ _ _ _ _ (keep _ _ _ _ _ (by
       simp [record])))
 
-/-- An account write records its balance at the current position when the balance changed.
-
-A balance that ends as the position found it records nothing there, as EIP-7928 asks.
-
-Either way, the balances of the other positions stay. -/
+/-- An account write records its balance at the current position when the balance changed. -/
 theorem recordAccountWrite_balance_at {b b' : AccessListBuilder} {tx : State.TransactionState}
+    -- The address, and the account written there, or none for a deleted account.
     {address : Address} {written : Option State.Account}
-    (h : b.recordAccountWrite tx address written = .ok b') (index : UInt32) :
+    -- The builder records the write and gives the builder `b'`.
+    (h : b.recordAccountWrite tx address written = .ok b')
+    -- A position of the block.
+    (index : UInt32) :
+    -- The balance change of the account at `index`, in `b'`, is as below.
     (b'.accounts[address]?.bind fun r => r.balanceChanges[index]?) =
+      -- The balance `before` is that of the account when the current position began.
       let before := (b.startAccount address).balance
+      -- The balance `after` is the written one, that of the empty account for a deleted account.
       let after := (written.getD State.EMPTY_ACCOUNT).balance
+      -- At the current position, EIP-7928 records `after` if it differs from `before`, else none.
       if index = b.index then (if before ≠ after then some after else none)
+      -- At another position, it is the change that was there before.
       else b.accounts[address]?.bind fun r => r.balanceChanges[index]? := by
   unfold recordAccountWrite at h
   dsimp only at h
@@ -317,18 +330,23 @@ theorem recordAccountWrite_slot {b b' : AccessListBuilder} {tx : State.Transacti
         (hempty := rfl),
       record_id_at (get := fun r => r.storageChanges.getD key ∅) (hempty := rfl)]
 
-/-- An account write records its nonce at the current position when the nonce changed.
-
-A write that leaves it as the position found it leaves no change there.
-
-Every other position keeps its change. -/
+/-- An account write records its nonce at the current position when the nonce changed. -/
 theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.TransactionState}
+    -- The address, and the account written there, or none for a deleted account.
     {address : Address} {written : Option State.Account}
-    (h : b.recordAccountWrite tx address written = .ok b') (index : UInt32) :
+    -- The builder records the write and gives the builder `b'`.
+    (h : b.recordAccountWrite tx address written = .ok b')
+    -- A position of the block.
+    (index : UInt32) :
+    -- The nonce change of the account at `index`, in `b'`, is as below.
     (b'.accounts[address]?.bind fun r => r.nonceChanges[index]?) =
+      -- The nonce `before` is that of the account when the current position began.
       let before := (b.startAccount address).nonce
+      -- The nonce `after` is the written one, that of the empty account for a deleted account.
       let after := (written.getD State.EMPTY_ACCOUNT).nonce
+      -- At the current position, it is `after` if that differs from `before`, and none otherwise.
       if index = b.index then (if before ≠ after then some after else none)
+      -- At another position, it is the change that was there before.
       else b.accounts[address]?.bind fun r => r.nonceChanges[index]? := by
   unfold recordAccountWrite at h
   dsimp only at h
@@ -344,18 +362,23 @@ theorem recordAccountWrite_nonce_at {b b' : AccessListBuilder} {tx : State.Trans
     simp only [decide_eq_true_eq]
     rfl
 
-/-- An account write records its code at the current position when the code hash changed.
-
-A write that leaves it as the position found it leaves no change there.
-
-Every other position keeps its change. -/
+/-- An account write records its code at the current position when the code hash changed. -/
 theorem recordAccountWrite_code_at {b b' : AccessListBuilder} {tx : State.TransactionState}
+    -- The address, and the account written there, or none for a deleted account.
     {address : Address} {written : Option State.Account}
-    (h : b.recordAccountWrite tx address written = .ok b') (index : UInt32) :
+    -- The builder records the write and gives the builder `b'`.
+    (h : b.recordAccountWrite tx address written = .ok b')
+    -- A position of the block.
+    (index : UInt32) :
+    -- The code change of the account at `index`, in `b'`, is as below.
     (b'.accounts[address]?.bind fun r => r.codeChanges[index]?) =
+      -- At the current position, the change depends on the written code hash.
       if index = b.index then
+        -- A change appears only if that hash differs from the one the position found.
         (if (b.startAccount address).codeHash ≠ (written.getD State.EMPTY_ACCOUNT).codeHash then
+          -- It is the code under the written hash in `tx`, if found, and none when the hash stays.
           (tx.getCode (written.getD State.EMPTY_ACCOUNT).codeHash).toOption else none)
+      -- At another position, it is the change that was there before.
       else b.accounts[address]?.bind fun r => r.codeChanges[index]? := by
   unfold recordAccountWrite at h
   dsimp only at h

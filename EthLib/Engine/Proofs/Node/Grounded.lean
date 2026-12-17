@@ -119,22 +119,25 @@ private theorem Grounded.of_blocks {node' : Node} (hg : node.Grounded)
     rw [hb, ht]
     exact hg.terminal hash b h hv hp
 
-/-- Recording a block from Paris on, with no totals of proof of work, keeps a node grounded.
-
-An invalid block needs a known parent that is not accepted.
-
-A valid block needs a known valid parent, terminal if it is of proof of work.
-
-The hash is new or that of an accepted block. -/
-private theorem Grounded.record {hash : Hash32} {b : KnownBlock} (hg : node.Grounded)
+/-- Recording a block from Paris on, with no totals of proof of work, keeps a node grounded. -/
+private theorem Grounded.record {hash : Hash32} {b : KnownBlock}
+    -- The node is grounded.
+    (hg : node.Grounded)
+    -- The hash is new or that of an accepted block.
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
-    (hPow : b.powTotalDifficulty = none) (hFork : .paris ≤ b.toRecentBlock.fork)
+    -- The block has no totals of proof of work.
+    (hPow : b.powTotalDifficulty = none)
+    -- The block is from Paris on.
+    (hFork : .paris ≤ b.toRecentBlock.fork)
+    -- An invalid block has a known parent that is not accepted.
     (hInvalid : b.validity = .invalid → ∃ p,
         node.blocks[b.toRecentBlock.header.parentHash]? = some p ∧
       p.validity.isAccepted = false)
+    -- A valid block has a known valid parent, terminal if it has totals of proof of work.
     (hValid : b.validity.isValid → ∃ p, node.blocks[b.toRecentBlock.header.parentHash]? = some p ∧
       p.validity.isValid ∧ ∀ total parentTotal, p.powTotalDifficulty = some (total, parentTotal) →
         isTerminalPowBlock node.transition total parentTotal) :
+    -- The node with the block recorded is grounded.
     (node.record hash b).Grounded := by
   -- A block that is not accepted is not the recorded one, so it keeps its entry.
   have hne : ∀ (x : Hash32) c, node.blocks[x]? = some c → c.validity.isAccepted = false →

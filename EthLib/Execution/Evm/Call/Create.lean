@@ -315,15 +315,24 @@ theorem messageInstruction_eq_some {op : Op}
 A creation sends a message with less gas than it has, so it lowers the measure of the frame. -/
 
 /-- A message with less gas than the frame paid, and a resume that adds the child's gas, decrease.
-
-The resume must keep the caller running, with at most the gas of the caller and the child. -/
+-/
 theorem child_decreases [LawfulGasMeter Meter] {before caller : Evm fork Meter}
+    -- The message, the resume of the caller, and the price that the frame paid.
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    {cost : Nat} (paid : Pays cost before caller) (lt : message.gas < cost)
+    {cost : Nat}
+    -- The frame `caller` holds at least `cost` less gas than `before`, and runs as it does.
+    (paid : Pays cost before caller)
+    -- The message has less gas than `cost`.
+    (lt : message.gas < cost)
+    -- The frame `before` runs.
     (running : before.running = true)
+    -- Each resume that succeeds after a child gives a frame as below.
     (resumes : ∀ {child after}, resume child = .ok after →
+      -- It holds at most the gas of the caller and the child together.
       GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld caller.gas + GasMeter.gasHeld child.gas ∧
+        -- It runs exactly when the caller runs.
         after.running = caller.running) :
+    -- The step that sends the message and then resumes lowers the measure of `before`.
     (StepResult.child caller message resume).Decreases before := by
   have := paid.gasHeld
   refine ⟨by omega, fun child after used resumed => ?_⟩
@@ -433,17 +442,26 @@ theorem popSalt_pays {create2 : Bool} {evm after : Evm fork Meter} {salt : Optio
     exact .of_eq rfl rfl
 
 /-- A successful step of CREATE or CREATE2 pops its operands, charges and runs the paid creation.
-
-It pops the value, the start and the size, and the salt of CREATE2 only.
-
-It charges at least the base price of a creation and extends memory if needed. -/
+-/
 theorem createStepUsing_steps {α : Type}
+    -- The handler of the result, whether the instruction is CREATE2, the frame and the result.
     {finish : StepResult fork Meter → Option (Address × Nat) → α} {create2 : Bool}
-    {evm : Evm fork Meter} {r : α} (h : createStepUsing finish create2 evm = .ok r) :
+    {evm : Evm fork Meter} {r : α}
+    -- The step succeeds with the result `r`.
+    (h : createStepUsing finish create2 evm = .ok r) :
+    -- The step goes through the parts below.
     ∃ value start size salt e1 e2 e3 e4 paid extra,
-      popWord evm = .ok (value, e1) ∧ popWord e1 = .ok (start, e2) ∧
-      popWord e2 = .ok (size, e3) ∧ popSalt create2 e3 = .ok (salt, e4) ∧
+      -- The first pop gives the value.
+      popWord evm = .ok (value, e1) ∧
+      -- The second pop gives the start of the init code in memory.
+      popWord e1 = .ok (start, e2) ∧
+      -- The third pop gives its size.
+      popWord e2 = .ok (size, e3) ∧
+      -- CREATE2 then pops the salt, and CREATE pops nothing.
+      popSalt create2 e3 = .ok (salt, e4) ∧
+      -- The frame pays the base price of a creation, plus `extra`, and the growth of memory.
       chargeGasAndMemory e4 (createBaseCost fork + extra) [(start, size)] = .ok paid ∧
+      -- The creation, with the init code read from memory, gives the result `r`.
       genericCreateUsing finish paid value (memoryReadBytes paid.memory start.toNat size.toNat)
         salt = .ok r := by
   unfold createStepUsing at h

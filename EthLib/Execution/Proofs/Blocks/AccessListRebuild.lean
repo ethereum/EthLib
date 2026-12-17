@@ -133,13 +133,24 @@ private theorem BodyState.join_keeps {P : BlockState → Prop} {W : Address → 
       hwipes address (mem_storageClears_incorporateTxIntoBlock.mpr (.inl hmem))) hrecord
 
 /-- The system calls at the start keep the property and the builder, at the same position. -/
-private theorem startSystemCalls_tracks {env : BlockEnvironment fork} {P : BlockState → Prop}
+private theorem startSystemCalls_tracks
+    -- The environment, the property `P`, the allowed wipes `W`, the bodies and the base state.
+    {env : BlockEnvironment fork} {P : BlockState → Prop}
     {W : Address → Prop} {parentHash : Hash32} {body body' : BodyState} {base : BlockState}
-    (hkeep : KeepsFollowable env P W) (hP : P body.block)
+    -- The calls of the body keep `P`, and the builder follows each call whose wipes `W` allows.
+    (hkeep : KeepsFollowable env P W)
+    -- The block state of `body` has the property `P`.
+    (hP : P body.block)
+    -- The system calls at the start run from `body` and give `body'`.
     (hcalls : startSystemCalls env parentHash body = .ok body') :
-    P body'.block ∧ ClearsLe body.block body'.block ∧
+    -- The block state of `body'` has the property `P`.
+    P body'.block ∧
+      -- The block state of `body'` keeps each wipe of the block state of `body`.
+      ClearsLe body.block body'.block ∧
+      -- If `W` allows each wipe of `body'`, a builder that followed the block still follows it.
       (WipesIn W body'.block → body.builder.Tracks base body.block →
         body'.builder.Tracks base body'.block) ∧
+      -- The position of the builder stays the same.
       body'.builder.index = body.builder.index := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok hcalls
   have hmid : P mid.block ∧ ClearsLe body.block mid.block ∧
@@ -161,15 +172,31 @@ private theorem startSystemCalls_tracks {env : BlockEnvironment fork} {P : Block
     exact hmid
 
 /-- The transactions keep the property and the builder, whose position is at most the last one. -/
-private theorem applyTransactions_tracks {env : BlockEnvironment fork} {P : BlockState → Prop}
-    {W : Address → Prop} {base : BlockState} (hkeep : KeepsFollowable env P W) :
+private theorem applyTransactions_tracks
+    -- The environment, the property `P`, the allowed wipes `W` and the base state.
+    {env : BlockEnvironment fork} {P : BlockState → Prop}
+    {W : Address → Prop} {base : BlockState}
+    -- The calls of the body keep `P`, and the builder follows each call whose wipes `W` allows.
+    (hkeep : KeepsFollowable env P W) :
+    -- Take transactions `l`, a first index `m`, and the outputs before and after them.
     ∀ (l : List Transaction) (m : Nat) (before out : BodyOutput fork),
-      P before.body.block → before.body.builder.index.toNat ≤ m → m + l.length < 2 ^ 32 →
+      -- The block state of `before` has the property `P`.
+      P before.body.block →
+      -- The position of the builder of `before` is at most `m`.
+      before.body.builder.index.toNat ≤ m →
+      -- The last index `m + l.length` is less than 2^32.
+      m + l.length < 2 ^ 32 →
+      -- The transactions run in order from `before`, at the indices from `m`, and give `out`.
       (l.zipIdx m).foldlM (fun before (tx, index) => applyTransaction env index before tx)
         before = .ok out →
-      P out.body.block ∧ ClearsLe before.body.block out.body.block ∧
+      -- The block state of `out` has the property `P`.
+      P out.body.block ∧
+        -- The block state of `out` keeps each wipe of the block state of `before`.
+        ClearsLe before.body.block out.body.block ∧
+        -- If `W` allows each wipe of `out`, a builder that followed the block still follows it.
         (WipesIn W out.body.block → before.body.builder.Tracks base before.body.block →
           out.body.builder.Tracks base out.body.block) ∧
+        -- The position of the builder of `out` is at most `m + l.length`.
         out.body.builder.index.toNat ≤ m + l.length
   | [], m, before, out, hP, hindex, _, hfold => by
     simp only [List.zipIdx_nil, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hfold
@@ -236,25 +263,26 @@ private theorem runAsTransaction_pure {block block' : BlockState}
     State.TransactionState.getStorage_incorporateTxIntoBlock _,
     fun _ hmem => mem_storageClears_incorporateTxIntoBlock.mpr (.inr hmem)⟩
 
-/-- From Dencun, the builder at the end of a body follows the block from its start.
-
-Before Dencun, a SELFDESTRUCT can wipe storage that the list does not name.
-
-So the property is not expected to hold there, and the theorem starts at Dencun. -/
-theorem applyBody_tracks {config : ChainConfig} {env : BlockEnvironment fork}
+/-- From Dencun, the builder at the end of a body follows the block from its start. -/
+theorem applyBody_tracks
+    -- The chain configuration, the environment, the block, the start state and the output.
+    {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
-    -- The calls of the body keep a property of block states.
-    --
-    -- The builder follows each call whose wipes `W` allows.
-    {P : BlockState → Prop} {W : Address → Prop} (hDencun : .dencun ≤ fork)
+    -- A property `P` of block states, and the addresses `W` whose wipes are allowed.
+    {P : BlockState → Prop} {W : Address → Prop}
+    -- The fork is Dencun or later: before it, a SELFDESTRUCT can wipe storage the list omits.
+    (hDencun : .dencun ≤ fork)
+    -- The calls of the body keep `P`, and the builder follows each call whose wipes `W` allows.
     (hkeep : KeepsFollowable env P W)
-    -- The start has that property.
-    --
+    -- The start has the property `P`.
+    (hstart : P start)
     -- The block has fewer than 2^32 - 1 transactions, so each position fits in 32 bits.
-    (hstart : P start) (hlength : block.transactions.length < 2 ^ 32 - 1)
+    (hlength : block.transactions.length < 2 ^ 32 - 1)
+    -- The body of `block` runs on `start` and gives `output`.
     (h : applyBody config env block start = .ok output)
     -- `W` holds at each address whose storage the body wiped.
     (hwipes : ∀ address ∈ output.block.storageClears, W address) :
+    -- The builder of the output follows each field from `start` to the block state of `output`.
     output.body.builder.Tracks start output.block := by
   have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hDencun
   obtain ⟨run, rfl⟩ := applyBody_steps h
@@ -310,11 +338,14 @@ theorem applyBody_tracks {config : ChainConfig} {env : BlockEnvironment fork}
   -- The builder of the output is the builder after the requests.
   exact (hR.2 w₄ (hW'.2.2 w₃ (BodyState.tracks_beginIndex t₂ hlt))).congr hacc hsto
 
-/-- From Glamsterdam, the list that a block commits to rebuilds the state after the block.
-
-From Hegota the transition is not yet specified, so this holds from Glamsterdam up to Hegota. -/
-theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
+/-- From Glamsterdam, the list that a block commits to rebuilds the state after the block. -/
+theorem stateTransition_rebuild
+    -- The chain, the block, the seal flag and the post state.
+    {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State}
+    -- A property `P` of block states, and the addresses `W` whose wipes are allowed.
+    {P : BlockState → Prop} {W : Address → Prop}
+    -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
     -- The calls of the body keep a property of block states.
     --
@@ -332,9 +363,13 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, W address)
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
     (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
+      -- The recent hashes of the chain.
       recentHashes chain.recent = .ok hashes ∧
+      -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The hash in the header is the hash of the list that the builder built after the body.
@@ -346,6 +381,7 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
       --
       -- So an empty account counts as none.
       ∀ address,
+        -- The balance after the block is its last change in the list, or else its balance before.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
           output.body.builder.build.balanceAfter address
             ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
@@ -357,9 +393,11 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
         UInt64.ofNat ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
           output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
+        -- The code hash after is that of its last code change in the list, or else its hash before.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
           output.body.builder.build.codeHashAfter address
             ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash ∧
+        -- Each word of storage after is its last change in the list, or else its word before.
         ∀ key, post.getStorage address key =
           output.body.builder.build.storageAfter address key
             (chain.state.getStorage address key) := by

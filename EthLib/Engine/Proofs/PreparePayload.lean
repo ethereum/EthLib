@@ -226,32 +226,36 @@ theorem payloadAttributesParentRoot_spec {state : BeaconState preset fork}
   obtain rfl := Except.ok.inj built
   exact mapError_ok_iff.mp hashed
 
-/-- The forkchoice update of a proposer, from what it is built of.
-
-Its head is the head of its rules, and its safe and finalized blocks are those given.
-
-The timestamp is the time of the slot of the state, and the RANDAO mix is that of its epoch.
-
-The fee recipient is the one given.
-
-From Capella the withdrawals are those the state expects, as the execution layer reads them.
-
-From Deneb the parent root is the root of the latest block header of the state. -/
+/-- The forkchoice update of a proposer, from what it is built of. -/
 theorem prepareExecutionPayload_eq_ok_some {state : BeaconState preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The given hashes and fee recipient, the blocks of proof of work, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {powChain : List PowBlock}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared :
       prepareExecutionPayload config state bellatrix safe finalized feeRecipient powChain =
         .ok (some (update, attributes))) :
+    -- The head of the update is the head that the rules of the proposer give.
     payloadHeadBlockHash config state bellatrix powChain = .ok (some update.headBlockHash) ∧
-      update.safeBlockHash = safe ∧ update.finalizedBlockHash = finalized ∧
+      -- The safe block is the one given.
+      update.safeBlockHash = safe ∧
+      -- The finalized block is the one given.
+      update.finalizedBlockHash = finalized ∧
+      -- The timestamp is the time of the slot of the state.
       computeTimeAtSlot config state.genesisTime state.slot = .ok attributes.timestamp ∧
+      -- The RANDAO mix is that of the current epoch of the state.
       getRandaoMix state (getCurrentEpoch state) = .ok attributes.prevRandao ∧
+      -- The fee recipient is the one given.
       attributes.suggestedFeeRecipient = feeRecipient ∧
+      -- From Capella, the state expects some withdrawals.
       (∀ capella : .shapella ≤ fork, ∃ expected,
+        -- They are the withdrawals `expected`.
         getExpectedWithdrawals state capella = .ok expected ∧
+        -- The withdrawals of the attributes are those, as the execution layer reads them.
         attributes.withdrawals capella = expected.withdrawals.toList.map executionWithdrawal) ∧
+      -- From Deneb, the parent root is the root of the latest block header of the state.
       (∀ deneb : .dencun ≤ fork,
         hashTreeRoot state.latestBlockHeader = .ok (attributes.parentBeaconBlockRoot deneb)) := by
   unfold prepareExecutionPayload at prepared
@@ -285,17 +289,24 @@ theorem prepareExecutionPayload_eq_ok_none_iff {state : BeaconState preset fork}
 
 /-! ## The first payload, in the fork choice -/
 
-/-- Before the merge, a block on a configured terminal block hash passes the merge check.
-
-The block must be of the slot of the state, and its payload must name the head as its parent. -/
+/-- Before the merge, a block on a configured terminal block hash passes the merge check. -/
 theorem validateMergeBlock_of_payloadHeadBlockHash_of_configured {state : BeaconState preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {powChain : List PowBlock}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The blocks of proof of work, the head, the block, and a lookup of blocks by hash.
+    {powChain : List PowBlock}
     {head : Hash32} {block : BeaconBlock preset fork} {powBlock : Hash32 → Option PowBlock}
+    -- A terminal block hash is configured: it is not the empty hash.
     (configured : config.TERMINAL_BLOCK_HASH ≠ EMPTY_BLOCK_HASH)
+    -- The fork is before Capella, and the state has not passed the merge.
     (premerge : ¬ (.shapella ≤ fork ∨ isMergeTransitionComplete state bellatrix = true))
+    -- The rules of the proposer give the head `head`.
     (headed : payloadHeadBlockHash config state bellatrix powChain = .ok (some head))
+    -- The block is of the slot of the state.
     (slot : block.slot = state.slot)
+    -- Its payload names the head as its parent.
     (parent : (block.body.executionPayload bellatrix).parentHash = head) :
+    -- The merge check passes, with any lookup of blocks of proof of work.
     validateMergeBlock config powBlock block bellatrix = .ok () := by
   by_cases early : getCurrentEpoch state < config.TERMINAL_BLOCK_HASH_ACTIVATION_EPOCH
   · rw [payloadHeadBlockHash_of_inactive premerge configured early] at headed
@@ -313,21 +324,26 @@ theorem validateMergeBlock_of_payloadHeadBlockHash_of_configured {state : Beacon
   simp [UInt64.not_lt.mpr early, pure, Except.pure]
 
 /-- Before the merge, a block on the head of the terminal total difficulty passes the merge check.
-
-The check finds the blocks of proof of work in the chain the proposer read.
-
-The hashes of the chain must differ, and no block may name the zero hash as its parent.
-
-The payload of the block must name the head as its parent. -/
+-/
 theorem validateMergeBlock_of_payloadHeadBlockHash_of_difficulty {state : BeaconState preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {powChain : List PowBlock}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The blocks of proof of work that the proposer read, the head, and the block.
+    {powChain : List PowBlock}
     {head : Hash32} {block : BeaconBlock preset fork}
+    -- No terminal block hash is configured: it is the empty hash.
     (unset : config.TERMINAL_BLOCK_HASH = EMPTY_BLOCK_HASH)
+    -- The fork is before Capella, and the state has not passed the merge.
     (premerge : ¬ (.shapella ≤ fork ∨ isMergeTransitionComplete state bellatrix = true))
+    -- The rules of the proposer give the head `head`.
     (headed : payloadHeadBlockHash config state bellatrix powChain = .ok (some head))
+    -- The hashes of the blocks of proof of work differ.
     (distinct : (powChain.map (·.blockHash)).Nodup)
+    -- No block of proof of work names the zero hash as its parent.
     (rooted : ∀ pow ∈ powChain, pow.parentHash ≠ ZERO_HASH)
+    -- The payload of the block names the head as its parent.
     (parent : (block.body.executionPayload bellatrix).parentHash = head) :
+    -- The merge check passes, when it finds the blocks of proof of work in that chain.
     validateMergeBlock config (findPowBlock powChain) block bellatrix = .ok () := by
   rw [payloadHeadBlockHash_of_premerge premerge (fun both => both.1 unset)] at headed
   simp only [getTerminalPowBlock, unset, ne_eq, not_true_eq_false, ↓reduceIte,
@@ -347,36 +363,44 @@ theorem validateMergeBlock_of_payloadHeadBlockHash_of_difficulty {state : Beacon
 
 /-! ## The payload, in the transition -/
 
-/-- A payload on the update of a proposer passes the checks of its parent, mix and time.
-
-The state that checks it must agree with the state of the proposer on what those checks read.
-
-That is the slot, the genesis time, the RANDAO mixes and the latest payload header.
-
-The payload must name the head of the update as its parent.
-
-It must also carry the mix and the timestamp of the attributes.
-
-Its processing then fails only on the number of blobs, the execution layer, or a hash. -/
+/-- A payload on the update of a proposer passes the checks of its parent, mix and time. -/
 theorem processExecutionPayload_eq_error_of_prepareExecutionPayload
+    -- The state of the proposer, and the state that checks the payload.
     {state checked : BeaconState preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork} {engine : ExecutionEngine preset fork}
-    {body : BeaconBlockBody preset fork} {error : TransitionError}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The given hashes and fee recipient, the blocks of proof of work, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {powChain : List PowBlock}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The execution engine, the body of the block, and the error.
+    {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
+    {error : TransitionError}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared :
       prepareExecutionPayload config state bellatrix safe finalized feeRecipient powChain =
         .ok (some (update, attributes)))
-    (slot : checked.slot = state.slot) (genesisTime : checked.genesisTime = state.genesisTime)
+    -- The two states have the same slot.
+    (slot : checked.slot = state.slot)
+    -- They have the same genesis time.
+    (genesisTime : checked.genesisTime = state.genesisTime)
+    -- They have the same RANDAO mixes.
     (randaoMixes : checked.randaoMixes = state.randaoMixes)
+    -- They have the same latest payload header.
     (latest : checked.latestExecutionPayloadHeader = state.latestExecutionPayloadHeader)
+    -- The payload names the head of the update as its parent.
     (parent : (body.executionPayload bellatrix).parentHash = update.headBlockHash)
+    -- It carries the RANDAO mix of the attributes.
     (randao : (body.executionPayload bellatrix).prevRandao = attributes.prevRandao)
+    -- It carries the timestamp of the attributes.
     (time : (body.executionPayload bellatrix).timestamp = attributes.timestamp)
+    -- The processing of the payload on `checked` fails with the error `error`.
     (failed : processExecutionPayload config engine checked body bellatrix = .error error) :
+    -- The error is that the block commits to more blobs than the limit of the state allows.
     error = .tooManyBlobCommitments (body.blobCommitments bellatrix).size
         (maxBlobsPerBlock config state).toNat ∨
+      -- Or the execution layer rejects the payload.
       error = .invalidExecutionPayload (body.executionPayload bellatrix).blockHash ∨
+      -- Or a hash fails, with an SSZ error.
       ∃ fault, error = .ssz fault := by
   obtain ⟨headed, -, -, timed, mixed, -⟩ := prepareExecutionPayload_eq_ok_some prepared
   unfold processExecutionPayload at failed
@@ -442,30 +466,34 @@ theorem executionWithdrawal_injective : Function.Injective executionWithdrawal :
   obtain ⟨rfl, rfl, rfl, rfl⟩ := same
   rfl
 
-/-- From Capella, a payload with the withdrawals of the attributes passes the withdrawal check.
-
-The step runs after the header of the block, on the state of the proposer.
-
-Before Gloas the payload carries the withdrawals.
-
-The execution layer must read them as the withdrawals of the attributes.
-
-The step then fails only with an accessor error, when it applies them. -/
+/-- From Capella, a payload with the withdrawals of the attributes passes the withdrawal check. -/
 theorem processWithdrawals_eq_error_of_prepareExecutionPayload
+    -- The state of the proposer, and the state after the header step of the block.
     {state header : BeaconState preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork} {block : BeaconBlock preset fork}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The given hashes and fee recipient, the blocks of proof of work, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {powChain : List PowBlock}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The block.
+    {block : BeaconBlock preset fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The payload, which the block carries before Gloas, and the error.
     {payload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
     {error : TransitionError}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared :
       prepareExecutionPayload config state bellatrix safe finalized feeRecipient powChain =
         .ok (some (update, attributes)))
+    -- The block passes the header step on the state of the proposer, which gives `header`.
     (headed : processBlockHeader state block = .ok header)
+    -- The execution layer reads the withdrawals of the payload as those of the attributes.
     (carried : ((payload bellatrix.2).withdrawals capella).data.toList.map executionWithdrawal =
       attributes.withdrawals capella)
+    -- The withdrawal step on `header` fails with the error `error`.
     (failed : processWithdrawals header capella payload = .error error) :
+    -- The error is an accessor error, which the step raises when it applies the withdrawals.
     ∃ fault, error = .accessor fault := by
   obtain ⟨-, -, -, -, -, -, withdrawn, -⟩ := prepareExecutionPayload_eq_ok_some prepared
   obtain ⟨expected, found, same⟩ := withdrawn capella
@@ -492,21 +520,28 @@ theorem processWithdrawals_eq_error_of_prepareExecutionPayload
     simp [applied, liftAccessor, Except.mapError] at failed
   exact ⟨_, failed.symm⟩
 
-/-- From Deneb, the payload request of the block names the parent root of the attributes.
-
-The block passes the header step on the state of the proposer.
-
-The state of the request keeps the latest block header of that step. -/
+/-- From Deneb, the payload request of the block names the parent root of the attributes. -/
 theorem parentBeaconBlockRoot_newPayloadRequest_of_prepareExecutionPayload
+    -- The state of the proposer, the state after the header step, and the state of the request.
     {state header checked : BeaconState preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork} {block : BeaconBlock preset fork}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The given hashes and fee recipient, the blocks of proof of work, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {powChain : List PowBlock}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The block.
+    {block : BeaconBlock preset fork}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared :
       prepareExecutionPayload config state bellatrix safe finalized feeRecipient powChain =
         .ok (some (update, attributes)))
+    -- The block passes the header step on the state of the proposer, which gives `header`.
     (headed : processBlockHeader state block = .ok header)
-    (kept : checked.latestBlockHeader = header.latestBlockHeader) (deneb : .dencun ≤ fork) :
+    -- The state of the request keeps the latest block header of that step.
+    (kept : checked.latestBlockHeader = header.latestBlockHeader)
+    -- The fork is Deneb or later.
+    (deneb : .dencun ≤ fork) :
+    -- The payload request of the block on that state names the parent root of the attributes.
     (block.body.newPayloadRequest checked bellatrix).parentBeaconBlockRoot deneb =
       attributes.parentBeaconBlockRoot deneb := by
   obtain ⟨-, -, -, -, -, -, -, rooted⟩ := prepareExecutionPayload_eq_ok_some prepared
@@ -517,41 +552,47 @@ theorem parentBeaconBlockRoot_newPayloadRequest_of_prepareExecutionPayload
   simp only [BeaconBlockBody.newPayloadRequest, kept]
   exact same.symm
 
-/-- A block whose payload follows the update of its proposer passes the payload checks.
-
-The block passes the header step on the state of the proposer.
-
-Its payload names the head of the update as its parent.
-
-It carries the mix and the timestamp of the attributes.
-
-From Capella the execution layer reads its withdrawals as those of the attributes.
-
-Its execution part then fails only on the blob count, the execution layer, a hash or an accessor.
--/
+/-- A block whose payload follows the update of its proposer passes the payload checks. -/
 theorem processBlockExecution_eq_error_of_prepareExecutionPayload
+    -- The state of the proposer, and the state after the header step of the block.
     {state header : BeaconState preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {powChain : List PowBlock} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork} {checks : SignatureChecks}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The given hashes and fee recipient, the blocks of proof of work, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {powChain : List PowBlock}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The signature checks, the execution engine, the block and the error.
+    {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {error : TransitionError}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared :
       prepareExecutionPayload config state bellatrix safe finalized feeRecipient powChain =
         .ok (some (update, attributes)))
+    -- The block passes the header step on the state of the proposer, which gives `header`.
     (headed : processBlockHeader state block = .ok header)
+    -- Its payload names the head of the update as its parent.
     (parent : (block.body.executionPayload bellatrix).parentHash = update.headBlockHash)
+    -- It carries the RANDAO mix of the attributes.
     (randao : (block.body.executionPayload bellatrix).prevRandao = attributes.prevRandao)
+    -- It carries the timestamp of the attributes.
     (time : (block.body.executionPayload bellatrix).timestamp = attributes.timestamp)
+    -- From Capella, the execution layer reads its withdrawals as those of the attributes.
     (carried : ∀ capella : .shapella ≤ fork,
       ((block.body.executionPayload bellatrix).withdrawals capella).data.toList.map
         executionWithdrawal = attributes.withdrawals capella)
+    -- The execution part of the block on `header` fails with the error `error`.
     (failed : processBlockExecution config checks engine header block.body bellatrix.1 =
       .error error) :
+    -- The error is that the block commits to more blobs than the limit of the state allows.
     error = .tooManyBlobCommitments (block.body.blobCommitments bellatrix).size
         (maxBlobsPerBlock config state).toNat ∨
+      -- Or the execution layer rejects the payload.
       error = .invalidExecutionPayload (block.body.executionPayload bellatrix).blockHash ∨
-      (∃ fault, error = .ssz fault) ∨ ∃ fault, error = .accessor fault := by
+      -- Or a hash fails, with an SSZ error.
+      (∃ fault, error = .ssz fault) ∨
+      -- Or it is an accessor error.
+      ∃ fault, error = .accessor fault := by
   have headerInputs := payloadInputs_processBlockHeader headed
   have slot : header.slot = state.slot := headerInputs.slot
   have genesisTime : header.genesisTime = state.genesisTime := headerInputs.genesisTime
@@ -597,29 +638,31 @@ theorem payloadParentGloas_timeMs (timeMs : UInt64) :
       payloadParentGloas config checks store head state gloas := by
   rfl
 
-/-- The parent on which a proposer builds, as the fork choice decides at the slot of the state.
-
-On the full node, the head is the hash of the latest bid.
-
-The state is then the state after the payload that the store holds for the block of the head.
-
-The withdrawals are those that this state expects.
-
-On the empty node, the head is the parent hash of the latest bid.
-
-The state then stays, with the withdrawals that it records. -/
+/-- The parent on which a proposer builds, as the fork choice decides at the slot of the state. -/
 theorem payloadParentGloas_eq_ok {withdrawals : Array Consensus.Withdrawal} {headBlockHash : Hash32}
+    -- The proposer builds on the state `base`, with the withdrawals and the head hash given.
     (computed : payloadParentGloas config checks store head state gloas =
       .ok (base, withdrawals, headBlockHash)) :
+    -- On the full node, the fork choice builds on the full head at the slot of the state.
     (store.shouldBuildOnFull gloas head state.slot = .ok true ∧
+        -- The head is the hash of the latest bid.
         headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash ∧
+        -- The store holds a payload for the block of the head.
         ∃ envelope, (store.payloads gloas)[head.root]? = some envelope ∧
+          -- The state `base` is the state after that payload.
           applyParentExecutionPayload config checks state gloas envelope.executionRequests =
             .ok base ∧
+          -- That state expects the withdrawals `expected`.
           ∃ expected, getExpectedWithdrawals base (Nat.le_trans (by decide) gloas) = .ok expected ∧
+            -- The withdrawals are those.
             withdrawals = expected.withdrawals) ∨
+      -- On the empty node, the fork choice does not build on the full head.
       (store.shouldBuildOnFull gloas head state.slot = .ok false ∧
-        headBlockHash = (state.latestExecutionPayloadBid gloas).parentBlockHash ∧ base = state ∧
+        -- The head is the parent hash of the latest bid.
+        headBlockHash = (state.latestExecutionPayloadBid gloas).parentBlockHash ∧
+        -- The state stays.
+        base = state ∧
+        -- The withdrawals are those that the state records.
         withdrawals = (state.payloadExpectedWithdrawals gloas).data) := by
   unfold payloadParentGloas at computed
   obtain ⟨full, chosen, computed⟩ := bind_ok_iff.mp computed
@@ -641,35 +684,38 @@ theorem payloadParentGloas_eq_ok {withdrawals : Array Consensus.Withdrawal} {hea
     obtain ⟨rfl, rfl, rfl⟩ := computed
     exact .inr ⟨mapError_ok_iff.mp chosen, rfl, rfl, rfl⟩
 
-/-- The forkchoice update of a proposer from Gloas, from what it is built of.
-
-Its head and its withdrawals come from the parent on which the proposer builds, with a state.
-
-Its safe and finalized blocks are those given.
-
-The timestamp is the time of the slot of that state, and the RANDAO mix is that of its epoch.
-
-The fee recipient and the target of the gas limit are those given.
-
-The parent root is the root of the latest block header of that state, and the slot is its slot.
--/
-theorem prepareExecutionPayloadGloas_eq_ok {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork}
+/-- The forkchoice update of a proposer from Gloas, from what it is built of. -/
+theorem prepareExecutionPayloadGloas_eq_ok
+    -- The given hashes, fee recipient and target of the gas limit, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes)) :
+    -- The proposer builds on a parent, with a state `base` and the withdrawals `withdrawals`.
     ∃ base withdrawals,
+      -- The head of the update is the head of that parent.
       payloadParentGloas config checks store head state gloas =
         .ok (base, withdrawals, update.headBlockHash) ∧
-      update.safeBlockHash = safe ∧ update.finalizedBlockHash = finalized ∧
+      -- The safe block is the one given.
+      update.safeBlockHash = safe ∧
+      -- The finalized block is the one given.
+      update.finalizedBlockHash = finalized ∧
+      -- The timestamp is the time of the slot of `base`.
       computeTimeAtSlot config base.genesisTime base.slot = .ok attributes.timestamp ∧
+      -- The RANDAO mix is that of the current epoch of `base`.
       getRandaoMix base (getCurrentEpoch base) = .ok attributes.prevRandao ∧
+      -- The fee recipient is the one given.
       attributes.suggestedFeeRecipient = feeRecipient ∧
+      -- The withdrawals are those of the parent, as the execution layer reads them.
       (∀ capella : .shapella ≤ fork,
         attributes.withdrawals capella = withdrawals.toList.map executionWithdrawal) ∧
+      -- The parent root is the root of the latest block header of `base`.
       (∀ deneb : .dencun ≤ fork,
         hashTreeRoot base.latestBlockHeader = .ok (attributes.parentBeaconBlockRoot deneb)) ∧
+      -- The slot number is the slot of `base`.
       attributes.slotNumber gloas = base.slot ∧
+        -- The target of the gas limit is the one given.
         attributes.targetGasLimit gloas = targetGasLimit := by
   unfold prepareExecutionPayloadGloas at prepared
   obtain ⟨⟨base, withdrawals, headBlockHash⟩, parented, built⟩ := bind_ok_iff.mp prepared
@@ -679,24 +725,26 @@ theorem prepareExecutionPayloadGloas_eq_ok {safe finalized : Hash32}
     mapError_ok_iff.mp mixed, rfl, fun _ => rfl, fun _ => mapError_ok_iff.mp rooted, rfl, rfl⟩
 
 /-- A block on the update of its proposer leaves the parent step with the state of the attributes.
-
-Its bid builds on the head of the update.
-
-From a full parent it carries the requests of the payload that the store holds.
-
-The hashes of the latest bid differ. -/
+-/
 private theorem processParentExecutionPayload_of_payloadParentGloas
+    -- The withdrawals and the head hash of the parent, the body, and the state after.
     {withdrawals : Array Consensus.Withdrawal} {headBlockHash : Hash32}
     {body : BeaconBlockBody preset fork} {after : BeaconState preset fork}
+    -- The proposer builds on the state `base`, with the withdrawals and the head hash given.
     (parented : payloadParentGloas config checks store head state gloas =
       .ok (base, withdrawals, headBlockHash))
+    -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The bid of the body builds on the head hash.
     (parentHash : (body.signedExecutionPayloadBid gloas).message.parentBlockHash = headBlockHash)
+    -- On a full parent, the body carries the requests of the payload that the store holds.
     (requests : headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
         body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The parent step on the state of the proposer gives `after`.
     (parent : processParentExecutionPayload config checks state gloas body = .ok after) :
+    -- That state is the state that the attributes read.
     after = base := by
   obtain ⟨_, rfl, envelope, found, applied, _⟩ | ⟨_, rfl, rfl, _⟩ :=
     payloadParentGloas_eq_ok parented
@@ -712,30 +760,41 @@ private theorem processParentExecutionPayload_of_payloadParentGloas
     rfl
 
 /-- After the parent, header and withdrawal steps of such a block, the state matches the update.
-
-Its latest block hash is the head, and it records the withdrawals of the attributes.
-
-The empty case needs the latest block hash to be the parent hash of the latest bid. -/
+-/
 private theorem withdrawals_of_prepareExecutionPayloadGloas
+    -- The withdrawals and the head hash of the parent.
     {withdrawals : Array Consensus.Withdrawal} {headBlockHash : Hash32}
+    -- The block, and the states after its parent, header and withdrawal steps.
     {block : BeaconBlock preset fork} {parented header after : BeaconState preset fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The payload of the withdrawal step, which exists only before Gloas.
     {payload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
+    -- The proposer builds on the state `base`, with the withdrawals and the head hash given.
     (computed : payloadParentGloas config checks store head state gloas =
       .ok (base, withdrawals, headBlockHash))
+    -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- On an empty parent, the latest block hash is the parent block hash of the latest bid.
     (linked : headBlockHash ≠ (state.latestExecutionPayloadBid gloas).blockHash →
       state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The bid of the block builds on the head hash.
     (parentHash :
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = headBlockHash)
+    -- On a full parent, the block carries the requests of the payload that the store holds.
     (requests : headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The parent step of the block on the state of the proposer gives `parented`.
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header step on that state gives `header`.
     (headed : processBlockHeader parented block = .ok header)
+    -- The withdrawal step on `header` gives `after`.
     (withdrawn : processWithdrawals header capella payload = .ok after) :
+    -- The latest block hash of `after` is the head hash.
     after.latestBlockHash gloas = headBlockHash ∧
+      -- The withdrawals that `after` records are those of the parent.
       (after.payloadExpectedWithdrawals gloas).data = withdrawals := by
   obtain rfl := processParentExecutionPayload_of_payloadParentGloas computed distinct parentHash
     requests parent
@@ -765,102 +824,118 @@ private theorem withdrawals_of_prepareExecutionPayloadGloas
     refine ⟨(congrFun hashKept gloas).trans linked, ?_⟩
     rw [stored]
 
-/-- A block that follows the update of its proposer leaves the head as the latest block hash.
-
-The hash is that of the state after the parent, header and withdrawal steps of the block.
-
-The block builds its bid on the head.
-
-From a full parent it carries the requests of the payload that the store holds.
-
-The hashes of the latest bid differ, and the latest block hash is the parent hash of that bid. -/
-theorem latestBlockHash_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork}
+/-- A block that follows the update of its proposer leaves the head as the latest block hash. -/
+theorem latestBlockHash_of_prepareExecutionPayloadGloas
+    -- The given hashes, fee recipient and target of the gas limit, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The block, and the states after its parent, header and withdrawal steps.
     {block : BeaconBlock preset fork} {parented header after : BeaconState preset fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The payload of the withdrawal step, which exists only before Gloas.
     {payload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The latest block hash of the state is the parent block hash of the latest bid.
     (linked : state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The bid of the block builds on the head of the update.
     (parentHash :
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
+    -- On a full parent, the block carries the requests of the payload that the store holds.
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The parent step of the block on the state of the proposer gives `parented`.
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header step on that state gives `header`.
     (headed : processBlockHeader parented block = .ok header)
+    -- The withdrawal step on `header` gives `after`.
     (withdrawn : processWithdrawals header capella payload = .ok after) :
+    -- The latest block hash of the state after those steps is the head of the update.
     after.latestBlockHash gloas = update.headBlockHash := by
   obtain ⟨_, _, computed, -⟩ := prepareExecutionPayloadGloas_eq_ok prepared
   exact (withdrawals_of_prepareExecutionPayloadGloas computed distinct (fun _ => linked)
     parentHash requests parent headed withdrawn).1
 
-/-- Such a block records the withdrawals of the attributes, as the execution layer reads them.
-
-They are recorded in the state after its parent, header and withdrawal steps.
-
-The block builds its bid on the head.
-
-From a full parent it carries the requests of the payload that the store holds.
-
-The hashes of the latest bid differ, and the latest block hash is the parent hash of that bid. -/
-theorem payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork}
+/-- Such a block records the withdrawals of the attributes, as the execution layer reads them. -/
+theorem payloadExpectedWithdrawals_of_prepareExecutionPayloadGloas
+    -- The given hashes, fee recipient and target of the gas limit, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The block, and the states after its parent, header and withdrawal steps.
     {block : BeaconBlock preset fork} {parented header after : BeaconState preset fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The payload of the withdrawal step, which exists only before Gloas.
     {payload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The latest block hash of the state is the parent block hash of the latest bid.
     (linked : state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The bid of the block builds on the head of the update.
     (parentHash :
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
+    -- On a full parent, the block carries the requests of the payload that the store holds.
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The parent step of the block on the state of the proposer gives `parented`.
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header step on that state gives `header`.
     (headed : processBlockHeader parented block = .ok header)
+    -- The withdrawal step on `header` gives `after`.
     (withdrawn : processWithdrawals header capella payload = .ok after) :
+    -- The state after those steps records the withdrawals of the attributes.
     (after.payloadExpectedWithdrawals gloas).data.toList.map executionWithdrawal =
       attributes.withdrawals capella := by
   obtain ⟨_, _, computed, -, -, -, -, -, carried, -⟩ := prepareExecutionPayloadGloas_eq_ok prepared
   rw [carried, (withdrawals_of_prepareExecutionPayloadGloas computed distinct (fun _ => linked)
     parentHash requests parent headed withdrawn).2]
 
-/-- Such a block meets the time, the mix and the slot of the attributes in the state it reaches.
-
-That state is the one after its parent, header and withdrawal steps.
-
-The block builds its bid on the head.
-
-From a full parent it carries the requests of the payload that the store holds.
-
-The hashes of the latest bid differ. -/
-theorem slot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork}
+/-- Such a block meets the time, the mix and the slot of the attributes in the state it reaches. -/
+theorem slot_of_prepareExecutionPayloadGloas
+    -- The given hashes, fee recipient and target of the gas limit, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The block, and the states after its parent, header and withdrawal steps.
     {block : BeaconBlock preset fork} {parented header after : BeaconState preset fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The payload of the withdrawal step, which exists only before Gloas.
     {payload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The bid of the block builds on the head of the update.
     (parentHash :
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
+    -- On a full parent, the block carries the requests of the payload that the store holds.
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The parent step of the block on the state of the proposer gives `parented`.
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header step on that state gives `header`.
     (headed : processBlockHeader parented block = .ok header)
+    -- The withdrawal step on `header` gives `after`.
     (withdrawn : processWithdrawals header capella payload = .ok after) :
+    -- The slot number of the attributes is the slot of the state after those steps.
     attributes.slotNumber gloas = after.slot ∧
+      -- The timestamp is the time of that slot.
       computeTimeAtSlot config after.genesisTime after.slot = .ok attributes.timestamp ∧
+      -- The RANDAO mix is that of the current epoch of that state.
       getRandaoMix after (getCurrentEpoch after) = .ok attributes.prevRandao := by
   obtain ⟨_, _, computed, -, -, timed, mixed, -, -, -, slotted, -⟩ :=
     prepareExecutionPayloadGloas_eq_ok prepared
@@ -871,16 +946,16 @@ theorem slot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
   refine ⟨by rw [slotted, kept.slot], by rw [kept.slot, kept.genesisTime]; exact timed, ?_⟩
   simpa [getRandaoMix, getCurrentEpoch, kept.slot, kept.randaoMixes] using mixed
 
-/-- A payload with the time, slot number and withdrawals of the attributes fits its slot.
-
-It fits the state after a block that builds on the head and passes block processing.
-
-The hashes of the latest bid differ, and the count of the expected withdrawals fits its word. -/
-theorem envelopePayloadForSlot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork} {checks : SignatureChecks}
+/-- A payload with the time, slot number and withdrawals of the attributes fits its slot. -/
+theorem envelopePayloadForSlot_of_prepareExecutionPayloadGloas
+    -- The given hashes, fee recipient and target of the gas limit, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The signature checks, the execution engine, the block, the state after it, and the payload.
+    {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {post : BeaconState preset fork} {envelope : ExecutionPayloadEnvelope preset fork}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
     -- Assumed: the hashes of the latest bid differ.
@@ -895,13 +970,16 @@ theorem envelopePayloadForSlot_of_prepareExecutionPayloadGloas {safe finalized :
         block.body.parentExecutionRequests gloas = envelope.executionRequests)
     -- The block passes block processing from the state of the proposer.
     (processed : processBlock config checks engine state block = .ok post)
-    -- Assumed: the payload carries the time, the slot number and the withdrawals of the attributes.
+    -- Assumed: the payload carries the time of the attributes.
     (timed : envelope.payload.timestamp = attributes.timestamp)
+    -- It carries the slot number of the attributes.
     (slotted : envelope.payload.slotNumber gloas = attributes.slotNumber gloas)
+    -- It carries the withdrawals of the attributes, as the execution layer reads them.
     (carried : (envelope.payload.withdrawals (Nat.le_trans (by decide) gloas)).data.toList.map
       executionWithdrawal = attributes.withdrawals (Nat.le_trans (by decide) gloas))
     -- Assumed: the count of the expected withdrawals fits the word mixed into their root.
     (sized : Serialization.Ssz.SszType.Sized (post.payloadExpectedWithdrawals gloas)) :
+    -- The payload has the time, slot number and withdrawals that the state after the block asks.
     EnvelopePayloadForSlot config post gloas envelope := by
   obtain ⟨parented, header, withdrawn, payload, parent, headed, withdrawnOk, slotKept, timeKept,
     recordKept⟩ := payloadExpectedWithdrawals_processBlock gloas processed
@@ -941,30 +1019,33 @@ theorem envelopePayloadForSlot_of_prepareExecutionPayloadGloas {safe finalized :
     cases same
     rfl
 
-/-- Such a block names the parent root of the attributes as its parent.
-
-It passes the parent and header steps.
-
-The block builds its bid on the head.
-
-From a full parent it carries the requests of the payload that the store holds.
-
-The hashes of the latest bid differ. -/
-theorem parentRoot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork}
+/-- Such a block names the parent root of the attributes as its parent. -/
+theorem parentRoot_of_prepareExecutionPayloadGloas
+    -- The given hashes, fee recipient and target of the gas limit, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The block, and the states after its parent and header steps.
     {block : BeaconBlock preset fork} {parented header : BeaconState preset fork}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The bid of the block builds on the head of the update.
     (parentHash :
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = update.headBlockHash)
+    -- On a full parent, the block carries the requests of the payload that the store holds.
     (requests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The parent step of the block on the state of the proposer gives `parented`.
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
-    (headed : processBlockHeader parented block = .ok header) (deneb : .dencun ≤ fork) :
+    -- The header step on that state gives `header`.
+    (headed : processBlockHeader parented block = .ok header)
+    -- The fork is Deneb or later.
+    (deneb : .dencun ≤ fork) :
+    -- The block names the parent root of the attributes as its parent.
     block.parentRoot = attributes.parentBeaconBlockRoot deneb := by
   obtain ⟨_, _, computed, -, -, -, -, -, -, rooted, -⟩ :=
     prepareExecutionPayloadGloas_eq_ok prepared
@@ -976,52 +1057,58 @@ theorem parentRoot_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
   exact same.symm
 
 /-- A bid built from a payload on the update of its proposer passes three checks of the bid step.
-
-The payload names the head of the update as its parent, and carries the mix of the attributes.
-
-The bid is built on the state of the proposer, and the block carries it.
-
-From a full parent the block carries the requests of the payload that the store holds.
-
-The hashes of the latest bid differ, and the latest block hash is the parent hash of that bid.
-
-The state records the root of its latest block header as the root of the slot before it.
-
-The checks read the state after the parent, header and withdrawal steps of the block.
-
-The bid builds on the latest block hash of that state, and on its root of the slot before.
-
-It also carries the RANDAO mix of its current epoch. -/
-theorem checkExecutionPayloadBid_of_prepareExecutionPayloadGloas {safe finalized : Hash32}
-    {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64} {update : ForkchoiceState}
-    {attributes : PayloadAttributes fork}
+-/
+theorem checkExecutionPayloadBid_of_prepareExecutionPayloadGloas
+    -- The given hashes, fee recipient and target of the gas limit, and the update built.
+    {safe finalized : Hash32} {feeRecipient : ExecutionAddress} {targetGasLimit : UInt64}
+    {update : ForkchoiceState} {attributes : PayloadAttributes fork}
+    -- The payload, requests, blob commitments, slot, fee recipient, builder and value of the bid.
     {payload : Consensus.ExecutionPayload preset fork} {requests : ExecutionRequests preset fork}
     {commitments : BlobKZGCommitments preset fork} {slot : Slot} {recipient : ExecutionAddress}
     {builderIndex : BuilderIndex} {value : Gwei}
+    -- The bid.
     {bid : ExecutionPayloadBid preset fork}
+    -- The block, and the states after its parent, header and withdrawal steps.
     {block : BeaconBlock preset fork} {parented header after : BeaconState preset fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
+    -- The payload of the withdrawal step, which exists only before Gloas.
     {withdrawalsPayload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
+    -- The proposer asks for the update `update`, with the attributes `attributes`.
     (prepared : prepareExecutionPayloadGloas config checks store head state gloas safe finalized
       feeRecipient targetGasLimit = .ok (update, attributes))
+    -- The block hash of the latest bid differs from its parent block hash.
     (distinct : (state.latestExecutionPayloadBid gloas).blockHash ≠
       (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The latest block hash of the state is the parent block hash of the latest bid.
     (linked : state.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).parentBlockHash)
+    -- The payload names the head of the update as its parent.
     (parentHash : payload.parentHash = update.headBlockHash)
+    -- It carries the RANDAO mix of the attributes.
     (randao : payload.prevRandao = attributes.prevRandao)
+    -- The bid `bid` is built from the payload on the state of the proposer.
     (built : getExecutionPayloadBid state payload requests commitments slot recipient builderIndex
       value = .ok bid)
+    -- The block carries that bid.
     (carried : (block.body.signedExecutionPayloadBid gloas).message = bid)
+    -- The state records the root of its latest block header as the root of the slot before it.
     (recorded : ∀ root, Serialization.Ssz.SszType.hashTreeRoot state.latestBlockHeader = .ok root →
       getBlockRootAtSlot state (state.slot - 1) = .ok root)
+    -- On a full parent, the block carries the requests of the payload that the store holds.
     (parentRequests : update.headBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       ∀ envelope, (store.payloads gloas)[head.root]? = some envelope →
         block.body.parentExecutionRequests gloas = envelope.executionRequests)
+    -- The parent step of the block on the state of the proposer gives `parented`.
     (parent : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header step on that state gives `header`.
     (headed : processBlockHeader parented block = .ok header)
+    -- The withdrawal step on `header` gives `after`.
     (withdrawn : processWithdrawals header capella withdrawalsPayload = .ok after) :
+    -- The bid builds on the latest block hash of `after`.
     bid.parentBlockHash = after.latestBlockHash gloas ∧
+      -- It builds on the root of the slot before, in `after`.
       getBlockRootAtSlot after (after.slot - 1) = .ok bid.parentBlockRoot ∧
+      -- It carries the RANDAO mix of the current epoch of `after`.
       getRandaoMix after (getCurrentEpoch after) = .ok bid.prevRandao := by
   obtain ⟨rooted, -, builtParent, -, builtRandao, -⟩ := getExecutionPayloadBid_eq_ok_iff.mp built
   have onHead : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =

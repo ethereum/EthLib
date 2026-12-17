@@ -28,12 +28,15 @@ namespace Header
 
 /-- The items of a header: the 15 fields of Frontier, then the fields added since. -/
 theorem toItem_eq (h : Header fork) :
+    -- The item is a list: the item of each of the 15 fields of Frontier, in order.
     Codec.toItem h = .list ([Codec.toItem h.parentHash, Codec.toItem h.ommersHash,
       Codec.toItem h.coinbase, Codec.toItem h.stateRoot, Codec.toItem h.transactionsRoot,
       Codec.toItem h.receiptRoot, Codec.toItem h.bloom, Codec.toItem h.difficulty,
       Codec.toItem h.number, Codec.toItem h.gasLimit, Codec.toItem h.gasUsed,
       Codec.toItem h.timestamp, Codec.toItem h.extraData, Codec.toItem h.prevRandao,
-      Codec.toItem h.nonce] ++ Item.ofSince h.baseFeePerGas ++ Item.ofSince h.withdrawalsRoot
+      Codec.toItem h.nonce] ++
+      -- The item of each later field follows, from the fork that adds the field.
+      Item.ofSince h.baseFeePerGas ++ Item.ofSince h.withdrawalsRoot
       ++ Item.ofSince h.blobGasUsed ++ Item.ofSince h.excessBlobGas
       ++ Item.ofSince h.parentBeaconBlockRoot ++ Item.ofSince h.requestsHash
       ++ Item.ofSince h.blockAccessListHash ++ Item.ofSince h.slotNumber) := rfl
@@ -266,17 +269,22 @@ theorem findCollision_self (h : Header fork) : findCollision h h = none := by
 
 /-- Two headers at one fork with one hash are equal, or the search returns colliding encodings. -/
 theorem hash_binding {h₁ h₂ : Header fork} {digest : Hash32}
-    -- The two headers hash to one digest.
-    (hh₁ : h₁.hash = .ok digest) (hh₂ : h₂.hash = .ok digest) :
+    -- The first header hashes to the digest.
+    (hh₁ : h₁.hash = .ok digest)
+    -- The second header hashes to the same digest.
+    (hh₂ : h₂.hash = .ok digest) :
     -- Keccak-256 has collisions: the theorem names one, by the search, instead of ruling it out.
     --
     -- It gives no bound on the cost of finding one.
     --
     -- Case 1: the headers are equal.
     h₁ = h₂ ∨
-      -- Case 2: the search returns their two encodings, in order, and the two collide.
+      -- Case 2: the search returns a pair, and the first header encodes to its first part.
       ∃ pair, findCollision h₁ h₂ = some pair ∧ Codec.encode h₁ = .ok pair.1 ∧
-        Codec.encode h₂ = .ok pair.2 ∧ IsCollision keccak256 pair := by
+        -- The second header encodes to its second part.
+        Codec.encode h₂ = .ok pair.2 ∧
+        -- The two parts collide under Keccak-256.
+        IsCollision keccak256 pair := by
   -- Each header has an encoding, `b₁` and `b₂`, whose hash is the digest.
   obtain ⟨b₁, hb₁, hk₁⟩ := hash_eq_ok_iff.mp hh₁
   obtain ⟨b₂, hb₂, hk₂⟩ := hash_eq_ok_iff.mp hh₂

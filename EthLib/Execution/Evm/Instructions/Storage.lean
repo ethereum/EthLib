@@ -278,30 +278,48 @@ def sstoreStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
         let refundCounter := evm.substate.refundCounter + sstoreRefund fork original current new
         return advance { evm with state, substate := { evm.substate with refundCounter } }
 
-/-- A successful SSTORE passed both checks and popped two words, then wrote the slot or halted.
-
-The write paid, ran in a frame that may change the state, and set the slot.
-
-The halt keeps the reads, with an error that does not abort the run. -/
+/-- A successful SSTORE passed both checks and popped two words, then wrote the slot or halted. -/
 theorem sstoreStep_eq_ok {evm after : Evm fork Meter} (h : sstoreStep evm = .ok after) :
+    -- The static check of Glamsterdam passes: the fork is earlier, or the frame is not static.
     ¬(fork ≥ .glamsterdam ∧ evm.message.isStatic) ∧
-    ∃ word e1 new e2, popWord evm = .ok (word, e1) ∧ popWord e1 = .ok (new, e2) ∧
+    -- The first pop gives the key as the word `word`, and the frame `e1`.
+    ∃ word e1 new e2, popWord evm = .ok (word, e1) ∧
+      -- The second pop gives the new value `new`, and the frame `e2`.
+      popWord e1 = .ok (new, e2) ∧
+      -- The stipend check passes: the fork is before Istanbul, or more than 2300 gas is left.
       ¬(fork ≥ .istanbul ∧ GasMeter.gasLeft e2.gas ≤ CALL_STIPEND) ∧
+      -- The address `address` is the current account.
       let address := e2.message.currentTarget
+      -- The key `key` is the word as 32 big-endian bytes.
       let key := U256.toBeBytes word
+      -- The value `original` is that of the slot at the start of the transaction.
       let original := e2.state.getStorageOriginal address key
+      -- The value `current` is that of the slot now.
       let current := e2.state.getStorage address key
+      -- The frame `e3` follows the access to the slot and the record of its read.
       let e3 := recordStorageRead (accessStorageKey e2 address key).2 address key
+      -- The change `refund` of the refund counter comes from the three values.
       let refund := sstoreRefund fork original current new
+      -- Either the write pays and sets the slot, as below.
       ((∃ e4 e5 state,
+          -- The refill of state gas, then the price of the write, give the frame `e4`.
           chargeGas (refillStateGas e3 (sstoreStateRefill fork original current new))
             (sstoreCost fork original current new (accessStorageKey e2 address key).1) = .ok e4 ∧
+          -- The charge of state gas gives the frame `e5`.
           chargeStateGas e4 (sstoreStateGas fork original current new) = .ok e5 ∧
+          -- The frame may change the state.
           e5.message.isStatic = false ∧
+          -- Setting the slot to `new` gives the state `state`.
           (e5.state.setStorage address key new).mapError EvmError.state = .ok state ∧
+          -- The step moves on with that state, and the refund counter changed by `refund`.
           after = advance { e5 with state, substate := { e5.substate with
             refundCounter := e5.substate.refundCounter + refund } }) ∨
-        ∃ e : EvmError, e.aborts = false ∧ after = exceptionalHalt e3 e) := by
+        -- Or the frame halts with an error `e`.
+        ∃ e : EvmError,
+          -- The error does not abort the run.
+          e.aborts = false ∧
+          -- The halt starts from `e3`, so the read of the slot stays recorded.
+          after = exceptionalHalt e3 e) := by
   unfold sstoreStep at h
   split at h
   · cases h

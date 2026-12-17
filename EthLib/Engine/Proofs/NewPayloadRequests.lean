@@ -41,20 +41,28 @@ theorem requests_of_checkNewPayload {config : ChainConfig} {version : Nat} {para
 
 /-- From Pectra, a valid payload's execution produces requests with the hash of the decoded ones. -/
 theorem requestsHash_of_newPayloadOnChain {transition : TransitionConfiguration}
+    -- The chain, the parameters and the values that the method and the run give.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
     {status : PayloadStatus} {reason : Option PayloadError} {block : RecentBlock}
     {post : EthLib.Execution.State.State} {any : Json.AnyPayload} {amsterdam hashes beacon}
     {requests : List ByteArray} {checked : CheckedBlock version} {bodyHashes : List Hash32}
     {output : BlockOutput checked.fork}
+    -- The method on the chain gives a new block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
       .ok (status, reason, some (block, post)))
+    -- The parameters decode, with the execution requests `requests`.
     (hDecode : newPayloadParams version params =
       .ok (any, amsterdam, hashes, beacon, some requests))
+    -- The payload passes the checks before execution, as the block `checked`.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The recent blocks of the chain give the hashes `bodyHashes` of the blocks before it.
     (hHashes : recentHashes chain.recent = .ok bodyHashes)
+    -- The body of the block runs on the state of the chain with the output `output`.
     (hBody : applyBody chain.config (blockEnvironment chain.config bodyHashes checked.block.header)
       checked.block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output)
+    -- The fork of the payload is Pectra or later.
     (hf : .pectra ≤ checked.fork) :
+    -- The produced requests have the same hash as the decoded ones.
     requestsHash output.requests = requestsHash requests := by
   obtain ⟨-, checked', hCheck', hTransition, -⟩ := of_newPayloadOnChain_some h
   -- The checks give one block, so the block that runs is the checked one.
@@ -70,27 +78,38 @@ theorem requestsHash_of_newPayloadOnChain {transition : TransitionConfiguration}
 
 /-- From Pectra, a valid payload's execution produces the decoded requests, or SHA-256 collides. -/
 theorem requests_eq_or_collision_of_newPayloadOnChain {transition : TransitionConfiguration}
+    -- The chain, the parameters and the values that the method and the run give.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
     {status : PayloadStatus} {reason : Option PayloadError} {block : RecentBlock}
     {post : EthLib.Execution.State.State} {any : Json.AnyPayload} {amsterdam hashes beacon}
     {requests : List ByteArray} {checked : CheckedBlock version} {bodyHashes : List Hash32}
     {output : BlockOutput checked.fork}
+    -- The method on the chain gives a new block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
       .ok (status, reason, some (block, post)))
+    -- The parameters decode, with the execution requests `requests`.
     (hDecode : newPayloadParams version params =
       .ok (any, amsterdam, hashes, beacon, some requests))
+    -- The payload passes the checks before execution, as the block `checked`.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The recent blocks of the chain give the hashes `bodyHashes` of the blocks before it.
     (hHashes : recentHashes chain.recent = .ok bodyHashes)
+    -- The body of the block runs on the state of the chain with the output `output`.
     (hBody : applyBody chain.config (blockEnvironment chain.config bodyHashes checked.block.header)
       checked.block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output)
+    -- The fork of the payload is Pectra or later.
     (hf : .pectra ≤ checked.fork) :
+    -- The produced requests are the decoded ones.
     output.requests = requests ∨
+      -- Or the concatenations of the SHA-256 hashes of the two lists differ.
       (output.requests.foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty ≠
           requests.foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty ∧
+        -- Yet SHA-256 maps the two concatenations to one value.
         Cryptography.Hash.Sha256.hash32
             (output.requests.foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty) =
           Cryptography.Hash.Sha256.hash32
             (requests.foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) .empty)) ∨
+      -- Or a produced and a decoded request differ but have the same SHA-256 hash.
       ∃ a ∈ output.requests, ∃ b ∈ requests,
         a ≠ b ∧ Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b := by
   have hEq := requestsHash_of_newPayloadOnChain h hDecode hCheck hHashes hBody hf

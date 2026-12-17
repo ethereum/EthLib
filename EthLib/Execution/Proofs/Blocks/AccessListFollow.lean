@@ -323,15 +323,29 @@ private theorem accountWrite_index {b c c' : AccessListBuilder} {tx : Transactio
   ⟨(recordAccountWrite_index h).1.trans hc.1, (recordAccountWrite_index h).2.trans hc.2⟩
 
 /-- Split a successful record into folds and give the index and start before each write fold. -/
-private theorem recordTransaction_eq {b b' : AccessListBuilder} {tx : TransactionState}
+private theorem recordTransaction_eq
+    -- The builders before and after the record, and the call.
+    {b b' : AccessListBuilder} {tx : TransactionState}
+    -- Recording the call `tx` in `b` succeeds and gives `b'`.
     (h : b.recordTransaction tx = .ok b') :
+    -- There are a builder `b₂` after the reads and a builder `b₃` after the account writes.
     ∃ b₂ b₃ : AccessListBuilder,
-      (∀ {γ : Type} (g : AccessListBuilder → γ), (∀ c a, g (c.record a id) = g c) →
+      -- Each value of a builder that the records of reads keep is the same on `b₂` as on `b`.
+      (∀ {γ : Type} (g : AccessListBuilder → γ),
+        -- Recording an account with no change keeps the value.
+        (∀ c a, g (c.record a id) = g c) →
+        -- Adding storage keys to the reads of an account keeps the value.
         (∀ c a (keys : List Bytes32), g (c.record a fun r =>
-          { r with storageReads := r.storageReads.insertMany keys }) = g c) → g b₂ = g b) ∧
+          { r with storageReads := r.storageReads.insertMany keys }) = g c) →
+        -- Then the value is the same on `b₂` and on `b`.
+        g b₂ = g b) ∧
+      -- The account writes of the call, recorded in order from `b₂`, give `b₃`.
       tx.accountWrites.toList.foldlM (fun c x => c.recordAccountWrite tx x.1 x.2) b₂ = .ok b₃ ∧
+      -- The builder `b₂` has the position and the start state of `b`.
       (b₂.index = b.index ∧ b₂.start = b.start) ∧
+      -- The builder `b₃` has the position and the start state of `b`.
       (b₃.index = b.index ∧ b₃.start = b.start) ∧
+      -- The builder `b'` is the storage writes of the call, recorded in order from `b₃`.
       b' = tx.storageWrites.toList.foldl
         (fun c x => x.2.toList.foldl (fun c y => c.recordStorageWrite x.1 y.1 y.2) c) b₃ := by
   unfold recordTransaction at h
@@ -361,14 +375,21 @@ private theorem storageWrites_keep {γ : Type} (tx : TransactionState) (c : Acce
       (hg e x.1 y.1 y.2).trans he).trans hd
 
 /-- The storage writes of a call record each written word at its key, and nothing else. -/
-private theorem storageWrites_slot (tx : TransactionState) (c : AccessListBuilder)
+private theorem storageWrites_slot
+    -- The call, the builder, an address, a key and a position.
+    (tx : TransactionState) (c : AccessListBuilder)
     (a : Address) (k : Bytes32) (j : UInt32) :
+    -- Take the change of key `k` of `a` at `j` after the storage writes of the call, from `c`.
     ((tx.storageWrites.toList.foldl
         (fun c x => x.2.toList.foldl (fun c y => c.recordStorageWrite x.1 y.1 y.2) c)
         c).accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?) =
+      -- It depends on the word that the call wrote at `k` of `a`, as follows.
       match tx.storageWrites.slot a k with
+      -- With a word `v`, the position of `c` holds `v` if it differs from the start word, or none.
       | some v => if j = c.index then (if c.startStorage a k ≠ v then some v else none)
+        -- At any other position it is the change in `c`.
         else c.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]?
+      -- With no write at `k`, it is the change in `c`.
       | none => c.accounts[a]?.bind fun r => (r.storageChanges.getD k ∅)[j]? := by
   let P : AccessListBuilder → Prop := fun d => d.index = c.index ∧ d.start = c.start
   let g : AccessListBuilder → Option U256 :=
@@ -434,20 +455,32 @@ private theorem storageWrites_slot (tx : TransactionState) (c : AccessListBuilde
     cases slots[k]? <;> rfl
 
 /-- The account writes of a call record each written field at its account, and nothing else. -/
-private theorem accountWrites_point {β : Type} {tx : TransactionState}
-    {b b₂ b₃ : AccessListBuilder} (hP₂ : b₂.index = b.index ∧ b₂.start = b.start)
+private theorem accountWrites_point
+    -- The type of the field, the call and three builders.
+    {β : Type} {tx : TransactionState}
+    {b b₂ b₃ : AccessListBuilder}
+    -- The builder `b₂` has the position and the start state of `b`.
+    (hP₂ : b₂.index = b.index ∧ b₂.start = b.start)
+    -- The account writes of the call, recorded in order from `b₂`, give `b₃`.
     (h₃ : tx.accountWrites.toList.foldlM (fun c x => c.recordAccountWrite tx x.1 x.2) b₂ =
       .ok b₃)
+    -- A field `get` of a record, by position, and the value `V` that a write gives it.
     (get : AccountRecord → Std.ExtTreeMap UInt32 β) (V : Address → Option Account → Option β)
+    -- One account write with the position and start of `b` sets the field as follows.
     (hat : ∀ (c c' : AccessListBuilder) (a : Address) (w : Option Account),
       c.index = b.index → c.start = b.start →
       c.recordAccountWrite tx a w = .ok c' → ∀ j,
+        -- At the position of `b` the field is `V a w`; elsewhere it stays as it was.
         (c'.accounts[a]?.bind fun r => (get r)[j]?) =
           if j = b.index then V a w else c.accounts[a]?.bind fun r => (get r)[j]?)
+    -- An address and a position.
     (a : Address) (j : UInt32) :
+    -- The field of `a` at `j` in `b₃` depends on the write of `a` in the call, as follows.
     (b₃.accounts[a]?.bind fun r => (get r)[j]?) =
       match tx.accountWrites[a]? with
+      -- With a write `w` of `a`, it is `V a w` at the position of `b`, and that of `b₂` elsewhere.
       | some w => if j = b.index then V a w else b₂.accounts[a]?.bind fun r => (get r)[j]?
+      -- With no write of `a`, it is the field of `a` at `j` in `b₂`.
       | none => b₂.accounts[a]?.bind fun r => (get r)[j]? := by
   have point := foldlM_ok_pointwise (fun c => c.index = b.index ∧ c.start = b.start)
     (fun c => c.accounts[a]?.bind fun r => (get r)[j]?) Prod.fst a

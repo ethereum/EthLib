@@ -70,16 +70,19 @@ theorem ommerReward_lt (fork : Fork) (age : Nat) : ommerReward fork age < 2 ^ 25
   simp only [ommerReward, WEI_PER_ETHER] at *
   omega
 
-/-- Paying the ommers' rewards to distinct beneficiaries credits each with its reward.
-
-Every other account is left alone. -/
+/-- Paying the ommers' rewards to distinct beneficiaries credits each with its reward. -/
 theorem foldlM_ommerRewards {fork : Fork} (number : Nat) :
+    -- The ommers, each a beneficiary and a block number, and the states before and after.
     ∀ (ommers : List (Address × Nat)) (tx tx' : TransactionState),
+      -- The beneficiaries of the ommers are distinct.
       (ommers.map Prod.fst).Nodup →
+      -- Crediting each beneficiary with its ommer's reward, in order, leads to `tx'`.
       ommers.foldlM (fun tx (beneficiary, ommerNumber) => tx.createEther fork beneficiary
         (BitVec.ofNat 256 (ommerReward fork (number - ommerNumber)))) tx = .ok tx' →
+      -- Each beneficiary gains the reward of its ommer.
       (∀ o ∈ ommers, (tx'.getAccount o.1).balance.toNat =
         (tx.getAccount o.1).balance.toNat + ommerReward fork (number - o.2)) ∧
+      -- Every other account is left alone.
       ∀ other, other ∉ ommers.map Prod.fst → tx'.getAccount other = tx.getAccount other := by
   intro ommers
   induction ommers with
@@ -109,18 +112,26 @@ theorem foldlM_ommerRewards {fork : Fork} (number : Nat) :
       · simp only [List.map_cons, List.mem_cons, not_or] at hno
         rw [hother other hno.2, hrest other hno.1]
 
-/-- Before Paris, with at most two ommers and distinct beneficiaries, each gains its reward.
-
-The miner gains its reward, and each ommer's beneficiary its own; every other account is unchanged.
--/
-theorem payRewards_spec {fork : Fork} (h : fork < .paris) {tx tx' : TransactionState}
+/-- Before Paris, with at most two ommers and distinct beneficiaries, each gains its reward. -/
+theorem payRewards_spec {fork : Fork}
+    -- The fork is before Paris.
+    (h : fork < .paris)
+    -- The states before and after, the miner, the block number, and the ommers.
+    {tx tx' : TransactionState}
     {coinbase : Address} {number : Nat} {ommers : List (Address × Nat)}
-    (hn : ommers.length ≤ 2) (hnd : (coinbase :: ommers.map Prod.fst).Nodup)
+    -- The block has at most two ommers.
+    (hn : ommers.length ≤ 2)
+    -- The miner and the beneficiaries of the ommers are distinct.
+    (hnd : (coinbase :: ommers.map Prod.fst).Nodup)
+    -- Paying the rewards leads to `tx'`.
     (hp : payRewards fork tx coinbase number ommers = .ok tx') :
+    -- The miner gains its reward.
     (tx'.getAccount coinbase).balance.toNat =
         (tx.getAccount coinbase).balance.toNat + minerReward fork ommers.length ∧
+      -- Each ommer's beneficiary gains its own reward.
       (∀ o ∈ ommers, (tx'.getAccount o.1).balance.toNat =
         (tx.getAccount o.1).balance.toNat + ommerReward fork (number - o.2)) ∧
+      -- Every other account is unchanged.
       ∀ other, other ∉ coinbase :: ommers.map Prod.fst →
         tx'.getAccount other = tx.getAccount other := by
   have hnot : ¬ .paris ≤ fork := fun hle => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hle)
@@ -168,19 +179,27 @@ theorem payRewards_nonce_codeHash {fork : Fork} {tx tx' : TransactionState}
       obtain ⟨-, hnonce', hcode'⟩ := getAccount_foldlM_createEther _ _ ommers hp address
       exact ⟨hnonce'.trans hnonce, hcode'.trans hcode⟩
 
-/-- Before Paris, with at most two ommers, each address gains the sum of its rewards.
-
-The beneficiaries need not be distinct.
-
-Every nonce and every code hash stays the same. -/
-theorem getAccount_payRewards {fork : Fork} (h : fork < .paris) {tx tx' : TransactionState}
+/-- Before Paris, with at most two ommers, each address gains the sum of its rewards. -/
+theorem getAccount_payRewards {fork : Fork}
+    -- The fork is before Paris.
+    (h : fork < .paris)
+    -- The states before and after, the miner, the block number, and the ommers.
+    {tx tx' : TransactionState}
     {coinbase : Address} {number : Nat} {ommers : List (Address × Nat)}
-    (hn : ommers.length ≤ 2) (hp : payRewards fork tx coinbase number ommers = .ok tx')
+    -- The block has at most two ommers, whose beneficiaries need not be distinct.
+    (hn : ommers.length ≤ 2)
+    -- Paying the rewards leads to `tx'`.
+    (hp : payRewards fork tx coinbase number ommers = .ok tx')
+    -- Any address.
     (address : Address) :
+    -- The balance gains the miner's reward if the address is the miner.
     (tx'.getAccount address).balance.toNat = (tx.getAccount address).balance.toNat +
         (if coinbase = address then minerReward fork ommers.length else 0) +
+        -- It also gains the reward of each ommer whose beneficiary is the address.
         ((ommers.filter (·.1 = address)).map fun o => ommerReward fork (number - o.2)).sum ∧
+      -- The nonce stays the same.
       (tx'.getAccount address).nonce = (tx.getAccount address).nonce ∧
+      -- The code hash stays the same.
       (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash := by
   refine ⟨?_, payRewards_nonce_codeHash hp address⟩
   have hnot : ¬ .paris ≤ fork := fun hle => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hle)
@@ -195,17 +214,21 @@ theorem getAccount_payRewards {fork : Fork} (h : fork < .paris) {tx tx' : Transa
     rw [hb', hb, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (minerReward_lt hn)]
     simp only [toNat_ommerReward]
 
-/-- Before Paris, with at most two ommers, the rewards succeed exactly when no balance overflows.
-
-A balance overflows when it would reach 2^256.
-
-The balance of an address counts the sum of all its rewards. -/
-theorem payRewards_isOk_iff {fork : Fork} (h : fork < .paris) {tx : TransactionState}
+/-- Before Paris, with at most two ommers, the rewards succeed exactly when no balance overflows. -/
+theorem payRewards_isOk_iff {fork : Fork}
+    -- The fork is before Paris.
+    (h : fork < .paris)
+    -- The state before, the miner, the block number, and the ommers.
+    {tx : TransactionState}
     {coinbase : Address} {number : Nat} {ommers : List (Address × Nat)}
+    -- The block has at most two ommers.
     (hn : ommers.length ≤ 2) :
+    -- Paying the rewards succeeds exactly when no balance would reach `2^256`.
     (∃ tx', payRewards fork tx coinbase number ommers = .ok tx') ↔
+      -- At each address, the balance plus all the rewards of the address is less than `2^256`.
       ∀ address, (tx.getAccount address).balance.toNat +
         (if coinbase = address then minerReward fork ommers.length else 0) +
+        -- The rewards are the miner's reward if the address is the miner, and its ommers' rewards.
         ((ommers.filter (·.1 = address)).map fun o => ommerReward fork (number - o.2)).sum <
           2 ^ 256 := by
   have hnot : ¬ .paris ≤ fork := fun hle => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hle)

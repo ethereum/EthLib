@@ -24,12 +24,19 @@ variable {fork : Fork}
 
 /-- From Glamsterdam, a transaction adds a receipt and a result that reports its logs. -/
 theorem applyTransaction_simulatedLogs {env : BlockEnvironment fork} {index : Nat}
+    -- The outputs of the body before and after the transaction, the transaction and overrides.
     {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    -- The fork is Glamsterdam or later.
     (hfork : fork ≥ .glamsterdam)
+    -- The transaction at that index runs on the output `before` and gives the output `after`.
     (h : applyTransaction env index before tx overrides = .ok after) :
+    -- There are a result and a receipt of the transaction.
     ∃ (result : TransactionResult) (receipt : Receipt fork),
+      -- The results gain that result at the end.
       after.results = before.results ++ [result] ∧
+      -- The receipts gain that receipt at the end, with the type of the transaction.
       after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
+      -- The logs that the result reports are the logs of the receipt.
       result.simulatedLogs = receipt.logs := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   refine ⟨_, _, rfl, rfl, ?_⟩

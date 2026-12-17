@@ -31,7 +31,11 @@ open EthLib.Execution.Fees.GasLimit (parentGasLimitForCheck)
 
 /-- The gas limit of the block at position `i` of a run, against that of `first`. -/
 private theorem ChainRun.gasLimit_at {chain : BlockChain}
-    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    -- The blocks, each with its fork.
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    -- Each block passes its transition on the chain after the blocks before it.
+    (run : ChainRun chain blocks)
+    -- A recent block to compare the gas limits with.
     {first : RecentBlock} :
     -- The last block of the chain is at position `k`, within `(1025 / 1024)^k` of `first`.
     ∀ {k : Nat} {last : RecentBlock}, chain.recent.getLast? = some last →
@@ -141,12 +145,20 @@ def GasLimitsFit (first : RecentBlock) :
 /-- A run whose chain ends at position `k`, within `(1025 / 1024)^k` of `first`, fits from `k` on.
 -/
 private theorem ChainRun.gasLimitsFit_from {chain : BlockChain}
-    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    -- The blocks, each with its fork.
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    -- Each block passes its transition on the chain after the blocks before it.
+    (run : ChainRun chain blocks)
+    -- A recent block to compare the gas limits with.
     {first : RecentBlock} :
+    -- For a position `k`, the last recent block of the chain is `last`.
     ∀ {k : Nat} {last : RecentBlock}, chain.recent.getLast? = some last →
+      -- The fork of `first` is at or before that of `last`.
       first.fork ≤ last.fork →
+      -- The gas limit of `last` is at most `(1025 / 1024)^k` times that of `first`, read at London.
       1024 ^ k * parentGasLimitForCheck last.fork .london last.header.gasLimit ≤
         1025 ^ k * parentGasLimitForCheck first.fork .london first.header.gasLimit →
+      -- The blocks of the run fit their gas limits from position `k` on, against `first`.
       GasLimitsFit first k chain blocks := by
   induction run with
   | nil => intros; trivial

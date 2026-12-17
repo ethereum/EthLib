@@ -186,17 +186,23 @@ private theorem Runs.record {root hash : Hash32} {b : KnownBlock} (hR : node.Run
   · rw [record_lookup_of_ne _ _ hx] at hc
     exact hR x c post hc hval
 
-/-- A run of the block of its request, on a valid parent, over a new or accepted hash, keeps it.
-
-The block that runs is the block that the node records. -/
+/-- A run of the block of its request, on a valid parent, over a new or accepted hash, keeps it. -/
 private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Lean.Json}
-    {checked : CheckedBlock version} {post : Execution.State.State} (hR : node.Runs root)
+    {checked : CheckedBlock version} {post : Execution.State.State}
+    -- Each valid block of the node runs on the chain of its parent, or has no transaction.
+    (hR : node.Runs root)
+    -- Each valid block of the node sits on a known valid parent, or on the root hash.
     (hv : node.ValidParents root)
+    -- The hash is new or that of an accepted block.
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
+    -- The request passes the checks, as the block `checked`, the one that runs and is recorded.
     (hC : checkNewPayload node.config version params = .ok (.ok checked))
+    -- The node knows the parent as valid, with the state `post` after it.
     (hp : node.validPostState checked.block.header.parentHash = some post) :
+    -- Suppose the node after the run knows no block under the root hash.
     (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.blocks[root]? =
       none →
+      -- Then each valid block of that node runs on the chain of its parent, or has no transaction.
       (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.Runs root := by
   simp only [Node.executeOn]
   cases hN : newPayloadOnChain node.transition

@@ -219,11 +219,16 @@ private theorem latestValidHash_of_newPayloadOnChain {transition : TransitionCon
     {totalDifficulty : Nat} {chain : Execution.Blocks.BlockChain} {checked : CheckedBlock version}
     {parent : RecentBlock} {status : PayloadStatus} {reason : Option PayloadError}
     {next : Option (RecentBlock × Execution.State.State)}
+    -- The payload passes the checks before execution, as the block `checked`.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The last recent block of the chain is `parent`.
     (hParent : chain.recent.getLast? = some parent)
+    -- The method on the chain answers the status `status`.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
       .ok (status, reason, next))
+    -- That status is invalid.
     (hs : status.status = .invalid) :
+    -- Its latest valid hash is zero for a parent before Paris, and the parent hash otherwise.
     status.latestValidHash =
       some (if parent.fork < .paris then 0 else checked.block.header.parentHash) := by
   unfold newPayloadOnChain at h
@@ -431,28 +436,29 @@ theorem newPayloadStep_latestValidHash {checked : CheckedBlock version} {hash : 
       rfl
     | accepted v' p' => simp [Validity.isAccepted] at hv
 
-/-- A later update to a payload answered `INVALID` repeats the latest valid hash of that answer.
-
-The nodes are reached from a node that starts from a block.
-
-The payload passes the checks with the hash of its block.
-
-The parameters of the update parse, and they name the payload as the head.
-
-The update answers `INVALID` and leaves the node as it was. -/
+/-- A later update to a payload answered `INVALID` repeats the latest valid hash of that answer. -/
 theorem forkchoiceUpdatedStep_of_newPayloadStep_invalid {config : ChainConfig}
     {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
     {total : Nat} {start next later : Node} {checked : CheckedBlock version} {hash : Hash32}
     {latest : Option Hash32} {reason : Option PayloadError} {version' : Nat}
     {params' : Lean.Json} {state : ForkchoiceState} {attributes : Option Lean.Json}
+    -- The node `start` knows only the block `anchor`, valid with the state `post`, as its head.
     (hStart : Node.ofAnchor config transition anchor post total = some start)
+    -- The steps reach `node` from `start`.
     (hr : Reachable start node)
+    -- The payload passes the checks before execution, as the block `checked`.
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
+    -- The block has the hash `hash`.
     (hHash : checked.block.header.hash = .ok hash)
+    -- The step on the payload answers `INVALID` with the hash `latest`, and gives the node `next`.
     (h : node.newPayloadStep version params = (.ok (⟨.invalid, latest⟩, reason), next))
+    -- The steps reach `later` from `next`.
     (hLater : Reachable next later)
+    -- The parameters of the update parse, with the forkchoice state `state`.
     (hParams : forkchoiceUpdatedParams version' params' = .ok (state, attributes))
+    -- That state names the payload as the head.
     (hHead : state.headBlockHash = hash) :
+    -- The update answers `INVALID` with `latest`, no payload ID, and leaves the node as it was.
     later.forkchoiceUpdatedStep version' params' = (.ok (⟨.invalid, latest⟩, none), later) := by
   have hg0 := grounded_of_ofAnchor hStart
   have hc0 := consistent_of_ofAnchor hStart

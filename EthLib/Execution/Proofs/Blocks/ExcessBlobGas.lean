@@ -46,20 +46,23 @@ theorem excessBlobGasGrowth_succ {forks : Nat → Fork} (dencun : ∀ i, .dencun
           (blobSchedules (k + 1) (dencun (k + 1))).target.toNat) := by
   simp [excessBlobGasGrowth, List.range_succ]
 
-/-- Along valid headers from Dencun, the excess grows by at most the bounds of the children.
-
-Header `i + 1` passes the header check against header `i`, under its own blob schedule.
-
-Each parent uses at most the blob gas of the maximum of its child's blob schedule. -/
+/-- Along valid headers from Dencun, the excess grows by at most the bounds of the children. -/
 theorem excessBlobGas_le_of_checkHeaderWithoutSeal {forks : Nat → Fork} {k : Nat}
-    (mono : ∀ i < k, forks i ≤ forks (i + 1)) (dencun : ∀ i, .dencun ≤ forks i)
+    -- Up to header `k`, the fork of each header is at or after that of the header before it.
+    (mono : ∀ i < k, forks i ≤ forks (i + 1))
+    -- Every header is from Dencun.
+    (dencun : ∀ i, .dencun ≤ forks i)
+    -- The headers, and a blob schedule for each of them.
     {headers : (i : Nat) → Header (forks i)}
     {blobSchedules : (i : Nat) → Since .dencun (forks i) BlobSchedule}
+    -- Header `i + 1` passes the header check against header `i`, under its own blob schedule.
     (valid : ∀ i (hi : i < k),
       checkHeaderWithoutSeal (mono i hi) (headers i) (headers (i + 1))
         (blobSchedules (i + 1)) = .ok ())
+    -- Each parent uses at most the blob gas of the maximum of its child's blob schedule.
     (used : ∀ i < k, ((headers i).blobGasUsed (dencun i)).toNat ≤
       GAS_PER_BLOB * (blobSchedules (i + 1) (dencun (i + 1))).max.toNat) :
+    -- The excess of header `k` is at most that of header 0 plus the bound over `k` headers.
     ((headers k).excessBlobGas (dencun k)).toNat ≤
       ((headers 0).excessBlobGas (dencun 0)).toNat +
         excessBlobGasGrowth dencun blobSchedules k := by
@@ -170,25 +173,27 @@ private theorem config_eq_of_next {forks : Nat → Fork}
     rw [next i hi, ← ih (Nat.le_of_lt hi)]
     rfl
 
-/-- Along blocks from Dencun that pass their transitions, the excess grows by at most the bounds.
-
-Each block runs on the chain after the block before it, and passes its transition there.
-
-The bound of block `i + 1` is that of the blob schedule that the chain gives it.
-
-It assumes that no block has a lower blob maximum than its parent. -/
-theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork} (dencun : ∀ i, .dencun ≤ forks i)
+/-- Along blocks from Dencun that pass their transitions, the excess grows by at most the bounds. -/
+theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork}
+    -- Every block is from Dencun.
+    (dencun : ∀ i, .dencun ≤ forks i)
+    -- The blocks, the chain before each block, the state after it, and the seal flag.
     {blocks : (i : Nat) → Block (forks i) Transactions.Transaction}
     {chains : Nat → BlockChain} {posts : Nat → State.State} {checkSeal : Bool} {k : Nat}
+    -- Up to block `k`, each block runs on the chain after the block before it.
     (next : ∀ i < k, chains (i + 1) = (chains i).addBlock (blocks i) (posts i))
+    -- Up to block `k`, each block passes its transition on its chain, with that state after it.
     (applied : ∀ i ≤ k, stateTransition (chains i) (blocks i) checkSeal = .ok (posts i))
+    -- No block has a lower blob maximum than its parent, under the blob schedules of the chain.
     (grows : ∀ i < k,
       (chainBlobSchedule (chains 0).config (forks i) (blocks i).header.number
         (blocks i).header.timestamp.toNat (dencun i)).max ≤
       (chainBlobSchedule (chains 0).config (forks (i + 1)) (blocks (i + 1)).header.number
         (blocks (i + 1)).header.timestamp.toNat (dencun (i + 1))).max) :
+    -- The excess of block `k` is at most that of block 0 plus the bound over `k` blocks.
     ((blocks k).header.excessBlobGas (dencun k)).toNat ≤
       ((blocks 0).header.excessBlobGas (dencun 0)).toNat +
+        -- The bound of block `i + 1` is that of the blob schedule that the chain gives it.
         excessBlobGasGrowth dencun (fun i => chainBlobSchedule (chains 0).config (forks i)
           (blocks i).header.number (blocks i).header.timestamp.toNat) k := by
   have hConfig := config_eq_of_next next
