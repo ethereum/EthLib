@@ -313,18 +313,31 @@ theorem linefunc_eq_line_of_order {T S : Point2} (hT : T.isOnCurve = true)
   | infinity => exact absurd rfl hS0
   | affine x' y' => exact linefunc_eq_line hT hS (fun _ _ => hy) xp yp
 
-/-- Let `T` be a point of the twist of order `q`, and `S` a point with `T + S` of order `q`.
-
-Take the product by the line of the specification through `T` and `S`.
-
-After the final exponentiation, it is the product by Miller's `g_{T, S}` of the untwists. -/
-
-theorem finalExponentiation_mul_linefunc {T S : Point2} (hT : T.isOnCurve = true)
-    (hS : S.isOnCurve = true) (hTr : Fr.modulus • T.toPoint = 0) (hT0 : T.toPoint ≠ 0)
-    (hS0 : S ≠ .infinity) (hTSr : Fr.modulus • (T + S).toPoint = 0)
-    (hTS0 : (T + S).toPoint ≠ 0) (xp yp : Fp) {f f' : Fp12}
+/-- Under the final exponentiation, the line of the specification is Miller's `g_{T, S}`. -/
+theorem finalExponentiation_mul_linefunc
+    -- Two points of the twist.
+    {T S : Point2}
+    -- `T` is on the twist.
+    (hT : T.isOnCurve = true)
+    -- `S` is on the twist.
+    (hS : S.isOnCurve = true)
+    -- `q T = O`.
+    (hTr : Fr.modulus • T.toPoint = 0)
+    -- `T` is not `O`.
+    (hT0 : T.toPoint ≠ 0)
+    -- `S` is finite.
+    (hS0 : S ≠ .infinity)
+    -- `q (T + S) = O`.
+    (hTSr : Fr.modulus • (T + S).toPoint = 0)
+    -- `T + S` is not `O`.
+    (hTS0 : (T + S).toPoint ≠ 0)
+    -- The coordinates of the point `P`, and two elements `f` and `f'` of `Fp12`.
+    (xp yp : Fp) {f f' : Fp12}
+    -- `f` and `f'` agree after the final exponentiation.
     (hf : finalExponentiation f = finalExponentiation f') :
+    -- The left side is `f` times the line of the specification through `T` and `S`, exponentiated.
     finalExponentiation (f * linefunc T S xp yp) =
+      -- The right side is `f'` times Miller's `g_{T, S}` of the untwists, exponentiated.
       finalExponentiation (f' * Miller.lineRatio ambientCurve (untwist T.toPoint)
         (untwist S.toPoint) (ofFpHom xp) (ofFpHom yp)) := by
   rw [finalExponentiation_mul, finalExponentiation_mul, hf, Miller.lineRatio,
@@ -370,23 +383,33 @@ private theorem millerLoop_eq (q : Point2) (xp yp : Fp) :
 /-- `6 u + 2 < q`, so no multiple `k Q` of the loop, with `0 < k ≤ 6 u + 2`, is `O`. -/
 theorem ateLoopCount_lt : ATE_LOOP_COUNT < Fr.modulus := by decide +kernel
 
-/-- Under the final exponentiation, the steps of the specification are Miller's algorithm.
-
-Miller's algorithm runs on the untwists.
-
-The invariant is that `T` is `k Q`, where `k` is the part of `6 u + 2` above the bits left.
-
-At the end, the point of the steps is `(6 u + 2) Q`. -/
-private theorem finalExponentiation_loopSteps {Q : Point2}
- (hQ : Q.isOnCurve = true)
-    (hord : addOrderOf Q.toPoint = Fr.modulus) (xp yp : Fp) :
-    ∀ (n : ℕ) (T : Point2) (f f' : Fp12), T.isOnCurve = true →
-      T.toPoint = (ATE_LOOP_COUNT / 2 ^ n) • Q.toPoint → 0 < ATE_LOOP_COUNT / 2 ^ n →
+/-- Under the final exponentiation, the steps of the specification are Miller's algorithm. -/
+private theorem finalExponentiation_loopSteps
+    -- A point of the twist.
+    {Q : Point2}
+    -- `Q` is on the twist.
+    (hQ : Q.isOnCurve = true)
+    -- `Q` has order `q`.
+    (hord : addOrderOf Q.toPoint = Fr.modulus)
+    -- The coordinates of the point `P`.
+    (xp yp : Fp) :
+    -- For a number `n` of bits left, a point `T`, and two elements `f` and `f'` of `Fp12`.
+    ∀ (n : ℕ) (T : Point2) (f f' : Fp12),
+      -- `T` is on the twist.
+      T.isOnCurve = true →
+      -- `T` is `k Q`, where `k` is the part of `6 u + 2` above the `n` bits left.
+      T.toPoint = (ATE_LOOP_COUNT / 2 ^ n) • Q.toPoint →
+      -- That part `k` is positive.
+      0 < ATE_LOOP_COUNT / 2 ^ n →
+      -- `f` and `f'` agree after the final exponentiation.
       finalExponentiation f = finalExponentiation f' →
+      -- After the final exponentiation, the steps agree with Miller's steps on the untwists.
       finalExponentiation (loopSteps Q xp yp n (f, T)).1 =
           finalExponentiation (Miller.steps ambientCurve ATE_LOOP_COUNT (untwist Q.toPoint)
             (ofFpHom xp) (ofFpHom yp) n (untwist T.toPoint) f') ∧
+        -- The point of the steps is on the twist.
         (loopSteps Q xp yp n (f, T)).2.isOnCurve = true ∧
+        -- The point of the steps is `(6 u + 2) Q`.
         (loopSteps Q xp yp n (f, T)).2.toPoint = ATE_LOOP_COUNT • Q.toPoint := by
   -- The loop of the specification multiplies by lines, without the verticals of Miller's algorithm.
   --
@@ -463,23 +486,24 @@ theorem frobenius_order {Q : Point2} (hQ : Q.isOnCurve = true)
   apply untwist_injective
   rw [map_nsmul, (untwist_frobenius hQ).2, ← map_nsmul, ← map_nsmul, hr, map_zero, map_zero]
 
-/-- The pairing of alt_bn128 is the final exponentiation of Miller's algorithm and two lines.
-
-Write `Q'` for the untwist of `Q`, `pi` for the `p`-th power map, and `s = 6 u + 2`.
-
-The algorithm computes `f_{s, Q'}` at `P = (xp, yp)`.
-
-The lines pass through `s Q'` and `pi(Q')`, then through `s Q' + pi(Q')` and `-pi(pi(Q'))`.
-
-`Q` is on the twist and `q Q = O`.
-
-`P` is any pair, since the pairing does not check it. -/
-theorem pairing_eq_finalExponentiation_loop {Q : Point2} (hQ : Q.isOnCurve = true)
-    (hQr : Fr.modulus • Q.toPoint = 0) (xp yp : Fp) :
+/-- The pairing of alt_bn128 is the final exponentiation of Miller's algorithm and two lines. -/
+theorem pairing_eq_finalExponentiation_loop
+    -- A point of the twist.
+    {Q : Point2}
+    -- `Q` is on the twist.
+    (hQ : Q.isOnCurve = true)
+    -- `q Q = O`.
+    (hQr : Fr.modulus • Q.toPoint = 0)
+    -- The coordinates of `P`, any pair, since the pairing does not check it.
+    (xp yp : Fp) :
+    -- The pairing of `P = (xp, yp)` and `Q` is the final exponentiation of three factors.
     pairing (.affine xp yp) Q = finalExponentiation
+      -- Miller's algorithm gives `f_{s, Q'}` at `P`, for `Q'` the untwist of `Q` and `s = 6 u + 2`.
       (Miller.loop ambientCurve ATE_LOOP_COUNT (untwist Q.toPoint) (ofFpHom xp) (ofFpHom yp) *
+        -- Then the line through `s Q'` and `pi(Q')`, for `pi` the `p`-th power map.
         Miller.line ambientCurve (ATE_LOOP_COUNT • untwist Q.toPoint)
           (frobeniusHom (untwist Q.toPoint)) (ofFpHom xp) (ofFpHom yp) *
+        -- Then the line through `s Q' + pi(Q')` and `-pi(pi(Q'))`.
         Miller.line ambientCurve
           (ATE_LOOP_COUNT • untwist Q.toPoint + frobeniusHom (untwist Q.toPoint))
           (-frobeniusHom (frobeniusHom (untwist Q.toPoint))) (ofFpHom xp) (ofFpHom yp)) := by
