@@ -70,7 +70,7 @@ The tests also check how the reader reads that block parameter.
 
 ## Methods that are not vendored
 
-The source has ten method directories under `tests/` that EthLib does not vendor.
+The source has nine method directories under `tests/` that EthLib does not vendor.
 Eight of them answer from state of the node that the test chain alone does not fix:
 
 - `eth_gasPrice` and `eth_maxPriorityFeePerGas` read the gas price oracle of the node;
@@ -78,8 +78,16 @@ Eight of them answer from state of the node that the test chain alone does not f
 - `net_listening` and `net_peerCount` read the peers of the node;
 - `txpool_content`, `txpool_contentFrom` and `txpool_status` read the transaction pool of the node.
 
-`testing_buildBlockV1` and `testing_commitBlockV1` build a new block, and the second one also makes it the head.
-The chain view only reads the chain, so it serves neither.
+`testing_commitBlockV1` builds a new block and makes it the head.
+The chain view only reads the chain, so it does not serve this method.
+
+## The build fixtures
+
+The files of `testing_buildBlockV1` build a block on the head and leave the chain as it is.
+EthLib vendors three of them.
+It leaves out `build-block-from-mempool.io`, which takes its transactions from the transaction pool of the node.
+
+The file with an invalid transaction expects code -32000, which the method does not list; the tests compare only that code.
 
 ## The blob base fee fixture
 
