@@ -262,32 +262,40 @@ theorem prEvent_depositWins_le_of_adversary
 
 /-- With SHA-256, the extraction roots the data of each deposit as the spec does. -/
 theorem extractDeposits_sha256 (claim : DepositClaim) :
+    -- Run with SHA-256, the extraction reports the claim and the climbs below.
     (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash claim).run =
+      -- The climbs depend on the SSZ roots of the data of the two deposits.
       ⟨claim, match SszType.hashTreeRoot claim.first.data,
           SszType.hashTreeRoot claim.second.data with
+        -- When both data have a root, both proofs climb from those roots with SHA-256.
         | .ok firstLeaf, .ok secondLeaf =>
           some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+            -- Each climb reads 33 nodes: 32 for the tree, then 1 for the deposit count.
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+            -- Both climbs start at the claimed index.
             ⟨claim.index, firstLeaf, claim.first.proof.toList, secondLeaf,
               claim.second.proof.toList⟩).run
+        -- Otherwise there are no climbs.
         | _, _ => none⟩ := by
   simp only [extractDeposits, ofHash_sha256, SszType.hashTreeRoot_eq]
   rfl
 
-/-- With SHA-256 as the node hash, a win is two deposits that the deposit check accepts.
-
-The two deposits have different data, and both checks read the claimed index and root.
-
-The roots of the outcome are then computed with SHA-256, not with the oracle.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem. -/
+/-- With SHA-256 as the node hash, a win is two deposits that the deposit check accepts. -/
 theorem depositWins_sha256_iff {claim : DepositClaim} :
+    -- The extraction run with SHA-256, not the oracle, wins exactly when the facts below hold.
+    --
+    -- Taking SHA-256 for the oracle is the idealisation of the model, not a theorem.
     DepositWins (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash claim).run ↔
+      -- The two deposits have different data.
       claim.first.data ≠ claim.second.data ∧
+        -- The data of the first deposit has an SSZ root `leaf`.
         (∃ leaf, SszType.hashTreeRoot claim.first.data = .ok leaf ∧
+          -- Its proof of 33 nodes climbs from `leaf` at the claimed index to the claimed root.
           isValidMerkleBranch leaf claim.first.proof.toList
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) claim.index claim.root = true) ∧
+        -- The data of the second deposit has an SSZ root `leaf`.
         ∃ leaf, SszType.hashTreeRoot claim.second.data = .ok leaf ∧
+          -- Its proof of 33 nodes climbs from `leaf` at the same index to the same root.
           isValidMerkleBranch leaf claim.second.proof.toList
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) claim.index claim.root = true := by
   rw [extractDeposits_sha256]

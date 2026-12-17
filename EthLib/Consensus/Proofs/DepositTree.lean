@@ -380,19 +380,27 @@ theorem finalize_create_full (leaves : List Root) (height count : Nat)
       omega
     rw [create_succ_of_ne_nil empty, finalize, ite_eq_left covers]
 
-/--
-Finalizing the first deposits of a full subtree keeps its leaves and counts the finalized ones.
-
-Its finalized roots rebuild a subtree that holds exactly the finalized leaves.
--/
-theorem finalize_create (leaves : List Root) (height count : Nat)
-    (fits : leaves.length ≤ 2 ^ height) (positive : 0 < count) (within : count ≤ leaves.length) :
+/-- Finalizing the first deposits of a subtree keeps its leaves and counts those finalized. -/
+theorem finalize_create
+    -- The leaves of the subtree, its height, and the number of deposits to finalize.
+    (leaves : List Root) (height count : Nat)
+    -- The leaves fit in the subtree.
+    (fits : leaves.length ≤ 2 ^ height)
+    -- At least one deposit is finalized.
+    (positive : 0 < count)
+    -- At most all the leaves are finalized.
+    (within : count ≤ leaves.length) :
+    -- The finalized subtree still holds the leaves.
     Holds height ((create leaves height).finalize count height) leaves
+      -- Its finalized subtrees hold `count` deposits.
       ∧ ((create leaves height).finalize count height).getFinalized.2 = count
+      -- It has at least one finalized root.
       ∧ ((create leaves height).finalize count height).getFinalized.1 ≠ []
+      -- Its finalized roots and their count rebuild a subtree `rebuilt`.
       ∧ ∃ rebuilt,
           fromSnapshotParts ((create leaves height).finalize count height).getFinalized.1 count
             height = some rebuilt
+          -- The rebuilt subtree holds exactly the finalized leaves.
           ∧ Holds height rebuilt (leaves.take count) := by
   induction height generalizing leaves count with
   | zero =>
@@ -1006,6 +1014,7 @@ theorem map_getRoot_pushLeaves {tree : DepositTree} {held : List Root}
     (room : held.length ≤ MAX_DEPOSIT_COUNT)
     -- The new leaves.
     (leaves : List Root) :
+    -- The tree takes the new leaves, and its deposit root is read.
     (tree.pushLeaves leaves).map getRoot
       -- Within the limit, the root is that of all the leaves, with their count mixed in.
       = if (held ++ leaves).length ≤ MAX_DEPOSIT_COUNT then
@@ -1186,22 +1195,23 @@ theorem getRoot_finalize {tree finalized : DepositTree} {eth1Data : Eth1Data} {h
   simp only [getRoot]
   split <;> simp
 
-/--
-A snapshot rebuilds a tree that agrees with the finalized tree on every later root.
-
-The finalized tree holds some deposits and is finalized once.
-
-The rebuilt tree takes the deposits after the finalized ones, then any further deposits.
-
-Both trees then have the same deposit root, or both refuse the further deposits.
--/
-theorem getRoot_fromSnapshot (leaves more : List Root) {tree finalized : DepositTree}
+/-- A snapshot rebuilds a tree that agrees with the finalized tree on every later root. -/
+theorem getRoot_fromSnapshot
+    -- The deposits pushed first, and any further deposits.
+    (leaves more : List Root)
+    -- The trees, the snapshot, the finalized deposit data and the height of its block.
+    {tree finalized : DepositTree}
     {snapshot : DepositTreeSnapshot} {eth1Data : Eth1Data} {height : UInt64}
+    -- The tree holds the deposits `leaves`, pushed into the empty tree.
     (pushed : DepositTree.new.pushLeaves leaves = .ok tree)
+    -- The tree is finalized once, with the deposit data `eth1Data`, which gives `finalized`.
     (done : tree.finalize eth1Data height = .ok finalized)
+    -- The finalized tree gives the snapshot.
     (taken : finalized.getSnapshot = .ok snapshot) :
+    -- The rebuilt tree takes the deposits after the finalized ones, then any further deposits.
     ((DepositTree.fromSnapshot snapshot).bind fun rebuilt =>
         rebuilt.pushLeaves (leaves.drop eth1Data.depositCount.toNat ++ more)).map getRoot
+      -- Both trees then have the same deposit root, or both refuse the further deposits.
       = (finalized.pushLeaves more).map getRoot := by
   obtain ⟨fits, rfl⟩ := new_pushLeaves_ok pushed
   obtain ⟨within, -, computed, rfl⟩ := finalize_ok done
@@ -1311,21 +1321,26 @@ theorem getRoot_fromSnapshot_eq {snapshot : DepositTreeSnapshot} {rebuilt : Depo
 
 /-! ## The proof of a deposit -/
 
-/--
-A proof that the tree gives is at an index past its finalized deposits and below its count.
-
-The count is below `2^32`, the number of leaves of the tree.
-
-Its nodes are the siblings on the walk down to that index, from the leaf up, then the count word.
--/
-theorem getProof_ok {tree : DepositTree} {index : Nat} {leaf : Root}
+/-- A proof that the tree gives is at an index past its finalized deposits and below its count. -/
+theorem getProof_ok
+    -- The tree, the index, the leaf, and a proof of 33 nodes.
+    {tree : DepositTree} {index : Nat} {leaf : Root}
     {proof : Vector Root (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)}
+    -- The tree gives the leaf at `index` with that proof.
     (proved : tree.getProof index = .ok (leaf, proof)) :
+    -- The count is below `2^32`, the number of leaves of the tree.
     tree.mixInLength < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat
-      ∧ tree.tree.getFinalized.2 ≤ index ∧ index < tree.mixInLength
+      -- The index is past the finalized deposits.
+      ∧ tree.tree.getFinalized.2 ≤ index
+      -- The index is below the count.
+      ∧ index < tree.mixInLength
+      -- The walk down to the index reaches the leaf, with the siblings `branch` from the leaf up.
       ∧ ∃ branch word, tree.tree.generateProof index DEPOSIT_CONTRACT_TREE_DEPTH.toNat
-          = some (leaf, branch) ∧ countWord tree.mixInLength = .ok word ∧
-        proof = branch.push word := by
+          = some (leaf, branch)
+        -- The count has a word `word`, as the deposit root mixes it in.
+        ∧ countWord tree.mixInLength = .ok word
+        -- The proof is the siblings, then the count word.
+        ∧ proof = branch.push word := by
   simp only [getProof, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure,
     Except.pure] at proved
   split at proved

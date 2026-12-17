@@ -236,16 +236,21 @@ theorem getExecutionRequestsList_exists_ok {preset : Preset} {fork : Fork}
   obtain ⟨data, wrote⟩ := lists list (List.mem_filter.1 member).1
   exact ⟨⟨list.type.toArray⟩ ++ data, by simp [wrote, bind, Except.bind, pure, Except.pure]⟩
 
-/-- At Gloas, with no builder request, the list is that of Electra for the same requests.
-
-The request lists then have the same bytes as at Electra, and the two new lists are empty. -/
+/-- At Gloas, with no builder request, the list is that of Electra for the same requests. -/
 theorem getExecutionRequestsList_glamsterdam {preset : Preset}
+    -- The execution requests at Gloas, and those at Electra.
     {requests : ExecutionRequests preset .glamsterdam} {electra : ExecutionRequests preset .pectra}
+    -- The deposit requests are the same as at Electra.
     (deposits : requests.deposits.data = electra.deposits.data)
+    -- The withdrawal requests are the same as at Electra.
     (withdrawals : requests.withdrawals.data = electra.withdrawals.data)
+    -- The consolidation requests are the same as at Electra.
     (consolidations : requests.consolidations.data = electra.consolidations.data)
+    -- The new list of builder deposits is empty.
     (noBuilderDeposits : (requests.builderDeposits (by decide)).data = #[])
+    -- The new list of builder exits is empty.
     (noBuilderExits : (requests.builderExits (by decide)).data = #[]) :
+    -- The typed request lists then have the same bytes as at Electra.
     getExecutionRequestsList requests = getExecutionRequestsList electra := by
   unfold getExecutionRequestsList ExecutionRequests.typedLists
   simp [deposits, withdrawals, consolidations, noBuilderDeposits, noBuilderExits,

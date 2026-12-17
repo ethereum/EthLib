@@ -20,18 +20,22 @@ namespace EthLib.Consensus
 
 open Base
 
-/-- Two deposits with different data that one state accepts give a win, with SHA-256.
-
-The claim reads the deposit index and the deposit root of the state.
-
-It holds for every preset, fork before Heze, configuration and choice of signature checks. -/
-theorem depositWins_of_processDeposit {preset : Preset} {fork : Fork} {config : Config}
+/-- Two deposits with different data that one state accepts give a win, with SHA-256. -/
+theorem depositWins_of_processDeposit
+    -- It holds for every preset, fork before Heze, configuration and choice of signature checks.
+    {preset : Preset} {fork : Fork} {config : Config}
     {checks : SignatureChecks} {before : fork < .hegota}
+    -- A state, the two states after the deposits, and the two deposits.
     {state firstAfter secondAfter : BeaconState preset fork} {first second : Deposit}
+    -- The state accepts the first deposit.
     (firstAccepted : processDeposit config checks before state first = .ok firstAfter)
+    -- The same state, not the one after the first deposit, accepts the second deposit.
     (secondAccepted : processDeposit config checks before state second = .ok secondAfter)
+    -- The two deposits have different data.
     (differ : first.data ≠ second.data) :
+    -- The deposit experiment, run with SHA-256 as the node hash, counts a win.
     DepositWins (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash
+      -- The claim reads the deposit index and the deposit root of the state.
       ⟨(state.eth1DepositIndex before).toNat, (state.eth1Data before).depositRoot, first,
         second⟩).run :=
   depositWins_sha256_iff.mpr ⟨differ, (processDeposit_ok firstAccepted).1,

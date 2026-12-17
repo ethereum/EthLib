@@ -55,22 +55,32 @@ theorem mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars {config : Config} {fo
         c.toNat = computeMaxRequestBlobSidecars config fork :=
   Uint64.mulChecked_ok_iff
 
-/-- Two sidecars that verify for one blob index and one body root have one commitment root.
-
-Otherwise the two climbs hash two different messages to one SHA-256 output. -/
+/-- Two sidecars that verify for one blob index and one body root have one commitment root. -/
 theorem verifyBlobSidecarInclusionProof_binding {preset : Preset} {fork : Fork}
-    {first second : BlobSidecar preset} (sameIndex : first.index = second.index)
+    {first second : BlobSidecar preset}
+    -- The two sidecars have one blob index.
+    (sameIndex : first.index = second.index)
+    -- The headers of the two sidecars have one body root.
     (sameRoot :
       first.signedBlockHeader.message.bodyRoot = second.signedBlockHeader.message.bodyRoot)
+    -- The inclusion check accepts the first sidecar.
     (firstValid : verifyBlobSidecarInclusionProof preset fork first = true)
+    -- The inclusion check accepts the second sidecar.
     (secondValid : verifyBlobSidecarInclusionProof preset fork second = true) :
+    -- The commitments have the roots `leaf` and `other`, and both climbs follow `index`.
     ∃ leaf other index, SszType.hashTreeRoot first.kzgCommitment = .ok leaf ∧
       SszType.hashTreeRoot second.kzgCommitment = .ok other ∧
-      (leaf = other ∨ ∃ a ∈ branchMessages index 0 ⟨leaf.toArray⟩
+      -- The two commitment roots are equal.
+      (leaf = other ∨
+        -- Otherwise the first climb hashes some message `a`.
+        ∃ a ∈ branchMessages index 0 ⟨leaf.toArray⟩
           (first.kzgCommitmentInclusionProof.toList.map fun node => ⟨node.toArray⟩),
+        -- And the second climb hashes some message `b`.
         ∃ b ∈ branchMessages index 0 ⟨other.toArray⟩
           (second.kzgCommitmentInclusionProof.toList.map fun node => ⟨node.toArray⟩),
+          -- The two messages are of 64 bytes and differ.
           a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+          -- They have one SHA-256 output.
           Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b) := by
   unfold verifyBlobSidecarInclusionProof at firstValid secondValid
   rw [← sameIndex] at secondValid
@@ -269,13 +279,19 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]
 
 /-- The generic branch of commitment `index` of a body climbs from its root to that of the body. -/
-private theorem inclusion_branch (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
+private theorem inclusion_branch
+    -- The fork is Deneb or later and before Gloas.
+    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
     {body : BeaconBlockBody preset fork} {index : Nat} {commitment : KZGCommitment}
+    -- The commitment is the one at the index in the body.
     (chosen : (body.blobKzgCommitments deneb).data[index]? = some commitment) :
+    -- The index has a generalized index in the body, and the commitment and the body have roots.
     ∃ gindex leaf root nodes, blobKzgCommitmentGindex preset fork index = .ok gindex ∧
       SszType.hashTreeRoot commitment = .ok leaf ∧ SszType.hashTreeRoot body = .ok root ∧
+      -- The generic proof builder gives the branch `nodes` for that generalized index.
       buildProof (SszType.desc (BeaconBlockBody preset fork)) (SszType.toValue body) gindex =
         .ok (nodes.map fun node => ⟨node.toArray⟩) ∧
+      -- The branch climbs from the root of the commitment to the body root.
       isValidMerkleBranch leaf nodes (Nat.log2 gindex) (gindex % 2 ^ Nat.log2 gindex) root =
         true := by
   have inside : index < preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat :=
@@ -327,17 +343,22 @@ theorem mapM_toChunk (nodes : List Bytes32) :
   | nil => rfl
   | cons node rest ih => exact Base.mapM_cons_ok.mpr ⟨node, rest, toChunk_ok_iff.mpr rfl, ih, rfl⟩
 
-/-- A built inclusion proof climbs from its commitment to the root of the body.
-
-The commitment is the one at the index, and the proof uses the depth and index at its level. -/
-theorem blobKzgCommitmentInclusionProof_valid (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
+/-- A built inclusion proof climbs from its commitment to the root of the body. -/
+theorem blobKzgCommitmentInclusionProof_valid
+    -- The fork is Deneb or later and before Gloas.
+    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
     {body : BeaconBlockBody preset fork} {index : Nat} {commitment : KZGCommitment}
+    -- The commitment is the one at the index in the body.
     (chosen : (body.blobKzgCommitments deneb).data[index]? = some commitment)
     {branch : Vector Bytes32 preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat}
+    -- The inclusion proof built for that index is `branch`.
     (built : blobKzgCommitmentInclusionProof body index = .ok branch) :
+    -- The index has a generalized index in the body, and the commitment and the body have roots.
     ∃ gindex leaf root, blobKzgCommitmentGindex preset fork index = .ok gindex ∧
       SszType.hashTreeRoot commitment = .ok leaf ∧ SszType.hashTreeRoot body = .ok root ∧
+      -- The level of the generalized index is the depth of the inclusion proof.
       Nat.log2 gindex = preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat ∧
+      -- The proof climbs at that depth and at the index within its level to the body root.
       isValidMerkleBranch leaf branch.toList preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
         (gindex % 2 ^ Nat.log2 gindex) root = true := by
   obtain ⟨gindex, leaf, root, nodes, named, rooted, bodyRoot, proved, valid⟩ :=
@@ -431,16 +452,23 @@ private theorem signedHeader_exists_ok_of_lt (beforeGloas : fork < .glamsterdam)
     signed.message.stateRoot, root⟩, signed.signature⟩,
     signedHeader_eq_ok_iff.mpr ⟨rooted, rfl⟩⟩
 
-/-- For both presets, a signed block gives one sidecar per blob.
-
-The block must hold a commitment, and the list of proofs a proof, for each blob. -/
-theorem getBlobSidecars_ok (named : preset = .mainnet ∨ preset = .minimal)
-    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam) {signed : SignedBeaconBlock preset fork}
+/-- For both presets, a signed block gives one sidecar per blob. -/
+theorem getBlobSidecars_ok
+    -- The preset is mainnet or minimal.
+    (named : preset = .mainnet ∨ preset = .minimal)
+    -- The fork is Deneb or later and before Gloas.
+    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
+    -- A signed block, the blobs and their proofs.
+    {signed : SignedBeaconBlock preset fork}
     {blobs : List Blob} {proofs : List KZGProof}
+    -- The block holds a commitment for each blob.
     (enoughCommitments :
       blobs.length ≤ (signed.message.body.blobKzgCommitments deneb).data.size)
+    -- The list of proofs holds a proof for each blob.
     (enoughProofs : blobs.length ≤ proofs.length) :
+    -- The builder succeeds with a list of sidecars.
     ∃ sidecars, getBlobSidecars deneb signed blobs proofs = .ok sidecars ∧
+      -- There are as many sidecars as blobs.
       sidecars.length = blobs.length := by
   obtain ⟨_, headed⟩ := signedHeader_exists_ok_of_lt deneb.2 signed
   have mapped : ∀ {f : Blob × Nat → Except Err (BlobSidecar preset)},
@@ -527,15 +555,19 @@ theorem getBlobSidecars_index (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
   rw [List.getElem?_eq_getElem inside, Option.some.injEq] at found
   rw [found, indexed]
 
-/-- Too few commitments or proofs give a count error.
-
-It carries the count of the blobs and the smaller of the counts of the commitments and the proofs.
--/
-theorem getBlobSidecars_error_count (named : preset = .mainnet ∨ preset = .minimal)
-    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam) {signed : SignedBeaconBlock preset fork}
+/-- Too few commitments or proofs give a count error. -/
+theorem getBlobSidecars_error_count
+    -- The preset is mainnet or minimal.
+    (named : preset = .mainnet ∨ preset = .minimal)
+    -- The fork is Deneb or later and before Gloas.
+    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
+    -- A signed block, the blobs and their proofs.
+    {signed : SignedBeaconBlock preset fork}
     {blobs : List Blob} {proofs : List KZGProof}
+    -- The block holds fewer commitments, or the list fewer proofs, than there are blobs.
     (short : min (signed.message.body.blobKzgCommitments deneb).data.size proofs.length <
       blobs.length) :
+    -- The error carries the count of the blobs and the smaller of the two other counts.
     getBlobSidecars deneb signed blobs proofs =
       .error (.count blobs.length
         (min (signed.message.body.blobKzgCommitments deneb).data.size proofs.length)) := by
@@ -601,18 +633,21 @@ theorem getBlobSidecars_nil (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
   rw [headed]
   rfl
 
-/-- The list of commitments of a body is node 27 of its tree.
-
-The branch that the full node builds for that node climbs to the root of the body.
-
-This holds from Deneb to the forks before Gloas, for every preset. -/
-theorem blobKzgCommitments_branch (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
+/-- The list of commitments of a body is node 27 of its tree, with a branch to the body root. -/
+theorem blobKzgCommitments_branch
+    -- The fork is Deneb or later and before Gloas, for every preset.
+    (deneb : .dencun ≤ fork ∧ fork < .glamsterdam)
     (body : BeaconBlockBody preset fork) :
+    -- Some nodes of 32 bytes join the root of the list to the root of the body.
     ∃ (leaf root : Bytes32) (nodes : List Bytes32),
+      -- The list of commitments has the root `leaf`.
       SszType.hashTreeRoot (body.blobKzgCommitments deneb) = .ok leaf ∧
+      -- The body has the root `root`.
       SszType.hashTreeRoot body = .ok root ∧
+      -- The branch that the full node builds for node 27 is `nodes`.
       buildProof (SszType.desc (BeaconBlockBody preset fork)) (SszType.toValue body) 27 =
         .ok (nodes.map fun node => ⟨node.toArray⟩) ∧
+      -- That branch climbs from the list at node 27 to the root of the body.
       isValidMerkleBranch leaf nodes (Nat.log2 27) (27 % 2 ^ Nat.log2 27) root = true := by
   obtain ⟨position, fields, desc, count, field⟩ := body_desc (preset := preset) deneb
   obtain ⟨values, valued, commitments⟩ := body_values deneb body
