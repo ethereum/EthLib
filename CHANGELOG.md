@@ -19,6 +19,7 @@ Not yet released.
   `personalMessage_injective` (new, same file) shows that two messages never share their signed data.
   `hashItems_eq_ok_iff` and `hashTypedItems_eq_ok_iff` (`Execution/Proofs/Transactions/Signature.lean`) are now public.
   The Python function `transactions.personal_digest` gives the digest; the tests recover the address of the example of `eth_sign` in execution-apis from its signature.
+
 - In Lean, a coordinate that the hash to the field reads from 64 uniform bytes is within `2^-134` of uniform ([#6552](https://github.com/ethereum/EthLib/pull/6552)).
   `count` elements of `Fp2`, read from uniform bytes, are within `count 2^-133` of uniform.
   `discreteTVDist_natCast_uniform` (new, `Cryptography/Proofs/ModReduction.lean`) gives the exact distance `b (p - b) / (p N)` from uniform of a uniform integer below `N` reduced mod `p`, with `b = N mod p`.
