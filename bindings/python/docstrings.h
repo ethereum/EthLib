@@ -1337,6 +1337,9 @@
 #define DOC_history_verify_header_proof \
   "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain."
 
+#define DOC_history_verify_ere_proof \
+  "Whether the proof of a block of an ere file ties the header to the chain."
+
 #define DOC_history_verify_e2hs_proof \
   "Whether the proof of a header of an e2hs file ties it to the chain."
 

@@ -45,7 +45,7 @@ def MAX_HEADER_PROOF_LENGTH : Nat := 1024
 structure HeaderWithProof where
   /-- The RLP of the header. -/
   header : Ssz.SszList UInt8 MAX_HEADER_LENGTH
-  /-- The SSZ bytes of the proof, which EthLib does not decode. -/
+  /-- The SSZ bytes of the proof, which the reader does not decode. -/
   proof : Ssz.SszList UInt8 MAX_HEADER_PROOF_LENGTH
 
 instance : Ssz.SszType HeaderWithProof :=

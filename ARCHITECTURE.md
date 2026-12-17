@@ -62,7 +62,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - Blocks: the header, receipts and their logs bloom, withdrawals of EIP-4895, the block-level access lists of EIP-7928, and the state transition of a block from Frontier to the latest fork.
 - The eth wire protocol of devp2p, which carries blocks, transactions and receipts between peers.
 - History files: the era1 files of the blocks before the Merge, with their accumulator and block index, the ere files of the blocks before and after it, with their dynamic block index, and the e2hs files of headers with their proofs.
-- Header proofs of history files: the check of each proof against trusted roots, and of each accumulator against EIP-7643.
+- Header proofs of history files: the check of each proof against trusted roots, of each file accumulator against its epoch root, and of the epoch roots against EIP-7643.
 
 ### Consensus layer
 

@@ -1837,6 +1837,10 @@ def history_verify_header_proof(network: str, epoch_roots: list[bytes] | tuple[b
     """Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain."""
     ...
 
+def history_verify_ere_proof(network: str, epoch_roots: list[bytes] | tuple[bytes, ...], historical_roots: list[bytes] | tuple[bytes, ...], block_summary_roots: list[bytes] | tuple[bytes, ...], header: bytes, proof: tuple[int | None, bytes] | None, /) -> None:
+    """Whether the proof of a block of an ere file ties the header to the chain."""
+    ...
+
 def history_verify_e2hs_proof(network: str, epoch_roots: list[bytes] | tuple[bytes, ...], historical_roots: list[bytes] | tuple[bytes, ...], block_summary_roots: list[bytes] | tuple[bytes, ...], header: bytes, proof: bytes, /) -> None:
     """Whether the proof of a header of an e2hs file ties it to the chain."""
     ...

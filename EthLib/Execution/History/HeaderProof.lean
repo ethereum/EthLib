@@ -18,7 +18,7 @@ Its [later text][portal-ere] defines the five objects that ere files number 0 to
 
 [portal-e2hs]: https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header
 [portal-ere]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header
-[eip-7643]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7643.md
+[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md
 -/
 
 @[expose] public section
@@ -63,69 +63,13 @@ def frozenAccumulatorRoot (epochs : Array Bytes32) : Except Ssz.Err Bytes32 :=
   else
     throw (.overLimit MAX_HISTORICAL_EPOCHS epochs.size)
 
-/-! ## The proof objects -/
-
-/-- The proof of a header before the Merge: its hash under the root of its epoch. -/
-abbrev BlockProofHistoricalHashesAccumulator := Vector Bytes32 15
-
-/-- The proof of a header from the Merge until Capella, through a beacon block. -/
-structure BlockProofHistoricalRoots where
-  /-- The branch from the root of the beacon block to its historical root. -/
-  beaconBlockProof : Vector Bytes32 14
-  /-- The root of the beacon block. -/
-  beaconBlockRoot : Bytes32
-  /-- The branch from the hash of the header to the root of the beacon block. -/
-  executionBlockProof : Vector Bytes32 11
-  /-- The slot of the beacon block. -/
-  slot : UInt64
-
-instance : Ssz.SszType BlockProofHistoricalRoots :=
-  .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
-    (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
-    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
-
-/-- The proof of a header from Capella, through a beacon block.
-
-The branch in the beacon block has `depth` nodes: 11 for Capella, 12 for Deneb, 14 for Gloas. -/
-structure BlockProofHistoricalSummaries (depth : Nat) where
-  /-- The branch from the root of the beacon block to its block summary root. -/
-  beaconBlockProof : Vector Bytes32 13
-  /-- The root of the beacon block. -/
-  beaconBlockRoot : Bytes32
-  /-- The branch from the hash of the header to the root of the beacon block. -/
-  executionBlockProof : Vector Bytes32 depth
-  /-- The slot of the beacon block. -/
-  slot : UInt64
-
-instance {depth : Nat} : Ssz.SszType (BlockProofHistoricalSummaries depth) :=
-  .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
-    (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
-    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
-
-/-- The proof of a header from Capella, as the Portal text of e2hs files writes it.
-
-Its branch in the beacon block is a list of at most 12 nodes. -/
-structure E2hsBlockProofHistoricalSummaries where
-  /-- The branch from the root of the beacon block to its block summary root. -/
-  beaconBlockProof : Vector Bytes32 13
-  /-- The root of the beacon block. -/
-  beaconBlockRoot : Bytes32
-  /-- The branch from the hash of the header to the root of the beacon block. -/
-  executionBlockProof : Ssz.SszList Bytes32 12
-  /-- The slot of the beacon block. -/
-  slot : UInt64
-
-instance : Ssz.SszType E2hsBlockProofHistoricalSummaries :=
-  .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
-    (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
-    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
-
 /-! ## Where each proof climbs -/
 
-/-- The slots of one period of historical roots and summaries, 8192 in the mainnet preset.
-
-The proof objects have that number of leaves under each root. -/
+/-- The slots of one period of historical roots and summaries: 8192, as the proof objects fix. -/
 def SLOTS_PER_HISTORICAL_ROOT : Nat := 8192
+
+/-- The blocks of one epoch of the accumulator, 8192, as EIP-7643 sets them. -/
+def EPOCH_SIZE : Nat := 8192
 
 /-- The depth of the hash of a header in the tree of its epoch record. -/
 def ACCUMULATOR_PROOF_DEPTH : Nat := 15
@@ -145,7 +89,9 @@ def HISTORICAL_SUMMARIES_PROOF_DEPTH : Nat := 13
 
 /-- The generalized index of the block hash in a beacon block, from the Merge until Deneb.
 
-The body is node 12 of a block of five fields, the payload its field 9 of 16 nodes.
+The body is node 12 of a block of five fields.
+
+The payload is field 9 of the 16 nodes of the body.
 
 The block hash is field 12 of the 16 nodes of the payload: `(12 * 16 + 9) * 16 + 12`. -/
 def EXECUTION_PROOF_GINDEX : Nat := 3228
@@ -164,6 +110,63 @@ Its message is node 714, and the parent block hash, first field of the message, 
 That node is at depth 11 of the body, below node 12: `12 * 2^11 + (2856 - 2^11)`. -/
 def EXECUTION_PROOF_GINDEX_GLOAS : Nat := 25384
 
+/-! ## The proof objects -/
+
+/-- The proof of a header before the Merge: its hash under the root of its epoch. -/
+abbrev BlockProofHistoricalHashesAccumulator := Vector Bytes32 ACCUMULATOR_PROOF_DEPTH
+
+/-- The proof of a header from the Merge until Capella, through a beacon block. -/
+structure BlockProofHistoricalRoots where
+  /-- The branch from the root of the beacon block to its historical root. -/
+  beaconBlockProof : Vector Bytes32 HISTORICAL_ROOTS_PROOF_DEPTH
+  /-- The root of the beacon block. -/
+  beaconBlockRoot : Bytes32
+  /-- The branch from the hash of the header to the root of the beacon block. -/
+  executionBlockProof : Vector Bytes32 (Nat.log2 EXECUTION_PROOF_GINDEX)
+  /-- The slot of the beacon block. -/
+  slot : UInt64
+
+instance : Ssz.SszType BlockProofHistoricalRoots :=
+  .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
+    (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
+    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
+
+/-- The proof of a header from Capella, through a beacon block.
+
+The branch in the beacon block has `depth` nodes: 11 for Capella, 12 for Deneb, 14 for Gloas. -/
+structure BlockProofHistoricalSummaries (depth : Nat) where
+  /-- The branch from the root of the beacon block to its block summary root. -/
+  beaconBlockProof : Vector Bytes32 HISTORICAL_SUMMARIES_PROOF_DEPTH
+  /-- The root of the beacon block. -/
+  beaconBlockRoot : Bytes32
+  /-- The branch from the hash of the header to the root of the beacon block. -/
+  executionBlockProof : Vector Bytes32 depth
+  /-- The slot of the beacon block. -/
+  slot : UInt64
+
+instance {depth : Nat} : Ssz.SszType (BlockProofHistoricalSummaries depth) :=
+  .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
+    (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
+    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
+
+/-- The proof of a header from Capella, as the Portal text of e2hs files writes it.
+
+Its branch in the beacon block is a list of at most 12 nodes. -/
+structure E2hsBlockProofHistoricalSummaries where
+  /-- The branch from the root of the beacon block to its block summary root. -/
+  beaconBlockProof : Vector Bytes32 HISTORICAL_SUMMARIES_PROOF_DEPTH
+  /-- The root of the beacon block. -/
+  beaconBlockRoot : Bytes32
+  /-- The branch from the hash of the header to the root of the beacon block. -/
+  executionBlockProof : Ssz.SszList Bytes32 12
+  /-- The slot of the beacon block. -/
+  slot : UInt64
+
+instance : Ssz.SszType E2hsBlockProofHistoricalSummaries :=
+  .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
+    (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
+    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
+
 /-! ## The trusted roots and the errors -/
 
 /-- The roots that a proof ends at, which the verifier trusts. -/
@@ -172,7 +175,8 @@ structure HistoryRoots where
   epochRoots : Array Bytes32
   /-- The historical roots of the beacon state, one per period before Capella.
 
-  The list must be whole: a summary is found at its period less their count. -/
+  The list must hold every root, since the summaries are numbered from the period after the last.
+  -/
   historicalRoots : Array Bytes32
   /-- The block summary root of each historical summary of the beacon state, from Capella. -/
   blockSummaryRoots : Array Bytes32
@@ -199,7 +203,7 @@ inductive HeaderProofError where
   | branchLength (expected actual : Nat)
   /-- The trusted roots hold no root at the index `index`.
 
-  The index is an epoch, a period of historical roots, or a place among the summaries. -/
+  The index is an epoch, a period, or a place among the summaries. -/
   | noRoot (index : Nat)
   /-- The hash of the header does not climb to the trusted root of its epoch. -/
   | accumulatorBranch
@@ -255,19 +259,21 @@ def proofTypeOf (fork : Fork) : ProofType :=
 def verifyAccumulatorProof (roots : HistoryRoots) (blockHash : Hash32) (number : Nat)
     (proof : BlockProofHistoricalHashesAccumulator) : Except HeaderProofError Unit := do
   -- The epoch of the block is its number / 8192, and its place in the epoch the rest.
-  let epoch := number / MAX_ERA1_BLOCKS
+  let epoch := number / EPOCH_SIZE
   let some root := roots.epochRoots[epoch]? | throw (.noRoot epoch)
   -- The hash is the leaf, and the root of the epoch record the root.
-  let index := accumulatorProofIndex (number % MAX_ERA1_BLOCKS)
+  let index := accumulatorProofIndex (number % EPOCH_SIZE)
   unless Ssz.isValidMerkleBranch blockHash proof.toList ACCUMULATOR_PROOF_DEPTH index root do
     throw .accumulatorBranch
 
 /-- Whether the hash climbs to the root of a beacon block, and that root to a trusted root.
 
-The branch in the beacon block proves the node at the generalized index `gindex`. -/
-def verifyBeaconProof (gindex : Nat) (trusted : Bytes32) (beaconDepth : Nat)
-    (blockHash : Hash32) (beaconBlockRoot : Bytes32) (executionBlockProof : List Bytes32)
-    (beaconBlockProof : List Bytes32) (slot : Nat) : Except HeaderProofError Unit := do
+The arguments follow the climb: the node `gindex` of the block, the hash and its branch, the root.
+
+Then the branch of the root, its slot, the depth of that branch, and the trusted root. -/
+def verifyBeaconProof (gindex : Nat) (blockHash : Hash32) (executionBlockProof : List Bytes32)
+    (beaconBlockRoot : Bytes32) (beaconBlockProof : List Bytes32) (slot beaconDepth : Nat)
+    (trusted : Bytes32) : Except HeaderProofError Unit := do
   -- The hash is the leaf at the generalized index, and the root of the beacon block the root.
   let depth := Nat.log2 gindex
   unless Ssz.isValidMerkleBranch blockHash executionBlockProof depth (gindex % 2 ^ depth)
@@ -300,12 +306,14 @@ def blockSummaryRootAt (roots : HistoryRoots) (slot : Nat) : Except HeaderProofE
 
 /-- Whether a proof through a beacon block ties the hash to the block summary root of its period.
 
-The branch in the beacon block proves the node at the generalized index `gindex`. -/
-def verifySummariesProof {depth : Nat} (roots : HistoryRoots) (gindex : Nat) (blockHash : Hash32)
-    (p : BlockProofHistoricalSummaries depth) : Except HeaderProofError Unit := do
-  verifyBeaconProof gindex (← blockSummaryRootAt roots p.slot.toNat)
-    HISTORICAL_SUMMARIES_PROOF_DEPTH blockHash p.beaconBlockRoot p.executionBlockProof.toList
-    p.beaconBlockProof.toList p.slot.toNat
+The branch in the beacon block proves the node at the generalized index `gindex`.
+
+So it has the depth of that node. -/
+def verifySummariesProof (roots : HistoryRoots) (gindex : Nat) (blockHash : Hash32)
+    (p : BlockProofHistoricalSummaries (Nat.log2 gindex)) : Except HeaderProofError Unit := do
+  verifyBeaconProof gindex blockHash p.executionBlockProof.toList p.beaconBlockRoot
+    p.beaconBlockProof.toList p.slot.toNat HISTORICAL_SUMMARIES_PROOF_DEPTH
+    (← blockSummaryRootAt roots p.slot.toNat)
 
 /-- Whether the proof of the type `proofType`, as ere writes it, ties the hash to the chain. -/
 def verifyProofObject (roots : HistoryRoots) (blockHash : Hash32) (number : Nat)
@@ -318,19 +326,16 @@ def verifyProofObject (roots : HistoryRoots) (blockHash : Hash32) (number : Nat)
   -- Type 1: through a beacon block, to the historical root of its period.
   | .historicalRoots =>
     let p ← decode BlockProofHistoricalRoots
-    verifyBeaconProof EXECUTION_PROOF_GINDEX (← historicalRootAt roots p.slot.toNat)
-      HISTORICAL_ROOTS_PROOF_DEPTH blockHash p.beaconBlockRoot p.executionBlockProof.toList
-      p.beaconBlockProof.toList p.slot.toNat
+    verifyBeaconProof EXECUTION_PROOF_GINDEX blockHash p.executionBlockProof.toList
+      p.beaconBlockRoot p.beaconBlockProof.toList p.slot.toNat HISTORICAL_ROOTS_PROOF_DEPTH
+      (← historicalRootAt roots p.slot.toNat)
   -- Types 2 to 4: through a beacon block, to the block summary root of its period.
   | .historicalSummariesCapella =>
-    verifySummariesProof roots EXECUTION_PROOF_GINDEX blockHash
-      (← decode (BlockProofHistoricalSummaries 11))
+    verifySummariesProof roots EXECUTION_PROOF_GINDEX blockHash (← decode _)
   | .historicalSummariesDeneb =>
-    verifySummariesProof roots EXECUTION_PROOF_GINDEX_DENEB blockHash
-      (← decode (BlockProofHistoricalSummaries 12))
+    verifySummariesProof roots EXECUTION_PROOF_GINDEX_DENEB blockHash (← decode _)
   | .historicalSummariesGloas =>
-    verifySummariesProof roots EXECUTION_PROOF_GINDEX_GLOAS blockHash
-      (← decode (BlockProofHistoricalSummaries 14))
+    verifySummariesProof roots EXECUTION_PROOF_GINDEX_GLOAS blockHash (← decode _)
 
 /-- The hash, number and expected proof type of a header, on a chain. -/
 def headerFacts (config : ChainConfig) (header : ByteArray) :
@@ -338,7 +343,7 @@ def headerFacts (config : ChainConfig) (header : ByteArray) :
   let item ← (Rlp.decode header).mapError .rlp
   let number ← (Execution.Network.headerNumber item).mapError .rlp
   let timestamp ← (Execution.Network.headerTimestamp item).mapError .rlp
-  -- The timestamp of the header selects the proof type, through the fork of the header.
+  -- The number and the timestamp of the header select its fork, and the fork the proof type.
   let some fork := config.activeFork number timestamp | throw (.noFork number timestamp)
   return (Cryptography.Hash.Keccak.keccak256 header, number, proofTypeOf fork)
 
@@ -348,27 +353,29 @@ The type must be the one of the fork of the header: EthLib's reading of a SHOULD
 def verifyHeaderProof (config : ChainConfig) (roots : HistoryRoots) (header : ByteArray)
     (proofType : ProofType) (object : ByteArray) : Except HeaderProofError Unit := do
   let (blockHash, number, expected) ← headerFacts config header
-  -- Clients SHOULD only accept the proof type of the fork of the header.
+  -- Portal history network, Block Header: clients SHOULD only accept the proof type of the fork.
   unless proofType = expected do throw (.proofType expected proofType)
   verifyProofObject roots blockHash number proofType object
 
-/-- Whether the proof of a block of an ere file ties its header to the chain. -/
-def verifyEreBlock (config : ChainConfig) (roots : HistoryRoots) (block : EreBlock) :
-    Except HeaderProofError Unit :=
-  match block.proof with
+/-- Whether the proof of a block of an ere file ties the header to the chain.
+
+The proof is the one that the reader gives, if any. -/
+def verifyEreProof (config : ChainConfig) (roots : HistoryRoots) (header : ByteArray)
+    (proof : Option EreProof) : Except HeaderProofError Unit :=
+  match proof with
   -- A file of the noproofs profile proves nothing.
   | none => throw .noProof
-  | some (.typed proofType object) => verifyHeaderProof config roots block.header proofType object
+  | some (.typed proofType object) => verifyHeaderProof config roots header proofType object
   -- The reader keeps the proof record of block 0 unread, since a file does not name its network.
   | some (.genesis data) => do
-    let (_, _, expected) ← headerFacts config block.header
+    let (_, _, expected) ← headerFacts config header
     -- On a network that starts with proof of stake, block 0 cannot be proven.
     --
     -- Its genesis block must be checked instead.
     unless expected = .historicalHashesAccumulator do throw .genesis
     -- Before the Merge, block 0 is in the accumulator, and its record holds a typed proof.
     match ← (readProof 0 ⟨PROOF, data⟩).mapError .proofRecord with
-    | .typed proofType object => verifyHeaderProof config roots block.header proofType object
+    | .typed proofType object => verifyHeaderProof config roots header proofType object
     | .genesis _ => throw .genesis
 
 /-- Whether a summaries proof, as e2hs writes it, ties the hash to the chain.
@@ -381,9 +388,8 @@ def verifyE2hsSummaries (roots : HistoryRoots) (gindex : Nat) (blockHash : Hash3
   let branch := p.executionBlockProof.data.toList
   unless branch.length = Nat.log2 gindex do
     throw (.branchLength (Nat.log2 gindex) branch.length)
-  verifyBeaconProof gindex (← blockSummaryRootAt roots p.slot.toNat)
-    HISTORICAL_SUMMARIES_PROOF_DEPTH blockHash p.beaconBlockRoot branch p.beaconBlockProof.toList
-    p.slot.toNat
+  verifyBeaconProof gindex blockHash branch p.beaconBlockRoot p.beaconBlockProof.toList p.slot.toNat
+    HISTORICAL_SUMMARIES_PROOF_DEPTH (← blockSummaryRootAt roots p.slot.toNat)
 
 /-- Whether the proof of a header of an e2hs file ties it to the chain.
 
@@ -412,8 +418,8 @@ The epoch of the Merge holds only the blocks before it, as the accumulator does.
 def checkEpochRoot (roots : HistoryRoots) (startingNumber : Nat) (accumulator : Bytes32) :
     Except HeaderProofError Unit := do
   -- The epochs of the accumulator start at the multiples of 8192.
-  unless startingNumber % MAX_ERA1_BLOCKS = 0 do throw (.startingNumber startingNumber)
-  let epoch := startingNumber / MAX_ERA1_BLOCKS
+  unless startingNumber % EPOCH_SIZE = 0 do throw (.startingNumber startingNumber)
+  let epoch := startingNumber / EPOCH_SIZE
   let some root := roots.epochRoots[epoch]? | throw (.noRoot epoch)
   -- The root of the header records of the file is the root of its epoch.
   unless accumulator = root do throw (.accumulator root accumulator)

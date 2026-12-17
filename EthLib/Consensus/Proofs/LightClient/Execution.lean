@@ -49,8 +49,9 @@ theorem BeaconBlockBody.nodeRoot_executionPayload (capella : .shapella ≤ fork)
       (body.executionPayload ⟨Nat.le_trans (by decide) capella, beforeGloas⟩) = .ok root) :
     nodeRoot (SszType.desc (BeaconBlockBody preset fork)) (SszType.toValue body)
       EXECUTION_PAYLOAD_GINDEX = .ok ⟨root.toArray⟩ := by
+  have merged : .paris ≤ fork := Nat.le_trans (by decide) capella
   obtain ⟨fields, desc, -, chosen⟩ :=
-    BeaconBlockBody.desc_executionPayload (preset := preset) capella beforeGloas
+    BeaconBlockBody.desc_executionPayload (preset := preset) merged beforeGloas
   obtain ⟨values, valued, picked⟩ :=
     BeaconBlockBody.values_executionPayload capella beforeGloas body
   have selected : PathSelects (SszType.desc (BeaconBlockBody preset fork))
@@ -62,9 +63,9 @@ theorem BeaconBlockBody.nodeRoot_executionPayload (capella : .shapella ≤ fork)
     rw [desc] at sound fits sized ⊢
     rw [valued] at fits sized ⊢
     exact PathSelects.containerField sound fits sized
-      (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen picked
+      (BeaconBlockBody.idxOf?_executionPayload merged beforeGloas) chosen picked
       (.root (SszType.hashTreeRoot_ok_iff.mp rooted))
-  exact selected.nodeRoot_eq (executionPayloadGindex_eq_of_lt capella beforeGloas)
+  exact selected.nodeRoot_eq (executionPayloadGindex_eq_of_lt merged beforeGloas)
 
 /-- From Capella to the forks before Gloas, the block hash node of a body is the payload's hash.
 
@@ -75,12 +76,13 @@ theorem BeaconBlockBody.nodeRoot_executionBlockHash (capella : .shapella ≤ for
       (if .dencun ≤ fork then EXECUTION_BLOCK_HASH_GINDEX_DENEB else EXECUTION_BLOCK_HASH_GINDEX) =
       .ok ⟨(body.executionPayload
         ⟨Nat.le_trans (by decide) capella, beforeGloas⟩).blockHash.toArray⟩ := by
+  have merged : .paris ≤ fork := Nat.le_trans (by decide) capella
   obtain ⟨fields, desc, -, chosen⟩ :=
-    BeaconBlockBody.desc_executionPayload (preset := preset) capella beforeGloas
+    BeaconBlockBody.desc_executionPayload (preset := preset) merged beforeGloas
   obtain ⟨values, valued, picked⟩ :=
     BeaconBlockBody.values_executionPayload capella beforeGloas body
   obtain ⟨names, payloadFields, payloadDesc, hashNamed, -, hashChosen⟩ :=
-    ExecutionPayload.desc_blockHash (preset := preset) capella beforeGloas
+    ExecutionPayload.desc_blockHash (preset := preset) merged beforeGloas
   set payload := body.executionPayload ⟨Nat.le_trans (by decide) capella, beforeGloas⟩
   obtain ⟨payloadValues, payloadValued, hashPicked⟩ :=
     ExecutionPayload.values_blockHash capella beforeGloas payload
@@ -104,8 +106,8 @@ theorem BeaconBlockBody.nodeRoot_executionBlockHash (capella : .shapella ≤ for
     rw [desc] at sound fits sized ⊢
     rw [valued] at fits sized ⊢
     exact PathSelects.containerField sound fits sized
-      (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen picked inner
-  exact selected.nodeRoot_eq (executionBlockHashGindex_eq_of_lt capella beforeGloas)
+      (BeaconBlockBody.idxOf?_executionPayload merged beforeGloas) chosen picked inner
+  exact selected.nodeRoot_eq (executionBlockHashGindex_eq_of_lt merged beforeGloas)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat] in

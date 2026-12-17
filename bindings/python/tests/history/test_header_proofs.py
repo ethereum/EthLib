@@ -10,8 +10,10 @@ from pathlib import Path
 import pytest
 
 import archives
+from e2store_files import rlp, scalar
 from ethlib.errors import HeaderProofError
 from ethlib.execution.history import (
+    EreProof,
     HistoryRoots,
     check_epoch_root,
     check_mainnet_epoch_roots,
@@ -19,8 +21,10 @@ from ethlib.execution.history import (
     decode_era1,
     frozen_accumulator_root,
     verify_e2hs_proof,
+    verify_ere_proof,
     verify_header_proof,
 )
+from ethlib.networking import snappy
 from ethlib.serialization.ssz import merkleize_chunks
 from json_values import as_str
 from raising import raises, raises_shape
@@ -204,7 +208,7 @@ def test_e2hs_form_of_a_capella_proof_passes(roots: HistoryRoots) -> None:
     e2hs = fixed + (460).to_bytes(4, "little") + slot + branch
     verify_e2hs_proof("mainnet", roots, header, e2hs)
     # The vector form of the ere document does not read as the e2hs form.
-    # Its 4 bytes after the slot read as an offset, which is not the one after the fixed part.
+    # The first 4 bytes of its branch, after the beacon block root, read as the offset, not 460.
     with raises_shape(
         HeaderProofError, _error("ssz (EthLib.Serialization.Ssz.Err.firstOffset 460 {n})")
     ):
@@ -239,6 +243,40 @@ def test_mainnet_e2hs_era_0(roots: HistoryRoots) -> None:
     e2hs = decode_e2hs(archives.download(E2HS_ARCHIVE).read_bytes())
     for block in e2hs.blocks:
         verify_e2hs_proof("mainnet", roots, block.header, block.proof)
+
+
+def _proof_record(proof_type: int, proof: bytes) -> bytes:
+    """The data of an ere Proof record: the RLP of the type and the object, in Snappy framing."""
+    return snappy.encode_frames(rlp([scalar(proof_type), proof]))
+
+
+def test_typed_ere_proof_passes(roots: HistoryRoots) -> None:
+    header, proof = _header_with_proof(1000010)
+    verify_ere_proof("mainnet", roots, header, EreProof(proof_type=ACCUMULATOR, proof=proof))
+
+
+def test_ere_block_without_proof_is_rejected(roots: HistoryRoots) -> None:
+    header, _ = _header_with_proof(1000010)
+    with raises(HeaderProofError, _error("noProof")):
+        verify_ere_proof("mainnet", roots, header, None)
+
+
+def test_unread_proof_record_before_the_merge_is_read_and_checked(roots: HistoryRoots) -> None:
+    # The reader leaves the record of block 0 unread; before the Merge it holds a typed proof.
+    header, proof = _header_with_proof(1000010)
+    record = _proof_record(ACCUMULATOR, proof)
+    verify_ere_proof("mainnet", roots, header, EreProof(proof_type=None, proof=record))
+    changed = _proof_record(ACCUMULATOR, _flip(proof, 0))
+    with raises(HeaderProofError, _error("accumulatorBranch")):
+        verify_ere_proof("mainnet", roots, header, EreProof(proof_type=None, proof=changed))
+
+
+def test_unread_proof_record_on_a_proof_of_stake_network_is_rejected(roots: HistoryRoots) -> None:
+    # Hoodi starts with proof of stake, so its block 0 has no proof to check.
+    header, proof = _header_with_proof(1000010)
+    record = _proof_record(ACCUMULATOR, proof)
+    with raises(HeaderProofError, _error("genesis")):
+        verify_ere_proof("hoodi", roots, header, EreProof(proof_type=None, proof=record))
 
 
 @pytest.mark.archive(ERA1_ARCHIVE)

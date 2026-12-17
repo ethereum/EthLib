@@ -4960,10 +4960,10 @@ No block of nonzero difficulty comes after one of zero difficulty, so the blocks
 The document defines the accumulator only for files with history before the Merge, so EthLib rejects one without total difficulties.
 An accumulator covers the blocks of nonzero difficulty (`decodeEre_accumulator`).
 The document says that the proof of block 0 must be ignored on a network that starts with proof of stake.
-A file does not name its network, so EthLib ignores the proof of block 0 in every file, and keeps its record unread.
-So EthLib accepts any bytes there, also on a network with a history before the Merge.
+A file does not name its network, so the decoder keeps the proof record of block 0 unread and accepts any bytes there.
+The header proof check reads it when the configuration puts block 0 before the Merge, as the section on header proofs says.
 The chain checks of the numbers, the parent hashes and the total difficulties are EthLib's, as for era1 files.
-EthLib reads each receipt list only as one RLP item; the next section covers the proofs.
+EthLib reads each receipt list only as one RLP item; [the header proofs of history files](#the-header-proofs-of-history-files) covers the proofs.
 
 ### The block index of an e2hs file
 
@@ -4991,16 +4991,19 @@ Before the Merge, the block hash climbs a branch of 15 nodes to the root of its 
 After it, the block hash climbs to the root of a beacon block, and that root climbs to a historical root, or from Capella to a block summary root.
 From Gloas, the leaf is the parent block hash of the bid of the next beacon block, which only a revealed payload sets.
 `verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
+`verifyHeaderProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that check as the fork of the header, then the climbs of the proof object.
 `verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (`Execution/Proofs/History/HeaderProof.lean`) state that two accepted climbs of one place open one block hash, or a search over the two climbs names a SHA-256 collision.
-They cover the two climbs that every check runs; no theorem states binding for `verifyHeaderProof` or `verifyE2hsProof` as a whole.
+They cover the climbs that the checks run; no theorem states binding for `verifyHeaderProof` or `verifyE2hsProof` as a whole.
 
 The generalized index of the leaf in a beacon block is a number in EthLib, since the execution layer does not import the beacon containers.
 Each number has its derivation in a comment, from the field positions of the beacon block, its body and its payload or bid.
 `executionProofGindex_eq` and the two theorems after it (`Engine/Proofs/HeaderProofGindex.lean`) tie each number to the path of the leaf in the beacon block containers, at every preset.
+The same file ties the depths of the climb above the beacon block, 14 and 13, to the historical batch and the block roots of the mainnet preset.
 
 The Portal text computes the index of a historical summary "from the slot" and gives no formula.
 EthLib takes the period of the slot less the number of historical roots, which froze at Capella with one root per period before it.
 That reading holds even when Capella starts within a period.
+A block before Capella in that period has no historical root, so no proof of it passes; mainnet and Sepolia start Capella at a period boundary.
 
 The e2hs document pins an [earlier Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header).
 There the proof from Capella holds the branch in the beacon block as a list of at most 12 nodes, with an offset, and that text has no proof from Gloas.
@@ -5012,9 +5015,10 @@ The accumulator is trusted through its root: `frozenAccumulatorRoot` gives the r
 `checkEpochRoot` compares the accumulator of an era1 or ere file with the trusted root of its epoch.
 
 The ere reader keeps the proof record of block 0 unread, since a file does not name its network.
-`verifyEreBlock` reads it when the configuration puts block 0 before the Merge, where the accumulator covers it.
+`verifyEreProof` reads it when the configuration puts block 0 before the Merge, where the accumulator covers it.
 On a network that starts with proof of stake, block 0 has no proof.
-There both checks reject it, with an error that asks for a check of the genesis block instead.
+There `verifyEreProof` rejects it with an error that asks for a check of the genesis block instead, as the ere document requires.
+`verifyE2hsProof` does the same; the e2hs document is silent, and EthLib applies the ere rule.
 The trusted roots after the Merge come from a beacon state; EthLib reads them as plain lists and does not check them.
 
 ### Weak subjectivity

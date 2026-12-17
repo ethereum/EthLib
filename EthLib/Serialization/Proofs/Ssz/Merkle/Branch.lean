@@ -198,7 +198,7 @@ theorem two_pow_log2_add_mod {gindex : Nat} (named : 1 ≤ gindex) :
 
 /-- The search over two climbs from the generalized index `gindex` names a SHA-256 collision.
 
-The two messages it returns differ, have 64 bytes each, and have one hash. -/
+The two messages it returns differ, have 64 bytes each, and have the same SHA-256 hash. -/
 def BranchCollision (gindex : Nat) (leaf other : Vector UInt8 32)
     (branch otherBranch : List (Vector UInt8 32)) : Prop :=
   ∃ a b, findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨other.toArray⟩
@@ -217,12 +217,7 @@ theorem isValidMerkleBranch_findBranchCollision {leaf other root : Vector UInt8 
     (deep : Nat.log2 gindex = depth)
     (first : isValidMerkleBranch leaf branch depth (gindex % 2 ^ depth) root = true)
     (second : isValidMerkleBranch other otherBranch depth (gindex % 2 ^ depth) root = true) :
-    leaf = other ∨ ∃ a b,
-      findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨other.toArray⟩
-          (branch.map fun node => ⟨node.toArray⟩)
-          (otherBranch.map fun node => ⟨node.toArray⟩) = some (a, b) ∧
-      a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
-      Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
+    leaf = other ∨ BranchCollision gindex leaf other branch otherBranch := by
   subst deep
   have reduced := Nat.mod_lt gindex (Nat.two_pow_pos (Nat.log2 gindex))
   have firstVerified :=

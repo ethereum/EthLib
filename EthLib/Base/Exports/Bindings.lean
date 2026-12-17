@@ -2283,6 +2283,11 @@ def bindings : List Binding := [
     "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
       "block_summary_roots: list[bytes], header: bytes, proof_type: int, proof: bytes) -> None",
     [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_verify_ere_proof", `EthLib.Execution.History.verifyEreProof,
+    "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
+      "block_summary_roots: list[bytes], header: bytes, " ++
+      "proof: tuple[int | None, bytes] | None) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
   ⟨"history_verify_e2hs_proof", `EthLib.Execution.History.verifyE2hsProof,
     "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
       "block_summary_roots: list[bytes], header: bytes, proof: bytes) -> None",

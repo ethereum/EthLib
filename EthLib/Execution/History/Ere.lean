@@ -86,7 +86,7 @@ def ProofType.toNat : ProofType → Nat
 
 /-- The proof of a block, as its record holds it. -/
 inductive EreProof where
-  /-- A proof of the type `proofType`, and the SSZ bytes of its object, unread by EthLib. -/
+  /-- A proof of the type `proofType`, and the SSZ bytes of its object, unread by the reader. -/
   | typed (proofType : ProofType) (object : ByteArray)
   /-- The proof of block 0, which EthLib ignores on every network: the data of its record. -/
   | genesis (data : ByteArray)

@@ -75,6 +75,34 @@ An argument of the wrong shape has code 0. -/
 def verifyHeaderProofExport (args : PyValue) : Result PyValue :=
   pyExport verifyHeaderProofOf args
 
+/-- Check the proof of a block of an ere file, as the reader gives it, on a named network. -/
+def verifyEreProofOf
+    (args : String × List Bytes32 × List Bytes32 × List Bytes32 × ByteArray ×
+      Option (Option Nat × ByteArray)) : Result Unit := do
+  let (network, epochs, historical, summaries, header, proof) := args
+  let roots := rootsOf epochs historical summaries
+  let config ← namedConfigOf network
+  -- A proof is its type and object, or no type and the unread record of block 0.
+  let proof : Option EreProof ← match proof with
+    | none => pure none
+    | some (none, data) => pure (some (.genesis data))
+    | some (some proofType, object) =>
+      match ProofType.ofNat? proofType with
+      | some proofType => pure (some (.typed proofType object))
+      | none => rejectArgument none s!"no proof type {proofType}"
+  toResult "header proof rejected" (verifyEreProof config roots header proof)
+
+/-- Check the proof of a block of an ere file, as the reader gives it, on a named network.
+
+The arguments are the network, the three lists of trusted roots, the header and the proof.
+
+A proof is its type and object, or no type and the record data of block 0, or none.
+
+An argument of the wrong shape has code 0. -/
+@[export eth_history_verify_ere_proof]
+def verifyEreProofExport (args : PyValue) : Result PyValue :=
+  pyExport verifyEreProofOf args
+
 /-- Check the proof of a header of an e2hs file, on a named network. -/
 def verifyE2hsProofOf
     (args : String × List Bytes32 × List Bytes32 × List Bytes32 × ByteArray × ByteArray) :

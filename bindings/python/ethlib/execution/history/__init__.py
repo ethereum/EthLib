@@ -154,7 +154,7 @@ class HistoryRoots:
 
     # The root of each epoch of the accumulator before the Merge.
     epoch_roots: Sequence[bytes]
-    # Every historical root of the beacon state: a summary sits at its period less their count.
+    # Every historical root of the beacon state: the summaries are numbered after the last one.
     historical_roots: Sequence[bytes]
     # The block summary root of each historical summary of the beacon state, from Capella.
     block_summary_roots: Sequence[bytes]
@@ -182,6 +182,20 @@ def verify_header_proof(
         header,
         proof_type,
         proof,
+    )
+
+
+def verify_ere_proof(
+    network: str, roots: HistoryRoots, header: bytes, proof: EreProof | None
+) -> None:
+    """Check the proof of a block of an ere file; a rejected one raises HeaderProofError."""
+    _native.history_verify_ere_proof(
+        network,
+        list(roots.epoch_roots),
+        list(roots.historical_roots),
+        list(roots.block_summary_roots),
+        header,
+        None if proof is None else (proof.proof_type, proof.proof),
     )
 
 
@@ -226,5 +240,6 @@ __all__ = [
     "ere_file_name",
     "frozen_accumulator_root",
     "verify_e2hs_proof",
+    "verify_ere_proof",
     "verify_header_proof",
 ]

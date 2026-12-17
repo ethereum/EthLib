@@ -12,7 +12,9 @@ A proof that passes opens one block hash at its place.
 
 Two that open different hashes there name a SHA-256 collision, which a search returns.
 
-The epoch check and the mainnet check pass exactly when their roots agree.
+The epoch check passes exactly when the file starts an epoch whose root it matches.
+
+The mainnet check passes exactly when the roots give the root of EIP-7643.
 -/
 
 @[expose] public section
@@ -30,19 +32,19 @@ theorem HeaderProofError.code_injective (e₁ e₂ : HeaderProofError) (h : e₁
 
 /-- The accumulator check passes exactly when the epoch of the block has a trusted root.
 
-And the branch climbs from the hash, at the place of the block, to that root. -/
+The branch must also climb from the hash, at the place of the block, to that root. -/
 theorem verifyAccumulatorProof_eq_ok_iff {roots : HistoryRoots} {blockHash : Hash32}
     {number : Nat} {proof : BlockProofHistoricalHashesAccumulator} :
     verifyAccumulatorProof roots blockHash number proof = .ok () ↔
-      ∃ root, roots.epochRoots[number / MAX_ERA1_BLOCKS]? = some root ∧
+      ∃ root, roots.epochRoots[number / EPOCH_SIZE]? = some root ∧
         isValidMerkleBranch blockHash proof.toList ACCUMULATOR_PROOF_DEPTH
-          (accumulatorProofIndex (number % MAX_ERA1_BLOCKS)) root = true := by
+          (accumulatorProofIndex (number % EPOCH_SIZE)) root = true := by
   unfold verifyAccumulatorProof
-  cases hroot : roots.epochRoots[number / MAX_ERA1_BLOCKS]? with
+  cases hroot : roots.epochRoots[number / EPOCH_SIZE]? with
   | none => simp [hroot, throw, throwThe, MonadExceptOf.throw]
   | some root =>
     by_cases valid : isValidMerkleBranch blockHash proof.toList ACCUMULATOR_PROOF_DEPTH
-        (accumulatorProofIndex (number % MAX_ERA1_BLOCKS)) root = true <;>
+        (accumulatorProofIndex (number % EPOCH_SIZE)) root = true <;>
       simp [hroot, valid, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- Two proofs of one block number that pass against one set of roots open one block hash.
@@ -54,19 +56,19 @@ theorem verifyAccumulatorProof_binding {roots : HistoryRoots} {blockHash other :
     (second : verifyAccumulatorProof roots other number otherProof = .ok ()) :
     blockHash = other ∨
       BranchCollision
-        (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % MAX_ERA1_BLOCKS))
+        (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % EPOCH_SIZE))
         blockHash other proof.toList otherProof.toList := by
   obtain ⟨root, hroot, valid⟩ := verifyAccumulatorProof_eq_ok_iff.mp first
   obtain ⟨root', hroot', valid'⟩ := verifyAccumulatorProof_eq_ok_iff.mp second
   rw [hroot] at hroot'
   cases hroot'
   -- The place of the block sits below `2^15`, so its generalized index has depth 15.
-  have below : accumulatorProofIndex (number % MAX_ERA1_BLOCKS) < 2 ^ ACCUMULATOR_PROOF_DEPTH := by
-    have := Nat.mod_lt number (show 0 < MAX_ERA1_BLOCKS by decide)
-    simp only [accumulatorProofIndex, ACCUMULATOR_PROOF_DEPTH, MAX_ERA1_BLOCKS] at this ⊢
+  have below : accumulatorProofIndex (number % EPOCH_SIZE) < 2 ^ ACCUMULATOR_PROOF_DEPTH := by
+    have := Nat.mod_lt number (show 0 < EPOCH_SIZE by decide)
+    simp only [accumulatorProofIndex, ACCUMULATOR_PROOF_DEPTH, EPOCH_SIZE] at this ⊢
     omega
-  have reduced : (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % MAX_ERA1_BLOCKS))
-      % 2 ^ ACCUMULATOR_PROOF_DEPTH = accumulatorProofIndex (number % MAX_ERA1_BLOCKS) := by
+  have reduced : (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % EPOCH_SIZE))
+      % 2 ^ ACCUMULATOR_PROOF_DEPTH = accumulatorProofIndex (number % EPOCH_SIZE) := by
     rw [Nat.add_mod_left, Nat.mod_eq_of_lt below]
   rw [← reduced] at valid valid'
   exact isValidMerkleBranch_findBranchCollision (by unfold ACCUMULATOR_PROOF_DEPTH; omega)
@@ -78,8 +80,8 @@ The hash climbs to the root of the beacon block, and that root to the trusted ro
 theorem verifyBeaconProof_eq_ok_iff {gindex beaconDepth slot : Nat} {trusted : Bytes32}
     {blockHash : Hash32} {beaconBlockRoot : Bytes32} {executionBlockProof beaconBlockProof :
       List Bytes32} :
-    verifyBeaconProof gindex trusted beaconDepth blockHash beaconBlockRoot executionBlockProof
-        beaconBlockProof slot = .ok () ↔
+    verifyBeaconProof gindex blockHash executionBlockProof beaconBlockRoot beaconBlockProof slot
+        beaconDepth trusted = .ok () ↔
       isValidMerkleBranch blockHash executionBlockProof (Nat.log2 gindex)
           (gindex % 2 ^ Nat.log2 gindex) beaconBlockRoot = true ∧
         isValidMerkleBranch beaconBlockRoot beaconBlockProof beaconDepth
@@ -101,10 +103,10 @@ theorem verifyBeaconProof_binding {gindex beaconDepth slot : Nat} {trusted : Byt
     {blockHash other : Hash32} {beaconBlockRoot otherRoot : Bytes32}
     {executionBlockProof otherExecution beaconBlockProof otherBeacon : List Bytes32}
     (named : 2 ≤ gindex) (deep : 13 ≤ beaconDepth)
-    (first : verifyBeaconProof gindex trusted beaconDepth blockHash beaconBlockRoot
-      executionBlockProof beaconBlockProof slot = .ok ())
-    (second : verifyBeaconProof gindex trusted beaconDepth other otherRoot otherExecution
-      otherBeacon slot = .ok ()) :
+    (first : verifyBeaconProof gindex blockHash executionBlockProof beaconBlockRoot
+      beaconBlockProof slot beaconDepth trusted = .ok ())
+    (second : verifyBeaconProof gindex other otherExecution otherRoot otherBeacon slot beaconDepth
+      trusted = .ok ()) :
     blockHash = other ∨
       BranchCollision gindex blockHash other executionBlockProof otherExecution ∨
       BranchCollision (2 ^ beaconDepth + slot % SLOTS_PER_HISTORICAL_ROOT) beaconBlockRoot
@@ -134,32 +136,36 @@ theorem verifyBeaconProof_binding {gindex beaconDepth slot : Nat} {trusted : Byt
     · exact .inr (.inl collision)
   · exact .inr (.inr collision)
 
-/-- A typed proof passes only if its type is the one of the fork of the header. -/
-theorem verifyHeaderProof_proofType {config : ChainConfig} {roots : HistoryRoots}
-    {header object : ByteArray} {proofType : ProofType}
-    (h : verifyHeaderProof config roots header proofType object = .ok ()) :
-    ∃ blockHash number, headerFacts config header = .ok (blockHash, number, proofType) := by
-  unfold verifyHeaderProof at h
+/-- A typed proof passes exactly when the header reads, and its fork asks for the type.
+
+The proof object must also tie the hash of the header, at its number, to the trusted roots. -/
+theorem verifyHeaderProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
+    {header object : ByteArray} {proofType : ProofType} :
+    verifyHeaderProof config roots header proofType object = .ok () ↔
+      ∃ blockHash number, headerFacts config header = .ok (blockHash, number, proofType) ∧
+        verifyProofObject roots blockHash number proofType object = .ok () := by
+  unfold verifyHeaderProof
   cases facts : headerFacts config header with
-  | error e => simp [facts, bind, Except.bind] at h
+  | error e => simp [bind, Except.bind]
   | ok triple =>
     obtain ⟨blockHash, number, expected⟩ := triple
     by_cases same : proofType = expected
     · subst same
-      exact ⟨blockHash, number, rfl⟩
-    · simp [facts, same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+      simp [bind, Except.bind]
+      exact ⟨fun h => ⟨_, _, ⟨rfl, rfl⟩, h⟩, fun ⟨_, _, ⟨hb, hn⟩, h⟩ => hb ▸ hn ▸ h⟩
+    · simp [same, Ne.symm same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- The epoch check passes exactly when the file starts an epoch.
 
-And the trusted root of that epoch is the accumulator of the file. -/
+The trusted root of that epoch must also be the accumulator of the file. -/
 theorem checkEpochRoot_eq_ok_iff {roots : HistoryRoots} {startingNumber : Nat}
     {accumulator : Bytes32} :
     checkEpochRoot roots startingNumber accumulator = .ok () ↔
-      startingNumber % MAX_ERA1_BLOCKS = 0 ∧
-        roots.epochRoots[startingNumber / MAX_ERA1_BLOCKS]? = some accumulator := by
+      startingNumber % EPOCH_SIZE = 0 ∧
+        roots.epochRoots[startingNumber / EPOCH_SIZE]? = some accumulator := by
   unfold checkEpochRoot
-  by_cases start : startingNumber % MAX_ERA1_BLOCKS = 0
-  · cases hroot : roots.epochRoots[startingNumber / MAX_ERA1_BLOCKS]? with
+  by_cases start : startingNumber % EPOCH_SIZE = 0
+  · cases hroot : roots.epochRoots[startingNumber / EPOCH_SIZE]? with
     | none => simp [start, hroot, throw, throwThe, MonadExceptOf.throw]
     | some root =>
       by_cases same : accumulator = root
