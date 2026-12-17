@@ -252,27 +252,34 @@ section Sqrt
 
 variable {F : Type} [BaseField F]
 
-/-- The cases in which the square root in `Fp2` succeeds, over any base field.
-
-When the imaginary part `a1` is zero, the output is built from the candidate of `c0`.
-
-Otherwise, `s` is a root of the norm, and the output is built from the candidate of `(a0 + s) / 2`.
-
-The statement is generic, so the kernel checks the case analysis on variables only.
--/
-theorem sqrt_eq_some_cases {a c : Fp2 F} (h : Fp2.sqrt a = some c) :
+/-- The cases in which the square root in `Fp2` succeeds, over any base field. -/
+theorem sqrt_eq_some_cases
+    -- The square root of `a` succeeds with `c`.
+    {a c : Fp2 F} (h : Fp2.sqrt a = some c) :
+    -- Either the imaginary part `a1` is zero.
     (BaseField.isZero a.c1 = true ∧
+      -- Then `r` is `a0` times the candidate inverse root of `a0`.
       let r := a.c0 * BaseField.invSqrtCandidate a.c0
+      -- If `r * r` equals `a0`, the output is `r`, with a zero imaginary part.
       (BaseField.beq (r * r) a.c0 = true ∧ c = ⟨r, BaseField.zero⟩) ∨
+        -- Otherwise the output is `r i`, with a zero real part.
         (BaseField.beq (r * r) a.c0 = false ∧ c = ⟨BaseField.zero, r⟩)) ∨
+    -- Or the imaginary part `a1` is not zero.
     (BaseField.isZero a.c1 = false ∧ ∃ s,
+      -- Then `s` is a square root of the norm `a0^2 + a1^2` in the base field.
       BaseField.sqrt (a.c0 * a.c0 + a.c1 * a.c1) = some s ∧
+      -- The value `u` is `(a0 + s) / 2`.
       let u := (a.c0 + s) * BaseField.inverse (BaseField.ofNat 2 : F)
+      -- The value `t` is the candidate inverse root of `u`, and `r` is `u t`.
       let t := BaseField.invSqrtCandidate u
       let r := u * t
+      -- The value `d` is `a1 r t^2 / 2`.
       let d := a.c1 * (r * (t * t) * BaseField.inverse (BaseField.ofNat 2 : F))
+      -- If `r * r` equals `u`, the output is `r + d i`.
       (BaseField.beq (r * r) u = true ∧ c = ⟨r, d⟩) ∨
+        -- Otherwise the output is `d + r i`.
         (BaseField.beq (r * r) u = false ∧ c = ⟨d, r⟩)) := by
+  -- The statement is generic, so the kernel checks the case analysis on variables only.
   by_cases hz : BaseField.isZero a.c1 = true
   · refine Or.inl ⟨hz, ?_⟩
     simp only [Fp2.sqrt, Fp2.sqrtOfNormRoot, hz, ↓reduceIte, Option.some.injEq] at h

@@ -104,14 +104,22 @@ private theorem leNum_take_four {n : Nat} (v : Vector UInt8 n) (m : Nat) (h : m 
   omega
 
 /-- Word `i` of the code's initial state, RFC 8439 §2.3. -/
-private theorem getElem_initialState (key : Key) (counter : UInt32) (nonce : Nonce) (i : Nat)
+private theorem getElem_initialState
+    -- A key, a block counter, a nonce and a word index `i`.
+    (key : Key) (counter : UInt32) (nonce : Nonce) (i : Nat)
+    -- The index is below 16.
     (hi : i < 16) :
+    -- Word `i` of the initial state of the code is given by its position.
     (initialState key counter nonce)[i] =
+      -- Words 0 to 3 are the four constants.
       if h4 : i < 4 then [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574][i]
+      -- Words 4 to 11 are the key, four bytes per word, least significant first.
       else if h12 : i < 12 then
         Base.uint32OfBytes (key[4 * (i - 4)]'(by omega)) (key[4 * (i - 4) + 1]'(by omega))
           (key[4 * (i - 4) + 2]'(by omega)) (key[4 * (i - 4) + 3]'(by omega))
+      -- Word 12 is the block counter.
       else if i = 12 then counter
+      -- Words 13 to 15 are the nonce, four bytes per word, least significant first.
       else Base.uint32OfBytes (nonce[4 * (i - 13)]'(by omega)) (nonce[4 * (i - 13) + 1]'(by omega))
           (nonce[4 * (i - 13) + 2]'(by omega)) (nonce[4 * (i - 13) + 3]'(by omega)) := by
   rcases i with _|_|_|_|_|_|_|_|_|_|_|_|_|_|_|_|i

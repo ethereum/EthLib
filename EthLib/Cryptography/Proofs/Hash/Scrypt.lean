@@ -301,13 +301,21 @@ theorem romixCore_eq (r : Nat) (positive : 0 < r) (n : Nat) (nonzero : 0 < n)
   rfl
 
 /-- For every input, ROMix composes BlockMix and Integerify as RFC 7914 §5 does. -/
-theorem romixCore_eq_repeat (r : Nat) (positive : 0 < r) (n : Nat) (nonzero : 0 < n)
+theorem romixCore_eq_repeat
+    -- The block size parameter `r` is positive.
+    (r : Nat) (positive : 0 < r)
+    -- The cost parameter `n` is positive.
+    (n : Nat) (nonzero : 0 < n)
+    -- An input block of `128 * r` bytes.
     (input : MixBlock r) :
+    -- ROMix of the input is a loop of `n` steps.
     romixCore r positive n nonzero input
+      -- A step maps `X` to BlockMix of `X` XOR the input mixed `Integerify(X) mod n` times.
       = Nat.repeat (fun x : MixBlock r => blockMixCore r positive
           ⟨Base.xorByteArray x.val
               (Nat.repeat (blockMixCore r positive) (integerify r x % n) input).val,
             by rw [Base.xorByteArray_size]; exact x.property⟩) n
+          -- The loop starts from BlockMix applied `n` times to the input.
           (Nat.repeat (blockMixCore r positive) n input) := by
   -- Step 3 sets `j = Integerify(X) mod N` and `X = BlockMix(X xor V[j])`, `N` times.
   rw [romixCore_eq, romixRead_eq_repeat]
@@ -389,8 +397,12 @@ theorem mixBlocks_ok_extract {input : ByteArray} {n r count : Nat} (positive : 0
   simpa only [Nat.zero_add, ByteArray.size_empty] using this
 
 /-- A successful derivation runs the three steps of RFC 7914 §6 with the code's PBKDF2 and ROMix. -/
-theorem scrypt_steps {password salt key : ByteArray} {n r p length : Nat}
+theorem scrypt_steps
+    -- A password, a salt, a key and the parameters.
+    {password salt key : ByteArray} {n r p length : Nat}
+    -- The derivation returns `key`.
     (h : scrypt password salt n r p length = .ok key) :
+    -- There are expanded bytes and mixed bytes that meet the three steps.
     ∃ expanded mixed,
       -- Step 1: one PBKDF2-HMAC-SHA256 iteration on the password and the salt, `p * 128 * r` bytes.
       Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded ∧
@@ -443,17 +455,24 @@ private theorem eq_of_block_extracts {a b : ByteArray} {width count : Nat}
     rw [Nat.mul_succ, split a, split b, ih (fun i lt => blocks i (Nat.lt_succ_of_lt lt)),
       blocks k (Nat.lt_succ_self k)]
 
-/-- If the three steps of RFC 7914 §6 give a key, scrypt returns that key.
-
-The two PBKDF2 calls and ROMix on block zero imply all the input bounds. -/
-theorem scrypt_eq_ok_of_steps {password salt key expanded mixed : ByteArray} {n r p length : Nat}
+/-- If the three steps of RFC 7914 §6 give a key, scrypt returns that key. -/
+theorem scrypt_eq_ok_of_steps
+    -- A password, a salt, a key, the expanded and mixed bytes, and the parameters.
+    {password salt key expanded mixed : ByteArray} {n r p length : Nat}
+    -- Step 1: one PBKDF2-HMAC-SHA256 iteration on the password and the salt gives `expanded`.
     (h1 : Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded)
+    -- The mixed bytes are `p` blocks of `128 * r` bytes.
     (size : mixed.size = 128 * r * p)
+    -- Step 2: block `k` of the mixed bytes is ROMix of block `k` of the expanded bytes.
     (h2 : ∀ k, k < p →
       romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
         = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r)))
+    -- Step 3: one PBKDF2-HMAC-SHA256 iteration, with the mixed bytes as salt, gives `key`.
     (h3 : Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key) :
+    -- The derivation returns `key`.
     scrypt password salt n r p length = .ok key := by
+  -- The two PBKDF2 calls and ROMix on block zero imply all the input bounds.
+  --
   -- A successful step 1 needs a positive length `p * 128 * r`, so step 2 includes block zero.
   obtain ⟨-, positive, hpm, hpw, hs⟩ := Pbkdf2.pbkdf2Sha256_ok_iff.mp ⟨_, h1⟩
   have hp : 0 < p := Nat.pos_of_mul_pos_right (Nat.pos_of_mul_pos_right positive)
@@ -469,18 +488,25 @@ theorem scrypt_eq_ok_of_steps {password salt key expanded mixed : ByteArray} {n 
   rw [same] at h3'
   rw [h, Except.ok.inj (h3'.symm.trans h3)]
 
-/-- scrypt returns a key exactly when the three steps of RFC 7914 §6 give that key.
-
-`Scrypt/Rfc7914.lean` states what scrypt accepts and returns against a model of RFC 7914. -/
-theorem scrypt_eq_ok_iff_steps {password salt key : ByteArray} {n r p length : Nat} :
+/-- scrypt returns a key exactly when the three steps of RFC 7914 §6 give that key. -/
+theorem scrypt_eq_ok_iff_steps
+    -- A password, a salt, a key and the parameters.
+    {password salt key : ByteArray} {n r p length : Nat} :
+    -- The derivation returns `key`.
     scrypt password salt n r p length = .ok key ↔
+      -- That holds exactly when expanded bytes and mixed bytes meet the three steps.
       ∃ expanded mixed,
+        -- Step 1: one PBKDF2-HMAC-SHA256 iteration on the password and the salt gives `expanded`.
         Pbkdf2.pbkdf2Sha256 password salt 1 (p * 128 * r) = .ok expanded ∧
+        -- The mixed bytes are `p` blocks of `128 * r` bytes.
         mixed.size = 128 * r * p ∧
+        -- Step 2: block `k` of the mixed bytes is ROMix of block `k` of the expanded bytes.
         (∀ k, k < p →
           romix (expanded.extract (128 * r * k) (128 * r * k + 128 * r)) n r
             = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
+        -- Step 3: one PBKDF2-HMAC-SHA256 iteration, with the mixed bytes as salt, gives `key`.
         Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key :=
+  -- `Scrypt/Rfc7914.lean` states what scrypt accepts and returns against a model of RFC 7914.
   ⟨scrypt_steps, fun ⟨_, _, h1, size, h2, h3⟩ => scrypt_eq_ok_of_steps h1 size h2 h3⟩
 
 /-- With the other inputs kept, a shorter or equal positive length gives that many first bytes. -/

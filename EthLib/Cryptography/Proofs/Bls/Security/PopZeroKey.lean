@@ -226,17 +226,26 @@ theorem impl_preservesInv_msgLength (g₂ : G₂) (a : F) :
     rw [(Pop.mem_support_keyHash hx).2.2.1]
     exact hst
 
-/-- A run after the honest key hash stays within the bounds on hash calls.
-
-Its outputs are outputs of the game, whose runs make at most `q` and `qK` calls. -/
-theorem HashCallBound.calls_le_of_mem_support {scheme : Scheme G₁ G₂}
-    {adversary : Adversary G₁ G₂ M} {q qK : ℕ} (hq : HashCallBound F scheme adversary q qK)
+/-- A run after the honest key hash stays within the bounds on hash calls. -/
+theorem HashCallBound.calls_le_of_mem_support
+    -- A scheme and an adversary.
+    {scheme : Scheme G₁ G₂}
+    {adversary : Adversary G₁ G₂ M} {q qK : ℕ}
+    -- Every run of the game makes at most `q` message and `qK` key hash calls.
+    (hq : HashCallBound F scheme adversary q qK)
+    -- A secret key `a`, the scalar `t` of the honest key hash, and an outcome `p`.
     {a t : F}
     {p : _ × State F G₁ M}
+    -- The outcome is possible for the run on the key `a • g1` and its proof `a • (t • g2)`.
     (hp : p ∈ support ((simulateQ (impl scheme.g₂ a)
       (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
+        -- The run starts from the state after the honest key hash with scalar `t`.
         (State.withKey (a • scheme.g₁) t))) :
-    p.2.msg.calls ≤ q ∧ p.2.key.calls ≤ qK := by
+    -- The outcome makes at most `q` message hash calls.
+    p.2.msg.calls ≤ q ∧
+      -- It makes at most `qK` key hash calls.
+      p.2.key.calls ≤ qK := by
+  -- Its outputs are outputs of the game, whose runs make at most `q` and `qK` calls.
   refine hq (wins scheme (a • scheme.g₁) p.2.msg.signed p.1, p.2) ?_
   unfold experiment
   rw [mem_support_bind_iff]

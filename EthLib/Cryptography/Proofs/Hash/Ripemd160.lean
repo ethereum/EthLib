@@ -434,10 +434,14 @@ theorem little32_toBitVec (block : ByteArray) (start : Nat) (within : start + 4 
       BitVec.getLsbD_of_ge _ (i - 16) (by omega : 8 ≤ i - 16)]
 
 /-- The final mix of the chaining variable with both lines, read as 32-bit vectors. -/
-private theorem combine_toBitVec (h : Vector UInt32 5) (left right : Vars) :
+private theorem combine_toBitVec
+    -- A chaining variable `h`, and the variables at the end of the left and right lines.
+    (h : Vector UInt32 5) (left right : Vars) :
+    -- On the left, the final mix adds words of `h` and of both lines, then reads each as a vector.
     (#v[h[1] + left.C + right.D, h[2] + left.D + right.E, h[3] + left.E + right.A,
         h[4] + left.A + right.B, h[0] + left.B + right.C] : Vector UInt32 5).map
       UInt32.toBitVec =
+      -- On the right, the same sums are taken over the vectors of `h` and of both lines.
       #v[(h.map UInt32.toBitVec)[1] + (toVars left).C + (toVars right).D,
         (h.map UInt32.toBitVec)[2] + (toVars left).D + (toVars right).E,
         (h.map UInt32.toBitVec)[3] + (toVars left).E + (toVars right).A,

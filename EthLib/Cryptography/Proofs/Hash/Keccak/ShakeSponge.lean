@@ -468,7 +468,10 @@ private theorem getLsbD_byteSlice (v : UInt64) (k i : Nat) (hk : k < 8) (hi : i 
     · simp [h1, h2, show ¬(i - 8 * k < 8) by omega]
   · simp [h1, show i < 8 * k by omega]
 
-private theorem lane_reconstruct (v : UInt64) :
+private theorem lane_reconstruct
+    -- A 64-bit word.
+    (v : UInt64) :
+    -- The OR of byte `k` of `v`, shifted back left by `8k` bits, for `k` from 0 to 7, is `v`.
     ((v >>> 0).toUInt8).toUInt64 |||
     ((v >>> 8).toUInt8).toUInt64 <<< 8 |||
     ((v >>> 16).toUInt8).toUInt64 <<< 16 |||
@@ -859,15 +862,17 @@ theorem shake256_320Indifferentiable :
   shake256_320_indifferentiable_spongeTightBound.mono
     (spongeTightBound_le_spongeBound (by norm_num))
 
-/-- **A random-oracle bound on SHAKE256/320 holds over a uniform permutation.**
-
-A game of cost at most `N` wins with chance at most `δ` plus the closed form of Bertoni et al. -/
+/-- **A random-oracle bound on SHAKE256/320 holds over a uniform permutation.** -/
 theorem shake256_320_realProb_le_spongeBound
+    -- A game against the permutation and the hash, and a cost `N`.
     {game : OracleComp (GameSpec State ByteArray (Vector UInt8 DIGEST_LEN_320)) Bool} {N : ℕ}
+    -- The game costs at most `N`, at one permutation call per 136-byte block.
     (hN : WithinCost keccak256Cost game N) {δ : ℝ≥0∞}
+    -- With each simulator that asks once per call, its random-oracle image wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec State)
       (StateT σ (OracleComp (RomSpec ByteArray (Vector UInt8 DIGEST_LEN_320))))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
+    -- The game wins with chance at most `δ` plus the closed form of Bertoni et al. at `N`.
     realProb (fun π msg => Id.run (shake256_320With (fun S => pure (π S)) msg)) game ≤
       δ + spongeBound 1088 512 N :=
   realProb_le_of_romProb_le shake256_320Indifferentiable hN hδ

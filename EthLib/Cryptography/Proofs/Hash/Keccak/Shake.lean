@@ -52,19 +52,23 @@ theorem stateBeforeLastPermutation_suffix {m : Type → Type} [Monad m] [LawfulM
   rw [xorBlockByte_comm _ _ (rate - 1), xorBlockByte_xorBlockByte, UInt8.xor_comm 0x01,
     UInt8.xor_assoc, UInt8.xor_self, UInt8.xor_zero]
 
-/-- SHAKE256 squeezes the state of the sponge of Keccak-256, run with the suffix byte `0x1F`.
-
-It is Keccak-256's state before the last permutation, with `0x1E` XORed into byte `len mod r`.
-
-That turns the padding byte `0x01` there into `0x1F`. -/
-theorem shake256_eq (msg : ByteArray) (length : Nat) :
+/-- SHAKE256 squeezes the state of the sponge of Keccak-256, run with the suffix byte `0x1F`. -/
+theorem shake256_eq
+    -- A message and an output length in bytes.
+    (msg : ByteArray) (length : Nat) :
+    -- SHAKE256 squeezes `length` bytes at the rate of Keccak-256.
     shake256 msg length =
       Internal.squeezeBytes keccakF RATE_256 length
+        -- It squeezes the permutation of the state below.
         (keccakF (Internal.xorBlockByte RATE_256
+          -- That state is the one of Keccak-256 before its last permutation.
           (Id.run (Internal.stateBeforeLastPermutation (fun S => pure (keccakF S)) RATE_256 0x01
             msg.size (Internal.laneAt msg)))
+          -- It has `0x1E` XORed into the byte of the last block that follows the message.
           (msg.size % RATE_256) 0x1E))
+        -- The squeeze starts at byte 0 of the block, with an empty output.
         0 (ByteArray.emptyWithCapacity length) := by
+  -- The XOR turns the padding byte `0x01` there into `0x1F`.
   rw [shake256, Internal.spongeAbsorb, stateBeforeLastPermutation_suffix]
   rfl
 

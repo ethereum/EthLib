@@ -289,8 +289,12 @@ private theorem shiftedByte (b : UInt8) (m i : Nat) (hm : m < 8) (hi : i < 64) :
       simp [h, low, show ¬ i - 8 * m < 8 by omega]
 
 /-- A lane read from a byte string is its eight bytes from the start, each shifted to its place. -/
-private theorem laneAt_eq (bytes : ByteArray) (s : Nat) :
+private theorem laneAt_eq
+    -- A byte string and a start position `s`.
+    (bytes : ByteArray) (s : Nat) :
+    -- The lane is the OR of byte `s + k` shifted left by `8k` bits, for `k` from 0 to 7.
     Internal.laneAt bytes s =
+      -- A byte past the end of the string reads as zero.
       (EthLib.Base.byteAtOrZero bytes s).toUInt64 |||
       (EthLib.Base.byteAtOrZero bytes (s + 1)).toUInt64 <<< UInt64.ofNat (8 * 1) |||
       (EthLib.Base.byteAtOrZero bytes (s + 2)).toUInt64 <<< UInt64.ofNat (8 * 2) |||
@@ -489,7 +493,10 @@ theorem State.xorLane_of_le (A : State) {i : Nat} (h : 25 ≤ i) (v : UInt64) :
   rfl
 
 /-- XORing one word into lane `i` of a block XORs it into lane `i` of the absorbed state. -/
-theorem absorbBlock_lanes_xor (S : State) (g : Nat → UInt64) (i : Nat) (v : UInt64) :
+theorem absorbBlock_lanes_xor
+    -- A state `S`, the lanes `g` of a block, a lane index `i` and a word `v`.
+    (S : State) (g : Nat → UInt64) (i : Nat) (v : UInt64) :
+    -- On the left, lane `j` of `S` is XORed with `g j`, and also with `v` when `j = i`.
     (⟨S.a0 ^^^ (g 0 ^^^ if 0 = i then v else 0), S.a1 ^^^ (g 1 ^^^ if 1 = i then v else 0),
       S.a2 ^^^ (g 2 ^^^ if 2 = i then v else 0), S.a3 ^^^ (g 3 ^^^ if 3 = i then v else 0),
       S.a4 ^^^ (g 4 ^^^ if 4 = i then v else 0), S.a5 ^^^ (g 5 ^^^ if 5 = i then v else 0),
@@ -503,6 +510,7 @@ theorem absorbBlock_lanes_xor (S : State) (g : Nat → UInt64) (i : Nat) (v : UI
       S.a20 ^^^ (g 20 ^^^ if 20 = i then v else 0), S.a21 ^^^ (g 21 ^^^ if 21 = i then v else 0),
       S.a22 ^^^ (g 22 ^^^ if 22 = i then v else 0), S.a23 ^^^ (g 23 ^^^ if 23 = i then v else 0),
       S.a24 ^^^ (g 24 ^^^ if 24 = i then v else 0)⟩ : State) =
+    -- On the right, lane `j` of `S` is XORed with `g j`, then `v` is XORed into lane `i`.
     (⟨S.a0 ^^^ g 0, S.a1 ^^^ g 1, S.a2 ^^^ g 2, S.a3 ^^^ g 3, S.a4 ^^^ g 4, S.a5 ^^^ g 5,
       S.a6 ^^^ g 6, S.a7 ^^^ g 7, S.a8 ^^^ g 8, S.a9 ^^^ g 9, S.a10 ^^^ g 10, S.a11 ^^^ g 11,
       S.a12 ^^^ g 12, S.a13 ^^^ g 13, S.a14 ^^^ g 14, S.a15 ^^^ g 15, S.a16 ^^^ g 16,
