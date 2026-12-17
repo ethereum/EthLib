@@ -306,16 +306,24 @@ theorem getNodeChildren_of_pending {node : ForkChoiceNode} (gloas : .glamsterdam
       if store.isPayloadVerified gloas node.root then [⟨node.root, .full⟩] else []) := by
   simp [getNodeChildren, gloas, pending, pure, Except.pure]
 
-/-- From Gloas the children of an empty or full node are the pending nodes of known blocks.
-
-Each of these blocks has the node's block as parent, and builds on the node's payload status. -/
+/-- From Gloas the children of an empty or full node are the pending nodes of known blocks. -/
 theorem mem_getNodeChildren_of_gloas {node child : ForkChoiceNode}
-    {children : List ForkChoiceNode} (gloas : .glamsterdam ≤ fork)
+    {children : List ForkChoiceNode}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The node is empty or full, not pending.
     (notPending : node.payloadStatus ≠ .pending)
+    -- The children of the node are `children`.
     (found : store.getNodeChildren node = .ok children) :
+    -- A node is one of these children exactly when it is pending and the facts below hold.
     child ∈ children ↔ child.payloadStatus = .pending ∧
-      ∃ block parent, store.blocks[child.root]? = some block ∧ block.parentRoot = node.root ∧
+      -- The store holds a block at its root.
+      ∃ block parent, store.blocks[child.root]? = some block ∧
+        -- That block has the block of the node as parent.
+        block.parentRoot = node.root ∧
+        -- The store holds the block of the node.
         store.blocks[node.root]? = some parent ∧
+        -- The block builds on the payload status of the node.
         parentPayloadStatus block parent = node.payloadStatus := by
   simp only [getNodeChildren, gloas, notPending, and_false, ↓reduceDIte, true_and] at found
   obtain ⟨root, status⟩ := child
@@ -409,15 +417,17 @@ private theorem nextSlot_ok {slot : Slot} (fits : slot.toNat + 1 < 2 ^ 64) :
   rw [mapError_ok_iff, Uint64.addChecked_ok_iff, nextSlot_toNat fits]
   exact ⟨fits, rfl⟩
 
-/-- A successful filter over the entries of a map, when its test decides a property of each entry.
-
-Every entry is then known, and the filter keeps nothing exactly when none is chosen. -/
+/-- A successful filter over the entries of a map, whose test decides a property of each entry. -/
 private theorem filterM_entries_ok_iff {β ε : Type} {test : Root × β → Except ε Bool}
     {entries : Std.TreeMap Root β} {known chosen : Root → β → Prop} {out : List (Root × β)}
+    -- The filter over the entries succeeds with the list `out`.
     (computed : entries.toList.filterM test = .ok out)
+    -- The test of an entry succeeds exactly on a known entry, and passes exactly on a chosen one.
     (element : ∀ root value passes, test (root, value) = .ok passes ↔
       known root value ∧ (passes = true ↔ chosen root value)) :
+    -- Every entry is known.
     (∀ root value, entries[root]? = some value → known root value) ∧
+      -- The filter keeps nothing exactly when no entry is chosen.
       (out.isEmpty = true ↔
         ∀ root value, entries[root]? = some value → ¬ chosen root value) := by
   have tested := fun root value (entry : entries[root]? = some value) =>
@@ -799,15 +809,25 @@ theorem getNodeChildren_empty_ok {node : ForkChoiceNode} {nodes : List ForkChoic
   · simp [throw, throwThe, MonadExceptOf.throw] at below
 
 /-- A successful walk retains its start and successful child reads along the returned chain. -/
-private theorem getHeadFrom_chain_reads (before : fork < .glamsterdam)
+private theorem getHeadFrom_chain_reads
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     {nodes : List ForkChoiceNode}
-    {start head : ForkChoiceNode} (walk : store.getHeadFrom config tally nodes start = .ok head)
+    {start head : ForkChoiceNode}
+    -- The walk from `start` returns the node `head`.
+    (walk : store.getHeadFrom config tally nodes start = .ok head)
+    -- The node `start` is pending.
     (pending : start.payloadStatus = .pending) {startBlock : BeaconBlock preset fork}
+    -- The store holds the block `startBlock` at the root of `start`.
     (found : store.blocks[start.root]? = some startBlock) :
+    -- The walk from `head` back to the slot of that block returns `start`.
     store.getAncestor head startBlock.slot = .ok start ∧
+      -- Take a slot `targetSlot` at or after the slot of the start block.
       ∀ {target : Root} {targetSlot : Slot},
         startBlock.slot ≤ targetSlot →
+        -- The walk from `head` back to that slot returns the pending node of `target`.
         store.getAncestor head targetSlot = .ok ⟨target, .pending⟩ →
+        -- The heaviest child of that pending node among `nodes` is computed without error.
         ∃ result, store.heaviestChild config tally nodes ⟨target, .pending⟩ = .ok result := by
   induction start using getHeadFrom.induct store generalizing startBlock with
   | _ start ih =>
@@ -871,29 +891,49 @@ theorem getAncestor_getHeadFrom (before : fork < .glamsterdam) {nodes : List For
   (getHeadFrom_chain_reads before walk pending found).1
 
 /-- A successful head walk reads children at each held ancestor above its start. -/
-theorem heaviestChild_ok_of_getHeadFrom (before : fork < .glamsterdam)
+theorem heaviestChild_ok_of_getHeadFrom
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     {nodes : List ForkChoiceNode} {start head : ForkChoiceNode}
+    -- The walk from `start` returns the node `head`.
     (walk : store.getHeadFrom config tally nodes start = .ok head)
+    -- The node `start` is pending.
     (pending : start.payloadStatus = .pending) {startBlock : BeaconBlock preset fork}
+    -- The store holds the block `startBlock` at the root of `start`.
     (found : store.blocks[start.root]? = some startBlock)
+    -- The slot `targetSlot` is at or after the slot of that block.
     {targetSlot : Slot} (below : startBlock.slot ≤ targetSlot) {target : Root}
+    -- The walk from `head` back to that slot returns the pending node of `target`.
     (path : store.getAncestor head targetSlot = .ok ⟨target, .pending⟩) :
+    -- The heaviest child of that pending node among `nodes` is computed without error.
     ∃ result, store.heaviestChild config tally nodes ⟨target, .pending⟩ = .ok result :=
   (getHeadFrom_chain_reads before walk pending found).2 below path
 
 /-- A viable child of a visited parent has a successful justified-state score read. -/
-theorem getAttestationScore_ok_of_getHead (before : fork < .glamsterdam)
+theorem getAttestationScore_ok_of_getHead
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
     {root : Root} {block parent justified : BeaconBlock preset fork}
+    -- The store holds the block `block` at the root `root`.
     (known : store.blocks[root]? = some block)
+    -- The store holds the parent `parent` of that block.
     (parentKnown : store.blocks[block.parentRoot]? = some parent)
+    -- The store holds the justified block `justified`.
     (justifiedKnown : store.blocks[store.justifiedCheckpoint.root]? = some justified)
+    -- The justified block sits at a slot at most the slot of the parent.
     (below : justified.slot ≤ parent.slot)
+    -- The state of the justified checkpoint is `state`.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- The filtered tree of the store is `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The pending node of `root` is in that tree, so it is viable.
     (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
+    -- The head descends from the pending node of the parent.
     (parentAbove : store.isAncestor head ⟨block.parentRoot, .pending⟩ = .ok true)
+    -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head) :
+    -- The score of the pending node of `root` in the justified state is computed without error.
     ∃ score, store.getAttestationScore ⟨root, .pending⟩ state = .ok score := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp only [getHead, notGloas, false_and, ↓reduceIte, tree, bind, Except.bind] at headOk
@@ -1053,18 +1093,21 @@ theorem isAncestor_getHead_of_lt_gloas (before : fork < .glamsterdam) {head : Fo
     have walked := getAncestor_getHeadFrom before found rfl justifiedFound
     exact isAncestor_of_getAncestor walked
 
-/-- From Gloas, let the walk from a known node end at some node.
-
-The ancestor of that end at the slot of the start has the block of the start.
-
-When the start is empty or full, that ancestor is the start itself. -/
-theorem getAncestor_getHeadFrom_of_gloas (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, the walk back from the end of a head walk reaches the block of its start. -/
+theorem getAncestor_getHeadFrom_of_gloas
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {nodes : List ForkChoiceNode} {start head : ForkChoiceNode}
+    -- The walk from `start` returns the node `head`.
     (walk : store.getHeadFrom config tally nodes start = .ok head)
     {startBlock : BeaconBlock preset fork}
+    -- The store holds the block `startBlock` at the root of `start`.
     (found : store.blocks[start.root]? = some startBlock) :
+    -- The walk from `head` back to the slot of that block returns a node `ancestor`.
     ∃ ancestor, store.getAncestor head startBlock.slot = .ok ancestor ∧
+      -- That node has the root of the start.
       ancestor.root = start.root ∧
+      -- When the start is empty or full, that node has the payload status of the start.
       (ancestor.payloadStatus = start.payloadStatus ∨ start.payloadStatus = .pending) := by
   induction start using getHeadFrom.induct store generalizing startBlock with
   | _ start ih =>
@@ -1279,19 +1322,27 @@ theorem isPreviousSlotPayloadDecision_of_previous {root : Root} {status : Payloa
     simp_all [isPreviousSlotPayloadDecision, Store.block, Except.mapError, bind, Except.bind,
       pure, Except.pure]
 
-/-- From Gloas, a verified block from the previous slot with both nodes among the viable ones.
-
-The walk then takes its full node exactly when the payload extends, and its empty node otherwise.
+/-- From Gloas, the walk picks the full or empty node of a verified block of the previous slot.
 
 Both nodes weigh nothing and have the same root, so the tiebreaker decides. -/
-theorem heaviestChild_of_previousSlot {gloas : .glamsterdam ≤ fork}
+theorem heaviestChild_of_previousSlot
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {nodes : List ForkChoiceNode} {root : Root} {block : BeaconBlock preset fork} {next : Slot}
-    {extend : Bool} (found : store.blocks[root]? = some block)
+    {extend : Bool}
+    -- The store holds the block `block` at the root `root`.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the slot of that block is `next`.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is from the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- The empty and the full node of the block are both among the viable nodes.
     (emptyIn : ⟨root, .empty⟩ ∈ nodes) (fullIn : ⟨root, .full⟩ ∈ nodes)
+    -- The flag `extend` says whether to extend the payload of the block.
     (extendOk : store.shouldExtendPayload config gloas root = .ok extend) :
+    -- The heaviest child of the pending node is the full node when `extend` holds, else the empty.
     store.heaviestChild config tally nodes ⟨root, .pending⟩ =
       .ok (some ⟨root, if extend then .full else .empty⟩) := by
   have emptyDecision := isPreviousSlotPayloadDecision_of_previous (status := .empty) found nextOk

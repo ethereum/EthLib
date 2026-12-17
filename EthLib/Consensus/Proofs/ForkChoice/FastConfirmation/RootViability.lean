@@ -144,28 +144,41 @@ def TargetIncluded (limit : ℕ) : Prop :=
         -- So two honest stores may collide instead.
         HonestCollision (e := e) limit
 
-/-- Two honest stores agree on an epoch's active validators below a common origin of the epoch.
-
-The first reads the pulled-up state of a head, the second the stored state of a head.
-
-Both heads descend from the origin. -/
-private theorem active_eq_of_common_origin {anchor : Store preset fork}
+/-- Two honest stores agree on an epoch's active validators below a common origin of the epoch. -/
+private theorem active_eq_of_common_origin
+    -- An anchor store.
+    {anchor : Store preset fork}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The caller `u` is honest.
+    {u w : ValidatorIndex} (caller : u ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J)
     {n k : ℕ}
+    -- The caller's and the receiver's stores agree on the blocks that both hold.
     (same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state w).blocks[r]? = some right → left = right)
     {origin : Root} {originBlock otherOrigin : BeaconBlock preset fork}
+    -- The caller holds the block `originBlock` at `origin`.
     (originKnown : ((e.world n).state u).blocks[origin]? = some originBlock)
+    -- The receiver holds a block at `origin` too.
     (otherKnown : ((e.world k).state w).blocks[origin]? = some otherOrigin)
     {countHead otherHead : Root} {countState otherState : BeaconState preset fork}
+    -- The caller reads the pulled-up state `countState` of `countHead`.
     (countRead : ((e.world n).state u).getPulledUpHeadState config countHead = .ok countState)
+    -- The receiver reads the stored state `otherState` of `otherHead`.
     (otherRead : ((e.world k).state w).blockState otherHead = .ok otherState)
+    -- In the caller's store, `countHead` descends from the origin.
     (countDescends : ((e.world n).state u).isAncestor ⟨countHead, .pending⟩
       ⟨origin, .pending⟩ = .ok true)
+    -- In the receiver's store, `otherHead` descends from the origin.
     (otherDescends : ((e.world k).state w).isAncestor ⟨otherHead, .pending⟩
       ⟨origin, .pending⟩ = .ok true) :
+    -- Both states have the same active validators in the epoch of the origin block.
     getActiveValidatorIndices countState (computeEpochAtSlot preset originBlock.slot) =
       getActiveValidatorIndices otherState (computeEpochAtSlot preset originBlock.slot) := by
   have reached := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) n u
@@ -207,17 +220,28 @@ private theorem active_eq_of_common_origin {anchor : Store preset fork}
     (otherRun.active.getActiveValidatorIndices_eq fixed).symm
 
 /-- A store read at a slot start reads each later slot start of the model's clock. -/
-private theorem slot_at_later_start (slots : 0 < config.SLOT_DURATION_MS)
+private theorem slot_at_later_start
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- A validator, two event counts, two slots and their start times.
     {u : ValidatorIndex} {n k : ℕ} {reference later : Slot} {referenceBegin begin : UInt64}
+    -- After `n` events, the store of `u` reads the current slot `reference`.
     (referenceSlot : ((e.world n).state u).getCurrentSlot config = .ok reference)
+    -- The slot `reference` starts at `referenceBegin`.
     (referenceOk : computeTimeAtSlotMs config genesisTimeMs reference = .ok referenceBegin)
+    -- The time after `n` events is `referenceBegin`.
     (referenceTime : (e.world n).time = referenceBegin.toNat)
+    -- The store of `u` is up to date after `n` events.
     (referenceReady : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
+    -- The slot `later` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs later = .ok begin)
+    -- The time after `k` events is `begin`.
     (atTime : (e.world k).time = begin.toNat)
+    -- The store of `u` is up to date after `k` events.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u)) :
+    -- After `k` events, the store of `u` reads the current slot `later`.
     ((e.world k).state u).getCurrentSlot config = .ok later := by
   have common : ((e.world k).state u).genesisTimeMs = ((e.world n).state u).genesisTimeMs := by
     rw [(e.clock_bounds u k).1, (e.clock_bounds u n).1]
@@ -232,37 +256,72 @@ private theorem slot_at_later_start (slots : 0 < config.SLOT_DURATION_MS)
   exact mapError_ok_iff.mpr (slot_at_start_of_genesis_offset slots beginOk offset)
 
 /-- An active counted voter has a duty in the epoch, read from the window of a later head. -/
-private theorem duty_of_active {anchor : Store preset fork} {time : ℕ}
+private theorem duty_of_active
+    -- An anchor store and a time bound.
+    {anchor : Store preset fork} {time : ℕ}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- From Gloas, up to `time`, the held states of honest stores have registries within the limit.
     (registries : .glamsterdam ≤ fork → ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       HeldRegistriesWithinLimit ((e.world k).state w))
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (retained : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (windows : AssignmentWindowAgreement (e := e) time) (fit : config.CommitteeWindowsFit preset)
-    {u : ValidatorIndex} (caller : u ∈ J) {n k : ℕ} (kBound : (e.world k).time ≤ time)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The parameters let every committee window read from a held head state.
+    (fit : config.CommitteeWindowsFit preset)
+    -- The caller `u` is honest.
+    {u : ValidatorIndex} (caller : u ∈ J) {n k : ℕ}
+    -- The later read, after `k` events, is at `time` or before.
+    (kBound : (e.world k).time ≤ time)
+    -- The caller's stores after `n` and after `k` events agree on the blocks that both hold.
     (same : ∀ (r : Root) left right, ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state u).blocks[r]? = some right → left = right)
     {origin : Root} {originBlock : BeaconBlock preset fork}
+    -- After `n` events, the caller holds the block `originBlock` at `origin`.
     (originKnown : ((e.world n).state u).blocks[origin]? = some originBlock)
     {epoch next : Epoch} {first boundary last : Slot}
+    -- The origin block is in the epoch `epoch`.
     (originEpoch : computeEpochAtSlot preset originBlock.slot = epoch)
+    -- The epoch after it is `next`.
     (nextOk : addChecked epoch 1 = .ok next)
+    -- The first slot of `epoch` is `first`.
     (firstOk : computeStartSlotAtEpoch preset epoch = .ok first)
+    -- The first slot of `next` is `boundary`.
     (boundaryOk : computeStartSlotAtEpoch preset next = .ok boundary)
+    -- The slot before `boundary` is `last`.
     (lastOk : subChecked boundary 1 = .ok last)
     {countHead : Root} {state : BeaconState preset fork}
+    -- After `n` events, the caller reads the pulled-up state `state` of `countHead`.
     (countRead : ((e.world n).state u).getPulledUpHeadState config countHead = .ok state)
+    -- After `n` events, the caller's current epoch is `epoch`.
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
+    -- In the caller's store after `n` events, `countHead` descends from the origin.
     (countDescends : ((e.world n).state u).isAncestor ⟨countHead, .pending⟩
       ⟨origin, .pending⟩ = .ok true)
     {hd : ForkChoiceNode}
+    -- After `k` events, the caller's head is `hd`.
     (headOk : ((e.world k).state u).getHead config = .ok hd)
+    -- After `k` events, the caller's current slot is `boundary`.
     (slotOk : ((e.world k).state u).getCurrentSlot config = .ok boundary)
+    -- That head descends from the origin.
     (descends : ((e.world k).state u).isAncestor hd ⟨origin, .pending⟩ = .ok true)
+    -- The voter `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J)
+    -- It is active in the current epoch of `state`.
     (active : v ∈ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) :
-    ∃ slot index, first ≤ slot ∧ slot ≤ last ∧ assignment.committee v slot = some index := by
+    -- A slot at `first` or later and a committee index exist.
+    ∃ slot index, first ≤ slot ∧
+      -- The slot is at most `last`.
+      slot ≤ last ∧
+      -- The assignment puts `v` in the committee `index` at that slot.
+      assignment.committee v slot = some index := by
   have forwardN := e.forwardReachable
     (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored) n u caller
   have forwardK := e.forwardReachableWith
@@ -306,41 +365,66 @@ private theorem duty_of_active {anchor : Store preset fork} {time : ℕ}
       omega) read v honest).mp member
   exact ⟨slot, index, low, high, duty⟩
 
-/-- A counted voter with a duty from the call's slot to the end of the epoch signs the target.
-
-At the duty its head descends from the origin, which is in the target's epoch.
-
-So the vote's walk to the epoch's first slot meets the caller's, which reads the target. -/
-private theorem signs_of_duty {anchor : Store preset fork} {Δ time : ℕ}
+/-- A counted voter with a duty from the call's slot to the end of the epoch signs the target. -/
+private theorem signs_of_duty
+    -- An anchor store, a delay and a time bound.
+    {anchor : Store preset fork} {Δ time : ℕ}
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
-    (fits : DelayFits fork config genesisTimeMs Δ) (votes : ValidatedDutyVotes (e := e) time)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (nonzero : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
     {head : ForkChoiceNode} {target : Checkpoint} {origin : Root}
     {originBlock : BeaconBlock preset fork}
+    -- The caller holds the block `originBlock` at `origin`.
     (originKnown : ((e.world n).state u).blocks[origin]? = some originBlock)
+    -- The origin block is in the target's epoch.
     (originEpoch : computeEpochAtSlot preset originBlock.slot = target.epoch)
+    -- In the caller's store, the head descends from the origin.
     (descends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
       .ok true)
+    -- The checkpoint block of the head at the target's epoch is the target's root.
     (targetRead : ((e.world n).state u).getCheckpointBlock head.root target.epoch =
       .ok target.root)
     {first boundary : Slot} {begin : UInt64}
+    -- The first slot of the target's epoch is `first`.
     (firstOk : computeStartSlotAtEpoch preset target.epoch = .ok first)
+    -- The slot `boundary` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs boundary = .ok begin)
+    -- The time `begin` is at most `time`.
     (bounded : begin.toNat ≤ time)
     {current : Slot} {callBegin : UInt64}
+    -- The call's slot `current` starts at `callBegin`.
     (callBeginOk : computeTimeAtSlotMs config genesisTimeMs current = .ok callBegin)
+    -- The call happens after `n` events, at the start of `current`.
     (atCall : (e.world n).time = callBegin.toNat)
+    -- Every up-to-date honest head descends from the origin from the call until before `begin`.
     (covers : HonestHeadsCover (e := e) origin (e.world n).time begin.toNat)
+    -- The voter `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J) {slot : Slot} {index : CommitteeIndex}
-    (after : current ≤ slot) (high : slot < boundary)
+    -- The duty's slot is `current` or later.
+    (after : current ≤ slot)
+    -- The duty's slot is before `boundary`.
+    (high : slot < boundary)
+    -- The duty's slot is in the target's epoch.
     (slotEpoch : computeEpochAtSlot preset slot = target.epoch)
+    -- The assignment puts `v` in the committee `index` at that slot.
     (duty : assignment.committee v slot = some index) :
+    -- The voter signs a vote for the target in a message sent by the time `begin - 1`.
     SignsTarget e v target (begin.toNat - 1) := by
+  -- At the duty its head descends from the origin, which is in the target's epoch.
+  --
+  -- So the vote's walk to the epoch's first slot meets the caller's, which reads the target.
   have ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ := anchorCtx
   obtain ⟨due, dueOk⟩ := fits.1
   have highNat := UInt64.lt_iff_toNat_lt.mp high
@@ -431,48 +515,83 @@ private theorem signs_of_duty {anchor : Store preset fork} {Δ time : ℕ}
     simp [Execution.world_succ, vote.sends, World.apply]
   exact ⟨k + 1, by omega, _, sent, _, member, targetEq⟩
 
-/-- An accepted current-target test has active honest signers with two thirds of the active balance.
-
-Each votes for the target before the next epoch, unless two honest stores collide on a block.
-
-It assumes the honest count, and honest heads above a block of the epoch until the next one.
-
-From Gloas, it assumes honest held block states' registries within the limit up to `time`. -/
-theorem Execution.honestTargetVotes_signed_of_checked {anchor : Store preset fork} {Δ time : ℕ}
-    {margin : ℕ} (slots : 0 < config.SLOT_DURATION_MS)
+/-- An accepted current-target test has active honest signers with 2/3 of the active balance. -/
+theorem Execution.honestTargetVotes_signed_of_checked
+    -- An anchor store, a delay, a time bound and a margin.
+    {anchor : Store preset fork} {Δ time : ℕ}
+    {margin : ℕ}
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (retained : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- From Gloas, up to `time`, the held states of honest stores have registries within the limit.
     (registries : .glamsterdam ≤ fork → ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       HeldRegistriesWithinLimit ((e.world k).state w))
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
     (fits : DelayFits fork config genesisTimeMs Δ)
-    (prompt : Prompt e time) (votes : ValidatedDutyVotes (e := e) time)
-    (windows : AssignmentWindowAgreement (e := e) time) (fit : config.CommitteeWindowsFit preset)
+    -- Up to `time`, honest stores are up to date at each slot start and just before it.
+    (prompt : Prompt e time)
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The parameters let every committee window read from a held head state.
+    (fit : config.CommitteeWindowsFit preset)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (nonzero : HeldBlockStateRootsNonzero (e := e) time)
-    (anchorCtx : AnchorCtx (e := e) anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The caller `u` is honest.
+    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- After `n` events, the caller's store is up to date.
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
+    -- The call happens at the start of the caller's current slot.
     (atSlotStart : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {head : ForkChoiceNode} {target : Checkpoint} {origin : Root} {first : Slot}
     {nextEpoch : Epoch} {begin : UInt64}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The current-target test accepts the head.
     (justified : ((e.world n).state u).willCurrentTargetBeJustified config head.root = .ok true)
+    -- The honest count for the head is assumed.
     (count : HonestTargetVotes e margin u n head.root)
+    -- The current target in the chain of the head is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config head.root = .ok target)
+    -- The block `origin` is in the target's epoch.
     (originEpochOk : ((e.world n).state u).getBlockEpoch origin = .ok target.epoch)
+    -- In the caller's store, the head descends from the origin.
     (descends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
       .ok true)
+    -- The epoch after the target's is `nextEpoch`.
     (nextOk : addChecked target.epoch 1 = .ok nextEpoch)
+    -- The first slot of `nextEpoch` is `first`.
     (firstOk : computeStartSlotAtEpoch preset nextEpoch = .ok first)
+    -- The slot `first` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs first = .ok begin)
+    -- The time `begin` is at most `time`.
     (bounded : begin.toNat ≤ time)
+    -- Every up-to-date honest head descends from the origin from the call through `begin`.
     (covers : HonestHeadsCover (e := e) origin (e.world n).time (begin.toNat + 1))
+    -- At `begin`, every up-to-date store of the caller reads a head.
     (rollover : CallerHeadAt (e := e) u begin.toNat) :
+    -- Either a state, a total and a set of voters exist.
     (∃ (state : BeaconState preset fork) (total : Gwei) (voters : Finset ValidatorIndex),
+      -- The pulled-up state of the head is `state`.
       ((e.world n).state u).getPulledUpHeadState config head.root = .ok state ∧
+      -- The total active balance of `state` is `total`.
       getTotalActiveBalance state = .ok total ∧
+      -- Twice the total plus the margin is at most three times the stake of the voters.
       2 * total.toNat + margin ≤ 3 * stake (fun v => balanceAt state v.toNat) voters ∧
-      ∀ v ∈ voters, v ∈ J ∧ v ∈ activeVoters state ∧ SignsTarget e v target (begin.toNat - 1)) ∨
+      -- Each voter is honest.
+      ∀ v ∈ voters, v ∈ J ∧
+        -- It is active in the current epoch of `state`.
+        v ∈ activeVoters state ∧
+        -- It signs the target by the time `begin - 1`, before the next epoch.
+        SignsTarget e v target (begin.toNat - 1)) ∨
+      -- Or two honest stores collide on a root by `time`.
       HonestCollision (e := e) time := by
   have ⟨anchored, anchorSlot, anchorAtBoundary, start⟩ := anchorCtx
   rcases Store.blocks_agree_or_collision
@@ -609,28 +728,47 @@ private def JustifiedTestAbove (store : Store preset fork) (config : Config) (ro
       store.justifiedCheckpoint.epoch = GENESIS_EPOCH ∨
         source.epoch = store.justifiedCheckpoint.epoch ∨ epoch.toNat ≤ source.epoch.toNat + 2
 
-/-- A receiver at most one epoch past the root passes the justified test above the root.
-
-Each voting source above the root is at least the root's realized justification.
-
-That justification is at most one epoch older than the root. -/
-private theorem early_receiver_source {anchor : Store preset fork} {time T : ℕ}
+/-- A receiver at most one epoch past the root passes the justified test above the root. -/
+private theorem early_receiver_source
+    -- An anchor store, a time bound and the receiver's time `T`.
+    {anchor : Store preset fork} {time T : ℕ}
+    -- The anchor store is the store of the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state keeps the properties of every valid block.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
     (anchored : ∀ w ∈ J, e.start w = anchor)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} {root : Root} {chain : List Root}
+    -- In the caller's store, each root of `chain` and `root` has a recent realized justification.
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
-    (low : (e.world n).time ≤ T) (high : T ≤ time) {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- The receiver `w` is honest.
+    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
+    -- The receiver's store is read after `k` events, at `T`.
     (atTime : (e.world k).time = T) {rootBlock : BeaconBlock preset fork} {current : Slot}
+    -- The receiver holds the block `rootBlock` at `root`.
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The receiver's current slot is `current`.
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
+    -- The receiver's current epoch is at most one after the root's epoch.
     (isEarly : (computeEpochAtSlot preset current).toNat ≤
       (computeEpochAtSlot preset rootBlock.slot).toNat + 1) :
+    -- A held block above the root has every descendant pass the justified test of fork choice.
     JustifiedTestAbove ((e.world k).state w) config root := by
+  -- Each voting source above the root is at least the root's realized justification.
+  --
+  -- That justification is at most one epoch older than the root.
   have forward := e.forwardReachable
     (fun v hv => (anchored v hv) ▸ Store.ForwardReachable.anchor anchorStore) k w receiver
   have reached := forward.reachable
@@ -661,13 +799,20 @@ private theorem early_receiver_source {anchor : Store preset fork} {time T : ℕ
 /-! ## The justified checkpoint of a late receiver -/
 
 /-- A checked call's epoch is at most one after the epoch of a root on the walk from its head. -/
-private theorem call_epoch_le_root_add_one {store : Store preset fork}
+private theorem call_epoch_le_root_add_one
+    -- A store, a fast-confirmation store, three roots, two lists of roots, a slot and a block.
+    {store : Store preset fork}
     {fcr : FastConfirmationStore} {head start root : Root} {chain later : List Root}
     {callSlot : Slot} {rootBlock : BeaconBlock preset fork}
+    -- The block at `root` passes the checkpoint tests of a confirmation from `start`.
     (checked : store.FastConfirmationChecked config fcr head start root)
+    -- The walk from `head` back to `start` passes `root`.
     (walk : store.getAncestorRoots head start = .ok (chain ++ root :: later))
+    -- The store's current slot is `callSlot`.
     (callSlotOk : store.getCurrentSlot config = .ok callSlot)
+    -- The store holds the block `rootBlock` at `root`.
     (rootFound : store.blocks[root]? = some rootBlock) :
+    -- The epoch of `callSlot` is at most one after the root's epoch.
     (computeEpochAtSlot preset callSlot).toNat ≤
       (computeEpochAtSlot preset rootBlock.slot).toNat + 1 := by
   have callEpochOk : store.getCurrentStoreEpoch config =
@@ -688,57 +833,96 @@ private theorem call_epoch_le_root_add_one {store : Store preset fork}
   simp only [computeEpochAtSlot, UInt64.toNat_div] at recent ⊢
   omega
 
-/-- A late receiver's justified checkpoint is not after the root's epoch and at most the call's.
-
-Its honest signer votes in the call's epoch. -/
+/-- A late receiver's justified checkpoint is not after the root's epoch and at most the call's. -/
 private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {Δ time : ℕ}
     {T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
     (fits : DelayFits fork config genesisTimeMs Δ)
-    (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The preset meets the conditions of the direct safety proof.
+    (params : DirectSafety.Parameters preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- Up to `time`, honest (unrealized) justified checkpoints agree at each epoch to the horizon.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time) {u : ValidatorIndex}
+    -- The caller `u` is honest.
     (caller : u ∈ J) {n : ℕ}
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
     {chain later : List Root}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T) {w : ValidatorIndex}
-    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode} (atTime : (e.world k).time = T)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
+    (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
+    -- The receiver holds the block `rootBlock` at `root`.
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The receiver's current slot is `current`.
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
+    -- The caller's current slot is `callSlot`.
     (callSlotOk : ((e.world n).state u).getCurrentSlot config = .ok callSlot)
+    -- The receiver's current epoch is more than one after the root's epoch.
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
       (computeEpochAtSlot preset current).toNat)
+    -- The receiver's justified epoch is after the root's epoch.
     (above : computeEpochAtSlot preset rootBlock.slot <
       ((e.world k).state w).justifiedCheckpoint.epoch)
+    -- The receiver's justified epoch is at most the call's epoch.
     (notAfter : ((e.world k).state w).justifiedCheckpoint.epoch ≤
       computeEpochAtSlot preset callSlot) :
+    -- Together these hypotheses are contradictory.
     False := by
+  -- Its honest signer votes in the call's epoch.
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
@@ -929,54 +1113,89 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {�
       callerBound headOk callSlotOk firstOk lastOk participantsOk honest unseen lowSlot assigned
     exact close (viaDuty honest duty' dataTarget after dataBefore)
 
-/-- A late receiver's justified checkpoint is at or before the root's epoch.
-
-A checkpoint after the call's epoch has an honest signer with a duty after the call.
-
-That duty puts the checkpoint above the root, against the strict descent. -/
+/-- A late receiver's justified checkpoint is at or before the root's epoch. -/
 private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T : ℕ}
+    -- Slots last a positive time.
     {anchorEpoch horizon : Epoch} {margin : ℕ} (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
     (fits : DelayFits fork config genesisTimeMs Δ)
-    (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The preset meets the conditions of the direct safety proof.
+    (params : DirectSafety.Parameters preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- Up to `time`, honest (unrealized) justified checkpoints agree at each epoch to the horizon.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time) {u : ValidatorIndex}
+    -- The caller `u` is honest.
     (caller : u ∈ J) {n : ℕ}
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
     {chain later : List Root}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T) {w : ValidatorIndex}
-    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode} (atTime : (e.world k).time = T)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
+    (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current : Slot}
+    -- The receiver holds the block `rootBlock` at `root`.
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The receiver's current slot is `current`.
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
+    -- The receiver's current epoch is more than one after the root's epoch.
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
       (computeEpochAtSlot preset current).toNat) :
+    -- The receiver's justified epoch is at most the root's epoch.
     ((e.world k).state w).justifiedCheckpoint.epoch ≤ computeEpochAtSlot preset rootBlock.slot := by
+  -- A checkpoint after the call's epoch has an honest signer with a duty after the call.
+  --
+  -- That duty puts the checkpoint above the root, against the strict descent.
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   by_contra notBelow
   have above := UInt64.not_le.mp notBelow
@@ -1027,32 +1246,50 @@ private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T :
 
 /-! ## A late receiver of a root before the call's epoch -/
 
-/-- A late receiver of a root before the call's epoch passes the justified test above the head.
-
-The call's head realizes the root's epoch, and the receiver holds the head.
-
-Each voting source above the head is then at least the receiver's justified epoch. -/
+/-- A late receiver of a root before the call's epoch passes the justified test above the head. -/
 private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ time : ℕ}
+    -- The execution is synchronous with delay `Δ`.
     {T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ} (sync : e.Synchronous Δ)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- Up to `time`, delayed blocks pass the remaining checks of the honest block handlers.
     (admitted : BlocksAdmitted e 0 Δ time)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
     (fits : DelayFits fork config genesisTimeMs Δ)
-    (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The preset meets the conditions of the direct safety proof.
+    (params : DirectSafety.Parameters preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores do not hold the parent of the anchor block.
     (anchorParent : AnchorParentAbsent (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- Up to `time`, honest (unrealized) justified checkpoints agree at each epoch to the horizon.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
+    -- The anchor state's genesis time, in milliseconds, is `genesisTimeMs`.
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
+    -- Up to `time`, a held justification past the anchor reads each honest finality at or below it.
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
       ((e.world j).state b).blockStates[r]? = some st →
@@ -1061,35 +1298,62 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
       ((e.world i).state a).finalizedCheckpoint.epoch =
       .ok ((e.world i).state a).finalizedCheckpoint.root)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
     {chain later : List Root}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
+    -- In the caller's store, each root of `chain` and `root` has a recent realized justification.
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
+    -- Each such root of an earlier epoch is realized as justified by the head's stored state.
     (realizedHead : AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [root]))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T) {w : ValidatorIndex}
-    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode} (atTime : (e.world k).time = T)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
+    (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
+    -- The receiver holds the block `rootBlock` at `root`.
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The receiver's current slot is `current`.
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
+    -- The caller's current slot is `callSlot`.
     (callSlotOk : ((e.world n).state u).getCurrentSlot config = .ok callSlot)
+    -- The root's epoch is before the call's epoch.
     (previous : computeEpochAtSlot preset rootBlock.slot < computeEpochAtSlot preset callSlot)
+    -- The receiver's current epoch is more than one after the root's epoch.
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
       (computeEpochAtSlot preset current).toNat) :
+    -- A held block above the root has every descendant pass the justified test of fork choice.
     JustifiedTestAbove ((e.world k).state w) config root := by
+  -- The call's head realizes the root's epoch, and the receiver holds the head.
+  --
+  -- Each voting source above the head is then at least the receiver's justified epoch.
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
@@ -1250,67 +1514,116 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
 
 /-! ## A late receiver of a root of the call's epoch -/
 
-/-- A late receiver of a root of the call's epoch passes the justified test above a seed.
-
-The seed is a held block above the root that includes the honest votes for the call's target.
-
-It lifts the voting source of each block above it to the receiver's justified epoch. -/
+/-- A late receiver of a root of the call's epoch passes the justified test above a seed. -/
 private theorem late_current_receiver_source {anchor : Store preset fork} {Δ time T : ℕ}
+    -- Slots last a positive time.
     {anchorEpoch horizon : Epoch} {margin : ℕ} (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- From Gloas, up to `time`, honest held and justified states have registries within the limit.
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time)
-    (fits : DelayFits fork config genesisTimeMs Δ) (prompt : Prompt e time)
-    (votes : ValidatedDutyVotes (e := e) time) (windows : AssignmentWindowAgreement (e := e) time)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    -- Up to `time`, honest stores are up to date at each slot start and just before it.
+    (prompt : Prompt e time)
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The parameters let every committee window read from a held head state.
     (fit : config.CommitteeWindowsFit preset)
+    -- The preset meets the conditions of the direct safety proof.
     (params : DirectSafety.Parameters preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- Up to `time`, honest (unrealized) justified checkpoints agree at each epoch to the horizon.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
+    -- Up to `time`, a call's honest voter set keeps its stake in counting states, up to a reserve.
     (drift : QuorumDriftWithin (e := e) horizon time)
+    -- Up to `time`, no honest validator is slashed in a counted state.
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
+    -- The anchor state's genesis time, in milliseconds, is `genesisTimeMs`.
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
+    -- Up to `time`, a target with an honest quorum at a call is included by the epoch after next.
     (included : TargetIncluded (e := e) time)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- After `n` events, the caller's store is up to date.
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
     {chain later : List Root}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- At the start of the epoch after the target's, by `time`, the caller's stores read a head.
     (rollover : CallRolloverRead (e := e) u n head.root time)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from `start` from the call through `time`.
     (startCovers : HonestHeadsCover (e := e) start (e.world n).time (time + 1))
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T) {w : ValidatorIndex}
-    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode} (atTime : (e.world k).time = T)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
+    (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
+    -- The receiver holds the block `rootBlock` at `root`.
     (rootFound : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The receiver's current slot is `current`.
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
+    -- The caller's current slot is `callSlot`.
     (callSlotOk : ((e.world n).state u).getCurrentSlot config = .ok callSlot)
+    -- The root is in the call's epoch.
     (sameEpoch : computeEpochAtSlot preset rootBlock.slot = computeEpochAtSlot preset callSlot)
+    -- The receiver's current epoch is more than one after the root's epoch.
     (isLate : (computeEpochAtSlot preset rootBlock.slot).toNat + 1 <
       (computeEpochAtSlot preset current).toNat) :
+    -- A held block above the root has every descendant pass the justified test of fork choice.
     JustifiedTestAbove ((e.world k).state w) config root := by
+  -- The seed is a held block above the root that includes the honest votes for the call's target.
+  --
+  -- It lifts the voting source of each block above it to the receiver's justified epoch.
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
@@ -1632,30 +1945,54 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
 /-- An up-to-date honest receiver passes the justified test above the root. -/
 private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time T : ℕ}
     {anchorEpoch horizon : Epoch} {margin : ℕ}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- From Gloas, up to `time`, honest held and justified states have registries within the limit.
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time)
+    -- Synchrony with delay `Δ`, positive slots, and the block and prompt assumptions up to `time`.
     (dutyCtx : DutyCtx (e := e) Δ time)
-    (votes : ValidatedDutyVotes (e := e) time) (windows : AssignmentWindowAgreement (e := e) time)
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The parameters let every committee window read from a held head state.
     (fit : config.CommitteeWindowsFit preset)
+    -- The preset meets the conditions of the direct safety proof.
     (params : DirectSafety.Parameters preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores do not hold the parent of the anchor block.
     (anchorParent : AnchorParentAbsent (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- Up to `time`, honest (unrealized) justified checkpoints agree at each epoch to the horizon.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
+    -- Up to `time`, a call's honest voter set keeps its stake in counting states, up to a reserve.
     (drift : QuorumDriftWithin (e := e) horizon time)
+    -- Up to `time`, no honest validator is slashed in a counted state.
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
+    -- The anchor state's genesis time, in milliseconds, is `genesisTimeMs`.
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
+    -- Up to `time`, a target with an honest quorum at a call is included by the epoch after next.
     (included : TargetIncluded (e := e) time)
+    -- Up to `time`, a held justification past the anchor reads each honest finality at or below it.
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
       ((e.world j).state b).blockStates[r]? = some st →
@@ -1664,31 +2001,53 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
       ((e.world i).state a).finalizedCheckpoint.epoch =
       .ok ((e.world i).state a).finalizedCheckpoint.root)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- After `n` events, the caller's store is up to date.
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
     {chain later : List Root}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- At the start of the epoch after the target's, by `time`, the caller's stores read a head.
     (rollover : CallRolloverRead (e := e) u n head.root time)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
+    -- In the caller's store, each root of `chain` and `root` has a recent realized justification.
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
+    -- Each such root of an earlier epoch is realized as justified by the head's stored state.
     (realizedHead : AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [root]))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from `start` from the call through `time`.
     (startCovers : HonestHeadsCover (e := e) start (e.world n).time (time + 1))
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T) {w : ValidatorIndex}
-    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode} (atTime : (e.world k).time = T)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
+    (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
+    -- A held block above the root has every descendant pass the justified test of fork choice.
     JustifiedTestAbove ((e.world k).state w) config root := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
@@ -1733,28 +2092,44 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
       (UInt64.toNat_inj.mp (by simpa only [computeEpochAtSlot, UInt64.toNat_div] using eq))
       isLate
 
-/-- Each block above the root reads the receiver's finalized checkpoint.
-
-The root's realized justification is at or after that checkpoint, and it reads it. -/
+/-- Each block above the root reads the receiver's finalized checkpoint. -/
 private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time T : ℕ}
+    -- Slots last a positive time.
     {anchorEpoch horizon : Epoch} {margin : ℕ} (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
     (fits : DelayFits fork config genesisTimeMs Δ)
-    (windows : AssignmentWindowAgreement (e := e) time) (params : DirectSafety.Parameters preset)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The preset meets the conditions of the direct safety proof.
+    (params : DirectSafety.Parameters preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores do not hold the parent of the anchor block.
     (anchorParent : AnchorParentAbsent (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- Up to `time`, honest (unrealized) justified checkpoints agree at each epoch to the horizon.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
+    -- Up to `time`, a held justification past the anchor reads each honest finality at or below it.
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
       ((e.world j).state b).blockStates[r]? = some st →
@@ -1763,29 +2138,49 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
       ((e.world i).state a).finalizedCheckpoint.epoch =
       .ok ((e.world i).state a).finalizedCheckpoint.root)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
     {chain later : List Root}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
+    -- In the caller's store, each root of `chain` and `root` has a recent realized justification.
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T) {w : ValidatorIndex}
-    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode} (atTime : (e.world k).time = T)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
+    (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) {tip : Root}
+    -- In the receiver's store, `tip` descends from the root.
     (above : ((e.world k).state w).isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+    -- The checkpoint block of `tip` at the receiver's finalized epoch is the finalized root.
     ((e.world k).state w).getCheckpointBlock tip ((e.world k).state w).finalizedCheckpoint.epoch =
       .ok ((e.world k).state w).finalizedCheckpoint.root := by
+  -- The root's realized justification is at or after that checkpoint, and it reads it.
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
     have := params.roots
@@ -1871,35 +2266,57 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
   exact Store.getCheckpointBlock_of_isAncestor rootFound above boundaryOk boundaryLe
     ((Store.getCheckpointBlock_trans rootRead finalLe).trans finalRead)
 
-/-- The root is in the receiver's filtered tree, given the finality reads of held states.
-
-A viable leaf above the block of the justified test keeps the root in the tree. -/
+/-- The root is in the receiver's filtered tree, given the finality reads of held states. -/
 private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time T : ℕ}
     {anchorEpoch horizon : Epoch} {margin : ℕ}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- From Gloas, up to `time`, honest held and justified states have registries within the limit.
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time)
+    -- Synchrony with delay `Δ`, positive slots, and the block and prompt assumptions up to `time`.
     (dutyCtx : DutyCtx (e := e) Δ time)
-    (votes : ValidatedDutyVotes (e := e) time) (windows : AssignmentWindowAgreement (e := e) time)
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
+    (windows : AssignmentWindowAgreement (e := e) time)
+    -- The parameters let every committee window read from a held head state.
     (fit : config.CommitteeWindowsFit preset)
+    -- The preset meets the conditions of the direct safety proof.
     (params : DirectSafety.Parameters preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores do not hold the parent of the anchor block.
     (anchorParent : AnchorParentAbsent (e := e) time)
+    -- Up to `time`, honest stores agree on the blocks that they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time → (e.world j).time ≤ time →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- Up to `time`, honest (unrealized) justified checkpoints agree at each epoch to the horizon.
     (selected : SelectedCheckpointsAgree (e := e) horizon time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
+    -- Up to `time`, a call's honest voter set keeps its stake in counting states, up to a reserve.
     (drift : QuorumDriftWithin (e := e) horizon time)
+    -- Up to `time`, no honest validator is slashed in a counted state.
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
+    -- The anchor state's genesis time, in milliseconds, is `genesisTimeMs`.
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
+    -- Up to `time`, a target with an honest quorum at a call is included by the epoch after next.
     (included : TargetIncluded (e := e) time)
+    -- Up to `time`, a held justification past the anchor reads each honest finality at or below it.
     (heldReads : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ time →
       (e.world j).time ≤ time → ∀ (r : Root) (st : BeaconState preset fork),
       ((e.world j).state b).blockStates[r]? = some st →
@@ -1908,32 +2325,55 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time
       ((e.world j).state b).getCheckpointBlock st.currentJustifiedCheckpoint.root
       ((e.world i).state a).finalizedCheckpoint.epoch =
       .ok ((e.world i).state a).finalizedCheckpoint.root)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- After `n` events, the caller's store is up to date.
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
     {chain later : List Root}
+    -- The caller's head is `head`.
     (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- At the start of the epoch after the target's, by `time`, the caller's stores read a head.
     (rollover : CallRolloverRead (e := e) u n head.root time)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
+    -- In the caller's store, each root of `chain` and `root` has a recent realized justification.
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
+    -- Each such root of an earlier epoch is realized as justified by the head's stored state.
     (realizedHead : AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [root]))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from `start` from the call through `time`.
     (startCovers : HonestHeadsCover (e := e) start (e.world n).time (time + 1))
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T) {w : ValidatorIndex}
-    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode} (atTime : (e.world k).time = T)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
+    (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
       ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
+    -- The pending node of the root is in the receiver's filtered tree.
     (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes := by
+  -- A viable leaf above the block of the justified test keeps the root in the tree.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
   have src := receiver_source_above_root positive registries dutyCtx votes
@@ -1973,65 +2413,109 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time
         agree selected pinned signed heldReads caller atSlot headOk inputs walk realized low high
         covers receiver atTime ready tree descends strict leafRoot))]
 
-/-- At a time T, the confirmed root of a call is in the filtered tree of an honest store.
-
-The store is up to date, and the root strictly descends from its justified block.
-
-Otherwise two honest stores collide, or accountable-safety evidence holds. -/
+/-- At a time T, the confirmed root of a call is in the filtered tree of an honest store. -/
 theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
     {anchor : Store preset fork} {Δ time T : ℕ} {anchorEpoch horizon : Epoch} {margin : ℕ}
+    -- The genesis state `g` reaches the anchor state by a run.
     {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
-    (dutyCtx : DutyCtx (e := e) Δ time) (votes : ValidatedDutyVotes (e := e) time)
+    -- Synchrony with delay `Δ`, positive slots, and the block and prompt assumptions up to `time`.
+    (dutyCtx : DutyCtx (e := e) Δ time)
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
     (windows : AssignmentWindowAgreement (e := e) time)
+    -- The parameters let every committee window read from a held head state.
     (fit : config.CommitteeWindowsFit preset)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state keeps the properties of every valid block.
     (sound : Invariant anchorState)
+    -- The justified epoch of the anchor store is `anchorEpoch`.
     (anchorOk : anchor.justifiedCheckpoint.epoch = anchorEpoch)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
-    -- From Gloas, the anchor's registry must leave room for pending deposits.
-    --
-    -- The room covers the deposits of each epoch from the anchor's to the horizon.
+    -- From Gloas, the anchor's registry has room for the deposits of each epoch up to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- Up to `time`, honest stores do not hold the parent of the anchor block.
     (anchorParent : AnchorParentAbsent (e := e) time)
+    -- Up to `time`, an honest voter set of a call pins the justified checkpoints of its epoch.
     (pinned : JustifiedPinned (e := e) anchorEpoch margin 0 time)
+    -- Up to `time`, an up-to-date honest store justified past `anchorEpoch` has an honest signer.
     (signed : JustifiedHonestlySigned (e := e) anchorEpoch 0 time)
+    -- Up to `time`, a call's honest voter set keeps its stake in counting states, up to a reserve.
     (drift : QuorumDriftWithin (e := e) horizon time)
+    -- Up to `time`, no honest validator is slashed in a counted state.
     (unslashed : HonestCountedStatesUnslashed (e := e) time)
+    -- Up to `time`, eligible held states have more than 3/2 of one increment in active stake.
     (floor : HeldTerminalStakeFloor (e := e) horizon time)
+    -- The anchor state's genesis time, in milliseconds, is `genesisTimeMs`.
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
-    (params : DirectSafety.Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (params : DirectSafety.Parameters preset)
+    -- The genesis state `g` is built from deposits.
+    (genesis : Genesis config checks g)
+    -- Up to `time`, every held honest state is before the next fork.
     (upgrade : HeldStatesBeforeUpgrade (e := e) time)
+    -- Up to `time`, every run to a held honest state meets the stake floor of direct safety.
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
+    -- Up to `time`, a target with an honest quorum at a call is included by the epoch after next.
     (included : TargetIncluded (e := e) time)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- After `n` events, the caller's store is up to date.
     (upToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
+    -- The call happens at the start of the caller's current slot.
     (atSlot : ∃ slot begin, ((e.world n).state u).getCurrentSlot config = .ok slot ∧
       computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
       (e.world n).time = begin.toNat)
     {fcr : FastConfirmationStore} {head : ForkChoiceNode} {start root : Root}
+    -- The caller's head is `head`.
     {chain later : List Root} (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- At the start of the epoch after the target's, by `time`, the caller's stores read a head.
     (rollover : CallRolloverRead (e := e) u n head.root time)
+    -- The checkpoint inputs hold for the call that confirmed `root` from `start`.
     (inputs : CallCheckpointInputs (e := e) margin anchor.finalizedCheckpoint.root u n fcr head
       start root)
+    -- The walk from the head back to `start` passes `root`.
     (walk : ((e.world n).state u).getAncestorRoots head.root start = .ok (chain ++ root :: later))
+    -- In the caller's store, each root of `chain` and `root` has a recent realized justification.
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
+    -- Each such root of an earlier epoch is realized as justified by the head's stored state.
     (realizedHead : AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [root]))
-    (low : (e.world n).time ≤ T) (high : T ≤ time)
+    -- The call is at `T` or before.
+    (low : (e.world n).time ≤ T)
+    -- The time `T` is at most `time`.
+    (high : T ≤ time)
+    -- Every up-to-date honest head descends from `start` from the call through `time`.
     (startCovers : HonestHeadsCover (e := e) start (e.world n).time (time + 1))
+    -- Every up-to-date honest head descends from the root from the call until before `T`.
     (covers : HonestHeadsCover (e := e) root (e.world n).time T)
+    -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} {nodes : List ForkChoiceNode}
+    -- The receiver's store is read after `k` events, at `T`.
     (atTime : (e.world k).time = T)
+    -- The receiver's store is up to date then.
     (ready : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- In the receiver's store, the root descends from the justified block.
     (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
-    (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∨ HonestCollision (e := e) time ∨
+    -- The pending node of the root is in the receiver's filtered tree.
+    (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∨
+      -- Or two honest stores collide on a root by `time`.
+      HonestCollision (e := e) time ∨
+      -- Or an honest finality conflicts with the justification of a held state.
       HeldStateFinalityEvidence (e := e) pre time ∨
+        -- Or two honest stores hold different justified checkpoints of one epoch.
         CrossStoreJustifiedEvidence (e := e) pre time := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx

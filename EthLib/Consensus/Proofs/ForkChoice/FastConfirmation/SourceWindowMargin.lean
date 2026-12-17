@@ -33,21 +33,38 @@ private theorem window_reserve_core {β a n q j r Wa X : ℕ} (half : 2 * β ≤
   · nlinarith
 
 private theorem source_surplus_of_sets {ν : Type*} [DecidableEq ν] {J : Set ν}
+    -- The honest set `J` and the weight `w` of each validator.
     [DecidablePred (· ∈ J)] {w : ν → ℕ}
+    -- The sets of validators and the numbers that the bounds read.
     {Wadv Wc Xm Sup I Hd P Q : Finset ν} {β maximum boost shift A D sM X : ℕ}
+    -- Twice the threshold `β` is at most 100.
     (half : 2 * β ≤ 100)
+    -- The margin: `maximum + boost + 2 * A + shift` is less than `D + 2 * stake w Sup`.
     (margin : maximum + boost + 2 * A + shift < D + 2 * stake w Sup)
+    -- The sets `Sup` and `I` lie in `Wadv`, and they are disjoint.
     (supIn : Sup ⊆ Wadv) (equivocatorsIn : I ⊆ Wadv) (apart : Disjoint Sup I)
+    -- No member of `I` is honest.
     (equivocatorsDishonest : ∀ v ∈ I, v ∉ J)
+    -- The share `β` of the stake of `Wadv` is at most 100 times `A` plus the stake of `I`.
     (cover : β * stake w Wadv ≤ 100 * (A + stake w I))
+    -- The discount `D` is at most the stake of `Hd`.
     (discount : D ≤ stake w Hd)
+    -- Either `Wadv` has no stake, or its dishonest stake with half of `X` is within the share `β`.
     (reserveAdv : stake w Wadv = 0 ∨
       100 * stake w {v ∈ Wadv | v ∉ J} + 50 * X ≤ β * stake w Wadv)
+    -- The dishonest stake of `Wadv ∪ Xm` with half of `X` is within the share `β` of its stake.
     (reserveV : 100 * stake w {v ∈ Wadv ∪ Xm | v ∉ J} + 50 * X ≤ β * stake w (Wadv ∪ Xm))
+    -- The sets `Wadv` and `Hd` lie in `Wc`.
     (advIn : Wadv ⊆ Wc) (parentIn : Hd ⊆ Wc)
+    -- The weight `sM` plus the stake of `Wc` is at most `maximum` plus that of `Wc ∪ Xm`, plus `X`.
     (weight : sM + stake w Wc ≤ maximum + stake w (Wc ∪ Xm) + X)
+    -- The honest members of `Sup` lie in `P`, and `Hd` lies in `P ∪ Q`.
     (supportersReach : {v ∈ Sup | v ∈ J} ⊆ P) (parentReach : Hd ⊆ P ∪ Q)
-    (newReach : {v ∈ Xm \ Wadv | v ∈ J} ⊆ P) (callerApart : Disjoint {v ∈ Sup | v ∈ J} Hd) :
+    -- The honest members of `Xm` outside `Wadv` lie in `P`.
+    (newReach : {v ∈ Xm \ Wadv | v ∈ J} ⊆ P)
+    -- The honest members of `Sup` are not in `Hd`.
+    (callerApart : Disjoint {v ∈ Sup | v ∈ J} Hd) :
+    -- The surplus: `sM + boost + shift` is less than `2 * stake w P + stake w Q`.
     sM + boost + shift < 2 * stake w P + stake w Q := by
   classical
   set Hs := {v ∈ Sup | v ∈ J}
@@ -176,14 +193,23 @@ private theorem source_surplus_of_sets {ν : Type*} [DecidableEq ν] {J : Set ν
 Without them the discount is zero and the supporters are Byzantine, so the adversary covers them.
 -/
 private theorem honest_vote_of_margin {ν : Type*} [DecidableEq ν] {J : Set ν}
+    -- The honest set `J`, the weight `w` of each validator, and the sets of validators.
     [DecidablePred (· ∈ J)] {w : ν → ℕ} {Wadv Sup I Hd : Finset ν}
+    -- The numbers that the bounds read.
     {β maximum boost shift A D : ℕ}
+    -- The margin: `maximum + boost + 2 * A + shift` is less than `D + 2 * stake w Sup`.
     (margin : maximum + boost + 2 * A + shift < D + 2 * stake w Sup)
+    -- The sets `Sup` and `I` lie in `Wadv`, and they are disjoint.
     (supIn : Sup ⊆ Wadv) (equivocatorsIn : I ⊆ Wadv) (apart : Disjoint Sup I)
+    -- No member of `I` is honest.
     (equivocatorsDishonest : ∀ v ∈ I, v ∉ J)
+    -- The share `β` of the stake of `Wadv` is at most 100 times `A` plus the stake of `I`.
     (cover : β * stake w Wadv ≤ 100 * (A + stake w I))
+    -- The discount `D` is at most the stake of `Hd`.
     (discount : D ≤ stake w Hd)
+    -- Either `Wadv` has no stake, or its dishonest stake is within the share `β` of its stake.
     (reserveAdv : stake w Wadv = 0 ∨ 100 * stake w {v ∈ Wadv | v ∉ J} ≤ β * stake w Wadv) :
+    -- Some member of `Sup` is honest, or `Hd` is nonempty.
     (∃ v ∈ Sup, v ∈ J) ∨ Hd.Nonempty := by
   by_contra none
   obtain ⟨noSupporter, noVoter⟩ := not_or.mp none
@@ -212,33 +238,53 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- Two heads that descend from one parent state agree on the committees near that parent.
-
-The heads may be held by two stores that hold the same parent state. -/
-private theorem committeesKept_of_parentState {caller receiver : Store preset fork}
+/-- Two heads that descend from one parent state agree on the committees near that parent. -/
+private theorem committeesKept_of_parentState
+    -- The heads may be held by two stores.
+    {caller receiver : Store preset fork}
+    -- The caller's store is reachable from the anchor.
     (callerReached : Store.Reachable config anchorState anchorBlock caller)
+    -- The receiver's store is reachable from the anchor.
     (receiverReached : Store.Reachable config anchorState anchorBlock receiver)
+    -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The maximum seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The roots of the parent and of the two heads, the parent block and three states.
     {parentRoot callerHead receiverHead : Root} {parent : BeaconBlock preset fork}
     {parentState callerState receiverState : BeaconState preset fork}
+    -- The caller's store holds `parent` at `parentRoot`.
     (callerParent : caller.blocks[parentRoot]? = some parent)
+    -- The receiver's store holds `parent` at `parentRoot`.
     (receiverParent : receiver.blocks[parentRoot]? = some parent)
+    -- The caller's store holds `parentState` as the state of the parent.
     (callerParentState : caller.blockStates[parentRoot]? = some parentState)
+    -- The receiver's store holds the same state `parentState` as the state of the parent.
     (receiverParentState : receiver.blockStates[parentRoot]? = some parentState)
+    -- The pending node of the parent is an ancestor of the caller's head.
     (callerDescends : caller.isAncestor ⟨callerHead, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true)
+    -- The pending node of the parent is an ancestor of the receiver's head.
     (receiverDescends :
       receiver.isAncestor ⟨receiverHead, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true)
+    -- The caller's store holds `callerState` as the state of its head.
     (callerFound : caller.blockStates[callerHead]? = some callerState)
+    -- The receiver's store holds `receiverState` as the state of its head.
     (receiverFound : receiver.blockStates[receiverHead]? = some receiverState)
+    -- An epoch.
     {epoch : Epoch}
+    -- The epoch is at most one after the epoch of the parent's slot.
     (near : epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 1)
+    -- The minimum seed lookahead is at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The caller head epoch plus the minimum lookahead plus one is less than `epoch` plus the ring.
     (callerRing : (getCurrentEpoch callerState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The same bound holds for the epoch of the receiver's head state.
     (receiverRing : (getCurrentEpoch receiverState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The two head states have the same beacon committees in the slots of `epoch`.
     CommitteesKept epoch callerState receiverState ∧
+      -- They have the same number of committees per slot in `epoch`.
       getCommitteeCountPerSlot receiverState epoch =
         getCommitteeCountPerSlot callerState epoch := by
   -- Both head states run on from the parent state.
@@ -262,12 +308,19 @@ private theorem committeesKept_of_parentState {caller receiver : Store preset fo
   exact toCaller.committees_agree toReceiver (by omega) fixed callerRing receiverRing
 
 /-- A partial range weighs its active members, raised to one increment. -/
-private theorem weight_le_activeMembers {store : Store preset fork} {head : Root}
+private theorem weight_le_activeMembers
+    -- A store, a head, a source of balances, a range of slots and its weight.
+    {store : Store preset fork} {head : Root}
     {source : BeaconState preset fork} {first last : Slot} {weight : Gwei}
+    -- The members of the committees of the range.
     {participants : Std.TreeSet ValidatorIndex}
+    -- The committees of slots `first` to `last` have the members `participants`.
     (participantsOk : store.getCommitteesBetweenSlots head first last = .ok participants)
+    -- Those committees weigh `weight` in `source`.
     (weightOk : store.computeCommitteeWeightBetweenSlots head source first last = .ok weight)
+    -- The range holds no whole epoch.
     (notCovered : isFullValidatorSetCovered preset first last = .ok false) :
+    -- The weight is at most the larger of one increment and the active members' stake in `source`.
     weight.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
       (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source participants)) := by
   by_cases empty : last < first
@@ -314,30 +367,46 @@ private theorem weight_le_activeVoters {store : Store preset fork} {head : Root}
 
 /-- Each supporter of a block is a member of the committees of a range that the head reads.
 
-The range starts at or before the slot of the block and ends at the slot before the current one.
-
-The current epoch is at most one after the epoch of the parent of the block.
-
 So every vote is near the parent, and the head state agrees with its target state. -/
-private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
+private theorem supportersOf_mem_range_of_near_parent
+    -- The setting of the signature checks.
+    {checks : SignatureChecks}
+    -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is built from the anchor with that one setting of the checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The minimum seed lookahead is at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The maximum seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The ring of mixes is longer than the minimum lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The head, a root, its block and the parent block.
     {head root : Root} {block parent : BeaconBlock preset fork}
+    -- The source of balances.
     {balanceSource : BeaconState preset fork}
+    -- The current slot, the range of slots and the members of its committees.
     {currentSlot startSlot lastSlot : Slot} {participants : Std.TreeSet ValidatorIndex}
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parent` at the parent root of `block`.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent is at an earlier slot than the block.
     (lower : parent.slot < block.slot)
+    -- The range starts at or before the slot of the block.
     (startLe : startSlot ≤ block.slot)
+    -- The range ends at the slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The pending node of `root` is an ancestor of the pending node of the head.
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    -- The current epoch is at most one after the epoch of the parent.
     (near : (computeEpochAtSlot preset currentSlot).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1)
+    -- The head reads the committees of the range, with the members `participants`.
     (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants) :
+    -- Each supporter of the pending node of `root` is one of `participants`.
     ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants := by
   intro v supporter
   have found : store.blocks[root]? = some block := Store.block_ok_iff.mp blockOk
@@ -396,22 +465,39 @@ private theorem supportersOf_mem_range_of_near_parent {checks : SignatureChecks}
     ((kept _ _ rfl).trans committeeOk) member
 
 /-- A caller margin needs a nonempty window: `first ≤ last`. -/
-private theorem first_le_last_of_margin {checks : SignatureChecks}
+private theorem first_le_last_of_margin
+    -- The setting of the signature checks.
+    {checks : SignatureChecks}
+    -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is built from the anchor with that one setting of the checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The store lacks the parent of the anchor block.
     (absent : store.blocks[anchorBlock.parentRoot]? = none)
+    -- The head, a root, its block and the parent block.
     {head root : Root} {block parent : BeaconBlock preset fork}
+    -- The source of balances, the current slot and the ends of the window.
     {source : BeaconState preset fork} {slot first last : Slot}
+    -- The terms of the margin.
     {boost maximum support discount adversary : Gwei} {shift : ℕ}
+    -- The current slot of the store is `slot`.
     (slotOk : store.getCurrentSlot config = .ok slot)
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parent` at the parent root of `block`.
     (parentOk : store.block block.parentRoot = .ok parent)
+    -- The window starts at the slot after the parent.
     (firstOk : addChecked parent.slot 1 = .ok first)
+    -- The window ends at the slot before the current one.
     (lastOk : subChecked slot 1 = .ok last)
+    -- The tally of `source` gives the pending node of `root` the support `support`.
     (supportOk : store.scoreFromTally (store.tallyVotes source) ⟨root, .pending⟩ = .ok support)
+    -- The discount of the empty slots before the block is `discount`.
     (discountOk : store.computeEmptySlotSupportDiscount config head source root = .ok discount)
+    -- The margin: `maximum + boost + 2 * adversary + shift` is less than `discount + 2 * support`.
     (margin : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat) :
+    -- The window is nonempty.
     first ≤ last := by
   classical
   by_contra notLe
@@ -528,37 +614,72 @@ public theorem Store.adversaryRange_start {store : Store preset fork} {head root
       exact adversaryOk
 
 /-- The caller's reads in terms of sets of validators. -/
-private theorem caller_margin_sets {checks : SignatureChecks}
+private theorem caller_margin_sets
+    -- The setting of the signature checks.
+    {checks : SignatureChecks}
+    -- The slot of the anchor block is at most the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is built from the anchor with that one setting of the checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The store lacks the parent of the anchor block.
     (absent : store.blocks[anchorBlock.parentRoot]? = none)
+    -- The minimum seed lookahead is at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The maximum seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The ring of mixes is longer than the minimum lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The head, a root, its block and the parent block.
     {head root : Root} {block parent : BeaconBlock preset fork}
+    -- The source of balances, the current slot and the ends of the window.
     {source : BeaconState preset fork} {slot first last : Slot}
+    -- The support of the block and the adversarial weight.
     {support adversary : Gwei}
+    -- The current slot of the store is `slot`.
     (slotOk : store.getCurrentSlot config = .ok slot)
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parent` at the parent root of `block`.
     (parentOk : store.block block.parentRoot = .ok parent)
+    -- The window starts at the slot after the parent.
     (firstOk : addChecked parent.slot 1 = .ok first)
+    -- The window ends at the slot before the current one.
     (lastOk : subChecked slot 1 = .ok last)
+    -- The pending node of `root` is an ancestor of the pending node of the head.
     (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    -- The current epoch is at most one after the epoch of the parent.
     (near : (computeEpochAtSlot preset slot).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1)
-    (indexable : source.RegistryIndexable) (aligned : EffectiveBalancesAligned source)
+    -- Each position of the source's registry fits a 64-bit index.
+    (indexable : source.RegistryIndexable)
+    -- Every effective balance of the source is a whole number of increments.
+    (aligned : EffectiveBalancesAligned source)
+    -- The increment of effective balances is a multiple of 100.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
+    -- The tally of `source` gives the pending node of `root` the support `support`.
     (supportOk : store.scoreFromTally (store.tallyVotes source) ⟨root, .pending⟩ = .ok support)
+    -- The adversarial weight of the block is `adversary`.
     (adversaryOk : store.getAdversarialWeight config head source root = .ok adversary) :
+    -- A start slot, the members of a range and a set `I` of validators.
     ∃ startSlot advParticipants, ∃ I : Finset ValidatorIndex,
-      first ≤ startSlot ∧ (startSlot ≤ last ∨ Store.activeMembers source advParticipants = ∅) ∧
+      -- The range starts at or after `first`.
+      first ≤ startSlot ∧
+      -- The range starts at or before `last`, or it has no member active in `source`.
+      (startSlot ≤ last ∨ Store.activeMembers source advParticipants = ∅) ∧
+      -- The committees of slots `startSlot` to `last` have the members `advParticipants`.
       store.getCommitteesBetweenSlots head startSlot last = .ok advParticipants ∧
+      -- The support is the stake of the supporters of the pending node of `root`.
       support.toNat = stake (fun v => balanceAt source v.toNat)
         (store.supportersOf source ⟨root, .pending⟩) ∧
+      -- Those supporters are active members of the range in `source`.
       store.supportersOf source ⟨root, .pending⟩ ⊆ Store.activeMembers source advParticipants ∧
+      -- The set `I` lies in the active members of the range.
       I ⊆ Store.activeMembers source advParticipants ∧
+      -- Each member of `I` is an equivocator of the store.
       (∀ v ∈ I, v ∈ store.equivocatingIndices) ∧
+      -- No supporter is in `I`.
       Disjoint (store.supportersOf source ⟨root, .pending⟩) I ∧
+      -- The threshold times the range's active stake is at most 100 times `adversary` plus `I`'s.
       config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat *
           stake (fun v => balanceAt source v.toNat) (Store.activeMembers source advParticipants) ≤
         100 * (adversary.toNat + stake (fun v => balanceAt source v.toNat) I) := by
@@ -626,13 +747,23 @@ private theorem window_ok_of_inside {store : Store preset fork} {head : Root}
     UInt64.le_trans high' highLe, committee, committeeOk, inside⟩
 
 /-- The members of a window are those of its two halves, split after a middle slot. -/
-private theorem mem_window_split {store : Store preset fork} {head : Root}
+private theorem mem_window_split
+    -- A store, a head, the slots that bound the halves and the members of the three windows.
+    {store : Store preset fork} {head : Root}
     {first middle next last : Slot} {members left right : Std.TreeSet ValidatorIndex}
+    -- The committees of slots `first` to `last` have the members `members`.
     (read : store.getCommitteesBetweenSlots head first last = .ok members)
+    -- The committees of slots `first` to `middle` have the members `left`.
     (leftOk : store.getCommitteesBetweenSlots head first middle = .ok left)
+    -- The committees of slots `next` to `last` have the members `right`.
     (rightOk : store.getCommitteesBetweenSlots head next last = .ok right)
-    (nextOk : addChecked middle 1 = .ok next) (middleLe : middle ≤ last) (firstLe : first ≤ next)
+    -- The slot `next` follows `middle`.
+    (nextOk : addChecked middle 1 = .ok next)
+    -- The slot `middle` is at most `last`, and `first` is at most `next`.
+    (middleLe : middle ≤ last) (firstLe : first ≤ next)
+    -- A validator.
     (v : ValidatorIndex) :
+    -- It is a member of the window exactly when it is a member of one of the halves.
     v ∈ members ↔ v ∈ left ∨ v ∈ right := by
   have nextNat := (addChecked_ok_iff.mp nextOk).2
   simp only [UInt64.toNat_one] at nextNat
@@ -649,20 +780,35 @@ private theorem mem_window_split {store : Store preset fork} {head : Root}
     · exact ⟨slot, low, UInt64.le_trans high middleLe, rest⟩
     · exact ⟨slot, UInt64.le_trans firstLe low, high, rest⟩
 
-private theorem window_weight_le {store : Store preset fork} {head : Root}
+/-- A window weighs at most its part near the parent, plus exits if that part covers an epoch. -/
+private theorem window_weight_le
+    -- A store, a head, a source of balances, the slots, the weight and the window's members.
+    {store : Store preset fork} {head : Root}
     {source : BeaconState preset fork} {parentSlot first last : Slot} {weight : Gwei}
+    -- The members of the window and the allowance for exits.
     {window : Std.TreeSet ValidatorIndex} {exitAllowance : ℕ}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The window starts at the slot after `parentSlot`.
     (firstOk : addChecked parentSlot 1 = .ok first)
+    -- The committees of slots `first` to `last` have the members `window`.
     (windowOk : store.getCommitteesBetweenSlots head first last = .ok window)
+    -- Those committees weigh `weight` in `source`.
     (weightOk : store.computeCommitteeWeightBetweenSlots head source first last = .ok weight)
+    -- Each full epoch in the window omits at most `exitAllowance` of active source stake.
     (exit : Models.Network.WindowExitBoundWith store source head first last exitAllowance) :
+    -- Some slot `finish`, at most `last`, ends a window from `first` with members `members`.
     ∃ finish members, finish ≤ last ∧
+      -- The epoch of `finish` is at most one after the epoch of `parentSlot`.
       (computeEpochAtSlot preset finish).toNat ≤ (computeEpochAtSlot preset parentSlot).toNat + 1 ∧
+      -- The committees of slots `first` to `finish` have the members `members`.
       store.getCommitteesBetweenSlots head first finish = .ok members ∧
+      -- The weight is at most the larger of one increment and the active members' stake.
       (weight.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
           (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source members)) ∨
+        -- Or the slots `first` to `finish` hold a whole epoch.
         isFullValidatorSetCovered preset first finish = .ok true ∧
+        -- Then the weight is at most that larger value plus `exitAllowance`.
         weight.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
           (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source members)) +
         exitAllowance) := by
@@ -1007,25 +1153,44 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- An honest signature delivered by a time comes from the signer's validated duty vote.
-
-The signer signed at the deadline of its duty, which is before the next slot starts. -/
-private theorem exists_dutyVote_of_signed {Δ time : ℕ}
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
-    {v : ValidatorIndex} (honest : v ∈ J) {j : ℕ} {message : Message preset fork}
-    {attestation : Attestation preset fork} (sent : message ∈ (e.world j).sent)
+/-- An honest signature delivered by a time comes from the signer's validated duty vote. -/
+private theorem exists_dutyVote_of_signed
+    -- The delay bound and a time.
+    {Δ time : ℕ}
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot.
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    -- The signer `v` is honest.
+    {v : ValidatorIndex} (honest : v ∈ J)
+    -- An event, a message and an attestation.
+    {j : ℕ} {message : Message preset fork} {attestation : Attestation preset fork}
+    -- The message was sent by event `j`.
+    (sent : message ∈ (e.world j).sent)
+    -- The message carries the signature of `v` on the data of the attestation.
     (signed : (v, attestation.data) ∈ statements config checks anchorState anchorBlock message)
+    -- The slot after the attestation's slot and its start time.
     {next : Slot} {nextTime : UInt64}
+    -- The slot `next` follows the slot of the attestation.
     (nextOk : addChecked attestation.data.slot 1 = .ok next)
+    -- The slot `next` starts at `nextTime`.
     (nextTimeOk : computeTimeAtSlotMs config genesisTimeMs next = .ok nextTime)
+    -- That start is at `time` or before.
     (bound : nextTime.toNat ≤ time) :
+    -- The slot of the attestation has a start time and a deadline.
     ∃ slotTime deadline,
+      -- The slot of the attestation starts at `slotTime`.
       computeTimeAtSlotMs config genesisTimeMs attestation.data.slot = .ok slotTime ∧
+      -- The time `deadline` is the attestation deadline of that slot.
       IsAttestationDeadline fork config genesisTimeMs attestation.data.slot deadline ∧
+      -- The deadline is at or after the start of the execution.
       e.startTime ≤ deadline ∧
+      -- The target epoch of the attestation is the epoch of its slot.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
+      -- At event `n`, `v` sends its duty vote `duty` for the slot, at the deadline.
       ∃ n committee duty indexed, VoteAt e v attestation.data.slot committee deadline n duty
         indexed ∧
+        -- The target state that the store of `v` reads passes the committee check of `duty`.
         ∀ withTarget targetState,
           ((e.world n).state v).storeTargetCheckpointState config checks duty.data.target =
             .ok withTarget →
@@ -1388,15 +1553,22 @@ private theorem receiver_origins_fresh {Δ time : ℕ}
   · exact (unfit (.inl (fitsHistorical k' le))).elim
   · exact .inr ⟨a, ha, b, hb, i, j, hi.trans upToTime, hj.trans upToTime, r, ev, s⟩
 
-private theorem historical_stores_or_collision {anchor : Store preset fork}
+private theorem historical_stores_or_collision
+    -- The anchor store.
+    {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The honest stores start from the anchor store, and a time.
     (start : ∀ u ∈ J, e.start u = anchor) (time : ℕ) :
+    -- Every honest store at every event is reachable from the anchor.
     ((∀ a ∈ J, ∀ i, Store.Reachable config anchorState anchorBlock ((e.world i).state a)) ∧
+      -- Honest stores at events by `time` hold the same block at each root they both hold.
       ∀ i : ValidatorIndex × ℕ, i.1 ∈ J ∧ (e.world i.2).time ≤ time →
         ∀ j : ValidatorIndex × ℕ, j.1 ∈ J ∧ (e.world j.2).time ≤ time →
           ∀ (r : Root) (left right : BeaconBlock preset fork),
             ((e.world i.2).state i.1).blocks[r]? = some left →
             ((e.world j.2).state j.1).blocks[r]? = some right → left = right) ∨
+      -- Or two honest stores collide on one root by `time`.
       HonestCollision (e := e) time := by
   rcases Store.blocks_agree_or_collision
       (fun i : ValidatorIndex × ℕ => (e.world i.2).state i.1)
@@ -1406,16 +1578,31 @@ private theorem historical_stores_or_collision {anchor : Store preset fork}
   · obtain ⟨⟨a, i⟩, ⟨ha, hi⟩, ⟨b, j⟩, ⟨hb, hj⟩, r, evidence, searched⟩ := collision
     exact .inr ⟨a, ha, b, hb, i, j, hi, hj, r, evidence, searched⟩
 
-private theorem signed_origin_before_slot {anchor : Store preset fork}
+private theorem signed_origin_before_slot
+    -- The anchor store.
+    {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) {u : ValidatorIndex} (caller : u ∈ J)
+    -- The honest stores start from the anchor store.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The validator `u` is honest.
+    {u : ValidatorIndex} (caller : u ∈ J)
+    -- An event, a validator, a vote and a slot.
     {n : ℕ} {v : ValidatorIndex} {message : LatestMessage fork} {slot : Slot}
+    -- At event `n`, the store of `u` holds `message` as the latest vote of `v`.
     (latest : ((e.world n).state u).latestMessages[v]? = some message)
+    -- The current slot of that store is `slot`.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot) :
+    -- Some attestation comes in a message `m` of the view of `u` at event `n`.
     ∃ attestation : Attestation preset fork, ∃ m ∈ (e.world n).view u,
+      -- The vote is the one of that attestation.
       message = LatestMessage.ofAttestation attestation ∧
+      -- The message `m` carries the signature of `v` on the data of the attestation.
       (v, attestation.data) ∈ statements config checks anchorState anchorBlock m ∧
-      ((e.world n).state u).VoteOrigin config v attestation ∧ attestation.data.slot < slot := by
+      -- The attestation is the origin of the vote of `v` in the store of `u`.
+      ((e.world n).state u).VoteOrigin config v attestation ∧
+      -- The slot of the attestation is before `slot`.
+      attestation.data.slot < slot := by
   obtain ⟨attestation, m, seen, same, signed, origin⟩ :=
     e.exists_signed_origin_of_latestMessages anchored start caller latest
   obtain ⟨current, currentOk, past⟩ := origin.past
@@ -1616,15 +1803,30 @@ private theorem caller_supporter_reaches {Δ time : ℕ}
   · exact .inr ⟨a, ha, b, hb, i, j, hi, hj, r, evidence, searched⟩
 
 /-- An honest active committee member is unslashed in the caller's checkpoint state. -/
-private theorem honest_unslashedActive_of_checkpointState {time : ℕ}
-    (counted : HonestCountedStatesUnslashed (e := e) time) {anchor : Store preset fork}
+private theorem honest_unslashedActive_of_checkpointState
+    -- A time.
+    {time : ℕ}
+    -- Through `time`, no honest validator is slashed in a state that an honest store counts.
+    (counted : HonestCountedStatesUnslashed (e := e) time)
+    -- The anchor store.
+    {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
-    (callerTime : (e.world n).time ≤ time) {checkpoint : Checkpoint}
-    {source : BeaconState preset fork}
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The caller `u` is honest, at an event `n`.
+    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- Event `n` is at `time` or before.
+    (callerTime : (e.world n).time ≤ time)
+    -- A checkpoint and its state.
+    {checkpoint : Checkpoint} {source : BeaconState preset fork}
+    -- The caller's store holds `source` as the state of the checkpoint.
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok source)
+    -- The members of some committees, and an honest validator `v`.
     {participants : Std.TreeSet ValidatorIndex} {v : ValidatorIndex} (honest : v ∈ J)
+    -- The validator `v` is a member active in `source`.
     (member : v ∈ Store.activeMembers source participants) :
+    -- It is active and not slashed in `source`.
     v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset := by
   have unslashed := Execution.notSlashed_checkpointState anchored start caller
     (fun root base found => counted u caller n base callerTime ⟨root, base, found, .inl rfl⟩)
@@ -1634,79 +1836,136 @@ private theorem honest_unslashedActive_of_checkpointState {time : ℕ}
     simpa [slashedFlagAt, found] using unslashed
   exact List.mem_toFinset.mpr (mem_unslashedActiveBalances_of_found found active flag)
 
-/-- An honest parent voter of the caller supports the root or the parent at the receiver.
-
-Else the receiver's justified block descends from the root, or bounded honest stores collide. -/
-private theorem caller_parent_voter_reaches {Δ : ℕ}
+/-- An honest parent voter of the caller supports the root or the parent at the receiver. -/
+private theorem caller_parent_voter_reaches
+    -- The delay bound.
+    {Δ : ℕ}
+    -- The ring of mixes is longer than the minimum lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The time through which the run assumptions hold.
     {time : ℕ}
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
+    -- Synchrony with the delay bound `Δ`, the slot timing, and two assumptions up to `time`.
     (dutyCtx : DutyCtx (e := e) Δ time)
+    -- Honest assignment duties agree with the committee windows read from each eligible head.
     (windows : AssignmentWindowAgreement (e := e) time)
+    -- The anchor store.
     {anchor : Store preset fork}
-    (anchorCtx : AnchorCtx (e := e) anchor) (sound : Invariant anchorState)
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
+    (anchorCtx : AnchorCtx (e := e) anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- Through `time`, an honest justified chain has each earlier finalized root at its epoch.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root)
+    -- Through `time`, every block that an honest store holds has a nonzero state root.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (r : Root) (b : BeaconBlock preset fork),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
+    -- Through `time`, no honest store holds the parent of the anchor block.
     (absent : AnchorParentAbsent (e := e) time)
+    -- The caller `u`, the receiver `w` and the voter `v` are honest.
     {u w v : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) (honest : v ∈ J)
+    -- The caller's event `n` is at `time` or before, and `k` is the receiver's event.
     {n k : ℕ} (callerTime : (e.world n).time ≤ time)
+    -- The caller's store is up to date at event `n`.
     (callerUpToDate : UpToDate config checks sources (e.world n).time ((e.world n).view u)
       ((e.world n).state u))
+    -- The caller's slot, the slot before it and its start time.
     {slot last : Slot} {begin : UInt64}
+    -- The current slot of the caller's store is `slot`.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    -- The slot before `slot` is `last`.
     (lastOk : subChecked slot 1 = .ok last)
+    -- The slot `slot` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
+    -- The caller's event is at the start of its slot.
     (timeEq : (e.world n).time = begin.toNat)
+    -- The caller's store has the head `head`.
     {head : ForkChoiceNode} (headOk : ((e.world n).state u).getHead config = .ok head)
+    -- A root, its block and the parent block.
     {root : Root} {block parent : BeaconBlock preset fork}
+    -- The caller's store holds `block` at `root`.
     (found : ((e.world n).state u).blocks[root]? = some block)
+    -- The caller's store holds `parent` at the parent root of `block`.
     (parentFound : ((e.world n).state u).blocks[block.parentRoot]? = some parent)
+    -- The pending node of `root` is an ancestor of the caller's head.
     (headDescends : ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
+    -- A historical root and its block.
     {historical : Root} {historicalBlock : BeaconBlock preset fork}
+    -- The caller's store holds `historicalBlock` at `historical`.
     (historicalFound : ((e.world n).state u).blocks[historical]? = some historicalBlock)
+    -- The historical block is an ancestor of the parent, as pending nodes.
     (historicalBelow : ((e.world n).state u).isAncestor ⟨block.parentRoot, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
+    -- The caller's epoch.
     {callerEpoch : Epoch}
+    -- The current epoch of the caller's store is `callerEpoch`.
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
+    -- The caller's epoch is at most one after the epoch of the historical block.
     (near : callerEpoch.toNat ≤ (computeEpochAtSlot preset historicalBlock.slot).toNat + 1)
+    -- The first slot of the caller's epoch and its start time.
     {epochStart : Slot} {epochStartTime : UInt64}
+    -- The caller's epoch starts at slot `epochStart`.
     (epochStartOk : computeStartSlotAtEpoch preset callerEpoch = .ok epochStart)
+    -- The slot `epochStart` starts at `epochStartTime`.
     (epochStartTimeOk : computeTimeAtSlotMs config genesisTimeMs epochStart = .ok epochStartTime)
+    -- Up-to-date honest heads descend from `historical` from the epoch start until before `n`.
     (historyCovers : HonestHeadsCover (e := e) historical epochStartTime.toNat (e.world n).time)
+    -- Up-to-date honest heads descend from `root` from event `n` until before `time`.
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
+    -- The receiver's event is at `time`.
     (atTime : (e.world k).time = time)
+    -- The receiver's store is up to date at event `k`.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's store holds `block` at `root`.
     (known : ((e.world k).state w).blocks[root]? = some block)
+    -- The receiver can relate the root to each earlier finalized checkpoint in its store.
     (finality : ReceiverFinalityCovers (e := e) w k root block)
+    -- The receiver's store has the head `receiverHead`.
     {receiverHead : ForkChoiceNode}
     (receiverHeadOk : ((e.world k).state w).getHead config = .ok receiverHead)
+    -- The pending node of the parent is an ancestor of the receiver's head.
     (receiverParent : ((e.world k).state w).isAncestor receiverHead
       ⟨block.parentRoot, .pending⟩ = .ok true)
+    -- The receiver's slot, the slot before it and its epoch.
     {current receiverLast : Slot} {receiverEpoch : Epoch}
+    -- The current slot of the receiver's store is `current`.
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
+    -- The current epoch of the receiver's store is `receiverEpoch`.
     (receiverEpochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok receiverEpoch)
+    -- The receiver's epoch is at most two after the epoch of the parent.
     (receiverNear : receiverEpoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
+    -- The slot before `current` is `receiverLast`.
     (receiverLastOk : subChecked current 1 = .ok receiverLast)
+    -- The empty slots between the parent and the block run from `first` to `beforeBlock`.
     {first beforeBlock : Slot} (firstOk : addChecked parent.slot 1 = .ok first)
     (beforeOk : subChecked block.slot 1 = .ok beforeBlock)
+    -- The members of the committees of those slots, read by each head.
     {parentParticipants participants : Std.TreeSet ValidatorIndex}
+    -- The caller's head reads them as `parentParticipants`.
     (callerParticipantsOk : ((e.world n).state u).getCommitteesBetweenSlots head.root first
       beforeBlock = .ok parentParticipants)
+    -- The receiver's head reads them as `participants`.
     (participantsOk : ((e.world k).state w).getCommitteesBetweenSlots receiverHead.root first
       beforeBlock = .ok participants)
+    -- A source of balances.
     {source : BeaconState preset fork}
+    -- The validator `v` is a parent voter of the block at the caller.
     (voter : v ∈ ((e.world n).state u).parentVotersOf source parentParticipants block parent) :
+    -- At the receiver, `v` supports the pending node of `root`.
     (v ∈ ((e.world k).state w).supportersOf source ⟨root, .pending⟩ ∨
+      -- Or `v` is a parent voter of the block at the receiver.
       v ∈ ((e.world k).state w).parentVotersOf source participants block parent ∨
+      -- Or the receiver's justified block descends from `root`.
       ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
+    -- Or two honest stores collide on one root by `time`.
     HonestCollision (e := e) time := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
@@ -1962,55 +2221,84 @@ public theorem ValidatedDutyVotes.votesInSlots {Δ last : ℕ}
 
 /-- An honest member of the receiver's window from the caller's slot supports the root there.
 
-Otherwise the receiver's justified block descends from the root, or bounded honest stores collide.
-
-The window ends before the receiver's current slot, so its duties are due by the receiver's time.
-
-They are after the caller's time, when honest heads descend from the root. -/
-private theorem receiver_window_member_reaches {Δ time : ℕ}
+Its duties are due after the caller's time, by the receiver's, when honest heads descend from it. -/
+private theorem receiver_window_member_reaches
+    -- The delay bound and the time through which the run assumptions hold.
+    {Δ time : ℕ}
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
+    -- Synchrony with the delay bound `Δ`, the slot timing, and two assumptions up to `time`.
     (dutyCtx : DutyCtx (e := e) Δ time)
+    -- Honest assignment duties agree with the committee windows read from each eligible head.
     (windows : AssignmentWindowAgreement (e := e) time)
+    -- The anchor store.
     {anchor : Store preset fork}
+    -- Every honest store starts at the anchor store, whose block starts an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
+    -- Through `time`, an honest justified chain has each earlier finalized root at its epoch.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ time →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root)
+    -- Through `time`, every block that an honest store holds has a nonzero state root.
     (nonzero : ∀ w ∈ J, ∀ k, (e.world k).time ≤ time →
       ∀ (r : Root) (b : BeaconBlock preset fork),
         ((e.world k).state w).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
+    -- The receiver `w` and the member `v` are honest, and `n` and `k` are events.
     {w v : ValidatorIndex} (receiver : w ∈ J) (honest : v ∈ J) {n k : ℕ}
+    -- The caller's slot and its start time.
     {slot : Slot} {begin : UInt64}
+    -- The slot `slot` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
+    -- Event `n` is at the start of that slot.
     (timeEq : (e.world n).time = begin.toNat)
+    -- A root and its block.
     {root : Root} {block : BeaconBlock preset fork}
+    -- Up-to-date honest heads descend from `root` from event `n` until before `time`.
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
+    -- The receiver's event is at `time`.
     (atTime : (e.world k).time = time)
+    -- The receiver's store is up to date at event `k`.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- The receiver's store follows the time of genesis of the model.
     (genesisEq : ((e.world k).state w).genesisTimeMs = genesisTimeMs)
+    -- The receiver's store holds `block` at `root`.
     (known : ((e.world k).state w).blocks[root]? = some block)
+    -- The receiver can relate the root to each earlier finalized checkpoint in its store.
     (finality : ReceiverFinalityCovers (e := e) w k root block)
+    -- The receiver's store has the head `receiverHead`.
     {receiverHead : ForkChoiceNode}
     (receiverHeadOk : ((e.world k).state w).getHead config = .ok receiverHead)
+    -- The receiver's current slot and the last slot of the window.
     {current finish : Slot}
+    -- The current slot of the receiver's store is `current`.
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
+    -- The window ends before the receiver's current slot.
     (finishLt : finish < current)
+    -- The head epoch plus the minimum lookahead plus one is less than `slot`'s epoch plus the ring.
     (receiverNear : ∀ headState,
       ((e.world k).state w).blockState receiverHead.root = .ok headState →
       (getCurrentEpoch headState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
         (computeEpochAtSlot preset slot).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The members of the window.
     {window : Std.TreeSet ValidatorIndex}
+    -- The receiver's head reads the committees of slots `slot` to `finish` as `window`.
     (windowOk : ((e.world k).state w).getCommitteesBetweenSlots receiverHead.root slot finish =
       .ok window)
+    -- A source of balances.
     {source : BeaconState preset fork}
+    -- The validator `v` is active and not slashed in `source`.
     (active : v ∈ ((unslashedActiveBalances source).map (·.1)).toFinset)
+    -- The validator `v` is a member of the window.
     (member : v ∈ window) :
+    -- At the receiver, `v` supports the pending node of `root`.
     (v ∈ ((e.world k).state w).supportersOf source ⟨root, .pending⟩ ∨
+      -- Or the receiver's justified block descends from `root`.
       ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) ∨
+    -- Or two honest stores collide on one root by `time`.
     HonestCollision (e := e) time := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchored, anchorSlot, anchorBoundary, start⟩ := anchorCtx
@@ -2042,41 +2330,57 @@ private theorem receiver_window_member_reaches {Δ time : ℕ}
       have := UInt64.le_iff_toNat_le.mp high
       omega), assigned⟩
 
-/-- The caller's head and the receiver's head read the same committees near the parent.
-
-Both heads descend from the parent, whose state both stores hold alike.
-
-Each slot of the range is at most one epoch after the parent.
-
-So the parent state fixes its committees. -/
+/-- The caller's head and the receiver's head read the same committees near the parent. -/
 private theorem committee_reads_agree
+    -- The minimum seed lookahead is at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The maximum seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The ring of mixes is longer than the minimum lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The anchor store.
     {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
+    -- The caller `u` and the receiver `w` are honest, at events `n` and `k`.
     {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
+    -- The two stores hold the same block at each root they both hold.
     (agree : ∀ (r : Root) b c, ((e.world n).state u).blocks[r]? = some b →
       ((e.world k).state w).blocks[r]? = some c → b = c)
+    -- The roots of the two heads and of the parent, and the parent block.
     {callerHead receiverHead parentRoot : Root} {parent : BeaconBlock preset fork}
+    -- The caller's store holds `parent` at `parentRoot`.
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
+    -- The receiver's store holds `parent` at `parentRoot`.
     (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
+    -- The pending node of the parent is an ancestor of the caller's head.
     (callerDescends : ((e.world n).state u).isAncestor ⟨callerHead, .pending⟩
       ⟨parentRoot, .pending⟩ = .ok true)
+    -- The pending node of the parent is an ancestor of the receiver's head.
     (receiverDescends : ((e.world k).state w).isAncestor ⟨receiverHead, .pending⟩
       ⟨parentRoot, .pending⟩ = .ok true)
+    -- The current slots of the two stores.
     {callerCurrent receiverCurrent : Slot}
+    -- The current slot of the caller's store is `callerCurrent`.
     (callerCurrentOk : ((e.world n).state u).getCurrentSlot config = .ok callerCurrent)
+    -- The current slot of the receiver's store is `receiverCurrent`.
     (receiverCurrentOk : ((e.world k).state w).getCurrentSlot config = .ok receiverCurrent)
+    -- The caller's current epoch is at most two after the epoch of the parent.
     (callerNear : (computeEpochAtSlot preset callerCurrent).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 2)
+    -- The receiver's current epoch is at most two after the epoch of the parent.
     (receiverNear : (computeEpochAtSlot preset receiverCurrent).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 2)
+    -- The range starts at or after the slot of the parent.
     {first last : Slot} (above : parent.slot ≤ first)
+    -- The epoch of the last slot of the range is at most one after the epoch of the parent.
     (lastNear : (computeEpochAtSlot preset last).toNat ≤
       (computeEpochAtSlot preset parent.slot).toNat + 1) :
+    -- The receiver's head reads the committees of the range as the caller's head does.
     ((e.world k).state w).getCommitteesBetweenSlots receiverHead first last =
       ((e.world n).state u).getCommitteesBetweenSlots callerHead first last := by
   have reached := fun a ha i => e.reachable
@@ -2122,17 +2426,32 @@ private theorem committee_reads_agree
 
 The vote is before the caller's slot, so its signer's duty vote has passed, on the model's clock.
 -/
-private theorem genesis_of_honest_latest {Δ time : ℕ}
-    (votes : ValidatedDutyVotes (e := e) time) (fits : DelayFits fork config genesisTimeMs Δ)
+private theorem genesis_of_honest_latest
+    -- The delay bound and the time through which the run assumptions hold.
+    {Δ time : ℕ}
+    -- Honest duties due by `time` produce votes that pass their target-state committee check.
+    (votes : ValidatedDutyVotes (e := e) time)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot.
+    (fits : DelayFits fork config genesisTimeMs Δ)
+    -- The anchor store.
     {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
+    -- The caller `u`, the receiver `w` and the voter `v` are honest, and `n` is an event.
     {u w v : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) (honest : v ∈ J) {n : ℕ}
+    -- Event `n` is at `time` or before, with the caller's slot and its start time.
     (callerTime : (e.world n).time ≤ time) {slot : Slot} {begin : UInt64}
+    -- The current slot of the caller's store is `slot`.
     (slotOk : ((e.world n).state u).getCurrentSlot config = .ok slot)
+    -- The slot `slot` starts at `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
+    -- Event `n` is at the start of that slot, and `message` is a vote.
     (timeEq : (e.world n).time = begin.toNat) {message : LatestMessage fork}
+    -- The caller's store holds `message` as the latest vote of `v`, and `k` is any event.
     (latest : ((e.world n).state u).latestMessages[v]? = some message) (k : ℕ) :
+    -- At event `k`, the receiver's store follows the time of genesis of the model.
     ((e.world k).state w).genesisTimeMs = genesisTimeMs := by
   obtain ⟨attestation, signedIn, seen, -, signed, _, past⟩ :=
     signed_origin_before_slot anchored start caller latest slotOk
@@ -2152,14 +2471,24 @@ private theorem stake_counted_eq {source : BeaconState preset fork}
   Finset.sum_congr rfl fun v member => by simp only [inside v member, ↓reduceIte]
 
 /-- A caller supporter of a block does not vote for the block's parent. -/
-private theorem not_parentVoter_of_supporter {store : Store preset fork}
+private theorem not_parentVoter_of_supporter
+    -- A store, a root, its block and the parent block.
+    {store : Store preset fork}
     {root : Root} {block parent : BeaconBlock preset fork}
+    -- The store holds `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The store holds `parent` at the parent root of `block`.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent is at an earlier slot than the block, and `source` is a source of balances.
     (lower : parent.slot < block.slot) {source : BeaconState preset fork}
+    -- The members of some committees, and a validator.
     {participants : Std.TreeSet ValidatorIndex} {v : ValidatorIndex}
+    -- The validator `v` supports the pending node of `root`.
     (supporter : v ∈ store.supportersOf source ⟨root, .pending⟩)
-    (voter : v ∈ store.parentVotersOf source participants block parent) : False := by
+    -- The validator `v` is a parent voter of the block.
+    (voter : v ∈ store.parentVotersOf source participants block parent) :
+    -- The two cannot both hold.
+    False := by
   obtain ⟨message, supported, latest, -, supportedOk, descends⟩ :=
     store.exists_of_voteCountsFor (Store.voteCountsFor_of_mem_supportersOf supporter)
   obtain ⟨-, -, -, message', supported', latest', supportedOk', isParent⟩ :=
@@ -2176,56 +2505,85 @@ private theorem not_parentVoter_of_supporter {store : Store preset fork}
     exact absurd (UInt64.lt_of_lt_of_le lower above) (UInt64.lt_irrefl _)
 
 /-- The reserves and the weight bound of the source surplus, from the reads of both heads. -/
-private theorem window_reserves_and_weight [DecidablePred (· ∈ J)] {n : ℕ}
-    {source : BeaconState preset fork} {u : ValidatorIndex} {callerHead : Root}
+private theorem window_reserves_and_weight [DecidablePred (· ∈ J)]
+    -- The caller's event, the source of balances, the caller and its head.
+    {n : ℕ} {source : BeaconState preset fork} {u : ValidatorIndex} {callerHead : Root}
+    -- The receiver's store and its head.
     {receiverStore : Store preset fork} {receiverHead : Root}
+    -- The slots that bound the windows, and the allowance for exits.
     {first last slot startSlot finish receiverLast current : Slot} {exitAllowance : ℕ}
+    -- The caller's windows from `first` to `receiverLast` have little Byzantine stake.
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u)
       callerHead source first receiverLast exitAllowance)
+    -- The two weights.
     {maximum sourceMaximum : Gwei}
+    -- The members of the windows.
     {advParticipants wcParticipants xParticipants members : Std.TreeSet ValidatorIndex}
+    -- The slot `slot` follows `last`.
     (slotNext : addChecked last 1 = .ok slot)
+    -- The slot `current` follows `receiverLast`.
     (currentNext : addChecked receiverLast 1 = .ok current)
-    (nonempty : first ≤ last) (firstStart : first ≤ startSlot) (lastLe : last ≤ receiverLast)
+    -- The slot `first` is at most `last`.
+    (nonempty : first ≤ last)
+    -- The slot `first` is at most `startSlot`.
+    (firstStart : first ≤ startSlot)
+    -- The slot `last` is at most `receiverLast`.
+    (lastLe : last ≤ receiverLast)
+    -- The slot `startSlot` is at most `last`, or no member of `advParticipants` is active.
     (startCases : startSlot ≤ last ∨ Store.activeMembers source advParticipants = ∅)
+    -- The slot `finish` is at most `receiverLast`.
     (finishLe : finish ≤ receiverLast)
+    -- The caller's head reads slots `startSlot` to `last` as `advParticipants`.
     (advOk : ((e.world n).state u).getCommitteesBetweenSlots callerHead startSlot last =
       .ok advParticipants)
+    -- The caller's head reads slots `first` to `last` as `wcParticipants`.
     (wcCaller : ((e.world n).state u).getCommitteesBetweenSlots callerHead first last =
       .ok wcParticipants)
+    -- The caller's head reads slots `slot` to `finish` as `xParticipants`.
     (xCaller : ((e.world n).state u).getCommitteesBetweenSlots callerHead slot finish =
       .ok xParticipants)
+    -- The receiver's head reads slots `first` to `last` as `wcParticipants` too.
     (wcReceiver : receiverStore.getCommitteesBetweenSlots receiverHead first last =
       .ok wcParticipants)
+    -- The receiver's head reads slots `slot` to `finish` as `xParticipants` too.
     (xReceiver : receiverStore.getCommitteesBetweenSlots receiverHead slot finish =
       .ok xParticipants)
+    -- The receiver's head reads slots `first` to `finish` as `members`.
     (membersOk : receiverStore.getCommitteesBetweenSlots receiverHead first finish = .ok members)
+    -- If `startSlot` is at most `last` and `last` is before `finish`, the caller reads that span.
     (vRead : startSlot ≤ last → last < finish → ∃ vParticipants,
       ((e.world n).state u).getCommitteesBetweenSlots callerHead startSlot finish =
         .ok vParticipants)
+    -- The caller's committees of slots `first` to `last` weigh `maximum` in `source`.
     (maximumOk : ((e.world n).state u).computeCommitteeWeightBetweenSlots callerHead source first
       last = .ok maximum)
+    -- The receiver's committees of slots `first` to `receiverLast` weigh `sourceMaximum`.
     (sourceMaximumOk : receiverStore.computeCommitteeWeightBetweenSlots receiverHead source first
       receiverLast = .ok sourceMaximum)
+    -- The weight is at most the stake of `members`, raised to an increment, plus exits on an epoch.
     (weightCases : sourceMaximum.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source members)) ∨
       isFullValidatorSetCovered preset first finish = .ok true ∧
       sourceMaximum.toNat ≤ max preset.EFFECTIVE_BALANCE_INCREMENT.toNat
         (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source members)) +
       exitAllowance) :
+    -- Some reserve `X` meets the three bounds below.
     ∃ X,
+      -- The active `advParticipants` have no stake, or their Byzantine stake meets the reserve.
       (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source advParticipants) = 0 ∨
         100 * stake (fun v => balanceAt source v.toNat)
             {v ∈ Store.activeMembers source advParticipants | v ∉ J} + 50 * X ≤
           config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat *
             stake (fun v => balanceAt source v.toNat)
               (Store.activeMembers source advParticipants)) ∧
+      -- Their Byzantine stake with that of `xParticipants`, plus half of `X`, is within the share.
       100 * stake (fun v => balanceAt source v.toNat)
           {v ∈ Store.activeMembers source advParticipants ∪
             Store.activeMembers source xParticipants | v ∉ J} + 50 * X ≤
         config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat * stake (fun v => balanceAt source v.toNat)
           (Store.activeMembers source advParticipants ∪
             Store.activeMembers source xParticipants) ∧
+      -- The weight plus the stake of `wcParticipants` is at most `maximum`, the union and `X`.
       sourceMaximum.toNat +
             stake (fun v => balanceAt source v.toNat) (Store.activeMembers source wcParticipants) ≤
           maximum.toNat + stake (fun v => balanceAt source v.toNat)
