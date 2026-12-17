@@ -178,6 +178,88 @@ def test_config(name: str) -> None:
     assert consensus.config(name) == _canonical(expected)
 
 
+# The configuration files of the two test networks, each at the pin of `tests/sources.toml`.
+# Sepolia: eth-clients/sepolia at 7b1b9d9549787b6bbf538f943304c4cf84f7e39e, metadata/config.yaml.
+# Hoodi: eth-clients/hoodi at 615af5e5c734f1515f1ee1b9f935220bb2601b50, metadata/config.yaml.
+TESTS = FILES.parents[1]
+NETWORKS = {
+    "sepolia": TESTS / "execution" / "sepolia" / "config.yaml",
+    "hoodi": TESTS / "consensus" / "hoodi" / "config.yaml",
+}
+
+# The values that a network file lacks, which keep their mainnet values in Lean.
+NOT_IN_NETWORK = {
+    "sepolia": {
+        "HEZE_FORK_VERSION",
+        "HEZE_FORK_EPOCH",
+        "MIN_TRANSACTION_GAS",
+        "CONFIRMATION_BYZANTINE_THRESHOLD",
+    },
+    "hoodi": {"HEZE_FORK_VERSION", "HEZE_FORK_EPOCH", "CONFIRMATION_BYZANTINE_THRESHOLD"},
+}
+
+# The values that a network file derives from others, which the configuration in Lean leaves out.
+DERIVED = {
+    "SECONDS_PER_SLOT",
+    "MIN_EPOCHS_FOR_BLOCK_REQUESTS",
+    "ATTESTATION_SUBNET_PREFIX_BITS",
+    "MAX_REQUEST_BLOB_SIDECARS",
+    "MAX_REQUEST_BLOB_SIDECARS_ELECTRA",
+    "MAX_REQUEST_DATA_COLUMN_SIDECARS",
+}
+
+
+def _network(name: str) -> dict[str, JsonValue]:
+    return as_object(typed(YAML(typ="base").load(NETWORKS[name].read_text(encoding="utf-8"))))
+
+
+@pytest.mark.parametrize("name", NETWORKS)
+def test_network_config(name: str) -> None:
+    """The configuration of a test network holds each value of its file, and mainnet the rest."""
+    source = _network(name)
+    mainnet = consensus.config("mainnet")
+    held = consensus.config(name)
+    assert NOT_IN_CONFIG & set(source) == {
+        "MESSAGE_DOMAIN_INVALID_SNAPPY",
+        "MESSAGE_DOMAIN_VALID_SNAPPY",
+    }
+    assert set(held) - set(source) == NOT_IN_NETWORK[name]
+    assert set(source) - set(held) - NOT_IN_CONFIG == DERIVED
+    expected = {key: value for key, value in source.items() if key in held}
+    assert {key: held[key] for key in expected} == _canonical(expected)
+    assert {key: held[key] for key in NOT_IN_NETWORK[name]} == {
+        key: mainnet[key] for key in NOT_IN_NETWORK[name]
+    }
+
+
+@pytest.mark.parametrize("name", NETWORKS)
+def test_network_derived_values(name: str) -> None:
+    """Each derived value of a network file follows from the values in Lean."""
+    source = _canonical(_network(name))
+    held = consensus.config(name)
+    preset = consensus.preset(name)
+    assert source["SECONDS_PER_SLOT"] == held["SLOT_DURATION_MS"] // 1000
+    assert source["MIN_EPOCHS_FOR_BLOCK_REQUESTS"] == (
+        consensus.compute_min_epochs_for_block_requests("fusaka", name)
+    )
+    assert source["ATTESTATION_SUBNET_PREFIX_BITS"] == (
+        (held["ATTESTATION_SUBNET_COUNT"] - 1).bit_length() + held["ATTESTATION_SUBNET_EXTRA_BITS"]
+    )
+    deneb = held["MAX_REQUEST_BLOCKS_DENEB"]
+    assert source["MAX_REQUEST_BLOB_SIDECARS"] == deneb * held["MAX_BLOBS_PER_BLOCK"]
+    assert source["MAX_REQUEST_BLOB_SIDECARS_ELECTRA"] == (
+        deneb * held["MAX_BLOBS_PER_BLOCK_ELECTRA"]
+    )
+    assert source["MAX_REQUEST_DATA_COLUMN_SIDECARS"] == deneb * preset["NUMBER_OF_COLUMNS"]
+
+
+def test_network_presets() -> None:
+    """A test network uses the mainnet preset, as its file names it."""
+    for name in NETWORKS:
+        assert _network(name)["PRESET_BASE"] == "mainnet"
+        assert consensus.preset(name) == consensus.preset("mainnet")
+
+
 def test_values_are_typed() -> None:
     """An integer comes back as an int, even past 64 bits, and a byte string as hex."""
     config = consensus.config("mainnet")

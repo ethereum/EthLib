@@ -183,6 +183,12 @@ theorem forkEpochsOrdered_mainnet : mainnet.ForkEpochsOrdered := by decide
 /-- The forks of the minimal configuration start in order. -/
 theorem forkEpochsOrdered_minimal : minimal.ForkEpochsOrdered := by decide
 
+/-- The forks of the Sepolia configuration start in order. -/
+theorem forkEpochsOrdered_sepolia : sepolia.ForkEpochsOrdered := by decide
+
+/-- The forks of the Hoodi configuration start in order. -/
+theorem forkEpochsOrdered_hoodi : hoodi.ForkEpochsOrdered := by decide
+
 /-- When the forks start in order, a later consensus fork never starts earlier. -/
 theorem activationEpoch_le_of_le (ordered : config.ForkEpochsOrdered) {earlier later : Fork}
     {start finish : Epoch} (first : config.activationEpoch earlier = some start)

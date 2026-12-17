@@ -617,5 +617,5 @@ def test_later_group_of_the_highest_era_names_the_file() -> None:
 
 
 def test_unknown_preset_is_rejected() -> None:
-    with raises(EraError, "no preset is named sepolia"):
-        decode_era("sepolia", b"")
+    with raises(EraError, "no preset is named holesky"):
+        decode_era("holesky", b"")

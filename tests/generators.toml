@@ -304,6 +304,11 @@ generator = "pyspec v1.7.0-beta.6"
 cases = ["**"]
 generator = "pyspec v1.7.0-beta.6"
 
+[[directories."tests/consensus/hoodi"]]
+cases = ["config.yaml"]
+generator = "not established"
+checked = "the consensus configuration of Hoodi, written by its maintainers; the tests compare each of its values with the Hoodi configuration in Lean, and the files record no generating tool"
+
 [[directories."tests/consensus/large_amounts"]]
 cases = ["minimal/**"]
 generator = "pyspec v1.7.0-beta.6, EthLib scenarios"
@@ -592,7 +597,7 @@ generator = "go-ethereum default genesis"
 [[directories."tests/execution/sepolia"]]
 cases = ["genesis.json", "config.yaml"]
 generator = "not established"
-checked = "the configuration files of Sepolia, written by its maintainers; the tests compare the fork times of genesis.json with the meta EIPs, and the fork hashes they give with EIP-7607, and the files record no generating tool"
+checked = "the configuration files of Sepolia, written by its maintainers; the tests compare the fork times of genesis.json with the meta EIPs, the fork hashes they give with EIP-7607, and each value of config.yaml with the Sepolia configuration in Lean, and the files record no generating tool"
 
 [[directories."tests/execution/sepolia"]]
 cases = ["terminal_header.rlp"]

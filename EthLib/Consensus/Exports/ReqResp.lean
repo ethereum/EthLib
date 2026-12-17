@@ -22,7 +22,7 @@ An unknown name, a fork with no rules yet, or an ID that names no protocol has c
 
 A protocol that the fork does not define, or one without a request, has the code of its error.
 
-A preset and a configuration are named together, by `mainnet` or `minimal`.
+A preset and a configuration are named together, by `mainnet`, `minimal`, `sepolia` or `hoodi`.
 
 A response check takes the request as SSZ bytes, and each item as the tuple of what the check reads.
 -/
