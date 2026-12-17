@@ -229,15 +229,17 @@ theorem Reachable.consistent {start : Node} (hs : start.Consistent) (hr : Reacha
 
 /-! ## The proposal -/
 
-/-- An update that answers a payload ID applies the head of its request, after the validation.
-
-The method on the validated node then applies that head. -/
+/-- An update that answers a payload ID applies the head of its request, after the validation. -/
 private theorem forkchoiceUpdatedStep_of_payloadId {status : PayloadStatus} {pid : PayloadId}
+    -- The update answers the payload ID `pid`.
     (h : (node.forkchoiceUpdatedStep version params).1 = .ok (status, some pid)) :
+    -- The parameters decode to a forkchoice state `state` and attributes.
     ∃ state attributes st, forkchoiceUpdatedParams version params = .ok (state, attributes) ∧
+      -- The method on the validated node applies the head of that state.
       Engine.forkchoiceUpdated (node.validateHead version params).transition
         (node.validateHead version params).payloadTree (node.validateHead version params).finalized
         state = .ok (st, some state.headBlockHash) ∧
+      -- The next node is the validated node with that state applied.
       (node.forkchoiceUpdatedStep version params).2 =
         (node.validateHead version params).applyForkchoice state := by
   cases hA : (node.validateHead version params).headAccepted version params
@@ -258,24 +260,25 @@ private theorem forkchoiceUpdatedStep_of_payloadId {status : PayloadStatus} {pid
   · rw [forkchoiceUpdatedStep_of_headAccepted _ _ _ hA] at h
     simp at h
 
-/-- The stored build of an update is the build on the head of the node after the build.
-
-The update answers a payload ID, with no build under it before.
-
-The node after the update has the head of the request as its head, a valid block with a state.
-
-The stored build is the build on the chain of that head, in the node after the update.
-
-It uses the attributes as the version decodes them, and the builder of the node. -/
+/-- The stored build of an update is the build on the head of the node after the build. -/
 theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : PayloadStatus}
     {pid : PayloadId} {next : Node} {stored : StoredPayload}
+    -- The update that builds answers the payload ID `pid` and gives the node `next`.
     (hStep : node.forkchoiceUpdatedBuildStep builder version params =
       (.ok (status, some pid), next))
-    (hNone : node.builds.lookup pid = none) (hStored : next.payloadStore pid = some stored) :
+    -- The node held no build under that ID before.
+    (hNone : node.builds.lookup pid = none)
+    -- The node `next` stores the build `stored` under that ID.
+    (hStored : next.payloadStore pid = some stored) :
+    -- The parameters decode to a forkchoice state and payload attributes.
     ∃ state j decoded post b, forkchoiceUpdatedParams version params = .ok (state, some j) ∧
+      -- The version decodes the attributes as `decoded`.
       payloadAttributesOfVersion version j = .ok decoded ∧
+      -- The node `next` has the head of the request as its head.
       next.forkchoice.headBlockHash = state.headBlockHash ∧
+      -- That head is a known valid block, with the state `post` after it.
       next.blocks[state.headBlockHash]? = some b ∧ b.validity = .valid post ∧
+      -- Building on the chain of `next` at that head, with attributes and builder, gives `stored`.
       buildPayloadOnChain (next.chainAt state.headBlockHash post) version decoded
         (builder decoded).1 (builder decoded).2 = .ok ⟨stored.fork, stored.built⟩ := by
   obtain ⟨state, j, decoded, post, b, hp, hd, hb, hv, -, hbuild⟩ :=
@@ -320,51 +323,52 @@ private theorem storeBuild_transition (node : Node) (builder : Builder) (version
   repeat' split
   all_goals rfl
 
-/-- The payload of an update's build, sent back for validation, is valid with its own hash.
-
-The update answers a payload ID, with no build under it before, on a consistent node.
-
-The request for that ID returns the payload, and the node does not know its block as invalid.
-
-The validation takes the payload as a consensus client sends it back, at a version of its fork.
-
-From version 5, the access list and the slot of the build come with it.
-
-From version 3, the versioned hashes of the commitments of the bundle and the beacon root follow.
-
-From version 4, the requests of the build follow.
-
-The block's parent is the head of the update.
-
-Its timestamp, RANDAO mix, withdrawals, parent beacon block root and slot are the attributes'.
-
-The attributes are those of the request, as its version decodes them, at the fork of the build.
-
-The fee recipient is not among them, since the builder may choose another one. -/
+/-- The payload of an update's build, sent back for validation, is valid with its own hash. -/
 theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadStatus}
     {pid : PayloadId} {next : Node} {setup : TrustedSetup} {version' version'' : Nat}
-    {r : GetPayloadResponse} (hc : node.Consistent)
+    {r : GetPayloadResponse}
+    -- The node is consistent: each known block is under its own hash, with sound totals.
+    (hc : node.Consistent)
+    -- The update that builds answers the payload ID `pid` and gives the node `next`.
     (hStep : node.forkchoiceUpdatedBuildStep builder version params =
       (.ok (status, some pid), next))
+    -- The node held no build under that ID before.
     (hNone : node.builds.lookup pid = none)
+    -- The request for that ID returns the response `r`, with the payload.
     (hGet : (next.getPayloadStep setup version' pid).1 = .ok r)
+    -- The version `version''` of the validation takes the fork of the build.
     (accepts : acceptsNewPayloadFork version'' r.stored.fork = true)
+    -- The node `next` does not know the block of the payload as invalid.
     (hKnown : ∀ b, next.blocks[r.payload.blockHash]? = some b → b.validity ≠ .invalid) :
+    -- The parameters of the update decode to a forkchoice state and payload attributes.
     ∃ state j decoded attributes, forkchoiceUpdatedParams version params = .ok (state, some j) ∧
+      -- The version of the update decodes the attributes as `decoded`.
       payloadAttributesOfVersion version j = .ok decoded ∧
+      -- At the fork of the build, they are the attributes `attributes`.
       PayloadAttributes.atFork decoded r.stored.fork = some attributes ∧
+      -- The block's parent is the head of the update.
       r.stored.built.block.header.parentHash = state.headBlockHash ∧
+      -- Its timestamp is that of the attributes.
       r.stored.built.block.header.timestamp.toNat = attributes.timestamp.toNat ∧
+      -- Its RANDAO mix is that of the attributes.
       r.stored.built.block.header.prevRandao = attributes.prevRandao ∧
+      -- Its withdrawals are those of the attributes.
       r.stored.built.block.withdrawals = attributes.withdrawals ∧
+      -- Its parent beacon block root is that of the attributes.
       r.stored.built.block.header.parentBeaconBlockRoot = attributes.parentBeaconBlockRoot ∧
+      -- Its slot is that of the attributes, while its fee recipient is the builder's choice.
       r.stored.built.block.header.slotNumber = attributes.slotNumber ∧
+      -- The payload, sent back at version `version''`, is valid with its own block hash.
       (next.newPayloadStep version'' (newPayloadParamsJson version'' r.payload
+        -- From Glamsterdam, the access list and the slot of the build come with it.
         (if hf : .glamsterdam ≤ r.stored.fork then
           some (r.stored.built.blockAccessList hf, r.stored.built.block.header.slotNumber hf)
         else none)
+        -- From version 3, the versioned hashes of the commitments of the bundle follow.
         (r.stored.bundle.commitments.map kzgCommitmentToVersionedHash)
+        -- From version 3, the parent beacon block root follows, or zero before Dencun.
         ((sinceValue r.stored.built.block.header.parentBeaconBlockRoot).getD 0)
+        -- From version 4, the requests of the build follow.
         r.stored.built.requests)).1 = .ok (⟨.valid, some r.payload.blockHash⟩, none) := by
   have hGet' : getPayload next.config setup next.payloadStore version' pid = .ok r := by
     rw [getPayloadStep_eq] at hGet

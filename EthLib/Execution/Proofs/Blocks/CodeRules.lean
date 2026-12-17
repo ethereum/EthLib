@@ -180,13 +180,19 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
     split <;> split <;> first | exact .inl rfl | exact .inr (.inr rfl)
 
 /-- A run of a transaction keeps the origin of the code hashes of its block. -/
-private theorem keepsCodeOrigin_runTransaction {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter] {env : BlockEnvironment fork} {block : BlockState}
+private theorem keepsCodeOrigin_runTransaction
+    -- A lawful gas meter of type `Meter`.
+    {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter]
+    -- The environment, the block state, the checked transaction, the precompiles and lifted rules.
+    {env : BlockEnvironment fork} {block : BlockState}
     {included : Transactions.Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : Transactions.LiftedRules}
     {output : Transactions.TransactionOutput}
+    -- The transaction runs on `block` and gives `output`.
     (h : Transactions.runTransaction Meter env block included tx precompiles lifted =
       .ok output) :
+    -- The final state keeps the origin of the code hashes of `block`.
     KeepsCodeOrigin (TransactionState.ofBlock block) output.state := by
   rw [Transactions.runTransaction_unfold] at h
   obtain ⟨target, -, h⟩ := Base.bind_ok_iff.mp h
@@ -438,18 +444,23 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
 
 /-! ## The block -/
 
-/-- Each code that a block changes meets the rules of its fork.
-
-From Pectra, it may also be a delegation indicator.
-
-An account changes its code when it is new, or when its code hash differs from the one before. -/
-theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
+/-- Each code that a block changes meets the rules of its fork. -/
+theorem stateTransition_codeRules
+    -- The chain, the fork, the block, the seal flag and the post state.
+    {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
-    (h : stateTransition chain block checkSeal = .ok post) {address : Address} {account : Account}
+    -- The block passes the transition.
+    (h : stateTransition chain block checkSeal = .ok post)
+    -- An address and an account.
+    {address : Address} {account : Account}
+    -- After the block, the address holds `account`.
     (hpost : post.getAccountOptional address = some account)
+    -- The account is new, or its code hash differs from the one before the block.
     (changed : ∀ before, chain.state.getAccountOptional address = some before →
       before.codeHash ≠ account.codeHash)
+    -- The code of `account` after the block is `code`.
     {code : ByteArray} (hcode : post.getCode account.codeHash = .ok code) :
+    -- That code meets the rules of a deployed code, or from Pectra is a delegation indicator.
     TxCodeRules fork code := by
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk

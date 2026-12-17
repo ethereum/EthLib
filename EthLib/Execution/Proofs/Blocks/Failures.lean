@@ -411,18 +411,18 @@ end BodyLeaves
 
 /-- The transition of a block fails only with errors of a property when its body does. -/
 theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block fork Transaction}
+    -- The seal flag, and the property of errors.
     {checkSeal : Bool} {P : BlockError → Prop}
     -- The property must hold for every error that is no abort, no state error and no failed call.
     (plain : ∀ e, (∀ x, e ≠ .aborted x) → (∀ x, e ≠ .state x) →
-      -- It need not hold for a failed system call or a transaction kept out of the block.
-      --
-      -- The checks never give one, so only the body must meet it there.
+      -- A failed system call or an excluded transaction is exempt: only the body gives one.
       (∀ a x, e ≠ .systemCallFailed a x) → (∀ i x, e ≠ .invalidTransaction i x) → P e)
     -- It must hold for the abort from Hegotá on, for a fork whose rules are not yet specified.
     (hegota : .hegota ≤ fork → P (.aborted (.forkNotYetSpecified fork)))
     -- The body must meet it in the environment from the header and each list of recent hashes.
     (body : ∀ hashes, ErrorsMeet P (applyBody chain.config
       (blockEnvironment chain.config hashes block.header) block ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+    -- Every error of the transition of the block meets the property.
     ErrorsMeet P (stateTransition chain block checkSeal) := by
   have other : ∀ {β : Type} {x : Except BlockError β}, ErrorsMeet Plain x → ErrorsMeet P x :=
     fun hx e h => plain e (hx e h).1 (hx e h).2.1 (hx e h).2.2.1 (hx e h).2.2.2
@@ -583,19 +583,21 @@ theorem withdrawalState_ne_error {block : BlockState} {withdrawals : List Withdr
     withdrawalState fork block withdrawals ≠ .error e :=
   foldlM_ne_error_of_step (fun _ _ h => ne _ (TransactionState.error_createEther h)) _ _
 
-/-- The system calls at the start of a block never fail with a given error of the state.
-
-No call and no join may fail with it, from a block state that holds an invariant.
-
-Each call, followed by its join, must keep the invariant. -/
+/-- The system calls at the start of a block never fail with a given error of the state. -/
 theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Hash32}
+    -- The body before the calls, the error of the state, and an invariant of block states.
     {body : BodyState} {e : State.StateError} (Inv : BlockState → Prop)
+    -- No system call from a block state that holds the invariant fails with the error.
     (call : ∀ block target data, Inv block → systemCall env block target data ≠ .error (.state e))
+    -- No join of the state after such a call fails with the error.
     (join : ∀ (b : BodyState) target data out, Inv b.block →
       systemCall env b.block target data = .ok out → b.join out.state ≠ .error e)
+    -- Each such call, followed by its join, keeps the invariant.
     (keep : ∀ (b b' : BodyState) target data out, Inv b.block →
       systemCall env b.block target data = .ok out → b.join out.state = .ok b' → Inv b'.block)
+    -- The block state of the body before the calls holds the invariant.
     (start : Inv body.block) :
+    -- The system calls at the start of the block do not fail with the error.
     startSystemCalls env parentHash body ≠ .error (.state e) := by
   -- The second call, from the body that the first one leaves.
   have second : ∀ mid : BodyState, Inv mid.block →

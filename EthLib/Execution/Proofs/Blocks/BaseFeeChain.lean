@@ -116,22 +116,29 @@ theorem ChainRun.header_hash_eq_parentHash {chain : BlockChain}
       simp only [List.getElem?_cons_succ] at hAt hNext
       exact ih hAt hNext
 
-/-- A block of a run that passes its transition has a header hash under size bounds.
-
-Its number and gas limit, and before Paris its difficulty, must be below `2^256`.
-
-From London, the base fee that the chain gives the first block of the run must be too.
-
-The bounds add something only for the last block of the run. -/
-theorem ChainRun.header_hash_exists_ok {chain : BlockChain}
-    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+/-- A block of a run that passes its transition has a header hash under size bounds. -/
+theorem ChainRun.header_hash_exists_ok
+    -- The chain and the blocks of the run.
+    {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)}
+    -- Each block passes its transition on the chain after the blocks before it.
+    (run : ChainRun chain blocks)
+    -- An index, and the fork and the block there.
     {i : Nat} {fork : Fork} {block : Block fork Transaction}
+    -- When the block is from London, the chain gives the first block a base fee below `2^256`.
     (first : .london ≤ fork → ∀ last, chain.recent.getLast? = some last →
       expectedBaseFeeAcross last.header < 2 ^ 256)
+    -- The block at index `i` of the run is `block`, at `fork`.
     (hAt : blocks[i]? = some ⟨fork, block⟩)
-    (number : block.header.number < 2 ^ 256) (gasLimit : block.header.gasLimit < 2 ^ 256)
+    -- The number of the block is below `2^256`.
+    (number : block.header.number < 2 ^ 256)
+    -- The gas limit of the block is below `2^256`.
+    (gasLimit : block.header.gasLimit < 2 ^ 256)
+    -- Before Paris, the difficulty of the block is below `2^256`.
     (difficulty : fork < .paris → block.header.difficulty < 2 ^ 256) :
+    -- The header of the block has a hash `digest`.
     ∃ digest, block.header.hash = .ok digest := by
+  -- The bounds add something only for the last block of the run.
   obtain ⟨_, _, _, transition⟩ := run.exists_stateTransition hAt
   obtain ⟨steps, -⟩ := stateTransition_steps transition
   obtain ⟨_, _, _, header⟩ := checkBlock_checkHeaderWithoutSeal steps.checksOk

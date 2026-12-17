@@ -102,18 +102,24 @@ theorem mem_accountReads_systemCall {env : BlockEnvironment fork} {block : Block
     cases h
     exact mem_accountReads_processMessageCall ho
 
-/-- A system call with its reads in the sets gives the same output on an agreeing block state.
-
-The two outputs differ only in their states, which agree.
-
-The sets must cover the first block state. -/
-theorem systemCall_agrees {env : BlockEnvironment fork} {block other : BlockState}
-    {target : Address} {data : ByteArray} (covers : CoversBlock block account code)
+/-- A system call with its reads in the sets gives the same output on an agreeing block state. -/
+theorem systemCall_agrees
+    -- The environment, two block states, the target and the data of the call.
+    {env : BlockEnvironment fork} {block other : BlockState}
+    {target : Address} {data : ByteArray}
+    -- The code set holds the code hash, in `block`, of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The two block states agree on the three sets.
     (hagree : BlockState.AgreesOn account slot code block other)
+    -- The call on `block` gives `out`.
     {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
+    -- Every account and storage read that the state of `out` records is in the sets.
     (hreads : ReadsIn account slot out.state) :
+    -- The same call on `other` gives an output `out'`, as follows.
     ∃ out', systemCall env other target data = .ok out' ∧
+      -- The output `out'` is `out` with the state of `out'`.
       out' = { out with state := out'.state } ∧
+      -- The two final states agree on the three sets.
       AgreesOn account slot code out.state out'.state := by
   rw [systemCall_unfold] at h ⊢
   split at h <;>
@@ -129,20 +135,24 @@ theorem systemCall_agrees {env : BlockEnvironment fork} {block other : BlockStat
     subst hsame
     exact ⟨_, by rw [ho']; rfl, rfl, hag⟩
 
-/-- A system call that must succeed, with its reads in the sets, succeeds alike elsewhere.
-
-The other block state must agree with the first on the sets.
-
-The two outputs differ only in their states, which agree.
-
-The sets must cover the first block state. -/
-theorem checkedSystemCall_agrees {env : BlockEnvironment fork} {block other : BlockState}
-    {target : Address} {data : ByteArray} (covers : CoversBlock block account code)
+/-- A system call that must succeed, with its reads in the sets, succeeds alike elsewhere. -/
+theorem checkedSystemCall_agrees
+    -- The environment, two block states, the target and the data of the call.
+    {env : BlockEnvironment fork} {block other : BlockState}
+    {target : Address} {data : ByteArray}
+    -- The code set holds the code hash, in `block`, of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The two block states agree on the three sets.
     (hagree : BlockState.AgreesOn account slot code block other)
+    -- The call on `block` gives `out`.
     {out : SystemCallOutput} (h : checkedSystemCall env block target data = .ok out)
+    -- Every account and storage read that the state of `out` records is in the sets.
     (hreads : ReadsIn account slot out.state) :
+    -- The same call on `other` gives an output `out'`, as follows.
     ∃ out', checkedSystemCall env other target data = .ok out' ∧
+      -- The output `out'` is `out` with the state of `out'`.
       out' = { out with state := out'.state } ∧
+      -- The two final states agree on the three sets.
       AgreesOn account slot code out.state out'.state := by
   rw [checkedSystemCall_unfold] at h ⊢
   obtain ⟨c, hc, h⟩ := bind_ok_iff.mp h

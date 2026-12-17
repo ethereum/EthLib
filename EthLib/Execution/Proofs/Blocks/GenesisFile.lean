@@ -52,15 +52,23 @@ private theorem readAlloc_ok {accounts : Std.TreeMap.Raw String Json} {state : S
       rw [h]
 
 /-- The state of an allocation holds the account and storage of each key, and a code under its hash.
-
-That code has the code hash of the key. -/
+-/
 theorem readAlloc_accounts {accounts : Std.TreeMap.Raw String Json} {state : State.State}
-    (h : readAlloc (.obj accounts) = .ok state) (key : String) (account : Json)
+    -- The allocation, an object of accounts by key, reads to the state.
+    (h : readAlloc (.obj accounts) = .ok state)
+    -- A key, and an account in JSON.
+    (key : String) (account : Json)
+    -- The allocation holds that account under that key.
     (hmem : (key, account) ∈ accounts.toList) :
+    -- The account under the key reads to an entry.
     ∃ entry, readAccount key account = .ok entry ∧
+      -- The state holds an account at the address of the entry: its nonce, balance and code hash.
       state.accounts[entry.address]? = some ⟨entry.nonce, entry.balance, keccak256 entry.code⟩ ∧
+      -- The state holds the storage of the entry at its address.
       state.storage[entry.address]? = some (.ofList entry.storage) ∧
+      -- The state holds a code under the hash of the code of the entry.
       ∃ code, state.code[show Hash32 from keccak256 entry.code]? = some code ∧
+        -- That code has the code hash of the entry.
         keccak256 code = keccak256 entry.code := by
   obtain ⟨entries, hm, ho⟩ := readAlloc_ok h
   obtain ⟨entry, hentry, hre⟩ := exists_mem_of_mapM_ok hm hmem

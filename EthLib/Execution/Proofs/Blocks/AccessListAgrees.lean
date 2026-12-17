@@ -65,16 +65,19 @@ private theorem BlockAccessList.Covers.readsIn {bal : BlockAccessList} {tx : Tra
     exact h.keyRead address keys key hkeys
       (by simpa [Std.ExtTreeMap.getD_eq_getD_getElem?, hkeys] using hkey)
 
-/-- A transaction accepted on one state is accepted alike on a state with the same sender.
-
-That state must hold the same account at the sender, and the same code under its code hash. -/
+/-- A transaction accepted on one state is accepted alike on a state with the same sender. -/
 private theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
+    -- The environment, the block gas used so far, the two states, the transaction and its result.
     {env : BlockEnvironment fork} {used : BlockGas} {state other : TransactionState}
     {tx : Transaction} {included : Included}
+    -- The transaction is accepted on `state`, with the result `included`.
     (h : checkInclusion chainId env used state tx = .ok included)
+    -- The other state holds the same account at the sender.
     (hAccount : other.getAccount included.sender = state.getAccount included.sender)
+    -- It holds the same code under the code hash of that account.
     (hCode : other.getCode (state.getAccount included.sender).codeHash =
       state.getCode (state.getAccount included.sender).codeHash) :
+    -- The transaction is accepted on the other state, with the same result.
     checkInclusion chainId env used other tx = .ok included := by
   obtain ⟨run, rfl⟩ := checkInclusion_steps h
   -- The other state keeps the account of the sender.
@@ -89,35 +92,44 @@ private theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
     codeOk := by rw [hAccount', hCode']; exact run.codeOk
     eoaOk := hAccount' ▸ run.eoaOk }
 
-/-- From Glamsterdam, each transaction of a block that passes depends only on what its list names.
-
-From Hegotá the transition is not yet specified, so this holds from Glamsterdam up to Hegotá. -/
+/-- From Glamsterdam, each transaction of a passing block depends only on what its list names. -/
 theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
+    -- The block, whether its proof of work is checked, and the state after it.
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
-    (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
+    -- The fork is Glamsterdam or later.
+    (hFork : .glamsterdam ≤ fork)
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition goes through the steps below.
     ∃ hashes env output body,
+      -- The hashes of the blocks before it come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
+      -- The environment is that of the header, with those hashes.
       env = blockEnvironment chain.config hashes block.header ∧
+      -- The body runs on the state of the chain with no writes yet, with the output `output`.
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
+      -- The system calls at the start run on that state, and leave the body `body`.
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
-      -- The transaction at index `i`, from 0, runs after the system calls.
-      --
-      -- It also runs after the transactions before it.
+      -- Take the transaction at index `i`, from 0.
       ∀ i (hi : i < block.transactions.length), ∃ before included out,
+        -- The transactions before it run after the system calls, and leave the body `before`.
         applyTransactions env body (block.transactions.take i) = .ok before ∧
+        -- The transaction is accepted on the block state of `before`.
         checkInclusion env.chainId env before.gas (.ofBlock before.block)
           block.transactions[i] = .ok included ∧
+        -- It runs on that block state, with the output `out`.
         processTransaction env before.block included block.transactions[i] = .ok out ∧
         -- Take another block state that agrees with the state before it on what the list names.
         ∀ other, BlockState.AgreesOnList output.body.builder.build before.block other →
           -- The transaction is accepted alike there.
           checkInclusion env.chainId env before.gas (.ofBlock other) block.transactions[i] =
             .ok included ∧
+          -- It runs there too, with the output `out'`.
           ∃ out', processTransaction env other included block.transactions[i] = .ok out' ∧
-            -- It gives the same gas used, block gas, logs and error.
+            -- That output is the same as `out` in every field but the state.
             out' = { out with state := out'.state } ∧
             -- It leaves a state that agrees on what the list names, with the same tracker.
             TransactionState.AgreesOnList output.body.builder.build before.block
@@ -135,64 +147,88 @@ theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
   exact processTransaction_agrees hParis ⟨fun address h => ⟨address, h, rfl⟩⟩ hagree hRun
     hCovers.readsIn
 
-/-- From Glamsterdam, the calls of a block that passes depend only on what its list names.
-
-They are the two system calls at the start, the withdrawals and each call to a request contract.
-
-From Hegotá the transition is not yet specified, so this holds from Glamsterdam up to Hegotá. -/
+/-- From Glamsterdam, the calls of a block that passes depend only on what its list names. -/
 theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
+    -- The block, whether its proof of work is checked, and the state after it.
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
-    (hFork : .glamsterdam ≤ fork) (h : stateTransition chain block checkSeal = .ok post) :
+    -- The fork is Glamsterdam or later.
+    (hFork : .glamsterdam ≤ fork)
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition goes through the steps below.
     ∃ hashes env output body txOutput withdrawn,
+      -- The hashes of the blocks before it come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
+      -- The environment is that of the header, with those hashes.
       env = blockEnvironment chain.config hashes block.header ∧
+      -- The body runs on the state of the chain with no writes yet, with the output `output`.
       applyBody chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
       -- The list is the one whose hash the header commits to.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
+      -- The two system calls at the start run as below.
       (∃ out mid out',
+        -- The call to the beacon roots contract runs on that state, with the output `out`.
         systemCall env ⟨chain.state, ∅, ∅, ∅, ∅⟩ BEACON_ROOTS_ADDRESS
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
+        -- Its state joins the body, which gives the body `mid`.
         (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).join out.state = .ok mid ∧
+        -- The call to the history storage contract runs on the block state of `mid`.
         systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
-        -- Take a block state that agrees with that of each system call on what the list names.
-        --
-        -- A system call gives the same output there.
-        --
-        -- It leaves a state that agrees on what the list names.
+        -- Take a block state that agrees with the one of the first call on what the list names.
         (∀ other,
           BlockState.AgreesOnList output.body.builder.build ⟨chain.state, ∅, ∅, ∅, ∅⟩ other →
+          -- The first call runs there too, with the output `o`.
           ∃ o, systemCall env other BEACON_ROOTS_ADDRESS
               ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
-              .ok o ∧ o = { out with state := o.state } ∧
+              .ok o ∧
+            -- It returns the same data and error.
+            o = { out with state := o.state } ∧
+            -- It leaves a state that agrees on what the list names.
             TransactionState.AgreesOnList output.body.builder.build ⟨chain.state, ∅, ∅, ∅, ∅⟩
               out.state o.state) ∧
+        -- Take a block state that agrees with the one of the second call on what the list names.
         ∀ other, BlockState.AgreesOnList output.body.builder.build mid.block other →
+          -- The second call runs there too, with the output `o`.
           ∃ o, systemCall env other HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
-              .ok o ∧ o = { out' with state := o.state } ∧
+              .ok o ∧
+            -- It returns the same data and error.
+            o = { out' with state := o.state } ∧
+            -- It leaves a state that agrees on what the list names.
             TransactionState.AgreesOnList output.body.builder.build mid.block out'.state o.state) ∧
+      -- The system calls at the start run on the state of the chain, and leave the body `body`.
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
+      -- The transactions run after them, with the output `txOutput`.
       applyTransactions env body block.transactions = .ok txOutput ∧
+      -- The withdrawals run as below.
       (∃ tx,
+        -- They run on the block state after the transactions, and leave the state `tx`.
         withdrawalState fork txOutput.body.block
           (block.withdrawals (Nat.le_trans (by decide) hFork)) = .ok tx ∧
+        -- That state joins the body at the position after the transactions, giving `withdrawn`.
         (txOutput.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn ∧
-        -- The withdrawals give a state that agrees on what the list names.
+        -- Take a block state that agrees with the one they ran on, on what the list names.
         ∀ other, BlockState.AgreesOnList output.body.builder.build txOutput.body.block other →
+          -- The withdrawals run there too, and leave the state `tx'`.
           ∃ tx', withdrawalState fork other
               (block.withdrawals (Nat.le_trans (by decide) hFork)) = .ok tx' ∧
+            -- That state agrees with `tx` on what the list names.
             TransactionState.AgreesOnList output.body.builder.build txOutput.body.block tx tx') ∧
+      -- Take the request contract at index `j`, from 0.
       ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
+        -- The calls to the request contracts before it run after the withdrawals.
         ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
+        -- The call to it, with no data, runs after them and succeeds, with the output `out`.
         checkedSystemCall env mid.1.block (requestContracts fork)[j].2 .empty = .ok out ∧
-        -- A call to a request contract gives the same output there.
-        --
-        -- It leaves a state that agrees on what the list names.
+        -- Take a block state that agrees with the one of that call on what the list names.
         ∀ other, BlockState.AgreesOnList output.body.builder.build mid.1.block other →
+          -- The call runs there too and succeeds, with the output `o`.
           ∃ o, checkedSystemCall env other (requestContracts fork)[j].2 .empty = .ok o ∧
+            -- It returns the same data and error.
             o = { out with state := o.state } ∧
+            -- It leaves a state that agrees on what the list names.
             TransactionState.AgreesOnList output.body.builder.build mid.1.block
               out.state o.state := by
   obtain ⟨hashes, env, output, body, txOutput, withdrawn, hHashes, hEnv, hOutput, hBal,

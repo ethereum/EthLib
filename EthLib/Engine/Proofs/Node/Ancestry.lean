@@ -344,20 +344,23 @@ theorem Keeps.chainAt_eq {later : Node} {root hash : Hash32} {s : Execution.Stat
     (after : Execution.State.State) : later.chainAt hash after = node.chainAt hash after := by
   simp only [chainAt, hk.config, hk.recentTo_eq hv hRoot hs]
 
-/-- The chain that ends at a valid block, with any state after it, is the same in later nodes.
-
-The nodes are reached from a starting block.
-
-It assumes that the last node knows no block under the parent hash of the starting block.
-
-Such a block would close a cycle of block hashes. -/
+/-- The chain that ends at a valid block, with any state after it, is the same in later nodes. -/
 theorem Reachable.chainAt_eq {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start later : Node}
     {hash : Hash32} {state : Execution.State.State}
+    -- The node `start` knows only the block `anchor`, valid with the state `post`, as its head.
     (hStart : Node.ofAnchor config transition anchor post total = some start)
-    (hr : Reachable start node) (hLater : Reachable node later)
+    -- The steps reach `node` from `start`.
+    (hr : Reachable start node)
+    -- The steps reach `later` from `node`.
+    (hLater : Reachable node later)
+    -- The node `later` knows no block under the parent hash of `anchor`, which would close a cycle.
     (hRoot : later.blocks[anchor.header.parentHash]? = none)
-    (hValid : node.validPostState hash = some state) (after : Execution.State.State) :
+    -- The node `node` knows the block `hash` as valid, with the state `state` after it.
+    (hValid : node.validPostState hash = some state)
+    -- The state `after` is any state after the block.
+    (after : Execution.State.State) :
+    -- The chain that ends at the block, with that state, is the same in both nodes.
     later.chainAt hash after = node.chainAt hash after := by
   exact hLater.keeps.chainAt_eq (hr.validParents (validParents_of_ofAnchor hStart)) hRoot hValid
     after

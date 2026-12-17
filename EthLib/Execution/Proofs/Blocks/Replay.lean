@@ -351,11 +351,22 @@ theorem applyBody_sender_nonceAbove {config : ChainConfig} {env : BlockEnvironme
 
 /-- Of two transactions of one sender in a body, the later one has the higher nonce. -/
 theorem applyBody_nonce_lt {config : ChainConfig} {env : BlockEnvironment fork}
+    -- The block, the block state at the start of its body, its output, and a sender.
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
-    {sender : Address} (h : applyBody config env block start = .ok output) {i i' : Nat}
-    (lt : i < i') (hi' : i' < block.transactions.length)
+    {sender : Address}
+    -- The body of the block runs from the start state to the output.
+    (h : applyBody config env block start = .ok output)
+    -- Two positions of transactions.
+    {i i' : Nat}
+    -- The first position is before the second.
+    (lt : i < i')
+    -- The second position is within the transactions of the block.
+    (hi' : i' < block.transactions.length)
+    -- The transaction at the first position recovers to the sender.
     (hs : recoverSender fork (block.transactions[i]'(Nat.lt_trans lt hi')) = .ok sender)
+    -- The transaction at the second position recovers to the same sender.
     (hs' : recoverSender fork block.transactions[i'] = .ok sender) :
+    -- The nonce of the first transaction is less than that of the second.
     (block.transactions[i]'(Nat.lt_trans lt hi')).nonce.toNat <
       block.transactions[i'].nonce.toNat := by
   obtain ⟨_, _, -, htxs, -⟩ := applyBody_split h

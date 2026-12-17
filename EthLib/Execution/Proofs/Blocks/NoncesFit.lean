@@ -192,31 +192,39 @@ private theorem toNat_ofNat_nonce {state : State} (hfit : state.NoncesFit) (addr
   unfold MAX_NONCE at hle
   omega
 
-/-- From Glamsterdam, the list that a block commits to gives each nonce after the block.
-
-The hypotheses are those of the rebuild of the state after the block.
-
-The state before the block must also hold every nonce at most `2^64 - 1`.
-
-The list holds a nonce in 64 bits, and the bound before and after the block makes that lossless. -/
+/-- From Glamsterdam, the list that a block commits to gives each nonce after the block. -/
 theorem stateTransition_rebuild_nonce {chain : BlockChain} {block : Block fork Transaction}
+    -- The seal flag, the state after, and the two properties of the rebuild of the state.
     {checkSeal : Bool} {post : State} {P : BlockState → Prop} {W : Address → Prop}
+    -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
+    -- The calls keep the property, and the builder follows each call whose wipes `W` allows.
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
       KeepsFollowable (blockEnvironment chain.config hashes block.header) P W)
+    -- The state before the block has that property.
     (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    -- `W` holds at each address whose storage the body wipes.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
       ∀ address ∈ output.block.storageClears, W address)
-    (hfit : chain.state.NoncesFit) (h : stateTransition chain block checkSeal = .ok post) :
+    -- The state before the block holds every nonce at most `2^64 - 1`.
+    (hfit : chain.state.NoncesFit)
+    -- The block passes its transition, with the state `post` after it.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- There are hashes of recent blocks and an output of the body.
     ∃ hashes output,
+      -- The chain gives those hashes of its recent blocks.
       recentHashes chain.recent = .ok hashes ∧
+      -- The body runs from the state before the block, with an output.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+      -- The hash in the header is the hash of the list that the builder built after the body.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
+      -- Each nonce after the block is its last change in that list, or else its nonce before.
       ∀ address,
+        -- The list holds a nonce in 64 bits, which loses nothing for nonces at most `2^64 - 1`.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
           UInt64.toNat (output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce)) :=
