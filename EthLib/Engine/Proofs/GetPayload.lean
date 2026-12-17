@@ -554,8 +554,7 @@ theorem getPayloadResultOfJson_json {r : GetPayloadResponse}
 
 /-! ## The payload sent back -/
 
-/-- The payload of a response, sent back to `engine_newPayload`, passes the checks of the method.
--/
+/-- The payload of a response passes the checks of `engine_newPayload` when sent back to it. -/
 theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
     -- The method returns `r` for the ID.
     (h : getPayload config setup store version id = .ok r)
@@ -565,7 +564,7 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
     (accepts : acceptsNewPayloadFork version' r.stored.fork = true) :
     -- The checks of `engine_newPayload` run on its parameters, written with the payload.
     checkNewPayload config version' (newPayloadParamsJson version' r.payload
-        -- The access list and the slot of the build go from Glamsterdam, which version 5 takes.
+        -- From Glamsterdam, the parameters hold the access list and the slot of the build.
         (if hf : .glamsterdam ≤ r.stored.fork then
           some (r.stored.built.blockAccessList hf, r.stored.built.block.header.slotNumber hf)
         else none)

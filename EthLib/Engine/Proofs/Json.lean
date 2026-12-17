@@ -330,8 +330,7 @@ theorem anyPayload_executionPayloadJson {fork : Fork} (p : ExecutionPayload fork
   obtain ⟨fs, hfs, hp⟩ := fields_mkObj "payload" (names_distinct p) (fields_present p)
   exact anyPayload_of_perm p extra hfs hp
 
-/-- The object of a payload of version 4 from Dencun on, and that object without its two new fields.
--/
+/-- The object of a payload of version 4 from Dencun on, and that object without its new fields. -/
 private theorem fields_executionPayloadV4Json {fork : Fork} (p : ExecutionPayload fork)
     -- An access list and a slot number.
     (blockAccessList : ByteArray) (slotNumber : UInt64)

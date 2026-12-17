@@ -317,7 +317,7 @@ theorem params_of_checkNewPayload_ok {config : ChainConfig} {version : Nat} {par
 
 /-! ## A payload that fails the checks -/
 
-/-- The status of a payload that fails the checks, by its version and its reason. -/
+/-- When the checks fail, the latest valid hash is null; the version and reason set the status. -/
 private theorem status_cases_of_checkNewPayload {config : ChainConfig} {version : Nat}
     -- The parameters, the status and the reason of the failure.
     {params : Lean.Json} {status : PayloadStatus} {reason : PayloadError}
@@ -425,7 +425,7 @@ theorem of_newPayloadOnChain_some {transition : TransitionConfiguration}
     status.status = .valid ∧
       -- The payload passed the checks before execution, as a checked block.
       ∃ checked, checkNewPayload chain.config version params = .ok (.ok checked) ∧
-        -- The block passed the transition, without the proof of work check, to that state.
+        -- The block passed the transition, without the seal check, to that state.
         stateTransition chain checked.block false = .ok post ∧
         -- The block given back has the fork and the header of the checked block, with no ommers.
         block = ⟨checked.fork, checked.block.header, []⟩ := by
@@ -632,12 +632,12 @@ theorem newPayloadOnChain_of_stateTransition_ok {transition : TransitionConfigur
     (hHash : parent.header.hash = .ok checked.block.header.parentHash)
     -- The parent passes the terminal block check.
     (hTerminal : passesTerminalCheck transition totalDifficulty parent = true)
-    -- The block passes the transition, without the proof of work check, to the state `post`.
+    -- The block passes the transition, without the seal check, to the state `post`.
     (hRun : stateTransition chain checked.block false = .ok post) :
-    -- The status is valid, with the block hash of the payload as its latest valid hash.
+    -- The status is valid, with the block hash of the payload as latest valid hash, and no reason.
     newPayloadOnChain transition totalDifficulty chain version params =
       .ok (⟨.valid, checked.block.header.hash.toOption⟩, none,
-        -- No reason comes, and the method gives back the block, with no ommers, and `post`.
+        -- The method gives back the block, with no ommers, and the state `post`.
         some (⟨checked.fork, checked.block.header, []⟩, post)) := by
   simp [newPayloadOnChain, hCheck, hParent, hHash, hTerminal, hRun, bind, Except.bind, pure,
     Except.pure, Except.toOption]
@@ -658,11 +658,11 @@ theorem newPayloadOnChain_of_stateTransition_error {transition : TransitionConfi
     (hHash : parent.header.hash = .ok checked.block.header.parentHash)
     -- The parent passes the terminal block check.
     (hTerminal : passesTerminalCheck transition totalDifficulty parent = true)
-    -- The block fails the transition, without the proof of work check, with the error `e`.
+    -- The block fails the transition, without the seal check, with the error `e`.
     (hRun : stateTransition chain checked.block false = .error e)
     -- The error is not an abort.
     (hAbort : ∀ cause, e ≠ .aborted cause) :
-    -- The status is invalid, with the parent hash, or zero for a parent before Paris.
+    -- The status is invalid; its latest valid hash is the parent hash, or zero before Paris.
     newPayloadOnChain transition totalDifficulty chain version params =
       .ok (⟨.invalid, some (if parent.fork < .paris then 0 else checked.block.header.parentHash)⟩,
         -- The reason carries the error `e`, and no block or state comes.
@@ -869,7 +869,7 @@ theorem extraData_le_of_newPayloadParams_json {fork : Fork} {version : Nat}
     {payload : ExecutionPayload fork} {amsterdam : Option (ByteArray × UInt64)}
     -- The versioned hashes, the parent beacon block root and the request lists.
     {hashes : List VersionedHash} {beaconRoot : Hash32} {requests : List ByteArray}
-    -- The access list and the slot, which make the structure of version 4, come exactly from 5.
+    -- The access list and the slot, of structure version 4, are given exactly from version 5.
     (five : amsterdam.isSome ↔ 5 ≤ version)
     -- When they are given, the fork of the payload is from Dencun on.
     (dencun : amsterdam.isSome → .dencun ≤ fork)

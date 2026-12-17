@@ -137,7 +137,7 @@ private theorem json_route
       checkNewPayload config (newPayloadVersion fork) params = .ok (.ok checked) →
       -- The request lists of `r`, as the beacon chain makes them, are some `requests`.
       ∃ requests, r.requestsList = .ok requests ∧
-        -- The block of the payload of `r`, with its parent root and those lists, is that block.
+        -- The payload of `r`, with its parent beacon root and those lists, has that block.
         payloadBlock config r.executionPayload r.parentBeaconBlockRoot requests =
           some ⟨checked.fork, checked.block⟩ ∧
         -- From Dencun, the block's blob versioned hashes are the hashes that `r` expects.
@@ -299,7 +299,7 @@ private theorem json_route
 theorem newPayloadOnChain_valid_iff_accepts
     -- A transition configuration and the total difficulty of the last block of the chain.
     {transition : TransitionConfiguration} {totalDifficulty : Nat}
-    -- A chain; without the parent of the payload as its last block, both routes refuse `r`.
+    -- A chain of the execution layer.
     {chain : BlockChain}
     -- A payload request `r` of the beacon chain.
     {r : Consensus.NewPayloadRequest preset fork}
@@ -313,10 +313,11 @@ theorem newPayloadOnChain_valid_iff_accepts
         -- The method on the chain, at the version the beacon chain calls, answers `params`.
         newPayloadOnChain transition totalDifficulty chain (newPayloadVersion fork) params =
           .ok answer ∧
-        -- Its status is valid; without the parent, it is syncing or a check refuses `params`.
+        -- Its status is valid.
         answer.1.status = .valid) ↔
-      -- The model of the execution layer accepts `r`; without the parent, its transition fails.
+      -- The model of the execution layer accepts `r`.
       (executionEngine chain).verifyAndNotifyNewPayload r = .ok true := by
+  -- Without the parent as last block, the method is syncing or refuses, and the transition fails.
   constructor
   · -- A valid answer comes from a block that passed the checks and the state transition.
     rintro ⟨params, ⟨status, reason, next⟩, hJson, hRun, hValid⟩
@@ -364,7 +365,7 @@ theorem payloadBlock_of_checkNewPayload
     (hJson : newPayloadRequestJson r = some params)
     -- The checks of the version, before execution, give the block `checked` from `params`.
     (hCheck : checkNewPayload config (newPayloadVersion fork) params = .ok (.ok checked)) :
-    -- The checks read the request lists of `r`, as the beacon chain makes them.
+    -- The request lists of `r`, as the beacon chain makes them, are some `requests`.
     ∃ requests, r.requestsList = .ok requests ∧
       -- The block of the payload of `r`, with its parent beacon root and those lists, is `checked`.
       payloadBlock config r.executionPayload r.parentBeaconBlockRoot requests =

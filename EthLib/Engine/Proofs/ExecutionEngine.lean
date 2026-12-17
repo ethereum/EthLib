@@ -190,7 +190,7 @@ theorem executionEngine_accepts_iff
         -- From Dencun, the blob transactions of `b` carry the versioned hashes of the request.
         (∀ deneb : .dencun ≤ fork, b.blobVersionedHashes =
           (request.versionedHashes deneb).data.toList) ∧
-        -- The block passes the state transition of the chain, without a seal check.
+        -- The block passes the state transition of the chain, without the seal check.
         ∃ post, stateTransition chain b (checkSeal := false) = .ok post := by
   unfold executionEngine
   rw [Consensus.ExecutionEngine.verifyAndNotifyNewPayload_default,
@@ -234,11 +234,11 @@ theorem executionEngine_accepts_newPayloadRequest_iff
         ∃ f b, payloadBlock chain.config (body.executionPayload bellatrix)
             -- From Dencun, the block reads the parent root of the state's latest block header.
             (fun _ => state.latestBlockHeader.parentRoot) requests = some ⟨f, b⟩ ∧
-          -- From Dencun, the blob hashes of `b` are those of the commitments, in their order.
+          -- From Dencun, the versioned hashes of `b` are those of the commitments, in their order.
           (∀ deneb : .dencun ≤ fork, b.blobVersionedHashes =
             (body.blobKzgCommitments ⟨deneb, bellatrix.2⟩).data.toList.map
               Consensus.commitmentVersionedHash) ∧
-          -- The block passes the state transition of the chain, without a seal check.
+          -- The block passes the state transition of the chain, without the seal check.
           ∃ post, stateTransition chain b (checkSeal := false) = .ok post := by
   rw [executionEngine_accepts_iff]
   simp only [Consensus.NewPayloadRequest.requestsList_eq_ok_iff]
@@ -365,13 +365,13 @@ theorem executionEngine_accepts_iff_of_gloas
     (executionEngine chain).verifyAndNotifyNewPayload request = .ok true ↔
       -- The request lists are well formed, as `requests`, and some Glamsterdam block `b` exists.
       ∃ requests, request.requestsList = .ok requests ∧ ∃ b : Block .glamsterdam Transaction,
-        -- The block of the payload is `b` at Glamsterdam; from Hegotá no payload has a block.
+        -- The block of the payload is `b` at Glamsterdam.
         payloadBlock chain.config request.executionPayload request.parentBeaconBlockRoot
           requests = some ⟨.glamsterdam, b⟩ ∧
         -- The blob transactions of `b` carry the versioned hashes of the request, in order.
         b.blobVersionedHashes =
           (request.versionedHashes (Nat.le_trans (by decide) gloas)).data.toList ∧
-        -- The block passes the state transition of the chain, without a seal check.
+        -- The block passes the state transition of the chain, without the seal check.
         ∃ post, stateTransition chain b (checkSeal := false) = .ok post := by
   rw [executionEngine_accepts_iff]
   constructor
@@ -551,7 +551,7 @@ theorem envelopeBlockHash_eq_of_toBlockUnchecked
     (built : payload.toBlockUnchecked (fun _ => envelope.parentBeaconBlockRoot) (fun _ => requests)
       (fun _ => ⟨(envelope.payload.blockAccessList gloas).data⟩)
       (fun _ => envelope.payload.slotNumber gloas) = .ok block) :
-    -- The block hash of the envelope is the hash of the header of `block`, when it has one.
+    -- The block hash of the envelope is that of the header of `block`, or none if that fails.
     envelopeBlockHash envelope = block.header.hash.toOption := by
   simp only [ExecutionPayload.toBlockUnchecked, bind_ok_iff] at built
   obtain ⟨_, _, root, rooted, hashes, hashed, header, headed, result⟩ := built
@@ -857,7 +857,7 @@ theorem envelopeBlockHash_isSome_iff_of_serialize
     (SszType.serialize_exists_ok_of_representable requests)]
 
 open Serialization.Ssz in
-/-- From Gloas, on mainnet and minimal, the block hash of a signed envelope read from bytes. -/
+/-- From Gloas, a decoded envelope has a block hash exactly when no transaction is empty. -/
 theorem envelopeBlockHash_isSome_iff_of_deserialize
     -- The preset is mainnet or minimal.
     (presets : preset = .mainnet ∨ preset = .minimal)
@@ -902,7 +902,7 @@ theorem verifyAndNotifyNewPayload_ne_of_envelopeBlockHash_eq_none
     {chain : Execution.Blocks.BlockChain}
     -- Any blob commitments.
     (commitments : Array Cryptography.Kzg.KZGCommitment)
-    -- The commitments are at most the maximum number of blob commitments per block.
+    -- There are at most as many commitments as the preset allows in a block.
     (bound : commitments.size ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) :
     -- The execution layer does not accept the request that the envelope makes with them.
     (executionEngine chain).verifyAndNotifyNewPayload

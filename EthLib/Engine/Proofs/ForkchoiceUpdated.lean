@@ -310,10 +310,9 @@ theorem forkchoiceUpdated_of_pow_not_terminal {p : KnownPayload}
   exact forkchoiceUpdated_of_not_terminal hp
     (by rw [chainPassesTerminalCheck_of_lookup hp hPow, hTerminal])
 
-/-- A held payload whose parent is a held block of proof of work that is not terminal is invalid.
--/
+/-- A held payload whose held parent is a proof of work block that is not terminal is invalid. -/
 theorem forkchoiceUpdated_of_parent_not_terminal {p q : KnownPayload}
-    -- Two total difficulties.
+    -- The total difficulty of the parent and that of its own parent.
     {totalDifficulty parentTotalDifficulty : Nat}
     -- The tree holds the head as `p`.
     (hp : tree[state.headBlockHash]? = some p)
@@ -540,7 +539,7 @@ theorem forkchoiceUpdated_eq_error_iff {e : EngineError} :
 theorem forkchoiceStateOfJson_eq_ok_iff {j : Lean.Json} {s : ForkchoiceState} :
     -- The value decodes as the state `s` exactly when the parts below hold.
     forkchoiceStateOfJson j = .ok s ↔
-      -- The value is an object whose fields other than `null` are `fs`.
+      -- The value is an object, and `fs` are its fields whose value is not `null`.
       ∃ fs, fields "forkchoiceState" j = .ok fs ∧
         -- These fields are exactly the head, the safe and the finalized hash.
         hasExactly fs ["headBlockHash", "safeBlockHash", "finalizedBlockHash"] = true ∧
@@ -590,7 +589,7 @@ theorem forkchoiceUpdatedParamsWithCustody_eq_ok_iff {version : Nat} {params : L
     {r : ForkchoiceState × Option Lean.Json × Option (Vector UInt8 16)} :
     -- The parameters decode as `r` exactly when the parts below hold.
     forkchoiceUpdatedParamsWithCustody version params = .ok r ↔
-      -- There are JSON values for the state, the attributes and the columns, `s` and `columns`.
+      -- There are JSON values of the state, the attributes and the columns, and `s` and `columns`.
       ∃ stateJson attributes custody s columns,
         -- The parameters are an array of the state and then the attributes.
         ((params = .arr #[stateJson, attributes] ∨
@@ -728,8 +727,7 @@ theorem forkchoiceUpdatedCustody_of_decoded {version : Nat} (four : 4 ≤ versio
   unfold forkchoiceUpdatedCustody
   rw [hp]
 
-/-- A request gives custody columns exactly when, from version 4, it has three values that decode.
--/
+/-- A request gives custody columns exactly when, from version 4, its three values decode. -/
 theorem forkchoiceUpdatedCustody_eq_some_iff {version : Nat} {params : Lean.Json}
     -- The 16 bytes of custody columns.
     {columns : Vector UInt8 16} :
@@ -867,7 +865,7 @@ theorem forkchoiceUpdatedCall_eq_error_of_attributes {version : Nat}
     (hs : forkchoiceStateOfJson stateJson = .ok s)
     -- The update succeeds with `status` and applies the head `head`.
     (hf : forkchoiceUpdated transition tree finalized s = .ok (status, some head))
-    -- The fields of the attributes other than `null` are `fs`.
+    -- The fields of the attributes whose value is not `null` are `fs`.
     (hfs : fields "payloadAttributes" (.obj kvs) = .ok fs)
     -- For no structure that the version takes are `fs` exactly the fields of that structure.
     (hx : ∀ v ∈ attributesVersions version, hasExactly fs (attributesFields v) = false) :
@@ -1758,8 +1756,7 @@ theorem forkchoiceUpdatedCall_payloadAttributesJson {version : Nat} {fork e : Fo
   rw [forkchoiceUpdatedParams_json]
   simp [hUpdate, hKnown, hb, hcheck, bind, Except.bind, pure, Except.pure]
 
-/-- From Glamsterdam, attributes sent with an applied head come back at Glamsterdam, at version 4.
--/
+/-- From Glamsterdam, attributes sent with an applied head come back at that fork, at version 4. -/
 theorem forkchoiceUpdatedCall_payloadAttributesJson_of_gloas {fork : Fork}
     -- The fork of the attributes is Glamsterdam or later.
     (gloas : .glamsterdam ≤ fork)
@@ -1873,9 +1870,9 @@ private theorem payloadIdInput_head_timestamp {fork fork' : Fork} {head head' : 
 
 /-- Two calls that start builds with the same bytes to hash start the same build. -/
 theorem forkchoiceUpdatedCall_payloadIdInput_inj {version version' : Nat}
-    -- The parameters of the two calls, and the transition configuration of the second.
+    -- The parameters, which may differ, and the transition configuration of the second call.
     {params params' : Lean.Json} {transition' : TransitionConfiguration}
-    -- The known finalized block of the second call, and the statuses and heads of both.
+    -- The known finalized block of the second call, which may differ, and the statuses and heads.
     {finalized' : Option Hash32} {status status' : PayloadStatus} {head head' : Hash32}
     -- The attributes of the two builds, each with its fork.
     {a a' : Σ fork, PayloadAttributes fork}
