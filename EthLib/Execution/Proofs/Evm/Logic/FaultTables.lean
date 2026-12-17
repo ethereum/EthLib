@@ -113,7 +113,7 @@ theorem immediate_invalid {byte : UInt8} {op : Op} (hlt : pc < code.size)
 
 /-! ## A stack overflow and too little gas -/
 
-/-- The opcode `op` runs an instruction of a table whose errors halt only the frame.
+/-- The opcode `op` runs an instruction of one of six tables whose errors halt only the frame.
 
 These are the tables of the stack, control flow, memory, return, transient storage and logs. -/
 inductive HaltsOnlyFrame (fork : Fork) (op : Op) : Prop where
@@ -272,7 +272,7 @@ macro_rules
       | exact .returnOp rfl
       | exact .transientStorage rfl
       | exact .logOp rfl
-      -- DUPN, SWAPN, EXCHANGE, REVERT, TLOAD and TSTORE exist only from a fork.
+      -- The tables of DUPN, SWAPN, EXCHANGE, REVERT, TLOAD and TSTORE check the fork.
       | exact .stackOnly (ite_eq_left (by evm_fork))
       | exact .returnOp (ite_eq_left (by evm_fork))
       | exact .transientStorage (ite_eq_left (by evm_fork)))
