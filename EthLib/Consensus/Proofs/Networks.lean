@@ -13,7 +13,7 @@ On each of them, each fork that activates by time starts with the first epoch of
 
 The exception is a fork of epoch 0 on Hoodi, which both halves hold active from genesis.
 
-So the two halves of each network switch forks at the same moment, BPO1 and BPO2 included.
+So on each network the two halves switch each fork by time at once, BPO1 and BPO2 included.
 -/
 
 @[expose] public section
@@ -26,13 +26,14 @@ open Base
 
 A consensus fork starts at its own epoch.
 
-BPO1 to BPO5 start at the blob schedule epochs after the first epoch of Fulu, in order. -/
+BPO1 to BPO5 start at the blob schedule epochs between the first epochs of Fulu and Gloas, in order.
+-/
 def scheduledEpoch (config : Config) (fork : Fork) : Option Epoch :=
-  -- An entry at the first epoch of Fulu sets the blob parameters of Fulu, so it is no BPO fork.
+  -- An entry at the first epoch of Fulu or Gloas sets the blob parameters of that fork.
   --
-  -- Each epoch counts once.
-  let epochs :=
-    ((config.BLOB_SCHEDULE.map (·.EPOCH)).filter (config.FULU_FORK_EPOCH < ·)).eraseDups
+  -- So only an entry strictly between them is a BPO fork, and each epoch counts once.
+  let epochs := ((config.BLOB_SCHEDULE.map (·.EPOCH)).filter fun epoch =>
+    config.FULU_FORK_EPOCH < epoch && epoch < config.GLOAS_FORK_EPOCH).eraseDups
   -- The epoch of the schedule with `k` smaller epochs in the schedule.
   let nth (k : Nat) := epochs.find? fun epoch => (epochs.filter (· < epoch)).length = k
   match fork with
@@ -83,7 +84,8 @@ theorem forkTimesAgree_mainnet :
       exact ⟨_, rfl, Or.inl rfl⟩
   · intro fork epoch later named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
-      simp [scheduledEpoch, activationEpoch, mainnet, List.eraseDups_cons] at named <;>
+      simp (config := { decide := true }) [scheduledEpoch, activationEpoch, mainnet,
+        List.eraseDups_cons] at named <;>
       subst named <;>
       simp_all [ChainConfig.mainnet]
 
@@ -105,7 +107,8 @@ theorem forkTimesAgree_sepolia :
       ⟨rfl, rfl⟩ <;> exact ⟨_, rfl, Or.inl rfl⟩
   · intro fork epoch later named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
-      simp [scheduledEpoch, activationEpoch, sepolia, mainnet, List.eraseDups_cons] at named <;>
+      simp (config := { decide := true }) [scheduledEpoch, activationEpoch, sepolia, mainnet,
+        List.eraseDups_cons] at named <;>
       subst named <;>
       simp_all [ChainConfig.sepolia]
 
@@ -130,7 +133,8 @@ theorem forkTimesAgree_hoodi : ForkTimesAgree ChainConfig.hoodi .mainnet hoodi 1
         | exact ⟨_, rfl, Or.inr ⟨rfl, by decide⟩⟩
   · intro fork epoch later named scheduled
     cases fork <;> (try exact absurd later (by decide)) <;>
-      simp [scheduledEpoch, activationEpoch, hoodi, mainnet, List.eraseDups_cons] at named <;>
+      simp (config := { decide := true }) [scheduledEpoch, activationEpoch, hoodi, mainnet,
+        List.eraseDups_cons] at named <;>
       subst named <;>
       simp_all [ChainConfig.hoodi]
 
