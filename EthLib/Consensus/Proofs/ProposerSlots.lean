@@ -29,17 +29,17 @@ open Base
 
 variable {preset : Preset} {fork : Fork}
 
-/-- The proposers of an epoch `e` are computed exactly when:
-
-- its first slot `s` is computed;
-- and for each `j` below `SLOTS_PER_EPOCH`, slot `s + j` fits in 64 bits;
-- and proposer `j` is drawn from the candidates with the seed of slot `s + j`. -/
+/-- The proposers of an epoch are computed exactly when each slot of the epoch draws its own. -/
 theorem computeProposerIndices_eq_ok_iff {state : BeaconState preset fork} {epoch : Epoch}
     {seed : Bytes32} {indices : Array ValidatorIndex}
     {proposers : Vector ValidatorIndex preset.SLOTS_PER_EPOCH.toNat} :
+    -- The proposers of the epoch are `proposers`.
     computeProposerIndices state epoch seed indices = .ok proposers ↔
+      -- The first slot `start` of the epoch is computed.
       ∃ start, computeStartSlotAtEpoch preset epoch = .ok start ∧
+        -- For each `j` below the slots of an epoch, slot `start + j` fits in 64 bits.
         ∀ j (inside : j < preset.SLOTS_PER_EPOCH.toNat), start.toNat + j < 2 ^ 64 ∧
+          -- Proposer `j` is drawn from the candidates with the seed of slot `start + j`.
           computeSlotProposer state indices (proposerSlotSeed seed (start + j.toUInt64)) =
             .ok proposers[j] := by
   unfold computeProposerIndices
@@ -87,29 +87,26 @@ theorem votingPeriodStartTime_eq_ok_iff {config : Config} {state : BeaconState p
         simp [time, fits, zero, Nat.pos_of_ne_zero this, bind, Except.bind, Except.mapError]
   · simp [Uint64.mulChecked, fits, bind, Except.bind, Except.mapError]
 
-/-- The test of an Eth1 block with a timestamp `t`, for a period that starts at `p`.
-
-A follow distance `d` is `SECONDS_PER_ETH1_BLOCK * ETH1_FOLLOW_DISTANCE` seconds.
-
-The test needs `d` and `t + d` to fit in 64 bits.
-
-When `t + d ≤ p`, the test also needs `t + 2 * d` to fit in 64 bits.
-
-The block is then a candidate when `p ≤ t + 2 * d`.
-
-Otherwise the block is not a candidate. -/
+/-- The test of an Eth1 block with a timestamp `t`, for a period that starts at `p`. -/
 theorem isCandidateBlock_eq_ok_iff {config : Config} {timestamp periodStart : UInt64}
     {candidate : Bool} :
+    -- The test gives `candidate`.
     isCandidateBlock config timestamp periodStart = .ok candidate ↔
+      -- The follow distance `d = SECONDS_PER_ETH1_BLOCK * ETH1_FOLLOW_DISTANCE` fits in 64 bits.
       config.SECONDS_PER_ETH1_BLOCK.toNat * config.ETH1_FOLLOW_DISTANCE.toNat < 2 ^ 64 ∧
+        -- The sum `t + d` fits in 64 bits.
         timestamp.toNat + config.SECONDS_PER_ETH1_BLOCK.toNat * config.ETH1_FOLLOW_DISTANCE.toNat <
           2 ^ 64 ∧
+        -- The rest asks whether `t + d ≤ p`.
         if timestamp.toNat + config.SECONDS_PER_ETH1_BLOCK.toNat *
             config.ETH1_FOLLOW_DISTANCE.toNat ≤ periodStart.toNat then
+          -- If so, the sum `t + 2 * d` fits in 64 bits.
           timestamp.toNat + 2 * (config.SECONDS_PER_ETH1_BLOCK.toNat *
             config.ETH1_FOLLOW_DISTANCE.toNat) < 2 ^ 64 ∧
+          -- The block is then a candidate exactly when `p ≤ t + 2 * d`.
           candidate = decide (periodStart.toNat ≤ timestamp.toNat +
             2 * (config.SECONDS_PER_ETH1_BLOCK.toNat * config.ETH1_FOLLOW_DISTANCE.toNat))
+        -- Otherwise the block is not a candidate.
         else candidate = false := by
   unfold isCandidateBlock
   by_cases fits :

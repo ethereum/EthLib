@@ -204,26 +204,41 @@ private theorem sum_supported [DecidableEq ν] (S U : Finset ν) (w : ν → ℕ
   · intro v _ hv
     simp [supported, hv]
 
-/-- Transfer two quorums together, excluding accountable validators from the weight loss.
-
-Gains cost once, losses twice, and support outside each active denominator costs twice.
-
-Bounding each quorum on its own would also charge the losses of accountable keys. -/
+/-- Transfer two quorums together, excluding accountable validators from the weight loss. -/
 theorem stake_le_accountable_add_change [DecidableEq ν]
+    -- The sets `reference`, `accountable`, `active₁`, `active₂`, `s₁`, `s₂`, `q₁` and `q₂`.
     (reference active₁ active₂ s₁ s₂ q₁ q₂ accountable : Finset ν)
+    -- Weights `old w₁ w₂`, and bounds `loss₁ loss₂ gain₁ gain₂ outside₁ outside₂`.
     (old w₁ w₂ : ν → ℕ) (loss₁ loss₂ gain₁ gain₂ outside₁ outside₂ : ℕ)
-    (activeInside₁ : active₁ ⊆ s₁) (activeInside₂ : active₂ ⊆ s₂)
-    (votersInside₁ : q₁ ⊆ s₁) (votersInside₂ : q₂ ⊆ s₂)
+    -- The first active set is inside the first support.
+    (activeInside₁ : active₁ ⊆ s₁)
+    -- The second active set is inside the second support.
+    (activeInside₂ : active₂ ⊆ s₂)
+    -- The first quorum is inside the first support.
+    (votersInside₁ : q₁ ⊆ s₁)
+    -- The second quorum is inside the second support.
+    (votersInside₂ : q₂ ⊆ s₂)
+    -- The first quorum holds two thirds of the first active stake, under `w₁`.
     (quorum₁ : 2 * stake w₁ active₁ ≤ 3 * stake w₁ q₁)
+    -- The second quorum holds two thirds of the second active stake, under `w₂`.
     (quorum₂ : 2 * stake w₂ active₂ ≤ 3 * stake w₂ q₂)
+    -- Each validator in both quorums is accountable.
     (overlap : q₁ ∩ q₂ ⊆ accountable)
+    -- The reference outside the accountable set loses at most `loss₁` of old weight in `s₁`.
     (lossOne : (∑ k ∈ reference \ accountable, (old k - supported s₁ w₁ k)) ≤ loss₁)
+    -- The same part of the reference loses at most `loss₂` of old weight in `s₂`.
     (lossTwo : (∑ k ∈ reference \ accountable, (old k - supported s₂ w₂ k)) ≤ loss₂)
+    -- The weight that `s₁` gains over the old weight on the reference is at most `gain₁`.
     (gainOne : (∑ k ∈ s₁, (w₁ k - supported reference old k)) ≤ gain₁)
+    -- The weight that `s₂` gains over the old weight on the reference is at most `gain₂`.
     (gainTwo : (∑ k ∈ s₂, (w₂ k - supported reference old k)) ≤ gain₂)
+    -- The stake of `s₁` outside the first active set is at most `outside₁`.
     (outsideOne : stake w₁ (s₁ \ active₁) ≤ outside₁)
+    -- The stake of `s₂` outside the second active set is at most `outside₂`.
     (outsideTwo : stake w₂ (s₂ \ active₂) ≤ outside₂) :
+    -- The old stake of the reference is at most three times its accountable stake, plus a slack.
     stake old reference ≤ 3 * stake old (reference ∩ accountable) +
+      -- The slack is twice the losses, plus the gains, plus twice the stake outside.
       2 * (loss₁ + loss₂) + (gain₁ + gain₂) + 2 * (outside₁ + outside₂) := by
   let u := reference ∪ s₁ ∪ s₂
   have refU : reference ⊆ u := by intro k hk; simp [u, hk]

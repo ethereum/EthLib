@@ -32,17 +32,22 @@ theorem hasFlag_addFlag (flags : ParticipationFlags) (flagIndex : UInt64) :
   simp only [BitVec.getElem_and, BitVec.getElem_or]
   cases (flagBit flagIndex).toBitVec[k] <;> simp
 
-/-- Each validator that participates with a flag in a recent epoch is active then and not slashed.
-
-Its flag is set in the participation of that epoch. -/
+/-- A validator that participates with a flag in a recent epoch is active then and not slashed. -/
 theorem mem_getUnslashedParticipatingIndices {state : BeaconState preset fork}
     {altair : .altair ≤ fork} {flagIndex : UInt64} {epoch : Epoch} {result : List ValidatorIndex}
+    -- The unslashed validators with the flag in the epoch are `result`.
     (computed : getUnslashedParticipatingIndices state altair flagIndex epoch = .ok result) :
+    -- Each of them is active in the epoch.
     ∀ index ∈ result, index ∈ getActiveValidatorIndices state epoch ∧
-      (∃ validator, getValidator state index = .ok validator ∧ validator.slashed = false) ∧
+      -- The registry holds a validator at the index.
+      (∃ validator, getValidator state index = .ok validator ∧
+        -- That validator is not slashed.
+        validator.slashed = false) ∧
+      -- The participation of the epoch, current or previous, holds a byte `flags` at the index.
       ∃ flags,
         (if epoch = getCurrentEpoch state then (state.currentEpochParticipation altair).data
           else (state.previousEpochParticipation altair).data)[index.toNat]? = some flags ∧
+        -- The flag is set in that byte.
         hasFlag flags flagIndex = true := by
   unfold getUnslashedParticipatingIndices at computed
   dsimp only at computed
@@ -122,17 +127,16 @@ theorem getUnslashedParticipatingIndices_eq_nil_of_eight_le {state : BeaconState
     rw [getActiveValidatorIndices_eq_nil_of_eight_le large computed] at active
     cases active
 
-/-- An attestation earns flags only when its source is the justified checkpoint it should vote for.
-
-It is the current one for a target in the current epoch, and the previous one otherwise.
-
-Its flags are the source, target and head flags, each at most once and in that order. -/
+/-- An attestation earns flags only when its source is the justified checkpoint to vote for. -/
 theorem getAttestationParticipationFlagIndices_spec {state : BeaconState preset fork}
     {data : AttestationData} {inclusionDelay : UInt64} {parentSlot : Slot} {flags : List UInt64}
+    -- The flags that the attestation earns are `flags`.
     (computed :
       getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok flags) :
+    -- The source is the current justified checkpoint for a current target, else the previous one.
     data.source = (if data.target.epoch = getCurrentEpoch state then
         state.currentJustifiedCheckpoint else state.previousJustifiedCheckpoint) ∧
+      -- The flags are the source, target and head flags, each at most once and in that order.
       flags.Sublist
         [TIMELY_SOURCE_FLAG_INDEX, TIMELY_TARGET_FLAG_INDEX, TIMELY_HEAD_FLAG_INDEX] := by
   unfold getAttestationParticipationFlagIndices at computed

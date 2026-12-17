@@ -45,37 +45,47 @@ private theorem kept_lookaheadState {checks : SignatureChecks}
   · exact ⟨runKept_processSlots slotsOk, signingContextKept_processSlots slotsOk⟩
   · exact Kept.refl _
 
-/-- The state at which an including block runs an attestation follows its parent state.
-
-The parent state advances to the slot of the block, then runs the steps before the attestation. -/
+/-- The state at which an including block runs an attestation follows its parent state. -/
 private theorem kept_inclusion {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
     {parent advanced input proposersDone first mid : BeaconState preset fork}
     {inclusion : BeaconBlock preset fork} {parentSlot : Slot}
     {earlier : List (Attestation preset fork)}
+    -- The parent state advances to the slot of the block, as `advanced`.
     (slotsOk : processSlots config checks parent inclusion.slot = .ok advanced)
+    -- The steps of the block before its operations take `advanced` to `input`.
     (started : OperationsInput config checks engine advanced inclusion input)
+    -- The proposer slashings of the block take `input` to `proposersDone`.
     (proposers : inclusion.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposersDone)
+    -- The attester slashings of the block then give `first`.
     (slashings : inclusion.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
+    -- The attestations before the one at hand then give `mid`.
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
+    -- The state `mid` keeps the committees and what a signature check reads at the parent state.
     Kept parent mid :=
   Kept.trans ⟨runKept_processSlots slotsOk, signingContextKept_processSlots slotsOk⟩
     (runKept_attestationsPrefix started proposers slashings attested)
 
 /-- The target epoch of the shared data of accepted aggregates that join is that of its slot. -/
-private theorem slotEpoch_of_joined (electra : .pectra ≤ fork)
+private theorem slotEpoch_of_joined
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {signedAggregates : List (SignedAggregateAndProof preset fork)} {data : AttestationData}
     {attestation : Attestation preset fork}
+    -- Every signed aggregate carries the data `data`.
     (sameData : ∀ signed ∈ signedAggregates, signed.message.aggregate.data = data)
+    -- Gossip accepts each one, with BLS checks, on a store whose state at the target is `state`.
     (accepted : ∀ signed ∈ signedAggregates, ∃ (seen : Seen) (gossipStore : Store preset fork)
       (statuses : PayloadStatuses) (currentTimeMs : UInt64),
       validateAggregateAndProof config .bls seen gossipStore statuses signed currentTimeMs =
         .ok .accept ∧
       gossipStore.blockStateAtEpoch config .bls data.beaconBlockRoot data.target.epoch =
         .ok state)
+    -- The aggregates join into the on-chain aggregate `attestation`.
     (joined : computeOnChainAggregate electra (signedAggregates.map (·.message.aggregate)) =
       .ok (some attestation)) :
+    -- The target epoch of the data is the epoch of its slot.
     data.target.epoch = computeEpochAtSlot preset data.slot := by
   -- The on-chain aggregate exists, so some signed aggregate was accepted.
   exact slotEpoch_of_gossip sameData

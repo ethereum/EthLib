@@ -42,24 +42,30 @@ variable {preset : Preset} {fork : Base.Fork} {state : BeaconState preset fork}
 
 /-! ## The attesters of a block of bits -/
 
-/-- From Electra, the attesters of committees whose bits sit as blocks one after the other.
-
-Each committee is read at its index, and its block has one bit per member.
-
-The attesters are then those of each block, read alone. -/
+/-- From Electra, the attesters of committees whose bits sit as blocks one after the other. -/
 private theorem committeesAttestersOf_blocks {slot : Slot} {active : Array ValidatorIndex}
     {shuffled : Array UInt64}
+    -- The shuffle of the epoch of the slot has a value.
     (shuffleOk : attesterShuffle state (computeEpochAtSlot preset slot) = .ok (active, shuffled))
+    -- Some bits, and blocks of bits, each with the index of its committee.
     {bits : Array Bool} (blocks : List (CommitteeIndex × Array Bool))
+    -- Each committee is read at its index, and its block has one bit per member.
     (good : ∀ block ∈ blocks, ∃ committee, getBeaconCommittee state slot block.1 = .ok committee ∧
       block.2.size = committee.size)
+    -- The bits are some bits `before`, then the blocks one after the other.
     {before : List Bool} (split : bits.toList = before ++ blocks.flatMap (·.2.toList)) :
+    -- The attesters of the committees, read from the end of `before`, have a value.
     ∃ attesters, committeesAttestersOf preset slot bits
         (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)) active shuffled
         (blocks.map (·.1)) before.length = .ok attesters ∧
+      -- A validator is an attester exactly when some block holds it among its own attesters.
       ∀ index, index ∈ attesters ↔ ∃ block ∈ blocks, ∃ committee here,
+        -- The committee of the block is read at its index.
         getBeaconCommittee state slot block.1 = .ok committee ∧
-        committeeAttesters block.2 0 committee = .ok here ∧ index ∈ here := by
+        -- The bits of the block alone, against that committee, give the attesters `here`.
+        committeeAttesters block.2 0 committee = .ok here ∧
+        -- The validator is among `here`.
+        index ∈ here := by
   induction blocks generalizing before with
   | nil => exact ⟨[], rfl, by simp⟩
   | cons block rest ih =>
@@ -89,20 +95,27 @@ private theorem committeesAttestersOf_blocks {slot : Slot} {active : Array Valid
           exact .inl member
         · exact .inr ⟨other, otherMember, otherCommittee, otherHere, otherOk, otherHereOk, member⟩
 
-/-- From Electra, the attesters of an attestation that names one committee are those of its bits.
-
-They are read from a shuffle of the epoch of its slot that has a value. -/
-private theorem mem_getAttestingIndices_of_single (electra : .pectra ≤ fork)
+/-- From Electra, the attesters of an attestation that names one committee are those of its bits. -/
+private theorem mem_getAttestingIndices_of_single
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {attestation : Attestation preset fork} {index : CommitteeIndex} {active : Array ValidatorIndex}
     {shuffled : Array UInt64}
+    -- The shuffle of the epoch of the slot of the attestation has a value.
     (shuffleOk : attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) =
       .ok (active, shuffled))
+    -- The committee bits of the attestation name the one committee at `index`.
     (named : getCommitteeIndices (attestation.committeeBits electra) = [index])
+    -- The attesters of the attestation are `indices`.
     {indices : List ValidatorIndex} (computed : getAttestingIndices state attestation = .ok indices)
     (validator : ValidatorIndex) :
+    -- A validator is among them exactly when the aggregation bits select it in that committee.
     validator ∈ indices ↔ ∃ committee here,
+      -- The committee at `index` of the slot is `committee`.
       getBeaconCommittee state attestation.data.slot index = .ok committee ∧
+      -- The aggregation bits, against that committee, give the attesters `here`.
       committeeAttesters attestation.aggregationBits.bits 0 committee = .ok here ∧
+      -- The validator is among `here`.
       validator ∈ here := by
   rw [getAttestingIndices_of_attesterShuffle shuffleOk] at computed
   unfold attestingIndicesOf at computed
@@ -130,11 +143,7 @@ private theorem mem_getAttestingIndices_of_single (electra : .pectra ≤ fork)
 
 /-! ## The committees of the on-chain aggregate -/
 
-/-- From Electra, the committees of an on-chain aggregate are those of its sorted aggregates.
-
-Each network aggregate names one committee, and their committees differ.
-
-Each sorted aggregate then names its key alone, and the aggregate names the keys in order. -/
+/-- From Electra, the committees of an on-chain aggregate are those of its sorted aggregates. -/
 private theorem committees_of_ordered {electra : .pectra ≤ fork}
     {networkAggregates : List (Attestation preset fork)} {attestation : Attestation preset fork}
     {ordered : List (CommitteeIndex × Attestation preset fork)}
@@ -145,13 +154,18 @@ private theorem committees_of_ordered {electra : .pectra ≤ fork}
     (distinct :
       (networkAggregates.flatMap fun aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra)).Nodup)
+    -- The network aggregates join into the on-chain aggregate `attestation`.
     (joined : computeOnChainAggregate electra networkAggregates = .ok (some attestation))
-    -- The network aggregates, sorted by their committee, each with that committee as its key.
+    -- The aggregates of `ordered` are the network aggregates, in some order.
     (permuted : (ordered.map (·.2)).Perm networkAggregates)
+    -- The entries of `ordered` are sorted by their committee index.
     (sorted : ordered.Pairwise (fun a b => a.1 ≤ b.1))
+    -- The first committee of each aggregate of `ordered` is the index of its entry.
     (heads : ∀ keyed ∈ ordered,
       (getCommitteeIndices (keyed.2.committeeBits electra)).head? = some keyed.1) :
+    -- Each aggregate of `ordered` names the committee of its entry alone.
     (∀ keyed ∈ ordered, getCommitteeIndices (keyed.2.committeeBits electra) = [keyed.1]) ∧
+      -- The on-chain aggregate names the committees of the entries, in order.
       getCommitteeIndices (attestation.committeeBits electra) = ordered.map (·.1) := by
   have inNetwork : ∀ keyed ∈ ordered, keyed.2 ∈ networkAggregates :=
     fun keyed member => permuted.mem_iff.mp (List.mem_map_of_mem member)
@@ -489,9 +503,7 @@ theorem checkAttestationCommittees_of_computeOnChainAggregate {electra : .pectra
     exact (each first firstMember).1
   · simpa [List.map_map, Function.comp_def, committeesEq, attestationData] using walked
 
-/-- From Electra, an aggregate that passes its checks in one committee passes the committee check.
-
-Its data index is allowed for the fork. -/
+/-- From Electra, an aggregate passing its checks in one committee passes the committee check. -/
 theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fork)
     {config : Config} {checks : SignatureChecks} {aggregate : Attestation preset fork}
     {index : CommitteeIndex}
@@ -499,7 +511,9 @@ theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fo
     (validIndex : isValidDataIndex fork aggregate.data.index = true)
     -- The committee bits name that one committee.
     (one : getCommitteeIndices (aggregate.committeeBits electra) = [index])
+    -- The aggregate passes its checks in the committee at `index`.
     (pass : AggregateChecksPass config checks state aggregate index) :
+    -- The committee check passes.
     checkAttestationCommittees state aggregate = .ok () := by
   obtain ⟨committee, committeeOk, sized⟩ := pass.sized
   obtain ⟨participants, participantsOk, nonempty⟩ := pass.attested
@@ -529,16 +543,16 @@ theorem AggregateChecksPass.checkAttestationCommittees (electra : .pectra ≤ fo
       attestersOk, someAttester, attestationCommitteesSize_nil, ne_eq, not_false_eq_true,
       Nat.zero_add, sized]
 
-/-- The active validators of an aggregate that passes its checks, times its committees, fit 64 bits.
-
-It holds when the preset allows fewer than `2^24` committees in an epoch, and has a round. -/
+/-- The active validators of an aggregate passing its checks, times its committees, fit 64 bits. -/
 theorem AggregateChecksPass.length_mul_lt {config : Config} {checks : SignatureChecks}
     {aggregate : Attestation preset fork} {index : CommitteeIndex}
     -- The preset allows fewer than `2^24` committees in an epoch.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)
     -- The preset shuffles with at least one round, as mainnet and minimal do.
     (shuffles : preset.SHUFFLE_ROUND_COUNT ≠ 0)
+    -- The aggregate passes its checks in the committee at `index`.
     (pass : AggregateChecksPass config checks state aggregate index) :
+    -- The active count times the committee count of the epoch of its slot fits in 64 bits.
     (getActiveValidatorIndices state (computeEpochAtSlot preset aggregate.data.slot)).length *
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset aggregate.data.slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
@@ -665,6 +679,7 @@ theorem slotEpoch_of_gossip {config : Config} {checks : SignatureChecks}
         .ok .accept)
     -- Assume that there is one.
     (nonempty : signedAggregates ≠ []) :
+    -- The target epoch of the data is the epoch of its slot.
     data.target.epoch = computeEpochAtSlot preset data.slot := by
   obtain ⟨signed, member⟩ := List.exists_mem_of_ne_nil _ nonempty
   obtain ⟨_, _, _, _, acceptedOne⟩ := accepted signed member

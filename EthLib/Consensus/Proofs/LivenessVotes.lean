@@ -89,10 +89,15 @@ private theorem Run.steps_ordered {x y u₁ v₁ u₂ v₂ : ForkedBeaconState p
 private theorem Run.Honest.honestVote {x y : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
-    {run : Run config checks x y} (honestRun : run.Honest config honest payloadVote key)
+    {run : Run config checks x y}
+    -- The run is honest.
+    (honestRun : run.Honest config honest payloadVote key)
+    -- The run carries the vote.
     {vote : ValidatorIndex × AttestationData} (member : vote ∈ run.votes) :
+    -- The run contains a step from a state `before`.
     ∃ (fork : Fork) (before : BeaconState preset fork) (after : ForkedBeaconState preset)
       (step : Step config checks ⟨fork, before⟩ after), run.Contains step ∧
+        -- The vote is an honest vote on `before`.
         HonestVote honest payloadVote before vote := by
   obtain ⟨before, after, step, contained, voted⟩ := member
   have honestStep := honestRun step contained
@@ -112,29 +117,29 @@ private theorem eq_of_last_of_same_epoch {s v p : Nat} (same : s / p = v / p)
   rw [vLast, Nat.succ_div_of_dvd (Nat.dvd_of_mod_eq_zero vLast), ← same] at vSplit
   omega
 
-/-- From Altair, the target test of an epoch counts every honest validator outside its last slot.
-
-The state is at the last slot of its epoch, and the votes of its other slots are gathered.
-
-Each honest validator is active in the epoch and not slashed.
-
-The active validators times the committees fit in 64 bits.
-
-The committees of the last slot are read at the state. -/
+/-- From Altair, the target test of an epoch counts every honest validator outside its last slot. -/
 theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The state is at the last slot of its epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The active count times the committee count of the epoch fits in 64 bits.
     (shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
       ((getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The votes of the other slots of the epoch are gathered.
     {honest : Finset ValidatorIndex} (gathered : VotesGathered honest state)
+    -- Each honest validator is active in the epoch.
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices state (getCurrentEpoch state))
+    -- No honest validator is slashed.
     (unslashed : ∀ i ∈ honest,
       (state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- The committees of the last slot, read at the state, are `committees`.
     {committees : List (Array ValidatorIndex)}
     (committeesOk : (List.range
         (getCommitteeCountPerSlot state (getCurrentEpoch state)).toNat).mapM
       (fun position => getBeaconCommittee state state.slot position.toUInt64) = .ok committees) :
+    -- The target test of the epoch counts each honest validator outside the last committees.
     ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
       honest \ (committees.flatMap Array.toList).toFinset ⊆ indices.toFinset := by
   -- The last slot ends an epoch, so an epoch has a slot.
@@ -231,26 +236,33 @@ theorem targetIndices_of_votesGathered {fork : Fork} {state : BeaconState preset
 
 /-! ## One vote for each validator and epoch -/
 
-/-- No validator is in two committees of one epoch, when a committee of the epoch has a value.
-
-The two committees have slots of one epoch and indices below the committees of a slot.
-
-The active validators times the committees of the epoch fit in 64 bits. -/
+/-- No validator is in two committees of one epoch, when a committee of the epoch has a value. -/
 private theorem eq_of_mem_committees {fork : Fork} {state : BeaconState preset fork}
     {firstSlot secondSlot : Slot} {firstIndex secondIndex : CommitteeIndex}
+    -- The two slots are in one epoch.
     (sameEpoch : computeEpochAtSlot preset firstSlot = computeEpochAtSlot preset secondSlot)
+    -- The first index is below the count of committees per slot of the epoch.
     (firstLt : firstIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot))
+    -- The second index is below that count too.
     (secondLt :
       secondIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset secondSlot))
+    -- The active count times the committee count of the epoch fits in 64 bits.
     (fits : (getActiveValidatorIndices state (computeEpochAtSlot preset firstSlot)).length *
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {firstCommittee secondCommittee : Array ValidatorIndex}
+    -- The committee at the first slot and index is `firstCommittee`.
     (first : getBeaconCommittee state firstSlot firstIndex = .ok firstCommittee)
+    -- The committee at the second slot and index is `secondCommittee`.
     (second : getBeaconCommittee state secondSlot secondIndex = .ok secondCommittee)
+    -- The validator `member` is in the first committee.
     {member : ValidatorIndex} (firstMem : member ∈ firstCommittee)
+    -- The validator `member` is in the second committee.
     (secondMem : member ∈ secondCommittee) :
-    firstSlot = secondSlot ∧ firstIndex = secondIndex := by
+    -- The slots are equal.
+    firstSlot = secondSlot ∧
+      -- The indices are equal.
+      firstIndex = secondIndex := by
   -- The shuffle of the epoch read the active indices with the check.
   --
   -- A committee with a value comes from that checked read.
@@ -414,22 +426,26 @@ private theorem insideKept_of_chainSteps
       (currentEpoch_le_of_chainSteps before)
     exact (ih middle).trans middle (step.insideKept apart (same.trans middle.symm))
 
-/-- Two honest votes of one validator for one target epoch are the same data.
-
-The second state follows the first by steps of a chain.
-
-At the first state the active validators times the committees of the epoch fit in 64 bits. -/
+/-- Two honest votes of one validator for one target epoch are the same data. -/
 private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork₁ fork₂ : Fork} {s₁ : BeaconState preset fork₁} {s₂ : BeaconState preset fork₂}
+    -- The second state follows the first by steps of a chain.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork₁, s₁⟩ ⟨fork₂, s₂⟩)
+    -- At the first state, the active count times the committee count of the epoch fits in 64 bits.
     (room : (getActiveValidatorIndices s₁ (getCurrentEpoch s₁)).length *
       ((getCommitteeCountPerSlot s₁ (getCurrentEpoch s₁)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {validator : ValidatorIndex} {data₁ data₂ : AttestationData}
+    -- The validator casts an honest vote with `data₁` on the first state.
     (vote₁ : HonestVote honest payloadVote s₁ (validator, data₁))
+    -- The validator casts an honest vote with `data₂` on the second state.
     (vote₂ : HonestVote honest payloadVote s₂ (validator, data₂))
-    (same : data₁.target.epoch = data₂.target.epoch) : data₁ = data₂ := by
+    -- The two votes have one target epoch.
+    (same : data₁.target.epoch = data₂.target.epoch) :
+    -- The two votes have the same data.
+    data₁ = data₂ := by
   have epochs : getCurrentEpoch s₂ = getCurrentEpoch s₁ :=
     vote₂.target.symm.trans (same.symm.trans vote₁.target)
   obtain ⟨forks, justified, -, kept, count, roots⟩ := insideKept_of_chainSteps apart steps epochs
@@ -470,24 +486,29 @@ private theorem vote_eq_of_chainSteps {honest : Finset ValidatorIndex} {payloadV
   simp only [Except.ok.injEq] at head targetRoot
   simp_all
 
-/-- Two votes of one validator for one target epoch in an honest run are the same data.
-
-The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
-
-Before each step of the run, the active validators times the committees fit in 64 bits. -/
+/-- Two votes of one validator for one target epoch in an honest run are the same data. -/
 theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {run : Run config checks x y}
+    -- The run is honest.
     (honestRun : run.Honest config honest payloadVote key)
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Before each step, the active count times the committee count fits in 64 bits.
     (shuffleRoom : ∀ (before after : ForkedBeaconState preset)
       (step : Step config checks before after), run.Contains step →
       (getActiveValidatorIndices before.state (getCurrentEpoch before.state)).length *
         ((getCommitteeCountPerSlot before.state (getCurrentEpoch before.state)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {validator : ValidatorIndex} {data1 data2 : AttestationData}
-    (member1 : (validator, data1) ∈ run.votes) (member2 : (validator, data2) ∈ run.votes)
-    (same : data1.target.epoch = data2.target.epoch) : data1 = data2 := by
+    -- The run carries a vote of the validator with `data1`.
+    (member1 : (validator, data1) ∈ run.votes)
+    -- The run carries a vote of the validator with `data2`.
+    (member2 : (validator, data2) ∈ run.votes)
+    -- The two votes have one target epoch.
+    (same : data1.target.epoch = data2.target.epoch) :
+    -- The two votes have the same data.
+    data1 = data2 := by
   obtain ⟨fork₁, s₁, _, one, first, vote₁⟩ := honestRun.honestVote member1
   obtain ⟨fork₂, s₂, _, two, second, vote₂⟩ := honestRun.honestVote member2
   have room₁ := shuffleRoom _ _ one first
@@ -500,16 +521,22 @@ theorem Run.Honest.vote_eq {x y : ForkedBeaconState preset} {honest : Finset Val
     exact (vote_eq_of_chainSteps (s₁ := s₂) (s₂ := s₁) apart reach room₂ vote₂ vote₁
       same.symm).symm
 
-/-- Along an honest run, a vote for a later target epoch never has an earlier source.
-
-The run starts from a state that keeps the invariant of the state transition. -/
+/-- Along an honest run, a vote for a later target epoch never has an earlier source. -/
 theorem Run.Honest.source_le {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {run : Run config checks x y}
-    (honestRun : run.Honest config honest payloadVote key) (invariant : Invariant x.state)
+    -- The run is honest.
+    (honestRun : run.Honest config honest payloadVote key)
+    -- The run starts from a state that keeps the invariant of the state transition.
+    (invariant : Invariant x.state)
     {validator1 validator2 : ValidatorIndex} {data1 data2 : AttestationData}
-    (member1 : (validator1, data1) ∈ run.votes) (member2 : (validator2, data2) ∈ run.votes)
+    -- The run carries a vote of `validator1` with `data1`.
+    (member1 : (validator1, data1) ∈ run.votes)
+    -- The run carries a vote of `validator2` with `data2`.
+    (member2 : (validator2, data2) ∈ run.votes)
+    -- The target epoch of the first vote is below that of the second.
     (later : data1.target.epoch < data2.target.epoch) :
+    -- The source epoch of the first vote is at most that of the second.
     data1.source.epoch ≤ data2.source.epoch := by
   obtain ⟨_, s₁, _, one, first, vote₁⟩ := honestRun.honestVote member1
   obtain ⟨_, s₂, _, two, second, vote₂⟩ := honestRun.honestVote member2
@@ -523,19 +550,22 @@ theorem Run.Honest.source_le {x y : ForkedBeaconState preset} {honest : Finset V
       (currentEpoch_le_of_chainSteps backward)
     exact absurd later (UInt64.not_lt.mpr moved)
 
-/-- Each vote of an honest run has a source at least the current justified one at its start.
-
-Its validator is honest, and its target epoch is at least the current epoch there.
-
-The run starts from a state that keeps the invariant of the state transition. -/
+/-- Each vote of an honest run has a source at least the current justified one at its start. -/
 theorem Run.Honest.vote_fresh {x y : ForkedBeaconState preset} {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {run : Run config checks x y}
-    (honestRun : run.Honest config honest payloadVote key) (invariant : Invariant x.state)
+    -- The run is honest.
+    (honestRun : run.Honest config honest payloadVote key)
+    -- The run starts from a state that keeps the invariant of the state transition.
+    (invariant : Invariant x.state)
+    -- The run carries the vote.
     {vote : ValidatorIndex × AttestationData}
     (member : vote ∈ run.votes) :
+    -- The validator of the vote is honest.
     vote.1 ∈ honest ∧
+      -- The source epoch is at least the current justified epoch at the start of the run.
       x.state.currentJustifiedCheckpoint.epoch ≤ vote.2.source.epoch ∧
+      -- The target epoch is at least the current epoch at the start of the run.
       getCurrentEpoch x.state ≤ vote.2.target.epoch := by
   obtain ⟨_, before, _, step, contained, voted⟩ := honestRun.honestVote member
   have reach := Run.reach_of_contains contained

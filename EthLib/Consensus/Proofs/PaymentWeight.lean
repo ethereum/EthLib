@@ -207,17 +207,19 @@ private theorem slot_eq_of_slotPaymentPosition {fork : Fork} {state : BeaconStat
         · cases atSecond
     · cases atFirst
 
-/-- The position and the half of the window of the slot of an attestation.
-
-Its target is the epoch of its slot, and the previous or the current epoch. -/
+/-- The position and the half of the window of the slot of an attestation. -/
 private theorem slotPaymentPosition_of_attestation {fork : Fork}
     {state : BeaconState preset fork} {data : AttestationData}
+    -- The target is the previous or the current epoch.
     (recent : data.target.epoch = getPreviousEpoch state ∨
       data.target.epoch = getCurrentEpoch state)
+    -- The target is the epoch of the slot.
     (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot) :
+    -- The position is the index of the slot in its epoch, one epoch later for a current target.
     slotPaymentPosition state data.slot =
         some ((if (data.target.epoch == getCurrentEpoch state) = true then
           preset.SLOTS_PER_EPOCH else 0) + data.slot % preset.SLOTS_PER_EPOCH) ∧
+      -- The half of the window is the current one exactly for a current target.
       paymentSide state data.slot = some (data.target.epoch == getCurrentEpoch state) := by
   unfold slotPaymentPosition paymentSide
   rw [← slotEpoch]
@@ -229,27 +231,38 @@ private theorem slotPaymentPosition_of_attestation {fork : Fork}
 
 /-! ## One attestation -/
 
-/-- From Gloas, an attestation weighs the payment of a slot only by its new same-slot attesters.
-
-Those join the voters, and every voter keeps a nonzero byte of flags in the epoch of the slot. -/
+/-- From Gloas, an attestation weighs the payment of a slot only by its new same-slot attesters. -/
 private theorem attestation_weight {fork : Fork} {gloas : .glamsterdam ≤ fork}
     {mid next : BeaconState preset fork} {parentSlot : Slot}
     {attestation : Attestation preset fork}
+    -- The attestation takes `mid` to `next`.
     (computed : processAttestation config checks mid parentSlot attestation = .ok next)
     {slot : Slot} {weight : ValidatorIndex → Nat} {bound : Nat}
     {voters : Finset ValidatorIndex}
+    -- Each validator outside the voters has an effective balance at most its weight.
     (balances : ∀ (i : ValidatorIndex) (validator : Validator), i ∉ voters →
       mid.validators.data[i.toNat]? = some validator →
         validator.effectiveBalance.toNat ≤ weight i)
+    -- The payment of the slot weighs at most `bound` plus the weight of the voters.
     (le : weightAt mid gloas slot ≤ bound + Models.stake weight voters)
+    -- Each voter has a nonzero byte of flags in the epoch of the slot, inside the registry.
     (marked : ∀ v ∈ voters, Marked mid slot v) :
+    -- The voters grow to a set `voters'`.
     ∃ voters' : Finset ValidatorIndex, voters ⊆ voters' ∧
+      -- Each voter is an old voter, or the attestation has attesters `attesters`.
       (∀ i ∈ voters', i ∈ voters ∨
-        ((∃ attesters, getAttestingIndices mid attestation = .ok attesters ∧ i ∈ attesters) ∧
+        ((∃ attesters, getAttestingIndices mid attestation = .ok attesters ∧
+          -- The new voter is among `attesters`.
+          i ∈ attesters) ∧
+          -- The attestation is at the slot.
           attestation.data.slot = slot ∧
+          -- The attestation is for the block of its own slot.
           isAttestationSameSlot mid attestation.data = .ok true ∧
+          -- The new voter is inside the registry.
           i.toNat < mid.validators.data.size)) ∧
+      -- The payment of the slot weighs at most `bound` plus the weight of `voters'`.
       weightAt next gloas slot ≤ bound + Models.stake weight voters' ∧
+      -- Each voter keeps a nonzero byte of flags in the epoch of the slot.
       ∀ v ∈ voters', Marked next slot v := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   rw [processAttestation_of_altair altair] at computed
@@ -420,33 +433,53 @@ private theorem attestation_weight {fork : Fork} {gloas : .glamsterdam ≤ fork}
 
 /-! ## The attestations of a block -/
 
-/-- From Gloas, the attestations of a block weigh the payment of a slot only by its voters.
-
-Each such voter casts a same-slot vote for the slot in the block, read in the state before it.
-
-They start at a state with the attesters, slot, roots and registry size of that state. -/
+/-- From Gloas, the attestations of a block weigh the payment of a slot only by its voters. -/
 private theorem attestations_weight {fork : Fork} {gloas : .glamsterdam ≤ fork}
     {pre first : BeaconState preset fork} {block : BeaconBlock preset fork} {parentSlot : Slot}
     {slot : Slot} {weight : ValidatorIndex → Nat} {bound : Nat} {initial : Finset ValidatorIndex}
+    -- The state `first` reads the attesters of each attestation of the block as `pre` does.
     (indices : ∀ attestation ∈ block.body.attestations.data,
       getAttestingIndices first attestation = getAttestingIndices pre attestation)
+    -- The state `first` has the registry size of `pre`.
     (sized : first.validators.data.size = pre.validators.data.size)
+    -- In `first`, each validator outside `initial` has an effective balance at most its weight.
     (balances : ∀ (i : ValidatorIndex) (validator : Validator), i ∉ initial →
       first.validators.data[i.toNat]? = some validator →
         validator.effectiveBalance.toNat ≤ weight i) :
+    -- Take some attestations of the block.
     ∀ (attestations : List (Attestation preset fork)),
       (∀ attestation ∈ attestations, attestation ∈ block.body.attestations.data) →
+      -- Take states `mid` and `last`, and some voters.
       ∀ {mid last : BeaconState preset fork} {voters : Finset ValidatorIndex},
-        mid.validators = first.validators → mid.randaoMixes = first.randaoMixes →
-        mid.slot = pre.slot → mid.blockRoots = pre.blockRoots →
+        -- The state `mid` has the registry of `first`.
+        mid.validators = first.validators →
+        -- The state `mid` has the RANDAO mixes of `first`.
+        mid.randaoMixes = first.randaoMixes →
+        -- The state `mid` has the slot of `pre`.
+        mid.slot = pre.slot →
+        -- The state `mid` has the block roots of `pre`.
+        mid.blockRoots = pre.blockRoots →
+        -- The attestations take `mid` to `last`.
         attestations.foldlM (processAttestation config checks · parentSlot ·) mid = .ok last →
+        -- The payment of the slot weighs at most `bound` plus the weight of the voters.
         weightAt mid gloas slot ≤ bound + Models.stake weight voters →
-        (∀ v ∈ voters, Marked mid slot v) → initial ⊆ voters →
+        -- Each voter has a nonzero byte of flags in the epoch of the slot, inside the registry.
+        (∀ v ∈ voters, Marked mid slot v) →
+        -- The voters include `initial`.
+        initial ⊆ voters →
+        -- The voters change to a set `voters'`.
         ∃ voters' : Finset ValidatorIndex,
+          -- Each voter is an old voter, or casts a vote of the block, read in `pre`.
           (∀ i ∈ voters', i ∈ voters ∨ ∃ data, (i, data) ∈ blockVotes pre block ∧
-            data.slot = slot ∧ isAttestationSameSlot pre data = .ok true ∧
+            -- The vote is at the slot.
+            data.slot = slot ∧
+            -- The vote is for the block of its own slot.
+            isAttestationSameSlot pre data = .ok true ∧
+            -- The new voter is inside the registry.
             i.toNat < pre.validators.data.size) ∧
+          -- The payment of the slot weighs at most `bound` plus the weight of `voters'`.
           weightAt last gloas slot ≤ bound + Models.stake weight voters' ∧
+          -- Each voter is marked in the epoch of the slot.
           ∀ v ∈ voters', Marked last slot v
   | [], _, _, _, voters, _, _, _, _, folded, le, marked, _ => by
     cases folded
@@ -552,13 +585,18 @@ private theorem SlashStep.trans {fork : Fork} {gloas : .glamsterdam ≤ fork}
 /-- A state that keeps the effective balances and the registry size keeps their bound. -/
 private theorem balances_of_kept {fork : Fork} {state after : BeaconState preset fork}
     {weight : ValidatorIndex → Nat} {allowed : ValidatorIndex → Prop}
+    -- The effective balances stay.
     (kept : EffectiveKept state after)
+    -- The registry size stays.
     (size : after.validators.data.size = state.validators.data.size)
+    -- In `state`, each allowed validator has an effective balance at most its weight.
     (balances : ∀ (i : ValidatorIndex) (validator : Validator), allowed i →
       state.validators.data[i.toNat]? = some validator →
         validator.effectiveBalance.toNat ≤ weight i)
+    -- An allowed validator of the registry of `after`.
     (i : ValidatorIndex) (validator : Validator) (permitted : allowed i)
     (found : after.validators.data[i.toNat]? = some validator) :
+    -- The effective balance of that validator is at most its weight.
     validator.effectiveBalance.toNat ≤ weight i := by
   obtain ⟨inside, -⟩ := Array.getElem?_eq_some_iff.mp found
   have same := kept i.toNat (size ▸ inside)
@@ -568,26 +606,38 @@ private theorem balances_of_kept {fork : Fork} {state after : BeaconState preset
   rw [same]
   exact balances i old permitted oldFound
 
-/-- From Gloas, a block weighs the payment of a slot only by same-slot votes for the slot.
-
-Those votes are among the votes that the block casts in the state before it. -/
+/-- From Gloas, a block weighs the payment of a slot only by same-slot votes for the slot. -/
 private theorem block_weight
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork is Gloas or later.
     {fork : Fork} (gloas : .glamsterdam ≤ fork) {engine : ExecutionEngine preset fork}
     {pre post : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `pre` to `post`.
     (computed : processBlock config checks engine pre block = .ok post)
     {slot : Slot} {weight : ValidatorIndex → Nat} {bound : Nat}
     {voters : Finset ValidatorIndex}
+    -- Each validator outside the voters has an effective balance at most its weight.
     (balances : ∀ (i : ValidatorIndex) (validator : Validator), i ∉ voters →
       pre.validators.data[i.toNat]? = some validator →
         validator.effectiveBalance.toNat ≤ weight i)
+    -- The payment of the slot weighs at most `bound` plus the weight of the voters.
     (le : weightAt pre gloas slot ≤ bound + Models.stake weight voters)
+    -- Each voter has a nonzero byte of flags in the epoch of the slot, inside the registry.
     (marked : ∀ v ∈ voters, Marked pre slot v) :
+    -- The voters change to a set `voters'`.
     ∃ voters' : Finset ValidatorIndex,
+      -- Each voter is an old voter, or casts a vote of the block, read in `pre`.
       (∀ i ∈ voters', i ∈ voters ∨ ∃ data, (i, data) ∈ blockVotes pre block ∧
-        data.slot = slot ∧ isAttestationSameSlot pre data = .ok true ∧
+        -- The vote is at the slot.
+        data.slot = slot ∧
+        -- The vote is for the block of its own slot.
+        isAttestationSameSlot pre data = .ok true ∧
+        -- The new voter is inside the registry.
         i.toNat < pre.validators.data.size) ∧
+      -- The payment of the slot weighs at most `bound` plus the weight of `voters'`.
       weightAt post gloas slot ≤ bound + Models.stake weight voters' ∧
+      -- Each voter is marked in the epoch of the slot.
       ∀ v ∈ voters', Marked post slot v := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   have started := OperationsInput.of_run run.input
@@ -814,18 +864,32 @@ private theorem slot_weight {fork : Fork} (gloas : .glamsterdam ≤ fork)
 
 /-- One step adds weight to a slot only by its same-slot voters, and keeps the others marked. -/
 private theorem step_weight
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- A step of a run takes `u` to `w`.
     {u w : ForkedBeaconState preset} (step : Step config checks u w) {slot : Slot}
     {weight : ValidatorIndex → Nat} {bound : Nat} {voters : Finset ValidatorIndex}
+    -- Each validator outside the voters has an effective balance at most its weight.
     (balances : ∀ (i : ValidatorIndex) (validator : Validator), i ∉ voters →
       u.state.validators.data[i.toNat]? = some validator →
         validator.effectiveBalance.toNat ≤ weight i)
+    -- The payment of the slot weighs at most `bound` plus the weight of the voters.
     (le : u.slotPaymentWeight slot ≤ bound + Models.stake weight voters)
+    -- From Gloas, each voter has a nonzero byte of flags in the epoch of the slot.
     (marked : ∀ _ : .glamsterdam ≤ u.fork, ∀ v ∈ voters, Marked u.state slot v) :
+    -- The voters change to a set `voters'`.
     ∃ voters' : Finset ValidatorIndex,
-      (∀ i ∈ voters', i ∈ voters ∨ ∃ data, (i, data) ∈ step.votes ∧ data.slot = slot ∧
-        isAttestationSameSlot u.state data = .ok true ∧ i.toNat < u.state.validators.data.size) ∧
+      -- Each voter is an old voter, or casts a vote of the step.
+      (∀ i ∈ voters', i ∈ voters ∨ ∃ data, (i, data) ∈ step.votes ∧
+        -- The vote is at the slot.
+        data.slot = slot ∧
+        -- The vote is for the block of its own slot.
+        isAttestationSameSlot u.state data = .ok true ∧
+        -- The new voter is inside the registry.
+        i.toNat < u.state.validators.data.size) ∧
+      -- The payment of the slot weighs at most `bound` plus the weight of `voters'`.
       w.slotPaymentWeight slot ≤ bound + Models.stake weight voters' ∧
+      -- From Gloas, each voter is marked in the epoch of the slot.
       ∀ _ : .glamsterdam ≤ w.fork, ∀ v ∈ voters', Marked w.state slot v := by
   -- A state with no weight at the slot needs no voter.
   have empty : ¬.glamsterdam ≤ w.fork ∨ (∃ gloas, weightAt w.state gloas slot = 0) →
