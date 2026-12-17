@@ -130,17 +130,22 @@ theorem isProposingOnTime_ok_iff {onTime : Bool} :
   · rintro ⟨time, cutoff, clock, computed, rfl⟩
     exact ⟨time, clock, cutoff, computed, rfl⟩
 
-/-- A parent is strong exactly when the votes for its pending node exceed the threshold.
-
-Both come from the justified state. -/
+/-- A parent is strong exactly when the votes for its pending node exceed the threshold. -/
 theorem isParentStrong_ok_iff {root : Root} {strong : Bool} :
+    -- The test answers `strong` exactly when the facts below hold.
     store.isParentStrong config root = .ok strong ↔
+      -- Some justified state, threshold, block and parent votes make the facts below hold.
       ∃ justified threshold block votes,
+        -- The store holds the state `justified` of the justified checkpoint.
         store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
+        -- The threshold is `REORG_PARENT_WEIGHT_THRESHOLD` percent of a committee in that state.
         calculateCommitteeFraction justified config.REORG_PARENT_WEIGHT_THRESHOLD =
           .ok threshold ∧
+        -- The root names the known block `block`.
         store.blocks[root]? = some block ∧
+        -- The pending node of its parent holds the votes `votes`, counted in the justified state.
         store.getAttestationScore ⟨block.parentRoot, .pending⟩ justified = .ok votes ∧
+        -- The answer is whether the votes exceed the threshold.
         strong = decide (threshold < votes) := by
   simp only [isParentStrong, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
     checkpointState_ok_iff, block_ok_iff]
@@ -252,26 +257,35 @@ private theorem forIn_equivocators_ok_iff {state : BeaconState preset fork}
       simp only [equivocatorStep, contained, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq,
         exists_eq_left', ih, weight, false_imp_iff, true_and]
 
-/-- A walk over the committees of some indices adds the balances of their equivocators.
-
-It succeeds exactly when each committee is found, each equivocator is known, and the sum fits. -/
+/-- A walk over the committees of some indices adds the balances of their equivocators. -/
 private theorem forIn_committees_ok_iff {state justified : BeaconState preset fork} {slot : Slot}
-    {indices : List Nat} {start stop : Nat} (small : start < 2 ^ 64) :
+    -- The committee indices, and the weights at the start and at the end of the walk.
+    {indices : List Nat} {start stop : Nat}
+    -- The weight at the start is less than 2^64.
+    (small : start < 2 ^ 64) :
+    -- The walk over the indices from the weight `start` ends at the weight `stop`.
     forIn indices start (fun (index weight : Nat) => do
+        -- Each step reads the committee of an index at the slot, in the state `state`.
         let committee ← Except.mapError ForkChoiceError.accessor
           (getBeaconCommittee state slot index.toUInt64)
+        -- It adds the balances, in the state `justified`, of the equivocators of that committee.
         let next ← forIn committee weight (equivocatorStep store justified)
+        -- A weight of at least 2^64 is an overflow.
         if 2 ^ 64 ≤ next then do
           throw (ForkChoiceError.arith ArithError.overflow)
           Except.ok (ForInStep.yield next)
         else Except.ok (ForInStep.yield next)) = .ok stop ↔
+      -- Exactly then the committees of all the indices are found, as `committees`.
       ∃ committees, indices.mapM (fun index => getBeaconCommittee state slot index.toUInt64) =
           .ok committees ∧
+        -- Each equivocator in those committees is a validator of the state `justified`.
         (∀ validator ∈ committees.flatMap Array.toList,
           store.equivocatingIndices.contains validator = true →
             justified.validators.data[validator.toNat]?.isSome) ∧
+        -- The weight at the end adds the balances of those equivocators to the weight at the start.
         stop = start + equivocatorWeight store.equivocatingIndices justified
           (committees.flatMap Array.toList) ∧
+        -- The weight at the end is less than 2^64.
         stop < 2 ^ 64 := by
   induction indices generalizing start with
   | nil =>
@@ -446,34 +460,51 @@ theorem getProposerHead_ok_iff {headNode chosen : ForkChoiceNode} {slot : Slot} 
     exact ⟨weak, weakFound, strong, strongFound, equivocation, equivocationFound,
       ite_ite_eq_ite_or (by rw [parentSlots, headSlots]) (by rw [headSlots])⟩
 
-/-- The choice of a proposer, from the answers of its tests.
-
-Let the boost have worn off, and let the store hold the head and its parent.
-
-Let each test answer, and let the slot of each block plus one fit in 64 bits.
-
-Then the choice is the parent when either list of tests passes, and the head otherwise. -/
+/-- The choice of a proposer, from the answers of its tests. -/
 theorem getProposerHead_eq {headNode : ForkChoiceNode} {slot : Slot}
+    -- The blocks of the head and of its parent.
     {head parent : BeaconBlock preset fork}
+    -- The answers of the tests.
     {late shuffling competitive recent onTime weak strong equivocation : Bool}
+    -- The boost has worn off the head: the boost root is not the root of the head.
     (unboosted : store.proposerBoostRoot ≠ headNode.root)
+    -- The root of the head names the known block `head`.
     (headKnown : store.blocks[headNode.root]? = some head)
+    -- Its parent root names the known block `parent`.
     (parentKnown : store.blocks[head.parentRoot]? = some parent)
+    -- Whether the head arrived after the attestations of its slot were due is `late`.
     (lateFound : store.isHeadLate headNode.root = .ok late)
+    -- Whether the shuffling test lets a re-org happen at the slot is `shuffling`.
     (shufflingFound : shufflingAllowsReorg preset fork slot = .ok shuffling)
+    -- Whether the head and its parent have the same unrealized justification is `competitive`.
     (competitiveFound : store.isFfgCompetitive headNode.root head.parentRoot = .ok competitive)
+    -- Whether finality is recent enough for the slot is `recent`.
     (recentFound : store.isFinalizationOk config slot = .ok recent)
+    -- Whether the time into the slot is at most the cutoff of re-orgs is `onTime`.
     (onTimeFound : store.isProposingOnTime config = .ok onTime)
-    (parentFits : parent.slot.toNat + 1 < 2 ^ 64) (headFits : head.slot.toNat + 1 < 2 ^ 64)
+    -- The slot of the parent plus one is less than 2^64.
+    (parentFits : parent.slot.toNat + 1 < 2 ^ 64)
+    -- The slot of the head plus one is less than 2^64.
+    (headFits : head.slot.toNat + 1 < 2 ^ 64)
+    -- Whether the head is weak, with the equivocators of its committees counted, is `weak`.
     (weakFound : store.isHeadWeak config headNode.root = .ok weak)
+    -- Whether the parent is strong is `strong`.
     (strongFound : store.isParentStrong config headNode.root = .ok strong)
+    -- Whether the proposer of the head proposed another known block in its slot is `equivocation`.
     (equivocationFound : store.isProposerEquivocation headNode.root = .ok equivocation) :
+    -- The proposer answers with the node below.
     store.getProposerHead config headNode slot = .ok
+      -- Either the head is late, and the shuffling, FFG, finality and clock tests pass.
       (if (late ∧ shuffling ∧ competitive ∧ recent ∧ onTime ∧
+            -- The parent is one slot before the head, and the head one slot before `slot`.
             (parent.slot.toNat + 1 = head.slot.toNat ∧ head.slot.toNat + 1 = slot.toNat) ∧
+            -- The head is weak and the parent strong.
             weak ∧ strong) ∨
+          -- Or the head is weak, one slot before `slot`, and its proposer equivocated.
           (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
+        -- Then the choice is the parent, with the payload status that the head builds on.
         then ⟨head.parentRoot, parentPayloadStatus head parent⟩
+        -- Otherwise the choice is the head.
         else headNode) :=
   getProposerHead_ok_iff.mpr ⟨unboosted, head, parent, late, shuffling, competitive,
     recent, onTime, weak, strong, equivocation, headKnown, parentKnown, lateFound, shufflingFound,

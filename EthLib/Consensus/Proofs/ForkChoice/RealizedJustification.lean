@@ -280,14 +280,24 @@ private theorem walk_realized_le_unrealized {store : Store preset fork}
 
 /-- Realized justification cannot decrease along a held descendant chain. -/
 private theorem walk_realized_mono {store : Store preset fork}
+    -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The roots of the block and of the tip, the block, and their two states.
     {root tip : Root} {block : BeaconBlock preset fork}
     {base state : BeaconState preset fork}
+    -- The root names the known block `block`.
     (known : store.blocks[root]? = some block)
+    -- The store holds the state `base` of that block.
     (baseStored : store.blockStates[root]? = some base)
+    -- The store holds the state `state` of the tip.
     (tipStored : store.blockStates[tip]? = some state)
+    -- The tip descends from the block.
     (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+    -- The current justified epoch of `base` is at most that of `state`.
     base.currentJustifiedCheckpoint.epoch ≤ state.currentJustifiedCheckpoint.epoch := by
   obtain ⟨reached, walk, rooted⟩ := Store.getAncestor_of_isAncestor known descends
   have rel := reachable.relation_of_getAncestor
@@ -301,20 +311,29 @@ private theorem walk_realized_mono {store : Store preset fork}
     anchorSlot walk tipStored (rooted ▸ baseStored)
   exact (rel ((reachable.ordered sound).2 baseStored)).2
 
-/-- Every descendant source is at least as recent as the root's realized justification.
-
-A block's voting source is its realized justification, or the unrealized one of its pull-up. -/
+/-- Every descendant source is at least as recent as the root's realized justification. -/
 theorem Store.Reachable.realized_le_source {config : Config}
+    -- The anchor state, the anchor block and the store.
     {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
+    -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The roots of the block and of the tip, the block, its state and the voting source.
     {root tip : Root} {block : BeaconBlock preset fork} {base : BeaconState preset fork}
     {source : Checkpoint}
+    -- The root names the known block `block`.
     (known : store.blocks[root]? = some block)
+    -- The store holds the state `base` of that block.
     (stored : store.blockStates[root]? = some base)
+    -- The tip descends from the block.
     (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    -- The voting source of the tip is `source`: its realized or its pulled-up justification.
     (read : store.getVotingSource config tip = .ok source) :
+    -- The current justified epoch of `base` is at most the epoch of the source.
     base.currentJustifiedCheckpoint.epoch ≤ source.epoch := by
   unfold Store.getVotingSource at read
   simp only [bind_ok_iff] at read
@@ -451,12 +470,21 @@ theorem Store.Reachable.finalized_lt_justified_or_anchor {store : Store preset f
 /-- A voting source of a forward-reachable store is no later than its justified checkpoint. -/
 theorem Store.ForwardReachable.votingSource_le_justified
     {store : Store preset fork}
+    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A slot lasts at least one millisecond.
     (slots : 0 < config.SLOT_DURATION_MS)
+    -- The current epoch of the anchor state is at most the justified epoch of the store.
     (anchorLower : getCurrentEpoch anchorState ≤ store.justifiedCheckpoint.epoch)
+    -- The tip and its voting source.
     {tip : Root} {source : Checkpoint}
+    -- The voting source of the tip is `source`.
     (read : store.getVotingSource config tip = .ok source) :
+    -- The epoch of the source is at most the justified epoch of the store.
     source.epoch ≤ store.justifiedCheckpoint.epoch := by
   have reached := forward.reachable
   unfold Store.getVotingSource at read

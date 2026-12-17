@@ -187,14 +187,25 @@ theorem shouldExtendPayload_of_unknown_timeliness {gloas : .glamsterdam ≤ fork
     payloadTimeliness_of_unknown missing, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- A payload that passes the first checks but has no availability votes is an error. -/
-theorem shouldExtendPayload_of_unknown_availability {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot}
+theorem shouldExtendPayload_of_unknown_availability
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The root of the block, the block, the next slot and the timeliness votes.
+    {root : Root} {block : BeaconBlock preset fork} {next : Slot}
     {timelyVotes : Vector (Option Bool) preset.PTC_SIZE.toNat}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
+    -- The root names the known block `block`.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, without overflow.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- The store holds the timeliness votes of the payload.
     (timelyFound : (store.payloadTimelinessVote gloas)[root]? = some timelyVotes)
+    -- The store holds no data availability votes of the payload.
     (missing : (store.payloadDataAvailabilityVote gloas)[root]? = none) :
+    -- The rule fails, for want of the votes of the payload.
     store.shouldExtendPayload config gloas root = .error (.unknownPayloadVotes root) := by
   simp [shouldExtendPayload, Store.block, found, nextOk, current, verified,
     payloadTimeliness_of_verified timelyFound verified,
@@ -226,29 +237,55 @@ theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Roo
       timelyOk, availableOk, votes, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- Votes that both pass, or no boosted block, extend a payload that passes the first checks. -/
-theorem shouldExtendPayload_of_votes_or_no_boost {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
+theorem shouldExtendPayload_of_votes_or_no_boost
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The root, the block, the next slot and the answers of the two checks.
+    {root : Root} {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
+    -- The root names the known block `block`.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, without overflow.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- Whether the payload counts as on time is `timely`.
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
+    -- Whether its blob data counts as available is `available`.
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    -- Both pass, or no block is boosted, since the boost root is zero.
     (passed : (timely && available) = true ∨ store.proposerBoostRoot = Vector.replicate 32 0) :
+    -- The payload is to be extended.
     store.shouldExtendPayload config gloas root = .ok true := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk,
     ite_eq_left_of_eq_true _ _ (eq_true passed)]
 
 /-- A boosted block that the store does not hold is an error, once the votes do not decide. -/
-theorem shouldExtendPayload_of_unknown_boost {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
+theorem shouldExtendPayload_of_unknown_boost
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The root, the block, the next slot and the answers of the two checks.
+    {root : Root} {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
+    -- The root names the known block `block`.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, without overflow.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- Whether the payload counts as on time is `timely`.
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
+    -- Whether its blob data counts as available is `available`.
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    -- The two checks do not both pass.
     (failed : (timely && available) = false)
+    -- A block is boosted, since the boost root is not zero.
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
+    -- The store holds no block at the boost root.
     (missing : store.blocks[store.proposerBoostRoot]? = none) :
+    -- The rule fails, for want of the boosted block.
     store.shouldExtendPayload config gloas root =
       .error (.unknownBlock store.proposerBoostRoot) := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
@@ -256,15 +293,29 @@ theorem shouldExtendPayload_of_unknown_boost {gloas : .glamsterdam ≤ fork} {ro
     Except.bind]
 
 /-- A payload that passes the first checks is extended when the boosted block builds elsewhere. -/
-theorem shouldExtendPayload_of_boost_elsewhere {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block proposerBlock : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
+theorem shouldExtendPayload_of_boost_elsewhere
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The root, the block, the boosted block, the next slot and the answers of the two checks.
+    {root : Root} {block proposerBlock : BeaconBlock preset fork} {next : Slot}
+    {timely available : Bool}
+    -- The root names the known block `block`.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, without overflow.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- Whether the payload counts as on time is `timely`.
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
+    -- Whether its blob data counts as available is `available`.
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    -- The boost root names the known block `proposerBlock`.
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
+    -- The boosted block has another parent than the block.
     (elsewhere : proposerBlock.parentRoot ≠ root) :
+    -- The payload is to be extended.
     store.shouldExtendPayload config gloas root = .ok true := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   split
@@ -272,17 +323,33 @@ theorem shouldExtendPayload_of_boost_elsewhere {gloas : .glamsterdam ≤ fork} {
   · simp [Store.block, proposerFound, elsewhere, bind, Except.bind, pure, Except.pure]
 
 /-- When the votes do not decide and a boosted child exists, it decides by its parent's status. -/
-theorem shouldExtendPayload_of_boost_child {gloas : .glamsterdam ≤ fork} {root : Root}
-    {block proposerBlock : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
+theorem shouldExtendPayload_of_boost_child
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The root, the block, the boosted block, the next slot and the answers of the two checks.
+    {root : Root} {block proposerBlock : BeaconBlock preset fork} {next : Slot}
+    {timely available : Bool}
+    -- The root names the known block `block`.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, without overflow.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- Whether the payload counts as on time is `timely`.
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
+    -- Whether its blob data counts as available is `available`.
     (availableOk : store.payloadDataAvailability gloas root true = .ok available)
+    -- The two checks do not both pass.
     (failed : (timely && available) = false)
+    -- A block is boosted, since the boost root is not zero.
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
+    -- The boost root names the known block `proposerBlock`.
     (proposerFound : store.blocks[store.proposerBoostRoot]? = some proposerBlock)
+    -- The boosted block is a child of the block.
     (child : proposerBlock.parentRoot = root) :
+    -- The rule answers whether the boosted block builds on the full parent.
     store.shouldExtendPayload config gloas root = store.isParentNodeFull proposerBlock := by
   rw [shouldExtendPayload_of_votes found nextOk current verified timelyOk availableOk]
   simp [failed, boosted, Store.block, proposerFound, child, bind, Except.bind, pure, Except.pure]

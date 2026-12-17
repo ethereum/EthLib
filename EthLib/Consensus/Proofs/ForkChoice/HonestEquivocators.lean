@@ -261,16 +261,21 @@ theorem MaySign.eq (slots : 0 < config.SLOT_DURATION_MS) {v : ValidatorIndex} {t
   cases assigned₁
   exact HonestVoteData.eq (slot ▸ data₁) data₂
 
-/-- A move of a store adds an equivocator only from two votes in one message of the view.
-
-Both votes are statements of that message for the validator, and they can be slashed together. -/
+/-- A move of a store adds an equivocator only from two votes in one message of the view. -/
 theorem Handles.mem_equivocatingIndices {time : ℕ} {view : Set (Message preset fork)}
+    -- The store before and after the move, and a validator index `i`.
     {store after : Store preset fork} {i : ValidatorIndex}
+    -- The store moves to `after` at the time, with the view.
     (handles : Handles config checks sources time view store after)
+    -- The store after the move lists `i` among its equivocators.
     (member : i ∈ after.equivocatingIndices) :
+    -- Either the store before the move already lists `i`.
     i ∈ store.equivocatingIndices ∨
+      -- Or a message of the view signs a first data for `i`.
       ∃ m ∈ view, ∃ first second, (i, first) ∈ statements config checks anchorState anchorBlock m ∧
+        -- The same message signs a second data for `i`.
         (i, second) ∈ statements config checks anchorState anchorBlock m ∧
+        -- The two data can be slashed together.
         isSlashableAttestationData first second = true := by
   cases handles with
   | tick _ _ ticked => exact .inl (Store.onTick_equivocatingIndices ticked ▸ member)

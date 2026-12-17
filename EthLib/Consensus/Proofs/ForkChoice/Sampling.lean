@@ -49,62 +49,81 @@ namespace Store
 variable {store : Store preset fork} {sources : BlockSources preset fork}
   {checks : SignatureChecks} {after : Store preset fork} {columns : List ColumnIndex}
 
-/-- At Fulu, an accepted new block with blobs has a valid sidecar per sampling column.
-
-Each custody column that its search finds is among them, so it is covered too.
-
-The sidecars come from the source before the node adds its requests. -/
+/-- At Fulu, an accepted new block with blobs has a valid sidecar per sampling column. -/
 theorem onBlock_sampling_of_withSampling
+    -- The signed block and its root.
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
+    -- Adding the sampling columns to the requests succeeds, as `adjust`.
     (selected : BlockSources.withSampling config preset nodeId count fuel = .ok adjust)
+    -- The search gives the sampling columns `columns`.
     (computed : getSamplingColumns config preset nodeId count fuel = .ok columns)
-    (fulu : .fusaka ≤ fork) (before : fork < .glamsterdam)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block carries at least one blob commitment.
     (blobs : (signed.message.body.blobKzgCommitments
       ⟨Nat.le_trans (by decide) fulu, before⟩).data.size ≠ 0)
+    -- The block handler, with the requests of the node added, accepts the block.
     (added : store.onBlock config checks (adjust sources) signed = .ok after) :
+    -- The source, before the node adds its requests, returns the sidecars `sidecars` for the root.
     ∃ sidecars, sources.columns blockRoot = some sidecars ∧
+      -- For each sampling column, one of those sidecars has that column as its index.
       ∀ column ∈ columns, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        -- That sidecar belongs to the block.
         isDataColumnSidecarOfBlock preset sidecar blockRoot = true ∧
+        -- It has a valid shape for the blob commitments of the block.
         verifyDataColumnSidecar preset config sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true ∧
+          -- Its cells match those commitments by their proofs, under the setup of the source.
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => signed.message.body.blobKzgCommitments
               ⟨Nat.le_trans (by decide) fulu, before⟩) = true := by
   -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
   obtain ⟨_, _, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
   obtain ⟨sidecars, returned, all⟩ := onBlock_sampled fulu before root new blobs added
+  -- The sampling columns hold each custody column that the search finds, so those are covered too.
   exact ⟨sidecars, returned, fun column member =>
     all column (BlockSources.mem_sampled_of_withSampling selected computed member)⟩
 
-/-- From Gloas, an accepted envelope whose bid has blobs has a valid sidecar per sampling column.
-
-The bid is the one in the stored state of the block of the envelope.
-
-Each custody column that its search finds is among them, so it is covered too.
-
-The sidecars come from the source before the node adds its requests. -/
+/-- From Gloas, an accepted envelope whose bid has blobs has a valid sidecar per sampling column. -/
 theorem onExecutionPayloadEnvelope_sampling_of_withSampling
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
+    -- The signed envelope and the stored state of its block.
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
+    -- Adding the sampling columns to the requests succeeds, as `adjust`.
     (selected : BlockSources.withSampling config preset nodeId count fuel = .ok adjust)
+    -- The search gives the sampling columns `columns`.
     (computed : getSamplingColumns config preset nodeId count fuel = .ok columns)
+    -- The store holds the state `state` of the block of the envelope.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
+    -- The latest bid in that state carries at least one blob commitment.
     (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
+    -- The envelope handler, with the requests of the node added, accepts the envelope.
     (accepted : store.onExecutionPayloadEnvelope config checks (adjust sources) gloas signed =
       .ok after) :
+    -- The source, before the node adds its requests, returns the sidecars `sidecars` for the block.
     ∃ sidecars, sources.columns signed.message.beaconBlockRoot = some sidecars ∧
+      -- For each sampling column, one of those sidecars has that column as its index.
       ∀ column ∈ columns, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
+        -- That sidecar belongs to the block of the envelope.
         isDataColumnSidecarOfBlock preset sidecar signed.message.beaconBlockRoot = true ∧
+        -- It has a valid shape for the blob commitments of the bid.
         verifyDataColumnSidecar preset config sidecar
             (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true ∧
+          -- Its cells match those commitments by their proofs, under the setup of the source.
           verifyDataColumnSidecarKzgProofs sources.setup sidecar
             (fun _ => (state.latestExecutionPayloadBid gloas).blobKzgCommitments) = true := by
   -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
   obtain ⟨_, _, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
   obtain ⟨sidecars, returned, all⟩ := onExecutionPayloadEnvelope_sampled found blobs accepted
+  -- The sampling columns hold each custody column that the search finds, so those are covered too.
   exact ⟨sidecars, returned, fun column member =>
     all column (BlockSources.mem_sampled_of_withSampling selected computed member)⟩
 

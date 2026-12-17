@@ -45,45 +45,67 @@ def Store.votesBelow (store : Store preset fork) (config : Config) (checks : Sig
     processSlots config checks parent block.slot = .ok advanced ∧
     vote ∈ blockVotes advanced block}
 
-/-- Slots keep the participation backed by a set of votes, and the early justified checkpoints.
-
-An epoch must have a slot, and the buffer of roots must cover two epochs.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- Slots keep the participation backed by a set of votes, and the early justified checkpoints. -/
 theorem votedParticipation_processSlots {votes : Set (ValidatorIndex × AttestationData)}
+    -- A state, the state after the slots, and the slot reached.
     {state after : BeaconState preset fork} {slot : Slot}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (flags : TargetFlagsVoted votes state) (pending : PendingVoted votes state)
-    (early : JustifiedEarly state) (computed : processSlots config checks state slot = .ok after) :
-    TargetFlagsVoted votes after ∧ PendingVoted votes after ∧ JustifiedEarly after := by
+    -- From Altair, each target flag of the two epochs of `state` comes from a vote of `votes`.
+    (flags : TargetFlagsVoted votes state)
+    -- Before Altair, each pending attestation of the two epochs is a vote of `votes` for its link.
+    (pending : PendingVoted votes state)
+    -- In the first two epochs, the two justified checkpoints of `state` are equal.
+    (early : JustifiedEarly state)
+    -- The slots process `state` to the later slot `slot`, which gives `after`.
+    (computed : processSlots config checks state slot = .ok after) :
+    -- From Altair, each target flag of `after` comes from a vote of `votes`.
+    TargetFlagsVoted votes after ∧
+      -- Before Altair, each pending attestation of `after` is a vote of `votes` for its link.
+      PendingVoted votes after ∧
+      -- In the first two epochs, the two justified checkpoints of `after` are equal.
+      JustifiedEarly after := by
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, -, slots⟩ := computed
   exact ⟨TargetFlagsVoted.of_advanceSlots positive window early flags slots,
     fun before => PendingVoted.of_advanceSlots before apart early pending slots before,
     early.of_advanceSlots slots⟩
 
-/-- The participation of a held state is backed by two kinds of votes.
-
-The first are the anchor's votes for its own epochs or earlier.
-
-The second are the votes of the held blocks at or below the state's root. -/
+/-- The participation of a held state is backed by two kinds of votes. -/
 theorem Store.ForwardReachableWith.held_participation {store : Store preset fork}
+    -- A set of votes.
     {votes : Set (ValidatorIndex × AttestationData)}
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (flags : TargetFlagsVoted votes anchorState) (pending : PendingVoted votes anchorState)
+    -- From Altair, each target flag of the anchor state comes from a vote of `votes`.
+    (flags : TargetFlagsVoted votes anchorState)
+    -- Before Altair, each pending attestation of the anchor state votes in `votes` for its link.
+    (pending : PendingVoted votes anchorState)
+    -- In the first two epochs, the two justified checkpoints of the anchor state are equal.
     (early : JustifiedEarly anchorState)
     {root : Root} {base : BeaconState preset fork}
+    -- The store holds the state `base` for the block `root`.
     (held : store.blockStates[root]? = some base) :
+    -- From Altair, each target flag of `base` comes from a vote of one of the two sets below.
     TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+        -- The second set holds the votes of the held blocks at or below `root`.
         store.votesBelow config checks root) base ∧
+      -- Before Altair, each pending attestation of `base` is a vote of those sets for its link.
       PendingVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
         store.votesBelow config checks root) base ∧
+      -- In the first two epochs, the two justified checkpoints of `base` are equal.
       JustifiedEarly base := by
   have reachable := reached.reachable
   induction hslot : base.slot.toNat using Nat.strong_induction_on generalizing root base with
@@ -167,24 +189,30 @@ private theorem eq_or_processSlots_of_advanceSlots {count : Nat}
     exact .inr ⟨state.slot, (), UInt64.lt_iff_toNat_lt.mpr (by omega),
       by rwa [show state.slot.toNat - base.slot.toNat = count + 1 by omega]⟩
 
-/-- Slot steps keep the current justified checkpoint, or the last step that changes it is found.
-
-That step starts on a state some steps after the base, at the last slot of an epoch.
-
-It caches that slot, then justification on the cached state sets the final checkpoint.
-
-The cached state still has another checkpoint. -/
+/-- Slot steps keep the current justified checkpoint, or the last step that changes it is found. -/
 private theorem advanceSlots_last_justification {base : BeaconState preset fork} :
+    -- Two counts of slot steps, and the states `start` and `final`.
     ∀ (count : Nat) {done : Nat} {start final : BeaconState preset fork},
+      -- The state `start` is `done` slot steps after the base.
       advanceSlots config checks done base = .ok start →
+      -- The state `final` is `count` slot steps after `start`.
       advanceSlots config checks count start = .ok final →
+      -- The current justified checkpoint of `final` is that of `start`.
       final.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint ∨
+      -- Or a state `state` is some count `steps` of slot steps after the base.
       ∃ (state counted pulled : BeaconState preset fork) (steps : Nat),
-        advanceSlots config checks steps base = .ok state ∧ state.slot < final.slot ∧
+        advanceSlots config checks steps base = .ok state ∧
+        -- Its slot is before the slot of `final`.
+        state.slot < final.slot ∧
+        -- Its slot is the last slot of an epoch.
         (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+        -- Caching that slot gives `counted`.
         processSlot state = .ok counted ∧
+        -- Justification and finalization on `counted` give `pulled`.
         processJustificationAndFinalization counted = .ok pulled ∧
+        -- The current justified checkpoint of `pulled` is that of `final`.
         pulled.currentJustifiedCheckpoint = final.currentJustifiedCheckpoint ∧
+        -- The current justified checkpoint of `counted` differs from that of `final`.
         counted.currentJustifiedCheckpoint ≠ final.currentJustifiedCheckpoint
   | 0, _, _, _, _, computed => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
@@ -218,28 +246,39 @@ private theorem advanceSlots_last_justification {base : BeaconState preset fork}
       rw [unchanged] at same
       exact absurd cachedKeeps same
 
-/-- A held state's current justified checkpoint after the anchor's epoch was set by one step.
-
-That step is justification on a held state, or the epoch step toward a held child.
-
-The epoch step runs on the cached last slot of an epoch, on the walk from the held state. -/
+/-- A held state's current justified checkpoint after the anchor's epoch was set by one step. -/
 private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store preset fork}
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState) {checkpoint : Checkpoint}
+    -- The epoch of the checkpoint is after the current epoch of the anchor state.
     (after : getCurrentEpoch anchorState < checkpoint.epoch) {root : Root}
+    -- The store holds the state `held` for the block `root`.
     {held : BeaconState preset fork} (found : store.blockStates[root]? = some held)
+    -- The current justified checkpoint of `held` is the checkpoint.
     (same : held.currentJustifiedCheckpoint = checkpoint) :
+    -- The store holds a state `base` for some block `root`.
     ∃ (root : Root) (base counted pulled : BeaconState preset fork),
       store.blockStates[root]? = some base ∧
+      -- The state `counted` that justification runs on is `base` itself.
       (counted = base ∨
+        -- Or the store holds a child `child` of `root`, under `childRoot`.
         ∃ (state : BeaconState preset fork) (childRoot : Root) (child : BeaconBlock preset fork),
           store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
+          -- A state `state` is at a slot before that of the child.
           state.slot < child.slot ∧
+          -- That state is `base`, or `base` processed to a later slot.
           (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
+          -- Its slot is the last slot of an epoch.
           (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+          -- Caching that slot gives `counted`.
           processSlot state = .ok counted) ∧
+      -- Justification and finalization on `counted` give `pulled`.
       processJustificationAndFinalization counted = .ok pulled ∧
+      -- The current justified checkpoint of `pulled` is the checkpoint.
       pulled.currentJustifiedCheckpoint = checkpoint ∧
+      -- The current justified checkpoint of `counted` differs from the checkpoint.
       counted.currentJustifiedCheckpoint ≠ checkpoint := by
   induction hslot : held.slot.toNat using Nat.strong_induction_on generalizing root held with
   | _ n ih =>
@@ -278,28 +317,35 @@ private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store 
     · rw [← same, blockKeeps]
       exact countedOther
 
-/-- The store's justified checkpoint after the anchor's epoch was set anew by one justification.
-
-Either the step ran on a held state, as the store pulls up a tip.
-
-Or it ran in the epoch step of the slots from a held state toward a held child.
-
-That epoch step runs on the cached last slot of an epoch. -/
+/-- The store's justified checkpoint after the anchor's epoch was set anew by one justification. -/
 theorem Store.ForwardReachableWith.justified_counted {store : Store preset fork}
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
+    -- The epoch of the justified checkpoint of the store is after the anchor's current epoch.
     (after : getCurrentEpoch anchorState < store.justifiedCheckpoint.epoch) :
+    -- The store holds a state `base` for some block `root`.
     ∃ (root : Root) (base counted pulled : BeaconState preset fork),
       store.blockStates[root]? = some base ∧
+      -- The state `counted` that justification runs on is `base`, as when a tip is pulled up.
       (counted = base ∨
+        -- Or the store holds a child `child` of `root`, under `childRoot`.
         ∃ (state : BeaconState preset fork) (childRoot : Root) (child : BeaconBlock preset fork),
           store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
+          -- A state `state` is at a slot before that of the child.
           state.slot < child.slot ∧
+          -- That state is `base`, or `base` processed to a later slot.
           (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
+          -- Its slot is the last slot of an epoch.
           (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+          -- Caching that slot gives `counted`.
           processSlot state = .ok counted) ∧
+      -- Justification and finalization on `counted` give `pulled`.
       processJustificationAndFinalization counted = .ok pulled ∧
+      -- The current justified checkpoint of `pulled` is the justified checkpoint of the store.
       pulled.currentJustifiedCheckpoint = store.justifiedCheckpoint ∧
+      -- The current justified checkpoint of `counted` differs from that of the store.
       counted.currentJustifiedCheckpoint ≠ store.justifiedCheckpoint := by
   rcases reached.reachable.justified_origins _ (.inl rfl) with ⟨_, -, anchored⟩ |
       ⟨root, state, found, same⟩ | ⟨root, state, pulled, found, pulledOk, same⟩
@@ -335,24 +381,32 @@ private theorem getBlockRootAtSlot_of_processSlot {state counted : BeaconState p
   rw [readCircular_writeCircular_of_ne written other] at readOk
   exact getBlockRootAtSlot_ok_iff.mpr ⟨before, fits, within, readOk⟩
 
-/-- A history root read after empty slots from a held state agrees with the ancestor walk.
-
-The anchor's latest header must be the anchor block's, with a zero state root. -/
+/-- A history root read after empty slots from a held state agrees with the ancestor walk. -/
 private theorem Store.Reachable.processSlots_history_ancestor {store : Store preset fork}
+    -- The handlers build the store from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The latest header of the anchor state is that of the anchor block, save the state root.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
+    -- The state root of that header is zero.
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
+    -- No block that the store holds has a zero state root.
     (nonzero : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
       b.stateRoot ≠ Vector.replicate 32 0)
     {root readRoot : Root} {state advanced : BeaconState preset fork} {slot query : Slot}
+    -- The store holds the state `state` for the block `root`.
     (stored : store.blockStates[root]? = some state)
+    -- The slots process `state` to the later slot `slot`, which gives `advanced`.
     (computed : processSlots config checks state slot = .ok advanced)
+    -- The state `advanced` reads `readRoot` as the block root at the slot `query`.
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
+    -- The slot `query` is at or after the slot of the anchor state.
     (later : anchorState.slot ≤ query) :
+    -- The ancestor of `root` at the slot `query` has the root `readRoot`.
     (·.root) <$> store.getAncestor ⟨root, .pending⟩ query = .ok readRoot := by
   have lookahead : lookaheadState config checks state slot = .ok advanced :=
     lookaheadState_eq_ok_iff.mpr (.inl ⟨(processSlots_slot computed).1, computed⟩)
@@ -446,23 +500,33 @@ theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
 
 /-! ## The state of a vote's target, and the vote as a statement -/
 
-/-- The state of a vote's target runs to a held parent state advanced to a later slot.
-
-The target root is the parent's checkpoint block for an epoch that starts before that slot.
-
-The run keeps the inputs of the committees, the keys, the fork versions and the root. -/
+/-- The state of a vote's target runs to a held parent state advanced to a later slot. -/
 theorem Store.ForwardReachableWith.target_run_of_parent {store : Store preset fork}
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The roots, states, epoch and slots of the run.
     {parentRoot targetRoot : Root} {slot : Slot}
     {parent advanced base : BeaconState preset fork} {epoch : Epoch} {start : Slot}
+    -- The store holds the state `parent` for the block `parentRoot`.
     (parentHeld : store.blockStates[parentRoot]? = some parent)
+    -- The slots process `parent` to the later slot `slot`, which gives `advanced`.
     (slotsOk : processSlots config checks parent slot = .ok advanced)
-    (startOk : computeStartSlotAtEpoch preset epoch = .ok start) (before : start < slot)
+    -- The epoch starts at the slot `start`.
+    (startOk : computeStartSlotAtEpoch preset epoch = .ok start)
+    -- That start is before the slot `slot`.
+    (before : start < slot)
+    -- The target root is the checkpoint block of `parentRoot` for the epoch.
     (target : store.getCheckpointBlock parentRoot epoch = .ok targetRoot)
+    -- The store holds the state `base` for the target root.
     (baseFound : store.blockStates[targetRoot]? = some base) :
+    -- The state `base`, advanced to the slot `start` unless already there or later, is `boundary`.
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
-      RunKept boundary advanced ∧ SigningContextKept boundary advanced := by
+      -- The run from `boundary` to `advanced` keeps the inputs of the committees.
+      RunKept boundary advanced ∧
+      -- The run keeps every earlier key, the fork versions and the genesis validators root.
+      SigningContextKept boundary advanced := by
   have reachable := reached.reachable
   -- The parent block is held.
   obtain ⟨parentBlock, parentFound⟩ := reachable.known_of_blockState parentHeld
@@ -500,25 +564,36 @@ theorem Store.ForwardReachableWith.target_run_of_parent {store : Store preset fo
     · exact ⟨parent, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp belowStart, rfl⟩),
         toAdvanced⟩
 
-/-- The state of a vote's target runs to the state before a held block that carries the vote.
-
-The target root is the block's ancestor at the start of the target epoch, before the block.
-
-The run keeps the inputs of the committees, the keys, the fork versions and the root. -/
+/-- The state of a vote's target runs to the state before a held block that carries the vote. -/
 private theorem Store.ForwardReachableWith.target_run {store : Store preset fork}
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The roots, the block, the states, the epoch, the slot and the payload status of the run.
     {blockRoot targetRoot : Root} {block : BeaconBlock preset fork}
     {parent advanced base : BeaconState preset fork} {epoch : Epoch} {start : Slot}
     {status : PayloadStatus}
+    -- The store holds `block` under `blockRoot`.
     (found : store.blocks[blockRoot]? = some block)
+    -- The store holds the state `parent` for the parent of the block.
     (parentHeld : store.blockStates[block.parentRoot]? = some parent)
+    -- The slots process `parent` to the slot of the block, which gives `advanced`.
     (slotsOk : processSlots config checks parent block.slot = .ok advanced)
-    (startOk : computeStartSlotAtEpoch preset epoch = .ok start) (before : start < block.slot)
+    -- The epoch starts at the slot `start`.
+    (startOk : computeStartSlotAtEpoch preset epoch = .ok start)
+    -- That start is before the slot of the block.
+    (before : start < block.slot)
+    -- The ancestor of the block at the slot `start` has the target root.
     (walk : (·.root) <$> store.getAncestor ⟨blockRoot, status⟩ start = .ok targetRoot)
+    -- The store holds the state `base` for the target root.
     (baseFound : store.blockStates[targetRoot]? = some base) :
+    -- The state `base`, advanced to the slot `start` unless already there or later, is `boundary`.
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
-      RunKept boundary advanced ∧ SigningContextKept boundary advanced := by
+      -- The run from `boundary` to `advanced` keeps the inputs of the committees.
+      RunKept boundary advanced ∧
+      -- The run keeps every earlier key, the fork versions and the genesis validators root.
+      SigningContextKept boundary advanced := by
   have reachable := reached.reachable
   -- The parent block is held, below the block.
   obtain ⟨parentBlock, parentFound⟩ := reachable.known_of_blockState parentHeld

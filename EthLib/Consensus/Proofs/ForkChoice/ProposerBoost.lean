@@ -66,6 +66,7 @@ theorem stakeAgainst_eq_zero {lower : store.ParentsBelow} {root : Root}
   · exact notChain chain
   · exact notSubtree subtree
 
+-- Each known block with a known parent sits at a later slot than its parent.
 variable (lower : store.ParentsBelow)
 
 /-- A root in the subtree of a block that no held block builds on is the root of that block. -/
@@ -80,21 +81,30 @@ theorem eq_of_ancestor_of_leaf {root other : Root}
   · obtain ⟨block, childFound, parent⟩ := blockTree_isChild_iff.mp hc
     exact leaf child block childFound parent
 
-/-- Before Gloas, the boost keeps the head in the subtree of a viable boosted block.
-
-The conflicting votes must weigh less than the score of the boost.
-
-Each known block must sit at a later slot than its known parent.
-
-The validators that count, their stakes and the score come from the justified state. -/
-theorem ancestor_getHead_of_boost {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} {score : Gwei} (before : fork < .glamsterdam)
+/-- Before Gloas, the boost keeps the head in the subtree of a viable boosted block. -/
+theorem ancestor_getHead_of_boost
+    -- The viable nodes, the head, the boosted root and the score of the boost.
+    {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
+    {root : Root} {score : Gwei}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The justified state `state` gives the validators that count and their stakes.
     (justifiedState : store.checkpointState store.justifiedCheckpoint = .ok state)
-    (tree : store.getFilteredNodeTree config = .ok nodes) (viable : ⟨root, .pending⟩ ∈ nodes)
-    (boosted : store.proposerBoostRoot = root) (nonzero : root ≠ Vector.replicate 32 0)
+    -- The viable nodes are `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The pending node of the block is among the viable nodes.
+    (viable : ⟨root, .pending⟩ ∈ nodes)
+    -- The boost goes to the block.
+    (boosted : store.proposerBoostRoot = root)
+    -- The root of the block is not zero, so the boost applies.
+    (nonzero : root ≠ Vector.replicate 32 0)
+    -- The score of the boost is `score`, computed on the justified state.
     (proposerScore : store.getProposerScore config = .ok score)
+    -- The conflicting votes weigh less than the score of the boost.
     (light : store.stakeAgainst lower state root < score.toNat)
+    -- The head of the store is `head`.
     (found : store.getHead config = .ok head) :
+    -- The head is in the subtree of the block.
     (blockTree lower).Ancestor (some root) (some head.root) := by
   -- The model boosts the block, with the proposer score as the stake of the boost.
   have boostedRoot : store.boostedRoot = some (some root) := by

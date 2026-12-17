@@ -78,11 +78,14 @@ private theorem eq_of_findBlockCollision_none {roots : List Root} {root : Root}
 
 /-- Selected stores agree at shared roots, or a search names a collision between two of them. -/
 theorem blocks_agree_or_collision {ι : Type*}
+    -- A family of stores, and the predicate that selects some of them.
     (stores : ι → Store preset fork) (selected : ι → Prop) :
+    -- Any two selected stores that both hold a block at a root hold the same block there.
     (∀ i, selected i → ∀ j, selected j → ∀ (root : Root)
       (left right : BeaconBlock preset fork),
       (stores i).blocks[root]? = some left →
       (stores j).blocks[root]? = some right → left = right) ∨
+    -- Or two selected stores have a root where the search over that one root names a collision.
     ∃ i, selected i ∧ ∃ j, selected j ∧ ∃ root collision,
       findBlockCollision (stores i) (stores j) [root] = some collision := by
   classical
@@ -94,11 +97,16 @@ theorem blocks_agree_or_collision {ι : Type*}
 
 /-- Without a collision, a store that holds a block at each root of a walk agrees on them. -/
 private theorem agree_of_findBlockCollision_none {node : ForkChoiceNode} {slot : Slot}
-    {roots : List Root} (none : findBlockCollision first second roots = none)
+    {roots : List Root}
+    -- The search over the list names no collision between the two stores.
+    (none : findBlockCollision first second roots = none)
+    -- The list holds the first store's ancestor root at each slot from `slot` on.
     (cover : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
       visited.root ∈ roots)
+    -- The second store holds a block at each of those roots.
     (known : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
       second.blocks.contains visited.root) :
+    -- At each of those roots, the second store holds the same block as the first.
     ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
       second.blocks[visited.root]? = first.blocks[visited.root]? := by
   intro later visited hle hw
@@ -193,39 +201,45 @@ theorem getAncestor_of_agree {node ancestor : ForkChoiceNode} {slot : Slot}
     · rw [← getAncestor_step found hb parentFound lower] at hw
       exact agree later visited hle hw
 
-/-- A walk to an ancestor carries over to a store that holds a block at each root it visits.
-
-It carries over, or the search over a list of roots that covers the walk names a collision.
-
-For reachable stores, the root it names is the hash tree root of two different blocks. -/
+/-- A walk carries over to a store with a block at each root it visits, or a collision is found. -/
 theorem getAncestor_transport_or_collision {node ancestor : ForkChoiceNode} {slot : Slot}
     {roots : List Root}
+    -- The list holds the first store's ancestor root at each slot from `slot` on.
     (cover : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
       visited.root ∈ roots)
+    -- The second store holds a block at each of those roots.
     (known : ∀ later visited, slot ≤ later → first.getAncestor node later = .ok visited →
       second.blocks.contains visited.root)
+    -- In the first store, the ancestor of the node at `slot` is `ancestor`.
     (walk : first.getAncestor node slot = .ok ancestor) :
+    -- In the second store, the ancestor of the node at `slot` is also `ancestor`.
     second.getAncestor node slot = .ok ancestor ∨
+      -- Or the search names a collision, at a root of two different blocks for reachable stores.
       ∃ collision, findBlockCollision first second roots = some collision := by
   by_cases none : findBlockCollision first second roots = none
   · exact .inl (getAncestor_of_agree (agree_of_findBlockCollision_none none cover known) walk)
   · exact .inr (Option.ne_none_iff_exists'.mp none)
 
-/-- Ancestry carries over to a store that holds the ancestor and each block of the walk to it.
-
-It carries over, or the search over a list of roots names a collision.
-
-The list must hold the root of the ancestor and each root of the walk. -/
+/-- Ancestry carries over to a store holding the ancestor and the walk, or a collision is found. -/
 theorem isAncestor_transport_or_collision {node ancestor : ForkChoiceNode}
     {ancestorBlock : BeaconBlock preset fork} {result : Bool} {roots : List Root}
+    -- The first store holds the block `ancestorBlock` at the root of the ancestor.
     (found : first.blocks[ancestor.root]? = some ancestorBlock)
-    (knownAncestor : second.blocks.contains ancestor.root) (coverAncestor : ancestor.root ∈ roots)
+    -- The second store holds a block at the root of the ancestor.
+    (knownAncestor : second.blocks.contains ancestor.root)
+    -- The list holds the root of the ancestor.
+    (coverAncestor : ancestor.root ∈ roots)
+    -- The list holds the first store's ancestor root at each slot from that of `ancestorBlock` on.
     (cover : ∀ later visited, ancestorBlock.slot ≤ later →
       first.getAncestor node later = .ok visited → visited.root ∈ roots)
+    -- The second store holds a block at each of those roots.
     (known : ∀ later visited, ancestorBlock.slot ≤ later →
       first.getAncestor node later = .ok visited → second.blocks.contains visited.root)
+    -- In the first store, the ancestry check of the node against `ancestor` gives `result`.
     (ancestry : first.isAncestor node ancestor = .ok result) :
+    -- In the second store, the same check gives the same `result`.
     second.isAncestor node ancestor = .ok result ∨
+      -- Or the search over the list names a collision between the two stores.
       ∃ collision, findBlockCollision first second roots = some collision := by
   by_cases none : findBlockCollision first second roots = none
   · refine .inl ?_

@@ -107,19 +107,19 @@ private theorem isFullValidatorSetCovered_eq_false {head : Root} {state : Beacon
   · exact coveredOk
   · exact absurd coveredOk whole
 
-/-- The store's weight of the committees of a range covers the stake of a set of validators.
-
-Each member of the set must be active in the source of balances.
-
-When the range holds no whole epoch, each must be in every set of members read for the range. -/
+/-- The store's weight of the committees of a range covers the stake of a set of validators. -/
 private theorem stake_le_of_active_of_reads {head : Root} {state : BeaconState preset fork}
     {startSlot endSlot : Slot} {weight : Gwei} {W : Finset ValidatorIndex}
+    -- With `state` as the source of balances, the committees of the range weigh `weight`.
     (weightOk : store.computeCommitteeWeightBetweenSlots head state startSlot endSlot = .ok weight)
+    -- Each member of `W` is active in `state` at its current epoch.
     (active : ∀ v ∈ W, ∃ validator, state.validators.data[v.toNat]? = some validator ∧
       isActiveValidator validator (getCurrentEpoch state) = true)
+    -- Unless the range holds a whole epoch, each member is in the committees read for the range.
     (reads : ¬ isFullValidatorSetCovered preset startSlot endSlot = .ok true → ∀ v ∈ W,
       ∀ participants, store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants →
         v ∈ participants) :
+    -- The effective balances of `W` in `state` sum to at most `weight`.
     stake (fun v => balanceAt state v.toNat) W ≤ weight.toNat := by
   by_cases whole : isFullValidatorSetCovered preset startSlot endSlot = .ok true
   -- A range with a whole epoch counts every active validator.
@@ -134,23 +134,35 @@ private theorem stake_le_of_active_of_reads {head : Root} {state : BeaconState p
   · exact Store.stake_le_computeCommitteeWeightBetweenSlots_of_reads weightOk
       fun v member => ⟨reads whole v member, active v member⟩
 
-/-- A vote in the subtree of a child of a known parent is from a slot after the parent, before now.
-
-Those are the slots from the one after the parent to the one before the current slot. -/
-theorem Store.slot_mem_range_of_voteOrigin (lower : store.ParentsBelow)
+/-- A vote in the subtree of a child of a known parent is from after the parent and before now. -/
+theorem Store.slot_mem_range_of_voteOrigin
+    -- Each known block with a known parent sits at a later slot than its parent.
+    (lower : store.ParentsBelow)
+    -- The child and parent roots and blocks, the slots, a validator and an attestation.
     {child parentRoot : Root} {childBlock parentBlock : BeaconBlock preset fork}
     {currentSlot firstSlot lastSlot : Slot} {v : ValidatorIndex}
     {attestation : Attestation preset fork}
+    -- The store holds `parentBlock` at `parentRoot`.
     (parentFound : store.blocks[parentRoot]? = some parentBlock)
+    -- The store holds `childBlock` at `child`.
     (childFound : store.blocks[child]? = some childBlock)
+    -- The parent root of `childBlock` is `parentRoot`.
     (childParent : childBlock.parentRoot = parentRoot)
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The slot after the parent is `firstSlot`, without overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The slot before the current slot is `lastSlot`, without underflow.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The attestation carries the facts behind a latest vote of `v` in the store.
     (origin : store.VoteOrigin config v attestation)
+    -- The block that the attestation votes for is `child` or a descendant of it.
     (above : (Store.blockTree lower).Ancestor (some child)
       (some attestation.data.beaconBlockRoot)) :
-    firstSlot ≤ attestation.data.slot ∧ attestation.data.slot ≤ lastSlot := by
+    -- The slot of the attestation is at least the slot after the parent.
+    firstSlot ≤ attestation.data.slot ∧
+    -- It is at most the slot before the current slot.
+    attestation.data.slot ≤ lastSlot := by
   obtain ⟨voted, votedFound, votedLe⟩ := origin.voted
   have heights := above.height_le
   rw [Store.blockTree_height_of childFound, Store.blockTree_height_of votedFound] at heights
@@ -245,18 +257,28 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
     (Store.blockState_ok_iff.mpr headFound) (count ▸ below)
     ((kept _ _ rfl).trans committeeOk) member
 
-/-- A supporter of a child of a root voted with an attestation that the store checked.
-
-Its vote is in the subtree of the child, which is a known block with that parent root. -/
+/-- A supporter of a child of a root voted with an attestation that the store checked. -/
 theorem Store.ForwardReachableWith.exists_voteOrigin_of_mem_supporters {checks : SignatureChecks}
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {lower : store.ParentsBelow} {state : BeaconState preset fork} {nodes : List ForkChoiceNode}
+    -- Each known block with a known parent sits at a later slot than its parent.
+    {lower : store.ParentsBelow}
+    -- The state of the voters, the nodes of the view, the child, its parent root and a position.
+    {state : BeaconState preset fork} {nodes : List ForkChoiceNode}
     {c : Option Root} {parentRoot : Root} {i : ℕ}
+    -- In the tree of the store, `c` is a child of `parentRoot`.
     (isChild : (Store.blockTree lower).IsChild c (some parentRoot))
+    -- Position `i` is a voter of `state` whose latest vote in the view is in the subtree of `c`.
     (supporter : i ∈ supporters (Store.voters state) (Store.view lower nodes) c) :
+    -- The child `c` is a root `child`, with a block and an attestation behind the vote.
     ∃ child childBlock attestation, c = some child ∧
-      store.blocks[child]? = some childBlock ∧ childBlock.parentRoot = parentRoot ∧
+      -- The store holds `childBlock` at `child`.
+      store.blocks[child]? = some childBlock ∧
+      -- The parent root of `childBlock` is `parentRoot`.
+      childBlock.parentRoot = parentRoot ∧
+      -- The attestation carries the facts behind a latest vote of position `i` in the store.
       store.VoteOrigin config i.toUInt64 attestation ∧
+      -- The block that the attestation votes for is `child` or a descendant of it.
       (Store.blockTree lower).Ancestor (some child) (some attestation.data.beaconBlockRoot) := by
   classical
   simp only [supporters, Finset.mem_filter] at supporter
@@ -338,7 +360,7 @@ It needs no committee read or history of the store.
 -/
 theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Type}
     {T : BlockTree β} (G : View ℕ β T) {state : BeaconState preset fork}
-    -- Positions that fit 64 bits keep their value as validator indices.
+    -- Each position of the registry fits a 64-bit validator index.
     (indexable : state.RegistryIndexable) (boosted : Option β) (score : ℕ)
     {parent child sibling : β} {N window : Finset ValidatorIndex}
     -- The siblings are children of one node in any tree, with the votes of any view of it.
@@ -412,28 +434,42 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Ty
     exact supportersInside i hi
   · exact inside hN
 
-/-- Two sibling blocks and a set supporting neither weigh at most a finite window, plus one boost.
-
-The window contains every supporter index and every member of the additional set. -/
+/-- Two sibling blocks and a set supporting neither weigh at most a window, plus one boost. -/
 theorem Store.weight_add_weight_add_stake_le_stake_withBoost
+    -- Each known block with a known parent sits at a later slot than its parent.
     (lower : store.ParentsBelow) {state : BeaconState preset fork}
+    -- Each position of the registry fits a 64-bit validator index.
     (indexable : state.RegistryIndexable)
+    -- The nodes of the view, the boosted block and the score of the boost.
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)
+    -- A block, its parent root, a sibling, and the sets `N` and `window`.
     {root parent : Root} {sibling : Option Root} {block : BeaconBlock preset fork}
     {N window : Finset ValidatorIndex}
-    (found : store.blocks[root]? = some block) (parentRoot : block.parentRoot = parent)
+    -- The store holds `block` at `root`.
+    (found : store.blocks[root]? = some block)
+    -- The parent root of `block` is `parent`.
+    (parentRoot : block.parentRoot = parent)
+    -- The sibling is a child of `parent` in the view of the nodes.
     (siblingChild : sibling ∈ children (view lower nodes) (some parent))
+    -- The sibling is not the block at `root`.
     (distinct : sibling ≠ some root)
+    -- The window contains the index of every supporter of the block or of the sibling.
     (supportersInside : ∀ i ∈ supporters (voters state) (view lower nodes) (some root) ∪
       supporters (voters state) (view lower nodes) sibling, i.toUInt64 ∈ window)
+    -- The window contains every member of `N`.
     (inside : N ⊆ window)
+    -- No member of `N` supports the block or the sibling.
     (neither : ∀ v ∈ N, v.toNat ∉ supporters (voters state) (view lower nodes) (some root) ∧
       v.toNat ∉ supporters (voters state) (view lower nodes) sibling) :
+    -- Take the weight of the block in the view with the boost.
     weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) (some root) +
+      -- Add the weight of the sibling in the same view.
       weight (voters state).insertNone (boostStake (balanceAt state) score)
         ((view lower nodes).withBoost boosted) sibling +
+      -- Add the stake of `N`.
       stake (fun v => balanceAt state v.toNat) N ≤
+    -- The sum is at most the stake of the window plus the score of the boost.
     stake (fun v => balanceAt state v.toNat) window + score :=
   weight_add_weight_add_stake_le_stake_withBoost_of_isChild (view lower nodes) indexable boosted
     score (Store.blockTree_isChild_iff.mpr ⟨block, found, parentRoot⟩)

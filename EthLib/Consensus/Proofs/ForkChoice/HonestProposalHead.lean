@@ -177,14 +177,23 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
 
 /-- Under synchrony, an up-to-date honest store holds a proposal that its handler accepts. -/
-theorem ProposalAt.contains_of_synchronous {Δ : ℕ} (sync : e.Synchronous Δ)
+theorem ProposalAt.contains_of_synchronous {Δ : ℕ}
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- The proposer `v` and the receiver `u` are honest.
     {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
+    -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k : ℕ}
+    -- After the first `k` events, the time is at least `Δ` past the time of the proposal.
     (late : time + Δ ≤ (e.world k).time)
+    -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
+    -- The block handler of the receiver there accepts the block.
     (accepted : ∃ after, ((e.world k).state u).onBlock config checks sources signed = .ok after) :
+    -- The receiver holds a block at the root.
     ((e.world k).state u).blocks.contains root := by
   -- The block is in the view by then, and an up-to-date store has taken each block it accepts.
   obtain ⟨after, step⟩ := accepted
@@ -447,16 +456,20 @@ theorem getHead_root_eq_of_proposal_of_gloas (gloas : .glamsterdam ≤ fork)
   exact Store.getHead_root_eq_of_boost_of_gloas lower gloas justifiedState tree viable boosted
     applies proposerScore (e.blocks_of_le later held) current decided (light _) leaf found
 
-/-- A store with no other block of a slot has no boost in that slot before it holds the block.
-
-It holds no block of the slot at a later event, save at the root of the block. -/
+/-- A store with no other block of a slot has no boost in that slot before it holds the block. -/
 theorem Execution.proposerBoostRoot_eq_zero_of_unique {root : Root} {slot : Slot} {m k : ℕ}
+    -- The event `m` is no later than the event `k`.
     {u : ValidatorIndex} (le : m ≤ k)
+    -- At event `m`, the handlers build the store of `u` from the anchor, never setting time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock ((e.world m).state u))
+    -- At event `k`, every block of the slot that the store holds sits at `root`.
     (unique : ∀ other block, ((e.world k).state u).blocks[other]? = some block →
       block.slot = slot → other = root)
+    -- At event `m`, the store holds no block at `root`.
     (absent : ((e.world m).state u).blocks[root]? = none)
+    -- Its current slot there is the slot.
     (current : ((e.world m).state u).getCurrentSlot config = .ok slot) :
+    -- The boost of the store there is the zero root.
     ((e.world m).state u).proposerBoostRoot = Vector.replicate 32 0 := by
   by_contra boosted
   -- A boost names a held block of the slot, which the store still holds later.
@@ -467,22 +480,35 @@ theorem Execution.proposerBoostRoot_eq_zero_of_unique {root : Root} {slot : Slot
   rw [same, absent] at found
   cases found
 
-/-- Under synchrony, an up-to-date receiver that accepts a proposal holds it or a block at its root.
-
-Otherwise the receiver holds another block at the root of the block. -/
+/-- Under synchrony, an up-to-date store that accepts a proposal holds it or a block at its root. -/
 theorem ProposalAt.held_of_synchronous {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ} (sync : e.Synchronous Δ)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor) {Δ : ℕ}
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- The proposer `v` and the receiver `u` are honest.
     {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) {slot : Slot} {time n : ℕ}
+    -- At event `n`, at the start `time` of the slot, the proposer sends the block as its proposal.
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
+    -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k₀ : ℕ}
+    -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     (arrived : time + Δ ≤ (e.world k₀).time)
+    -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k₀).time ((e.world k₀).view u)
       ((e.world k₀).state u))
+    -- The block handler of the receiver there accepts the block.
     (accepted : ∃ after, ((e.world k₀).state u).onBlock config checks sources signed = .ok after) :
+    -- The receiver holds the block at the root.
     ((e.world k₀).state u).blocks[root]? = some signed.message ∨
+      -- Or the receiver holds another block `other` at the root.
       ∃ other, ((e.world k₀).state u).blocks[root]? = some other ∧
-        other ≠ signed.message ∧ SszType.hashTreeRoot other = .ok root := by
+        -- That block differs from the proposed block.
+        other ≠ signed.message ∧
+        -- Its root is `root` too.
+        SszType.hashTreeRoot other = .ok root := by
   have forward := e.forwardReachable
     (fun w hw => (start w hw) ▸ Store.ForwardReachable.anchor anchored)
   -- Under synchrony the receiver holds a block at the root by then.
@@ -523,7 +549,7 @@ theorem ProposalAt.validateOnBlock_ok_of_synchronous {anchor : Store preset fork
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k : ℕ}
-    -- The event `k` is at least the delay after the proposal.
+    -- After the first `k` events, the time is at least `Δ` past the time of the proposal.
     (arrived : time + Δ ≤ (e.world k).time)
     -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
@@ -610,7 +636,7 @@ theorem ProposalAt.onBlock_ok_of_synchronous {anchor : Store preset fork}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k : ℕ}
-    -- The event `k` is at least the delay after the proposal.
+    -- After the first `k` events, the time is at least `Δ` past the time of the proposal.
     (arrived : time + Δ ≤ (e.world k).time)
     -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
@@ -738,7 +764,7 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
     -- The attestation deadline is a time `due` into the slot, and it falls inside the slot.
     (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
-    -- The event `k₀` is at least the delay after the proposal.
+    -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
     -- It is before the attestations are due.
     (early : (e.world k₀).time < time + due.toNat)
@@ -854,7 +880,7 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
     -- The attestation deadline is a time `due` into the slot, and it falls inside the slot.
     (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
-    -- The event `k₀` is at least the delay after the proposal.
+    -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
     -- It is before the attestations are due.
     (early : (e.world k₀).time < time + due.toNat)
