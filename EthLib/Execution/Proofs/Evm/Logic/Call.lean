@@ -478,7 +478,7 @@ theorem callStep_callcode_value (hfork : .berlin ≤ fork)
 
 /-- The step of CALLCODE with more value than the current account holds sends no message.
 
-The caller pays the extra price and the growth of memory.
+The caller pays the access of EIP-2929, the price of the value and the growth of memory.
 
 It gets back the gas it would pass on, with the stipend of 2300.
 
