@@ -1,8 +1,9 @@
 """The filters of a node across a reorg, polled through a sequence of chains."""
 
+import json
 from typing import Any
 
-from ethlib.execution import rpc
+from ethlib.execution import blocks, rpc
 from ethlib.serialization import rlp
 from json_values import as_object, parse
 from rlp_items import as_list
@@ -148,6 +149,7 @@ def test_filters_across_a_sibling() -> None:
                     ("eth_newFilter", ["0x1"]),
                     ("eth_newBlockFilter", []),
                     ("eth_getLogs", [since]),
+                    ("eth_getFilterLogs", ["0x0"]),
                 ],
             ),
             _chain_step(
@@ -168,6 +170,8 @@ def test_filters_across_a_sibling() -> None:
     left, entered = install[5]["result"], poll[4]["result"]
     assert len(left) == len(entered) == 5
     assert {log["blockHash"] for log in left} == {old_hash}
+    # The logs of a log filter are those of the same query.
+    assert install[6]["result"] == left
     assert {log["blockHash"] for log in entered} == {"0x" + block_hash(new[-1]).hex()}
     # One poll: the removed logs first, then the added ones.
     assert poll[0]["result"] == [{**log, "removed": True} for log in left] + entered
@@ -175,3 +179,65 @@ def test_filters_across_a_sibling() -> None:
     assert poll[1]["result"] == [{**log, "removed": True} for log in left]
     assert poll[2]["result"] == []
     assert poll[3]["result"] == ["0x" + block_hash(new[-1]).hex()]
+
+
+def _lone_block(number: int) -> rpc.ChainBlock:
+    """An empty block of the given number, with no block before it in the view."""
+    genesis = blocks.genesis_block(
+        "dencun",
+        rlp.encode([]),
+        timestamp=100,
+        coinbase=bytes(20),
+        difficulty=0,
+        gas_limit=30000000,
+        extra_data=b"",
+        mix_hash=bytes(32),
+        nonce=bytes(8),
+    )
+    item = as_list(rlp.decode(genesis))
+    header = as_list(item[0])
+    # The parent hash is the first field of the header, and the number the ninth.
+    header[0] = bytes([0x11]) * 32
+    header[8] = number.to_bytes(1, "big")
+    item[0] = header
+    return ("dencun", rlp.encode(item))
+
+
+def test_filters_across_pruned_views() -> None:
+    """A block below the lowest block of the earlier view does not enter, and notifications run."""
+    config = {
+        "chainId": 1,
+        "depositContractAddress": "0x" + "00" * 20,
+        "activations": [["dencun", "block", 0]],
+    }
+    notification = json.dumps({"jsonrpc": "2.0", "method": "eth_newBlockFilter", "params": []})
+    later, earlier = _lone_block(101), _lone_block(100)
+    first, second = rpc.serve_filters(
+        config,
+        rlp.encode([]),
+        1,
+        [
+            rpc.FilterStep(
+                blocks=[later],
+                forkchoice=(block_hash(later), bytes(32), bytes(32)),
+                arrivals=[],
+                requests=[notification, request_text("eth_newBlockFilter", [])],
+            ),
+            rpc.FilterStep(
+                blocks=[earlier],
+                forkchoice=(block_hash(earlier), bytes(32), bytes(32)),
+                arrivals=[],
+                requests=[
+                    request_text("eth_getFilterChanges", ["0x0"]),
+                    request_text("eth_getFilterChanges", ["0x1"]),
+                ],
+            ),
+        ],
+        check_seal=False,
+    )
+    # The notification gets no response, but it installs filter 0.
+    assert first[0] is None
+    assert as_object(parse(first[1] or ""))["result"] == "0x1"
+    # Block 100 is below block 101, the lowest block of the view of the install, so it is pruned.
+    for text in second:
+        assert as_object(parse(text or ""))["result"] == []

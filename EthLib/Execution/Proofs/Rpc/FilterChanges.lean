@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Rpc.FilterChanges
 public import EthLib.Execution.Proofs.Rpc.Filter
+public import EthLib.Execution.Proofs.Rpc.Methods
 import EthLib.Base.Proofs.Except
 
 /-!
@@ -347,6 +348,12 @@ theorem dispatch_eq_of_error {s s' : FilterTable} {v : ChainView} {arrivals : Li
   case h_6 =>
     exact (Prod.mk.inj h).2.symm
 
+/-- An install returns the next identifier, and raises the next one above it. -/
+theorem install_next (s : FilterTable) (kind : FilterKind) (v : ChainView)
+    (arrivals : List Hash32) :
+    (s.install kind v arrivals).1 = s.next ∧ (s.install kind v arrivals).2.next = s.next + 1 :=
+  ⟨rfl, rfl⟩
+
 /-- A poll keeps the next identifier. -/
 theorem poll_next {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
     {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) : s'.next = s.next := by
@@ -402,6 +409,19 @@ theorem answer_fresh {s : FilterTable} (hs : s.Fresh) (v : ChainView) (arrivals 
   cases hd : s.dispatch v arrivals r.method r.params with
   | none => exact hs
   | some p => exact dispatch_fresh hs hd
+
+/-- A node that keeps filters keeps their identifiers fresh over a request or a batch. -/
+theorem serve_fresh {s : FilterTable} (hs : s.Fresh) (v : ChainView) (arrivals : List Hash32)
+    (request : Except String Lean.Json) : (s.serve v arrivals request).2.Fresh :=
+  ChainView.serveWith_preserves (P := Fresh) (fun r _ hs => answer_fresh hs v arrivals r) request hs
+
+/-- A node that keeps filters never lowers the next identifier over a request or a batch.
+
+So an identifier that it gives is never given again. -/
+theorem serve_next_le (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
+    (request : Except String Lean.Json) : s.next ≤ (s.serve v arrivals request).2.next :=
+  ChainView.serveWith_preserves (P := fun t : FilterTable => s.next ≤ t.next)
+    (fun r t ht => Nat.le_trans ht (answer_next_le t v arrivals r)) request (Nat.le_refl _)
 
 end FilterTable
 

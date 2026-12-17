@@ -4829,10 +4829,12 @@ Not yet released.
   Its `answer` and `serve` pass every other method to the chain view.
   The pending-transaction filter reads the arrivals of the pool, an input.
   `answerJsonWith` and `serveWith` (new, `Execution/Rpc/Methods.lean`) answer a request or a batch with an answer in any monad; `answerJson` and `serve` are their pure instances, and their answers do not change.
+  A notification now runs its method and drops the response, as section 4.1 of JSON-RPC 2.0 says; the chain view keeps no state, so this changes no answer there.
+  `answerJsonWith_preserves` and `serveWith_preserves` (new, `Execution/Proofs/Rpc/Methods.lean`) carry a property of the state over a request or a batch.
   The stateless `eth_rpc_serve` does not serve the six methods.
   The export `eth_rpc_serve_filters` and its Python wrapper `serve_filters`, with the step class `FilterStep` (new), answer the requests of a sequence of chains, keeping the filters between them.
   `Execution/Proofs/Rpc/FilterChanges.lean` (new) proves the soundness and completeness of the removed and added logs, that a poll between a view and itself reports nothing, and that no log is removed without a reorg.
-  It also proves that identifiers stay fresh and are never given twice, that a failed filter method changes no filter, that a second poll reports nothing, and that an uninstalled filter cannot be polled.
+  It also proves that identifiers stay fresh and are never given twice over any request or batch, that a failed filter method changes no filter, that a second poll reports nothing, and that an uninstalled filter cannot be polled.
   It states which blocks a polled range reads.
   `matchingLogs_eq_ok`, `matchingLogs_sound`, `matchingLogs_complete` and `matchingLogs_complete_log` (new, `Execution/Proofs/Rpc/Filter.lean`) state the log match for any list of blocks; the theorems of `eth_getLogs` now follow from them, with the same statements.
   Migration: write `logInfoJson false` where `logInfoJson` was.

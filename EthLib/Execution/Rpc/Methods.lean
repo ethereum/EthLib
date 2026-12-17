@@ -316,12 +316,23 @@ def isNotification : Json → Bool
       | _ => false
   | _ => false
 
+/-- An object with the identifier `null`, which stands in for the missing one of a notification. -/
+def withNullId : Json → Json
+  | .obj kvs => .obj (kvs.insert "id" .null)
+  | j => j
+
 /-- The response to one JSON value, given how to answer a request, or none for a notification.
 
 A notification, a request without an identifier, gets no response, by JSON-RPC 2.0, section 4.1. -/
 def answerJsonWith {m : Type → Type} [Monad m] (answer : Request → m Response) (j : Json) :
     m (Option Json) :=
-  if isNotification j then pure none
+  if isNotification j then
+    -- JSON-RPC 2.0, section 4.1: the server still runs a notification, and only sends no reply.
+    --
+    -- The reader of requests asks for an identifier.
+    match request (withNullId j) with
+    | .ok r => (fun _ => none) <$> answer r
+    | .error _ => pure none
   else (some ∘ responseJson) <$> match request j with
     -- A value that is not a request has the error `-32600`.
     --
