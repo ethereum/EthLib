@@ -29,22 +29,28 @@ def MultiSpec.signRequests {M G₂ : Type} (log : QueryLog (MultiSpec n M G₂))
     List (Fin n × M) :=
   log.filterMap fun entry => MultiSpec.signRequest entry.1
 
-/-- A run that lists what a selector reads in each query lists it for a logged run, in order.
-
-The run is any function to `ProbComp` that respects `pure` and bind, such as a stateful run.
-
-Each query must add to the list what the selector reads in its own log entry. -/
-theorem list_of_mem_support_run_withQueryLog {ι : Type} {spec : OracleSpec ι} {S R : Type}
+/-- A run that lists what a selector reads in each query lists it for a logged run, in order. -/
+theorem list_of_mem_support_run_withQueryLog
+    -- Oracles `spec`, a type `S` of states and a type `R` of listed items.
+    {ι : Type} {spec : OracleSpec ι} {S R : Type}
+    -- A run of computations to `ProbComp` from a state, such as a stateful run.
     (run : ∀ {α : Type}, OracleComp spec α → S → ProbComp (α × S))
+    -- The run respects `pure`.
     (run_pure : ∀ {α : Type} (x : α) (s : S), run (pure x) s = pure (x, s))
+    -- The run respects bind.
     (run_bind : ∀ {α β : Type} (oa : OracleComp spec α) (f : α → OracleComp spec β) (s : S),
       run (oa >>= f) s = run oa s >>= fun p => run (f p.1) p.2)
+    -- A list kept in the state, and a selector that reads an item from some queries.
     (list : S → List R) (select : spec.Domain → Option R)
+    -- Each query adds to the list what the selector reads in its own log entry.
     (step : ∀ (t : spec.Domain) (s : S) (w : spec.Range t × S),
       w ∈ support (run (liftM (OracleSpec.query t) : OracleComp spec _) s) →
         list w.2 = list s ++ ([⟨t, w.1⟩] : QueryLog spec).filterMap fun e => select e.1)
+    -- A computation `oa`, a state `s`, and a result `z` with its log and state.
     {α : Type} (oa : OracleComp spec α) (s : S) {z : (α × QueryLog spec) × S}
+    -- `z` is a possible outcome of the logged run of `oa` from `s`.
     (hz : z ∈ support (run oa.withQueryLog s)) :
+    -- The list gains what the selector reads in the log, in order.
     list z.2 = list s ++ z.1.2.filterMap fun e => select e.1 := by
   induction oa using OracleComp.inductionOn generalizing s z with
   | pure x =>

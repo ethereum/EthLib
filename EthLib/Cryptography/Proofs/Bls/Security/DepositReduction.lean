@@ -305,11 +305,16 @@ theorem simulateQ_pop_simImpl {α : Type} (g₂ : G₂) (a : F) (pk : G₁) (pro
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Hashing a list of deposit pairs through the simulator gives the state of the combined oracles.
 -/
-private theorem mapM_simDepHash_run_pop_eq (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) :
+private theorem mapM_simDepHash_run_pop_eq
+    -- The base point `g₂`, the signing scalar `a`, the honest key `pk` and its proof.
+    (g₂ : G₂) (a : F) (pk : G₁) (proof : G₂) :
+    -- For every list `l` of output keys, deposit cache and proof-of-possession state, it holds.
     ∀ (l : List (G₁ × D × G₂)) (cache : List ((G₁ × D) × F × G₂)) (ps : Pop.State F G₁ M),
+      -- The simulator hashes the pairs of `l` through the game's oracles, to a cache and a state.
       (fun z => (z.1.2, z.2)) <$>
           (simulateQ (Pop.impl g₂ a)
             ((l.mapM fun k => simDepHash (F := F) (k.1, k.2.1)).run cache)).run ps =
+        -- They are those of the combined oracles after one deposit hash query per pair.
         Prod.snd <$> (simulateQ (popSimImpl g₂ a pk proof)
           (l.mapM fun k => query (spec := Spec M G₁ D G₂) (.inr (.inl (.inr (k.1, k.2.1)))))).run
             (cache, ps)
@@ -370,13 +375,20 @@ private theorem simulateQ_mapM_keyHash_of_cached {g₂ : G₂} {a : F} :
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Every entry placed in the deposit cache has its key in the proof-of-possession key table. -/
-private theorem simDepHash_preserves_cached {g₂ : G₂} {a : F} {p : G₁ × D}
+private theorem simDepHash_preserves_cached
+    -- The base point, the signing scalar, a deposit pair `p`, a cache, a state `ps` and `z`.
+    {g₂ : G₂} {a : F} {p : G₁ × D}
     {cache : List ((G₁ × D) × F × G₂)} {ps : Pop.State F G₁ M}
     {z : ((F × G₂) × List ((G₁ × D) × F × G₂)) × Pop.State F G₁ M}
+    -- The key of every cached pair is in the key table of `ps`.
     (hinv : ∀ e ∈ cache, ∃ i s, lookup e.1.1 ps.key.table = some (i, s))
+    -- `z` is a possible outcome of one simulated deposit hash of `p`, through the game's oracles.
     (hz : z ∈ support ((simulateQ (Pop.impl g₂ a) (simDepHash (F := F) p cache)).run ps)) :
+    -- The key of `p` is in the new key table.
     (∃ i s, lookup p.1 z.2.key.table = some (i, s)) ∧
+      -- The key of every pair of the new cache is in the new key table.
       (∀ e ∈ z.1.2, ∃ i s, lookup e.1.1 z.2.key.table = some (i, s)) ∧
+      -- The new key table extends the old one.
       (∃ tail, z.2.key.table = ps.key.table ++ tail) := by
   unfold simDepHash at hz
   cases hl : lookup p cache with
@@ -432,13 +444,20 @@ private theorem popSimImpl_preservesInv_cached (g₂ : G₂) (a : F) (pk : G₁)
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Hashing each pair of the list puts its key into the proof-of-possession key table. -/
-private theorem mapM_simDepHash_keys_cached {g₂ : G₂} {a : F} :
+private theorem mapM_simDepHash_keys_cached
+    -- The base point and the signing scalar.
+    {g₂ : G₂} {a : F} :
+    -- For every list `l` of output keys, cache, state `ps` and outcome `z`, it holds.
     ∀ (l : List (G₁ × D × G₂)) (cache : List ((G₁ × D) × F × G₂)) (ps : Pop.State F G₁ M)
       (z : (List (F × G₂) × List ((G₁ × D) × F × G₂)) × Pop.State F G₁ M),
+      -- The key of every cached pair is in the key table of `ps`.
       (∀ e ∈ cache, ∃ i s, lookup e.1.1 ps.key.table = some (i, s)) →
+      -- `z` is a possible outcome of hashing the pairs of `l` with the simulator.
       z ∈ support ((simulateQ (Pop.impl g₂ a)
         ((l.mapM fun k => simDepHash (F := F) (k.1, k.2.1)).run cache)).run ps) →
+      -- The key of every entry of `l` is in the new key table.
       (∀ k ∈ l, ∃ i s, lookup k.1 z.2.key.table = some (i, s)) ∧
+        -- The new key table extends the old one.
         (∃ tail, z.2.key.table = ps.key.table ++ tail)
   | [], cache, ps, z, _, hz => by
     simp only [List.mapM_nil, StateT.run_pure, simulateQ_pure, support_pure,
@@ -594,14 +613,23 @@ private def SimRel (g₂ : G₂) (pk : G₁) (t : F)
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- One simulated deposit hash has a matching deposit-game hash step that keeps the relation. -/
-private theorem simDepHash_step_simRel {g₂ : G₂} {a : F} {pk : G₁} {t : F} {p : G₁ × D}
+private theorem simDepHash_step_simRel
+    -- The base point, the signing scalar, the honest key `pk`, its hash scalar `t` and a pair `p`.
+    {g₂ : G₂} {a : F} {pk : G₁} {t : F} {p : G₁ × D}
+    -- A combined state `sim` and a deposit-game state `dep`.
     {sim : SimState F G₁ G₂ D M} {dep : State F G₁ D M}
+    -- `sim` and `dep` are in the support relation for `pk` and `t`.
     (hrel : SimRel g₂ pk t sim dep)
+    -- `z` is a possible outcome of one simulated deposit hash of `p` from `sim`.
     {z : ((F × G₂) × List ((G₁ × D) × F × G₂)) × Pop.State F G₁ M}
     (hz : z ∈ support ((simulateQ (Pop.impl g₂ a) (simDepHash (F := F) p sim.1)).run sim.2)) :
+    -- Some deposit-game state `dep'` exists.
     ∃ dep' : State F G₁ D M,
+      -- The deposit hash of `p` from `dep` can answer the scaled key hash and reach `dep'`.
       (z.1.1.1 • z.1.1.2, dep') ∈ support (depHash g₂ p dep) ∧
+      -- The new combined state and `dep'` are in the relation.
       SimRel g₂ pk t (z.1.2, z.2) dep' ∧
+      -- The key hash of the answer is the scalar of the key of `p` times `g₂`.
       z.1.1.2 = scalarLookup p.1 z.2.key.table • g₂ := by
   obtain ⟨hmsg, hpk, hcached, hdt, hkc, hlen⟩ := hrel
   have hlk_dep : lookup p dep.dep.table =
@@ -664,13 +692,22 @@ private theorem simDepHash_step_simRel {g₂ : G₂} {a : F} {pk : G₁} {t : F}
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Every support path of the combined oracles matches one of the deposit-game oracles. -/
-private theorem mem_support_impl_of_popSimImpl {α : Type} {g₂ : G₂} {a : F} {pk : G₁} {t : F}
+private theorem mem_support_impl_of_popSimImpl
+    -- A result type, the base point, the signing scalar, the honest key `pk` and its scalar `t`.
+    {α : Type} {g₂ : G₂} {a : F} {pk : G₁} {t : F}
+    -- A computation of the deposit game.
     (oa : OracleComp (Spec M G₁ D G₂) α) :
+    -- For every combined state `sim`, deposit-game state `dep` and outcome `w`, it holds.
     ∀ {sim : SimState F G₁ G₂ D M} {dep : State F G₁ D M} {w : α × SimState F G₁ G₂ D M},
+      -- `sim` and `dep` are in the support relation for `pk` and `t`.
       SimRel g₂ pk t sim dep →
+      -- `w` is a possible outcome of `oa` on the combined oracles, with the proof `a t g₂`.
       w ∈ support ((simulateQ (popSimImpl g₂ a pk (a • (t • g₂))) oa).run sim) →
+      -- Some deposit-game state `dep'` exists.
       ∃ dep' : State F G₁ D M,
+        -- The deposit-game oracles can run `oa` from `dep` to the same result and `dep'`.
         (w.1, dep') ∈ support ((simulateQ (impl g₂ a pk) oa).run dep) ∧
+        -- The final combined state and `dep'` are in the relation.
         SimRel g₂ pk t w.2 dep' := by
   induction oa using OracleComp.inductionOn with
   | pure x =>

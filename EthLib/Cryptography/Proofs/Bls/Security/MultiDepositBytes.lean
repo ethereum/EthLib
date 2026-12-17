@@ -187,13 +187,20 @@ theorem multiWins_of_multiByteWins {pks : Fin n → G1Sub} {signed : List (Fin n
   exact hdx ▸ hx
 
 /-- The group run is the byte run with the output decoded, before the same verification hashes. -/
-private theorem multiRun_toGroup (adversary : MultiByteAdversary n D) (pks : Fin n → G1Sub) :
+private theorem multiRun_toGroup
+    -- A byte forger against `n` keys, and the honest keys `pks`.
+    (adversary : MultiByteAdversary n D) (pks : Fin n → G1Sub) :
+    -- The run of the decoded group forger on `pks` is the following.
     multiRun adversary.toGroup pks =
+      -- The keys, message and signature of the byte output are decoded, after the steps below.
       (fun z => ((decodeDepositKeys z.1.1, z.1.2.1, (decodeSignature z.1.2.2).getD 0),
         z.2.1, z.2.2)) <$>
         (do
+          -- The byte forger runs on the encoded keys `pks`.
           let out ← multiByteMain adversary pks
+          -- The verification hashes the deposit pair of each decoded key.
           let hs ← depQueries (decodeDepositKeys out.1)
+          -- It hashes the message of the output.
           let h ← query (spec := MultiGroupSpec n D) (.inr (.inl (.inl out.2.1)))
           return (out, h, hs)) := by
   simp only [multiRun, MultiByteAdversary.toGroup, map_bind, bind_map_left, map_pure]
@@ -255,14 +262,18 @@ theorem map_multiRunAt_read (a : Fin n → Scalar) :
 
 /-- A game on the run that wins only when the byte game wins is won at most as often. -/
 theorem prEvent_multiRunAt_le
+    -- A test on the honest keys, the signed messages, the output and the verification hashes.
     (W : (Fin n → G1Sub) → List (Fin n × ByteArray) → α → G2Sub → List G2Sub → Bool)
+    -- The test passes only when the byte game wins on the output that `read` reads.
     (hW : ∀ {pks signed x h hs}, W pks signed x h hs = true →
       multiByteWins pks signed (read x) h hs = true) :
+    -- This is the chance that the test passes on a run, for uniform scalars `a` and keys `a j g1`.
     Pr{let z ← (do
         let a ← $ᵗ (Fin n → Scalar)
         (fun (z : (α × G2Sub × List G2Sub) × MultiState n Scalar G1Sub D ByteArray) =>
           (W (fun j => a j • g1) z.2.msg.signed z.1.1 z.1.2.1 z.1.2.2, z.2)) <$>
           multiRunAt main read a)}[z.1 = true] ≤
+      -- That is at most the advantage of the byte forger that reads its own output.
       multiByteForgeAdvantage ⟨fun pks => read <$> main pks⟩ := by
   unfold multiByteForgeAdvantage multiByteExperiment multiByteExperimentAt
   simp only [map_bind, Functor.map_map]
@@ -270,12 +281,15 @@ theorem prEvent_multiRunAt_le
 
 /-- A game on the run ends in the same states as the byte game of the forger that reads. -/
 theorem snd_map_multiRunAt
+    -- A test on the honest keys, the signed messages, the output and the verification hashes.
     (W : (Fin n → G1Sub) → List (Fin n × ByteArray) → α → G2Sub → List G2Sub → Bool) :
+    -- The game that runs the test, for uniform scalars `a`, ends in a distribution of states.
     Prod.snd <$> (do
         let a ← $ᵗ (Fin n → Scalar)
         (fun (z : (α × G2Sub × List G2Sub) × MultiState n Scalar G1Sub D ByteArray) =>
           (W (fun j => a j • g1) z.2.msg.signed z.1.1 z.1.2.1 z.1.2.2, z.2)) <$>
           multiRunAt main read a) =
+      -- It is that of the byte game of the forger that reads its own output.
       Prod.snd <$> multiByteExperiment ⟨fun pks => read <$> main pks⟩ := by
   unfold multiByteExperiment multiByteExperimentAt
   simp only [← map_multiRunAt_read, map_bind, Functor.map_map]

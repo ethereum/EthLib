@@ -79,19 +79,27 @@ theorem doubleLine_eval {T : G2} (hz : T.z ≠ 0) (hy : T.y ≠ 0) (xp yp : Fp) 
   field_simp
   ring
 
-/-- The addition step multiplies `f` by the line through the untwists of `T` and `Q`.
-
-The line is multiplied by `c w^3`, with `c = (xq Z^2 - X) Z`.
-
-Here `T = (X, Y, Z)` is a finite point, `Q = (xq, yq)`, and the two have different `x`. -/
-theorem addLine_eval {T : G2} {xq yq : Fp2} (hz : T.z ≠ 0) (hx : xq * T.z ^ 2 - T.x ≠ 0)
+/-- The addition step multiplies `f` by the line through the untwists of `T` and `Q`. -/
+theorem addLine_eval
+    -- A point `T` of the twist, in Jacobian coordinates, and an affine point `Q = (xq, yq)`.
+    {T : G2} {xq yq : Fp2}
+    -- `T` is a finite point.
+    (hz : T.z ≠ 0)
+    -- `T` and `Q` have different affine `x`.
+    (hx : xq * T.z ^ 2 - T.x ≠ 0)
+    -- The point `(xp, yp)` of `G1` and the accumulator `f`.
     (xp yp : Fp) (f : Fp12) :
+    -- `(X, Y)` is the untwist of the affine form of `T`.
     let X := (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).1
     let Y := (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).2
+    -- `(X', Y')` is the untwist of `Q`.
     let X' := (untwist xq yq).1
     let Y' := (untwist xq yq).2
+    -- The line of the addition step, applied to `f`, multiplies it by the following.
     (addLine T xq yq).2.eval xp yp f =
+      -- It is `c w^3` with `c = (xq z^2 - x) z` for `T = (x, y, z)`, times the line.
       f * (fp2ToFp12 ((xq * T.z ^ 2 - T.x) * T.z) * w ^ 3 *
+        -- The line goes through both untwists, with the slope of their chord.
         lineAt X Y ((Y' - Y) / (X' - X)) xp yp) := by
   intro X Y X' Y'
   have hw := w_ne_zero

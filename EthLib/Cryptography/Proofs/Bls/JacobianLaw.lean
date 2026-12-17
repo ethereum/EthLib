@@ -261,25 +261,33 @@ theorem valid_equation {P : G1 F} (h : Valid e b P) :
   simp only [a₁_eq, a₂_eq, a₃_eq, a₄_eq, a₆_eq] at heq
   linear_combination heq
 
-/-- The three coordinates of the general addition, as weighted coordinates of `addXYZ`.
-
-The intermediate values of the formulas are binders, pinned by their defining equations.
-
-The coefficients of each combination of the curve equations were computed symbolically. -/
+/-- The three coordinates of the general addition are weighted coordinates of Mathlib's sum. -/
 private theorem add_components
+    -- The coordinates of the two triples, and the intermediate values of the formulas.
     (x1 y1 z1 x2 y2 z2 z11 z22 u1 u2 s1 s2 h i j r v xp : K)
+    -- `z11` and `z22` are the squares of `z1` and `z2`.
     (hz11 : z11 = z1 * z1) (hz22 : z22 = z2 * z2)
+    -- `u1 = x1 z22` and `u2 = x2 z11`, the x coordinates at a common scale.
     (hu1 : u1 = x1 * z22) (hu2 : u2 = x2 * z11)
+    -- `s1 = y1 z2 z22` and `s2 = y2 z1 z11`, the y coordinates at a common scale.
     (hs1 : s1 = y1 * z2 * z22) (hs2 : s2 = y2 * z1 * z11)
+    -- `h = u2 - u1`, `i = (2 h)^2` and `j = h i`.
     (hh : h = u2 - u1) (hi : i = (h + h) * (h + h)) (hj : j = h * i)
+    -- `r = 2 (s2 - s1)` and `v = u1 i`.
     (hr : r = s2 - s1 + (s2 - s1)) (hv : v = u1 * i)
+    -- `xp = r^2 - j - 2 v` is the x coordinate that the formulas output.
     (hxp : xp = r * r - j - (v + v))
+    -- Both triples satisfy the curve equation `y^2 = x^3 + b z^6`.
     (hP : y1 ^ 2 = x1 ^ 3 + b * z1 ^ 6) (hQ : y2 ^ 2 = x2 ^ 3 + b * z2 ^ 6) :
-    xp = (-(2 * (z1 * z2))) ^ 2 * (curveOf b).addX ![x1, y1, z1] ![x2, y2, z2]
-    ∧ r * (v - xp) - (s1 + s1) * j
-        = (-(2 * (z1 * z2))) ^ 3 * (curveOf b).addY ![x1, y1, z1] ![x2, y2, z2]
-    ∧ ((z1 + z2) * (z1 + z2) - z11 - z22) * h
-        = -(2 * (z1 * z2)) * addZ ![x1, y1, z1] ![x2, y2, z2] := by
+    -- The output x is the x of the sum, scaled by `u^2` where `u = -(2 z1 z2)`.
+    xp = (-(2 * (z1 * z2))) ^ 2 * (curveOf b).addX ![x1, y1, z1] ![x2, y2, z2] ∧
+      -- The output y is the y of the sum, scaled by `u^3`.
+      r * (v - xp) - (s1 + s1) * j
+          = (-(2 * (z1 * z2))) ^ 3 * (curveOf b).addY ![x1, y1, z1] ![x2, y2, z2] ∧
+      -- The output z is the z of the sum, scaled by `u`.
+      ((z1 + z2) * (z1 + z2) - z11 - z22) * h
+          = -(2 * (z1 * z2)) * addZ ![x1, y1, z1] ![x2, y2, z2] := by
+  -- The coefficients of each combination of the curve equations were computed symbolically.
   subst hz11 hz22 hu1 hu2 hs1 hs2 hh hi hj hr hv hxp
   refine ⟨?_, ?_, ?_⟩
   · rw [addX]

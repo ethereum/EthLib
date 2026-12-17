@@ -19,19 +19,27 @@ open OracleComp OracleSpec ENNReal MeasureTheory
 variable {F G₁ G₂ M : Type} [DecidableEq M] [DecidableEq G₁] [Field F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
 
-/-- In a game within `qK` key hash calls, a winning run has a nonzero honest count in `F`.
-
-The count is at least one, since the honest key is among the keys.
-
-It is below `qK`, since verification hashes each key after the honest proof's hash. -/
-theorem honestCount_ne_zero {scheme : Scheme G₁ G₂} {adversary : Adversary G₁ G₂ M}
-    {q qK : ℕ} (hchar : qK ≤ ringChar F) (hq : HashCallBound F scheme adversary q qK) {a t : F}
-    {p : Output G₁ G₂ M × State F G₁ M}
+/-- In a game within `qK` key hash calls, a winning run has a nonzero honest count in `F`. -/
+theorem honestCount_ne_zero
+    -- A scheme and a proof-of-possession adversary.
+    {scheme : Scheme G₁ G₂} {adversary : Adversary G₁ G₂ M}
+    -- The budget `qK` of key hash calls is at most the characteristic of `F`.
+    {q qK : ℕ} (hchar : qK ≤ ringChar F)
+    -- Every run makes at most `q` message hash calls and `qK` key hash calls.
+    (hq : HashCallBound F scheme adversary q qK)
+    -- The secret scalar `a` and the hash scalar `t` of the honest key, and an outcome `p`.
+    {a t : F} {p : Output G₁ G₂ M × State F G₁ M}
+    -- `p` is a possible outcome of the game, from the state after the hash of the honest key.
     (hp : p ∈ support ((simulateQ (impl scheme.g₂ a)
       (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
         (State.withKey (a • scheme.g₁) t)))
+    -- The adversary wins in `p`.
     (hwin : wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true) :
+    -- The number of copies of the honest key among the output keys is not 0 in `F`.
     (honestCount (a • scheme.g₁) p : F) ≠ 0 := by
+  -- The count is at least one, since the honest key is among the keys.
+  --
+  -- It is below `qK`, since verification hashes each key after the honest proof's hash.
   have hmem : a • scheme.g₁ ∈ p.1.1.1.map Prod.fst := by
     simp only [wins, Bool.and_eq_true, decide_eq_true_eq] at hwin
     exact hwin.1.1.1.1
@@ -48,23 +56,34 @@ theorem honestCount_ne_zero {scheme : Scheme G₁ G₂} {adversary : Adversary G
   rw [CharP.cast_eq_zero_iff F (ringChar F)] at h
   exact hpos.ne' (Nat.eq_zero_of_dvd_of_lt h hlt)
 
-/-- A winning run has a key other than the honest one with the scalar 0, or a position `j < q`.
-
-The position is that of its message, and the honest count is then not zero in the scalars.
-
-So a win is at most `(qK - 1) / |F|` plus the sum over `j < q` of the wins at `j`. -/
-theorem prEvent_wins_le_zeroKey_add_sum {scheme : Scheme G₁ G₂} {adversary : Adversary G₁ G₂ M}
-    {q qK : ℕ} (hchar : qK ≤ ringChar F) (hq : HashCallBound F scheme adversary q qK) (a t : F) :
+/-- A win is at most `(qK - 1) / |F|` plus the sum over `j < q` of the wins at `j`. -/
+theorem prEvent_wins_le_zeroKey_add_sum
+    -- A scheme and a proof-of-possession adversary.
+    {scheme : Scheme G₁ G₂} {adversary : Adversary G₁ G₂ M}
+    -- The budget `qK` of key hash calls is at most the characteristic of `F`.
+    {q qK : ℕ} (hchar : qK ≤ ringChar F)
+    -- Every run makes at most `q` message hash calls and `qK` key hash calls.
+    (hq : HashCallBound F scheme adversary q qK)
+    -- The secret scalar `a` and the hash scalar `t` of the honest key.
+    (a t : F) :
+    -- The probability that the adversary wins, from the state after the hash of the honest key.
     Pr{let p ← (simulateQ (impl scheme.g₂ a)
         (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
           (State.withKey (a • scheme.g₁) t)}[
         wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true] ≤
+      -- It is at most `(qK - 1) / |F|`.
       ((qK - 1 : ℕ) : ℝ≥0∞) * (Nat.card F : ℝ≥0∞)⁻¹ +
+        -- Plus the sum over `j < q` of the probability of the event below, in the same game.
         ∑ j : Fin q, Pr{let p ← ((simulateQ (impl scheme.g₂ a)
           (run adversary (a • scheme.g₁) (a • (t • scheme.g₂)))).run
             (State.withKey (a • scheme.g₁) t))}[
+          -- The message sits at position `j` of the message table, and the adversary wins.
           At j p ∧ wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true ∧
+            -- No other key has the scalar 0, and the honest count is not 0 in `F`.
             ¬ZeroKey (a • scheme.g₁) p.2 ∧ (honestCount (a • scheme.g₁) p : F) ≠ 0] := by
+  -- A winning run has a key other than the honest one with the scalar 0, or a position `j < q`.
+  --
+  -- The position is that of its message, and the honest count is then not zero in the scalars.
   refine le_trans (prEvent_mono_of_support _ _ (fun p => ZeroKey (a • scheme.g₁) p.2 ∨
       ∃ j ∈ Finset.univ, At ((j : Fin q) : ℕ) p ∧
         wins scheme (a • scheme.g₁) p.2.msg.signed p.1 = true ∧
