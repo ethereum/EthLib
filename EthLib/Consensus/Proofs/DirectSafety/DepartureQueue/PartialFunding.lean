@@ -101,11 +101,17 @@ private theorem indexed_partial_amounts_le (entries : List PendingPartialWithdra
       _ ≤ entry.amount.toNat := by
         by_cases member : entry.validatorIndex.toNat ∈ indices <;> simp [member]
 private theorem partial_withdrawals_total_le {fork : Fork} {state : BeaconState preset fork}
+    -- The fork is Electra or later, and a pass over the queue has these inputs and outputs.
     {electra : .pectra ≤ fork} {start next : WithdrawalIndex} {prior partials : Array Withdrawal}
-    {count : Nat} (indexable : state.RegistryIndexable)
+    {count : Nat}
+    -- Each position of the registry fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
+    -- The pass over the queued partial withdrawals pays `partials` and reads `count` entries.
     (computed : getPendingPartialWithdrawals state electra start prior =
       .ok (partials, next, count)) :
+    -- The amounts that `partials` pays to all registry positions are bounded.
     (∑ i ∈ Finset.range state.validators.data.size, withdrawnFrom partials (UInt64.ofNat i)) ≤
+      -- The bound is the amounts of the first `count` entries of the queue.
       (((state.pendingPartialWithdrawals electra).data.toList.take count).map
         (·.amount.toNat)).sum := by
   have point := (getPendingPartialWithdrawals_taken computed).2
@@ -116,12 +122,18 @@ private theorem partial_withdrawals_total_le {fork : Fork} {state : BeaconState 
   have inside := Finset.mem_range.mp member
   omega
 private theorem partial_queue_telescope_due
+    -- The entries removed from a queue, those that remain, those it had, those appended, a cutoff.
     (removed remaining initial added : List PendingPartialWithdrawal)
-    (cutoff : Nat) (queue : removed ++ remaining = initial ++ added)
+    (cutoff : Nat)
+    -- The removed entries, then the remaining ones, are the initial ones, then the appended ones.
+    (queue : removed ++ remaining = initial ++ added)
+    -- Every removed entry is due by the cutoff.
     (due : ∀ entry ∈ removed, entry.withdrawableEpoch.toNat ≤ cutoff) :
+    -- The removed amounts, plus the remaining amounts due by the cutoff, are bounded.
     (removed.map (·.amount.toNat)).sum +
       ((remaining.filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
             (·.amount.toNat)).sum ≤
+      -- The bound is the initial amounts due by the cutoff, plus the appended amounts due by it.
       ((initial.filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
             (·.amount.toNat)).sum +
         ((added.filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
@@ -137,10 +149,15 @@ private theorem partial_queue_telescope_due
   simp only [List.filter_append, List.map_append, List.sum_append, retained] at totals
   omega
 private theorem expected_partial_pass {fork : Fork} {state : BeaconState preset fork}
+    -- The fork is Electra or later, and `expected` are some withdrawals.
     {electra : .pectra ≤ fork} {expected : ExpectedWithdrawals}
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state (Nat.le_trans (by decide) electra) = .ok expected) :
+    -- The pass over the queued partial withdrawals, with no prior withdrawal, succeeds.
     ∃ partials next,
+      -- From the next withdrawal index, it reads as many entries as `expected` counts.
       getPendingPartialWithdrawals state electra
         (state.nextWithdrawalIndex (Nat.le_trans (by decide) electra)) #[] =
           .ok (partials, next, expected.processedPartialWithdrawalsCount.toNat) := by
@@ -309,34 +326,53 @@ theorem slot_events_no_withdrawals_any_fork {x y : ForkedBeaconState preset}
 
 variable {cost : BalanceEvent preset → Nat} {keep : PendingPartialWithdrawal → Bool}
 
-private theorem partial_event_expected_le (charged : PartialCost (config := config)
-      (checks := checks) cost keep) {fork : Fork} {state finish : BeaconState preset fork}
+private theorem partial_event_expected_le
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The states before and after a withdrawals event from Electra on, and its two limits.
+    {fork : Fork} {state finish : BeaconState preset fork}
     {electra : .pectra ≤ fork} {expected : ExpectedWithdrawals} {credit debit : Nat}
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state (Nat.le_trans (by decide) electra) = .ok expected) :
+    -- The event costs at most the selected ones among the queue entries that `expected` counts.
     cost ⟨.withdrawals, ⟨fork, state⟩, ⟨fork, finish⟩, credit, debit⟩ ≤
       ((((state.pendingPartialWithdrawals electra).data.toList.take
         expected.processedPartialWithdrawalsCount.toNat).filter keep).map (·.amount.toNat)).sum ∧
+      -- Every queue entry that `expected` counts is due by the current epoch of `state`.
       ∀ entry ∈ (state.pendingPartialWithdrawals electra).data.toList.take
         expected.processedPartialWithdrawalsCount.toNat,
         entry.withdrawableEpoch ≤ getCurrentEpoch state := by
   obtain ⟨partials, next, partialsOk⟩ := expected_partial_pass early computed
   exact ⟨charged.paid electra credit debit early partialsOk,
     (getPendingPartialWithdrawals_taken partialsOk).1⟩
-private theorem execution_partial_consumption (charged : PartialCost (config := config)
-      (checks := checks) cost keep) {fork : Fork} {s t : BeaconState preset fork}
+private theorem execution_partial_consumption
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The states before and after the execution part of a block, its engine and its body.
+    {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
+    -- The fork is Bellatrix or later, and the withdrawals event has two limits.
     {bellatrix : .bellatrix ≤ fork} {credit debit : Nat}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The execution part of the block takes `s` to `t`.
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t) :
+    -- The state `s` expects some withdrawals `expected`.
     ∃ expected, getExpectedWithdrawals s (Nat.le_trans (by decide) electra) = .ok expected ∧
+      -- The queue entries that `expected` counts, then the queue of `t`, are the queue of `s`.
       (s.pendingPartialWithdrawals electra).data.toList.take
           expected.processedPartialWithdrawalsCount.toNat ++
         (t.pendingPartialWithdrawals electra).data.toList =
           (s.pendingPartialWithdrawals electra).data.toList ∧
+      -- The withdrawals event from `s` to `t` costs at most the selected ones among those entries.
       cost ⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ ≤
         ((((s.pendingPartialWithdrawals electra).data.toList.take
           expected.processedPartialWithdrawalsCount.toNat).filter keep).map (·.amount.toNat)).sum ∧
+      -- Every one of those entries is due by the current epoch of `s`.
       ∀ entry ∈ (s.pendingPartialWithdrawals electra).data.toList.take
         expected.processedPartialWithdrawalsCount.toNat,
         entry.withdrawableEpoch ≤ getCurrentEpoch s := by
@@ -357,14 +393,24 @@ private theorem execution_partial_consumption (charged : PartialCost (config := 
   rw [← Array.length_toList, ← List.length_drop, List.take_length]
   exact List.take_append_drop _ _
 private theorem block_partial_removal {fork : Fork} {s headed finish : BeaconState preset fork}
+    -- A signed block and the engine that checks its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s`, with its signature and state root checked, and gives `finish`.
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
+    -- Some expected withdrawals.
     {expected : ExpectedWithdrawals}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The header of the block takes `s` to `headed`.
     (header : processBlockHeader s signed.message = .ok headed)
+    -- The state `headed` expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals headed (Nat.le_trans (by decide) electra) =
       .ok expected) :
+    -- The block removes the front of the queue of `headed`, as many entries as `expected` counts.
     (Step.block engine signed due applied).partialsRemoved =
       (headed.pendingPartialWithdrawals electra).data.toList.take
         expected.processedPartialWithdrawalsCount.toNat := by
@@ -377,19 +423,34 @@ private theorem block_partial_removal {fork : Fork} {s headed finish : BeaconSta
   simp only [Step.partialsRemoved, electra, ↓reduceDIte, Step.partialsTaken, taken]
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq header
   rfl
-private theorem block_execution_partial_bound (charged : PartialCost (config := config)
-      (checks := checks) cost keep) {fork : Fork}
+private theorem block_execution_partial_bound
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The states of a block: at its start, after its header, after its execution part, at its end.
+    {fork : Fork}
     {s headed executed finish : BeaconState preset fork}
+    -- A signed block and the engine that checks its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s`, with its signature and state root checked, and gives `finish`.
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    {credit debit : Nat} (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    -- The two limits of the withdrawals event.
+    {credit debit : Nat}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The header of the block takes `s` to `headed`.
     (header : processBlockHeader s signed.message = .ok headed)
+    -- The execution part of the block takes `headed` to `executed`.
     (execution : processBlockExecution config checks engine headed signed.message.body
       (Nat.le_trans (by decide) electra) = .ok executed) :
+    -- The withdrawals event from `headed` to `executed` costs at most the selected removed entries.
     cost ⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, credit, debit⟩ ≤
       ((((Step.block engine signed due applied).partialsRemoved).filter keep).map
         (·.amount.toNat)).sum ∧
+    -- Every entry that the block removes is due by the current epoch of `s`.
     ∀ entry ∈ (Step.block engine signed due applied).partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch s := by
   obtain ⟨expected, expectedOk, _, bound, dueEntries⟩ :=
@@ -420,15 +481,25 @@ private theorem carry_withdrawal_filter {fork : Fork}
   obtain ⟨_, _, rfl⟩ := ok
   rfl
 private theorem block_withdrawal_filter {fork : Fork} {s : BeaconState preset fork}
-    (early : fork < .glamsterdam) (engine : ExecutionEngine preset fork)
-    (block : BeaconBlock preset fork) (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- A block and the engine that checks its payload.
+    (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The balance replay of the block on `s` gives `post`.
     {post : BalanceReplay preset fork}
     (ok : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok post) :
+    -- Two states of the block and the two limits of an event.
     ∃ headed executed credit debit,
+      -- The header of the block takes `s` to `headed`.
       processBlockHeader s block = .ok headed ∧
+      -- The execution part of the block takes `headed` to `executed`.
       processBlockExecution config checks engine headed block.body
         (Nat.le_trans (by decide) electra) = .ok executed ∧
+      -- The only withdrawals event of the replay goes from `headed` to `executed`.
       post.2.filter (fun e => e.source == .withdrawals) =
         [⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, credit, debit⟩] := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
@@ -485,17 +556,29 @@ private theorem partial_sum_filter (charged : PartialCost (config := config) (ch
     by_cases source : e.source = .withdrawals
     · simpa [source] using congrArg (fun total => cost e + total) ih
     · simpa [source, charged.quiet e source] using ih
-private theorem block_partial_sum (charged : PartialCost (config := config) (checks := checks)
-      cost keep) {fork : Fork} {s finish : BeaconState preset fork}
+private theorem block_partial_sum
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The states at the start and the end of a block.
+    {fork : Fork} {s finish : BeaconState preset fork}
+    -- A signed block and the engine that checks its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s`, with its signature and state root checked, and gives `finish`.
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The balance events of the block step are `events`.
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
+    -- The events cost at most the selected entries that the block removes.
     (events.map cost).sum ≤
       ((((Step.block engine signed due applied).partialsRemoved).filter keep).map
         (·.amount.toNat)).sum ∧
+    -- Every entry that the block removes is due by the current epoch of `s`.
     ∀ entry ∈ (Step.block engine signed due applied).partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch s := by
   obtain ⟨headed, executed, credit, debit, header, execution, filtered⟩ :=
@@ -508,16 +591,20 @@ private theorem block_partial_sum (charged : PartialCost (config := config) (che
   rw [partial_sum_filter charged, filtered]
   simpa only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
     using bound
-/-- From Gloas, the expected withdrawals read the queued builder withdrawals, then the partials.
-
-The partial withdrawals they count are those that this second pass reads. -/
+/-- From Gloas, the expected withdrawals read the queued builder withdrawals, then the partials. -/
 private theorem expected_partial_pass_gloas {fork : Fork} {state : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) {expected : ExpectedWithdrawals}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The state expects the withdrawals `expected`.
+    {expected : ExpectedWithdrawals}
     (computed : getExpectedWithdrawals state (Nat.le_trans (by decide) gloas) = .ok expected) :
+    -- The results of the two passes.
     ∃ builders next count partials next',
+      -- The pass over the queued builder withdrawals starts at the next withdrawal index.
       getBuilderWithdrawals state gloas
         (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)) #[] =
           .ok (builders, next, count) ∧
+      -- The partial pass starts where the builder pass stops, and reads what `expected` counts.
       getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
         .ok (partials, next', expected.processedPartialWithdrawalsCount.toNat) := by
   obtain ⟨prior, partials, start, next, partialsOk, early | ⟨_, count, buildersOk⟩⟩ :=
@@ -526,15 +613,25 @@ private theorem expected_partial_pass_gloas {fork : Fork} {state : BeaconState p
   · exact ⟨prior, start, count, partials, next, buildersOk, partialsOk⟩
 /-- From Gloas, a block records one withdrawals event, after the parent payload and the header. -/
 private theorem gloas_block_withdrawal_filter {fork : Fork} {s : BeaconState preset fork}
-    (gloas : .glamsterdam ≤ fork) (engine : ExecutionEngine preset fork)
-    (block : BeaconBlock preset fork) {post : BalanceReplay preset fork}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- A block and the engine that checks its payload.
+    (engine : ExecutionEngine preset fork)
+    (block : BeaconBlock preset fork)
+    -- The balance replay of the block on `s` gives `post`.
+    {post : BalanceReplay preset fork}
     (ok : gloasBlockBalanceReplay (config := config) (checks := checks)
       gloas engine s block = .ok post) :
+    -- Three states of the block and the two limits of an event.
     ∃ parented headed executed credit debit,
+      -- The parent payload, as the block finds it, takes `s` to `parented`.
       processParentExecutionPayload config checks s gloas block.body = .ok parented ∧
+      -- The header of the block takes `parented` to `headed`.
       processBlockHeader parented block = .ok headed ∧
+      -- The execution part of the block takes `headed` to `executed`.
       processBlockExecution config checks engine headed block.body
         (Nat.le_trans (by decide) gloas) = .ok executed ∧
+      -- The only withdrawals event of the replay goes from `headed` to `executed`.
       post.2.filter (fun e => e.source == .withdrawals) =
         [⟨.withdrawals, ⟨fork, headed⟩, ⟨fork, executed⟩, credit, debit⟩] := by
   unfold gloasBlockBalanceReplay at ok
@@ -582,21 +679,34 @@ private theorem gloas_block_withdrawal_filter {fork : Fork} {s : BeaconState pre
     ((carry_withdrawal_filter changedOk).trans
       ((carry_withdrawal_filter exitOk).trans rewardedKept))
   exact (record_nonwithdrawal_filter (by decide) final).trans attendedKept
-/-- From Gloas, a block takes the front of the queue at its start, after a full parent only.
-
-Its withdrawals event costs at most the selected entries taken, all due at its start. -/
-private theorem block_partial_sum_gloas (charged : PartialCost (config := config)
-      (checks := checks) cost keep) (atGloas : PartialCostGloas cost keep) {fork : Fork}
+/-- From Gloas, a block's events cost at most the selected entries it takes, due at its start. -/
+private theorem block_partial_sum_gloas
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- Withdrawals cost 0 after an empty parent, and at most the selected entries after a full one.
+    (atGloas : PartialCostGloas cost keep)
+    -- The states at the start and the end of a block.
+    {fork : Fork}
     {s finish : BeaconState preset fork}
+    -- A signed block and the engine that checks its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s`, with its signature and state root checked, and gives `finish`.
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    (gloas : .glamsterdam ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
+    -- The balance events of the block step are `events`.
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
+    -- The events of the block cost at most the selected entries that it takes.
     (events.map cost).sum ≤
+      -- It takes them from the front of the queue at its start, after a full parent only.
       ((((Step.block engine signed due applied).partialsRemoved).filter keep).map
         (·.amount.toNat)).sum ∧
+    -- All the entries taken are due at its start.
     ∀ entry ∈ (Step.block engine signed due applied).partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch s := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
@@ -604,6 +714,7 @@ private theorem block_partial_sum_gloas (charged : PartialCost (config := config
   obtain ⟨parented, headed, executed, credit, debit, parentedOk, header, execution, filtered⟩ :=
     gloas_block_withdrawal_filter gloas engine signed.message
       (Step.balanceEvents_block_gloas gloas replayed)
+  -- Only the withdrawals event of the block costs, at most the selected entries taken.
   rw [partial_sum_filter charged, filtered]
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
   have removed : (Step.block engine signed due applied).partialsRemoved =
@@ -676,34 +787,58 @@ theorem consolidationChurnLimit_total {fork : Fork} {s : BeaconState preset fork
     (computed : getConsolidationChurnLimit config s = .ok rate) :
     ∃ total, getTotalActiveBalance s = .ok total :=
   consolidationChurnLimit_total_any_fork computed
-/-- From Electra, a block's events cost at most the selected entries it takes, due at its start.
-
-From Gloas the cost must also fit the withdrawals that follow a full parent. -/
-private theorem block_partial_sum_any_fork (charged : PartialCost (config := config)
-      (checks := checks) cost keep) {fork : Fork}
+/-- From Electra, a block's events cost at most the selected entries it takes, due at its start. -/
+private theorem block_partial_sum_any_fork
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The fork of the block.
+    {fork : Fork}
+    -- From Gloas the cost must also fit the withdrawals that follow a full parent.
     (atGloas : .glamsterdam ≤ fork → PartialCostGloas cost keep)
+    -- The states at the start and the end of the block.
     {s finish : BeaconState preset fork}
+    -- A signed block and the engine that checks its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s`, with its signature and state root checked, and gives `finish`.
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
+    -- The balance events of the block step are `events`.
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
+    -- The events cost at most the selected entries that the block removes.
     (events.map cost).sum ≤
       ((((Step.block engine signed due applied).partialsRemoved).filter keep).map
         (·.amount.toNat)).sum ∧
+    -- Every entry that the block removes is due by the current epoch of `s`.
     ∀ entry ∈ (Step.block engine signed due applied).partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch s :=
   if gloas : .glamsterdam ≤ fork then
     block_partial_sum_gloas charged (atGloas gloas) gloas indexable replayed
   else block_partial_sum charged electra (Nat.lt_of_not_le gloas) replayed
-private theorem step_partial_sum (charged : PartialCost (config := config) (checks := checks)
-      cost keep) {x y : ForkedBeaconState preset}
+private theorem step_partial_sum
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The states at the start and the end of the step.
+    {x y : ForkedBeaconState preset}
+    -- If the step ends at Gloas or later, the cost also fits the withdrawals after a full parent.
     (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
-    (step : Step config checks x y) (electra : .pectra ≤ x.fork)
-    (indexable : x.state.RegistryIndexable) {events : List (BalanceEvent preset)}
+    -- A step from `x` to `y`.
+    (step : Step config checks x y)
+    -- It starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- Each position of the registry of `x` fits a 64-bit validator index.
+    (indexable : x.state.RegistryIndexable)
+    -- The balance events of the step are `events`.
+    {events : List (BalanceEvent preset)}
     (replayed : step.balanceEvents = .ok events) :
+    -- The events cost at most the selected entries that the step removes.
     (events.map cost).sum ≤ ((step.partialsRemoved.filter keep).map (·.amount.toNat)).sum ∧
+    -- Every entry that the step removes is due by the current epoch of `x`.
     ∀ entry ∈ step.partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch x.state := by
   cases step with
@@ -716,15 +851,26 @@ private theorem step_partial_sum (charged : PartialCost (config := config) (chec
     exact ⟨Nat.zero_le _, by simp [Step.partialsRemoved, electra, Step.partialsTaken]⟩
   | block engine signed due applied =>
     exact block_partial_sum_any_fork charged atGloas electra indexable replayed
-private theorem run_partial_sum (charged : PartialCost (config := config) (checks := checks)
-      cost keep) {x y : ForkedBeaconState preset}
+private theorem run_partial_sum
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
+    (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The states at the start and the end of the branch.
+    {x y : ForkedBeaconState preset}
+    -- If the branch ends at Gloas or later, the cost also fits the withdrawals after a full parent.
     (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- A branch of steps from `x` to `y`.
+    (tail : Run config checks x y)
+    -- It starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- Each step of the branch starts with 64-bit registry positions.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- The balance events of the steps that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The events cost at most the selected entries that the branch removes.
     (events.map cost).sum ≤ ((tail.partialsRemoved.filter keep).map (·.amount.toNat)).sum ∧
+    -- Every entry that the branch removes is due by the current epoch of `y`.
     ∀ entry ∈ tail.partialsRemoved,
       entry.withdrawableEpoch ≤ getCurrentEpoch y.state := by
   induction tail generalizing events with
@@ -762,35 +908,43 @@ private theorem run_partial_sum (charged : PartialCost (config := config) (check
       rcases List.mem_append.mp member with old | new
       · exact UInt64.le_trans (first.2 entry old) later
       · exact lastDue entry new
-/-- The cost of the events of a branch is at most its selected entries due by a cutoff.
-
-The entries are those of the queue at its start and those appended along it.
-
-The cutoff is at or after its end.
-
-The removed entries, then the queue at the end, are the start queue, then the appended ones. -/
+/-- The cost of the events of a branch is at most its selected entries due by a cutoff. -/
 private theorem run_partial_queue_due_of
+    -- Only withdrawals events cost, and before Gloas at most the entries that `keep` selects.
     (charged : PartialCost (config := config) (checks := checks) cost keep)
+    -- The states at the start and the end of the branch.
     {x y : ForkedBeaconState preset}
+    -- If the branch ends at Gloas or later, the cost also fits the withdrawals after a full parent.
     (atGloas : .glamsterdam ≤ y.fork → PartialCostGloas cost keep)
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- A branch of steps from `x` to `y`.
+    (tail : Run config checks x y)
+    -- It starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- Each step of the branch starts with 64-bit registry positions.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- The balance events of the steps that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
-    (cutoff : Nat) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
+    -- The cutoff is at or after the current epoch at the end of the branch.
+    (cutoff : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
+    -- The removed entries, then the queue at the end, are the start queue, then the appended ones.
     (added : List PendingPartialWithdrawal)
     (queue : tail.partialsRemoved ++
         (y.state.pendingPartialWithdrawals
           (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).data.toList =
       (x.state.pendingPartialWithdrawals electra).data.toList ++ added) :
+    -- The cost of the events, plus the selected end entries due by the cutoff, is bounded.
     (events.map cost).sum +
       ((((y.state.pendingPartialWithdrawals
         (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).data.toList.filter
           keep).filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
             (·.amount.toNat)).sum ≤
+      -- The bound is the selected entries of the start queue that are due by the cutoff.
       ((((x.state.pendingPartialWithdrawals electra).data.toList.filter keep).filter
         (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum +
+      -- It adds the selected entries appended along the branch and due by the cutoff.
       (((added.filter keep).filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
         (·.amount.toNat)).sum := by
   have replay := run_partial_sum charged atGloas tail electra indexable replayed
@@ -816,21 +970,32 @@ private theorem partialCost_all :
     obtain ⟨e, present, rfl⟩ := List.mem_map.mp member
     simp [floorPartialDebit, slot_events_no_withdrawals_any_fork ok replayed e present]
 private theorem run_partial_queue_due {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- A branch of steps from `x` to `y`.
+    (tail : Run config checks x y)
+    -- It starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- Each step of the branch starts with 64-bit registry positions.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- The balance events of the steps that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
-    (cutoff : Nat) (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
+    -- The cutoff is at or after the current epoch at the end of the branch.
+    (cutoff : Nat)
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ cutoff)
+    -- The removed entries, then the queue at the end, are the start queue, then the appended ones.
     (added : List PendingPartialWithdrawal)
     (queue : tail.partialsRemoved ++
         (y.state.pendingPartialWithdrawals
           (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))).data.toList =
       (x.state.pendingPartialWithdrawals electra).data.toList ++ added) :
+    -- The partial debits of all registry positions over the events are bounded.
     (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
       floorPartialDebit (UInt64.ofNat i) e).sum ≤
+      -- The bound is the entries of the start queue that are due by the cutoff.
       (((x.state.pendingPartialWithdrawals electra).data.toList.filter
         (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map (·.amount.toNat)).sum +
+      -- It adds the entries appended along the branch and due by the cutoff.
       ((added.filter (fun entry => entry.withdrawableEpoch.toNat ≤ cutoff)).map
         (·.amount.toNat)).sum := by
   have net := run_partial_queue_due_of partialCost_all (fun _ => partialCostGloas_all) tail
@@ -872,13 +1037,21 @@ private theorem partials_entries_due_sum (calls : List (IndexedDepartureCall pre
       · simp [entry, unindexed, ready, due.mp ready, pushed.1, ih]
       · have late := mt due.mpr ready
         simp [entry, unindexed, ready, late, ih]
-private theorem departure_charges_indexed {charges : List DepartureCharge}
+private theorem departure_charges_indexed
+    -- Some departure charges and some indexed calls of the departure queue.
+    {charges : List DepartureCharge}
     {calls : List (IndexedDepartureCall preset config)}
+    -- No two charges have the same validator index.
     (unique : (charges.map (·.index)).Nodup)
+    -- Each charge has a call with its index, its exit epoch and its amount.
     (matched : ∀ charge ∈ charges, ∃ called ∈ calls,
       called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
-        called.call.amount.toNat = charge.amount) (cutoff : Nat) :
+        called.call.amount.toNat = charge.amount)
+    -- A cutoff epoch.
+    (cutoff : Nat) :
+    -- The amounts of the charges that exit by the cutoff are bounded.
     ((charges.filter fun charge => charge.epoch ≤ cutoff).map (·.amount)).sum ≤
+      -- The bound is the amounts of the indexed calls whose epoch is by the cutoff.
       (((calls.filter (·.index.isSome)).filter
         (fun called => called.call.epoch.toNat ≤ cutoff)).map (·.call.amount.toNat)).sum := by
   apply departureCharges_le_calls unique
@@ -887,12 +1060,16 @@ private theorem departure_charges_indexed {charges : List DepartureCharge}
   refine ⟨called, List.mem_filter.mpr ⟨present, ?_⟩, index, epoch, amount⟩
   simp [index]
 private theorem indexed_partial_calls_disjoint
+    -- Some indexed calls of the departure queue, and a cutoff epoch.
     (calls : List (IndexedDepartureCall preset config)) (cutoff : Nat) :
+    -- The first term sums the indexed calls whose epoch is by the cutoff.
     (((calls.filter (·.index.isSome)).filter
       (fun called => called.call.epoch.toNat ≤ cutoff)).map (·.call.amount.toNat)).sum +
+    -- The second sums the unindexed calls whose epoch plus the withdrawal delay is by the cutoff.
     ((calls.filter fun called => called.index.isNone &&
       decide (called.call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
         cutoff)).map (·.call.amount.toNat)).sum ≤
+    -- Together they are at most the amounts of all calls whose epoch is by the cutoff.
     ((calls.filter fun called => called.call.epoch.toNat ≤ cutoff).map
       (·.call.amount.toNat)).sum := by
   induction calls with
@@ -958,34 +1135,54 @@ theorem run_joint_partial_window_cap {x y : ForkedBeaconState preset}
   omega
 /-- Joint departure charges and partial payments fit the two queue windows. -/
 theorem run_joint_partial_window
+    -- Before Gloas, the events of every slot carry no partial debit.
     (_slot_zero : ∀ {x y : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks x = .ok y) (_early : y.fork < .glamsterdam)
       {events : List (BalanceEvent preset)},
       (Step.slot ok).balanceEvents = .ok events →
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum = 0)
+    -- The epoch bound `high`, and the states at the start and the end of the branch.
     {high : Nat} {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
-    (early : y.fork < .glamsterdam) {events : List (BalanceEvent preset)}
+    -- A branch of steps from `x` to `y`.
+    (tail : Run config checks x y)
+    -- It starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- It ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The balance events of the steps that start by epoch `high + 1` are `events`.
+    {events : List (BalanceEvent preset)}
     (replayed : tail.balanceEvents high = .ok events)
-    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1) (cap : Nat)
+    -- The branch ends by epoch `high + 1`.
+    (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- At the start of each step from Electra on, the consolidation churn is at most `cap`.
+    (cap : Nat)
     (rates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       tail.Contains step → .pectra ≤ u.fork →
       ∀ total, getTotalActiveBalance u.state = .ok total → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate → rate.toNat ≤ cap) :
+    -- The left side sums the departure charges that exit by epoch `high + 1`.
     ((tail.departureCharges.filter fun charge => charge.epoch ≤ high + 1).map (·.amount)).sum +
+      -- It adds the partial debits of all registry positions over the events.
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
+      -- The right side sums the entries of the start queue that are due by epoch `high + 1`.
       (((x.state.pendingPartialWithdrawals electra).data.toList.filter
         (fun entry => entry.withdrawableEpoch.toNat ≤ high + 1)).map (·.amount.toNat)).sum +
+      -- It adds the exit balance left to consume, if the earliest exit epoch is by `high + 1`.
       (if (x.state.earliestExitEpoch electra).toNat ≤ high + 1 then
         (x.state.exitBalanceToConsume electra).toNat else 0) +
+      -- It adds the consolidation balance left, if the earliest consolidation epoch is by then.
       (if (x.state.earliestConsolidationEpoch electra).toNat ≤ high + 1 then
         (x.state.consolidationBalanceToConsume electra).toNat else 0) +
+      -- It adds the exit churn cap for each epoch from the open exit epoch through `high + 1`.
       (high + 2 - max (getCurrentEpoch x.state).toNat
+        -- The exit queue opens at the later of the current epoch and its earliest exit epoch.
         (x.state.earliestExitEpoch electra).toNat) *
         config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat +
+      -- It adds `cap` for each epoch from the open consolidation epoch through `high + 1`.
       (high + 2 - max (getCurrentEpoch x.state).toNat
+        -- That queue opens at the later of the current epoch and its earliest consolidation epoch.
         (x.state.earliestConsolidationEpoch electra).toNat) * cap :=
   run_joint_partial_window_cap tail electra replayed endpoint cap _
     (run_indexable_of_early tail early)
@@ -1018,20 +1215,38 @@ variable (consMono : Monotone (fun atEpoch => consEnvelope (ceilingValue atEpoch
 
 include callRate in
 private theorem registry_fold_exit_rates
+    -- The states before and after the registry updates.
     {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (flag : gloas = false → fork < .glamsterdam)
-    (indexable : s.RegistryIndexable) {activation : Epoch}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Unless the flag is set, the fork is before Gloas.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
+    -- An activation epoch and the registry positions to update.
+    {activation : Epoch}
     {indices : List Nat}
+    -- The activation epoch is after the current epoch of `s` plus the seed lookahead.
     (later : (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < activation.toNat)
+    -- Updating the registry entry at each position in turn, with that epoch, takes `s` to `t`.
     (ok : indices.foldlM (updateRegistryEntryElectra config activation) s = .ok t)
+    -- The total active balance of `s` is at most the ceiling at its epoch distance from `x`.
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some indexed calls of the departure queue record the updates.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls, in turn, take the exit queue of `s` to the exit queue of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- Each new exit of a validator of `s` has a call with its index, exit epoch and balance.
+      DepartureCoverage s t calls ∧
+      -- The partial queue of `t` is that of `s`, then the entries of the calls.
+      PartialsAppended electra s t calls ∧
+      -- Every call starts no earlier than the current epoch of `s`.
       DepartureCallsFrom (getCurrentEpoch s).toNat calls ∧
+      -- Take a call and an epoch `n` at or after its first epoch and after its earliest one.
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨calls, trace, coverage, appended, sites⟩ :=
@@ -1051,31 +1266,49 @@ private theorem registry_fold_exit_rates
   exact callRate flag called.call first rate totalRead siteCeiling
 include callRate consRate in
 private theorem block_exit_rates
+    -- The fork is Electra or later.
     {fork : Fork} (electra : .pectra ≤ fork)
-    (flag : gloas = false → fork < .glamsterdam) {engine : ExecutionEngine preset fork}
+    -- Unless the flag is set, the fork is before Gloas.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- The engine, the states before and after the block, and the block.
+    {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
+    -- The total active balance of `s` is at most the ceiling at its epoch distance from `x`.
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some exit calls and consolidation calls record the block.
     ∃ calls cons : List (IndexedDepartureCall preset config),
+      -- Each new exit from `s` has a call, in either list, with its index, epoch and balance.
       DepartureCoverage s t (calls ++ cons) ∧
+      -- The exit calls, in turn, take the exit queue of `s` to the exit queue of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
+      -- The partial queue of `t` drops the entries the block reads, and appends the exit entries.
       (t.pendingPartialWithdrawals electra).data.toList =
         (s.pendingPartialWithdrawals electra).data.toList.drop
             (blockPartialsTaken config checks s block) ++
           calls.filterMap (·.entry) ∧
+      -- The consolidation calls, in turn, take the consolidation queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) (cons.map (·.call))
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
+      -- No consolidation call queues a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
+      -- Every consolidation call starts no earlier than the current epoch of `s`.
       DepartureCallsFrom (getCurrentEpoch s).toNat cons ∧
+      -- Each consolidation rate fits the envelope of the ceiling at the distance of `s` from `x`.
       (∀ called ∈ cons, called.call.rate.toNat ≤ consEnvelope
         (ceilingValue
           ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat))) ∧
+      -- Every exit call starts no earlier than the current epoch of `s`.
       DepartureCallsFrom (getCurrentEpoch s).toNat calls ∧
+      -- Take an exit call and an epoch `n` at or after its first epoch and after its earliest one.
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨_, calls, cons, witnessed⟩ := block_departure_sites electra indexable ok
@@ -1106,18 +1339,33 @@ private theorem block_exit_rates
   exact callRate flag called.call first rate totalRead siteCeiling
 include callRate in
 private theorem registry_updates_exit_rates
+    -- The fork is Electra or later.
     {fork : Fork} (electra : .pectra ≤ fork)
-    (flag : gloas = false → fork < .glamsterdam) {s t : BeaconState preset fork}
+    -- Unless the flag is set, the fork is before Gloas.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- The states before and after.
+    {s t : BeaconState preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The registry updates of the epoch take `s` to `t`.
     (ok : processRegistryUpdates config s = .ok t)
+    -- The total active balance of `s` is at most the ceiling at its epoch distance from `x`.
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some indexed calls of the departure queue record the change.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls, in turn, take the exit queue of `s` to the exit queue of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
-      DepartureCoverage s t calls ∧ PartialsAppended electra s t calls ∧
+      -- Each new exit of a validator of `s` has a call with its index, exit epoch and balance.
+      DepartureCoverage s t calls ∧
+      -- The partial queue of `t` is that of `s`, then the entries of the calls.
+      PartialsAppended electra s t calls ∧
+      -- Every call starts no earlier than the current epoch of `s`.
       DepartureCallsFrom (getCurrentEpoch s).toNat calls ∧
+      -- Take a call and an epoch `n` at or after its first epoch and after its earliest one.
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨activation, computed, entries⟩ := processRegistryUpdates_ok_of_electra electra ok
@@ -1127,19 +1375,33 @@ private theorem registry_updates_exit_rates
   exact registry_fold_exit_rates gloas callRate electra flag indexable later entries ceiling
 include callRate in
 private theorem epoch_exit_rates
+    -- The fork is Electra or later.
     {fork : Fork} (electra : .pectra ≤ fork)
-    (flag : gloas = false → fork < .glamsterdam) {s t : BeaconState preset fork}
+    -- Unless the flag is set, the fork is before Gloas.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- The states before and after.
+    {s t : BeaconState preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The epoch processing takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t)
+    -- The total active balance of `s` is at most the ceiling at its epoch distance from `x`.
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some indexed calls of the departure queue record the change.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls, in turn, take the exit queue of `s` to the exit queue of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
+      -- Each new exit of a validator of `s` has a call with its index, exit epoch and balance.
       DepartureCoverage s t calls ∧
+      -- The partial queue of `t` is that of `s`, then the entries of the calls.
       PartialsAppended electra s t calls ∧
+      -- Every call starts no earlier than the current epoch of `s`.
       DepartureCallsFrom (getCurrentEpoch s).toNat calls ∧
+      -- Take a call and an epoch `n` at or after its first epoch and after its earliest one.
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨rewarded, registered, entriesOk, slot, validators, cut⟩ :=
@@ -1165,19 +1427,33 @@ private theorem epoch_exit_rates
   simpa only [getCurrentEpoch, slot] using firsts
 include callRate in
 private theorem slot_exit_rates
+    -- The fork is Electra or later.
     {fork : Fork} (electra : .pectra ≤ fork)
-    (flag : gloas = false → fork < .glamsterdam) {s t : BeaconState preset fork}
+    -- Unless the flag is set, the fork is before Gloas.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- The states before and after.
+    {s t : BeaconState preset fork}
+    -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- One slot, with the epoch transition on the last slot of an epoch, takes `s` to `t`.
     (ok : advanceSlot config checks s = .ok t)
+    -- The total active balance of `s` is at most the ceiling at its epoch distance from `x`.
     (ceiling : ∀ total, getTotalActiveBalance s = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch s).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some indexed calls of the departure queue record the change.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls, in turn, take the exit queue of `s` to the exit queue of `t`.
       DepartureQueueTrace (s.earliestExitEpoch electra) (s.exitBalanceToConsume electra)
         (calls.map (·.call)) (t.earliestExitEpoch electra) (t.exitBalanceToConsume electra) ∧
+      -- Each new exit of a validator of `s` has a call with its index, exit epoch and balance.
       DepartureCoverage s t calls ∧
+      -- The partial queue of `t` is that of `s`, then the entries of the calls.
       PartialsAppended electra s t calls ∧
+      -- Every call starts no earlier than the current epoch of `s`.
       DepartureCallsFrom (getCurrentEpoch s).toNat calls ∧
+      -- Take a call and an epoch `n` at or after its first epoch and after its earliest one.
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
@@ -1197,31 +1473,51 @@ private theorem slot_exit_rates
     exact ⟨[], .nil _ _, .of_data rfl, .of_kept rfl, by simp [DepartureCallsFrom], by simp⟩
 include callRate consRate in
 private theorem step_exit_rates
+    -- The states at the start and the end of the step.
     {u v : ForkedBeaconState preset}
-    (step : Step config checks u v) (electra : .pectra ≤ u.fork)
-    (flag : gloas = false → v.fork < .glamsterdam) (targetElectra : .pectra ≤ v.fork)
+    -- A step from `u` to `v`.
+    (step : Step config checks u v)
+    -- It starts at Electra or later.
+    (electra : .pectra ≤ u.fork)
+    -- Unless the flag is set, it ends before Gloas.
+    (flag : gloas = false → v.fork < .glamsterdam)
+    -- It ends at Electra or later.
+    (targetElectra : .pectra ≤ v.fork)
+    -- Each position of the registry of `u` fits a 64-bit validator index.
     (indexable : u.state.RegistryIndexable)
+    -- The total active balance of `u` is at most the ceiling at its epoch distance from `x`.
     (ceiling : ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤ ceilingValue
       ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some exit calls and consolidation calls record the step.
     ∃ calls cons : List (IndexedDepartureCall preset config),
+      -- Each new exit from `u` has a call, in either list, with its index, epoch and balance.
       DepartureCoverage u.state v.state (calls ++ cons) ∧
+      -- The exit calls, in turn, take the exit queue of `u` to the exit queue of `v`.
       DepartureQueueTrace (u.state.earliestExitEpoch electra)
         (u.state.exitBalanceToConsume electra) (calls.map (·.call))
         (v.state.earliestExitEpoch targetElectra) (v.state.exitBalanceToConsume targetElectra) ∧
+      -- The partial queue of `v` drops the entries the step reads, and appends the exit entries.
       (v.state.pendingPartialWithdrawals targetElectra).data.toList =
         (u.state.pendingPartialWithdrawals electra).data.toList.drop step.partialsTaken ++
           calls.filterMap (·.entry) ∧
+      -- The consolidation calls, in turn, take the consolidation queue of `u` to that of `v`.
       DepartureQueueTrace (u.state.earliestConsolidationEpoch electra)
         (u.state.consolidationBalanceToConsume electra) (cons.map (·.call))
         (v.state.earliestConsolidationEpoch targetElectra)
         (v.state.consolidationBalanceToConsume targetElectra) ∧
+      -- No consolidation call queues a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
+      -- Every consolidation call starts no earlier than the current epoch of `u`.
       DepartureCallsFrom (getCurrentEpoch u.state).toNat cons ∧
+      -- Each consolidation rate fits the envelope of the ceiling at the distance of `u` from `x`.
       (∀ called ∈ cons, called.call.rate.toNat ≤ consEnvelope
         (ceilingValue
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat))) ∧
+      -- Every exit call starts no earlier than the current epoch of `u`.
       DepartureCallsFrom (getCurrentEpoch u.state).toNat calls ∧
+      -- Take an exit call and an epoch `n` at or after its first epoch and after its earliest one.
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   have sourceFlag : gloas = false → u.fork < .glamsterdam :=
@@ -1266,35 +1562,53 @@ private theorem step_exit_rates
       ceiling
 include callRate consRate consMono in
 private theorem run_exit_rates
+    -- The branch starts at Electra or later, and ends at `y`.
     (electraX : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (flag : gloas = false → y.fork < .glamsterdam)
+    -- A branch of steps from `x` to `y`.
+    (tail : Run config checks x y)
+    -- Unless the flag is set, it ends before Gloas.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    -- It ends at Electra or later.
     (targetElectra : .pectra ≤ y.fork)
+    -- Each step of the branch starts with 64-bit registry positions.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- Each step starts with a total active balance at most the ceiling at its distance from `x`.
     (ceilings : ∀ {u v} (step : Step config checks u v), tail.Contains step →
       ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤
         ceilingValue
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some exit calls and consolidation calls record the branch.
     ∃ calls cons : List (IndexedDepartureCall preset config),
+      -- Each departure charge has a call of either list, with its index, epoch and amount.
       (∀ charge ∈ tail.departureCharges, ∃ called ∈ calls ++ cons,
         called.index = some charge.index ∧ called.call.epoch.toNat = charge.epoch ∧
           called.call.amount.toNat = charge.amount) ∧
+      -- The exit calls, in turn, take the exit queue of `x` to the exit queue of `y`.
       DepartureQueueTrace (x.state.earliestExitEpoch electraX)
         (x.state.exitBalanceToConsume electraX) (calls.map (·.call))
         (y.state.earliestExitEpoch targetElectra) (y.state.exitBalanceToConsume targetElectra) ∧
+      -- The removed entries, then the queue of `y`, are the queue of `x`, then the exit entries.
       tail.partialsRemoved ++ (y.state.pendingPartialWithdrawals targetElectra).data.toList =
         (x.state.pendingPartialWithdrawals electraX).data.toList ++ calls.filterMap (·.entry) ∧
+      -- The consolidation calls, in turn, take the consolidation queue of `x` to that of `y`.
       DepartureQueueTrace (x.state.earliestConsolidationEpoch electraX)
         (x.state.consolidationBalanceToConsume electraX) (cons.map (·.call))
         (y.state.earliestConsolidationEpoch targetElectra)
         (y.state.consolidationBalanceToConsume targetElectra) ∧
+      -- No consolidation call queues a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
+      -- Every consolidation call starts no earlier than the current epoch of `x`.
       DepartureCallsFrom (getCurrentEpoch x.state).toNat cons ∧
+      -- Each consolidation rate fits the envelope of the ceiling at the distance of `y` from `x`.
       (∀ called ∈ cons, called.call.rate.toNat ≤ consEnvelope
         (ceilingValue
           ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat))) ∧
+      -- Every exit call starts no earlier than the current epoch of `x`.
       DepartureCallsFrom (getCurrentEpoch x.state).toNat calls ∧
+      -- Take an exit call and an epoch `n` at or after its first epoch and after its earliest one.
       ∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat) := by
   induction tail with
@@ -1466,33 +1780,50 @@ variable (callRate : ∀ {fork : Fork} {s : BeaconState preset fork}
 include callRate in
 /-- Partial debits fit the initial queue and the appended exit-call trace. -/
 theorem run_partial_queue_trace
+    -- Before Gloas, the events of every slot carry no partial debit.
     (_slot_zero : ∀ {u v : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks u = .ok v) (_early : v.fork < .glamsterdam)
       {events : List (BalanceEvent preset)}, (Step.slot ok).balanceEvents = .ok events →
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum = 0)
+    -- The events count for steps that start by epoch `high + 1`, and entries due by `horizon`.
     (high horizon : Nat)
+    -- The branch starts at Electra or later, and ends at `y`.
     (electra : .pectra ≤ x.fork) {y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    -- A branch of steps from `x` to `y`.
+    (tail : Run config checks x y)
+    -- It ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The balance events of the steps that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The branch ends by the horizon.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ horizon)
+    -- Each step starts with a total active balance at most the ceiling at its distance from `x`.
     (ceilings : ∀ {u v} (step : Step config checks u v), tail.Contains step →
       ∀ total, getTotalActiveBalance u.state = .ok total → total.toNat ≤
         ceilingValue ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat)) :
+    -- Some indexed calls of the departure queue record the exits of the branch.
     ∃ calls : List (IndexedDepartureCall preset config),
+      -- The calls, in turn, take the exit queue of `x` to the exit queue of `y`.
       DepartureQueueTrace (x.state.earliestExitEpoch electra)
         (x.state.exitBalanceToConsume electra) (calls.map (·.call))
         (y.state.earliestExitEpoch (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps)))
         (y.state.exitBalanceToConsume
               (Nat.le_trans electra (fork_le_of_chainSteps tail.chainSteps))) ∧
+      -- Every call starts no earlier than the current epoch of `x`.
       DepartureCallsFrom (getCurrentEpoch x.state).toNat calls ∧
+      -- Take a call and an epoch `n` at or after its first epoch and after its earliest one.
       (∀ called ∈ calls, ∀ n, called.call.first.toNat ≤ n → called.call.earliest.toNat < n →
+        -- Up to its exit epoch, its rate is at most the exit envelope at `n` less the epoch of `x`.
         n ≤ called.call.epoch.toNat → called.call.rate.toNat ≤
           exitEnvelope (n - (getCurrentEpoch x.state).toNat)) ∧
+      -- The partial debits of all registry positions over the events are bounded.
       (events.map fun e => ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
+        -- The bound is the entries of the start queue that are due by the horizon.
         (((x.state.pendingPartialWithdrawals electra).data.toList.filter
           (fun entry => entry.withdrawableEpoch.toNat ≤ horizon)).map (·.amount.toNat)).sum +
+        -- It adds the unindexed calls whose epoch plus the withdrawal delay is by the horizon.
         ((calls.filter fun called => called.index.isNone &&
           decide (called.call.epoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
             horizon)).map (·.call.amount.toNat)).sum :=
@@ -1669,21 +2000,35 @@ private theorem withdrawals_paid_card (e : BalanceEvent preset) :
       obtain ⟨partials, _, _⟩ := pass
       simpa [floorPartialDebit, source, electra, gloas, computed] using sweep computed
 
-/-- From Electra, a block pays partial withdrawals to the keys of at most one sweep.
-
-Each key it pays has an entry that the block takes, due at its start. -/
+/-- From Electra, a block pays partial withdrawals to the keys of at most one sweep. -/
 private theorem block_partial_paid {fork : Fork} {s finish : BeaconState preset fork}
+    -- A signed block and the engine that checks its payload.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the slot of `s`.
     {due : upgradeDue config ⟨fork, s⟩ = false}
+    -- The block applies to `s`, with its signature and state root checked, and gives `finish`.
     {applied : applySignedBlock config checks engine s signed true = .ok finish}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry of `s` fits a 64-bit validator index.
+    (indexable : s.RegistryIndexable)
+    -- The balance events of the block step are `events`.
     {events : List (BalanceEvent preset)}
     (replayed : (Step.block engine signed due applied).balanceEvents = .ok events) :
+    -- Some set of validator indices `paid` covers the block.
     ∃ paid : Finset ValidatorIndex,
+      -- It holds at most as many indices as one sweep pays.
       paid.card ≤ preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ∧
-      ∀ e ∈ events, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e → i ∈ paid ∧
+      -- Take a validator index `i` with a positive partial debit in an event of the block.
+      ∀ e ∈ events, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e →
+        -- The index is in `paid`.
+        i ∈ paid ∧
+        -- The block takes an entry for it.
         ∃ entry ∈ (Step.block engine signed due applied).partialsRemoved,
-          entry.validatorIndex = i ∧ entry.withdrawableEpoch ≤ getCurrentEpoch s := by
+          -- The entry is of validator `i`.
+          entry.validatorIndex = i ∧
+          -- It is due at the start of the block.
+          entry.withdrawableEpoch ≤ getCurrentEpoch s := by
   -- The block records one withdrawals event, before or after Gloas.
   obtain ⟨single, filtered⟩ :
       ∃ single, events.filter (fun e => e.source == .withdrawals) = [single] := by
@@ -1721,24 +2066,38 @@ private theorem block_partial_paid {fork : Fork} {s finish : BeaconState preset 
     obtain ⟨taken, same⟩ := List.mem_filter.mp entryMem
     exact ⟨entry, taken, of_decide_eq_true same, bound.2 entry taken⟩
 
-/-- Every validator paid a partial withdrawal comes from an early removed entry or a late sweep.
-
-It holds at every fork when each step starts with 64-bit registry positions. -/
+/-- Every validator paid a partial withdrawal comes from an early removed entry or a late sweep. -/
 private theorem run_partial_paid_split
+    -- The event bound `high + 1`, the cutoff, the horizon, and the two ends of the branch.
     (high cutoff horizon : Nat) {x y : ForkedBeaconState preset}
-    (electra : .pectra ≤ x.fork) (tail : Run config checks x y)
+    -- The branch starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- A branch of steps from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The result holds at every fork when each step starts with 64-bit registry positions.
     (indexable : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.state.RegistryIndexable)
+    -- The balance events of the steps that start by epoch `high + 1` are `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The branch ends by the horizon.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ horizon) :
+    -- Some set of validator indices `latePaid` stands for the late sweeps.
     ∃ latePaid : Finset ValidatorIndex,
+      -- It holds at most one sweep for each block that starts at or after the cutoff.
       latePaid.card ≤
         blocksFrom cutoff tail * preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ∧
+      -- Take a validator index `i` with a positive partial debit in an event.
       ∀ e ∈ events, ∀ i : ValidatorIndex, 0 < floorPartialDebit i e →
+        -- Either the branch removes an entry with the three properties below.
         (∃ entry ∈ tail.partialsRemoved,
+          -- The entry is due by the horizon.
           entry.withdrawableEpoch.toNat ≤ horizon ∧
+          -- It is due before the cutoff.
           entry.withdrawableEpoch.toNat < cutoff ∧
-          entry.validatorIndex = i) ∨ i ∈ latePaid := by
+          -- It is an entry of validator `i`.
+          entry.validatorIndex = i) ∨
+        -- Or the index is in `latePaid`.
+        i ∈ latePaid := by
   induction tail generalizing events with
   | nil =>
     cases replayed

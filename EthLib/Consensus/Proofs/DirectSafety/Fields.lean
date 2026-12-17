@@ -287,22 +287,34 @@ theorem cached_participation {g a : ForkedBeaconState preset} (run : Run config 
     backed.2.of_processSlot (by have := parameters.slots; omega)
       (by have := parameters.roots; omega) call.cachedOk⟩
 
-/-- Each key counted for a link accepted a vote of the run for that link.
-
-The caller shows that a vote at a validator index is accepted under the key of the validator. -/
+/-- Each key counted for a link accepted a vote of the run for that link. -/
 private theorem counted_accepted {g a : ForkedBeaconState preset} (run : Run config checks g a)
-    {fork : Fork} {state : BeaconState preset fork} (backed : ParticipationBacked run state)
-    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool) (target : Checkpoint)
+    {fork : Fork} {state : BeaconState preset fork}
+    -- The pending attestations and the target flags of the state hold only votes of the run.
+    (backed : ParticipationBacked run state)
+    -- The current epoch of the state is after epoch 1.
+    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    -- Whether the link targets the current epoch, and its target checkpoint.
+    (current : Bool) (target : Checkpoint)
+    -- The target is at the current epoch if `current`, and at the previous epoch otherwise.
     (targetEpoch : target.epoch =
       if current then getCurrentEpoch state else getPreviousEpoch state)
+    -- The target root is the block root that the state records at the target epoch.
     (targetRoot : getBlockRoot state target.epoch = .ok target.root)
-    {indices : List ValidatorIndex} (counted : targetIndices state target.epoch = .ok indices)
+    {indices : List ValidatorIndex}
+    -- The justification test counts the validators at `indices` for the target.
+    (counted : targetIndices state target.epoch = .ok indices)
+    -- The caller shows that a vote at a validator index is accepted under the key of the validator.
     (accept : ∀ (index : ValidatorIndex) (data : AttestationData) (validator : Validator),
       state.validators.data[index.toNat]? = some validator → (index, data) ∈ run.votes →
         run.Accepted validator.pubkey data) :
+    -- Each key at the counted indices accepted a vote of the run with some data.
     ∀ key ∈ keysAt state indices, ∃ data, run.Accepted key data ∧
+      -- Its source is the current justified checkpoint if `current`, else the previous one.
       data.source = (if current then state.currentJustifiedCheckpoint
-        else state.previousJustifiedCheckpoint) ∧ data.target = target := by
+        else state.previousJustifiedCheckpoint) ∧
+      -- Its target is the target of the link.
+      data.target = target := by
   have late := UInt64.not_le.mpr later
   intro key member
   simp only [keysAt, List.mem_toFinset, List.mem_filterMap] at member
@@ -459,16 +471,27 @@ private theorem step_bits {fork : Fork} {state after : BeaconState preset fork}
   · exact .inr ⟨2, rfl, three ▸ set⟩
 
 private theorem step_new_bits {fork : Fork} {state after : BeaconState preset fork}
-    (reads : StepReads state after) (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) :
+    -- The justification step reads and weighs `state`, and gives `after`.
+    (reads : StepReads state after)
+    -- The current epoch of `state` is after epoch 1.
+    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) :
+    -- When the step sets the bit of the current epoch, a test at `state` passes.
     (after.justificationBits.bits[0] = true →
       ∃ test : PassingTest state,
+        -- Its source is the current justified checkpoint of `state`.
         test.source = state.currentJustifiedCheckpoint ∧
+        -- Its target is the new current justified checkpoint.
         test.target = after.currentJustifiedCheckpoint ∧
+        -- Its target is at the current epoch of `state`.
         test.target.epoch = getCurrentEpoch state) ∧
+    -- When the bit of the previous epoch is set, a test passes or the bit was shifted in.
     (after.justificationBits.bits[1] = true →
       (∃ test : PassingTest state,
+        -- Its source is the previous justified checkpoint of `state`.
         test.source = state.previousJustifiedCheckpoint ∧
+        -- Its target is at the previous epoch of `state`.
         test.target.epoch.toNat + 1 = (getCurrentEpoch state).toNat) ∨
+      -- Otherwise the bit of the current epoch was set at `state`.
       state.justificationBits.bits[0] = true) := by
   obtain ⟨threshold, pw, cw, thresholdOk, pwOk, cwOk, zero, one, _⟩ :=
     weighJustificationAndFinalization_bits reads.weighed
@@ -847,24 +870,34 @@ theorem finalized_field {g a : ForkedBeaconState preset} (run : Run config check
         · exact keep (lastEq.trans (same.trans cachedFrame.finalized))
         · exact .inr ⟨call, lastEq.symm, lastEq ▸ rule⟩
 
-/-- A finalization rule of one step gives a quorum from the checkpoint, one or two epochs ahead.
-
-The caller supplies the quorums behind the bits of the step, fresh or kept from earlier steps.
-
-With a target two epochs ahead, a checkpoint of the epoch between them satisfies the predicate. -/
+/-- A finalization rule of one step gives a quorum from the checkpoint, one or two epochs ahead. -/
 private theorem rule_quorums {fork : Fork} {state after : BeaconState preset fork} {Q : Type}
+    -- Each quorum has a source and a target, and `H` is a predicate on checkpoints.
     (source target : Q → Checkpoint) (H : Checkpoint → Prop) {c : Checkpoint}
+    -- One of the four rules of the step finalizes `c`, from the bits after it.
     (rule : FinalizationStepRule state after c)
+    -- Behind a set bit 0, the caller supplies a quorum from the current justified checkpoint.
     (current : after.justificationBits.bits[0] = true → ∃ q : Q,
-      source q = state.currentJustifiedCheckpoint ∧ (target q).epoch = getCurrentEpoch state)
+      source q = state.currentJustifiedCheckpoint ∧
+        -- Its target is at the current epoch.
+        (target q).epoch = getCurrentEpoch state)
+    -- Behind a set bit 1, the caller supplies a quorum from the previous justified checkpoint.
     (previous : after.justificationBits.bits[1] = true → ∃ q : Q,
       source q = state.previousJustifiedCheckpoint ∧
+        -- Its target is at the previous epoch.
         (target q).epoch.toNat + 1 = (getCurrentEpoch state).toNat)
+    -- Each set bit `i`, fresh or kept from earlier steps, has a checkpoint behind it.
     (middle : ∀ i : Fin 4, after.justificationBits.bits[i] = true → ∃ m : Checkpoint,
-      m.epoch.toNat + i.val = (getCurrentEpoch state).toNat ∧ H m) :
+      -- That checkpoint is `i` epochs before the current epoch.
+      m.epoch.toNat + i.val = (getCurrentEpoch state).toNat ∧
+        -- It satisfies `H`.
+        H m) :
+    -- A quorum has `c` as its source.
     ∃ q : Q, source q = c ∧
+      -- Its target is one or two epochs after `c`.
       ((target q).epoch.toNat = c.epoch.toNat + 1 ∨
         (target q).epoch.toNat = c.epoch.toNat + 2) ∧
+      -- With a target two epochs ahead, a checkpoint of the epoch between satisfies `H`.
       ((target q).epoch.toNat = c.epoch.toNat + 2 →
         ∃ m : Checkpoint, m.epoch.toNat = c.epoch.toNat + 1 ∧ H m) := by
   have between (i : Fin 4) (set : after.justificationBits.bits[i] = true)
@@ -884,21 +917,23 @@ private theorem rule_quorums {fork : Fork} {state after : BeaconState preset for
     have dateNat := congrArg UInt64.toNat date
     exact ⟨q, start.trans named.symm, .inl (by omega), fun _ => False.elim (by omega)⟩
 
-/-- A finalization rule for a checkpoint gives a quorum call from it, one or two epochs ahead.
-
-The checkpoint is the genesis checkpoint, or has a justification history.
-
-With a target two epochs ahead, a checkpoint of the epoch between them has a history too.
-
-The run starts at a genesis built from deposits. -/
+/-- A finalization rule for a checkpoint gives a quorum call from it, one or two epochs ahead. -/
 theorem finalization_rule_quorums {g a : ForkedBeaconState preset} (run : Run config checks g a)
-    (genesis : Genesis config checks g) (call : EpochCall run)
+    -- The run starts at a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- An epoch call of the run.
+    (call : EpochCall run)
+    -- One of the four rules finalizes the checkpoint `c` from the bits of the call.
     (c : Checkpoint) (rule : FinalizationRule call c) :
+    -- A quorum call of the run has `c` as its source.
     ∃ outgoing : QuorumCall run, outgoing.source = c ∧
+      -- Its target is one or two epochs after `c`.
       (outgoing.target.epoch.toNat = c.epoch.toNat + 1 ∨
         outgoing.target.epoch.toNat = c.epoch.toNat + 2) ∧
+      -- The checkpoint is the genesis checkpoint, or has a justification history.
       (c = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
         Nonempty (JustificationHistory run c)) ∧
+      -- With a target two epochs ahead, a checkpoint of the epoch between has a history too.
       (outgoing.target.epoch.toNat = c.epoch.toNat + 2 →
         ∃ middle : Checkpoint, middle.epoch.toNat = c.epoch.toNat + 1 ∧
           Nonempty (JustificationHistory run middle)) := by
@@ -1210,20 +1245,20 @@ private theorem field_history {g a : ForkedBeaconState preset} (run : Run config
     · obtain ⟨_, _, _, history, _⟩ := finalization_rule_quorums run genesis call _ rule
       exact history
 
-/-- A justified or finalized field of a view, after a positive epoch, has a call crossing it.
-
-The call's source is before the epoch, and its target is from the epoch up to the field.
-
-The call is a quorum call of the run, or the test of the step of the view.
-
-The run starts at a genesis built from deposits. -/
+/-- A justified or finalized field of a view, after a positive epoch, has a call crossing it. -/
 theorem view_field_crossing {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    -- The run starts at a genesis built from deposits.
     (genesis : Genesis config checks g)
+    -- The checkpoint fields of the last state, or of one justification step on it.
     (view : TerminalView a) (j : Checkpoint)
+    -- The checkpoint `j` is a justified or the finalized field of the view.
     (field : j = view.state.previousJustifiedCheckpoint ∨
       j = view.state.currentJustifiedCheckpoint ∨ j = view.state.finalizedCheckpoint)
+    -- A positive epoch at most that of `j`.
     (epoch : Nat) (positive : 0 < epoch) (reached : epoch ≤ j.epoch.toNat) :
+    -- A quorum call of the run, or the test of the step of the view, has a source before `epoch`.
     ∃ crossing : ViewQuorum run view, crossing.source.epoch.toNat < epoch ∧
+      -- Its target is from `epoch` up to the field.
       epoch ≤ crossing.target.epoch.toNat ∧ crossing.target.epoch.toNat ≤ j.epoch.toNat := by
   -- A checkpoint with a history of the run is crossed by one of the calls of that history.
   have historical (k : Checkpoint)
@@ -1314,22 +1349,24 @@ theorem view_justified_fields {g a : ForkedBeaconState preset} (run : Run config
       · exact old (.inr (current.trans same))
       · exact .inr ⟨.inr (.ofTest ok later test), target.trans current.symm⟩
 
-/-- The finalized field of a view is genesis, or a quorum leaves it one or two epochs ahead.
-
-A quorum also targets it, and with a gap of two, another quorum targets the epoch between.
-
-Each quorum is a call of the run, or the test of the step of the view.
-
-The run starts at a genesis built from deposits. -/
+/-- The finalized field of a view is genesis, or a quorum leaves it one or two epochs ahead. -/
 theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run config checks g a)
+    -- The run starts at a genesis built from deposits.
     (genesis : Genesis config checks g)
+    -- The checkpoint fields of the last state, or of one justification step on it.
     (view : TerminalView a) :
+    -- The finalized field of the view.
     let f := view.state.finalizedCheckpoint
+    -- It is the genesis checkpoint.
     f = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∨
+      -- Or a quorum leaves it; each quorum is a call of the run or the test of the view's step.
       ∃ outgoing : ViewQuorum run view, outgoing.source = f ∧
+        -- Its target is one or two epochs after the field.
         (outgoing.target.epoch.toNat = f.epoch.toNat + 1 ∨
           outgoing.target.epoch.toNat = f.epoch.toNat + 2) ∧
+        -- A quorum also targets the field.
         (∃ incoming : ViewQuorum run view, incoming.target = f) ∧
+        -- With a gap of two, another quorum targets the epoch between.
         (outgoing.target.epoch.toNat = f.epoch.toNat + 2 →
           ∃ incoming : ViewQuorum run view,
             incoming.target.epoch.toNat = f.epoch.toNat + 1) := by

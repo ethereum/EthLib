@@ -95,15 +95,17 @@ private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
         by simp [atX, flag]⟩)
     simp [supported, member, keyOut]
 
-/-- The gains of the set of an epoch of `y` are at most those of its keys, plus its slashed stake.
-
-The epoch is the current or the previous epoch of `y`. -/
+/-- The gains of the set of an epoch of `y` are at most those of its keys and its slashed stake. -/
 private theorem gain_le {epoch : Epoch}
+    -- The epoch is the current or the previous epoch of `y`.
     (recent : epoch = getCurrentEpoch y.state ∨ epoch = getPreviousEpoch y.state) :
+    -- Each validator of the set gains its balance at `y` over its reference weight at `x`.
     ∑ i ∈ (getActiveValidatorIndices y.state epoch).toFinset,
         (balanceAt y.state i.toNat -
           supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat) i) ≤
+      -- The sum is at most the gains of the keys over the unslashed reference stake.
       referenceGain x y +
+        -- The stake at `y` of the validators of the set that `y` records as slashed adds to it.
         stake (fun i => balanceAt y.state i.toNat)
           (slashedIn y.state (getActiveValidatorIndices y.state epoch).toFinset) := by
   classical
@@ -148,21 +150,22 @@ private theorem gain_le {epoch : Epoch}
     · exact Finset.mem_union_right _ ((mem_keysAt_epoch_iff indexable unique atY _).mpr active)
   · exact not_slashedAt unique (by simpa using Array.mem_of_getElem? atY) flag slashed
 
-/-- The losses of the unslashed set of `x` are at most those of its keys, plus its slashed stake.
-
-The losses are against the set of an epoch of `y`.
-
-A validator that left the set and is still recent and unslashed at `y` is in its boundary stake.
-
-The epoch is the current or the previous epoch of `y`, and at least the current epoch of `x`. -/
+/-- The losses of the unslashed set of `x` are at most those of its keys, plus its slashed stake. -/
 private theorem loss_le {epoch : Epoch}
+    -- The epoch is the current or the previous epoch of `y`.
     (recent : epoch = getCurrentEpoch y.state ∨ epoch = getPreviousEpoch y.state)
+    -- The epoch is at least the current epoch of `x`.
     (after : getCurrentEpoch x.state ≤ epoch) :
+    -- The losses are against the set of an epoch of `y`, weighed by the balances at `y`.
     ∑ i ∈ unslashedSetAt x.state,
         (balanceAt x.state i.toNat -
           supported (getActiveValidatorIndices y.state epoch).toFinset
             (fun i => balanceAt y.state i.toNat) i) ≤
-      referenceLoss x y + boundaryStake y +
+      -- The sum is at most the losses of the keys of the unslashed reference stake.
+      referenceLoss x y +
+        -- A validator that left the set, yet recent and unslashed at `y`, is in the boundary stake.
+        boundaryStake y +
+        -- The stake at `x` of the unslashed set of `x` that `y` records as slashed adds to it.
         stake (fun i => balanceAt x.state i.toNat)
           (slashedIn y.state (unslashedSetAt x.state)) := by
   classical
@@ -274,23 +277,27 @@ private theorem loss_le {epoch : Epoch}
     exact Finset.sum_le_sum_of_subset_of_nonneg (fun k member => (Finset.mem_filter.mp member).2)
       fun _ _ _ => Nat.zero_le _
 
-/-- The change from the unslashed set of `x` to the set of an epoch of `y` is at most the drift.
-
-Twice the reference stake slashed at `y`, and the stake of the set slashed at `y`, stay open.
-
-The epoch is the current or the previous epoch of `y`, and at least the current epoch of `x`. -/
+/-- The change from the unslashed set of `x` to the set of an epoch of `y` is at most the drift. -/
 theorem change_le_stateDrift {epoch : Epoch}
+    -- The epoch is the current or the previous epoch of `y`.
     (recent : epoch = getCurrentEpoch y.state ∨ epoch = getPreviousEpoch y.state)
+    -- The epoch is at least the current epoch of `x`.
     (after : getCurrentEpoch x.state ≤ epoch) :
+    -- The reference weight of `x` on the joining validators, 0 as it lies on the unslashed set.
     stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
         ((getActiveValidatorIndices y.state epoch).toFinset \ unslashedSetAt x.state) +
+      -- Twice the reference weight of `x` on the unslashed validators of `x` that leave the set.
       2 * stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
         (unslashedSetAt x.state \ (getActiveValidatorIndices y.state epoch).toFinset) +
+      -- The change on the set from the reference weight of `x` to the balances at `y`.
       weightChange (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
         (fun i => balanceAt y.state i.toNat) (getActiveValidatorIndices y.state epoch).toFinset ≤
+      -- The sum is at most the drift from `x` to `y`.
       stateDrift x y +
+        -- Twice the reference stake slashed at `y` stays open.
         2 * stake (fun i => balanceAt x.state i.toNat)
           (slashedIn y.state (unslashedSetAt x.state)) +
+        -- The stake of the set slashed at `y` stays open.
         stake (fun i => balanceAt y.state i.toNat)
           (slashedIn y.state (getActiveValidatorIndices y.state epoch).toFinset) := by
   rw [stake_add_weightChange_supported]

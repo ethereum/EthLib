@@ -30,14 +30,23 @@ noncomputable section
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 private theorem funding_kept_prefix {fork : Fork} {s t : BeaconState preset fork}
+    -- A bound on the balance increases.
     (credit : Nat)
+    -- The registry keeps its size.
     (size : t.validators.data.size = s.validators.data.size)
-    (life : RegistryLifecycle s t) (slot : t.slot = s.slot)
+    -- Each validator of `s` stays at its index in `t`, with its assigned epochs.
+    (life : RegistryLifecycle s t)
+    -- The slot stays.
+    (slot : t.slot = s.slot)
+    -- The pending consolidations stay.
     (queue : t.pendingConsolidations = s.pendingConsolidations)
+    -- Each validator of `s` keeps its effective balance.
     (effective : ∀ i, i < s.validators.data.size →
       effectiveAt ⟨fork, t⟩ i = effectiveAt ⟨fork, s⟩ i)
+    -- The balance increases over the validators of `s` sum to at most `credit`.
     (balances : (∑ i ∈ Finset.range s.validators.data.size,
       (actualBalanceAt ⟨fork, t⟩ i - actualBalanceAt ⟨fork, s⟩ i)) ≤ credit) :
+    -- The funded stake of `t` is at most that of `s` plus `credit`.
     fundedStake ⟨fork, t⟩ ≤ fundedStake ⟨fork, s⟩ + credit := by
   have epoch : getCurrentEpoch t = getCurrentEpoch s := by simp [getCurrentEpoch, slot]
   have sources : fundingSources t = fundingSources s := by
@@ -274,15 +283,31 @@ theorem funding_before_of {fork : Fork} {s t : BeaconState preset fork}
     omega
 
 private theorem funding_before {fork : Fork} {s t : BeaconState preset fork}
-    (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    -- The flag that picks the deposit cap.
+    (gloas : Bool)
+    -- The flag must be set from Gloas on.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- Each position of the registry fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The withdrawability delay is at least 2 epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (matched : BalancesMatch s) (ordered : ExitsOrdered s)
-    (activation : ActivationExitOrder s) (pending : PendingConsolidationInvariant config s)
+    -- The state `s` has one balance for each validator.
+    (matched : BalancesMatch s)
+    -- Each validator may withdraw no earlier than it exits.
+    (ordered : ExitsOrdered s)
+    -- Each validator activates no later than it exits.
+    (activation : ActivationExitOrder s)
+    -- From Electra, pending sources are distinct, activated, with a set exit and withdrawal delay.
+    (pending : PendingConsolidationInvariant config s)
+    -- The stages before the payments take `s` to `t`.
     (ok : epochBeforePayments config checks s = .ok t)
+    -- The balance events that the replay of those stages records.
     (events : List (BalanceEvent preset))
+    -- The replay ends at `t` with those events.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (t, events)) :
+    -- The funded stake plus the deposit carry at `t`.
     fundedStake ⟨fork, t⟩ + fundingCarry ⟨fork, t⟩ ≤
+      -- It is at most the same sum at `s`, plus the deposit cap and the funding credits.
       fundedStake ⟨fork, s⟩ + fundingCarry ⟨fork, s⟩ + Apriori.depositCapFor config gloas +
         (events.map fundingCredit).sum :=
   funding_before_of (fun a => fundedStake ⟨fork, a⟩) funding_stage
@@ -298,12 +323,16 @@ private theorem funding_before {fork : Fork} {s t : BeaconState preset fork}
 
 /-- The stages after the effective-balance update keep the funding and the deposit carry. -/
 private theorem funding_late_of {fork : Fork} {s t : BeaconState preset fork}
+    -- The potential: any measure of a state, such as its funded stake.
     (potential : BeaconState preset fork → Nat)
+    -- Each stage but rewards, registry, slashings, pending queues and effective balances keeps it.
     (ordinary : ∀ {k a b}, EpochStage.Edge config checks k a b →
       k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
         k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances → potential b = potential a)
+    -- The stages after the effective-balance update run from `s` to `t`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.stagesAfter .effectiveBalances) s t) :
+    -- The potential plus the deposit carry is the same at `t` as at `s`.
     potential t + fundingCarry ⟨fork, t⟩ =
       potential s + fundingCarry ⟨fork, s⟩ := by
   let Same (a b : BeaconState preset fork) : Prop :=
@@ -320,21 +349,31 @@ private theorem funding_late_of {fork : Fork} {s t : BeaconState preset fork}
 
 /-- Stage bounds on a potential give an epoch bound including carry and recorded credits. -/
 theorem funding_epoch_of {fork : Fork} {s t middle : BeaconState preset fork}
+    -- The potential, any measure of a state, and a cap on what the first stages add to it.
     (potential : BeaconState preset fork → Nat) {cap : Nat}
+    -- Each stage but rewards, registry, slashings, pending queues and effective balances keeps it.
     (ordinary : ∀ {k a b}, EpochStage.Edge config checks k a b →
       k ≠ .rewards ∧ k ≠ .registry ∧ k ≠ .slashings ∧ k ≠ .pendingDeposits ∧
         k ≠ .pendingConsolidations ∧ k ≠ .effectiveBalances → potential b = potential a)
+    -- Before the payments, the potential plus the carry grows by at most `cap` plus the credits.
     (beforeBound : ∀ {b} events, epochBeforePayments config checks s = .ok b →
       epochBalanceReplay (config := config) (checks := checks) s = .ok (b, events) →
       potential b + fundingCarry ⟨fork, b⟩ ≤ potential s + fundingCarry ⟨fork, s⟩ +
         cap + (events.map fundingCredit).sum)
+    -- From matched balances, the update of effective balances does not raise the potential.
     (effectiveBound : ∀ {a b}, BalancesMatch a →
       processEffectiveBalanceUpdates a = .ok b → potential b ≤ potential a)
+    -- The state `s` has one balance for each validator.
     (matched : BalancesMatch s)
+    -- The epoch takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t)
+    -- The balance events that the replay records.
     (events : List (BalanceEvent preset))
+    -- The replay of the stages before the payments ends at `middle` with those events.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (middle, events)) :
+    -- The potential plus the deposit carry at `t`.
     potential t + fundingCarry ⟨fork, t⟩ ≤
+      -- It is at most the same sum at `s`, plus `cap` and the funding credits of the events.
       potential s + fundingCarry ⟨fork, s⟩ + cap + (events.map fundingCredit).sum := by
   obtain ⟨before, paid, prefixTrace, paidOk, rest⟩ := processEpoch_cut .payments ok
   rw [stagesBefore_payments] at prefixTrace
@@ -378,26 +417,38 @@ theorem funding_epoch_of {fork : Fork} {s t middle : BeaconState preset fork}
   simp only [fundingCarry, carry, paidCarry] at late bound ⊢
   omega
 
-/-- The epoch passes conserve funding apart from churn and the recorded external credits.
-
-The epoch is cut after the stages before the payments, whose replay is unique.
-
-The payments write only the queues of builders.
-
-The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
+/-- The epoch passes conserve funding apart from churn and the recorded external credits. -/
 theorem funding_epoch {fork : Fork} {s t middle : BeaconState preset fork}
-    (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    -- The flag that picks the deposit cap.
+    (gloas : Bool)
+    -- The flag must be set from Gloas on.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- Each position of the registry fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
+    -- The withdrawability delay is at least 2 epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (matched : BalancesMatch s) (ordered : ExitsOrdered s)
+    -- The state `s` has one balance for each validator.
+    (matched : BalancesMatch s)
+    -- Each validator may withdraw no earlier than it exits.
+    (ordered : ExitsOrdered s)
+    -- Each validator activates no later than it exits.
     (activation : ActivationExitOrder s)
+    -- From Electra, pending sources are distinct, activated, with a set exit and withdrawal delay.
     (pending : PendingConsolidationInvariant config s)
+    -- The epoch takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t)
+    -- The balance events that the replay records.
     (events : List (BalanceEvent preset))
+    -- The epoch is cut after the stages before the payments.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (middle, events)) :
+    -- The funded stake plus the deposit carry at `t`.
     fundedStake ⟨fork, t⟩ + fundingCarry ⟨fork, t⟩ ≤
+      -- It is at most the same sum at `s`, plus the deposit cap on the churn and the credits.
       fundedStake ⟨fork, s⟩ + fundingCarry ⟨fork, s⟩ + Apriori.depositCapFor config gloas +
         (events.map fundingCredit).sum := by
+  -- The replay of the stages before the payments is unique.
+  --
+  -- The payments write only the queues of builders.
   apply funding_epoch_of (fun a => fundedStake ⟨fork, a⟩) funding_stage
     (fun events ok replayed => funding_before gloas flag indexable delay matched ordered
       activation pending ok events replayed)
