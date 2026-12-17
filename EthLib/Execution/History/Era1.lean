@@ -4,7 +4,7 @@ public import EthLib.Base.U256
 public import EthLib.Execution.ErrorFormat
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Execution.Network.Blocks
-public import EthLib.Networking.Snappy.Frame
+public import EthLib.Networking.Snappy.FrameEncode
 public import EthLib.Serialization.E2store
 public import EthLib.Serialization.Rlp.Decode
 public import EthLib.Serialization.Ssz.Typed.Collections
@@ -322,5 +322,44 @@ def decodeEra1 (bytes : ByteArray) : Except Era1Error Era1 := do
   let root ← accumulatorRoot blocks
   unless root = accumulator do throw (.accumulator root accumulator)
   return ⟨index.start, index.offsets, blocks, others, accumulator⟩
+
+/-! ### The writer -/
+
+/-- The records of a block: its three parts in Snappy framing, then its total difficulty. -/
+def era1BlockRecords (block : Era1Block) : List Record :=
+  -- `block-tuple := CompressedHeader | CompressedBody | CompressedReceipts | TotalDifficulty`.
+  [⟨COMPRESSED_HEADER, Networking.Snappy.encodeFrames block.header⟩,
+    ⟨COMPRESSED_BODY, Networking.Snappy.encodeFrames block.body⟩,
+    ⟨COMPRESSED_RECEIPTS, Networking.Snappy.encodeFrames block.receipts⟩,
+    -- The total difficulty is 32 bytes, little-endian.
+    ⟨TOTAL_DIFFICULTY, ⟨(ByteOrder.toLE 32 block.totalDifficulty.toNat).toArray⟩⟩]
+
+/-- The records of a file before its index: Version, the blocks, the others, the Accumulator. -/
+def era1FrontRecords (era1 : Era1) : List Record :=
+  -- `era1 := Version | block-tuple* | other-entries* | Accumulator | BlockIndex`.
+  (⟨E2store.VERSION, .empty⟩ :: era1.blocks.flatMap era1BlockRecords) ++ era1.others ++
+    [⟨ACCUMULATOR, ⟨era1.accumulator.toArray⟩⟩]
+
+/-- The offsets of the index of an era1 file, for the records that the writer makes.
+
+Each counts from the start of the index record to the header record of its block. -/
+def era1Offsets (era1 : Era1) : List Int :=
+  -- The index record starts where the records before it end.
+  let indexStart := E2store.encodedSize (era1FrontRecords era1)
+  -- The header of a block starts its four records, after the 8 bytes of the Version record.
+  (E2store.groupStarts 8 (era1.blocks.map era1BlockRecords)).map fun (start : Nat) =>
+    (start : Int) - indexStart
+
+/-- The bytes of an era1 file, with the index of its blocks.
+
+The writer compresses each part anew, so it computes the offsets of the index from the new records.
+
+It writes the first number modulo `2^64`.
+
+It fails only on a record of `2^32` bytes or more. -/
+def encodeEra1 (era1 : Era1) : Except Era1Error ByteArray :=
+  -- `block-index := starting-number | index | index | index ... | count`.
+  let index := E2store.encodeIndex ⟨era1.startingNumber, era1Offsets era1⟩
+  (E2store.encode (era1FrontRecords era1 ++ [⟨BLOCK_INDEX, index⟩])).mapError .e2store
 
 end EthLib.Execution.History

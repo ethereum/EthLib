@@ -3,6 +3,7 @@
 
 extern lean_object* eth_e2hs_decode(lean_object* args);
 extern lean_object* eth_e2hs_file_name(lean_object* args);
+extern lean_object* eth_e2hs_encode(lean_object* args);
 
 PyObject*
 py_e2hs_decode(
@@ -18,4 +19,12 @@ py_e2hs_file_name(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_e2hs_file_name, args, 2, E2HS_ERROR);
+}
+
+PyObject*
+py_e2hs_encode(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_e2hs_encode, args, 3, E2HS_ERROR);
 }

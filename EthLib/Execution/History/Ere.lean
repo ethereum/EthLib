@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Hex
 public import EthLib.Execution.History.Era1
+public import EthLib.Serialization.Rlp.Encode
 
 /-!
 # `Execution.History.Ere`
@@ -492,6 +493,113 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
     unless root = accumulator do throw (.accumulator root accumulator)
     return accumulator
   return ⟨index.start, components, index.offsets, blocks, others, accumulator⟩
+
+/-! ### The writer -/
+
+/-- The data of a DynamicBlockIndex record that holds the index, 8 bytes per number.
+
+Each offset is written as its two's complement, its value modulo `2^64`. -/
+def encodeDynamicIndex (index : DynamicIndex) : ByteArray :=
+  -- `block-index := starting-number | indexes | indexes ... | component-count | count`.
+  ⟨(E2store.uint64Bytes index.start ++ index.offsets.flatten.flatMap E2store.int64Bytes ++
+    E2store.uint64Bytes index.componentCount ++ E2store.uint64Bytes index.offsets.length).toArray⟩
+
+/-- The Proof record of the block `i`.
+
+The proof of block 0, which the reader keeps unread, is written back as it was read. -/
+def ereProofRecord (i : Nat) : EreProof → Except EreError Record
+  | .genesis data => .ok ⟨PROOF, data⟩
+  -- `snappyFramed(rlp([proof-type, ssz(...)]))`.
+  | .typed proofType object => do
+    let bytes ← (Rlp.encode (.list [.scalar proofType.toNat, .bytes object])).mapError (.rlp i)
+    return ⟨PROOF, Networking.Snappy.encodeFrames bytes⟩
+
+/-- The Proof records of the blocks from the block `i` on, for the blocks that hold one. -/
+def ereProofRecords : Nat → List EreBlock → Except EreError (List Record)
+  | _, [] => .ok []
+  | i, block :: rest => do
+    let record ← block.proof.mapM (ereProofRecord i)
+    return record.toList ++ (← ereProofRecords (i + 1) rest)
+
+/-- The records of the parts of the blocks of an ere file, one run per part. -/
+structure EreRuns where
+  /-- The CompressedHeader records, one per block. -/
+  headers : List Record
+  /-- The CompressedBody records, one per block. -/
+  bodies : List Record
+  /-- The CompressedSlimReceipts records, of the blocks that hold receipts. -/
+  receipts : List Record
+  /-- The Proof records, of the blocks that hold a proof. -/
+  proofs : List Record
+  /-- The TotalDifficulty records, of the blocks that hold a total difficulty. -/
+  totalDifficulties : List Record
+
+/-- The runs of records that the writer makes of the blocks.
+
+Each part is in Snappy framing, and each total difficulty is 32 bytes, little-endian. -/
+def ereRuns (blocks : List EreBlock) : Except EreError EreRuns := do
+  let frames := Networking.Snappy.encodeFrames
+  return {
+    headers := blocks.map fun block => ⟨COMPRESSED_HEADER, frames block.header⟩
+    bodies := blocks.map fun block => ⟨COMPRESSED_BODY, frames block.body⟩
+    receipts := blocks.filterMap fun block =>
+      block.receipts.map fun receipts => ⟨COMPRESSED_SLIM_RECEIPTS, frames receipts⟩
+    proofs := ← ereProofRecords 0 blocks
+    totalDifficulties := blocks.filterMap fun block => block.totalDifficulty.map fun td =>
+      ⟨TOTAL_DIFFICULTY, ⟨(ByteOrder.toLE 32 td.toNat).toArray⟩⟩ }
+
+/-- The parts that the runs hold, by their types, in the order of the index, as the reader finds. -/
+def EreRuns.components (runs : EreRuns) : List UInt16 :=
+  componentTypes (!runs.receipts.isEmpty) (!runs.totalDifficulties.isEmpty) (!runs.proofs.isEmpty)
+
+/-- The records of an ere file before its index, with these runs of the parts of its blocks. -/
+def ereFrontRecords (ere : Ere) (runs : EreRuns) : List Record :=
+  -- The AccumulatorRoot record, if any, comes right before the index.
+  let acc := ere.accumulator.toList.map fun root => (⟨ACCUMULATOR, ⟨root.toArray⟩⟩ : Record)
+  -- The runs come in the order header, body, receipts, proofs, total difficulties.
+  (⟨E2store.VERSION, .empty⟩ :: runs.headers) ++ runs.bodies ++ runs.receipts ++ runs.proofs ++
+    runs.totalDifficulties ++ ere.others ++ acc
+
+/-- The offsets of the index of an ere file, for the runs of records that the writer makes.
+
+Each offset of a block counts from the start of the index record to the record of a part. -/
+def ereOffsets (ere : Ere) (runs : EreRuns) : List (List Int) :=
+  let size := E2store.encodedSize
+  -- The index record starts where the records before it end.
+  let indexStart := size (ereFrontRecords ere runs)
+  -- The position of each record of the run of a part, after the 8 bytes of the Version record.
+  let run (type : UInt16) : List Nat :=
+    if type = COMPRESSED_HEADER then E2store.recordStarts 8 runs.headers
+    else if type = COMPRESSED_BODY then E2store.recordStarts (8 + size runs.headers) runs.bodies
+    else if type = COMPRESSED_SLIM_RECEIPTS then
+      E2store.recordStarts (8 + size runs.headers + size runs.bodies) runs.receipts
+    else if type = PROOF then
+      E2store.recordStarts (8 + size runs.headers + size runs.bodies + size runs.receipts)
+        runs.proofs
+    else
+      E2store.recordStarts
+        (8 + size runs.headers + size runs.bodies + size runs.receipts + size runs.proofs)
+        runs.totalDifficulties
+  -- Block `i` takes the record `i` of the run of each part, in the order of the parts.
+  runs.components.foldr
+    (fun type rows => List.zipWith (fun (start : Nat) row => ((start : Int) - indexStart) :: row)
+      (run type) rows)
+    (List.replicate ere.blocks.length [])
+
+/-- The bytes of an ere file, with the index of the parts of its blocks.
+
+The writer compresses each part anew, so it computes the offsets of the index from the new records.
+
+The parts that the file holds are those that its blocks hold, so the writer reads no list of them.
+
+It writes the first number modulo `2^64`.
+
+It fails only on a proof object that RLP cannot hold, or on a record of `2^32` bytes or more. -/
+def encodeEre (ere : Ere) : Except EreError ByteArray := do
+  let runs ← ereRuns ere.blocks
+  -- The index names the parts that the runs hold.
+  let index := encodeDynamicIndex ⟨ere.startingNumber, runs.components.length, ereOffsets ere runs⟩
+  (E2store.encode (ereFrontRecords ere runs ++ [⟨DYNAMIC_BLOCK_INDEX, index⟩])).mapError .e2store
 
 /-! ### The name of a file -/
 

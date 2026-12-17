@@ -15197,6 +15197,33 @@
    "error_class": "Era1Error",
    "docstring":
    "The contents of an era1 file, as plain values.\n\nThey are the first block number, the blocks, the other records and the accumulator.\n\nEach block is its header, body and receipts as RLP, and its total difficulty.\n\nEach other record is its type and its data."},
+  {"summary":
+   "The bytes of an era1 file with the given contents, or why they make no file.",
+   "signature":
+   "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, int]] | tuple[tuple[bytes, bytes, bytes, int], ...], others: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...], accumulator: bytes) -> bytes",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.Exports.encodeEra1Of",
+   "method": "era1_encode",
+   "errors":
+   [{"type": "EthLib.Execution.History.Era1Error",
+     "codes":
+     [{"constructor": "e2store", "code": 1},
+      {"constructor": "noTrailer", "code": 2},
+      {"constructor": "misplacedRecord", "code": 3},
+      {"constructor": "tooManyBlocks", "code": 4},
+      {"constructor": "wrongSize", "code": 5},
+      {"constructor": "blockCount", "code": 6},
+      {"constructor": "blockOffset", "code": 7},
+      {"constructor": "frame", "code": 8},
+      {"constructor": "rlp", "code": 9},
+      {"constructor": "blockNumber", "code": 10},
+      {"constructor": "parentHash", "code": 11},
+      {"constructor": "totalDifficulty", "code": 12},
+      {"constructor": "ssz", "code": 13},
+      {"constructor": "accumulator", "code": 14}]}],
+   "error_class": "Era1Error",
+   "docstring":
+   "The bytes of an era1 file with the given contents, or why they make no file.\n\nThe arguments are what the reader gives back: first number, blocks, others and accumulator."},
   {"summary": "The contents of an e2hs file, as plain values.",
    "signature":
    "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], list[tuple[int, bytes]]]",
@@ -15245,6 +15272,31 @@
    "error_class": "E2hsError",
    "docstring":
    "The name of an e2hs file on a network, or the fault of the file."},
+  {"summary":
+   "The bytes of an e2hs file with the given contents, or why they make no file.",
+   "signature":
+   "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, bytes]] | tuple[tuple[bytes, bytes, bytes, bytes], ...], others: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...]) -> bytes",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.Exports.encodeE2hsOf",
+   "method": "e2hs_encode",
+   "errors":
+   [{"type": "EthLib.Execution.History.E2hsError",
+     "codes":
+     [{"constructor": "e2store", "code": 1},
+      {"constructor": "noIndex", "code": 2},
+      {"constructor": "misplacedRecord", "code": 3},
+      {"constructor": "blockTotal", "code": 4},
+      {"constructor": "blockCount", "code": 5},
+      {"constructor": "startingNumber", "code": 6},
+      {"constructor": "blockOffset", "code": 7},
+      {"constructor": "frame", "code": 8},
+      {"constructor": "ssz", "code": 9},
+      {"constructor": "rlp", "code": 10},
+      {"constructor": "blockNumber", "code": 11},
+      {"constructor": "parentHash", "code": 12}]}],
+   "error_class": "E2hsError",
+   "docstring":
+   "The bytes of an e2hs file with the given contents, or why they make no file.\n\nThe arguments are those that the reader gives back: first number, blocks, other records."},
   {"summary": "The contents of an ere file, as plain values.",
    "signature":
    "(data: bytes) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None, int]], list[tuple[int, bytes]], bytes | None]",
@@ -15491,6 +15543,44 @@
    "error_class": "HeaderProofError",
    "docstring":
    "Whether the accumulator root of a file is the trusted root of its epoch.\n\nThe file starts at the block `startingNumber`, as era1 files and ere files before the Merge do.\n\nThe epoch of the Merge holds only the blocks before it, as the accumulator does."},
+  {"summary":
+   "The bytes of an ere file with the given contents, or why they make no file.",
+   "signature":
+   "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None]] | tuple[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None], ...], others: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...], accumulator: bytes | None) -> bytes",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.History.Exports.encodeEreOf",
+   "method": "ere_encode",
+   "errors":
+   [{"type": "EthLib.Execution.History.EreError",
+     "codes":
+     [{"constructor": "e2store", "code": 1},
+      {"constructor": "noIndex", "code": 2},
+      {"constructor": "misplacedRecord", "code": 3},
+      {"constructor": "noBlocks", "code": 4},
+      {"constructor": "tooManyBlocks", "code": 5},
+      {"constructor": "partCount", "code": 6},
+      {"constructor": "indexSize", "code": 7},
+      {"constructor": "componentRange", "code": 8},
+      {"constructor": "componentCount", "code": 9},
+      {"constructor": "blockCount", "code": 10},
+      {"constructor": "startingNumber", "code": 11},
+      {"constructor": "componentOffset", "code": 12},
+      {"constructor": "wrongSize", "code": 13},
+      {"constructor": "frame", "code": 14},
+      {"constructor": "rlp", "code": 15},
+      {"constructor": "proofType", "code": 16},
+      {"constructor": "blockNumber", "code": 17},
+      {"constructor": "parentHash", "code": 18},
+      {"constructor": "totalDifficulty", "code": 19},
+      {"constructor": "totalDifficultyAfterMerge", "code": 20},
+      {"constructor": "accumulatorWithoutTotalDifficulty", "code": 21},
+      {"constructor": "ssz", "code": 22},
+      {"constructor": "accumulator", "code": 23},
+      {"constructor": "difficultyAfterMerge", "code": 24},
+      {"constructor": "totalDifficultyMissing", "code": 25}]}],
+   "error_class": "EreError",
+   "docstring":
+   "The bytes of an ere file with the given contents, or why they make no file.\n\nThe arguments are the reader's, without the list of the parts and the difficulty of each block.\n\nThe blocks tell which parts the file holds, and the header of a block holds its difficulty."},
   {"summary": "The name of the file and its groups, as plain values.",
    "signature":
    "(name: str, config: dict[str, Any] | None, data: bytes) -> tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, list[tuple[int, bytes]]]]]",

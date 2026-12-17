@@ -1817,12 +1817,20 @@ def era1_decode(data: bytes, /) -> tuple[int, list[tuple[bytes, bytes, bytes, in
     """The contents of an era1 file, as plain values."""
     ...
 
+def era1_encode(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, int]] | tuple[tuple[bytes, bytes, bytes, int], ...], others: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...], accumulator: bytes, /) -> bytes:
+    """The bytes of an era1 file with the given contents, or why they make no file."""
+    ...
+
 def e2hs_decode(data: bytes, /) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], list[tuple[int, bytes]]]:
     """The contents of an e2hs file, as plain values."""
     ...
 
 def e2hs_file_name(network: str, data: bytes, /) -> str:
     """The name of an e2hs file on a network, or the fault of the file."""
+    ...
+
+def e2hs_encode(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, bytes]] | tuple[tuple[bytes, bytes, bytes, bytes], ...], others: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...], /) -> bytes:
+    """The bytes of an e2hs file with the given contents, or why they make no file."""
     ...
 
 def ere_decode(data: bytes, /) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None, int]], list[tuple[int, bytes]], bytes | None]:
@@ -1855,6 +1863,10 @@ def history_verify_e2hs_proof(network: str, epoch_roots: list[bytes] | tuple[byt
 
 def history_check_epoch_root(epoch_roots: list[bytes] | tuple[bytes, ...], starting_number: int, accumulator: bytes, /) -> None:
     """Whether the accumulator root of a file is the trusted root of its epoch."""
+    ...
+
+def ere_encode(starting_number: int, blocks: list[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None]] | tuple[tuple[bytes, bytes, bytes | None, int | None, tuple[int | None, bytes] | None], ...], others: list[tuple[int, bytes]] | tuple[tuple[int, bytes], ...], accumulator: bytes | None, /) -> bytes:
+    """The bytes of an ere file with the given contents, or why they make no file."""
     ...
 
 def era_decode(name: str, config: dict[str, Any] | None, data: bytes, /) -> tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, list[tuple[int, bytes]]]]]:

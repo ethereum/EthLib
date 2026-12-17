@@ -13,6 +13,8 @@ On `[-2^255, 2^255)`, that reading inverts the encoding of an integer.
 A word and its 32 big-endian bytes determine each other.
 
 A natural number converts to a word exactly below 2^256, and the word keeps its value.
+
+A word written on 32 little-endian bytes reads back as itself.
 -/
 
 @[expose] public section
@@ -105,5 +107,11 @@ theorem ofNat?_eq_none_iff {n : Nat} : ofNat? n = none ↔ 2 ^ 256 ≤ n := by
 /-- The conversion of the value of a word returns that word. -/
 theorem ofNat?_toNat (w : U256) : ofNat? w.toNat = some w :=
   ofNat?_eq_some_iff.mpr rfl
+
+/-- A word written on 32 little-endian bytes reads back as that word. -/
+theorem ofNat_ofLE_toLE (w : U256) :
+    BitVec.ofNat 256 (ByteOrder.ofLE (ByteOrder.toLE 32 w.toNat)) = w := by
+  rw [ByteOrder.ofLE_toLE, (by decide : 256 ^ 32 = 2 ^ 256), Nat.mod_eq_of_lt w.isLt]
+  simp
 
 end EthLib.Base.U256

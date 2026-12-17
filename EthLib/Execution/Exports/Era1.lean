@@ -17,6 +17,9 @@ public section
 namespace EthLib.Execution.History.Exports
 
 open EthLib.Exports (ExportError Result PyValue oneLine pyExport toResult)
+open EthLib.Exports (rejectArgument)
+open EthLib.Base (Bytes32 U256)
+open EthLib.Serialization.E2store (Record)
 
 /-- A rejected file reaches Python with its code, and its message prints the error on one line. -/
 instance : ExportError Era1Error where
@@ -53,5 +56,37 @@ A file that is not a valid era1 file has the code of its fault. -/
 @[export eth_era1_decode]
 def decodeEra1Export (args : PyValue) : Result PyValue :=
   pyExport decodeEra1Of args
+
+/-- The bytes of an era1 file with the given contents, or why they make no file.
+
+The arguments are what the reader gives back: first number, blocks, others and accumulator. -/
+def encodeEra1Of
+    (args : Nat × List (ByteArray × ByteArray × ByteArray × Nat) × List (UInt16 × ByteArray) ×
+      Bytes32) : Result ByteArray := do
+  let (startingNumber, blocks, others, accumulator) := args
+  -- A first number of at least `2^64` has code 0, since the index holds it in 8 bytes.
+  unless startingNumber < 2 ^ 64 do
+    rejectArgument none s!"a starting number of {startingNumber}, not below 2^64"
+  let blocks ← blocks.mapM fun (header, body, receipts, td) => do
+    let some totalDifficulty := U256.ofNat? td
+      -- A total difficulty of at least `2^256` has code 0.
+      | rejectArgument none s!"a total difficulty of {td}, not below 2^256"
+    return ({ header, body, receipts, totalDifficulty } : Era1Block)
+  let others := others.map fun (type, data) => ({ type, data } : Record)
+  toResult "era1 file not written"
+    (encodeEra1 { startingNumber, offsets := [], blocks, others, accumulator })
+
+/-- The bytes of an era1 file with the given contents.
+
+The arguments are those that the reader gives back.
+
+An argument of the wrong shape has code 0.
+
+So do a first number of `2^64` or more and a total difficulty of `2^256` or more.
+
+A record of `2^32` bytes or more has the code of that fault. -/
+@[export eth_era1_encode]
+def encodeEra1Export (args : PyValue) : Result PyValue :=
+  pyExport encodeEra1Of args
 
 end EthLib.Execution.History.Exports

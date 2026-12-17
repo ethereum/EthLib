@@ -2270,12 +2270,20 @@ def bindings : List Binding := [
     "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, int]], " ++
       "list[tuple[int, bytes]], bytes]",
     [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
+  ⟨"era1_encode", `EthLib.Execution.History.Exports.encodeEra1Of,
+    "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, int]], " ++
+      "others: list[tuple[int, bytes]], accumulator: bytes) -> bytes",
+    [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
   ⟨"e2hs_decode", `EthLib.Execution.History.Exports.decodeE2hsOf,
     "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], " ++
       "list[tuple[int, bytes]]]",
     [`EthLib.Execution.History.E2hsError], some "E2hsError"⟩,
   ⟨"e2hs_file_name", `EthLib.Execution.History.Exports.e2hsFileNameOf,
     "(network: str, data: bytes) -> str",
+    [`EthLib.Execution.History.E2hsError], some "E2hsError"⟩,
+  ⟨"e2hs_encode", `EthLib.Execution.History.Exports.encodeE2hsOf,
+    "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, bytes]], " ++
+      "others: list[tuple[int, bytes]]) -> bytes",
     [`EthLib.Execution.History.E2hsError], some "E2hsError"⟩,
   ⟨"ere_decode", `EthLib.Execution.History.Exports.decodeEreOf,
     "(data: bytes) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, " ++
@@ -2307,6 +2315,11 @@ def bindings : List Binding := [
   ⟨"history_check_epoch_root", `EthLib.Execution.History.checkEpochRoot,
     "(epoch_roots: list[bytes], starting_number: int, accumulator: bytes) -> None",
     [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"ere_encode", `EthLib.Execution.History.Exports.encodeEreOf,
+    "(starting_number: int, blocks: list[tuple[bytes, bytes, " ++
+      "bytes | None, int | None, tuple[int | None, bytes] | None]], " ++
+      "others: list[tuple[int, bytes]], accumulator: bytes | None) -> bytes",
+    [`EthLib.Execution.History.EreError], some "EreError"⟩,
   ⟨"era_decode", `EthLib.Consensus.History.Exports.decodeEraOf,
     "(name: str, config: dict[str, Any] | None, data: bytes) -> " ++
       "tuple[str | None, list[tuple[int, list[tuple[int, str, bytes, bytes]], str, bytes, " ++

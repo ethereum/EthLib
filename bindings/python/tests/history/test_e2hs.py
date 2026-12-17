@@ -15,7 +15,13 @@ import archives
 from e2store_files import header_rlp, int64, record, rlp
 from ethlib.cryptography import keccak
 from ethlib.errors import E2hsError
-from ethlib.execution.history import E2hsBlock, decode_e2hs, e2hs_file_name
+from ethlib.execution.history import (
+    E2hsBlock,
+    E2hsFile,
+    decode_e2hs,
+    e2hs_file_name,
+    encode_e2hs,
+)
 from ethlib.networking import snappy
 from raising import raises
 
@@ -197,6 +203,27 @@ def test_argument_of_wrong_type_is_rejected() -> None:
         decode_e2hs("e2hs")  # ty: ignore[invalid-argument-type]
 
 
+def test_written_file_is_the_built_file(chain: list[E2hsBlock]) -> None:
+    # The test builds each part with the framing that the writer uses, so the bytes agree.
+    data = _file(BLOCKS, chain, others=[(UNKNOWN, b"x")])
+    assert encode_e2hs(decode_e2hs(data)) == data
+
+
+def test_proof_longer_than_its_limit_is_not_written(chain: list[E2hsBlock]) -> None:
+    blocks = list(chain)
+    blocks[3] = dataclasses.replace(blocks[3], proof=bytes(1025))
+    e2hs = E2hsFile(starting_number=BLOCKS, blocks=tuple(blocks), others=())
+    fault = "ssz (i := 3) (EthLib.Serialization.Ssz.Err.overLimit 1024 1025)"
+    with raises(E2hsError, f"e2hs file not written: EthLib.Execution.History.E2hsError.{fault}"):
+        encode_e2hs(e2hs)
+
+
+def test_starting_number_of_65_bits_is_not_written(chain: list[E2hsBlock]) -> None:
+    e2hs = E2hsFile(starting_number=2**64, blocks=tuple(chain), others=())
+    with raises(E2hsError, "a starting number of " + str(2**64) + ", not below 2^64"):
+        encode_e2hs(e2hs)
+
+
 @pytest.mark.archive(ARCHIVE)
 def test_mainnet_era_0() -> None:
     data = archives.download(ARCHIVE).read_bytes()
@@ -205,3 +232,5 @@ def test_mainnet_era_0() -> None:
     assert len(e2hs.blocks) == BLOCKS
     assert keccak.keccak256(e2hs.blocks[0].header).hex() == MAINNET_GENESIS_HASH
     assert e2hs_file_name("mainnet", data) == "mainnet-00000-a6860fef.e2hs"
+    # Written again, the file reads back with the same contents.
+    assert decode_e2hs(encode_e2hs(e2hs)) == e2hs

@@ -17,9 +17,11 @@ from ethlib.cryptography import keccak
 from ethlib.errors import EreError
 from ethlib.execution.history import (
     EreBlock,
+    EreFile,
     EreProof,
     decode_era1,
     decode_ere,
+    encode_ere,
     ere_file_name,
 )
 from ethlib.networking import snappy
@@ -453,6 +455,52 @@ def test_argument_of_wrong_type_is_rejected() -> None:
         decode_ere("ere")  # ty: ignore[invalid-argument-type]
 
 
+@pytest.mark.parametrize("receipts", [True, False])
+@pytest.mark.parametrize("tds", [True, False])
+@pytest.mark.parametrize("proofs", [True, False])
+def test_written_file_is_the_built_file(receipts: bool, tds: bool, proofs: bool) -> None:
+    # The test builds each part with the framing that the writer uses, so the bytes agree.
+    start = 0 if tds else 8192
+    merge = None if tds else 0
+    blocks = _chain(start, 5, merge=merge, receipts=receipts, tds=tds, proofs=proofs)
+    data = _file(start, blocks, _Layout(others=[(UNKNOWN, b"x")]))
+    assert encode_ere(decode_ere(data)) == data
+
+
+def test_writer_finds_the_parts_from_the_blocks() -> None:
+    blocks = _chain(0, 3, receipts=False)
+    data = _file(0, blocks, _Layout())
+    ere = decode_ere(data)
+    # The list of the parts that the file holds is not read; the blocks tell them.
+    assert encode_ere(dataclasses.replace(ere, components=())) == data
+
+
+def test_starting_number_of_65_bits_is_not_written() -> None:
+    ere = EreFile(
+        starting_number=2**64,
+        components=(HEADER, BODY),
+        blocks=tuple(_chain(0, 1)),
+        others=(),
+        accumulator=None,
+    )
+    with raises(EreError, "a starting number of " + str(2**64) + ", not below 2^64"):
+        encode_ere(ere)
+
+
+def test_unknown_proof_type_is_not_written() -> None:
+    blocks = _chain(0, 2)
+    blocks[1] = dataclasses.replace(blocks[1], proof=EreProof(proof_type=5, proof=b""))
+    ere = EreFile(
+        starting_number=0,
+        components=(HEADER, BODY, PROOF),
+        blocks=tuple(blocks),
+        others=(),
+        accumulator=None,
+    )
+    with raises(EreError, "a proof type of 5, not 0 to 4"):
+        encode_ere(ere)
+
+
 @pytest.mark.archive(ARCHIVE)
 def test_mainnet_era_0_as_an_ere_file() -> None:
     # Before the Merge, an ere file without receipts and proofs holds the accumulator of era1.
@@ -464,7 +512,7 @@ def test_mainnet_era_0_as_an_ere_file() -> None:
             receipts=None,
             total_difficulty=b.total_difficulty,
             proof=None,
-            # The writer reads no difficulty when it is given the accumulator.
+            # The test's builder reads no difficulty when it is given the accumulator.
             difficulty=0,
         )
         for b in era1.blocks
@@ -476,3 +524,5 @@ def test_mainnet_era_0_as_an_ere_file() -> None:
     assert ere.accumulator == era1.accumulator
     short = keccak.keccak256(era1.blocks[-1].header)[:4].hex()
     assert ere_file_name("mainnet", data) == f"mainnet-00000-{short}-noproofs-noreceipts.ere"
+    # The writer gives back the bytes that the test built.
+    assert encode_ere(ere) == data

@@ -17,6 +17,9 @@ public section
 namespace EthLib.Execution.History.Exports
 
 open EthLib.Exports (ExportError Result PyValue oneLine pyExport toResult)
+open EthLib.Exports (rejectArgument)
+open EthLib.Base (Bytes32 U256)
+open EthLib.Serialization.E2store (Record)
 
 /-- A rejected file reaches Python with its code, and its message prints the error on one line. -/
 instance : ExportError EreError where
@@ -68,6 +71,55 @@ A file that is not a valid ere file has the code of its fault. -/
 @[export eth_ere_decode]
 def decodeEreExport (args : PyValue) : Result PyValue :=
   pyExport decodeEreOf args
+
+/-- The bytes of an ere file with the given contents, or why they make no file.
+
+The arguments are the reader's, without the list of the parts and the difficulty of each block.
+
+The blocks tell which parts the file holds, and the header of a block holds its difficulty. -/
+def encodeEreOf
+    (args : Nat × List (ByteArray × ByteArray × Option ByteArray × Option Nat ×
+        Option (Option Nat × ByteArray)) ×
+      List (UInt16 × ByteArray) × Option Bytes32) : Result ByteArray := do
+  let (startingNumber, blocks, others, accumulator) := args
+  -- A first number of at least `2^64` has code 0, since the index holds it in 8 bytes.
+  unless startingNumber < 2 ^ 64 do
+    rejectArgument none s!"a starting number of {startingNumber}, not below 2^64"
+  let blocks ← blocks.mapM fun (header, body, receipts, td, proof) => do
+    let totalDifficulty ← td.mapM fun td => match U256.ofNat? td with
+      | some td => pure td
+      -- A total difficulty of at least `2^256` has code 0.
+      | none => rejectArgument none s!"a total difficulty of {td}, not below 2^256"
+    let proof ← proof.mapM fun
+      -- A proof without a type is the record of block 0, written back as it was read.
+      | (none, data) => pure (EreProof.genesis data)
+      | (some type, object) => match ProofType.ofNat? type with
+        | some proofType => pure (EreProof.typed proofType object)
+        -- A proof type outside 0 to 4 has code 0.
+        | none => rejectArgument none s!"a proof type of {type}, not 0 to 4"
+    -- The writer does not read the difficulty, which the header holds.
+    return ({ header, body, receipts, totalDifficulty, proof, difficulty := 0 } : EreBlock)
+  let others := others.map fun (type, data) => ({ type, data } : Record)
+  -- The writer finds the parts from the blocks, so the list of the parts is left empty.
+  toResult "ere file not written"
+    (encodeEre { startingNumber, components := [], offsets := [], blocks, others, accumulator })
+
+/-- The bytes of an ere file with the given contents.
+
+The arguments are the reader's, without the list of the parts and the difficulty of each block.
+
+An argument of the wrong shape has code 0.
+
+So do a first number of `2^64` or more and a total difficulty of `2^256` or more.
+
+So does an unknown proof type.
+
+A proof object that RLP cannot hold has the code of that fault.
+
+So does a record of `2^32` bytes or more. -/
+@[export eth_ere_encode]
+def encodeEreExport (args : PyValue) : Result PyValue :=
+  pyExport encodeEreOf args
 
 /-- The name of an ere file on the network `network`, or the fault of the file.
 

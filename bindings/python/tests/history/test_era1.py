@@ -16,7 +16,7 @@ import archives
 from e2store_files import accumulator_root, header_rlp, int64, record, rlp
 from ethlib.cryptography import keccak
 from ethlib.errors import Era1Error
-from ethlib.execution.history import Era1Block, decode_era1
+from ethlib.execution.history import Era1Block, Era1File, decode_era1, encode_era1
 from ethlib.networking import snappy
 from raising import raises, raises_shape
 
@@ -299,6 +299,26 @@ def test_argument_of_wrong_type_is_rejected() -> None:
         decode_era1("era1")  # ty: ignore[invalid-argument-type]
 
 
+@pytest.mark.parametrize(("start", "count"), [(0, 0), (0, 5), (8192, 3)])
+def test_written_file_is_the_built_file(start: int, count: int) -> None:
+    # The test builds each part with the framing that the writer uses, so the bytes agree.
+    data = _file(start, _chain(start, count), others=[(UNKNOWN, b"x")])
+    assert encode_era1(decode_era1(data)) == data
+
+
+def test_total_difficulty_of_257_bits_is_not_written() -> None:
+    blocks = [dataclasses.replace(_chain(0, 1)[0], total_difficulty=2**256)]
+    era1 = Era1File(starting_number=0, blocks=tuple(blocks), others=(), accumulator=bytes(32))
+    with raises(Era1Error, "a total difficulty of " + str(2**256) + ", not below 2^256"):
+        encode_era1(era1)
+
+
+def test_starting_number_of_65_bits_is_not_written() -> None:
+    era1 = Era1File(starting_number=2**64, blocks=(), others=(), accumulator=bytes(32))
+    with raises(Era1Error, "a starting number of " + str(2**64) + ", not below 2^64"):
+        encode_era1(era1)
+
+
 @pytest.mark.archive(ARCHIVE)
 def test_mainnet_era_0() -> None:
     data = archives.download(ARCHIVE).read_bytes()
@@ -312,3 +332,5 @@ def test_mainnet_era_0() -> None:
     assert era1.accumulator == accumulator_root(
         [(keccak.keccak256(b.header), b.total_difficulty) for b in era1.blocks]
     )
+    # Written again, the file reads back with the same contents.
+    assert decode_era1(encode_era1(era1)) == era1

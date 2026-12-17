@@ -16,7 +16,8 @@ public section
 
 namespace EthLib.Execution.History.Exports
 
-open EthLib.Exports (ExportError Result PyValue oneLine pyExport toResult)
+open EthLib.Exports (ExportError Result PyValue oneLine pyExport rejectArgument toResult)
+open EthLib.Serialization.E2store (Record)
 
 /-- A rejected file reaches Python with its code, and its message prints the error on one line. -/
 instance : ExportError E2hsError where
@@ -47,6 +48,34 @@ A file that is not a valid e2hs file has the code of its fault. -/
 @[export eth_e2hs_decode]
 def decodeE2hsExport (args : PyValue) : Result PyValue :=
   pyExport decodeE2hsOf args
+
+/-- The bytes of an e2hs file with the given contents, or why they make no file.
+
+The arguments are those that the reader gives back: first number, blocks, other records. -/
+def encodeE2hsOf
+    (args : Nat × List (ByteArray × ByteArray × ByteArray × ByteArray) ×
+      List (UInt16 × ByteArray)) : Result ByteArray := do
+  let (startingNumber, blocks, others) := args
+  -- A first number of at least `2^64` has code 0, since the index holds it in 8 bytes.
+  unless startingNumber < 2 ^ 64 do
+    rejectArgument none s!"a starting number of {startingNumber}, not below 2^64"
+  let blocks := blocks.map fun (header, proof, body, receipts) =>
+    ({ header, proof, body, receipts } : E2hsBlock)
+  let others := others.map fun (type, data) => ({ type, data } : Record)
+  toResult "e2hs file not written" (encodeE2hs { startingNumber, offsets := [], blocks, others })
+
+/-- The bytes of an e2hs file with the given contents.
+
+The arguments are those that the reader gives back.
+
+An argument of the wrong shape, or a first number of at least `2^64`, has code 0.
+
+A header or a proof over its SSZ limit has the code of that fault.
+
+So does a record of `2^32` bytes or more. -/
+@[export eth_e2hs_encode]
+def encodeE2hsExport (args : PyValue) : Result PyValue :=
+  pyExport encodeE2hsOf args
 
 /-- The name of an e2hs file on a network, or the fault of the file. -/
 def e2hsFileNameOf (args : String × ByteArray) : Result String := do

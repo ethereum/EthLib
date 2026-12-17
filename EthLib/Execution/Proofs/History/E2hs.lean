@@ -31,7 +31,7 @@ theorem E2hsError.code_injective (e₁ e₂ : E2hsError) (h : e₁.code = e₂.c
   code_injective E2hsError.code
 
 /-- The loop after some blocks ends with those blocks in front of the blocks it takes alone. -/
-private theorem takeTriples_go (rs : List E2store.Record)
+theorem takeTriples_go (rs : List E2store.Record)
     (blocks : Array (E2store.Record × E2store.Record × E2store.Record)) :
     takeTriples.go rs blocks = (blocks.toList ++ (takeTriples rs).1, (takeTriples rs).2) := by
   match rs with
@@ -48,7 +48,7 @@ private theorem takeTriples_go (rs : List E2store.Record)
 /-- Three records of a block in order are taken as a block, before the blocks after them.
 
 Records out of that order end the blocks. -/
-private theorem takeTriples_cons (h b r : E2store.Record) (rest : List E2store.Record) :
+theorem takeTriples_cons (h b r : E2store.Record) (rest : List E2store.Record) :
     takeTriples (h :: b :: r :: rest) =
       if h.type = COMPRESSED_HEADER_WITH_PROOF ∧ b.type = COMPRESSED_BODY ∧
           r.type = COMPRESSED_RECEIPTS then
@@ -179,7 +179,7 @@ private theorem readE2hsBlock_parts {start i : Nat}
     cases Rlp.decode receipts <;> simp [discard, Functor.mapConst, Except.map]
 
 /-- Reading blocks reads the first block, checks it against the block before, then reads on. -/
-private theorem readE2hsBlocks_link {start i : Nat} {before : Option Base.Hash32}
+theorem readE2hsBlocks_link {start i : Nat} {before : Option Base.Hash32}
     {r : E2store.Record × E2store.Record × E2store.Record}
     {rest : List (E2store.Record × E2store.Record × E2store.Record)}
     {blocks : List E2hsBlock} (h : readE2hsBlocks start i before (r :: rest) = .ok blocks) :
@@ -291,7 +291,7 @@ private theorem decodeE2hs_facts {bytes : ByteArray} {e2hs : E2hs}
         index.offsets.getD i 0 = ((E2store.recordStarts 0 records).getD (1 + 3 * i) 0 : Nat)) ∧
       readE2hsBlocks index.start 0 none (takeTriples (records.drop 1)).1 = .ok e2hs.blocks ∧
       e2hs.offsets = index.offsets ∧ e2hs.startingNumber = index.start ∧
-      ∀ r ∈ e2hs.others, r.type ∉ E2HS_TYPES := by
+      (∀ r ∈ e2hs.others, r.type ∉ E2HS_TYPES) ∧ index.start < 2 ^ 64 := by
   unfold decodeE2hs at h
   rcases hf : E2store.decodeFile bytes with e | records
   · simp [hf, Except.mapError, bind, Except.bind] at h
@@ -334,7 +334,8 @@ private theorem decodeE2hs_facts {bytes : ByteArray} {e2hs : E2hs}
   rw [List.find?_eq_none] at hnone
   refine ⟨records, index, (E2store.decodeFile_eq_ok_iff.mp hf).1, ?_⟩
   rw [hT]
-  refine ⟨hlen, hol, hsn, fun i hi' => ?_, hrb, rfl, rfl, fun r hr hty => ?_⟩
+  refine ⟨hlen, hol, hsn, fun i hi' => ?_, hrb, rfl, rfl, fun r hr hty => ?_,
+    (E2store.readIndex_eq_ok_iff.mp hi).1⟩
   rotate_left
   · have hfn := Option.eq_none_iff_forall_ne_some.mpr hfind
     rw [List.find?_eq_none] at hfn
@@ -454,7 +455,7 @@ theorem decodeE2hs_parts {bytes : ByteArray} {e2hs : E2hs} (h : decodeE2hs bytes
 /-- No other record of an accepted file has a type of the e2hs document. -/
 theorem decodeE2hs_others {bytes : ByteArray} {e2hs : E2hs} (h : decodeE2hs bytes = .ok e2hs)
     {record : E2store.Record} (hr : record ∈ e2hs.others) : record.type ∉ E2HS_TYPES := by
-  obtain ⟨_, _, -, -, -, -, -, -, -, -, hothers⟩ := decodeE2hs_facts h
+  obtain ⟨_, _, -, -, -, -, -, -, -, -, hothers, -⟩ := decodeE2hs_facts h
   exact hothers record hr
 
 /-- The header of each block of an accepted file decodes to one RLP item.
@@ -479,5 +480,19 @@ theorem decodeE2hs_parent {bytes : ByteArray} {e2hs : E2hs} (h : decodeE2hs byte
   obtain ⟨item', hi', -, -, hj⟩ := readE2hsBlocks_chain hrb hk
   cases hi.symm.trans hi'
   exact hj k rfl
+
+/-- The blocks of an accepted file are read, as a chain, from some three records each. -/
+theorem decodeE2hs_readBlocks {bytes : ByteArray} {e2hs : E2hs}
+    (h : decodeE2hs bytes = .ok e2hs) :
+    ∃ triples : List (E2store.Record × E2store.Record × E2store.Record),
+      readE2hsBlocks e2hs.startingNumber 0 none triples = .ok e2hs.blocks := by
+  obtain ⟨_, _, -, -, -, -, -, hrb, -, hstart, -⟩ := decodeE2hs_facts h
+  exact ⟨_, hstart ▸ hrb⟩
+
+/-- The first number of an accepted file is below `2^64`, as the index holds it in 8 bytes. -/
+theorem decodeE2hs_startingNumber_lt {bytes : ByteArray} {e2hs : E2hs}
+    (h : decodeE2hs bytes = .ok e2hs) : e2hs.startingNumber < 2 ^ 64 := by
+  obtain ⟨_, _, -, -, -, -, -, -, -, hstart, -, hlt⟩ := decodeE2hs_facts h
+  exact hstart ▸ hlt
 
 end EthLib.Execution.History

@@ -5069,7 +5069,11 @@ Its BlockIndex gives the offset of the header record of each block.
 The [BlockIndex text](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6632.md) counts each offset from the start of the index record, and the e2hs document garbles the sentence on it.
 The published mainnet files count each offset from the start of the file instead: in era 0, the offsets are 8, 754 and 1587, the positions of the first header records.
 
-EthLib's choice, until the text settles: an offset counts from the start of the file, as in the published files ([e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37)).
+A change to count from the start of the file, [e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37), was closed without a merge.
+[e2store-format-specs#38](https://github.com/eth-clients/e2store-format-specs/pull/38), merged, deprecates the e2hs format in favour of ere.
+[e2store-format-specs#39](https://github.com/eth-clients/e2store-format-specs/pull/39), still open, removes the e2hs documents.
+
+EthLib's choice: an offset counts from the start of the file, because the published files count so.
 `decodeE2hs_offset` (`Execution/Proofs/History/E2hs.lean`) states that each offset of an accepted file finds the header record of its block.
 A reader that follows the BlockIndex text looks for each header at the wrong position in every published file.
 
@@ -5132,6 +5136,25 @@ On a network that starts with proof of stake, block 0 has no proof.
 There `verifyEreProof` rejects it with an error that asks for a check of the genesis block instead, as the ere document requires.
 `verifyE2hsProof` does the same; the e2hs document is silent, and EthLib applies the ere rule.
 The trusted roots after the Merge come from a beacon state; EthLib reads them as plain lists and does not check them.
+
+### Writing history files
+
+`encodeEra1`, `encodeE2hs` and `encodeEre` (`Execution/History`) write the records of a file in the order that the reader asks, then its index.
+They compress each part anew with the Snappy framing of EthLib, so a file written again need not have the bytes of the file it was read from.
+Read back, the file has the same contents but for the offsets of the index.
+The writers ignore the offsets, and compute them from the records that they write (`era1Offsets`, `e2hsOffsets` and `ereOffsets`, same files).
+For era1 and ere, they count from the index record, as the reader counts them.
+For e2hs, they count from the start of the file, as the published files and the reader count them, and not as the BlockIndex text does ([The block index of an e2hs file](#the-block-index-of-an-e2hs-file)).
+The ere writer also ignores the list of the parts, which it finds from the blocks as the reader finds it from the records.
+It ignores the difficulty of each block too, which the reader takes from the header.
+Other contents that no file holds, such as a broken chain of parent hashes, can give bytes that the reader rejects.
+The proof of block 0 of an ere file, which the reader keeps unread, is written back as it was read.
+
+The writers write the first number modulo `2^64`, and fail only on a record of `2^32` bytes or more, an e2hs header or proof over its SSZ limit, or an ere proof object that RLP cannot hold.
+The exports reject a first number of `2^64` or more, which the 8 bytes of the index cannot hold.
+The era1 and ere exports also reject a total difficulty of `2^256` or more, and the ere export a proof type outside 0 to 4.
+`decodeEra1_encodeEra1`, `decodeE2hs_encodeE2hs` and `decodeEre_encodeEre` (`Execution/Proofs/History`) show that when the writer writes a file that the reader accepts, the bytes read back with the same contents and the offsets of the writer.
+They assume that the written file has fewer than `2^63` bytes, so that each offset fits in 8 signed bytes.
 
 ### Weak subjectivity
 

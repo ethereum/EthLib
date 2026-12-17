@@ -46,6 +46,14 @@ def decode_era1(data: bytes) -> Era1File:
     )
 
 
+def encode_era1(era1: Era1File) -> bytes:
+    """The bytes of an era1 file with these contents."""
+    blocks = [
+        (block.header, block.body, block.receipts, block.total_difficulty) for block in era1.blocks
+    ]
+    return _native.era1_encode(era1.starting_number, blocks, list(era1.others), era1.accumulator)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class E2hsBlock:
     """One block of an e2hs file: its header, body and receipts as RLP, and its header proof."""
@@ -78,6 +86,12 @@ def decode_e2hs(data: bytes) -> E2hsFile:
         ),
         others=tuple(others),
     )
+
+
+def encode_e2hs(e2hs: E2hsFile) -> bytes:
+    """The bytes of an e2hs file with these contents."""
+    blocks = [(block.header, block.proof, block.body, block.receipts) for block in e2hs.blocks]
+    return _native.e2hs_encode(e2hs.starting_number, blocks, list(e2hs.others))
 
 
 def e2hs_file_name(network: str, data: bytes) -> str:
@@ -218,6 +232,22 @@ def check_epoch_root(
     _native.history_check_epoch_root(list(epoch_roots), starting_number, accumulator)
 
 
+def encode_ere(ere: EreFile) -> bytes:
+    """The bytes of an ere file with these contents."""
+    # The writer finds the parts from the blocks and the difficulty of a block from its header.
+    blocks = [
+        (
+            block.header,
+            block.body,
+            block.receipts,
+            block.total_difficulty,
+            None if block.proof is None else (block.proof.proof_type, block.proof.proof),
+        )
+        for block in ere.blocks
+    ]
+    return _native.ere_encode(ere.starting_number, blocks, list(ere.others), ere.accumulator)
+
+
 __all__ = [
     "E2hsBlock",
     "E2hsError",
@@ -237,6 +267,9 @@ __all__ = [
     "decode_era1",
     "decode_ere",
     "e2hs_file_name",
+    "encode_e2hs",
+    "encode_era1",
+    "encode_ere",
     "ere_file_name",
     "frozen_accumulator_root",
     "verify_e2hs_proof",
