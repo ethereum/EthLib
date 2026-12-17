@@ -40,19 +40,28 @@ theorem syncDistance_eq_zero_iff {current head : Slot} :
   simp only [UInt64.toNat_zero]
   omega
 
-/-- On a store with a head, its block and a clock, the answer is the data of that head.
-
-The head slot is the slot of the head block, and the distance runs from it to the current slot.
-
-The optimistic flag is that of the head node, and the two flags of the node are those given. -/
+/-- On a store with a head, its block and a clock, the answer is the data of that head. -/
 theorem syncingStatus_eq {config : Config} {store : Store preset fork}
     {optimistic : OptimisticStore preset fork} {isSyncing elOffline : Bool}
     {head : ForkChoiceNode} {block : BeaconBlock preset fork} {current : Slot}
-    (headed : store.getHead config = .ok head) (known : store.blocks[head.root]? = some block)
+    -- The head of the fork choice is `head`.
+    (headed : store.getHead config = .ok head)
+    -- The store holds the block of the head.
+    (known : store.blocks[head.root]? = some block)
+    -- The clock of the store gives the current slot.
     (clock : store.getCurrentSlot config = .ok current) :
+    -- The answer succeeds with the data below.
     syncingStatus config store optimistic isSyncing elOffline =
-      .ok { headSlot := block.slot, syncDistance := syncDistance current block.slot, isSyncing,
-            isOptimistic := isNodeExecutionOptimistic config optimistic head, elOffline } := by
+      -- The head slot is the slot of the head block.
+      .ok { headSlot := block.slot,
+            -- The distance runs from the head slot to the current slot.
+            syncDistance := syncDistance current block.slot,
+            -- The syncing flag is the one the node gives.
+            isSyncing,
+            -- The optimistic flag is that of the head node.
+            isOptimistic := isNodeExecutionOptimistic config optimistic head,
+            -- The flag of an offline execution client is the one the node gives.
+            elOffline } := by
   simp [syncingStatus, headed, known, clock, Except.mapError, bind, Except.bind, pure,
     Except.pure]
 
