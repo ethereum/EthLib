@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
+public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 
 /-!
 # Proofs: the start of the system call of a request contract

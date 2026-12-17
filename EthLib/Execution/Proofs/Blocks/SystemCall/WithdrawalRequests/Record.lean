@@ -45,46 +45,9 @@ theorem holds_head {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat}
     -- Memory then holds `pre`, the address, the second word and the first 16 bytes of the third.
     Holds M₃ 0 (pre ++ ((wordBytes v₀).extract 12 32 ++ wordBytes v₁ ++
       (wordBytes v₂).extract 0 16)) := by
-  have s := size_wordBytes
-  have w₁ : off + (wordBytes (bitwiseShl 96#256 v₀)).size ≤ M.size + e₁ := by rw [s]; exact h₁
-  have w₂ : off + 20 + (wordBytes v₁).size ≤ M₁.size + e₂ := by rw [s]; omega
-  have w₃ : off + 52 + (wordBytes (bitwiseAnd
-      0xffffffffffffffffffffffffffffffff00000000000000000000000000000000#256 v₂)).size ≤
-      M₂.size + e₃ := by rw [s]; omega
-  have hA₁ : Holds M₁ off ((wordBytes v₀).extract 12 32) := by
-    have hw := hM₁ ▸ holds_extend_write w₁
-    have hfit : off + ((wordBytes v₀).extract 12 32).size ≤ M₁.size := by
-      have := hw.1
-      simp only [s, ByteArray.size_extract] at this ⊢
-      omega
-    refine Holds.of_byteAtOrZero hfit fun i hi => ?_
-    simp only [ByteArray.size_extract, s] at hi
-    rw [hw.byteAtOrZero_eq (by rw [s]; omega), byteAtOrZero_wordBytes_shl v₀ (by omega), byteAtOrZero_extract, s,
-      ite_eq_left (by omega)]
-  have hsA : ((wordBytes v₀).extract 12 32).size = 20 := by simp [s]
-  have hA₂ : Holds M₂ off ((wordBytes v₀).extract 12 32) :=
-    hM₂ ▸ Holds.extend_write hA₁ w₂ (by omega)
-  have hA₃ : Holds M₃ off ((wordBytes v₀).extract 12 32) :=
-    hM₃ ▸ Holds.extend_write hA₂ w₃ (by omega)
-  have hB₂ : Holds M₂ (off + 20) (wordBytes v₁) := hM₂ ▸ holds_extend_write w₂
-  have hB₃ : Holds M₃ (off + 20) (wordBytes v₁) :=
-    hM₃ ▸ Holds.extend_write hB₂ w₃ (by rw [s]; omega)
-  have hC₃ : Holds M₃ (off + 52) ((wordBytes v₂).extract 0 16) := by
-    have hw := hM₃ ▸ holds_extend_write w₃
-    have hfit : off + 52 + ((wordBytes v₂).extract 0 16).size ≤ M₃.size := by
-      have := hw.1
-      simp only [s, ByteArray.size_extract] at this ⊢
-      omega
-    refine Holds.of_byteAtOrZero hfit fun i hi => ?_
-    simp only [ByteArray.size_extract, s] at hi
-    rw [hw.byteAtOrZero_eq (by rw [s]; omega), byteAtOrZero_wordBytes_and v₂ (by omega), byteAtOrZero_extract, s,
-      ite_eq_left (by omega), Nat.zero_add]
-  have hP₁ : Holds M₁ 0 pre := hM₁ ▸ Holds.extend_write hpre w₁ (by omega)
-  have hP₂ : Holds M₂ 0 pre := hM₂ ▸ Holds.extend_write hP₁ w₂ (by omega)
-  have hP₃ : Holds M₃ 0 pre := hM₃ ▸ Holds.extend_write hP₂ w₃ (by omega)
-  have hR := (Holds.append hA₃ (by rw [hsA]; exact hB₃)).append
-    (by rw [ByteArray.size_append, hsA, s]; exact hC₃)
-  exact Holds.append hP₃ (by rw [Nat.zero_add, hoff]; exact hR)
+  -- The mask keeps the 16 bytes that the record takes from the third word.
+  rw [← extract_wordBytes_and v₂]
+  exact holds_recordHead hpre hoff hM₁ hM₂ hM₃ h₁ h₂ h₃
 
 /-- Bytes 16 to 23 of a word, as the word over powers of 256, modulo 256. -/
 theorem extract_amount (v : U256) : (wordBytes v).extract 16 24 =

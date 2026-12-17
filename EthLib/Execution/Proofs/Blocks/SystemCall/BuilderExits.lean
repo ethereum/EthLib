@@ -1,9 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderQueue
-public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart
-public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueTail
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddPath
 
 /-!
@@ -98,7 +96,7 @@ def record (read : U256 → U256) (index : U256) : ByteArray :=
 /-- The contract as a request contract, with the code, the constants and the record of EIP-8282.
 
 Its system call writes the excess of EIP-8282, which reads the input of the call. -/
-def BUILDER_EXIT : RequestContract where
+def BUILDER_EXIT_REQUEST : RequestContract where
   entry := BUILDER_EXIT_CONTRACT
   type := BUILDER_EXIT_REQUEST_TYPE
   code := CODE
@@ -113,12 +111,12 @@ def BUILDER_EXIT : RequestContract where
   size_ne_zero := by simp [CODE, NatCode.size_ofNat]
   supported := supportedCode_CODE
   delegatedAddress_eq_none := delegatedAddress_CODE
-  fee := fee TARGET_EXIT_REQUESTS_PER_BLOCK
+  fee := countedFee TARGET_EXIT_REQUESTS_PER_BLOCK
   after := afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK
 
 /-- The fee of the contract counts the requests of the block, as EIP-8282 says. -/
-private theorem fee_BUILDER_EXIT (read : U256 → U256) :
-    BUILDER_EXIT.fee read = fee TARGET_EXIT_REQUESTS_PER_BLOCK read := rfl
+private theorem fee_BUILDER_EXIT_REQUEST (read : U256 → U256) :
+    BUILDER_EXIT_REQUEST.fee read = countedFee TARGET_EXIT_REQUESTS_PER_BLOCK read := rfl
 
 /-! ## The blocks of the code -/
 
@@ -184,13 +182,14 @@ theorem builderFeeCode_CODE : BuilderFeeCode CODE 0 TARGET_EXIT_REQUESTS_PER_BLO
   push63 := by evm_code [CODE, CODE_NUMBER_eq]
   push143 := by evm_code [CODE, CODE_NUMBER_eq]
   push148 := by evm_code [CODE, CODE_NUMBER_eq]
-  revert_lt := by decide
-  revert_end := by simp [CODE, NatCode.size_ofNat]
-  dest_revert := by evm_dest [CODE, CODE_NUMBER_eq]
-  revert0 := by evm_code [CODE, CODE_NUMBER_eq]
-  revert1 := by evm_code [CODE, CODE_NUMBER_eq]
-  revert2 := by evm_code [CODE, CODE_NUMBER_eq]
-  revert3 := by evm_code [CODE, CODE_NUMBER_eq]
+  rev := {
+    lt := by decide
+    end_lt := by simp [CODE, NatCode.size_ofNat]
+    dest := by evm_dest [CODE, CODE_NUMBER_eq]
+    byte0 := by evm_code [CODE, CODE_NUMBER_eq]
+    byte1 := by evm_code [CODE, CODE_NUMBER_eq]
+    byte2 := by evm_code [CODE, CODE_NUMBER_eq]
+    byte3 := by evm_code [CODE, CODE_NUMBER_eq] }
 
 /-- From byte 165, the code adds a request of 2 input words, 48 bytes long. -/
 theorem addPathCode_CODE : AddPathCode CODE 22 2 48 where
@@ -244,8 +243,12 @@ theorem builderTailCode_CODE : BuilderTailCode CODE 301 TARGET_EXIT_REQUESTS_PER
     push14 := by evm_code [CODE, CODE_NUMBER_eq]
     dest18 := by evm_dest [CODE, CODE_NUMBER_eq]
     dest29 := by evm_dest [CODE, CODE_NUMBER_eq] }
+  finish := {
+    size_le := by simp [CODE, NatCode.size_ofNat]
+    byte := DequeueEndCode.byte_ofNat (by decide +kernel)
+    push4 := by evm_code [CODE, CODE_NUMBER_eq]
+    push7 := by evm_code [CODE, CODE_NUMBER_eq] }
   push37 := by evm_code [CODE, CODE_NUMBER_eq]
-  push145 := by evm_code [CODE, CODE_NUMBER_eq]
   push41 := by evm_code [CODE, CODE_NUMBER_eq]
   push108 := by evm_code [CODE, CODE_NUMBER_eq]
   push31 := by evm_code [CODE, CODE_NUMBER_eq]
@@ -259,7 +262,6 @@ theorem builderTailCode_CODE : BuilderTailCode CODE 301 TARGET_EXIT_REQUESTS_PER
   dest141 := by evm_dest [CODE, CODE_NUMBER_eq]
   push79 := by evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK]
   push99 := by evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK]
-  push148 := by evm_code [CODE, CODE_NUMBER_eq]
   target_lt := by decide
   size_lt := by decide
 
@@ -303,7 +305,7 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork)
       -- The frame returns the fee as a word or reverts with no output, as the code of the EIP does.
       --
       -- Its state reads as the state it starts from.
-      (Answer state (BUILDER_EXIT.getFeeResult (storageOf state message.currentTarget)
+      (Answer state (BUILDER_EXIT_REQUEST.getFeeResult (storageOf state message.currentTarget)
         message.data message.value)) := by
   refine user_start hcaller (by omega) ?_
   have h := builderFeeCode_CODE.spec_getFee (message := message) (state := state)
@@ -334,7 +336,7 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
       -- When the value pays the fee, the frame adds the request of the caller and the key.
-      if BUILDER_EXIT.pays (storageOf state message.currentTarget) message.value then
+      if BUILDER_EXIT_REQUEST.pays (storageOf state message.currentTarget) message.value then
         -- It stores the request words at the tail of the queue, and logs the caller and the key.
         Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
           (logData message.caller message.data) state substate evm
@@ -345,7 +347,7 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
   rw [show (26 : Nat) = 0 + 26 from rfl]
   refine builderFeeCode_CODE.spec_input hfork hsize hfits (m := m) (by omega)
     (fun hinh evm h => ?_) fun hinh g ss hg hlogs => ?_
-  · simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT, fee, hinh, ite_true]
+  · simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT_REQUEST, countedFee, hinh, ite_true]
     exact h
   · rw [Nat.zero_add]
     have hF : Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
@@ -354,11 +356,12 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
       obtain ⟨h1, h2, -, -⟩ := hfits hinh
       rw [Fees.BlobBaseFee.fakeExponential_eq_partialSum h1]
       exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) h2
-    have hpays : BUILDER_EXIT.pays (storageOf state message.currentTarget) message.value =
+    have hpays : BUILDER_EXIT_REQUEST.pays (storageOf state message.currentTarget) message.value =
         decide (Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
           (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
           REQUEST_FEE_UPDATE_FRACTION (by decide) ≤ message.value.toNat) := by
-      simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT, fee, hinh, ite_false]
+      simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT_REQUEST, countedFee, hinh,
+        ite_false]
     rw [hpays]
     generalize Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
       (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
@@ -377,7 +380,8 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
       evm_step [CODE, CODE_NUMBER_eq]
       simp only [hp, decide_true, ite_true]
       have h := addPathCode_CODE.spec_add (message := message)
-        (S := readTwo state message.currentTarget) (ss := ss) (returnData := returnData)
+        (S := readExcessAndCount state message.currentTarget) (ss := ss)
+        (returnData := returnData)
         (g := g - 19) hfork hstatic hacc hsize (by omega)
       rw [show 22 + 143 = 165 from rfl] at h
       refine Spec.consequence h (fun _ h => h) ?_
@@ -389,7 +393,7 @@ theorem spec_add {m : Nat} (hfork : .shapella ≤ fork)
         rw [ite_eq_left (by omega)]
         decide
       simp only [hp, decide_false]
-      refine Spec.consequence (builderFeeCode_CODE.jumpi_revert hfork
+      refine Spec.consequence (builderFeeCode_CODE.rev.jumpi hfork
         (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq]) hlt
         (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
       exact h.of_readsAs
@@ -418,7 +422,7 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
     Spec (Meter := StateGasMeter) fork
       (Covered (At CODE message 0 [] .empty gas state substate returnData))
       (Covered fun evm =>
-        if BUILDER_EXIT.pays (storageOf state message.currentTarget) message.value then
+        if BUILDER_EXIT_REQUEST.pays (storageOf state message.currentTarget) message.value then
           Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
             (logData message.caller message.data) state substate evm
         else Answer state none evm) :=
@@ -427,62 +431,9 @@ theorem spec_add_covered {m : Nat} (hfork : .shapella ≤ fork)
 
 /-! ## The system call -/
 
-/-- The three words of a record of 68 bytes, after the bytes `pre`, give the record in memory. -/
-private theorem holds_record {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
-    (hpre : Holds M 0 pre) (hoff : pre.size = off)
-    -- The first word holds the address in its first 20 bytes.
-    (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
-    -- The second holds the first 32 bytes of the key, and the third the last 16.
-    (hM₂ : M₂ = memoryWrite (memoryExtend M₁ e₂) (off + 20) (wordBytes v₁))
-    (hM₃ : M₃ = memoryWrite (memoryExtend M₂ e₃) (off + 52) (wordBytes v₂))
-    (h₁ : off + 32 ≤ M.size + e₁) (h₂ : off + 20 + 32 ≤ M₁.size + e₂)
-    (h₃ : off + 52 + 32 ≤ M₂.size + e₃) :
-    -- Memory then holds `pre`, the address, the second word and the first 16 bytes of the third.
-    Holds M₃ 0 (pre ++ ((wordBytes v₀).extract 12 32 ++ wordBytes v₁ ++
-      (wordBytes v₂).extract 0 16)) := by
-  have s := size_wordBytes
-  have w₁ : off + (wordBytes (bitwiseShl 96#256 v₀)).size ≤ M.size + e₁ := by rw [s]; exact h₁
-  have w₂ : off + 20 + (wordBytes v₁).size ≤ M₁.size + e₂ := by rw [s]; omega
-  have w₃ : off + 52 + (wordBytes v₂).size ≤ M₂.size + e₃ := by rw [s]; omega
-  have hA₁ : Holds M₁ off ((wordBytes v₀).extract 12 32) := by
-    have hw := hM₁ ▸ holds_extend_write w₁
-    have hfit : off + ((wordBytes v₀).extract 12 32).size ≤ M₁.size := by
-      have := hw.1
-      simp only [s, ByteArray.size_extract] at this ⊢
-      omega
-    refine Holds.of_byteAtOrZero hfit fun i hi => ?_
-    simp only [ByteArray.size_extract, s] at hi
-    rw [hw.byteAtOrZero_eq (by rw [s]; omega), byteAtOrZero_wordBytes_shl v₀ (by omega),
-      EthLib.Base.byteAtOrZero_extract, s, ite_eq_left (by omega)]
-  have hsA : ((wordBytes v₀).extract 12 32).size = 20 := by simp [s]
-  have hA₂ : Holds M₂ off ((wordBytes v₀).extract 12 32) :=
-    hM₂ ▸ Holds.extend_write hA₁ w₂ (by omega)
-  have hA₃ : Holds M₃ off ((wordBytes v₀).extract 12 32) :=
-    hM₃ ▸ Holds.extend_write hA₂ w₃ (by omega)
-  have hB₂ : Holds M₂ (off + 20) (wordBytes v₁) := hM₂ ▸ holds_extend_write w₂
-  have hB₃ : Holds M₃ (off + 20) (wordBytes v₁) :=
-    hM₃ ▸ Holds.extend_write hB₂ w₃ (by rw [s]; omega)
-  have hC₃ : Holds M₃ (off + 52) ((wordBytes v₂).extract 0 16) := by
-    have hw := hM₃ ▸ holds_extend_write w₃
-    have hfit : off + 52 + ((wordBytes v₂).extract 0 16).size ≤ M₃.size := by
-      have := hw.1
-      simp only [s, ByteArray.size_extract] at this ⊢
-      omega
-    refine Holds.of_byteAtOrZero hfit fun i hi => ?_
-    simp only [ByteArray.size_extract, s] at hi
-    rw [hw.byteAtOrZero_eq (by rw [s]; omega), EthLib.Base.byteAtOrZero_extract, s,
-      ite_eq_left (by omega),
-      Nat.zero_add]
-  have hP₁ : Holds M₁ 0 pre := hM₁ ▸ Holds.extend_write hpre w₁ (by omega)
-  have hP₂ : Holds M₂ 0 pre := hM₂ ▸ Holds.extend_write hP₁ w₂ (by omega)
-  have hP₃ : Holds M₃ 0 pre := hM₃ ▸ Holds.extend_write hP₂ w₃ (by omega)
-  have hR := (Holds.append hA₃ (by rw [hsA]; exact hB₃)).append
-    (by rw [ByteArray.size_append, hsA, s]; exact hC₃)
-  exact Holds.append hP₃ (by rw [Nat.zero_add, hoff]; exact hR)
-
-
 /-- A record has 68 bytes. -/
-theorem size_record (read : U256 → U256) (index : U256) : (record read index).size = 68 := by
+private theorem size_record (read : U256 → U256) (index : U256) :
+    (record read index).size = 68 := by
   simp only [record, ByteArray.size_append, ByteArray.size_extract, size_wordBytes]
   decide
 
@@ -570,7 +521,7 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   evm_step [CODE, CODE_NUMBER_eq]
   evm_step [CODE, CODE_NUMBER_eq]
   simp only [storageOf_recordStorageRead, hread] at hM₁ hM₂ hM₃ ⊢
-  have hR := holds_record hM (size_taken size_record read k) hM₁ hM₂ hM₃ hf₁ hf₂ hf₃
+  have hR := holds_recordHead hM (size_taken size_record read k) hM₁ hM₂ hM₃ hf₁ hf₂ hf₃
   refine Spec.reshape (s' := [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, read 2, tail])
     (by rw [add, BitVec.ofNat_add_ofNat, Nat.add_comm]) rfl rfl
     (next M₃ _ _ _ ?_ hm₃
@@ -583,48 +534,21 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   rw [taken_succ, e]
   exact hR
 
-/-- From byte 247, the loop writes the records from request `k` up to `c`, and leaves at 301. -/
-private theorem deq_loop {read : U256 → U256} {tail : U256} {c : Nat} {Q : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (hc : c ≤ 16) (n : Nat) :
-    ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat}, k + n = c →
-    storageOf S message.currentTarget = read → Holds M 0 (taken record read k) →
-    M.size % 32 = 0 → deqGas n ≤ g →
-    (∀ M' S' g' ss', Holds M' 0 (taken record read c) →
-      WritesStorage message.currentTarget read S S' → g ≤ g' + deqGas n →
-      Spec fork (At CODE message 301 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, read 2, tail] M' g'
-        S' ss' returnData) Q) →
-    Spec fork (At CODE message 247 [BitVec.ofNat 256 k, BitVec.ofNat 256 c, read 2, tail] M g S
-      ss returnData) Q := by
-  induction n with
-  | zero =>
-    intro S ss M g k hk hread hM hMs hg next
-    rw [Nat.add_zero] at hk
-    subst hk
-    simp only [deqGas] at hg next
-    have heq : equal (BitVec.ofNat 256 k) (BitVec.ofNat 256 k) ≠ 0 := by simp [equal]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    exact next M S _ ss hM (hread ▸ WritesStorage.refl _ _) (by omega)
-  | succ n ih =>
-    intro S ss M g k hk hread hM hMs hg next
-    simp only [deqGas] at hg next
-    refine deq_body hfork (by omega) hc hread hM hMs (by omega) fun M₁ S₁ g₁ ss₁ hM₁ hM₁s hw₁ hg₁ =>
-      ih (by omega) (funext hw₁.1) hM₁ hM₁s (by omega) fun M' S' g' ss' hM' hw' hg' =>
-        next M' S' g' ss' hM' (WritesStorage.trans hw₁ hw')
-          (Nat.le_trans hg₁ (by rw [← Nat.add_assoc]; exact Nat.add_le_add_right hg' _))
-
-/-- At most 16 runs of the loop of the system call take at most 144,030 gas. -/
-private theorem deqGas_le {n : Nat} (hn : n ≤ 16) : deqGas n ≤ 144030 := by
-  have h : ∀ n, deqGas n = 30 + 9000 * n := fun n => by
-    induction n with
-    | zero => rfl
-    | succ n ih => rw [deqGas, ih]; omega
-  rw [h]
-  omega
+/-- At the head of the loop at byte 247, with all `c` records written, the loop leaves at 301. -/
+private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss : Substate}
+    {r2 tail : U256} {Q : Evm fork Nat → Prop} (hg : 30 ≤ g)
+    (next : ∀ g', g ≤ g' + 30 → Spec fork (At CODE message 301
+      [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g' S ss returnData) Q) :
+    Spec fork (At CODE message 247 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S ss
+      returnData) Q := by
+  have heq : equal (BitVec.ofNat 256 c) (BitVec.ofNat 256 c) ≠ 0 := by simp [equal]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  exact next _ (by omega)
 
 /-- From byte 247, with memory empty, the code takes the requests and ends the system call. -/
 private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
@@ -640,8 +564,12 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 16 r ≤ 16 := Nat.min_le_right _ _
   have hdg := deqGas_le hc2
-  refine deq_loop hfork hc2 (numDequeued 16 r) (by omega) hr (holds_empty (Nat.le_refl _)) rfl
-    (by omega) fun M' S' g' ss' hM' hw' hg' => ?_
+  -- Memory holds the records so far, in whole words.
+  refine deq_loop (fun k M => Holds M 0 (taken record r k) ∧ M.size % 32 = 0) deq_exit
+    (fun hk hread hM hg next => deq_body hfork hk hc2 hread hM.1 hM.2 hg
+      fun M' S' g' ss' h1 h2 hw hg' => next M' S' g' ss' ⟨h1, h2⟩ hw hg')
+    (numDequeued 16 r) (by omega) hr ⟨holds_empty (Nat.le_refl _), rfl⟩ (by omega)
+    fun M' S' g' ss' ⟨hM', _⟩ hw' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc
   have hMs := hM'.1
@@ -681,7 +609,7 @@ theorem spec_dequeue (hfork : .shapella ≤ fork)
         (afterSystemCall MAX_EXIT_REQUESTS_PER_BLOCK TARGET_EXIT_REQUESTS_PER_BLOCK message.data
           (storageOf state message.currentTarget))
         state evm.state :=
-  BUILDER_EXIT.spec_dequeue (rest := 295000) systemJumpCode_CODE dequeueStartCode_CODE
+  BUILDER_EXIT_REQUEST.spec_dequeue (rest := 295000) systemJumpCode_CODE dequeueStartCode_CODE
     (fun _ _ _ _ hacc' hr hb hg => deq_rest hfork hstatic hacc' hr hb hdata hg) hfork hcaller hacc
     hbounded (Nat.le_trans (Nat.mul_le_mul_right _ (by decide)) hgas)
 
@@ -709,7 +637,8 @@ theorem systemCall_dequeue {env : BlockEnvironment fork} {block : State.BlockSta
           (storageOf (.ofBlock block) BUILDER_EXIT_CONTRACT_ADDRESS))
         (.ofBlock block) out.state :=
   SystemContract.systemCall_of_writesStorage (P := Bounded) _ _ (Nat.le_trans (by decide) hfork)
-    (fun _ => supportedCode_CODE) hcode BUILDER_EXIT.size_ne_zero BUILDER_EXIT.addedAt
+    (fun _ => supportedCode_CODE) hcode BUILDER_EXIT_REQUEST.size_ne_zero
+    BUILDER_EXIT_REQUEST.addedAt
     delegatedAddress_CODE hbounded
     fun message state substate hcaller htarget hstatic _ hdata' hgas hacc hread => by
       rw [← htarget, ← hdata']

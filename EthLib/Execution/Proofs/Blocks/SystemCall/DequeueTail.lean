@@ -174,6 +174,87 @@ theorem move_then {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : 
 
 end DequeueHeadCode
 
+/-- The last 12 bytes of the system call, the first byte highest, 0 at the size of a record.
+
+They write the excess, reset the count, and return the records. -/
+def DEQUEUE_END_NUMBER : Nat := 0x5b5f555f6001556000025ff3
+
+/-- A code holds the last 12 bytes of the system call from the offset `o`, for records of `size`. -/
+structure DequeueEndCode (code : ByteArray) (o size : Nat) : Prop where
+  size_le : o + 12 ≤ code.size
+  byte : ∀ i (h : o + i < code.size), i < 12 → i ≠ 8 →
+    code[o + i] = NatCode.natByte DEQUEUE_END_NUMBER 12 i
+  -- The slot 1, and the size `size` of a record.
+  push4 : pushData code (o + 4) 1 = BitVec.ofNat 256 1
+  push7 : pushData code (o + 7) 1 = BitVec.ofNat 256 size
+
+namespace DequeueEndCode
+
+/-- A code stored as a number holds the last bytes, but the size, when the check passes. -/
+theorem byte_ofNat {n len o : Nat}
+    (hcheck : holdsExcept n len o DEQUEUE_END_NUMBER 12 [8] = true) :
+    ∀ i (h : o + i < (NatCode.ofNat n len).size), i < 12 → i ≠ 8 →
+      (NatCode.ofNat n len)[o + i] = NatCode.natByte DEQUEUE_END_NUMBER 12 i := by
+  intro i h hi h1
+  exact getElem_of_holdsExcept hcheck h hi (by simpa using h1)
+
+variable {code : ByteArray} {o size : Nat} (hc : DequeueEndCode code o size)
+  {fork : Fork} {message : Message fork} {returnData : ByteArray}
+
+include hc
+
+set_option hygiene false in
+/-- Runs one step of the last bytes, reading them from the facts of `hc` and `hl`. -/
+local macro "end_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push4, hc.push7, ne_eq,
+  Nat.reduceEqDiff, not_false_eq_true, DEQUEUE_END_NUMBER, Nat.add_assoc])
+
+set_option hygiene false in
+/-- Proves a fact about a byte of the last bytes, from the facts of `hc` and `hl`. -/
+local macro "end_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
+  not_false_eq_true, DEQUEUE_END_NUMBER, Nat.add_assoc])
+
+/-- From `o`, the code writes the excess `v`, resets the count, and returns the records. -/
+theorem spec {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
+    {v x : U256} (hfork : .shapella ≤ fork)
+    (hstatic : message.isStatic = false)
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- Memory holds the records, `size` bytes for each of the `x` requests taken.
+    (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
+    (hg : 50000 * storageGasScale fork ≤ g) :
+    Spec fork (At code message o [v, x] M g S ss returnData)
+      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+        (setSlot (setSlot (storageOf S message.currentTarget) 0 v) 1 0) S) := by
+  have hl : ∀ i, i < 12 → o + i < code.size := fun _ h => by have := hc.size_le; omega
+  have hscale := one_le_storageGasScale fork
+  change Spec fork (At code message (o + 0) _ _ _ _ _ _) _
+  end_step
+  end_step
+  refine sstore_then (Nat.le_trans (by decide) hfork) (by end_code) (by end_code) hstatic hacc
+    (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
+  end_step
+  end_step
+  refine sstore_then (Nat.le_trans (by decide) hfork) (by end_code) (by end_code) hstatic hacc₁
+    (by omega) fun S₂ hw₂ _ g₂ ss₂ hg₂ _ => ?_
+  end_step
+  end_step
+  end_step
+  have hle : extendMemory M.size [((0 : U256), mul (BitVec.ofNat 256 size) x)] = ⟨0, 0⟩ :=
+    extendMemory_of_le (by simpa using hM)
+  refine Spec.consequence («return» (by end_code) (by end_code)
+    (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
+  rintro evm ⟨-, herr, hout, -, hst, -⟩
+  refine ⟨by simpa using herr, ?_, ?_⟩
+  · rw [hout, hle]
+    dsimp only
+    rw [memoryExtend_zero]
+    rfl
+  · rw [hst]
+    have hw := WritesStorage.trans hw₁ hw₂
+    rw [show storageOf S₁ message.currentTarget = _ from funext hw₁.1] at hw
+    exact hw
+
+end DequeueEndCode
+
 /-- A code holds the end of the system call from the offset `o`. -/
 structure DequeueTailCode (code : ByteArray) (o target size : Nat) : Prop where
   -- The bytes lie inside the code, and each jump destination fits in two bytes.
@@ -184,12 +265,13 @@ structure DequeueTailCode (code : ByteArray) (o target size : Nat) : Prop where
     code[o + i] = NatCode.natByte DEQUEUE_TAIL_NUMBER 113 i
   -- The first 30 bytes move the head of the queue.
   head : DequeueHeadCode code o
-  -- The inhibitor, and the slot 1 twice.
+  -- The last 12 bytes write the excess, reset the count, and return the records.
+  finish : DequeueEndCode code (o + 101) size
+  -- The inhibitor, and the slot 1.
   --
   -- The bytes fix them; the step tactic reads them as words.
   push33 : pushData code (o + 33) 32 = BitVec.ofNat 256 (2 ^ 256 - 1)
   push75 : pushData code (o + 75) 1 = BitVec.ofNat 256 1
-  push105 : pushData code (o + 105) 1 = BitVec.ofNat 256 1
   -- The other jumps land at `o` plus 74, 95 and 101.
   push68 : pushData code (o + 68) 2 = BitVec.ofNat 256 (o + 74)
   push84 : pushData code (o + 84) 2 = BitVec.ofNat 256 (o + 95)
@@ -202,7 +284,6 @@ structure DequeueTailCode (code : ByteArray) (o target size : Nat) : Prop where
   -- Each is one byte.
   push78 : pushData code (o + 78) 1 = BitVec.ofNat 256 target
   push97 : pushData code (o + 97) 1 = BitVec.ofNat 256 target
-  push108 : pushData code (o + 108) 1 = BitVec.ofNat 256 size
   target_lt : target < 256
   size_lt : size < 256
 
@@ -266,52 +347,13 @@ theorem jump_to {pc k : Nat} {rest : List U256} {memory : ByteArray} {gas : Nat}
 set_option hygiene false in
 /-- Runs one step of the end, reading its bytes from the facts of `hc` and `hl`. -/
 local macro "tail_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push33, hc.push75,
-  hc.push105, hc.push68, hc.push84, hc.push91, hc.push78, hc.push97, hc.push108, ne_eq,
+  hc.push68, hc.push84, hc.push91, hc.push78, hc.push97, ne_eq,
   Nat.reduceEqDiff, not_false_eq_true, DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
 
 set_option hygiene false in
 /-- Proves a fact about a byte of the end, from the facts of `hc` and `hl`. -/
 local macro "tail_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
-
-/-- From `o + 101`, the code writes the excess `v`, resets the count, and returns the records. -/
-theorem spec_end {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
-    {v x : U256} (hfork : .shapella ≤ fork)
-    (hstatic : message.isStatic = false)
-    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    -- Memory holds the records, `size` bytes for each of the `x` requests taken.
-    (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
-    (hg : 50000 * storageGasScale fork ≤ g) :
-    Spec fork (At code message (o + 101) [v, x] M g S ss returnData)
-      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
-        (setSlot (setSlot (storageOf S message.currentTarget) 0 v) 1 0) S) := by
-  have hl : ∀ i, i < 113 → o + i < code.size := fun _ h => hc.lt_size h
-  have hscale := one_le_storageGasScale fork
-  tail_step
-  tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-    (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
-  tail_step
-  tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc₁
-    (by omega) fun S₂ hw₂ _ g₂ ss₂ hg₂ _ => ?_
-  tail_step
-  tail_step
-  tail_step
-  have hle : extendMemory M.size [((0 : U256), mul (BitVec.ofNat 256 size) x)] = ⟨0, 0⟩ :=
-    extendMemory_of_le (by simpa using hM)
-  refine Spec.consequence («return» (by tail_code) (by tail_code)
-    (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
-  rintro evm ⟨-, herr, hout, -, hst, -⟩
-  refine ⟨by simpa using herr, ?_, ?_⟩
-  · rw [hout, hle]
-    dsimp only
-    rw [memoryExtend_zero]
-    rfl
-  · rw [hst]
-    have hw := WritesStorage.trans hw₁ hw₂
-    rw [show storageOf S₁ message.currentTarget = _ from funext hw₁.1] at hw
-    exact hw
 
 /-- From `o + 74`, the code computes the new excess from the previous excess `p` and the count.
 
@@ -380,7 +422,7 @@ theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p :
     tail_step
     rw [hsub (by omega)]
     simp only [hgt, ite_true]
-    exact Spec.consequence (hc.spec_end hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
+    exact Spec.consequence (hc.finish.spec hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
       (post _)
   · have hz : greaterThan (BitVec.ofNat 256 (p + n)) (BitVec.ofNat 256 target) = 0 := by
       simp [greaterThan, Nat.mod_eq_of_lt hp, Nat.mod_eq_of_lt (by omega : target < 2 ^ 256),
@@ -395,7 +437,7 @@ theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p :
     refine Triple.seq (hc.jump_to (k := 101) (by decide) hc.dest101 (by tail_code)
       (by tail_code) (by omega)) ?_
     simp only [hgt, ite_false]
-    exact Spec.consequence (hc.spec_end hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
+    exact Spec.consequence (hc.finish.spec hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
       (post _)
 
 /-- From `o + 29`, the code updates the excess for the target per block, and resets the count.

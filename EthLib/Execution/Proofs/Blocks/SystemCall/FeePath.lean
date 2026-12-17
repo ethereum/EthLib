@@ -65,14 +65,8 @@ structure FeePathCode (code : ByteArray) (system fraction revert size : Nat) : P
   -- The loop of the fee runs from byte 69, and byte 136 is a valid jump destination.
   loop : FeeLoopCode code 0
   dest136 : isValidJumpDest (validJumpDestinations code) 136 = true
-  -- From `revert`, JUMPDEST, PUSH0, PUSH0 and REVERT, where a jump may land.
-  revert_lt : revert < 2 ^ 16
-  revert_end : revert + 3 < code.size
-  dest_revert : isValidJumpDest (validJumpDestinations code) revert = true
-  revert0 : code[revert]'(by omega) = 0x5b
-  revert1 : code[revert + 1]'(by omega) = 0x5f
-  revert2 : code[revert + 1 + 1]'(by omega) = 0x5f
-  revert3 : code[revert + 1 + 2]'(by omega) = 0xfd
+  -- From `revert`, the code reverts with no output.
+  rev : RevertCode code revert
 
 namespace FeePathCode
 
@@ -114,29 +108,6 @@ theorem systemJump : SystemJumpCode code 1 system := by
     by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER], hc.push23,
     by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER],
     hc.dest_system⟩
-
-/-- From `revert`, the code reverts with no output and keeps the state. -/
-theorem revert_run {stack : List U256} (hfork : .shapella ≤ fork) (hstack : stack.length ≤ 6)
-    (hgas : 10 ≤ gas) :
-    Spec fork (At code message revert stack .empty gas state substate returnData)
-      (Answer state none) := by
-  have := hc.revert_end
-  refine Triple.seq (jumpdest (by omega) hc.revert0 (by omega)) ?_
-  exact revertEmpty hfork (by omega) hc.revert1 hc.revert2 hc.revert3
-    (by simp only [STACK_LIMIT]; omega) (by omega)
-
-/-- JUMPI to `revert`, on a condition that is not 0, reverts with no output. -/
-theorem jumpi_revert {pc : Nat} {condition : U256} {rest : List U256} (hfork : .shapella ≤ fork)
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x57) (hcond : condition ≠ 0)
-    (hstack : rest.length ≤ 6) (hgas : 20 ≤ gas) :
-    Spec fork (At code message pc (BitVec.ofNat 256 revert :: condition :: rest) .empty gas state
-      substate returnData) (Answer state none) := by
-  have hr : (BitVec.ofNat 256 revert).toNat = revert := by
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := hc.revert_lt; omega)]
-  refine Triple.seq (jumpi_taken hlt hbyte (by omega) hcond (by rw [hr]; exact hc.dest_revert))
-    ?_
-  rw [hr]
-  exact hc.revert_run hfork hstack (by omega)
 
 /-- A call from another address reaches byte 113 with the fee, or reverts under the inhibitor. -/
 theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
@@ -200,7 +171,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
   by_cases hinh : x = EXCESS_INHIBITOR
   · have hz : equal (BitVec.ofNat 256 (2 ^ 256 - 1)) x ≠ 0 := by simp [equal, hinh, hw]
     simp only [Nat.reducePow, Nat.reduceSub] at hz
-    refine Spec.consequence (hc.jumpi_revert hfork (hl 68 (by decide))
+    refine Spec.consequence (hc.rev.jumpi hfork (hl 68 (by decide))
       (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]) hz
       (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
     exact hrev (hx.trans hinh) evm
@@ -245,8 +216,6 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
       -- Its state reads as the state it starts from.
       (Answer state (c.getFeeResult (storageOf state message.currentTarget) message.data
         message.value)) := by
-  have hexcess : ∀ read, c.fee read = getFee c.minFee c.feeFraction c.feeFraction_pos (read 0) :=
-    hexcess
   have hb := hc.byte
   have hl : ∀ i, i < 143 → i < c.code.size := fun _ h => hc.lt_size h
   have hsz := hc.size_lt
@@ -298,7 +267,7 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
         · simp only [getFeeResult, feeResult, hexcess, getFee, hmin, hinh, ite_false, h0, hv,
             and_self, ite_true, Option.map_some]
           exact hread _ _ h
-      · refine Spec.consequence (hc.jumpi_revert hfork (hl 129 (by decide))
+      · refine Spec.consequence (hc.rev.jumpi hfork (hl 129 (by decide))
           (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]) hv
           (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
         simp only [getFeeResult, feeResult, hv, and_false, ite_false]
@@ -308,7 +277,7 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
         have := congrArg BitVec.toNat e
         simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbound] at this
         exact h0 this
-      refine Spec.consequence (hc.jumpi_revert hfork (hl 124 (by decide))
+      refine Spec.consequence (hc.rev.jumpi hfork (hl 124 (by decide))
         (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]) hnz
         (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
       simp only [getFeeResult, feeResult, h0, false_and, ite_false]
@@ -337,8 +306,6 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
       if c.pays (storageOf state message.currentTarget) message.value then P evm
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
       else Answer state none evm := by
-  have hexcess : ∀ read, c.fee read = getFee c.minFee c.feeFraction c.feeFraction_pos (read 0) :=
-    hexcess
   have hb := hc.byte
   have hl : ∀ i, i < 143 → i < c.code.size := fun _ h => hc.lt_size h
   have hz : equal (BitVec.ofNat 256 c.inputSize) (BitVec.ofNat 256 message.data.size) ≠ 0 := by
@@ -391,7 +358,7 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
         rw [ite_eq_left (by omega)]
         decide
       simp only [hp, decide_false]
-      refine Spec.consequence (hc.jumpi_revert hfork (hl 142 (by decide))
+      refine Spec.consequence (hc.rev.jumpi hfork (hl 142 (by decide))
         (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]) hlt
         (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
       exact h.of_readsAs ((TransactionState.ReadsAs.refl _).recordStorageRead _ _)

@@ -39,7 +39,7 @@ def effectiveExcess (target : Nat) (read : U256 → U256) : Nat :=
   (read 0).toNat + ((read 1).toNat - target)
 
 /-- The fee to add a request with the storage `read`, or none while the inhibitor holds. -/
-def fee (target : Nat) (read : U256 → U256) : Option Nat :=
+def countedFee (target : Nat) (read : U256 → U256) : Option Nat :=
   if read 0 = EXCESS_INHIBITOR then none
   else some (fakeExponential MIN_REQUEST_FEE (effectiveExcess target read)
     REQUEST_FEE_UPDATE_FRACTION (by decide))
@@ -68,18 +68,6 @@ open EthLib.Base (Fork)
 open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract
-open EthLib.Execution.Fees.BlobBaseFee (accum)
-
-/-- An excess whose loop of the fee fits in words is below `2^256`. -/
-theorem lt_of_feeFits {x m : Nat} (h : FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDATE_FRACTION x m) :
-    x < 2 ^ 256 := by
-  obtain ⟨h1, -, -, h4⟩ := h
-  cases m with
-  | zero => simp [accum, MIN_REQUEST_FEE, REQUEST_FEE_UPDATE_FRACTION] at h1
-  | succ m =>
-    have := h4 0 (by omega)
-    simp only [accum, MIN_REQUEST_FEE, REQUEST_FEE_UPDATE_FRACTION] at this
-    omega
 
 /-- Bytes 26 to 158 of the path of a call from another address, 0 at each constant. -/
 def BUILDER_FEE_NUMBER : Nat :=
@@ -120,16 +108,11 @@ structure BuilderFeeCode (code : ByteArray) (o target revert size : Nat) : Prop 
   push63 : pushData code (o + 63) 2 = BitVec.ofNat 256 revert
   push143 : pushData code (o + 143) 2 = BitVec.ofNat 256 revert
   push148 : pushData code (o + 148) 2 = BitVec.ofNat 256 revert
-  revert_lt : revert < 2 ^ 16
-  revert_end : revert + 3 < code.size
-  dest_revert : isValidJumpDest (validJumpDestinations code) revert = true
-  revert0 : code[revert]'(by omega) = 0x5b
-  revert1 : code[revert + 1]'(by omega) = 0x5f
-  revert2 : code[revert + 1 + 1]'(by omega) = 0x5f
-  revert3 : code[revert + 1 + 2]'(by omega) = 0xfd
+  rev : RevertCode code revert
 
 /-- The state after the reads of slot 0, then slot 1, of the contract at `target`. -/
-abbrev readTwo (S : TransactionState) (target : EthLib.Base.Address) : TransactionState :=
+abbrev readExcessAndCount (S : TransactionState) (target : EthLib.Base.Address) :
+    TransactionState :=
   (S.recordStorageRead target (U256.toBeBytes 0)).recordStorageRead target (U256.toBeBytes 1)
 
 namespace BuilderFeeCode
@@ -163,29 +146,6 @@ theorem toNat_dest {k : Nat} (hk : k ≤ 158) : (BitVec.ofNat 256 (o + k)).toNat
   have := hc.dest_lt
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
 
-/-- From `revert`, the code reverts with no output and keeps the state. -/
-theorem revert_run {stack : List U256} (hfork : .shapella ≤ fork) (hstack : stack.length ≤ 6)
-    (hgas : 10 ≤ gas) :
-    Spec fork (At code message revert stack .empty gas state substate returnData)
-      (Answer state none) := by
-  have := hc.revert_end
-  refine Triple.seq (jumpdest (by omega) hc.revert0 (by omega)) ?_
-  exact revertEmpty hfork (by omega) hc.revert1 hc.revert2 hc.revert3
-    (by simp only [STACK_LIMIT]; omega) (by omega)
-
-/-- JUMPI to `revert`, on a condition that is not 0, reverts with no output. -/
-theorem jumpi_revert {pc : Nat} {condition : U256} {rest : List U256} (hfork : .shapella ≤ fork)
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x57) (hcond : condition ≠ 0)
-    (hstack : rest.length ≤ 6) (hgas : 20 ≤ gas) :
-    Spec fork (At code message pc (BitVec.ofNat 256 revert :: condition :: rest) .empty gas state
-      substate returnData) (Answer state none) := by
-  have hr : (BitVec.ofNat 256 revert).toNat = revert := by
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := hc.revert_lt; omega)]
-  refine Triple.seq (jumpi_taken hlt hbyte (by omega) hcond (by rw [hr]; exact hc.dest_revert))
-    ?_
-  rw [hr]
-  exact hc.revert_run hfork hstack (by omega)
-
 set_option hygiene false in
 /-- Runs one step of the path, from the facts of `hc` and `hl`. -/
 local macro "fee_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push29, hc.push67,
@@ -208,7 +168,7 @@ theorem fee_loop {S : TransactionState} {ss : Substate} {e m g : Nat} {Q : Evm f
     Spec fork (At code message (o + 87) [BitVec.ofNat 256 e] .empty g S ss returnData) Q := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have he : (BitVec.ofNat 256 e).toNat = e := by
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (lt_of_feeFits hfits)]
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (lt_of_feeFits (by decide) (by decide) hfits)]
   fee_step
   fee_step
   fee_step
@@ -239,7 +199,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
         [BitVec.ofNat 256 (fakeExponential MIN_REQUEST_FEE
           (effectiveExcess target (storageOf state message.currentTarget))
           REQUEST_FEE_UPDATE_FRACTION (by decide))]
-        .empty g (readTwo state message.currentTarget) ss returnData) Q) :
+        .empty g (readExcessAndCount state message.currentTarget) ss returnData) Q) :
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData) Q := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have ht := hc.target_lt
@@ -258,7 +218,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
       rw [ite_eq_left hinh.symm]
       decide
     simp only [Nat.reducePow, Nat.reduceSub] at hz
-    refine Spec.consequence (hc.jumpi_revert hfork (hl 66 (by decide)) (by fee_code) hz
+    refine Spec.consequence (hc.rev.jumpi hfork (hl 66 (by decide)) (by fee_code) hz
       (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
     exact hrev hinh evm (h.of_readsAs ((TransactionState.ReadsAs.refl _).recordStorageRead _ _))
   · have hz : equal (BitVec.ofNat 256 (2 ^ 256 - 1)) (r 0) = 0 := by
@@ -274,7 +234,7 @@ theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fo
     fee_step
     fee_step
     fee_step
-    have hlt := lt_of_feeFits (hfits hinh)
+    have hlt := lt_of_feeFits (by decide) (by decide) (hfits hinh)
     unfold effectiveExcess at hlt hcont
     have ht' : target < 2 ^ 256 := by omega
     by_cases hgt : target < (r 1#256).toNat
@@ -325,8 +285,8 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
       -- The frame returns the fee as a word or reverts with no output.
       --
       -- Its state reads as the state it starts from.
-      (Answer state (feeResult (fee target (storageOf state message.currentTarget)) message.data
-        message.value)) := by
+      (Answer state (feeResult (countedFee target (storageOf state message.currentTarget))
+        message.data message.value)) := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hsz := hc.size_lt
   have hs : equal (BitVec.ofNat 256 size) (BitVec.ofNat 256 message.data.size) = 0 := by
@@ -337,10 +297,11 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
       Nat.mod_eq_of_lt (by omega : size < 2 ^ 256)] at this
     omega
   refine hc.spec_fee hfork hfits (by omega) (fun hinh evm h => ?_) (fun hinh g ss hg _ => ?_)
-  · simp only [feeResult, fee, hinh, ite_true, Option.map_none, ite_self]
+  · simp only [feeResult, countedFee, hinh, ite_true, Option.map_none, ite_self]
     exact h
   · have hread : ∀ result (evm : Evm fork Nat),
-        Answer (readTwo state message.currentTarget) result evm → Answer state result evm :=
+        Answer (readExcessAndCount state message.currentTarget) result evm →
+          Answer state result evm :=
       fun _ _ h => h.of_readsAs
         (((TransactionState.ReadsAs.refl _).recordStorageRead _ _).recordStorageRead _ _)
     fee_step
@@ -361,10 +322,10 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
           (by fee_code) (by fee_code) (by fee_code) (by fee_code) ?_) (fun _ h => h)
           fun evm h => ?_
         · omega
-        · simp only [feeResult, fee, hinh, ite_false, h0, hv, and_self, ite_true,
+        · simp only [feeResult, countedFee, hinh, ite_false, h0, hv, and_self, ite_true,
             Option.map_some]
           exact hread _ _ h
-      · refine Spec.consequence (hc.jumpi_revert hfork (hl 151 (by decide)) (by fee_code) hv
+      · refine Spec.consequence (hc.rev.jumpi hfork (hl 151 (by decide)) (by fee_code) hv
           (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
         simp only [feeResult, hv, and_false, ite_false]
         exact hread _ _ h
@@ -373,7 +334,7 @@ theorem spec_getFee {m : Nat} (hfork : .shapella ≤ fork) (hsize : message.data
         have := congrArg BitVec.toNat e
         simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbound] at this
         exact h0 this
-      refine Spec.consequence (hc.jumpi_revert hfork (hl 146 (by decide)) (by fee_code) hnz
+      refine Spec.consequence (hc.rev.jumpi hfork (hl 146 (by decide)) (by fee_code) hnz
         (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
       simp only [feeResult, h0, false_and, ite_false]
       exact hread _ _ h
@@ -396,7 +357,7 @@ theorem spec_input {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ 
         [BitVec.ofNat 256 (fakeExponential MIN_REQUEST_FEE
           (effectiveExcess target (storageOf state message.currentTarget))
           REQUEST_FEE_UPDATE_FRACTION (by decide))]
-        .empty g (readTwo state message.currentTarget) ss returnData) Q) :
+        .empty g (readExcessAndCount state message.currentTarget) ss returnData) Q) :
     Spec fork (At code message (o + 26) [] .empty gas state substate returnData) Q := by
   have hl : ∀ i, i < 159 → o + i < code.size := fun _ h => by have := hc.size_le; omega
   have hz : equal (BitVec.ofNat 256 size) (BitVec.ofNat 256 message.data.size) ≠ 0 := by
@@ -454,9 +415,10 @@ structure BuilderTailCode (code : ByteArray) (o target size : Nat) : Prop where
     code[o + i] = NatCode.natByte BUILDER_TAIL_NUMBER 124 (i - 29)
   -- The first 30 bytes move the head of the queue.
   head : DequeueHeadCode code o
-  -- The slot 1 twice and the inhibitor twice.
+  -- The last 12 bytes write the excess, reset the count, and return the records.
+  finish : DequeueEndCode code (o + 141) size
+  -- The slot 1 and the inhibitor twice.
   push37 : pushData code (o + 37) 1 = BitVec.ofNat 256 1
-  push145 : pushData code (o + 145) 1 = BitVec.ofNat 256 1
   push41 : pushData code (o + 41) 32 = BitVec.ofNat 256 (2 ^ 256 - 1)
   push108 : pushData code (o + 108) 32 = BitVec.ofNat 256 (2 ^ 256 - 1)
   -- The jumps land at `o` plus 89, 97, 107 and 141.
@@ -472,7 +434,6 @@ structure BuilderTailCode (code : ByteArray) (o target size : Nat) : Prop where
   -- The target twice, and the size of a record, each one byte.
   push79 : pushData code (o + 79) 1 = BitVec.ofNat 256 target
   push99 : pushData code (o + 99) 1 = BitVec.ofNat 256 target
-  push148 : pushData code (o + 148) 1 = BitVec.ofNat 256 size
   target_lt : target < 256
   size_lt : size < 256
 
@@ -507,54 +468,14 @@ theorem toNat_dest {k : Nat} (hk : k ≤ 153) : (BitVec.ofNat 256 (o + k)).toNat
 
 set_option hygiene false in
 /-- Runs one step of the end, reading its bytes from the facts of `hc` and `hl`. -/
-local macro "tail_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push37, hc.push145,
-  hc.push41, hc.push108, hc.push31, hc.push75, hc.push85, hc.push93, hc.push103, hc.push79,
-  hc.push99, hc.push148, ne_eq, Nat.reduceEqDiff, Nat.reduceLeDiff, not_false_eq_true,
-  BUILDER_TAIL_NUMBER, Nat.add_assoc])
+local macro "tail_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push37, hc.push41,
+  hc.push108, hc.push31, hc.push75, hc.push85, hc.push93, hc.push103, hc.push79, hc.push99, ne_eq,
+  Nat.reduceEqDiff, Nat.reduceLeDiff, not_false_eq_true, BUILDER_TAIL_NUMBER, Nat.add_assoc])
 
 set_option hygiene false in
 /-- Proves a fact about a byte of the end, from the facts of `hc` and `hl`. -/
 local macro "tail_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   Nat.reduceLeDiff, not_false_eq_true, BUILDER_TAIL_NUMBER, Nat.add_assoc])
-
-/-- From `o + 141`, the code writes the excess `v`, resets the count, and returns the records. -/
-theorem spec_store {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
-    {v x : U256} (hfork : .shapella ≤ fork)
-    (hstatic : message.isStatic = false)
-    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    -- Memory holds the records, `size` bytes for each of the `x` requests taken.
-    (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
-    (hg : 50000 * storageGasScale fork ≤ g) :
-    Spec fork (At code message (o + 141) [v, x] M g S ss returnData)
-      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
-        (setSlot (setSlot (storageOf S message.currentTarget) 0 v) 1 0) S) := by
-  have hl : ∀ i, i < 153 → o + i < code.size := fun _ h => by have := hc.size_le; omega
-  have hscale := one_le_storageGasScale fork
-  tail_step
-  tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-    (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
-  tail_step
-  tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc₁
-    (by omega) fun S₂ hw₂ _ g₂ ss₂ hg₂ _ => ?_
-  tail_step
-  tail_step
-  tail_step
-  have hle : extendMemory M.size [((0 : U256), mul (BitVec.ofNat 256 size) x)] = ⟨0, 0⟩ :=
-    extendMemory_of_le (by simpa using hM)
-  refine Spec.consequence («return» (by tail_code) (by tail_code)
-    (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
-  rintro evm ⟨-, herr, hout, -, hst, -⟩
-  refine ⟨by simpa using herr, ?_, ?_⟩
-  · rw [hout, hle]
-    dsimp only
-    rw [memoryExtend_zero]
-    rfl
-  · rw [hst]
-    have hw := WritesStorage.trans hw₁ hw₂
-    rw [show storageOf S₁ message.currentTarget = _ from funext hw₁.1] at hw
-    exact hw
 
 /-- From `o + 29`, the code writes the excess of EIP-8282, resets the count, and returns records. -/
 theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
@@ -629,7 +550,7 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
       have hv : nextExcess target message.data r = 0 := by
         simp only [nextExcess, h0, ne_eq, not_true_eq_false, ite_false, hinh, ite_true]
       rw [hv]
-      refine Spec.consequence (hc.spec_store hfork hstatic hacc₂ hM (by omega)) (fun _ h => h) ?_
+      refine Spec.consequence (hc.finish.spec hfork hstatic hacc₂ hM (by omega)) (fun _ h => h) ?_
       rw [hr₂]
       exact post _
     · -- Otherwise the excess is that of EIP-7002.
@@ -688,7 +609,7 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
             Nat.mod_eq_of_lt ht']
           omega
         rw [hsub, ite_eq_left hgt]
-        refine Spec.consequence (hc.spec_store hfork hstatic hacc₂ hM (by omega)) (fun _ h => h)
+        refine Spec.consequence (hc.finish.spec hfork hstatic hacc₂ hM (by omega)) (fun _ h => h)
           ?_
         rw [hr₂]
         exact post _
@@ -705,7 +626,7 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
         refine Triple.seq (jump (hl 96 (by decide)) (by tail_code) (by omega)
           (by rw [hc.toNat_dest (by decide)]; exact hc.dest141)) ?_
         rw [hc.toNat_dest (by decide), ite_eq_right hgt]
-        refine Spec.consequence (hc.spec_store hfork hstatic hacc₂ hM (by omega)) (fun _ h => h)
+        refine Spec.consequence (hc.finish.spec hfork hstatic hacc₂ hM (by omega)) (fun _ h => h)
           ?_
         rw [hr₂]
         exact post _
@@ -725,7 +646,7 @@ theorem spec_excess {S : TransactionState} {ss : Substate} {M : ByteArray} {g : 
       rfl
     simp only [Nat.reducePow, Nat.reduceSub] at hv
     rw [hv, ← hr]
-    exact hc.spec_store hfork hstatic hacc hM (by omega)
+    exact hc.finish.spec hfork hstatic hacc hM (by omega)
 
 /-- From `o`, the code moves the head, writes the excess, and returns the records in memory. -/
 theorem spec_tail {S : TransactionState} {ss : Substate} {M : ByteArray} {g max : Nat}

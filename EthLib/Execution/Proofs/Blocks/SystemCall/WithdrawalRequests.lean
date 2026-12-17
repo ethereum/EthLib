@@ -208,13 +208,14 @@ theorem feePathCode_CODE :
   push139 := by evm_code [CODE, CODE_NUMBER_eq]
   loop := feeLoopCode_CODE
   dest136 := by evm_dest [CODE, CODE_NUMBER_eq]
-  revert_lt := by decide
-  revert_end := by simp [CODE, NatCode.size_ofNat]
-  dest_revert := by evm_dest [CODE, CODE_NUMBER_eq]
-  revert0 := by evm_code [CODE, CODE_NUMBER_eq]
-  revert1 := by evm_code [CODE, CODE_NUMBER_eq]
-  revert2 := by evm_code [CODE, CODE_NUMBER_eq]
-  revert3 := by evm_code [CODE, CODE_NUMBER_eq]
+  rev := {
+    lt := by decide
+    end_lt := by simp [CODE, NatCode.size_ofNat]
+    dest := by evm_dest [CODE, CODE_NUMBER_eq]
+    byte0 := by evm_code [CODE, CODE_NUMBER_eq]
+    byte1 := by evm_code [CODE, CODE_NUMBER_eq]
+    byte2 := by evm_code [CODE, CODE_NUMBER_eq]
+    byte3 := by evm_code [CODE, CODE_NUMBER_eq] }
 
 /-- The code starts its system call from byte 203, for at most 16 requests. -/
 theorem dequeueStartCode_CODE : DequeueStartCode CODE 0xcb MAX_WITHDRAWAL_REQUESTS_PER_BLOCK where
@@ -245,9 +246,13 @@ theorem dequeueTailCode_CODE : DequeueTailCode CODE 387 2 76 where
     push14 := by evm_code [CODE, CODE_NUMBER_eq]
     dest18 := by evm_dest [CODE, CODE_NUMBER_eq]
     dest29 := by evm_dest [CODE, CODE_NUMBER_eq] }
+  finish := {
+    size_le := by simp [CODE, NatCode.size_ofNat]
+    byte := DequeueEndCode.byte_ofNat (by decide +kernel)
+    push4 := by evm_code [CODE, CODE_NUMBER_eq]
+    push7 := by evm_code [CODE, CODE_NUMBER_eq] }
   push33 := by evm_code [CODE, CODE_NUMBER_eq]
   push75 := by evm_code [CODE, CODE_NUMBER_eq]
-  push105 := by evm_code [CODE, CODE_NUMBER_eq]
   push68 := by evm_code [CODE, CODE_NUMBER_eq]
   push84 := by evm_code [CODE, CODE_NUMBER_eq]
   push91 := by evm_code [CODE, CODE_NUMBER_eq]
@@ -256,7 +261,6 @@ theorem dequeueTailCode_CODE : DequeueTailCode CODE 387 2 76 where
   dest101 := by evm_dest [CODE, CODE_NUMBER_eq]
   push78 := by evm_code [CODE, CODE_NUMBER_eq]
   push97 := by evm_code [CODE, CODE_NUMBER_eq]
-  push108 := by evm_code [CODE, CODE_NUMBER_eq]
   target_lt := by decide
   size_lt := by decide
 
@@ -678,50 +682,21 @@ private theorem deq_body {read : U256 → U256} {S : TransactionState} {ss : Sub
   rw [ByteArray.append_assoc] at hR'
   exact hR'
 
-/-- From the head of the loop at byte 225, the loop writes the records from request `k` up to `c`.
-
-It leaves at byte 387, with the records of the first `c` requests in memory. -/
-private theorem deq_loop {read : U256 → U256} {tail : U256} {c : Nat} {Q : Evm fork Nat → Prop}
-    (hfork : .shapella ≤ fork) (hc : c ≤ 16) (n : Nat) :
-    ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat}, k + n = c →
-    storageOf S message.currentTarget = read → Holds M 0 (taken record read k) →
-    M.size % 32 = 0 → deqGas n ≤ g →
-    (∀ M' S' g' ss', Holds M' 0 (taken record read c) →
-      WritesStorage message.currentTarget read S S' → g ≤ g' + deqGas n →
-      Spec fork (At CODE message 387 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, read 2, tail] M' g'
-        S' ss' returnData) Q) →
-    Spec fork (At CODE message 225 [BitVec.ofNat 256 k, BitVec.ofNat 256 c, read 2, tail] M g S
-      ss returnData) Q := by
-  induction n with
-  | zero =>
-    intro S ss M g k hk hread hM hMs hg next
-    rw [Nat.add_zero] at hk
-    subst hk
-    simp only [deqGas] at hg next
-    have heq : equal (BitVec.ofNat 256 k) (BitVec.ofNat 256 k) ≠ 0 := by simp [equal]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    exact next M S _ ss hM (hread ▸ WritesStorage.refl _ _) (by omega)
-  | succ n ih =>
-    intro S ss M g k hk hread hM hMs hg next
-    simp only [deqGas] at hg next
-    refine deq_body hfork (by omega) hc hread hM hMs (by omega) fun M₁ S₁ g₁ ss₁ hM₁ hM₁s hw₁ hg₁ =>
-      ih (by omega) (funext hw₁.1) hM₁ hM₁s (by omega) fun M' S' g' ss' hM' hw' hg' =>
-        next M' S' g' ss' hM' (WritesStorage.trans hw₁ hw')
-          (Nat.le_trans hg₁ (by rw [← Nat.add_assoc]; exact Nat.add_le_add_right hg' _))
-
-/-- At most 16 runs of the loop of the system call take at most 144,030 gas. -/
-private theorem deqGas_le {n : Nat} (hn : n ≤ 16) : deqGas n ≤ 144030 := by
-  have h : ∀ n, deqGas n = 30 + 9000 * n := fun n => by
-    induction n with
-    | zero => rfl
-    | succ n ih => rw [deqGas, ih]; omega
-  rw [h]
-  omega
+/-- At the head of the loop at byte 225, with all `c` records written, the loop leaves at 387. -/
+private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss : Substate}
+    {r2 tail : U256} {Q : Evm fork Nat → Prop} (hg : 30 ≤ g)
+    (next : ∀ g', g ≤ g' + 30 → Spec fork (At CODE message 387
+      [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g' S ss returnData) Q) :
+    Spec fork (At CODE message 225 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S ss
+      returnData) Q := by
+  have heq : equal (BitVec.ofNat 256 c) (BitVec.ofNat 256 c) ≠ 0 := by simp [equal]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  evm_step [CODE, CODE_NUMBER_eq]
+  exact next _ (by omega)
 
 /-- From the head of the loop at byte 225, with memory empty, the code takes the requests.
 
@@ -739,8 +714,12 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 16 r ≤ 16 := Nat.min_le_right _ _
   have hdg := deqGas_le hc2
-  refine deq_loop hfork hc2 (numDequeued 16 r) (by omega) hr (holds_empty (Nat.le_refl _)) rfl
-    (by omega) fun M' S' g' ss' hM' hw' hg' => ?_
+  -- Memory holds the records so far, in whole words.
+  refine deq_loop (fun k M => Holds M 0 (taken record r k) ∧ M.size % 32 = 0) deq_exit
+    (fun hk hread hM hg next => deq_body hfork hk hc2 hread hM.1 hM.2 hg
+      fun M' S' g' ss' h1 h2 hw hg' => next M' S' g' ss' ⟨h1, h2⟩ hw hg')
+    (numDequeued 16 r) (by omega) hr ⟨holds_empty (Nat.le_refl _), rfl⟩ (by omega)
+    fun M' S' g' ss' ⟨hM', _⟩ hw' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc
   have hMs := hM'.1

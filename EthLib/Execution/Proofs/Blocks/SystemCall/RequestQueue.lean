@@ -70,6 +70,23 @@ def FeeFits (factor fraction excess m : Nat) : Prop :=
     -- Each product of an accumulator before step `m` and the excess is below `2^256`.
     fraction * (m + 1) < 2 ^ 256 ∧ ∀ k < m, accum factor excess fraction k * excess < 2 ^ 256
 
+/-- An excess whose loop of the fee fits in words is below `2^256`.
+
+The factor and the fraction are positive, so the first accumulator is positive.
+
+Its product with the excess is below `2^256`. -/
+theorem lt_of_feeFits {factor fraction x m : Nat} (hfactor : 0 < factor) (hfraction : 0 < fraction)
+    (h : FeeFits factor fraction x m) : x < 2 ^ 256 := by
+  obtain ⟨h1, -, -, h4⟩ := h
+  have hpos : 0 < accum factor x fraction 0 := Nat.mul_pos hfactor hfraction
+  cases m with
+  -- The loop cannot stop at step 0, since its first accumulator is not 0.
+  | zero => omega
+  | succ m =>
+    have := h4 0 (by omega)
+    have := Nat.le_mul_of_pos_left x hpos
+    omega
+
 /-! ## The storage
 
 The first four slots hold the counters of the queue:
@@ -275,6 +292,60 @@ structure SystemJumpCode (code : ByteArray) (w system : Nat) : Prop where
   dest_system : isValidJumpDest (validJumpDestinations code) system = true
 
 end SystemJump
+
+/-! ## The revert in the code -/
+
+section Revert
+
+open EthLib.Base (Fork)
+open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
+open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.Blocks.SystemContract (Answer revertEmpty)
+
+/-- A code reverts from `revert`: JUMPDEST, PUSH0, PUSH0 and REVERT, where a jump may land. -/
+structure RevertCode (code : ByteArray) (revert : Nat) : Prop where
+  -- The four bytes lie inside the code, and `revert` fits in two bytes.
+  lt : revert < 2 ^ 16
+  end_lt : revert + 3 < code.size
+  dest : isValidJumpDest (validJumpDestinations code) revert = true
+  byte0 : code[revert]'(by omega) = 0x5b
+  byte1 : code[revert + 1]'(by omega) = 0x5f
+  byte2 : code[revert + 1 + 1]'(by omega) = 0x5f
+  byte3 : code[revert + 1 + 2]'(by omega) = 0xfd
+
+namespace RevertCode
+
+variable {code : ByteArray} {revert : Nat} (hc : RevertCode code revert)
+  {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
+  {substate : Substate} {returnData : ByteArray}
+
+include hc
+
+/-- From `revert`, the code reverts with no output and keeps the state. -/
+theorem run {stack : List U256} (hfork : .shapella ≤ fork) (hstack : stack.length ≤ 6)
+    (hgas : 10 ≤ gas) :
+    Spec fork (At code message revert stack .empty gas state substate returnData)
+      (Answer state none) := by
+  have := hc.end_lt
+  refine Triple.seq (jumpdest (by omega) hc.byte0 (by omega)) ?_
+  exact revertEmpty hfork (by omega) hc.byte1 hc.byte2 hc.byte3
+    (by simp only [STACK_LIMIT]; omega) (by omega)
+
+/-- JUMPI to `revert`, on a condition that is not 0, reverts with no output. -/
+theorem jumpi {pc : Nat} {condition : U256} {rest : List U256} (hfork : .shapella ≤ fork)
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x57) (hcond : condition ≠ 0)
+    (hstack : rest.length ≤ 6) (hgas : 20 ≤ gas) :
+    Spec fork (At code message pc (BitVec.ofNat 256 revert :: condition :: rest) .empty gas state
+      substate returnData) (Answer state none) := by
+  have hr : (BitVec.ofNat 256 revert).toNat = revert := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := hc.lt; omega)]
+  refine Triple.seq (jumpi_taken hlt hbyte (by omega) hcond (by rw [hr]; exact hc.dest)) ?_
+  rw [hr]
+  exact hc.run hfork hstack (by omega)
+
+end RevertCode
+
+end Revert
 
 /-! ## The loop of the fee in the code -/
 
@@ -746,6 +817,65 @@ def deqGas : Nat → Nat
   | 0 => 30
   | n + 1 => deqGas n + 9000
 
+/-- The bound on the gas of the dequeue loop with `n` runs left is `30 + 9000 * n`. -/
+theorem deqGas_eq (n : Nat) : deqGas n = 30 + 9000 * n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [deqGas, ih]; omega
+
+/-- At most `max` runs of the dequeue loop take at most `30 + 9000 * max` gas. -/
+theorem deqGas_le {n max : Nat} (hn : n ≤ max) : deqGas n ≤ 30 + 9000 * max := by
+  rw [deqGas_eq]
+  omega
+
+/-- From the head of a dequeue loop at `head`, the loop writes the records from `k` up to `c`.
+
+Each run writes one record, by `body`, and the loop leaves at `exit` once `k` reaches `c`.
+
+The predicate `Mem k M` says what the memory `M` holds after `k` records. -/
+theorem deq_loop {fork : Fork} {code : ByteArray} {message : Message fork} {returnData : ByteArray}
+    {head exit c : Nat} {read : U256 → U256} {r2 tail : U256} {Q : Evm fork Nat → Prop}
+    (Mem : Nat → ByteArray → Prop)
+    -- With `c` records written, the loop leaves for at most 30 gas.
+    (leave : ∀ {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
+      {Q' : Evm fork Nat → Prop}, 30 ≤ g →
+      (∀ g', g ≤ g' + 30 → Spec fork (At code message exit
+        [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g' S ss returnData) Q') →
+      Spec fork (At code message head [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S
+        ss returnData) Q')
+    -- Otherwise one run writes record `k` for at most 9,000 gas, and only reads the storage.
+    (body : ∀ {k : Nat} {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
+      {Q' : Evm fork Nat → Prop}, k < c → storageOf S message.currentTarget = read → Mem k M →
+      9000 ≤ g →
+      (∀ M' S' g' ss', Mem (k + 1) M' → WritesStorage message.currentTarget read S S' →
+        g ≤ g' + 9000 → Spec fork (At code message head
+          [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, r2, tail] M' g' S' ss' returnData) Q') →
+      Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S
+        ss returnData) Q')
+    (n : Nat) :
+    ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat}, k + n = c →
+    storageOf S message.currentTarget = read → Mem k M → deqGas n ≤ g →
+    (∀ M' S' g' ss', Mem c M' → WritesStorage message.currentTarget read S S' →
+      g ≤ g' + deqGas n →
+      Spec fork (At code message exit [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M' g'
+        S' ss' returnData) Q) →
+    Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S ss
+      returnData) Q := by
+  induction n with
+  | zero =>
+    intro S ss M g k hk hread hM hg next
+    rw [Nat.add_zero] at hk
+    subst hk
+    simp only [deqGas] at hg next
+    exact leave hg fun g' hg' => next M S g' ss hM (hread ▸ WritesStorage.refl _ _) hg'
+  | succ n ih =>
+    intro S ss M g k hk hread hM hg next
+    simp only [deqGas] at hg next
+    refine body (by omega) hread hM (by omega) fun M₁ S₁ g₁ ss₁ hM₁ hw₁ hg₁ =>
+      ih (by omega) (funext hw₁.1) hM₁ (by omega) fun M' S' g' ss' hM' hw' hg' =>
+        next M' S' g' ss' hM' (WritesStorage.trans hw₁ hw')
+          (Nat.le_trans hg₁ (by rw [← Nat.add_assoc]; exact Nat.add_le_add_right hg' _))
+
 /-- What a stopped frame holds at the end of the system call, from the state `S`.
 
 It stops with no error, returns `size` bytes of the memory `M`, and holds the storage `store`. -/
@@ -796,6 +926,70 @@ theorem byteAtOrZero_wordBytes_and (v : U256) {i : Nat} (hi : i < 16) :
       rw [show 31 - i = 16 + (15 - i) by omega, Nat.pow_add],
     ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul, key]
 
+/-- The mask of the code keeps the first 16 bytes of a word. -/
+theorem extract_wordBytes_and (v : U256) :
+    (wordBytes (bitwiseAnd
+      0xffffffffffffffffffffffffffffffff00000000000000000000000000000000#256 v)).extract 0 16 =
+      (wordBytes v).extract 0 16 := by
+  refine EthLib.Base.eq_of_byteAtOrZero (by simp [size_wordBytes]) fun j => ?_
+  rw [byteAtOrZero_extract, byteAtOrZero_extract, size_wordBytes, size_wordBytes]
+  split
+  · exact byteAtOrZero_wordBytes_and v (by omega)
+  · rfl
+
+/-- The three words that start a record, after the bytes `pre` from offset 0.
+
+Each write starts where the bytes before it end, so it overwrites the tail of the word before. -/
+theorem holds_recordHead {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat} {v₀ v₁ v₂ : U256}
+    (hpre : Holds M 0 pre) (hoff : pre.size = off)
+    -- The first word holds the address in its first 20 bytes.
+    (hM₁ : M₁ = memoryWrite (memoryExtend M e₁) off (wordBytes (bitwiseShl 96#256 v₀)))
+    -- The second holds the first 32 bytes of the key, and the third the rest from its start.
+    (hM₂ : M₂ = memoryWrite (memoryExtend M₁ e₂) (off + 20) (wordBytes v₁))
+    (hM₃ : M₃ = memoryWrite (memoryExtend M₂ e₃) (off + 52) (wordBytes v₂))
+    (h₁ : off + 32 ≤ M.size + e₁) (h₂ : off + 20 + 32 ≤ M₁.size + e₂)
+    (h₃ : off + 52 + 32 ≤ M₂.size + e₃) :
+    -- Memory then holds `pre`, the address, the second word and the first 16 bytes of the third.
+    Holds M₃ 0 (pre ++ ((wordBytes v₀).extract 12 32 ++ wordBytes v₁ ++
+      (wordBytes v₂).extract 0 16)) := by
+  have s := size_wordBytes
+  have w₁ : off + (wordBytes (bitwiseShl 96#256 v₀)).size ≤ M.size + e₁ := by rw [s]; exact h₁
+  have w₂ : off + 20 + (wordBytes v₁).size ≤ M₁.size + e₂ := by rw [s]; omega
+  have w₃ : off + 52 + (wordBytes v₂).size ≤ M₂.size + e₃ := by rw [s]; omega
+  -- The address is the last 20 bytes of the first word, shifted to its start.
+  have hA₁ : Holds M₁ off ((wordBytes v₀).extract 12 32) := by
+    have hw := hM₁ ▸ holds_extend_write w₁
+    have hfit : off + ((wordBytes v₀).extract 12 32).size ≤ M₁.size := by
+      have := hw.1
+      simp only [s, ByteArray.size_extract] at this ⊢
+      omega
+    refine Holds.of_byteAtOrZero hfit fun i hi => ?_
+    simp only [ByteArray.size_extract, s] at hi
+    rw [hw.byteAtOrZero_eq (by rw [s]; omega), byteAtOrZero_wordBytes_shl v₀ (by omega),
+      byteAtOrZero_extract, s, ite_eq_left (by omega)]
+  have hsA : ((wordBytes v₀).extract 12 32).size = 20 := by simp [s]
+  -- Each later write starts past the bytes before it, so it keeps them.
+  have hA₃ : Holds M₃ off ((wordBytes v₀).extract 12 32) :=
+    hM₃ ▸ Holds.extend_write (hM₂ ▸ Holds.extend_write hA₁ w₂ (by omega)) w₃ (by omega)
+  have hB₃ : Holds M₃ (off + 20) (wordBytes v₁) :=
+    hM₃ ▸ Holds.extend_write (hM₂ ▸ holds_extend_write w₂) w₃ (by rw [s]; omega)
+  have hC₃ : Holds M₃ (off + 52) ((wordBytes v₂).extract 0 16) := by
+    have hw := hM₃ ▸ holds_extend_write w₃
+    have hfit : off + 52 + ((wordBytes v₂).extract 0 16).size ≤ M₃.size := by
+      have := hw.1
+      simp only [s, ByteArray.size_extract] at this ⊢
+      omega
+    refine Holds.of_byteAtOrZero hfit fun i hi => ?_
+    simp only [ByteArray.size_extract, s] at hi
+    rw [hw.byteAtOrZero_eq (by rw [s]; omega), byteAtOrZero_extract, s, ite_eq_left (by omega),
+      Nat.zero_add]
+  have hP₃ : Holds M₃ 0 pre := hM₃ ▸ Holds.extend_write
+    (hM₂ ▸ Holds.extend_write (hM₁ ▸ Holds.extend_write hpre w₁ (by omega)) w₂ (by omega)) w₃
+    (by omega)
+  have hR := (Holds.append hA₃ (by rw [hsA]; exact hB₃)).append
+    (by rw [ByteArray.size_append, hsA, s]; exact hC₃)
+  exact Holds.append hP₃ (by rw [Nat.zero_add, hoff]; exact hR)
+
 /-- The memory of a log of the caller and the input.
 
 A word with the caller in its first 20 bytes is written at offset 0.
@@ -815,8 +1009,8 @@ theorem log_memory {c : U256} {data : ByteArray} {n e : Nat}
       ((wordBytes c).extract 12 32) := by
     refine Holds.of_byteAtOrZero (by simp [hs]; omega) fun i hi => ?_
     simp only [ByteArray.size_extract, size_wordBytes] at hi
-    rw [Nat.zero_add, byteAtOrZero_memoryExtend, byteAtOrZero_wordBytes_shl c (by omega), byteAtOrZero_extract,
-      size_wordBytes, ite_eq_left (by omega)]
+    rw [Nat.zero_add, byteAtOrZero_memoryExtend, byteAtOrZero_wordBytes_shl c (by omega),
+      byteAtOrZero_extract, size_wordBytes, ite_eq_left (by omega)]
   have hw : 20 + data.size ≤ (memoryExtend (wordBytes (bitwiseShl 96#256 c)) e).size := by
     rw [hs]; omega
   have h := (hA.memoryWrite_of_disjoint hw (by simp [size_wordBytes])).append
@@ -900,7 +1094,7 @@ theorem addedAt : Precompiles.addedAt c.entry.address.toU256.toNat = none :=
   SystemContract.addedAt_of_mem_SYSTEM_CONTRACTS c.mem
 
 /-- The fee of the contract is that of EIP-7002, from the stored excess alone. -/
-def FeeOfExcess : Prop :=
+abbrev FeeOfExcess : Prop :=
   ∀ read, c.fee read = getFee c.minFee c.feeFraction c.feeFraction_pos (read 0)
 
 /-- What a call with the input `input` and the value `value` gets, when it adds no request. -/
