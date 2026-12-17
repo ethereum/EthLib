@@ -541,7 +541,7 @@ theorem ChainCharge.zero
     (slashed : slashedBalanceSum state ≤ start.slashed)
     -- Each validator has a balance.
     (matched : BalancesMatch state)
-    -- The effective balances are within the budget, which the potential counts.
+    -- The effective balances are within the budget.
     (budgeted : effectiveBalanceSum state ≤ budget) :
     -- With no block, no whistleblower reward and no rise of the slashed balances, the charge holds.
     ChainCharge start step budget startEpoch 0 state 0 0 := by
@@ -637,7 +637,7 @@ theorem ChainHolds.run
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     -- The state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks state)
-    -- The current epoch is at most the last epoch of the chain.
+    -- The current epoch is at most the first epoch of the chain plus `epochs`.
     (counted : (getCurrentEpoch state).toNat ≤ startEpoch + epochs) :
     -- The conditions of a run hold, raised by the blocks so far and the epochs since the first.
     RunConditions preset config
@@ -972,7 +972,7 @@ private theorem ChainHolds.of_processUpgrades
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
-    -- The current epoch is at most the last epoch of the chain.
+    -- The current epoch is at most the first epoch of the chain plus `epochs`.
     (counted : (getCurrentEpoch forked.state).toNat ≤ startEpoch + epochs)
     -- The state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks forked.state)
@@ -1090,7 +1090,7 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
     (sized : .glamsterdam ≤ forked.fork → Serialization.Ssz.SszType.Sized forked.state)
     -- The epoch of the next slot is at most the first epoch of the chain plus the epochs.
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
-    -- At the end of an epoch, the signers hold at most the active balance, at every epoch.
+    -- If the slot ends an epoch, the signers there hold at most the active balance.
     (signers : (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
     -- At the end of an epoch, the draws of the epoch transition end.
@@ -1105,7 +1105,6 @@ theorem ChainHolds.advanceSlotAcross_exists_ok
       (getCurrentEpoch forked.state).toNat ≤ preset.epochLimitBeforeAltair) :
     -- The slot and the upgrades due succeed.
     ∃ next, advanceSlotAcross config checks forked = .ok next := by
-  -- Blocks carry attestations, so the bound on the signers is a hypothesis at every epoch.
   have started := holds.started
   have stateEpoch := getCurrentEpoch_toNat forked.state
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by

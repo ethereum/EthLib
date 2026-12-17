@@ -153,11 +153,11 @@ private theorem processAttestation_lists
       pending.inclusionDelay = state.slot - attestation.data.slot ∧
       -- Its proposer is the proposer of the state.
       getBeaconProposerIndex state = .ok pending.proposerIndex ∧
-      -- Each one of the previous epoch was there, or is the new one with its target there.
+      -- Each one of the previous epoch was there, or is the new one, aimed at the previous epoch.
       (∀ other ∈ (after.previousEpochAttestations before).data,
         other ∈ (state.previousEpochAttestations before).data ∨
           other = pending ∧ attestation.data.target.epoch = getPreviousEpoch state) ∧
-      -- Each one of the current epoch was there, or is the new one with its target there.
+      -- Each one of the current epoch was there, or is the new one, aimed at the current epoch.
       ∀ other ∈ (after.currentEpochAttestations before).data,
         other ∈ (state.currentEpochAttestations before).data ∨
           other = pending ∧ attestation.data.target.epoch = getCurrentEpoch state := by
@@ -370,11 +370,11 @@ theorem processBlock_pending {block : BeaconBlock preset fork}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The pending attestations of `state` are well formed and resolved.
     (wellFormed : PendingWellFormed state) (resolved : PendingResolved state)
-    -- They are votes of their signers, and the early justified checkpoints are equal.
+    -- Their targets and sources match the epoch of their list, and the early checkpoints are equal.
     (voted : PendingVoted Set.univ state) (early : JustifiedEarly state)
     -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
-    -- The pending attestations of `after` are well formed, resolved and votes of their signers.
+    -- The pending attestations of `after` are well formed and resolved, with matching links.
     PendingWellFormed after ∧ PendingResolved after ∧ PendingVoted Set.univ after ∧
       -- At every fork, the early justified checkpoints stay equal.
       JustifiedEarly after := by
@@ -400,12 +400,12 @@ theorem stateTransitionAcross_pending
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The pending attestations of `forked` are well formed and resolved.
     (wellFormed : PendingWellFormed forked.state) (resolved : PendingResolved forked.state)
-    -- They are votes of their signers, and the early justified checkpoints are equal.
+    -- Their targets and sources match the epoch of their list, and the early checkpoints are equal.
     (voted : PendingVoted Set.univ forked.state) (early : JustifiedEarly forked.state)
     -- The transition with the block, across the upgrades on the way, gives `after`.
     (computed :
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
-    -- The pending attestations of `after` are well formed, resolved and votes of their signers.
+    -- The pending attestations of `after` are well formed and resolved, with matching links.
     PendingWellFormed after ∧ PendingResolved after ∧ PendingVoted Set.univ after ∧
       -- At every fork, the early justified checkpoints stay equal.
       JustifiedEarly after := by

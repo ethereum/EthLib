@@ -45,7 +45,7 @@ theorem computeSlotProposer_ok {state : BeaconState preset fork}
     -- Some candidate names a validator whose effective balance is at the cap.
     (full : ∃ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat = drawCap preset fork)
-    -- At most `2^40` candidates keep the shuffle in range.
+    -- There are at most `2^40` candidates, which keeps the shuffle in range.
     (few : indices.size ≤ 2 ^ 40) :
     -- The draw of the proposer succeeds.
     ∃ proposer, computeSlotProposer state indices seed = .ok proposer := by
@@ -92,7 +92,6 @@ theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epo
     (few : state.validators.data.size ≤ 2 ^ 40) :
     -- The draws of the proposers of the epoch end.
     ProposersDrawEnd state epoch := by
-  -- From Gloas, a slashed validator is no candidate.
   intro seed _ slot _
   have checked := getActiveValidatorIndicesChecked_of_size_le (state := state) (by omega) epoch
   have lengthLe := length_getActiveValidatorIndices_le state epoch
@@ -124,6 +123,7 @@ theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epo
         ((mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mpr ⟨_, read, active⟩)
     refine ⟨UInt64.ofNat position, ?_, _, by unfold getValidator; rw [read], atCap⟩
     unfold proposerCandidates
+    -- From Gloas the candidates leave out slashed validators, and this one is not slashed.
     split
     · next gloas =>
       refine Array.mem_filter.mpr ⟨listed, ?_⟩

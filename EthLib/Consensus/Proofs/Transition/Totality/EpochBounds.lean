@@ -223,13 +223,15 @@ private theorem history_cut
     ∃ before mid, action config checks .history before = .ok mid ∧
       -- The steps before do not raise the sum of the slashed balances.
       slashedBalanceSum before ≤ slashedBalanceSum state ∧
-      -- The steps before keep the historical roots and summaries.
+      -- The steps before keep the historical roots.
       before.historicalRoots = state.historicalRoots ∧
+      -- The steps before keep the historical summaries.
       before.historicalSummaries = state.historicalSummaries ∧
       -- The steps after keep the slashed balances.
       after.slashings = mid.slashings ∧
-      -- The steps after keep the historical roots and summaries.
+      -- The steps after keep the historical roots.
       after.historicalRoots = mid.historicalRoots ∧
+      -- The steps after keep the historical summaries.
       after.historicalSummaries = mid.historicalSummaries := by
   obtain ⟨before, mid, head, historyOk, tail⟩ := processEpoch_cut .history computed
   obtain ⟨summed, roots, summaries⟩ := head.transport

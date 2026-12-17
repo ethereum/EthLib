@@ -121,7 +121,7 @@ theorem potentialRise_operations
         slashingsDone = .ok attested ∧
       -- The slashings bring only their share of the new slashed balances.
       PotentialRise epoch 0 input slashingsDone ∧
-      -- The rest brings the deposits before Heze, and the requests from Electra and before Gloas.
+      -- The rest brings deposits before Heze, and deposit requests from Electra and before Gloas.
       PotentialRise epoch
         ((if before : fork < .hegota then
           ((body.deposits before).data.toList.map (·.data.amount.toNat)).sum else 0) +
@@ -207,7 +207,6 @@ theorem processBlock_supplyPotential_le {engine : ExecutionEngine preset fork}
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
         -- The sync aggregate pays at most its own bound.
         syncRewardCap preset state := by
-  -- Those amounts are the bound of a block on the rise of the supply.
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   have started := OperationsInput.of_run run.input
   obtain ⟨proposersDone, first, attested, proposersOk, slashingsOk, attestedOk, slashed,

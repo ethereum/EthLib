@@ -62,7 +62,7 @@ private theorem updateInactivityScore_exists_ok
     {leaking : Bool} (scores : InactivityScores preset fork) (index : ValidatorIndex)
     -- The index is within the scores.
     (inside : index.toNat < scores.data.size)
-    -- Its score plus `INACTIVITY_SCORE_BIAS` stays below `2^64`.
+    -- Its score plus `INACTIVITY_SCORE_BIAS` is below `2^64`.
     (fits : scores.data[index.toNat].toNat + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64) :
     -- The update of the score at that index succeeds with some `next`.
     ∃ next, updateInactivityScore config (.ok hit) (.ok leaking) scores index = .ok next ∧
@@ -90,7 +90,7 @@ private theorem foldlM_updateInactivityScore_exists_ok
     ∀ (indices : List ValidatorIndex) (scores : InactivityScores preset fork),
       -- The indices are distinct.
       (indices.map UInt64.toNat).Nodup →
-      -- Each index is within the scores, and its score plus the bias stays below `2^64`.
+      -- Each index is within the scores, and its score plus the bias is below `2^64`.
       (∀ index ∈ indices, ∃ inside : index.toNat < scores.data.size,
         scores.data[index.toNat].toNat + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64) →
       -- The updates of the scores at those indices, in order, succeed.

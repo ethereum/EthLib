@@ -173,8 +173,8 @@ theorem processInactivityUpdates_total_of_registryLoad {fork : Fork}
       score.toNat + config.INACTIVITY_SCORE_BIAS.toNat < 2 ^ 64) :
     -- The update of the inactivity scores succeeds.
     ∃ after, processInactivityUpdates config state altair = .ok after := by
-  -- The other hypotheses are those of the update when the registry alone is within its limit.
   have size : state.validators.data.size ≤ registryLoad state := Nat.le_add_right _ _
+  -- The other hypotheses are those of the update when the registry alone is within its limit.
   exact processInactivityUpdates_total config altair (Nat.le_trans size loaded) finalized scored
     sized fits
 

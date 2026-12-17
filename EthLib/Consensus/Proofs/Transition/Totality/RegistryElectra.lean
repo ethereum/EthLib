@@ -216,7 +216,7 @@ private theorem computeExitEpochAndUpdateChurn_kept {config : Config} {electra :
     -- The churn left over at the start plus three churn bounds is below `2^64`.
     (carried : (start.exitBalanceToConsume electra).toNat + 3 * exitChurnCeiling config start <
       2 ^ 64)
-    -- The bounds of the pass hold for `state`, from the start, below `bound`.
+    -- The bounds of the pass hold for `state`, from the start, within `bound`.
     (kept : Kept config electra start state bound)
     -- The amount is at most the sum of the effective balances of the start.
     (amountLe : amount.toNat ≤ effectiveBalanceSum start)
@@ -365,7 +365,7 @@ private theorem putValidator_getElem?_ne {state : BeaconState preset fork} {inde
   simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set]
   exact Array.getElem?_set_ne inside (Ne.symm different)
 
-/-- An exit started within the bounds keeps the bound plus the cost at its position. -/
+/-- An exit started within the bounds never raises the bound plus the cost at its position. -/
 private theorem initiateValidatorExit_kept {config : Config} {electra : .pectra ≤ fork}
     -- The start of the pass, the current state, a bound on the exit epochs and an index.
     {start state : BeaconState preset fork} {bound : Nat} {index : ValidatorIndex}
@@ -386,7 +386,7 @@ private theorem initiateValidatorExit_kept {config : Config} {electra : .pectra 
     -- The churn left over at the start plus three churn bounds is below `2^64`.
     (carried : (start.exitBalanceToConsume electra).toNat + 3 * exitChurnCeiling config start <
       2 ^ 64)
-    -- The bounds of the pass hold for `state`, from the start, below `bound`.
+    -- The bounds of the pass hold for `state`, from the start, within `bound`.
     (kept : Kept config electra start state bound)
     -- The index is in the registry.
     (inside : index.toNat < state.validators.data.size)
@@ -395,7 +395,7 @@ private theorem initiateValidatorExit_kept {config : Config} {electra : .pectra 
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64 - 1) :
     -- The exit succeeds with some `after`.
     ∃ after, initiateValidatorExit config state index = .ok after ∧
-      -- The bounds of the pass hold for `after` below a bound `later`, no less than `bound`.
+      -- The bounds of the pass hold for `after` within a bound `later`, no less than `bound`.
       ∃ later, bound ≤ later ∧ Kept config electra start after later ∧
         -- The bound grows by at most the cost the validator stops owing.
         later + exitCostAt after [index.toNat] ≤ bound + exitCostAt state [index.toNat] ∧
@@ -454,7 +454,7 @@ private theorem initiateValidatorExit_kept {config : Config} {electra : .pectra 
   · refine ⟨state, ?_, bound, Nat.le_refl _, kept, Nat.le_refl _, fun _ _ => rfl⟩
     simp [initiateValidatorExit, found, far, bind, Except.bind, pure, Except.pure]
 
-/-- One registry update from Electra keeps the bound plus the cost at its position. -/
+/-- One registry update from Electra never raises the bound plus the cost at its position. -/
 private theorem updateRegistryEntryElectra_kept {config : Config} {electra : .pectra ≤ fork}
     -- The start of the pass, the current state, a bound, a position and the activation epoch.
     {start state : BeaconState preset fork} {bound index : Nat} {activationEpoch : Epoch}
@@ -475,7 +475,7 @@ private theorem updateRegistryEntryElectra_kept {config : Config} {electra : .pe
     -- The churn left over at the start plus three churn bounds is below `2^64`.
     (carried : (start.exitBalanceToConsume electra).toNat + 3 * exitChurnCeiling config start <
       2 ^ 64)
-    -- The bounds of the pass hold for `state`, from the start, below `bound`.
+    -- The bounds of the pass hold for `state`, from the start, within `bound`.
     (kept : Kept config electra start state bound)
     -- The position is in the registry.
     (inside : index < state.validators.data.size)
@@ -484,9 +484,9 @@ private theorem updateRegistryEntryElectra_kept {config : Config} {electra : .pe
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64 - 1) :
     -- The update succeeds with some `after`.
     ∃ after, updateRegistryEntryElectra config activationEpoch state index = .ok after ∧
-      -- The bounds of the pass hold for `after` below a bound `later`, no less than `bound`.
+      -- The bounds of the pass hold for `after` within a bound `later`, no less than `bound`.
       ∃ later, bound ≤ later ∧ Kept config electra start after later ∧
-        -- Only a validator that starts to exit raises the bound, by the cost it stops owing.
+        -- The bound grows by at most the cost that the validator stops owing.
         later + exitCostAt after [index] ≤ bound + exitCostAt state [index] ∧
         -- No other validator changes.
         ∀ other, other ≠ index →
@@ -632,7 +632,7 @@ private theorem foldlM_updateRegistryEntryElectra_kept {config : Config}
       (∀ index ∈ indices, index < state.validators.data.size ∧ index ∈ positions) →
       -- The bound covers the first epoch of a new exit.
       (getCurrentEpoch start).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ bound →
-      -- The bounds of the pass hold for `state`, from the start, below `bound`.
+      -- The bounds of the pass hold for `state`, from the start, within `bound`.
       Kept config electra start state bound →
       -- The bound plus the cost over the list plus the withdrawal delay is below `2^64 - 1`.
       bound + exitCostAt state positions + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat <
@@ -640,7 +640,7 @@ private theorem foldlM_updateRegistryEntryElectra_kept {config : Config}
       -- The updates at the positions to visit, in order, succeed with some `after`.
       ∃ after, indices.foldlM (updateRegistryEntryElectra config activationEpoch) state =
           .ok after ∧
-        -- The bounds of the pass hold for `after` below a bound `later`.
+        -- The bounds of the pass hold for `after` within a bound `later`.
         ∃ later, Kept config electra start after later ∧
         -- The bound plus the cost over the list does not grow.
         later + exitCostAt after positions ≤ bound + exitCostAt state positions
@@ -711,7 +711,6 @@ theorem processRegistryUpdates_total_of_electra {config : Config}
       -- Every effective balance stays.
       after.validators.data.map (·.effectiveBalance) =
         state.validators.data.map (·.effectiveBalance) := by
-  -- The sum stays below the far future epoch, so that no new exit lands on it.
   let activationEpoch :=
     ((getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat).toUInt64
   have activationOk :

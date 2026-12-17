@@ -138,8 +138,9 @@ private theorem passPendingConsolidations_exists_ok
 
 /-- From Electra, pending consolidations succeed under index and balance bounds. -/
 theorem processPendingConsolidations_total
-    -- A state, from Electra.
+    -- A state.
     (state : BeaconState preset fork)
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
     -- The registry has one balance per validator.
     (matched : BalancesMatch state)

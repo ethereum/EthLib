@@ -186,7 +186,7 @@ private theorem quiet_of_flags
         (pre.currentEpochParticipation altair).data[i]? = some flags ∨ flags = 0) :
     -- No signer in the current epoch of `pre` means none in that of `post`.
     (QuietCurrent pre → QuietCurrent post) ∧
-      -- No signer at all in `pre` means none in `post`.
+      -- No signer in the previous or the current epoch of `pre` means none in `post`.
       (Quiet pre → Quiet post) := by
   have late : ¬fork' < .altair := Nat.not_lt_of_le altair'
   have kept (quiet : QuietCurrent pre) : QuietCurrent post :=

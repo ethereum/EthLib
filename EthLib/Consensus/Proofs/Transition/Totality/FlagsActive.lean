@@ -496,7 +496,7 @@ private theorem kept_of_eq {xs ys : Array ParticipationFlags} (same : ys = xs) :
 
 /-- An upgrade that keeps the slot, activity, and each flag or a zero keeps the flags active. -/
 private theorem FlagsActive.of_upgrade
-    -- A state `other` at a later fork.
+    -- A state `other` at a fork `post`.
     {post : Fork} {other : BeaconState preset post}
     -- The flags of `state` are set only at active validators.
     (holds : FlagsActive state)
@@ -506,7 +506,7 @@ private theorem FlagsActive.of_upgrade
     (kept : ActiveKept (activityFixedEpoch state) state other)
     -- The slot stays.
     (slot : other.slot = state.slot)
-    -- The registry of `other` is no longer than that of `state`.
+    -- The registry of `other` has at most as many validators as that of `state`.
     (le : other.validators.data.size ≤ state.validators.data.size)
     -- Each flag of the previous epoch in `other` is that of `state`, or zero.
     (previous : ∀ altair' : .altair ≤ post, ∀ (i : Nat) flags,

@@ -258,7 +258,7 @@ theorem processEpoch_exits_of_electra
     (electra : .pectra ≤ fork)
     -- The epoch processing takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after)
-    -- The registry stays within its limit.
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
     -- The effective balances sum to below 2^64.
     (summed : effectiveBalanceSum state < 2 ^ 64)
@@ -271,22 +271,21 @@ theorem processEpoch_exits_of_electra
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
     -- A ceiling on the exit queue.
     {ceiling : Nat}
-    -- The ceiling reaches the earliest epoch of a new exit, which rises by one each epoch.
+    -- The ceiling is at least the first epoch at which a new exit can take effect.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
     -- The end of the exit queue and each exit epoch that is set are at most the ceiling.
     (bounded : ExitsAtMost electra ceiling state)
-    -- The ceiling plus the cost owed and the withdrawal delay stays below `2^64 - 1`.
+    -- The ceiling plus the cost of unstarted exits and the withdrawal delay is below `2^64 - 1`.
     (room : ceiling + exitCost preset state + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat <
       2 ^ 64 - 1)
-    -- The churn carried for exits plus three churn bounds stays below `2^64`.
+    -- The churn carried for exits plus three churn bounds is below `2^64`.
     (carried : (state.exitBalanceToConsume electra).toNat + 3 * exitChurnCeiling config state <
       2 ^ 64) :
-    -- The queue end and each set exit epoch are at most the ceiling plus the cost owed before.
+    -- The queue end and each set exit epoch are at most the ceiling plus the unstarted exit cost.
     ExitsAtMost electra (ceiling + exitCost preset state) after ∧
       -- The churn carried for exits is at most the larger of the one before and one churn bound.
       (after.exitBalanceToConsume electra).toNat ≤
         max (state.exitBalanceToConsume electra).toNat (exitChurnCeiling config state) := by
-  -- The bounds on the ceiling and the exit queue are those that the registry updates need.
   obtain ⟨before, next, head, registryOk, tail⟩ := processEpoch_registryCut computed
   -- The steps before the registry updates keep the validators, the slot and the exit queue.
   obtain ⟨validators, slot, epoch, carry⟩ := head.transport
@@ -344,6 +343,8 @@ theorem processEpoch_exits_of_electra
   -- So the ceiling rises by at most that amount in each epoch.
   --
   -- The registry updates move the exit queue by at most the cost owed.
+  --
+  -- The bounds on the ceiling and the exit queue are those that the registry updates need.
   obtain ⟨registered, registeredOk, queued, exits, carried', -⟩ :=
     processRegistryUpdates_total_of_electra (config := config) before electra quotient
       (by unfold BeaconState.RegistryWithinLimit; rw [validators]; exact within)
@@ -390,9 +391,6 @@ theorem processEpoch_exits_of_lt_electra
     ∀ validator ∈ after.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       -- Its exit epoch is at most the ceiling plus the registry size before the epoch.
       validator.exitEpoch.toNat ≤ ceiling + state.validators.data.size := by
-  -- These are the bounds that the registry updates need.
-  --
-  -- At the next epoch, take this sum plus one, since the current epoch rises by one.
   obtain ⟨middle, next, head, registryOk, tail⟩ := processEpoch_registryCut computed
   -- The steps before the registry updates keep the validators and the slot.
   obtain ⟨validators, slot⟩ := head.transport
@@ -417,6 +415,8 @@ theorem processEpoch_exits_of_lt_electra
   -- The registry updates succeed, so the churn quotient that they read is not 0.
   obtain ⟨_, _, _, _, churnOk, -⟩ := processRegistryUpdates_activationEpochs before registryOk
   -- They set each exit epoch to at most the ceiling plus the registry size.
+  --
+  -- The hypotheses are the bounds that the registry updates need.
   obtain ⟨registered, registeredOk, bounded⟩ :=
     processRegistryUpdates_total_of_lt_electra (config := config) middle before
       (getValidatorChurnLimit_ok_iff.mp churnOk).1 ceiling

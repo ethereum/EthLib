@@ -233,7 +233,7 @@ theorem computePtc_ok {state : BeaconState preset fork} {slot : Slot}
     (ends : PtcDrawsEnd state (computeEpochAtSlot preset slot))
     -- The registry holds at most `2^40` validators.
     (few : state.validators.data.size ≤ 2 ^ 40)
-    -- The validators times `(MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH` are below `2^64`.
+    -- The registry size times `(MAX_COMMITTEES_PER_SLOT + 1) * SLOTS_PER_EPOCH` is below `2^64`.
     (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The shuffle has at most 256 rounds.
@@ -273,7 +273,7 @@ theorem processPtcWindow_ok
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The first slot of the epoch after it is at most `2^64`, so every slot of it fits in 64 bits.
+    -- The first slot after the drawn epoch is at most `2^64`, so each of its slots fits.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
       preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     -- An epoch has at least one slot.
@@ -384,7 +384,6 @@ theorem PtcDrawable.full_of_active_atCap {state : BeaconState preset fork} {epoc
       -- Some member names a validator at the cap.
       ∃ index ∈ members, ∃ validator, getValidator state index = .ok validator ∧
         validator.effectiveBalance.toNat = drawCap preset fork := by
-  -- This shows that the assumption on the slots of an epoch can hold.
   intro slot epochEq members found
   subst epochEq
   have perSlotPos := UInt64.le_iff_toNat_le.mp
@@ -468,7 +467,6 @@ theorem initializePtcWindow_ok {state : BeaconState preset fork}
       PtcDrawable state (getCurrentEpoch state + offset.toUInt64)) :
     -- The first window succeeds.
     ∃ window, initializePtcWindow state = .ok window := by
-  -- The committees of the previous epoch hold only index zero, and need no bound.
   have slotsSmall := preset.SLOTS_PER_EPOCH.toNat_lt
   -- An epoch has at least one slot.
   have epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat := by

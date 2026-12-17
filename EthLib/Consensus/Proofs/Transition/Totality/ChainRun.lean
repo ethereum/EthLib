@@ -196,14 +196,13 @@ theorem Run.signersAtEnds_of_noExitAtBoundary
     (delay : first.fork < .altair → 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     -- Assume that the pending attestations of the first state are well formed.
     (wellFormed : PendingWellFormed first.state)
-    -- Before each slot step that ends an epoch, no unslashed validator active before exits now.
+    -- At each epoch end, no unslashed validator active in the previous epoch exits at the current.
     (noExit : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
         NoExitAtBoundary before.state) :
     -- At each slot step that ends an epoch, the signers hold at most the active balance.
     run.SignersAtEnds := by
-  -- A real chain fails the condition at the end of an epoch in which such a validator exits.
   intro before _ step member
   cases step with
   | slot ok =>
@@ -255,9 +254,6 @@ theorem ChainHolds.of_run
     -- The last state keeps the facts, with what was spent moved from the allowance to the start.
     ChainHolds config (start.spend run.spent) (step.spend run.spent) budget startEpoch
       (blocks + run.blockCount) last.state := by
-  -- A first state after its latest block header has no block at its slot.
-  --
-  -- The count is of the slots since the first epoch.
   induction run with
   | nil =>
     simp only [Run.spent, Run.blockCount, RunStart.spend_zero, BlockStep.spend_zero,
@@ -370,7 +366,6 @@ theorem advanceSlotAcross_exists_ok_of_run
       (getCurrentEpoch last.state).toNat ≤ preset.epochLimitBeforeAltair) :
     -- The slot step from the last state succeeds, with the upgrades due.
     ∃ next, advanceSlotAcross config checks last = .ok next :=
-  -- A first state after its latest block header has no block at its slot.
   ChainHolds.advanceSlotAcross_exists_ok (conditions.spend spentLe) fits
     (ChainHolds.of_run conditions fits covers inclusion withdrawable activationIncrement holds
       room run bounded spentLe signers
@@ -413,7 +408,7 @@ theorem advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary
     (bounded : run.BlocksBounded limits)
     -- What the blocks of the run spend is within the allowance.
     (spentLe : run.spent ≤ step.allowance)
-    -- Before each slot step that ends an epoch, no unslashed validator active before exits now.
+    -- At each epoch end, no unslashed validator active in the previous epoch exits at the current.
     (noExit : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -437,10 +432,6 @@ theorem advanceSlotAcross_exists_ok_of_run_of_noExitAtBoundary
       (getCurrentEpoch last.state).toNat ≤ preset.epochLimitBeforeAltair) :
     -- The slot step from the last state succeeds, with the upgrades due.
     ∃ next, advanceSlotAcross config checks last = .ok next :=
-  -- The condition replaces the two hypotheses on the signers; every other one stays.
-  --
-  -- A real chain fails the condition at the end of an epoch in which such a validator exits.
-  --
   -- The facts of a chain hold well formed pending attestations, and the run keeps them.
   advanceSlotAcross_exists_ok_of_run conditions fits covers inclusion withdrawable
     activationIncrement holds room run bounded spentLe
@@ -466,7 +457,7 @@ private theorem advanceSlotsAcross_chain
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch) :
-    -- Take a number of slots and a forked state.
+    -- Take a count of slots and a forked state.
     ∀ (count : Nat) {forked : ForkedBeaconState preset},
       -- The state keeps the facts of the chain.
       ChainHolds config start step budget startEpoch blocks forked.state →
@@ -474,8 +465,10 @@ private theorem advanceSlotsAcross_chain
       (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs →
       -- At the end of each epoch on the way, the signers hold at most the active balance.
       SignersAtEnds config checks forked count →
-      -- The draws on the way end, and the states from Gloas on the way are sized.
-      DrawsEnd config checks forked count → StatesSized config checks forked count →
+      -- The draws on the way end.
+      DrawsEnd config checks forked count →
+      -- The states from Gloas on the way are sized.
+      StatesSized config checks forked count →
       -- A run that starts before Altair ends within the epoch limit before Altair.
       EpochLimitBeforeAltair forked count →
       -- The slots succeed with a forked state `after`.
@@ -584,7 +577,7 @@ theorem processSlotsAcross_exists_ok_of_chain
     (draws : DrawsEnd config checks reached (slot.toNat - reached.state.slot.toNat))
     -- The states of the advance are sized.
     (sized : StatesSized config checks reached (slot.toNat - reached.state.slot.toNat))
-    -- Before Altair, the advance ends within the epoch limit.
+    -- An advance that starts before Altair ends within the epoch limit before Altair.
     (limit : EpochLimitBeforeAltair reached (slot.toNat - reached.state.slot.toNat)) :
     -- The advance from the state reached succeeds with a forked state `after`.
     ∃ after, processSlotsAcross config checks reached slot = .ok after ∧
@@ -847,14 +840,14 @@ theorem chainConditions_mainnet {startEpoch : Nat} (early : startEpoch ≤ 2 ^ 4
 
 /-- On mainnet, after a chain of blocks within the mainnet limits, the advance succeeds. -/
 theorem processSlotsAcross_exists_ok_of_chain_mainnet
-    -- The first epoch of the chain, the blocks before it and in it, and what they spend.
+    -- The first epoch, the blocks counted at the start state, the chain's blocks, their spending.
     {startEpoch blocks count : Nat}
     {spent : ChainSpend}
     -- The states at the start and at the end of the chain of blocks, and the slot to reach.
     {forked reached : ForkedBeaconState Preset.mainnet} {slot : Slot}
     -- The first epoch of the chain is at most `2^40`.
     (early : startEpoch ≤ 2 ^ 40)
-    -- The state keeps the facts of a chain with the mainnet start and step, at `2^57` Gwei.
+    -- The state keeps the facts of a chain with the mainnet start, step and budget of `2^57` Gwei.
     (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
       startEpoch blocks forked.state)
     -- A chain of `count` blocks within the mainnet limits takes `forked` to `reached`.
@@ -871,7 +864,7 @@ theorem processSlotsAcross_exists_ok_of_chain_mainnet
     (draws : DrawsEnd Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
     -- The states of the advance are sized.
     (sized : StatesSized Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
-    -- Before Altair, the advance ends within the epoch limit.
+    -- An advance that starts before Altair ends within the epoch limit before Altair.
     (limit : EpochLimitBeforeAltair reached (slot.toNat - reached.state.slot.toNat)) :
     -- The advance from the state reached succeeds with a forked state `after`.
     ∃ after, processSlotsAcross Config.mainnet checks reached slot = .ok after ∧
@@ -932,11 +925,11 @@ theorem processSlotsAcross_exists_ok_of_chain_altairWitnessState
     (draws : DrawsEnd Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
     -- The states of the advance are sized.
     (sized : StatesSized Config.mainnet checks reached (slot.toNat - reached.state.slot.toNat))
-    -- Before Altair, the advance ends within the epoch limit.
+    -- An advance that starts before Altair ends within the epoch limit before Altair.
     (limit : EpochLimitBeforeAltair reached (slot.toNat - reached.state.slot.toNat)) :
     -- The advance from the state reached succeeds with a forked state `after`.
     ∃ after, processSlotsAcross Config.mainnet checks reached slot = .ok after ∧
-      -- It keeps the facts of a chain from epoch 74240, with the blocks counted and spent.
+      -- It keeps the facts of a chain from epoch 74240, with `count` blocks and their spend moved.
       ChainHolds Config.mainnet ((RunStart.mainnet 74240).spend
         spent) (BlockStep.mainnet.spend spent) (2 ^ 57) 74240 count after.state := by
   have result := processSlotsAcross_exists_ok_of_chain_mainnet (by decide)

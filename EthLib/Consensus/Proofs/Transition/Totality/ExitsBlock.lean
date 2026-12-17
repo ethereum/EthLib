@@ -305,7 +305,7 @@ private theorem Holds.exit
     (slot : b.slot = a.slot)
     -- The validator at position `i` of `a` has no exit epoch and the effective balance `w`.
     (found : (keys a)[i]? = some (FAR_FUTURE_EPOCH, w))
-    -- In `b`, only that validator changes, to the exit epoch `e` with the same balance.
+    -- In `b`, the exit epochs and balances are those of `a`, but this validator now exits at `e`.
     (set : keys b = (keys a).set i (e, w))
     -- The new exit epoch is set.
     (started : e ≠ FAR_FUTURE_EPOCH)
@@ -750,7 +750,7 @@ private theorem consolidationChurn_bound
     -- Two states, from Electra, an amount, the churn, an epoch and a bound.
     {a b : BeaconState preset fork} {electra : .pectra ≤ fork} {amount churn : Gwei}
     {epoch : Epoch} {r : Nat}
-    -- The bound covers the current epoch plus one and the longest lookahead.
+    -- The bound covers the first epoch at which a new exit can take effect.
     (opens : (getCurrentEpoch a).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ r)
     -- The bound covers the end of the consolidation queue.
     (queue : (a.earliestConsolidationEpoch electra).toNat ≤ r)
@@ -1154,7 +1154,7 @@ private theorem processBlock_exits_churn
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         blockRewardCap preset state ≤ cap) :
-    -- A bound plus the cost owed after is within the ceiling, the cost owed and the new costs.
+    -- The bound plus the cost owed after is at most the ceiling, the cost owed before, new costs.
     ∃ reached, reached + exitCost preset after ≤
         ceiling + exitCost preset state + exitCostFrom preset after state.validators.data.size +
           partialExitCost preset cap block.body ∧
@@ -1223,7 +1223,7 @@ theorem processBlock_exits
     -- From Electra, the ends of the exit and consolidation queues are at most that ceiling too.
     (queues : ∀ electra : .pectra ≤ fork, (state.earliestExitEpoch electra).toNat ≤ ceiling ∧
       (state.earliestConsolidationEpoch electra).toNat ≤ ceiling)
-    -- A cap, which bounds the balances where each withdrawal request of the block runs.
+    -- A cap on the sum of the balances where each withdrawal request of the block runs.
     {cap : Nat}
     -- The cap is at least the bound on the supply of the block.
     (capped : balanceSum state + pendingDepositSum state + blockDepositAmount block.body +

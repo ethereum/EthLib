@@ -258,7 +258,7 @@ private theorem reached_le_ceilingAt
     {fork : Fork} {start : RunStart} {step : BlockStep}
     {limits : BlockLimits} {budget epochs blocks elapsed paid : Nat}
     {state : BeaconState preset fork}
-    -- The ceiling step covers one epoch, the registry cost, the joins and withdrawal requests.
+    -- The ceiling step covers one more epoch, the registry cost, the joins and the withdrawals.
     (coversCeiling : 1 + budget / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
       (start.chainTop preset step epochs).load +
       limits.joins *
@@ -353,7 +353,7 @@ private theorem RunBounded.of_processBlock
       (slashedBalanceSum after - slashedBalanceSum state) /
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
       blockRewardCap preset state ≤ budget)
-    -- The state before keeps its shape.
+    -- The state before has its shape.
     (shaped : Shaped state)
     -- The effective balances after the block are within their caps.
     (cappedAfter : EffectiveBalancesCapped after)
@@ -542,18 +542,13 @@ private theorem ChainCharge.of_processBlock
         (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat)
       -- The rise of the slashed balances grows by their rise in the block.
       (raised + (slashedBalanceSum after - slashedBalanceSum state)) := by
-  -- Beyond deposits, whistleblower and sync rewards, it pays at most the flag weight rise over 448.
-  --
-  -- That weight is read at a base reward per increment that the block keeps.
-  --
-  -- The weight after the block is within its cap, so the cap stays.
-  --
-  -- The cap is the rewards of one epoch plus the shares of those that leave now, times 448.
   have epochEq : getCurrentEpoch after = getCurrentEpoch state := by
     unfold getCurrentEpoch
     rw [(frame_processBlock computed).slot]
+  -- The weight is read at a base reward per increment that the block keeps.
   have perIncrement := processBlock_blockPerIncrement computed
   have mono := processBlock_slashedBalanceSum_mono computed
+  -- Beyond deposits, whistleblower and sync rewards, it pays at most the flag weight rise over 448.
   have supplied := processBlock_supply_le computed
   have potential := processBlock_supplyPotential_le shaped.balancesMatch shaped.capped caps exiting
     withdrawable computed
@@ -587,6 +582,7 @@ private theorem ChainCharge.of_processBlock
     (flagRewardWeight preset (blockPerIncrement preset state) state)
     (448 * (step.rewards +
       preset.departureReward * departingAt state (getCurrentEpoch state).toNat))
+  -- The weight after the block is within its cap, so the cap stays.
   have weightCapped : min (flagRewardWeight preset (blockPerIncrement preset state) after)
       (448 * (step.rewards +
         preset.departureReward * departingAt state (getCurrentEpoch state).toNat)) =
@@ -931,7 +927,7 @@ private theorem slashingTurn_proposer
     -- An engine, a block, the state before it, the state at the turn, and a position `j`.
     {fork : Fork} {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {advanced turn : BeaconState preset fork} {j : Nat}
-    -- `turn` follows the proposer slashings and the first `j` attester slashings, or fewer.
+    -- `turn` follows the proposer slashings and the first `j` attester slashings, or all of them.
     (turned : SlashingTurn config checks engine advanced block j turn)
     -- At the turn, the balances match the registry.
     (balancesMatch : BalancesMatch turn) :
@@ -963,7 +959,7 @@ private theorem slashingTurn_proposer
   rw [proposerKept]
   exact (operationsInput_proposer apart started).1
 
-/-- Within the slashings of a block, the amounts that slash a validator stay below `2^64`. -/
+/-- Within the slashings of a block, slashing amounts fit below `2^64`, the balances the budget. -/
 private theorem slashingTurn_balanceRoom
     -- The start of the bounds, the block step, the limits on a block, and the counts.
     {start : RunStart} {step : BlockStep}
@@ -983,9 +979,9 @@ private theorem slashingTurn_balanceRoom
     (le : (getCurrentEpoch advanced).toNat - startEpoch ≤ epochs)
     -- `turn` follows the proposer slashings and the first `j` attester slashings of the block.
     (turned : SlashingTurn config checks engine advanced block j turn)
-    -- The slashing count of the block is within the limit, which the reserve covers.
+    -- The slashing count of the block is within the limit.
     (counted : blockSlashingCount block.body ≤ limits.slashings)
-    -- The deposits of the block are within the limit, which the reserve covers.
+    -- The deposits of the block are within the limit.
     (deposits : blockDepositAmount block.body ≤ limits.deposits)
     -- The block has an attester slashing at position `j`.
     {slashing : AttesterSlashing preset fork}

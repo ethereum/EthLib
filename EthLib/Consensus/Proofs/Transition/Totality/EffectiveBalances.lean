@@ -128,7 +128,7 @@ private theorem updateEffectiveBalance_ok
         -- The new effective balance is the update of the old one, with that balance.
         updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork validator)
           balance validator.effectiveBalance = .ok effectiveBalance ∧
-        -- The position holds the old validator with the new balance, and the others stay.
+        -- The position holds the old validator with the new effective balance; others stay.
         ∀ j, after.validators.data[j]? = if index = j
           then some { validator with effectiveBalance } else state.validators.data[j]? := by
   simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at computed
@@ -323,11 +323,11 @@ theorem processEffectiveBalanceUpdates_effectiveBalance
     -- The position holds the validator with a new effective balance, all else kept.
     ∃ effectiveBalance : Gwei,
       after.validators.data[index]? = some { validator with effectiveBalance } ∧
-        -- The new effective balance is the old one.
+        -- The new effective balance is the old one, or the two bounds below hold.
         (effectiveBalance = validator.effectiveBalance ∨
-          -- Otherwise it is at most the balance.
+          -- It is at most the balance.
           effectiveBalance ≤ balance ∧
-            -- It is then at most the largest of the fork, which from Electra reads the credentials.
+            -- It is at most the largest effective balance of the fork, read from the credentials.
             effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator) := by
   obtain ⟨effectiveBalance, updated, computed⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq computed found owned

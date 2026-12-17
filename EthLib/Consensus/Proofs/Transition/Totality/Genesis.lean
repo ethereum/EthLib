@@ -160,8 +160,7 @@ private theorem min_sub_mod_le (value step cap : UInt64) :
   have kept : value % step ≤ value := Base.Uint64.mod_le _ _
   exact ⟨Std.min_le_right, UInt64.le_trans Std.min_le_left (UInt64.sub_le kept)⟩
 
-/-- Before Gloas, the activation at genesis keeps the balances, the slashed balances and the size.
--/
+/-- Before Gloas, activation at genesis keeps the balances, the slashed balances and the size. -/
 private theorem foldlM_activateAtGenesis_decomposition {state after : BeaconState preset fork}
     -- The fork is before Gloas.
     (_before : fork < .glamsterdam)
@@ -345,7 +344,7 @@ private theorem genesisDeposits_summary
     -- The genesis time, the Eth1 block hash, the deposits, the body root and the deposit data.
     (genesisTime : UInt64) (eth1BlockHash : Hash32) (deposits : Array Deposit)
     (bodyRoot : Root) (leaves : Array DepositData) {deposited : BeaconState preset fork}
-    -- The deposits, applied in order to the empty genesis state, give `deposited`.
+    -- Applying the deposits in turn to the empty genesis state gives `deposited`.
     (computed : deposits.toList.zipIdx.foldlM
       (genesisDeposit config checks (Nat.lt_trans before (by decide)) leaves)
       (emptyGenesisState config before genesisTime eth1BlockHash deposits.size.toUInt64 bodyRoot) =

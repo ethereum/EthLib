@@ -325,8 +325,7 @@ theorem getMatchingTargetAttestations_exists_ok (before : fork < .altair) {epoch
       fun attestation member => Array.mem_of_mem_filter member⟩
     simp [empty, read, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- Justification and finalization succeed at the last slot of an epoch, under bounds on the state.
--/
+/-- Justification and finalization succeed at the last slot of an epoch, under bounds. -/
 theorem processJustificationAndFinalization_total
     -- An epoch of the preset has two slots at least, and its root buffer reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
@@ -346,7 +345,6 @@ theorem processJustificationAndFinalization_total
     (resolved : PendingResolved state) :
     -- Justification and finalization succeed.
     ∃ after, processJustificationAndFinalization state = .ok after := by
-  -- The invariant of the state transition does not carry the last two hypotheses yet.
   by_cases early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1
   · by_cases altair : .altair ≤ fork
     · exact ⟨state, processJustificationAndFinalization_early_altair altair early⟩

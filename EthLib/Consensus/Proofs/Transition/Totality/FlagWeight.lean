@@ -171,7 +171,6 @@ theorem FlagsWithinActive.of_active {state : BeaconState preset fork}
         isActiveValidator validator (getCurrentEpoch state)) :
     -- The weight of the flags is within the active balances of the two recent epochs.
     FlagsWithinActive state := by
-  -- Only committee members, active at their target epoch, get flags; that is not proved here.
   unfold FlagsWithinActive
   by_cases altair : .altair ≤ fork
   · rw [flagRewardWeight_eq altair]

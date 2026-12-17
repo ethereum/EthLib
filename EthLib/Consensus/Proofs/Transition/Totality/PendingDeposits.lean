@@ -364,6 +364,7 @@ private theorem passPendingConsolidations_fields
 theorem processPendingConsolidations_fields
     -- The fork is Electra or later.
     {electra : .pectra ≤ fork}
+    -- Two states.
     {state after : BeaconState preset fork}
     -- The pending consolidations take `state` to `after`.
     (computed : processPendingConsolidations state electra = .ok after) :
@@ -466,8 +467,10 @@ theorem processPendingDeposits_total
       after.pendingConsolidations electra = state.pendingConsolidations electra ∧
       -- The current epoch stays.
       getCurrentEpoch after = getCurrentEpoch state ∧
-      -- From Altair each list of scores and of flags still has one entry for each validator.
-      ParticipationMatches after ∧ InactivityScoresMatch after ∧
+      -- From Altair each list of flags still has one entry for each validator.
+      ParticipationMatches after ∧
+      -- From Altair the list of scores still has one entry for each validator.
+      InactivityScoresMatch after ∧
       -- The churn carried to the next epoch is at most the churn carried before plus the cap.
       (after.depositBalanceToConsume electra).toNat ≤
         (state.depositBalanceToConsume electra).toNat + depositChurnCap config fork ∧
@@ -555,8 +558,7 @@ theorem processPendingDeposits_total
   · subst rest
     exact bounded
 
-/-- From Electra, the pending deposits and then the pending consolidations succeed under bounds.
--/
+/-- The pending deposits, then the consolidations, succeed under bounds at every fork. -/
 theorem processPendingBalances_total
     -- The configuration, the signature checks and a state.
     (config : Config) (checks : SignatureChecks)
@@ -593,10 +595,14 @@ theorem processPendingBalances_total
     (finalized : state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
     -- The pending deposits and consolidations succeed with some `after`.
     ∃ after, processPendingBalances config checks state = .ok after ∧
-      -- The state after it keeps the registry within its limit and one balance for each validator.
-      registryLoad after ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat ∧ BalancesMatch after ∧
-      -- From Altair each list of scores and of flags keeps one entry for each validator.
-      ParticipationMatches after ∧ InactivityScoresMatch after ∧
+      -- The validators plus the pending deposits stay within the limit of the registry.
+      registryLoad after ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat ∧
+      -- There is still one balance for each validator.
+      BalancesMatch after ∧
+      -- From Altair each list of flags keeps one entry for each validator.
+      ParticipationMatches after ∧
+      -- From Altair the list of scores keeps one entry for each validator.
+      InactivityScoresMatch after ∧
       -- The sum of the balances plus the amounts in the queue does not grow.
       balanceSum after + pendingDepositSum after ≤ balanceSum state + pendingDepositSum state ∧
       -- The churn carried to the next epoch is at most the churn carried before plus the cap.
@@ -605,7 +611,6 @@ theorem processPendingBalances_total
       -- Each effective balance stays at most the largest one of its validator.
       ∀ validator ∈ after.validators.data,
         validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork validator := by
-  -- Before Electra the step returns the state unchanged.
   unfold processPendingBalances
   split
   · rename_i electra
@@ -641,6 +646,7 @@ theorem processPendingBalances_total
       exact carried
     · rw [validators]
       exact bounded
+  -- Before Electra the step returns the state unchanged.
   · rename_i before
     exact ⟨state, rfl, loaded, matched, sized, scored, Nat.le_refl _,
       fun electra => absurd electra before, capped⟩

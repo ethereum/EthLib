@@ -611,10 +611,9 @@ private theorem getFlagIndexDeltas_reward_le
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     -- A position of the registry.
     (j : Nat) (inside : j < state.validators.data.size) :
-    -- The reward times the denominator is at most the base bound, the weight and the increments.
+    -- The reward times the denominator is at most the base bound times the weight and increments.
     (rewards.getD j 0).toNat * WEIGHT_DENOMINATOR.toNat ≤ preset.baseRewardCeiling *
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * preset.budgetIncrements budget := by
-  -- The hypotheses are those under which the deltas of the flag succeed.
   have incPos : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat :=
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   have budgetLt : budget < 2 ^ 64 := fit.budget_lt
@@ -746,7 +745,6 @@ theorem processRewardsAndPenalties_total
     ∃ after, processRewardsAndPenalties config state = .ok after ∧
       -- Each balance is then at most the ceiling on the balances after the rewards.
       ∀ balance ∈ after.balances.data, balance.toNat ≤ preset.rewardsCeiling budget := by
-  -- A run must show the hypotheses on the state that the update of the inactivity scores returns.
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
   · refine ⟨state, processRewardsAndPenalties_genesis config genesis, fun balance member => ?_⟩
     have := funded balance member
