@@ -95,6 +95,15 @@ theorem parentPayloadStatus_ne_pending {block parent : BeaconBlock preset fork}
   simp only [parentPayloadStatus, gloas, ↓reduceDIte]
   split <;> simp
 
+/-- From Gloas a parent is full exactly when the bid of the child builds on the hash of its bid. -/
+theorem parentPayloadStatus_eq_full_iff {block parent : BeaconBlock preset fork}
+    (gloas : .glamsterdam ≤ fork) :
+    parentPayloadStatus block parent = .full ↔
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+        (parent.body.signedExecutionPayloadBid gloas).message.blockHash := by
+  simp only [parentPayloadStatus, gloas, ↓reduceDIte]
+  split <;> simp_all
+
 /-- A known node at or below the slot is its own ancestor there. -/
 theorem getAncestor_of_le {node : ForkChoiceNode} {slot : Slot} {block : BeaconBlock preset fork}
     (found : store.blocks[node.root]? = some block)
