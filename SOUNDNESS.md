@@ -3904,7 +3904,7 @@ A text that starts with `1` or `Qm` is the legacy form: a multihash in base58btc
 Any other text is a CID in [multibase](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/multibase.csv), whose first character names its base.
 `Multibase.decode` (`Networking/Encoding/Multibase.lean`) reads exactly the prefixes `b` and `B` (base32), `z` (base58btc), `f` and `F` (base16), and `k` and `K` (base36).
 The table calls base32 and base36 case-insensitive, and its [case test vector](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/tests/case_insensitivity.csv) also reads base16 in either case, so after each of these prefixes the letters may have either case.
-Any other prefix of the table is refused with `unsupportedMultibase`, and a first character that is no prefix of the table with `unknownPrefix`.
+Any other prefix of the table is refused with `unsupportedMultibase`, and a first character that names no encoding of the table with `unknownPrefix`.
 The [CID decoding algorithm](https://github.com/multiformats/cid/blob/9eca1c5ba064823a5ddbe13e9925f9b6c9d19c84/README.md#decoding-algorithm) then requires the version 1 and the multicodec `libp2p-key`, 0x72, as unsigned varints, and the rest is the multihash.
 In both forms the multihash must have the [layout of a multihash](https://github.com/multiformats/multihash/blob/b43ec1026a610fa87878e53b3daecf3a14b3ef6f/README.md#format): a code and a digest size as unsigned varints, then exactly that many bytes.
 No table of hash functions is read, so any code passes this check.
@@ -3912,27 +3912,41 @@ The multihash must then be the identity multihash of a canonical secp256k1 key, 
 The section gives three examples: a SHA-256 peer ID as a CID and as a legacy text, and an Ed25519 peer ID.
 `multihashOfText` reads the multihash of each; `decodePeerIdText` then rejects each, since none is the identity multihash of a secp256k1 key.
 
+The digits of a big number are read in time quadratic in their count, and the specification sets no limit on the length of a text.
+A peer ID is the identity multihash of a key of at most 42 bytes, or a SHA-256 multihash, so its multihash has at most 44 bytes.
+Its CID then has at most 46 bytes, and its longest text, in base16, 93 characters.
+So `multihashOfText` refuses a text of more than `maxTextLength`, 128 characters, with `tooLong`, before it reads any digit.
+The bound leaves a margin over these 93 characters.
+
 The specification says that implementations MUST parse both forms, and that a text with any multibase prefix is a CID.
-EthLib reads the final bases base16, base32 and base58btc of the table, and the draft base36.
+EthLib reads base16, base32 and base58btc, three of the final bases of the table, and the draft base36.
 A CID in another base of the table, such as base64, is refused, though a full implementation reads it.
 `peerIdText` writes the legacy form, which the specification says implementations SHOULD display, and `peerIdCidText` writes the CID form in lowercase base32, its SHOULD default.
 Both printers write any bytes; only the parser checks the multihash and the key.
-An error of the key keeps the code of `IdentityError`, from 1 to 5; the other errors of a text have codes from 101, and the code 107 is not used.
+An error of the key keeps the code of `IdentityError`, 1 or 2; the other errors of a text have the codes 101 to 111.
 
 `BaseX.decodeList_encodeList` and `BaseX.encodeList_of_decodeList` (`Networking/Proofs/Encoding/BaseX.lean`) prove that the big-number encoding of the base58 draft is inverse to its decoder on the texts that the decoder accepts, for every lawful alphabet.
 `BaseX.decodeList_eq_error` proves that a refused text has a character outside the alphabet at the position of the error, and `BaseX.exists_decodeList_eq_ok` that a text of the alphabet is accepted.
 Together they make the encoding a bijection between byte strings and texts of its alphabet.
 `Base58.alphabet_lawful` and `Base36.alphabet_lawful` apply them to base58 and to lowercase base36, and `Base58.decode_encode` and `Base58.encode_decode` state the round trips on strings.
-Section 4 of the draft states its decoding steps loosely.
-So the decoder is defined as the inverse of the encoding of section 3, and these theorems pin it.
+Sections 3 and 4 of the draft do not compute a base conversion as written, and section 4 has no rule for a leading 1.
+So the encoder follows the steps of the [multibase base36 RFC](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/rfcs/Base36.md), and the decoder is defined as its inverse; these theorems pin both.
+`BaseX.length_encodeList_le` bounds the length of a text, which shows that every peer ID of at most 44 bytes has texts within the bound.
 `Multibase.decode_encode` (`Networking/Proofs/Encoding/Multibase.lean`) proves that the decoder reads back every text that the encoder writes, in each of the seven bases.
+`Multibase.encode_of_decode` proves the converse up to case: a text that the decoder reads is the base58btc encoding of its bytes, or its lowercase form is the base16, base32 or base36 encoding of them.
 `Multihash.read_eq_ok_iff` (`Networking/Proofs/Encoding/Multihash.lean`) proves that the reader accepts exactly the layout of a multihash with a code and a size below 2^63.
 `multihashOfCidText_encode` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that the CID of a multihash, in each of those bases, reads back as that multihash.
-`multihashOfText_peerIdText` proves that a multihash that starts with the byte 0, as every identity multihash, reads back from its legacy text.
-`multihashOfText_peerIdCidText` proves the same of every multihash and its CID text.
+`multihashOfText_peerIdText` proves that a multihash of at most 44 bytes that starts with the byte 0, as every identity multihash, reads back from its legacy text.
+`multihashOfText_peerIdCidText` proves the same of every multihash of at most 44 bytes and its CID text.
 `decodePeerIdText_peerIdText_peerId` and `decodePeerIdText_peerIdCidText_peerId` add that both texts of the peer ID of a point name that point.
+`decodePeerIdText_eq_ok_iff` proves that a text names a point exactly when its multihash is the peer ID of that point, and the point is on the curve and not infinity.
+`peerIdText_of_multihashOfText` proves that a legacy text is the legacy text of the multihash that it names, and `eq_peerIdText_of_decodePeerIdText` that a text that starts with `1` and names a key is the legacy text of its peer ID.
+So the legacy text of a key is unique.
 No theorem states that the legacy text of a SHA-256 multihash starts with `Qm`; the Python tests check it on the example of the section.
-A CID text is not canonical: its base and the case of its letters may change, so several texts name one peer ID.
+A CID text is not canonical, so several texts name one peer ID.
+They are one legacy text, one base58btc text after `z`, and the base16, base32 and base36 texts after `f` or `F`, `b` or `B`, and `k` or `K`.
+By `Multibase.encode_of_decode`, two texts of one base and one peer ID differ only in the case of their letters, and after `z` there is one text.
+The decoder reads such texts in either case, and the Python tests check texts whose prefix and data differ in case.
 
 ### The size of a gossip RPC
 

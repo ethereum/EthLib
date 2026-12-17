@@ -15,9 +15,7 @@ public import EthLib.Networking.Libp2p.YamuxSession
 
 C-ABI exports for the libp2p codecs, callable from the Python C extension.
 
-They cover multistream-select messages, mplex and yamux frames, and secp256k1 peer IDs.
-
-They write and read the text forms of a peer ID too.
+They cover multistream-select messages, mplex and yamux frames, and peer IDs and their text forms.
 
 They also run each peer of a multistream-select negotiation, and the upgrade of a TCP connection.
 
@@ -378,7 +376,7 @@ def decodePeerIdExport (args : PyValue) : Result PyValue :=
   pyExport (fun (id : ByteArray) => toResult "libp2p identity rejected" do
     return encodePublicKey (← decodePeerId id)) args
 
-/-- A rejected text peer ID reaches Python with its code, and its message is the printed error. -/
+/-- A rejected peer ID text reaches Python with its code, and its message is the printed error. -/
 instance : ExportError PeerIdTextError where
   code := PeerIdTextError.code
   message := reprStr
@@ -393,7 +391,7 @@ def peerIdTextExport (args : PyValue) : Result PyValue :=
 def peerIdCidTextExport (args : PyValue) : Result PyValue :=
   pyExport (fun (id : ByteArray) => pure (peerIdCidText id)) args
 
-/-- The multihash that a text peer ID writes, in either form, checked as a multihash. -/
+/-- The multihash that a peer ID text names, in either form, checked as a multihash. -/
 @[export eth_libp2p_multihash_of_peer_id_text]
 def multihashOfPeerIdTextExport (args : PyValue) : Result PyValue :=
   pyExport (fun (text : String) => toResult "libp2p peer ID text rejected" do

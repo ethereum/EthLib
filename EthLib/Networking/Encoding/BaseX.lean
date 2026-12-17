@@ -40,7 +40,7 @@ inductive BaseXError where
 
 /-- The digits of a number, the highest first, in front of `acc`; zero has none.
 
-Each step puts the lowest digit in front, so the work is linear in the number of digits. -/
+Each step puts the lowest digit in front, so no step appends to the end of a list. -/
 def digitsOnto (A : Alphabet) (n : Nat) (acc : List Char) : List Char :=
   if n = 0 then acc
   -- The lowest digit `n % radix` goes in front, then the digits of `n / radix` go before it.
@@ -52,7 +52,7 @@ decreasing_by exact Nat.div_lt_self (by omega) A.two_le_radix
 def digits (A : Alphabet) (n : Nat) : List Char :=
   digitsOnto A n []
 
-/-- The number that a list of characters writes after `acc`, the first character the highest.
+/-- The number `acc` followed by the digits of a list of characters, the first the highest.
 
 The first character is at position `start` of the text. -/
 def value (A : Alphabet) (start acc : Nat) : List Char → Except BaseXError Nat
@@ -65,18 +65,12 @@ def value (A : Alphabet) (start acc : Nat) : List Char → Except BaseXError Nat
 
 /-- The characters of a byte string, §3 of the Base58 draft in any radix. -/
 def encodeList (A : Alphabet) (bytes : List UInt8) : List Char :=
-  -- Step 1: each leading zero byte is counted, and the count is written as that many zero digits.
+  -- Step 1 of base36 and §3 of the draft: Z, the number of leading zero bytes, as Z zero digits.
   List.replicate (bytes.takeWhile (· == 0)).length (A.encodeDigit 0)
-    -- Steps 2 to 4: the bytes after them, as one big-endian number, written in the radix.
+    -- Steps 2 and 3 of base36: N, the rest as a big-endian integer, in the radix.
     ++ digits A (ByteOrder.ofBE (bytes.dropWhile (· == 0)))
 
-/-- The bytes of a list of characters, which inverts the encoding.
-
-The first character is at position `start` of the text.
-
-Each leading zero digit is a zero byte, and the other characters are a number in the radix.
-
-That number is written in big-endian bytes, with no leading zero byte. -/
+/-- The bytes of a list of characters from position `start`, which inverts the encoding. -/
 def decodeList (A : Alphabet) (start : Nat) (chars : List Char) :
     Except BaseXError (List UInt8) := do
   -- Each leading zero digit is one zero byte.

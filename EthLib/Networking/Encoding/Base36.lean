@@ -5,11 +5,11 @@ public import EthLib.Networking.Encoding.BaseX
 /-!
 # `Networking.Encoding.Base36`
 
-The base36 of the [multibase table][base36], with the digits `0` to `9`, then `a` to `z`.
+The base36 of [multibase][base36], with the digits `0` to `9`, then `a` to `z`.
 
 Each leading zero byte is one `0`, and the other bytes are one number in base 36.
 
-The decoder reads lowercase only; a caller lowers a text that may have either case.
+The digit reader takes lowercase only; multibase lowers a text before it reads it.
 
 [base36]: https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/rfcs/Base36.md
 -/

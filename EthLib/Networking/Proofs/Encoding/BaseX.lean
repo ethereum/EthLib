@@ -212,6 +212,33 @@ theorem encodeList_cons_zero (bytes : List UInt8) :
     encodeList A (0 :: bytes) = A.encodeDigit 0 :: encodeList A bytes := by
   simp [encodeList, List.replicate_succ]
 
+/-- A number below the radix to the power `k` has at most `k` digits. -/
+theorem length_digits_le {n k : Nat} (h : n < A.radix ^ k) : (digits A n).length ≤ k := by
+  induction k generalizing n with
+  | zero =>
+    obtain rfl : n = 0 := by simpa using h
+    simp [digits_zero]
+  | succ k ih =>
+    by_cases h0 : n = 0
+    · simp [h0, digits_zero]
+    · rw [digits_of_ne_zero h0, List.length_append, List.length_singleton]
+      have hq : n / A.radix < A.radix ^ k :=
+        (Nat.div_lt_iff_lt_mul (radix_pos A)).mpr (by rwa [← Nat.pow_succ])
+      have := ih hq
+      omega
+
+/-- A text has at most one character per byte, plus `k` digits when `256 ^ size ≤ radix ^ k`. -/
+theorem length_encodeList_le {bytes : List UInt8} {k : Nat}
+    (hk : 256 ^ bytes.length ≤ A.radix ^ k) : (encodeList A bytes).length ≤ bytes.length + k := by
+  have hzeros : (bytes.takeWhile (· == 0)).length ≤ bytes.length :=
+    (List.takeWhile_sublist _).length_le
+  have hrest : 256 ^ (bytes.dropWhile (· == 0)).length ≤ 256 ^ bytes.length :=
+    Nat.pow_le_pow_right (by omega) (List.dropWhile_sublist _).length_le
+  have hdigits := length_digits_le (A := A)
+    (Nat.lt_of_lt_of_le (ByteOrder.ofBE_lt (bytes.dropWhile (· == 0))) (Nat.le_trans hrest hk))
+  simp only [encodeList, List.length_append, List.length_replicate]
+  omega
+
 /-- A value refused at a position holds a character outside the alphabet there. -/
 private theorem value_eq_error {i start acc : Nat} {c : Char} {chars : List Char}
     (h : value A start acc chars = .error (.invalidChar i c)) :

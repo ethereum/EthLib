@@ -10,13 +10,9 @@ public import EthLib.Networking.Encoding.Base58
 
 Text whose first character, from the [multibase table][table], names the base of the rest.
 
-EthLib reads and writes the final bases base16, base32 and base58btc, and base36, in each case.
+EthLib reads and writes base16, base32 and base58btc, final in the table, and base36, a draft.
 
-The table names the case that a prefix writes.
-
-Its [test vectors][case] read base16, base32 and base36 in either case after either prefix.
-
-Any other prefix of the table is refused as unsupported.
+The table and its [case test vectors][case] read base16, base32 and base36 in either case.
 
 [table]: https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/multibase.csv
 [case]: https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/tests/case_insensitivity.csv
@@ -78,11 +74,11 @@ def tablePrefixes : List Char :=
   ['0', '7', '9', 'f', 'F', 'v', 'V', 't', 'T', 'b', 'B', 'c', 'C', 'h', 'k', 'K', 'R', 'z', 'Z',
     'm', 'M', 'u', 'U', 'p', Char.ofNat 0x1F680]
 
-/-- Why a text is not multibase that EthLib reads.
+/-- Why EthLib refuses a multibase text.
 
 A position counts the characters of the text from 0, the prefix included. -/
 inductive MultibaseError where
-  /-- The text is empty, or its first character is no prefix of the table. -/
+  /-- The text is empty, or its first character names no encoding of the table. -/
   | notMultibase
   /-- The prefix names an encoding of the table that EthLib does not read. -/
   | unsupported (pre : Char)

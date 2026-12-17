@@ -20,7 +20,7 @@ The profile cites BIP 62 for its DER and low-s rules.
 
 They are rules 1 and 5 of the section New rules of [BIP 62][bip62].
 
-[peerids]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/peer-ids/peer-ids.md#secp256k1
+[peerids]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#secp256k1
 [bip62]: https://github.com/bitcoin/bips/blob/24e96e870fffaa257b465ce1f0370c14aac588e8/bip-0062.mediawiki#new-rules
 -/
 
@@ -151,7 +151,7 @@ def verify (publicKey message signature : ByteArray) : Bool :=
 
 The two text forms of a peer ID, from its [String representation][text].
 
-The [CID decoding algorithm][cid] and the [multibase table][multibase] read the CID form.
+The CID form follows the [CID decoding algorithm][cid] and the [multibase table][multibase].
 
 Both forms hold a [multihash][multihash], which the parser checks.
 
@@ -166,7 +166,7 @@ def libp2pKeyCodec : Nat := 0x72
 
 /-- Why a text is not a peer ID. -/
 inductive PeerIdTextError where
-  /-- The text starts with neither `1`, `Qm` nor a prefix of the multibase table. -/
+  /-- The text is empty, or starts with neither `1`, `Qm` nor a prefix that names an encoding. -/
   | unknownPrefix
   /-- The legacy text, or the text after `z`, has a character outside the base58 alphabet. -/
   | base58 (error : BaseX.BaseXError)
@@ -188,11 +188,13 @@ inductive PeerIdTextError where
   | base36 (error : BaseX.BaseXError)
   /-- The bytes are not a multihash. -/
   | multihash (error : Multihash.MultihashError)
+  /-- The text has `length` characters, more than any peer ID text that EthLib reads. -/
+  | tooLong (length : Nat)
   deriving Repr, DecidableEq
 
-/-- The stable code of an error, one per constructor, from 101.
+/-- The stable code of an error, from 101, one per constructor other than the peer ID error.
 
-An error of the peer ID itself keeps the code of that error, below 101; the code 107 is retired. -/
+An error of the peer ID itself keeps the code of that error, below 101. -/
 def PeerIdTextError.code : PeerIdTextError → UInt32
   | .unknownPrefix => 101
   | .base58 _ => 102
@@ -201,12 +203,13 @@ def PeerIdTextError.code : PeerIdTextError → UInt32
   | .cidVersion _ => 105
   | .codec _ => 106
   | .peerId e => e.code
-  | .unsupportedMultibase _ => 108
-  | .base16 => 109
-  | .base36 _ => 110
-  | .multihash _ => 111
+  | .unsupportedMultibase _ => 107
+  | .base16 => 108
+  | .base36 _ => 109
+  | .multihash _ => 110
+  | .tooLong _ => 111
 
-/-- The error of a text peer ID for an error of its multibase text. -/
+/-- The error of a peer ID text for an error of its multibase text. -/
 def PeerIdTextError.ofMultibase : Multibase.MultibaseError → PeerIdTextError
   | .notMultibase => .unknownPrefix
   | .unsupported pre => .unsupportedMultibase pre
@@ -217,7 +220,7 @@ def PeerIdTextError.ofMultibase : Multibase.MultibaseError → PeerIdTextError
 
 /-- The legacy text of a peer ID, which implementations should display. -/
 def peerIdText (id : ByteArray) : String :=
-  -- Encoding: the multihash in base58btc.
+  -- The multihash in base58btc, with one `1` for each leading zero byte.
   Base58.encode id
 
 /-- The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32. -/
@@ -242,8 +245,19 @@ def multihashOfCidText (chars : List Char) : Except PeerIdTextError (List UInt8)
   -- The rest of the CID is the multihash, which is the peer ID.
   return multihash
 
-/-- The multihash that a text peer ID writes, in either form. -/
+/-- The most characters of a peer ID text that EthLib reads, with a margin over the longest. -/
+def maxTextLength : Nat :=
+  -- A peer ID is the identity multihash of a key of at most 42 bytes, or a SHA-256 multihash.
+  --
+  -- So its multihash has at most 44 bytes, its CID at most 46, and its base16 text 93 characters.
+  --
+  -- The digits of a big number are read in time quadratic in their count, so the bound caps it.
+  128
+
+/-- The multihash that a peer ID text names, in either form. -/
 def multihashOfText (text : String) : Except PeerIdTextError ByteArray := do
+  -- A longer text is refused before any digit is read.
+  if maxTextLength < text.length then throw (.tooLong text.length)
   let bytes ← match text.toList with
     -- A text that starts with `1` or `Qm` is a multihash in base58btc.
     | '1' :: _ | 'Q' :: 'm' :: _ =>
@@ -254,7 +268,7 @@ def multihashOfText (text : String) : Except PeerIdTextError ByteArray := do
   let _ ← (Multihash.read bytes).mapError .multihash
   return ⟨bytes.toArray⟩
 
-/-- The secp256k1 public key that a text peer ID names, in either form. -/
+/-- The secp256k1 public key that a peer ID text names, in either form. -/
 def decodePeerIdText (text : String) : Except PeerIdTextError Point := do
   let id ← multihashOfText text
   (decodePeerId id).mapError .peerId

@@ -9,7 +9,7 @@ The base58btc encoding of [the Base58 draft][draft], with the Bitcoin alphabet o
 
 Each leading zero byte is one `1`, and the other bytes are one number in base 58.
 
-The radix and the alphabet are the only parts of its own.
+Only the radix and the alphabet are specific to base58.
 
 [draft]: https://datatracker.ietf.org/doc/html/draft-msporny-base58-03
 -/
@@ -62,9 +62,7 @@ def alphabet : BaseX.Alphabet :=
 def encode (bytes : ByteArray) : String :=
   String.ofList (BaseX.encodeList alphabet bytes.data.toList)
 
-/-- The byte string of a base58btc text, which inverts the encoding of §3.
-
-Each leading `1` is a zero byte, and the other characters are a number in base 58. -/
+/-- The byte string of a base58btc text, which inverts the encoding of §3. -/
 def decode (text : String) : Except BaseX.BaseXError ByteArray := do
   let bytes ← BaseX.decodeList alphabet 0 text.toList
   return ⟨bytes.toArray⟩

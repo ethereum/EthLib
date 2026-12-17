@@ -43,12 +43,12 @@ def big_base(data: bytes, alphabet: str) -> str:
 
 
 def base32_text(data: bytes) -> str:
-    """The multibase text `b` of bytes, from the base32 of the standard library."""
+    """Bytes in multibase base32, prefix `b`, from the standard library."""
     return "b" + base64.b32encode(data).decode().rstrip("=").lower()
 
 
 def base32_bytes(text: str) -> bytes:
-    """The bytes of a multibase text `b`, from the base32 of the standard library."""
+    """The bytes of a text in multibase base32, prefix `b`, from the standard library."""
     data = text[1:].upper()
     return base64.b32decode(data + "=" * (-len(data) % 8))
 
@@ -190,7 +190,8 @@ def test_the_examples_of_other_keys_are_rejected(text: str, header: str) -> None
     "text",
     [
         "",
-        # `Q` is reserved in the multibase table, so a text that starts with `Q` but not `Qm`.
+        # `Q` is reserved in the multibase table.
+        # So a text that starts with `Q` but not `Qm` has no prefix.
         "Qx" + SHA256_TEXT[2:],
         # `x` is no prefix of the multibase table.
         "x" + CID.hex(),
@@ -205,7 +206,7 @@ def test_a_text_of_no_form_is_rejected(text: str) -> None:
 @pytest.mark.parametrize(
     ("text", "prefix"),
     [
-        # A base58 text that starts with neither `1` nor `Qm` starts here with `m`, base64.
+        # A legacy text without its first `Q` starts with `m`, the prefix of base64.
         (SHA256_TEXT[1:], "m"),
         # The CID of the key vector in base64url.
         ("u" + base64.urlsafe_b64encode(CID).decode().rstrip("="), "u"),
@@ -214,7 +215,7 @@ def test_a_text_of_no_form_is_rejected(text: str) -> None:
 def test_a_cid_in_another_multibase_is_unsupported(text: str, prefix: str) -> None:
     with raises(identity.Libp2pIdentityError, TEXT + f"unsupportedMultibase '{prefix}'") as info:
         identity.decode_peer_id_text(text)
-    assert info.value.code == 108
+    assert info.value.code == 107
 
 
 def test_a_legacy_text_outside_the_alphabet_is_rejected() -> None:
@@ -253,7 +254,7 @@ def test_a_cid_text_outside_the_alphabet_is_rejected() -> None:
 def test_a_base16_cid_that_is_not_hex_is_rejected(text: str) -> None:
     with raises(identity.Libp2pIdentityError, TEXT + "base16") as info:
         identity.decode_peer_id_text(text)
-    assert info.value.code == 109
+    assert info.value.code == 108
 
 
 def test_a_base36_cid_outside_the_alphabet_is_rejected() -> None:
@@ -261,7 +262,7 @@ def test_a_base36_cid_outside_the_alphabet_is_rejected() -> None:
     message = TEXT + "base36 (" + BASEX + "invalidChar 2 '!')"
     with raises(identity.Libp2pIdentityError, message) as info:
         identity.decode_peer_id_text("k0!" + big_base(CID, BASE36))
-    assert info.value.code == 110
+    assert info.value.code == 109
 
 
 @pytest.mark.parametrize(
@@ -277,13 +278,13 @@ def test_a_multihash_of_the_wrong_size_is_rejected(text: str, size: int, actual:
     message = TEXT + "multihash (" + MULTIHASH + f"length {size} {actual})"
     with raises(identity.Libp2pIdentityError, message) as info:
         identity.multihash_of_peer_id_text(text)
-    assert info.value.code == 111
+    assert info.value.code == 110
 
 
 @pytest.mark.parametrize(
     ("cid", "error", "code"),
     [
-        # A CID of version 0 is never written in multibase, and its first byte 0x12 is no version.
+        # A CIDv0 is never written in multibase, so its first byte 0x12 reads as the version 18.
         (SHA256_ID, "cidVersion 18", 105),
         (bytes.fromhex("0272") + PEER_ID, "cidVersion 2", 105),
         # The multicodec dag-pb, 0x70, instead of libp2p-key.
@@ -309,3 +310,29 @@ def test_a_cid_of_a_key_that_is_not_canonical_is_rejected() -> None:
     with raises(identity.Libp2pIdentityError, message) as info:
         identity.decode_peer_id_text(base32_text(CID_HEADER + PEER_ID[:7] + bytes(32)))
     assert info.value.code == 1
+
+
+# The longest peer ID is the identity multihash of a 42-byte key, so its CID has 46 bytes.
+LONGEST_CID = CID_HEADER + bytes.fromhex("002a") + bytes(42)
+
+
+def test_the_longest_peer_id_text_is_read() -> None:
+    # In base16 the text has 93 characters, the most of any base that EthLib reads.
+    text = "f" + LONGEST_CID.hex()
+    assert len(text) == 93
+    assert identity.multihash_of_peer_id_text(text) == LONGEST_CID[len(CID_HEADER) :]
+
+
+def test_a_text_at_the_bound_is_read_past_its_length() -> None:
+    # 128 times `1` is 128 zero bytes: the code 0 and the size 0, then 126 bytes.
+    message = TEXT + "multihash (" + MULTIHASH + "length 0 126)"
+    with raises(identity.Libp2pIdentityError, message) as info:
+        identity.multihash_of_peer_id_text("1" * 128)
+    assert info.value.code == 110
+
+
+@pytest.mark.parametrize("text", ["1" * 129, "f" + bytes(64).hex()])
+def test_a_text_over_the_bound_is_rejected(text: str) -> None:
+    with raises(identity.Libp2pIdentityError, TEXT + f"tooLong {len(text)}") as info:
+        identity.decode_peer_id_text(text)
+    assert info.value.code == 111

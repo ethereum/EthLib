@@ -2110,7 +2110,7 @@ def libp2p_peer_id_cid_text(peer_id: bytes, /) -> str:
     ...
 
 def libp2p_multihash_of_peer_id_text(text: str, /) -> bytes:
-    """The multihash that a text peer ID writes, in either form, checked as a multihash."""
+    """The multihash that a peer ID text names, in either form, checked as a multihash."""
     ...
 
 def libp2p_decode_peer_id_text(text: str, /) -> bytes:
