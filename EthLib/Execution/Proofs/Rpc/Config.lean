@@ -53,16 +53,24 @@ theorem configObject_exists {s : ForkSchedule} {number time : Nat} {fork : Fork}
     ∃ c, configObject s number time = .ok c ∧ c.fork = fork := by
   simp [configObject, active, since, supported, nonzero, bounded, pure, Except.pure]
 
-/-- A successful report fixes its fork, activation, chain ID, checksum, blob schedule and addresses.
--/
+/-- A successful report fixes each of its fields from the schedule, the number and the time. -/
 theorem configObject_eq_ok {s : ForkSchedule} {number time : Nat} {c : ConfigObject}
+    -- The configuration at the block number and the activation time is `c`.
     (made : configObject s number time = .ok c) :
+    -- Its fork is the one active at that time, or at genesis if the time is earlier.
     s.config.activeFork number (max s.genesisTime time) = some c.fork ∧
-      c.activationTime = time ∧ c.chainId = s.config.chainId ∧
+      -- Its activation time is the given time.
+      c.activationTime = time ∧
+      -- Its chain ID is that of the chain.
+      c.chainId = s.config.chainId ∧
+      -- Its checksum is the hash of the fork ID at that activation.
       c.forkId = (s.forkId number (max s.genesisTime time)).hash ∧
+      -- Its blob schedule is that of the chain for its fork at that activation.
       c.blobSchedule =
         chainBlobSchedule s.config c.fork number (max s.genesisTime time) c.sinceDencun ∧
+      -- Its precompiles are those named for its fork.
       c.precompiles = configPrecompiles c.fork ∧
+      -- Its system contracts are those of the chain for its fork.
       c.systemContracts = configSystemContracts s.config c.fork := by
   cases active : s.config.activeFork number (max s.genesisTime time) with
   | none =>
@@ -194,9 +202,12 @@ theorem ChainView.configReport_no_genesis (v : ChainView) (absent : v.genesis = 
 
 /-- A successful report comes from the view's fork schedule, with the configurations it selects. -/
 theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
+    -- The view gives the report `r`.
     (made : v.configReport = .ok r) :
-    -- The fork schedule has blob schedules at forks.
-    ∃ s, v.forkIdSchedule? = some s ∧ configBlobsAtForks s = true ∧
+    -- The view has a fork schedule `s`.
+    ∃ s, v.forkIdSchedule? = some s ∧
+      -- Each blob schedule of the chain starts at genesis or at the time of a fork.
+      configBlobsAtForks s = true ∧
       -- The head has passed its fork blocks.
       s.forkBlocks.all (· ≤ v.head.block.header.number) = true ∧
       -- The current configuration is at the last fork time the head has reached.
@@ -209,11 +220,15 @@ theorem ChainView.configReport_eq_ok {v : ChainView} {r : ConfigReport}
           r.next = none ∧ r.last = none) ∨
         -- Otherwise, they are at the first and last supported fork times after the head.
         ∃ first rest c c',
+          -- The supported fork times after the head start at `first`.
           configFutureTimes s v.head.block.header.number v.head.block.header.timestamp.toNat =
             first :: rest ∧
+          -- The configuration at `first` is `c`.
           configObject s v.head.block.header.number first = .ok c ∧
+          -- The configuration at the last of these times is `c'`.
           configObject s v.head.block.header.number ((first :: rest).getLast (by simp)) =
             .ok c' ∧
+          -- The next configuration of the report is `c`, and the last one is `c'`.
           r.next = some c ∧ r.last = some c') := by
   unfold ChainView.configReport at made
   rcases hs : v.forkIdSchedule? with _ | s

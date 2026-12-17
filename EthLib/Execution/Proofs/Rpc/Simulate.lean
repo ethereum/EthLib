@@ -310,17 +310,20 @@ theorem checkOrder_planBlocks_of_none {blockTime : Nat} (hbt : 0 < blockTime)
     exact ih _ _ (fun c hc => hcs c (List.mem_cons_of_mem _ hc)) (by dsimp only; omega)
       (by dsimp only; omega)
 
-/-- The order check passes exactly when the numbers and the times strictly increase.
-
-The sequence starts at the base block and holds every block, gap blocks included.
-
-Each number and each time must also be below `2^64`. -/
-theorem checkOrder_planBlocks_iff {blockTime : Nat} (hbt : 0 < blockTime)
+/-- The order check passes exactly when the numbers and the times strictly increase. -/
+theorem checkOrder_planBlocks_iff {blockTime : Nat}
+    -- The block time is positive.
+    (hbt : 0 < blockTime)
+    -- Take the number and the time of the base block, and the blocks of the request.
     (number time : Nat) (cs : List BlockStateCall) :
+    -- The order check of the plan after the base block passes exactly when two facts hold.
     checkOrder blockTime number time (planBlocks blockTime number time cs) = .ok () ↔
+      -- Along the sequence, each number and each time is less than every later one.
       List.Pairwise (fun x y => x.1 < y.1 ∧ x.2 < y.2)
+        -- The sequence starts at the base block and holds every block, gap blocks included.
         ((number, time) :: expandBlocks blockTime number time
           (planBlocks blockTime number time cs)) ∧
+      -- Each number and each time of a planned block, gap blocks included, is less than `2^64`.
       ∀ x ∈ expandBlocks blockTime number time (planBlocks blockTime number time cs),
         x.1 < 2 ^ 64 ∧ x.2 < 2 ^ 64 := by
   induction cs generalizing number time with

@@ -298,18 +298,15 @@ theorem mul_le_headerNumber_of_checkHeaders {r : HeaderRequest} {headers : List 
     i * (r.skip + 1) ≤ n₀ :=
   (headerNumber_falling_of_checkHeaders h hr i hi hfirst).1
 
-/-- An answer passes the check of a request exactly when three conditions hold.
-
-They read only the number, the hash and the parent hash of each header, not whether it is valid. -/
+/-- An answer passes the check exactly when three conditions on header numbers and hashes hold. -/
 theorem checkHeaders_eq_ok_iff {r : HeaderRequest} {headers : List Encoded} :
+    -- The answer passes the check, which never asks whether a header is valid.
     checkHeaders r headers = .ok () ↔
-      -- It holds at most as many headers as asked.
-      --
-      -- Its first header, if any, is the start block.
-      --
-      -- It may hold fewer headers than asked, since a peer may send fewer.
-      headers.length ≤ r.limit ∧ (∀ first ∈ headers.head?, isStart r.start first = .ok true) ∧
-        -- Each header follows the one before it.
+      -- It holds at most as many headers as asked, and a peer may send fewer.
+      headers.length ≤ r.limit ∧
+        -- Its first header, if any, is the start block, by number or by hash.
+        (∀ first ∈ headers.head?, isStart r.start first = .ok true) ∧
+        -- Each header follows the one before: by number, and with no skip by parent hash.
         followAll r headers = .ok () := by
   constructor
   · intro h

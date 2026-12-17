@@ -69,11 +69,16 @@ theorem checkWithdrawalsM_eq (hash : ByteArray → Hash32) (header : Header fork
 
 /-- The check of the ommers, with a plain hash. -/
 theorem checkOmmersM_eq (hash : ByteArray → Hash32) (header : Header fork) (ommers : Encoded) :
+    -- The check of the ommers runs the steps below in order.
     (checkOmmersM (m := Id) hash header ommers).run = (do
+      -- The ommers item is read as a list of items.
       let items ← ommers.item.toItems.mapError .decoding
+      -- The list holds at most two ommers.
       ensure (items.length ≤ MAX_OMMERS) (.tooManyOmmers items.length)
+      -- The hash of the bytes the list was read from is the ommers hash of the header.
       ensure (hash ommers.bytes == header.ommersHash)
         (.wrongOmmersHash header.ommersHash (hash ommers.bytes))
+      -- Each ommer has a number, and that number is at most the number of the block.
       (List.range items.length).zip items |>.forM fun (i, ommer) => do
         let n ← (headerNumber ommer).mapError .decoding
         ensure (n ≤ header.number) (.ommerAfterBlock i n) : Except BodyError Unit) := by
@@ -85,22 +90,32 @@ theorem checkOmmersM_eq (hash : ByteArray → Hash32) (header : Header fork) (om
 
 /-- The check of a body, with a plain hash. -/
 theorem checkBodyM_eq (hash : ByteArray → Hash32) (header : Header fork) (body : Encoded) :
+    -- The check of a body runs the steps below in order.
     (checkBodyM (m := Id) hash header body).run = (do
+      -- The body is read as a list of parts.
       let items ← body.parts.mapError .decoding
+      -- From Shapella, the body has three parts.
       if h : .shapella ≤ fork then
         match items with
+        -- The transactions, then the withdrawals, then the ommers pass their checks.
         | [transactions, ommers, withdrawals] => do
           (checkTransactionsM (m := Id) hash header transactions).run
           (checkWithdrawalsM (m := Id) hash header h withdrawals.item).run
           (checkOmmersM (m := Id) hash header ommers).run
+        -- Two parts lack the withdrawals.
         | [_, _] => throw .missingWithdrawals
+        -- Any other count of parts is the wrong count.
         | _ => throw (.decoding (.wrongFieldCount 3 items.length))
+      -- Before Shapella, the body has two parts.
       else
         match items with
+        -- The transactions, then the ommers pass their checks.
         | [transactions, ommers] => do
           (checkTransactionsM (m := Id) hash header transactions).run
           (checkOmmersM (m := Id) hash header ommers).run
+        -- Three parts hold unexpected withdrawals.
         | [_, _, _] => throw .unexpectedWithdrawals
+        -- Any other count of parts is the wrong count.
         | _ => throw (.decoding (.wrongFieldCount 2 items.length))
       : Except BodyError Unit) := by
   simp only [checkBodyM, ExceptT.run, exceptT_id_bind, exceptT_id_monadLift, except_bind_eq]
@@ -115,11 +130,16 @@ theorem checkBodyM_eq (hash : ByteArray → Hash32) (header : Header fork) (body
 
 /-- The check of the ommers, with Keccak-256. -/
 theorem checkOmmers_eq (header : Header fork) (ommers : Encoded) :
+    -- The check of the ommers runs the steps below in order.
     checkOmmers header ommers = (do
+      -- The ommers item is read as a list of items.
       let items ← ommers.item.toItems.mapError .decoding
+      -- The list holds at most two ommers.
       ensure (items.length ≤ MAX_OMMERS) (.tooManyOmmers items.length)
+      -- The Keccak-256 hash of the bytes the list was read from is the ommers hash of the header.
       ensure (Cryptography.Hash.Keccak.keccak256 ommers.bytes == header.ommersHash)
         (.wrongOmmersHash header.ommersHash (Cryptography.Hash.Keccak.keccak256 ommers.bytes))
+      -- Each ommer has a number, and that number is at most the number of the block.
       (List.range items.length).zip items |>.forM fun (i, ommer) => do
         let n ← (headerNumber ommer).mapError .decoding
         ensure (n ≤ header.number) (.ommerAfterBlock i n) : Except BodyError Unit) :=
@@ -127,22 +147,32 @@ theorem checkOmmers_eq (header : Header fork) (ommers : Encoded) :
 
 /-- The check of a body, with Keccak-256. -/
 theorem checkBody_eq (header : Header fork) (body : Encoded) :
+    -- The check of a body runs the steps below in order.
     checkBody header body = (do
+      -- The body is read as a list of parts.
       let items ← body.parts.mapError .decoding
+      -- From Shapella, the body has three parts.
       if h : .shapella ≤ fork then
         match items with
+        -- The transactions, then the withdrawals, then the ommers pass their checks.
         | [transactions, ommers, withdrawals] => do
           checkTransactions header transactions
           checkWithdrawals header h withdrawals.item
           checkOmmers header ommers
+        -- Two parts lack the withdrawals.
         | [_, _] => throw .missingWithdrawals
+        -- Any other count of parts is the wrong count.
         | _ => throw (.decoding (.wrongFieldCount 3 items.length))
+      -- Before Shapella, the body has two parts.
       else
         match items with
+        -- The transactions, then the ommers pass their checks.
         | [transactions, ommers] => do
           checkTransactions header transactions
           checkOmmers header ommers
+        -- Three parts hold unexpected withdrawals.
         | [_, _, _] => throw .unexpectedWithdrawals
+        -- Any other count of parts is the wrong count.
         | _ => throw (.decoding (.wrongFieldCount 2 items.length)) : Except BodyError Unit) :=
   checkBodyM_eq _ header body
 
@@ -200,15 +230,24 @@ theorem checkBody_tooManyOmmers (hfork : ¬ .shapella ≤ fork) {header : Header
   rw [hlen] at hom
   simp only [checkBody_eq, hp, Except.mapError, bind, Except.bind, hfork, ↓reduceDIte, htx, hom]
 
-/-- From Shapella, a body with three ommers is rejected once the earlier checks pass.
-
-The body is read from its encoding, and the transactions keep their own encoding. -/
-theorem checkBody_tooManyOmmers_shapella (hfork : .shapella ≤ fork) {header : Header fork}
+/-- From Shapella, a body with three ommers is rejected once the earlier checks pass. -/
+theorem checkBody_tooManyOmmers_shapella
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- Take the header, the parts of the body and their bytes.
+    {header : Header fork}
     {transactions withdrawals : Item} {tbytes bytes : ByteArray} {ommers : List Item}
-    (hlen : ommers.length = 3) (ht : encode transactions = .ok tbytes)
+    -- The ommers list holds three items.
+    (hlen : ommers.length = 3)
+    -- The transactions keep their own encoding `tbytes`.
+    (ht : encode transactions = .ok tbytes)
+    -- The transactions pass their check.
     (htx : checkTransactions header ⟨transactions, tbytes⟩ = .ok ())
+    -- The withdrawals pass their check.
     (hw : checkWithdrawals header hfork withdrawals = .ok ())
+    -- The body is read from its encoding `bytes`.
     (hb : encode (.list [transactions, .list ommers, withdrawals]) = .ok bytes) :
+    -- The check of the body fails with three ommers, too many.
     checkBody header ⟨.list [transactions, .list ommers, withdrawals], bytes⟩ =
       .error (.tooManyOmmers 3) := by
   obtain ⟨kept, hp, hk, he⟩ := Encoded.parts_of_encode (e := ⟨_, bytes⟩) hb rfl
@@ -350,16 +389,20 @@ theorem checkOmmers_hash {header : Header fork} {ommers : Encoded}
     Cryptography.Hash.Keccak.keccak256 ommers.bytes = header.ommersHash :=
   checkOmmersM_hash _ h
 
-/-- A body that passes is read as its transactions, its ommers, and its withdrawals from Shapella.
-
-Each part passes its own check, with the same plain hash. -/
+/-- A passing body reads as its transactions, its ommers, and its withdrawals from Shapella. -/
 theorem checkBodyM_eq_ok (hash : ByteArray → Hash32) {header : Header fork} {body : Encoded}
+    -- The body passes its check with the plain hash.
     (h : (checkBodyM (m := Id) hash header body).run = .ok ()) :
+    -- The body is read as its transactions, its ommers, and the rest.
     ∃ transactions ommers : Encoded, ∃ rest,
       body.parts = .ok (transactions :: ommers :: rest) ∧
+      -- The transactions pass their check, with the same plain hash.
       (checkTransactionsM (m := Id) hash header transactions).run = .ok () ∧
+      -- The ommers pass their check, with the same plain hash.
       (checkOmmersM (m := Id) hash header ommers).run = .ok () ∧
+      -- Before Shapella, nothing follows the ommers.
       (¬ .shapella ≤ fork → rest = []) ∧
+      -- From Shapella, the rest is the withdrawals, which pass their check with the same hash.
       (∀ hf : .shapella ≤ fork, ∃ withdrawals, rest = [withdrawals] ∧
         (checkWithdrawalsM (m := Id) hash header hf withdrawals.item).run = .ok ()) := by
   rw [checkBodyM_eq] at h
@@ -526,22 +569,22 @@ theorem checkOmmers_binding (hash : ByteArray → Hash32) {header : Header fork}
   · exact .inl (encode_injective _ _ o₁.bytes he₁ (heq ▸ he₂))
   · exact .inr ⟨heq, (checkOmmersM_hash hash h₁).trans (checkOmmersM_hash hash h₂).symm⟩
 
-/-- Binding of a body to its header, up to a collision of the hash.
-
-Two bodies that keep their own encodings and pass for one header have the same parts.
-
-With Keccak-256, the hypotheses are that both bodies pass the check. -/
+/-- Two bodies that pass for one header have the same parts, up to a collision of the hash. -/
 theorem checkBody_binding (hash : ByteArray → Hash32) {header : Header fork} {x₁ x₂ : Encoded}
+    -- Both bodies keep their own encodings.
     (he₁ : encode x₁.item = .ok x₁.bytes) (he₂ : encode x₂.item = .ok x₂.bytes)
+    -- The first body passes the check, with the hash that is Keccak-256 in Ethereum.
     (h₁ : (checkBodyM (m := Id) hash header x₁).run = .ok ())
+    -- The second body passes the check for the same header.
     (h₂ : (checkBodyM (m := Id) hash header x₂).run = .ok ()) :
     -- Each body is read as its transactions, its ommers, and the rest.
     ∃ t₁ o₁ t₂ o₂ : Encoded, ∃ rest₁ rest₂,
       x₁.parts = .ok (t₁ :: o₁ :: rest₁) ∧ x₂.parts = .ok (t₂ :: o₂ :: rest₂) ∧
       -- Their transactions are equal, or the bytes of the transactions give a collision.
-      --
+      TransactionsBound hash t₁ t₂ ∧
       -- Their ommers lists are equal, or their encodings are a collision.
-      TransactionsBound hash t₁ t₂ ∧ OmmersBound hash o₁ o₂ ∧
+      OmmersBound hash o₁ o₂ ∧
+      -- Before Shapella, nothing follows the ommers in either body.
       (¬ .shapella ≤ fork → rest₁ = [] ∧ rest₂ = []) ∧
       -- From Shapella, their withdrawals are equal, or the withdrawal bytes give a collision.
       (.shapella ≤ fork → ∃ w₁ w₂ : Encoded, rest₁ = [w₁] ∧ rest₂ = [w₂] ∧

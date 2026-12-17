@@ -27,11 +27,18 @@ open EthLib.Execution.Blocks
 open EthLib.Execution.Transactions
 
 /-- The object of a transaction of a block holds its context, its sender, its hash and its price. -/
-theorem _root_.EthLib.Execution.Rpc.BlockRecord.transactionInfo_eq_ok {r : BlockRecord}
-    {index : Nat} {tx : Transaction}
+theorem _root_.EthLib.Execution.Rpc.BlockRecord.transactionInfo_eq_ok
+    -- Take the block, the index and the transaction.
+    {r : BlockRecord} {index : Nat} {tx : Transaction}
+    -- Take the object of the transaction.
     {info : TransactionInfo} :
-    r.transactionInfo index tx = .ok info ↔ ∃ sender hash, recoverSender r.fork tx = .ok sender ∧
+    -- The object is `info` exactly when, for some sender and hash, the facts below hold.
+    r.transactionInfo index tx = .ok info ↔
+      -- The sender recovers from the transaction at the fork of the block.
+      ∃ sender hash, recoverSender r.fork tx = .ok sender ∧
+      -- The transaction has the hash `hash`.
       transactionHash tx = .ok hash ∧
+      -- The object holds the block hash, number and time, the index, sender, hash, price and `tx`.
       info = { blockHash := r.hash, blockNumber := r.block.header.number
                blockTimestamp := r.block.header.timestamp.toNat, index, sender, hash
                gasPrice := effectiveGasPrice r.baseFee tx, tx } := by
@@ -183,20 +190,34 @@ theorem transactionByBlockAndIndex_none {v : ChainView} {p : BlockParam} {index 
     · have : index < r.block.transactions.length := (List.getElem?_eq_some_iff.mp ht).1
       cases hi : r.transactionInfo index tx <;> simp [hi, Functor.map, Except.map] <;> omega
 
-/-- In a valid view, the run of a canonical block after the lowest applied each transaction.
-
-It ran on the state of the block before, and reached the transaction after those before it. -/
-theorem Valid.applyTransaction_at {v : ChainView} {checkSeal : Bool}
-    (hv : v.Valid checkSeal) {i : Nat} (hi : i + 1 < v.canonical.length) {index : Nat}
-    {tx : Transaction} (htx : v.canonical[i + 1].block.transactions[index]? = some tx) :
+/-- In a valid view, the run of a canonical block after the lowest applied each transaction. -/
+theorem Valid.applyTransaction_at
+    -- Take the view and whether its check covers the seals.
+    {v : ChainView} {checkSeal : Bool}
+    -- The view is valid.
+    (hv : v.Valid checkSeal)
+    -- Take the position of the block before.
+    {i : Nat}
+    -- The block after it is canonical.
+    (hi : i + 1 < v.canonical.length)
+    -- Take the index and the transaction.
+    {index : Nat} {tx : Transaction}
+    -- The transaction sits at that index of the block.
+    (htx : v.canonical[i + 1].block.transactions[index]? = some tx) :
+    -- Some hashes, states and outputs of the body before and after the transaction exist.
     ∃ hashes state body, ∃ before next : BodyOutput v.canonical[i + 1].fork,
+      -- The hashes are those of the last 256 blocks at most, up to the block before.
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
+      -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
+      -- The system calls at the start of the block, from `state`, give the body `body`.
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
+      -- The transactions before the index, from `body`, give the output `before`.
       applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header) body
         (v.canonical[i + 1].block.transactions.take index) = .ok before ∧
+      -- The transaction, after `before`, runs and gives the output `next`.
       Blocks.applyTransaction (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
         index before tx = .ok next := by
   obtain ⟨-, result, hrun, -⟩ := hv.follows i hi
@@ -213,28 +234,43 @@ theorem Valid.applyTransaction_at {v : ChainView} {checkSeal : Bool}
   exact ⟨hashes, run.transferred, run.started, before, next, hrec, run.transferredOk,
     run.startedOk, hbefore, hnext⟩
 
-/-- In a valid view, the run of a canonical block after the lowest checked each transaction.
-
-It ran on the state of the block before, and reached the transaction after those before it.
-
-Its inclusion check passed there, and gave the sender and the gas price of the transaction. -/
-theorem Valid.transactionInfo_inclusion {v : ChainView} {checkSeal : Bool}
-    (hv : v.Valid checkSeal) {i : Nat} (hi : i + 1 < v.canonical.length) {index : Nat}
-    {tx : Transaction} {info : TransactionInfo}
+/-- In a valid view, the run of a canonical block after the lowest checked each transaction. -/
+theorem Valid.transactionInfo_inclusion
+    -- Take the view and whether its check covers the seals.
+    {v : ChainView} {checkSeal : Bool}
+    -- The view is valid.
+    (hv : v.Valid checkSeal)
+    -- Take the position of the block before.
+    {i : Nat}
+    -- The block after it is canonical.
+    (hi : i + 1 < v.canonical.length)
+    -- Take the index, the transaction and its object.
+    {index : Nat} {tx : Transaction} {info : TransactionInfo}
+    -- The transaction sits at that index of the block.
     (htx : v.canonical[i + 1].block.transactions[index]? = some tx)
+    -- The object of the transaction is `info`.
     (h : v.canonical[i + 1].transactionInfo index tx = .ok info) :
+    -- Some hashes, states, an output before the transaction and an inclusion result exist.
     ∃ hashes state body, ∃ before : BodyOutput v.canonical[i + 1].fork, ∃ inc,
+      -- The hashes are those of the last 256 blocks at most, up to the block before.
       recentHashes (v.chainAt i (by omega)).recent = .ok hashes ∧
+      -- The DAO Fork transfer, run only at its block, gives `state` from the block before.
       daoTransfer v.config v.canonical[i + 1].fork v.canonical[i + 1].block.header.number
         ⟨v.canonical[i].state, ∅, ∅, ∅, ∅⟩ = .ok state ∧
+      -- The system calls at the start of the block, from `state`, give the body `body`.
       startSystemCalls (blockEnvironment v.config hashes v.canonical[i + 1].block.header)
         v.canonical[i + 1].block.header.parentHash (.init state) = .ok body ∧
+      -- The transactions before the index, from `body`, give the output `before`.
       applyTransactions (blockEnvironment v.config hashes v.canonical[i + 1].block.header) body
         (v.canonical[i + 1].block.transactions.take index) = .ok before ∧
+      -- The inclusion check of the transaction passes after `before`, with the result `inc`.
       checkInclusion v.config.chainId
         (blockEnvironment v.config hashes v.canonical[i + 1].block.header) before.gas
         (.ofBlock before.block) tx = .ok inc ∧
-      info.sender = inc.sender ∧ info.gasPrice = inc.gasPrice := by
+      -- The object holds the sender that the check gives.
+      info.sender = inc.sender ∧
+      -- The object holds the gas price that the check gives.
+      info.gasPrice = inc.gasPrice := by
   obtain ⟨hashes, state, body, before, next, hrec, hdao, hstart, hbefore, hnext⟩ :=
     hv.applyTransaction_at hi htx
   obtain ⟨txRun, -⟩ := Blocks.applyTransaction_steps hnext

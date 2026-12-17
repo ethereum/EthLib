@@ -55,14 +55,21 @@ theorem receiveEth_status_iff (s : ForkSchedule) (number timestamp : Nat) (sessi
 
 /-- In an active session, a response either answers a pending request or is unsolicited. -/
 private theorem receiveEth_active_response (s : ForkSchedule) (number timestamp : Nat)
+    -- Take the session, the Status of the peer, the message and its request ID.
     (session : EthSession) (st : Status) (m : Message) (i : UInt64)
-    (hs : session.remoteStatus = some st) (hi : m.responseId? = some i) :
+    -- The peer's Status has arrived.
+    (hs : session.remoteStatus = some st)
+    -- The message is a response with the request ID `i`.
+    (hi : m.responseId? = some i) :
+    -- The session receives the message as follows.
     receiveEth s number timestamp session m =
+      -- If it answers a pending request, the oldest one goes and the message's hashes are recorded.
       if session.pending.any (Message.answers · m) = true then
         .ok ({ session with
               pending := session.pending.eraseP (Message.answers · m)
               receivedTxs := session.receivedTxs ++ m.transactionHashes
               announcedTxs := session.announcedTxs ++ m.announcedHashes }, .accept)
+      -- Otherwise it is rejected as unsolicited.
       else .error (.unsolicited i) := by
   cases m <;> simp_all [receiveEth, Message.responseId?] <;> split <;> rfl
 
@@ -234,15 +241,22 @@ theorem sendEth_announced (session : EthSession) {txs : List Encoded} {tx : Enco
     exact absurd hann
       ((sendEth_transactions session next txs h).2.2 _ (List.mem_map_of_mem hmem)).2.2
 
-/-- Once both Status messages have passed, this node sends a Transactions message of new hashes.
-
-Its hashes then count as sent, and nothing else changes. -/
+/-- Once both Status messages have passed, this node sends a Transactions message of new hashes. -/
 theorem sendEth_transactions_of_fresh (session : EthSession) (txs : List Encoded)
-    (sent : session.statusSent = true) (active : session.remoteStatus.isSome = true)
-    (hne : txs ≠ []) (hnd : (txs.map wireHash).Nodup)
+    -- This node has sent its Status.
+    (sent : session.statusSent = true)
+    -- The peer's Status has arrived.
+    (active : session.remoteStatus.isSome = true)
+    -- The message holds at least one transaction.
+    (hne : txs ≠ [])
+    -- No hash appears twice.
+    (hnd : (txs.map wireHash).Nodup)
+    -- No hash was sent to the peer, received from it, or announced by it.
     (hfresh : ∀ x ∈ txs.map wireHash,
       x ∉ session.sentTxs ∧ x ∉ session.receivedTxs ∧ x ∉ session.announcedTxs)
+    -- Each transaction may be sent whole, so none is a blob transaction.
     (hblob : ∀ tx ∈ txs, mayBroadcastWire tx = true) :
+    -- The send goes through, its hashes count as sent, and nothing else changes.
     sendEth session (.transactions txs) =
       some { session with sentTxs := session.sentTxs ++ txs.map wireHash } := by
   -- No hash is in the search tree of the known hashes.
@@ -391,19 +405,32 @@ theorem run_announcedTxs (s : ForkSchedule) (number timestamp : Nat) (session ne
     next.announcedTxs = session.announcedTxs ++ events.flatMap EthEvent.announcedHashes :=
   (run_tracks s number timestamp events session next h).2.2
 
-/-- Each Transactions message of a run holds at least one transaction, and none twice.
-
-None of its transactions went to the peer before, in the run or before the run.
-
-None came from the peer or was announced by it before, in the run or before the run. -/
+/-- Each Transactions message of a run holds new transactions, at least one and none twice. -/
 theorem run_no_resend (s : ForkSchedule) (number timestamp : Nat) (session next : EthSession)
+    -- Take the events of the run, split around one Transactions message `txs` that this node sends.
     (events before after : List EthEvent) (txs : List Encoded)
+    -- The run of the events goes through, from `session` to `next`.
     (h : session.run s number timestamp events = some next)
+    -- The events are `before`, then the send of `txs`, then `after`.
     (hev : events = before ++ .sent (.transactions txs) :: after) :
-    (txs.map wireHash) ≠ [] ∧ (txs.map wireHash).Nodup ∧
-      ∀ x ∈ txs.map wireHash, x ∉ session.sentTxs ∧ x ∉ before.flatMap EthEvent.sentHashes ∧
-        x ∉ session.receivedTxs ∧ x ∉ before.flatMap EthEvent.receivedHashes ∧
-        x ∉ session.announcedTxs ∧ x ∉ before.flatMap EthEvent.announcedHashes := by
+    -- The message holds at least one transaction.
+    (txs.map wireHash) ≠ [] ∧
+      -- No hash appears twice.
+      (txs.map wireHash).Nodup ∧
+      -- Each of its hashes meets the six conditions below.
+      ∀ x ∈ txs.map wireHash,
+        -- It was not sent to the peer before the run.
+        x ∉ session.sentTxs ∧
+        -- It was not sent to the peer earlier in the run.
+        x ∉ before.flatMap EthEvent.sentHashes ∧
+        -- It was not received from the peer before the run.
+        x ∉ session.receivedTxs ∧
+        -- It was not received from the peer earlier in the run.
+        x ∉ before.flatMap EthEvent.receivedHashes ∧
+        -- It was not announced by the peer before the run.
+        x ∉ session.announcedTxs ∧
+        -- It was not announced by the peer earlier in the run.
+        x ∉ before.flatMap EthEvent.announcedHashes := by
   subst hev
   rw [run_append] at h
   obtain ⟨s1, hr, h2⟩ := Option.bind_eq_some_iff.mp h

@@ -56,6 +56,7 @@ theorem answerJson_of_unstructured_params (v : ChainView) {kvs : Std.TreeMap.Raw
 
 /-- A request of a method that the view does not serve fails with the code of a method not found. -/
 theorem dispatchMethod_unknown (v : ChainView) {method : String} (params : List Json)
+    -- The method is none of the methods that the view serves.
     (h : method ∉ ["eth_blockNumber", "eth_chainId", "eth_config", "net_version",
       "eth_getTransactionByHash",
       "eth_getTransactionByBlockHashAndIndex", "eth_getTransactionByBlockNumberAndIndex",
@@ -71,6 +72,7 @@ theorem dispatchMethod_unknown (v : ChainView) {method : String} (params : List 
       "eth_getBlockAccessList", "debug_getRawBlockAccessList", "eth_simulateV1",
       "debug_traceTransaction", "debug_traceBlockByNumber", "debug_traceBlockByHash",
       "debug_traceCall"]) :
+    -- The request fails with the code of a method not found, and the error names the method.
     v.dispatchMethod method params = .error (methodNotFound.toRpcError (some method)) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
   unfold dispatchMethod

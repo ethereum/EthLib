@@ -111,7 +111,9 @@ private theorem kind_eq_four {k : UInt8} (h : k ≤ 4) (h0 : ¬k = 0) (h1 : ¬k 
 
 /-- A request makes a transaction exactly when it passes each check below. -/
 theorem exists_toTransaction_eq_ok_iff {tx : GenericTransaction} {chainId : UInt64}
+    -- Take the nonce, the gas limit and the fee cap that the call gives.
     {nonce gas maxFee : Nat} :
+    -- The request converts to some transaction exactly when every check below holds.
     (∃ t, tx.toTransaction chainId nonce gas maxFee = .ok t) ↔
       -- Its kind is at most 4.
       tx.kind ≤ 4 ∧
@@ -129,11 +131,15 @@ theorem exists_toTransaction_eq_ok_iff {tx : GenericTransaction} {chainId : UInt
       (∀ c, tx.chainId = some c → c = chainId.toNat) ∧
       -- Type 3 and type 4 need a recipient.
       (3 ≤ tx.kind → tx.to.isSome) ∧
-      -- The nonce, the gas limit and the fee cap that the call gives are below `2 ^ 256`.
-      --
-      -- Each number of the request that the transaction carries is below `2 ^ 256` too.
-      nonce < 2 ^ 256 ∧ gas < 2 ^ 256 ∧ tx.value.getD 0 < 2 ^ 256 ∧
-      tx.maxPriorityFeePerGas.getD 0 < 2 ^ 256 ∧ maxFee < 2 ^ 256 ∧
+      -- The nonce and the gas limit that the call gives are below `2 ^ 256`.
+      nonce < 2 ^ 256 ∧ gas < 2 ^ 256 ∧
+      -- The value of the request, or 0, is below `2 ^ 256`.
+      tx.value.getD 0 < 2 ^ 256 ∧
+      -- The priority fee of the request, or 0, is below `2 ^ 256`.
+      tx.maxPriorityFeePerGas.getD 0 < 2 ^ 256 ∧
+      -- The fee cap that the call gives is below `2 ^ 256`.
+      maxFee < 2 ^ 256 ∧
+      -- The gas price and the blob fee cap of the request, or 0 for each, are below `2 ^ 256`.
       tx.gasPrice.getD 0 < 2 ^ 256 ∧ tx.maxFeePerBlobGas.getD 0 < 2 ^ 256 ∧
       -- For type 4, the nonce is below `2 ^ 64`.
       (tx.kind = 4 → nonce < 2 ^ 64) := by
@@ -187,17 +193,36 @@ theorem ethCall_sidecar (v : ChainView) (tx : GenericTransaction) (p : BlockPara
 
 /-- The fields of the transaction of a request, all at once, for the lemmas below. -/
 private theorem toTransaction_fields {tx : GenericTransaction} {chainId : UInt64}
+    -- Take the nonce, the gas limit and the fee cap that the call gives, and a transaction.
     {nonce gas maxFee : Nat} {t : Transaction}
+    -- The request converts to the transaction `t`.
     (h : tx.toTransaction chainId nonce gas maxFee = .ok t) :
-    t.type = tx.kind ∧ t.nonce.toNat = nonce ∧ t.gas.toNat = gas ∧
-      t.value.toNat = tx.value.getD 0 ∧ t.to = tx.to ∧ t.data = tx.input.getD .empty ∧
-      t.accesses = tx.accessList.getD [] ∧ t.authorizations = tx.authorizationList.getD [] ∧
+    -- The transaction has the kind of the request.
+    t.type = tx.kind ∧
+      -- It has the nonce and the gas limit that the call gives.
+      t.nonce.toNat = nonce ∧ t.gas.toNat = gas ∧
+      -- It has the value of the request, or 0.
+      t.value.toNat = tx.value.getD 0 ∧
+      -- It has the recipient of the request.
+      t.to = tx.to ∧
+      -- It has the input of the request, or no data.
+      t.data = tx.input.getD .empty ∧
+      -- It has the access list of the request, or an empty one.
+      t.accesses = tx.accessList.getD [] ∧
+      -- It has the authorizations of the request, or none.
+      t.authorizations = tx.authorizationList.getD [] ∧
+      -- It has the blob hashes of the request, or none.
       t.blobHashes = tx.blobVersionedHashes.getD [] ∧
+      -- Its fee cap is the gas price or 0 for types 0 and 1, and the given fee cap otherwise.
       t.maxFeePerGas = (if tx.kind ≤ 1 then tx.gasPrice.getD 0 else maxFee) ∧
+      -- Its blob fee cap is that of the request, or 0.
       t.maxFeePerBlobGas = tx.maxFeePerBlobGas.getD 0 ∧
+      -- For types 0 and 1 it pays the gas price, else the capped priority fee plus the base fee.
       (∀ baseFee, effectiveGasPrice baseFee t = if tx.kind ≤ 1 then tx.gasPrice.getD 0 else
         min (tx.maxPriorityFeePerGas.getD 0) (maxFee - baseFee) + baseFee) ∧
+      -- From type 1, it names the chain of the node at every fork.
       (1 ≤ tx.kind → ∀ fork, t.chainId fork = .ok (some (.ofNat 256 chainId.toNat))) ∧
+      -- It already has the signature of 0 that a simulation uses.
       t.unsigned = t := by
   unfold GenericTransaction.toTransaction at h
   simp only [bind, Except.bind] at h
@@ -255,20 +280,21 @@ theorem getD_typeFork_kind_le_iff {tx : GenericTransaction} {fork : Fork} (h : t
   -- The bounds above close each branch.
   all_goals simp [typeFork, Fork.frontier_le, *] <;> grind only
 
-/-- The transaction of a request is active at a fork exactly when each field it supplies is.
-
-The fields are those that can set the kind.
-
-The conversion reads the request without its type, as the call does.
-
-A field counts even when it is zero or an empty list. -/
+/-- The transaction of a request is active at a fork exactly when each field it supplies is. -/
 theorem typeAddedAt_le_iff_of_toTransaction_eq_ok {tx : GenericTransaction} {chainId : UInt64}
+    -- Take the nonce, the gas limit and the fee cap that the call gives, a transaction and a fork.
     {nonce gas maxFee : Nat} {t : Transaction} {fork : Fork}
+    -- The request without its type, as the call reads it, converts to the transaction `t`.
     (h : { tx with type := none }.toTransaction chainId nonce gas maxFee = .ok t) :
+    -- The kind of `t` exists at the fork exactly when each field that can set the kind allows it.
     t.typeAddedAt ≤ fork ↔
+      -- An access list, even an empty one, needs Berlin or later.
       (tx.accessList.isSome → Fork.berlin ≤ fork) ∧
+      -- A fee cap or a priority fee, even of zero, needs London or later.
       ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) → Fork.london ≤ fork) ∧
+      -- Blob hashes or a blob fee cap, even empty or zero, need Dencun or later.
       ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) → Fork.dencun ≤ fork) ∧
+      -- Authorizations, even an empty list, need Pectra or later.
       (tx.authorizationList.isSome → Fork.pectra ≤ fork) := by
   rw [Transaction.typeAddedAt, type_of_toTransaction_eq_ok h]
   exact getD_typeFork_kind_le_iff (tx := { tx with type := none }) rfl
@@ -508,12 +534,15 @@ private theorem transactionStart_ok {fork : Fork} {env : BlockEnvironment fork}
   cases h
   exact ⟨rfl, rfl, rfl, rfl, fun call => by simp [call]⟩
 
-/-- A transaction runs the message that `transactionStart` builds, once it has bought its gas.
-
-So the call and the transaction build their message by the same steps. -/
+/-- A transaction runs the message that `transactionStart` builds, once it has bought its gas. -/
 theorem runTransaction_eq_transactionStart {fork : Fork} (Meter : Type) [GasMeter Meter]
-    [LawfulGasMeter Meter] (env : BlockEnvironment fork) (block : BlockState)
+    -- The gas meter obeys the laws of a gas meter.
+    [LawfulGasMeter Meter]
+    -- Take the block environment and the state of the block so far.
+    (env : BlockEnvironment fork) (block : BlockState)
+    -- Take what the transaction brings to its run, and the transaction.
     (included : Included) (tx : Transaction) :
+    -- The run is these steps, which build the message by the same steps as a call.
     runTransaction Meter env block included tx = (do
       let state := TransactionState.ofBlock block
       let sender := included.sender
@@ -589,18 +618,29 @@ private theorem prepareCall_error {v : ChainView} {tx : GenericTransaction} {p :
       dsimp only at hn
       omega
 
-/-- What a call ready to run holds.
-
-It holds the state after the block, the sender and its message.
-
-The balance of its sender covers the value. -/
+/-- What a call ready to run holds. -/
 private theorem prepareCall_ok {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
-    {c : CallChoices} {s : CallSetup} (h : v.prepareCall tx p c = .ok s) :
-    ∃ r, v.resolve p = .ok (some r) ∧ s.state.parent = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧
-      s.sender = tx.sender.getD c.sender ∧ s.message.caller = s.sender ∧
-      s.message.target = tx.to ∧ s.message.depth = 0 ∧
+    -- Take the choices of the call and the prepared call.
+    {c : CallChoices} {s : CallSetup}
+    -- The call prepares to `s` for the request at the block parameter.
+    (h : v.prepareCall tx p c = .ok s) :
+    -- The parameter resolves to a block `r`.
+    ∃ r, v.resolve p = .ok (some r) ∧
+      -- The prepared state sits on the state after `r`, with no writes.
+      s.state.parent = ⟨r.state, ∅, ∅, ∅, ∅⟩ ∧
+      -- The sender is that of the request, or the chosen one.
+      s.sender = tx.sender.getD c.sender ∧
+      -- The message comes from the sender.
+      s.message.caller = s.sender ∧
+      -- The message goes to the recipient of the request.
+      s.message.target = tx.to ∧
+      -- The message is at depth 0.
+      s.message.depth = 0 ∧
+      -- The message carries the value of the request, or 0.
       s.message.value.toNat = tx.value.getD 0 ∧
+      -- With a recipient, the message data is the input of the request, or no data.
       (tx.to.isSome → s.message.data = tx.input.getD .empty) ∧
+      -- The balance of the sender after `r` covers the value.
       tx.value.getD 0 ≤ (r.account (tx.sender.getD c.sender)).balance.toNat := by
   obtain ⟨r, hr, h⟩ := ofBlock_eq_ok.mp h
   refine ⟨r, hr, ?_⟩
@@ -722,30 +762,44 @@ theorem ethCall_eq_ok_iff {v : ChainView} {tx : GenericTransaction} {p : BlockPa
   rcases s.run with e | o <;> simp [Except.mapError, callAnswer]
   split <;> simp_all
 
-/-- A prepared call resolves a block whose chosen fork activates each field that can set the kind.
-
-It covers every call that reaches its run, so also one that reverts. -/
+/-- A prepared call resolves a block whose fork activates each field that can set the kind. -/
 theorem fields_active_of_prepareCall_eq_ok {v : ChainView} {tx : GenericTransaction}
-    {p : BlockParam} {c : CallChoices} {s : CallSetup} (h : v.prepareCall tx p c = .ok s) :
+    -- Take the block parameter, the choices of the call and the prepared call.
+    {p : BlockParam} {c : CallChoices} {s : CallSetup}
+    -- The call prepares to `s`, whether its run later succeeds or reverts.
+    (h : v.prepareCall tx p c = .ok s) :
+    -- The parameter resolves to a block `r`.
     ∃ r, v.resolve p = .ok (some r) ∧
+      -- With an access list, the chosen fork for `r` is Berlin or later.
       (tx.accessList.isSome → Fork.berlin ≤ (c.environment v r).fork) ∧
+      -- With a fee cap or a priority fee, the chosen fork is London or later.
       ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) →
         Fork.london ≤ (c.environment v r).fork) ∧
+      -- With blob hashes or a blob fee cap, the chosen fork is Dencun or later.
       ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) →
         Fork.dencun ≤ (c.environment v r).fork) ∧
+      -- With authorizations, the chosen fork is Pectra or later.
       (tx.authorizationList.isSome → Fork.pectra ≤ (c.environment v r).fork) := by
   obtain ⟨r, hr, hprep⟩ := ofBlock_eq_ok.mp h
   exact ⟨r, hr, fields_active_of_prepareCallIn_eq_ok hprep⟩
 
 /-- A call that returns data meets the bounds of a prepared call on the fields of its kind. -/
 theorem fields_active_of_ethCall_eq_ok {v : ChainView} {tx : GenericTransaction} {p : BlockParam}
-    {c : CallChoices} {out : ByteArray} (h : v.ethCall tx p c = .ok out) :
+    -- Take the choices of the call and its output.
+    {c : CallChoices} {out : ByteArray}
+    -- The call returns the data `out`.
+    (h : v.ethCall tx p c = .ok out) :
+    -- The parameter resolves to a block `r`.
     ∃ r, v.resolve p = .ok (some r) ∧
+      -- With an access list, the chosen fork for `r` is Berlin or later.
       (tx.accessList.isSome → Fork.berlin ≤ (c.environment v r).fork) ∧
+      -- With a fee cap or a priority fee, the chosen fork is London or later.
       ((tx.maxFeePerGas.isSome || tx.maxPriorityFeePerGas.isSome) →
         Fork.london ≤ (c.environment v r).fork) ∧
+      -- With blob hashes or a blob fee cap, the chosen fork is Dencun or later.
       ((tx.blobVersionedHashes.isSome || tx.maxFeePerBlobGas.isSome) →
         Fork.dencun ≤ (c.environment v r).fork) ∧
+      -- With authorizations, the chosen fork is Pectra or later.
       (tx.authorizationList.isSome → Fork.pectra ≤ (c.environment v r).fork) := by
   obtain ⟨s, -, hs, -⟩ := ethCall_eq_ok_iff.mp h
   exact fields_active_of_prepareCall_eq_ok hs

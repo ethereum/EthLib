@@ -65,14 +65,19 @@ def AccountRangeWitness.rangeEntry (a : AccountRangeWitness) : RangeEntry Item :
 
 /-- The account check accepts a range whose conversion and trie check succeed. -/
 private theorem verifyAccountRange_of_checks {root' start : Hash32}
+    -- Take the sent accounts, their full entries, the proof and the flag of more keys.
     {accounts : List (RangeEntry Item)} {entries : List (Hash32 × ByteArray)}
     {proof : List ByteArray} {more : Bool}
+    -- The answer holds an account or a proof node, so it is not the empty reply.
     (hstate : accounts ≠ [] ∨ proof ≠ [])
+    -- Every slim account converts to its full form, which gives the entries in order.
     (hconvert : accounts.mapM (fun entry => do
       let some value := fullAccount entry.data
         | Except.error (SnapRangeError.slimAccount entry.hash)
       Except.ok (entry.hash, value)) = .ok entries)
+    -- The range check of the trie accepts the entries and returns the flag `more`.
     (hcheck : verifyRange keccak256 root' start entries proof = .ok more) :
+    -- The account check accepts the answer, with the outcome that `more` gives.
     verifyAccountRange root' start accounts proof = .ok (.ofMore more) := by
   have hempty : (accounts.isEmpty && proof.isEmpty) = false := by
     rcases hstate with h | h <;> simp [h]
@@ -93,34 +98,39 @@ private theorem mapM_accountRangeWitness (data : List AccountRangeWitness) :
   simp [AccountRangeWitness.rangeEntry, AccountRangeWitness.hashedEntry,
     fullAccount_slimAccount a.encode_full]
 
-/-- The honest nonempty AccountRange from a secured trie passes, or a node collision is found.
-
-The sent accounts are the first `count` accounts from `start`, listed by increasing hash.
-
-The proof contains the proof of the start and of the last account.
-
-Those proofs are taken in the plain trie of hashed keys, whose root is the secured trie's root. -/
+/-- The honest nonempty AccountRange from a secured trie passes, or a node collision is found. -/
 theorem verifyAccountRange_complete {data sent : List AccountRangeWitness} {root' : Hash32}
+    -- Take the starting hash, the number of accounts sent, and the last account sent.
     (start : Hash32) (count : Nat) {last : AccountRangeWitness}
+    -- Take the proof of the start, the proof of the last account, and the sent proof.
     {first second proof : List ByteArray}
+    -- The secured trie of the accounts has the root `root'`.
     (hroot : root keccak256 ⟨true, data.map AccountRangeWitness.trieEntry⟩ = .ok root')
+    -- The accounts are listed by strictly increasing hash of their address.
     (hsorted : strictlyIncreasing (data.map fun a =>
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) = true)
+    -- The sent accounts are the first `count` accounts whose hash is at or after the start.
     (hsent : sent = (data.filter fun a => bytesToNibbleList ⟨start.toArray⟩ ≤
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩).take count)
+    -- The answer sends at least one account, and `last` is the last one.
     (hlast : sent.getLast? = some last)
+    -- The proof of the start is `first`, in the plain trie of hashed keys with the same root.
     (hfirst : getProof keccak256
       ⟨false, data.map fun a => (⟨(keccak256 a.key).toArray⟩, a.full)⟩
       ⟨start.toArray⟩ = .ok first)
+    -- The proof of the last account, in the same plain trie, is `second`.
     (hsecond : getProof keccak256
       ⟨false, data.map fun a => (⟨(keccak256 a.key).toArray⟩, a.full)⟩
       ⟨(keccak256 last.key).toArray⟩ = .ok second)
+    -- The sent proof contains every node of both proofs.
     (hproof : ∀ x ∈ first ++ second, x ∈ proof) :
-    -- The answer sends the slim forms, which the check converts to full encodings first.
+    -- The slim forms pass after conversion, with more keys exactly when an account follows `last`.
     verifyAccountRange root' start (sent.map AccountRangeWitness.rangeEntry) proof =
         .ok (.ofMore (data.any fun a => bytesToNibbleList ⟨(keccak256 last.key).toArray⟩ <
           bytesToNibbleList ⟨(keccak256 a.key).toArray⟩)) ∨
+      -- Otherwise the node search, run on the honest proofs and the sent proof, returns a pair.
       ∃ pair, findCrossCollision keccak256 (first ++ second) proof = some pair ∧
+        -- The two nodes of the pair differ and have the same hash.
         IsCollision keccak256 pair := by
   rw [root_secured_eq_plain keccak256] at hroot
   have hroot' : root keccak256
@@ -153,23 +163,29 @@ theorem verifyAccountRange_complete {data sent : List AccountRangeWitness} {root
       exact hcheck
   · exact .inr hcollision
 
-/-- An empty honest AccountRange passes, or the node search returns a collision.
-
-The trie holds no account at or after the start.
-
-The proof contains the proof of the start, possibly with other nodes. -/
+/-- An empty honest AccountRange passes, or the node search returns a collision. -/
 theorem verifyAccountRange_complete_nil {data : List AccountRangeWitness} {root' : Hash32}
+    -- Take the starting hash, the proof of the start, and the sent proof.
     (start : Hash32) {first proof : List ByteArray}
+    -- The secured trie of the accounts has the root `root'`.
     (hroot : root keccak256 ⟨true, data.map AccountRangeWitness.trieEntry⟩ = .ok root')
+    -- The accounts are listed by strictly increasing hash of their address.
     (hsorted : strictlyIncreasing (data.map fun a =>
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) = true)
+    -- The trie holds no account at or after the start: every hash is less than the start.
     (hnone : ∀ a ∈ data,
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩ < bytesToNibbleList ⟨start.toArray⟩)
+    -- The proof of the start is `first`, in the plain trie of hashed keys with the same root.
     (hfirst : getProof keccak256
       ⟨false, data.map fun a => (⟨(keccak256 a.key).toArray⟩, a.full)⟩
-      ⟨start.toArray⟩ = .ok first) (hproof : ∀ x ∈ first, x ∈ proof) :
+      ⟨start.toArray⟩ = .ok first)
+    -- The sent proof contains the proof of the start, possibly with other nodes.
+    (hproof : ∀ x ∈ first, x ∈ proof) :
+    -- The check accepts no account with that proof, and the range reaches the end of the trie.
     verifyAccountRange root' start [] proof = .ok .toEnd ∨
+      -- Otherwise the node search, run on the honest proofs and the sent proof, returns a pair.
       ∃ pair, findCrossCollision keccak256 first proof = some pair ∧
+        -- The two nodes of the pair differ and have the same hash.
         IsCollision keccak256 pair := by
   rw [root_secured_eq_plain keccak256] at hroot
   have hroot' : root keccak256
@@ -193,19 +209,19 @@ theorem verifyAccountRange_complete_nil {data : List AccountRangeWitness} {root'
     exact .inl (verifyAccountRange_of_checks (.inr hne) rfl hcheck)
   · exact .inr hcollision
 
-/-- An honest whole state trie passes without a proof.
-
-Every account must be at or after the start.
-
-An empty trie sent with no proof is the empty reply, read as a peer without the root's state. -/
+/-- An honest whole state trie passes without a proof. -/
 theorem verifyAccountRange_whole {data : List AccountRangeWitness} {root' : Hash32}
+    -- Take the starting hash.
     (start : Hash32)
+    -- The secured trie of the accounts has the root `root'`.
     (hroot : root keccak256 ⟨true, data.map AccountRangeWitness.trieEntry⟩ = .ok root')
+    -- The accounts are listed by strictly increasing hash of their address.
     (hsorted : strictlyIncreasing (data.map fun a =>
       bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) = true)
+    -- Every account is at or after the start.
     (hstart : ∀ a ∈ data,
       bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨(keccak256 a.key).toArray⟩) :
-    -- The answer sends the slim forms, which the check converts to full encodings first.
+    -- The slim forms pass: an empty trie is the no-state reply, any other reaches the trie's end.
     verifyAccountRange root' start (data.map AccountRangeWitness.rangeEntry) [] =
       .ok (if data.isEmpty then .noState else .toEnd) := by
   by_cases hnil : data = []
@@ -233,12 +249,17 @@ def storageRangeEntries (data : List (ByteArray × ByteArray)) : List (RangeEntr
 
 /-- The whole secured storage trie passes the range check without a proof. -/
 private theorem verifyRange_storage_whole {data : List (ByteArray × ByteArray)}
+    -- Take the root of the storage trie and the start of the range.
     {root' start : Hash32}
+    -- The secured trie of the slots has the root `root'`.
     (hroot : root keccak256 ⟨true, data⟩ = .ok root')
+    -- The slots are listed by strictly increasing hash of their key.
     (hsorted : strictlyIncreasing (data.map fun entry =>
       bytesToNibbleList ⟨(keccak256 entry.1).toArray⟩) = true)
+    -- Every slot is at or after the start.
     (hstart : ∀ entry ∈ data,
       bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨(keccak256 entry.1).toArray⟩) :
+    -- The range check accepts all the hashed slots with no proof, and reports no key after them.
     verifyRange keccak256 root' start
       ((storageRangeEntries data).map fun entry => (entry.hash, entry.data)) [] = .ok false := by
   simp only [storageRangeEntries, List.map_map, Function.comp_def]
@@ -252,16 +273,26 @@ private theorem verifyRange_storage_whole {data : List (ByteArray × ByteArray)}
 
 /-- The storage check passes when each earlier range is whole and the last range passes. -/
 private theorem verifyStorageRanges_of_checks {roots : List Hash32} {start first : Hash32}
+    -- Take the sent ranges and the sent proof.
     {slots : List (List (RangeEntry ByteArray))} {proof : List ByteArray}
+    -- Take the root and the slots of the last range, and the flag of more keys.
     {lastRoot : Hash32} {lastRange : List (RangeEntry ByteArray)} {more : Bool}
-    (hslots : slots ≠ []) (hlength : slots.length ≤ roots.length)
+    -- The answer holds at least one range.
+    (hslots : slots ≠ [])
+    -- The answer holds at most one range for each requested account.
+    (hlength : slots.length ≤ roots.length)
+    -- Each range starts at the requested start for one account, and at the zero hash for several.
     (hfirst : first = if roots.length = 1 then start else Vector.replicate 32 0)
+    -- The last answered range has the root `lastRoot` and the slots `lastRange`.
     (hlast : (roots.zip slots).getLast? = some (lastRoot, lastRange))
+    -- Each earlier range passes the range check with no proof and no key after it.
     (hwhole : ∀ pair ∈ (roots.zip slots).dropLast,
       verifyRange keccak256 pair.1 first
         (pair.2.map fun entry => (entry.hash, entry.data)) [] = .ok false)
+    -- The last range passes the range check with the sent proof and returns the flag `more`.
     (hcheck : verifyRange keccak256 lastRoot first
       (lastRange.map fun entry => (entry.hash, entry.data)) proof = .ok more) :
+    -- The storage check accepts the answer, with the outcome that `more` gives.
     verifyStorageRanges roots start slots proof = .ok (.ofMore more) := by
   have hloop : forIn (roots.zip slots).dropLast PUnit.unit
       (fun (pair : Hash32 × List (RangeEntry ByteArray)) (_ : PUnit) => (do
@@ -291,16 +322,23 @@ private theorem verifyStorageRanges_of_checks {roots : List Hash32} {start first
 
 /-- Whole secured tries before a checked last range pass the storage check. -/
 private theorem verifyStorageRanges_of_secured_last
+    -- These are the whole tries that the answer sends before its last range, which may be partial.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
+    -- Take the slots of the last range, the sent proof and the flag of more keys.
     (lastRange : List (RangeEntry ByteArray)) (proof : List ByteArray) (more : Bool)
+    -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start
       else Vector.replicate 32 0)
+    -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 ⟨true, entry.2⟩ = .ok entry.1 ∧
       strictlyIncreasing (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
+    -- The last range passes the range check with the sent proof and returns the flag `more`.
     (hcheck : verifyRange keccak256 root' first
       (lastRange.map fun entry => (entry.hash, entry.data)) proof = .ok more) :
+    -- The storage check accepts the whole tries then the last range, with the outcome of `more`.
     verifyStorageRanges (whole.map Prod.fst ++ root' :: remaining) start
         (whole.map (fun entry => storageRangeEntries entry.2) ++ [lastRange]) proof =
       .ok (.ofMore more) := by
@@ -331,39 +369,48 @@ private theorem verifyStorageRanges_of_secured_last
 theorem verifyStorageRanges_complete
     -- These are the whole tries that the answer sends before its last range, which may be partial.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
-    -- The list of remaining accounts holds the requested accounts after the last range.
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
+    -- Take the slots of the last trie, the slots sent from it, and their number.
     {data sent : List (ByteArray × ByteArray)} (count : Nat)
+    -- Take the last slot sent, the two proofs of the last range, and the sent proof.
     {last : ByteArray × ByteArray} {left right proof : List ByteArray}
-    -- For one requested account, the last range starts at the requested start.
-    --
-    -- For several, it starts at the zero hash.
+    -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start
       else Vector.replicate 32 0)
+    -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 ⟨true, entry.2⟩ = .ok entry.1 ∧
       strictlyIncreasing (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
+    -- The secured trie of the last slots has the root `root'`.
     (hroot : root keccak256 ⟨true, data⟩ = .ok root')
+    -- The last slots are listed by strictly increasing hash of their key.
     (hsorted : strictlyIncreasing (data.map fun slot =>
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
     -- The last range sends the first `count` slots of its trie from its start, by increasing hash.
     (hsent : sent = (data.filter fun slot => bytesToNibbleList ⟨first.toArray⟩ ≤
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩).take count)
+    -- The last range sends at least one slot, and `last` is the last one.
     (hlast : sent.getLast? = some last)
+    -- The proof of the range start is `left`, in the plain trie of hashed keys.
     (hleft : getProof keccak256
       ⟨false, data.map fun slot => (⟨(keccak256 slot.1).toArray⟩, slot.2)⟩
       ⟨first.toArray⟩ = .ok left)
+    -- The proof of the last slot sent, in the same plain trie, is `right`.
     (hright : getProof keccak256
       ⟨false, data.map fun slot => (⟨(keccak256 slot.1).toArray⟩, slot.2)⟩
       ⟨(keccak256 last.1).toArray⟩ = .ok right)
     -- The proof contains the proofs of the start of the last range and of its last slot.
     (hproof : ∀ x ∈ left ++ right, x ∈ proof) :
+    -- The check accepts, with more keys exactly when the last trie holds a slot after `last`.
     verifyStorageRanges (whole.map Prod.fst ++ root' :: remaining) start
         (whole.map (fun entry => storageRangeEntries entry.2) ++ [storageRangeEntries sent])
         proof = .ok (.ofMore (data.any fun slot =>
           bytesToNibbleList ⟨(keccak256 last.1).toArray⟩ <
             bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩)) ∨
+      -- Otherwise the node search, run on the honest proofs and the sent proof, returns a pair.
       ∃ pair, findCrossCollision keccak256 (left ++ right) proof = some pair ∧
+        -- The two nodes of the pair differ and have the same hash.
         IsCollision keccak256 pair := by
   have hentries : ((data.map fun slot => (keccak256 slot.1, slot.2)).filter fun entry =>
       bytesToNibbleList ⟨first.toArray⟩ ≤ bytesToNibbleList ⟨entry.1.toArray⟩).take count =
@@ -386,29 +433,41 @@ theorem verifyStorageRanges_complete
     exact hcheck
   · exact .inr hcollision
 
-/-- An honest empty last storage range passes, or the node search returns a collision.
-
-The last trie has no slot at or after `first`, and its proof contains the proof of `first`. -/
+/-- An honest empty last storage range passes, or the node search returns a collision. -/
 theorem verifyStorageRanges_complete_nil
+    -- These are the whole tries that the answer sends before its last range, which may be partial.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
+    -- Take the slots of the last trie, the proof of the range start, and the sent proof.
     {data : List (ByteArray × ByteArray)} {left proof : List ByteArray}
+    -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start
       else Vector.replicate 32 0)
+    -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 ⟨true, entry.2⟩ = .ok entry.1 ∧
       strictlyIncreasing (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
+    -- The secured trie of the last slots has the root `root'`.
     (hroot : root keccak256 ⟨true, data⟩ = .ok root')
+    -- The last slots are listed by strictly increasing hash of their key.
     (hsorted : strictlyIncreasing (data.map fun slot =>
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
+    -- The last trie has no slot at or after the range start: every hash is less than it.
     (hnone : ∀ slot ∈ data,
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩ < bytesToNibbleList ⟨first.toArray⟩)
+    -- The proof of the range start is `left`, in the plain trie of hashed keys.
     (hleft : getProof keccak256
       ⟨false, data.map fun slot => (⟨(keccak256 slot.1).toArray⟩, slot.2)⟩
-      ⟨first.toArray⟩ = .ok left) (hproof : ∀ x ∈ left, x ∈ proof) :
+      ⟨first.toArray⟩ = .ok left)
+    -- The sent proof contains the proof of the range start.
+    (hproof : ∀ x ∈ left, x ∈ proof) :
+    -- The check accepts the whole tries then an empty last range, which reaches the end.
     verifyStorageRanges (whole.map Prod.fst ++ root' :: remaining) start
         (whole.map (fun entry => storageRangeEntries entry.2) ++ [[]]) proof = .ok .toEnd ∨
+      -- Otherwise the node search, run on the honest proofs and the sent proof, returns a pair.
       ∃ pair, findCrossCollision keccak256 left proof = some pair ∧
+        -- The two nodes of the pair differ and have the same hash.
         IsCollision keccak256 pair := by
   have h := verifyRange_complete_nil keccak256 first
     (data := data.map fun slot => (keccak256 slot.1, slot.2))
@@ -424,25 +483,30 @@ theorem verifyStorageRanges_complete_nil
       false hfirst hwhole hcheck)
   · exact .inr hcollision
 
-/-- An honest storage answer containing only whole tries passes without a proof.
-
-For one requested account, every sent slot must be at or after the requested start.
-
-For several requested accounts each range starts at the zero hash, so every slot meets it. -/
+/-- An honest storage answer containing only whole tries passes without a proof. -/
 theorem verifyStorageRanges_whole
+    -- These are the whole tries that the answer sends before the last trie.
     (whole : List (Hash32 × List (ByteArray × ByteArray)))
+    -- Take the last trie's root, the requested start, the range start, and the accounts after it.
     (root' start first : Hash32) (remaining : List Hash32)
+    -- Take the slots of the last trie.
     {data : List (ByteArray × ByteArray)}
+    -- The last range starts at the requested start for one account, at the zero hash for several.
     (hfirst : first = if (whole.map Prod.fst ++ root' :: remaining).length = 1 then start
       else Vector.replicate 32 0)
+    -- Each whole trie has its root and lists its slots by strictly increasing hash of the key.
     (hwhole : ∀ entry ∈ whole, root keccak256 ⟨true, entry.2⟩ = .ok entry.1 ∧
       strictlyIncreasing (entry.2.map fun slot =>
         bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
+    -- The secured trie of the last slots has the root `root'`.
     (hroot : root keccak256 ⟨true, data⟩ = .ok root')
+    -- The last slots are listed by strictly increasing hash of their key.
     (hsorted : strictlyIncreasing (data.map fun slot =>
       bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) = true)
+    -- Every slot of the last trie is at or after the range start.
     (hstart : ∀ slot ∈ data,
       bytesToNibbleList ⟨first.toArray⟩ ≤ bytesToNibbleList ⟨(keccak256 slot.1).toArray⟩) :
+    -- The whole tries and the whole last trie pass with no proof, and reach the end.
     verifyStorageRanges (whole.map Prod.fst ++ root' :: remaining) start
         (whole.map (fun entry => storageRangeEntries entry.2) ++ [storageRangeEntries data]) [] =
       .ok .toEnd :=
