@@ -959,11 +959,18 @@ theorem toState_foldl {Nr : Nat} (step : Block → { r : Nat // r ≤ Nr } → B
   | nil => rfl
   | cons r l ih => simp only [List.foldl_cons, List.map_cons, ih, hstep]
 
-theorem toState_foldl_round {Nr : Nat} (w : Vector Word (4 * (Nr + 1))) (W : Nat → Spec.Word)
-    (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i) (l : List { r : Nat // r ≤ Nr })
+theorem toState_foldl_round
+    -- A number of rounds, the words of the key schedule, and the words of the model.
+    {Nr : Nat} (w : Vector Word (4 * (Nr + 1))) (W : Nat → Spec.Word)
+    -- Each word of the key schedule maps to the model's word of the same index.
+    (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i)
+    -- A list of round numbers, each at most `Nr`, and a block.
+    (l : List { r : Nat // r ≤ Nr })
     (s : Block) :
+    -- Folding the rounds of the code over the block maps to folding the model's rounds.
     toState (l.foldl (fun s r => round s (roundKey w r.val r.property)) s) =
       (l.map Subtype.val).foldl
+        -- A round of the model substitutes bytes, shifts rows, mixes columns, adds the round key.
         (fun state r =>
           Spec.addRoundKey (Spec.mixColumns (Spec.shiftRows (Spec.subBytes state))) W r)
         (toState s) :=
@@ -1040,11 +1047,18 @@ theorem toState_invRound (s : Block) {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
   rw [invRound, toState_invMixColumns, toState_addRoundKey _ w W hw, toState_invSubBytes,
     toState_invShiftRows]
 
-theorem toState_foldl_invRound {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
-    (W : Nat → Spec.Word) (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i)
+theorem toState_foldl_invRound
+    -- A number of rounds, the words of the key schedule, and the words of the model.
+    {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
+    (W : Nat → Spec.Word)
+    -- Each word of the key schedule maps to the model's word of the same index.
+    (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i)
+    -- A list of round numbers, each at most `Nr`, and a block.
     (l : List { r : Nat // r ≤ Nr }) (s : Block) :
+    -- Folding the inverse rounds of the code over the block maps to folding those of the model.
     toState (l.foldl (fun s r => invRound s (roundKey w r.val r.property)) s) =
       (l.map Subtype.val).foldl
+        -- An inverse round undoes the shift and the substitution, adds the key, undoes the mix.
         (fun state r =>
           Spec.invMixColumns
             (Spec.addRoundKey (Spec.invSubBytes (Spec.invShiftRows state)) W r))

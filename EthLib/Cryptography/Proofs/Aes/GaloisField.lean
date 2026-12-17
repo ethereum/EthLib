@@ -235,17 +235,25 @@ theorem mk_polyOfNat (x : Nat) :
   simp only [polyOfNat, map_sum, bitTerm, apply_ite (AdjoinRoot.mk modulus), map_pow,
     AdjoinRoot.mk_X, map_zero]
 
-/-- After `n` steps of Algorithm 1, `V_n = u^n Y` and `Z_n = (x_0 + ... + x_(n-1) u^(n-1)) Y`.
-
-Both stay below `2^128`. -/
-theorem mul_loop_spec (x y : Nat) (hy : y < 2 ^ 128) (n : Nat) :
+/-- After `n` steps of Algorithm 1, `V_n = u^n Y` and `Z_n = (x_0 + ... + x_(n-1) u^(n-1)) Y`. -/
+theorem mul_loop_spec
+    -- The integers `x` and `y` of the two blocks.
+    (x y : Nat)
+    -- `y` is below `2^128`.
+    (hy : y < 2 ^ 128)
+    -- A number of steps.
+    (n : Nat) :
+    -- The registers `(Z_n, V_n)` after `n` steps of Algorithm 1, from `(0, y)`.
     let zv := (List.range n).foldl (fun (zv : Nat × Nat) (i : Nat) =>
       let z := if (x / 2 ^ (127 - i)) % 2 = 1 then zv.1 ^^^ zv.2 else zv.1
       let v := if zv.2 % 2 = 0 then zv.2 / 2 else zv.2 / 2 ^^^ R
       (z, v)) (0, y)
+    -- Both registers stay below `2^128`.
     zv.1 < 2 ^ 128 ∧ zv.2 < 2 ^ 128 ∧
+      -- The residue of `V_n` is `u^n Y`.
       AdjoinRoot.mk modulus (polyOfNat zv.2)
         = AdjoinRoot.root modulus ^ n * AdjoinRoot.mk modulus (polyOfNat y) ∧
+      -- The residue of `Z_n` is the sum of the terms of the first `n` bits of `x`, times `Y`.
       AdjoinRoot.mk modulus (polyOfNat zv.1)
         = (∑ i ∈ Finset.range n, bitTerm x i) * AdjoinRoot.mk modulus (polyOfNat y) := by
   induction n with

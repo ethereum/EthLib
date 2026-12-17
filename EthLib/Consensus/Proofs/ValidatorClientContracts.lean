@@ -75,17 +75,19 @@ theorem foldl_raiseEpochLimits :
       List.map_cons, List.map_cons, max?_toList_append_cons, max?_toList_append_cons]
     cases limits <;> exact ⟨rfl, rfl⟩
 
-/-- The limits of a key raised over one of its entries.
-
-The slot limit is the greatest of the limit and the slots of its blocks.
-
-The source and target limits are each the greatest of the limit and the epochs of its votes. -/
-theorem InterchangeEntry.raiseLimits_eq (entry : InterchangeEntry)
+/-- The limits of a key raised over one of its entries. -/
+theorem InterchangeEntry.raiseLimits_eq
+    -- An entry of the interchange file, for one key.
+    (entry : InterchangeEntry)
+    -- The slot limit and the source and target limits so far, each maybe absent.
     (limits : Option Slot × Option (Epoch × Epoch)) :
+    -- The slot limit is the greatest of the limit and the slots of its blocks.
     (entry.raiseLimits limits).1 =
         (limits.1.toList ++ entry.signedBlocks.map (·.slot)).max? ∧
+      -- The source limit is the greatest of the limit and the source epochs of its votes.
       (entry.raiseLimits limits).2.map Prod.fst =
         ((limits.2.map Prod.fst).toList ++ entry.signedAttestations.map (·.sourceEpoch)).max? ∧
+      -- The target limit is the greatest of the limit and the target epochs of its votes.
       (entry.raiseLimits limits).2.map Prod.snd =
         ((limits.2.map Prod.snd).toList ++ entry.signedAttestations.map (·.targetEpoch)).max? :=
   ⟨foldl_raiseSlotLimit _ _, foldl_raiseEpochLimits _ _⟩

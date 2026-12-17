@@ -92,21 +92,18 @@ theorem churn_le_of_balanceChurnPeriod_eq_ok {minDelay total churn period : UInt
   rw [hperiod, Nat.add_sub_cancel_left, hD, ← Nat.mul_assoc, Nat.mul_comm 200, Nat.mul_assoc]
   exact Nat.div_mul_le_self _ _
 
-/-- From Electra: the period keeps a safety margin of `1/3 - SAFETY_DECAY/100` of the balance.
-
-Take a stake `x` and the epochs `n` of churn of the period, the period less the delay.
-
-Assume the total balance is at most `3 x + 2 n k`, with `k` three times the churn.
-
-Then `x` is at least `1/3 - SAFETY_DECAY/100` of the total balance. -/
-theorem safetyMargin_of_balanceChurnPeriod_eq_ok {minDelay total churn period : UInt64} {x : Nat}
+/-- From Electra: the period keeps a safety margin of `1/3 - SAFETY_DECAY/100` of the balance. -/
+theorem safetyMargin_of_balanceChurnPeriod_eq_ok
+    -- The delay, the total balance, the churn, the period, and a stake `x`.
+    {minDelay total churn period : UInt64} {x : Nat}
+    -- The period of the total balance and the churn is `period`.
     (h : balanceChurnPeriod minDelay total churn = .ok period)
-    -- Accountable safety gives this bound.
-    --
-    -- It holds when each set changes by at most `n k` since the checkpoint.
+    -- The total is at most `3 x + 2 n k`, with `n` the period less the delay, `k` thrice the churn.
     (bound : total.toNat ≤
       3 * x + 2 * ((period.toNat - minDelay.toNat) * (3 * churn.toNat))) :
+    -- The stake `x` is at least `1/3 - SAFETY_DECAY/100` of the total balance.
     (100 - 3 * SAFETY_DECAY.toNat) * total.toNat ≤ 300 * x := by
+  -- Accountable safety gives the bound when each set changes by at most `n k` since the checkpoint.
   have hchurn := churn_le_of_balanceChurnPeriod_eq_ok h
   -- With `SAFETY_DECAY` at 10 the margin is `7/30`, about 23.3%.
   have hD : SAFETY_DECAY.toNat = 10 := rfl
@@ -127,18 +124,24 @@ theorem computeWeakSubjectivityPeriodElectra_eq_ok_iff {config : Config}
   simp only [bind_ok_iff, mapError_ok_iff]
   exact ⟨fun ⟨a, ha, b, hb, hc⟩ => ⟨a, b, ha, hb, hc⟩, fun ⟨a, b, ha, hb, hc⟩ => ⟨a, ha, b, hb, hc⟩⟩
 
-/-- From Gloas: the weighted churn succeeds when its three churns do and nothing overflows.
-
-It equals two thirds of the exit churn, one third of the activation churn, plus consolidations. -/
-theorem gloasWeightedChurn_eq_ok_iff {config : Config} {state : BeaconState preset fork}
+/-- From Gloas: the weighted churn succeeds exactly when its churns do and nothing overflows. -/
+theorem gloasWeightedChurn_eq_ok_iff
+    -- A configuration, a state and a churn.
+    {config : Config} {state : BeaconState preset fork}
     {churn : Gwei} :
+    -- The weighted churn of `state` is `churn` exactly when the facts below hold.
     gloasWeightedChurn config state = .ok churn ↔
+      -- There are churn limits of exits, activations and consolidations.
       ∃ exit activation consolidation,
+        -- Each of the three churn limits of `state` succeeds with its value.
         getExitChurnLimit config state = .ok exit ∧
         getActivationChurnLimit config state = .ok activation ∧
         getConsolidationChurnLimit config state = .ok consolidation ∧
+        -- Twice the exit churn is below `2^64`.
         2 * exit.toNat < 2 ^ 64 ∧
+        -- The sum of the three rounded shares is below `2^64`.
         (2 * exit.toNat) / 3 + activation.toNat / 3 + consolidation.toNat < 2 ^ 64 ∧
+        -- It is two thirds of the exit churn, a third of the activation churn, plus consolidations.
         churn.toNat = (2 * exit.toNat) / 3 + activation.toNat / 3 + consolidation.toNat := by
   unfold gloasWeightedChurn
   have h2 : (2 : UInt64).toNat = 2 := rfl
@@ -193,17 +196,26 @@ theorem balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok {config : Conf
     rw [churnOk, Except.ok.injEq] at churnOk'
     exact ⟨total, totalOk, churnOk' ▸ periodOk⟩
 
-/-- From Electra: a window within the period less the delay spends little of the total balance.
-
-That many epochs, at the churn of the period each, total at most `SAFETY_DECAY / 200` of it. -/
-theorem churn_le_of_computeWeakSubjectivityPeriod_eq_ok {config : Config}
-    {state : BeaconState preset fork} (electra : .pectra ≤ fork) {period total churn : UInt64}
+/-- From Electra: a window within the period less the delay spends little of the total balance. -/
+theorem churn_le_of_computeWeakSubjectivityPeriod_eq_ok
+    -- A configuration and a state.
+    {config : Config}
+    {state : BeaconState preset fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- A period, a total balance and a churn.
+    {period total churn : UInt64}
+    -- The period of `state` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
+    -- The total active balance of `state` is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- The churn is the weighted churn from Gloas, and the churn limit of balance before.
     (churnOk : if .glamsterdam ≤ fork then gloasWeightedChurn config state = .ok churn
       else getBalanceChurnLimit config state = .ok churn)
+    -- A window of epochs, at most the period less the withdrawal delay.
     {window : Nat}
     (within : window ≤ period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- That many epochs, at `churn` each, total at most `SAFETY_DECAY / 200` of the total balance.
     200 * (window * churn.toNat) ≤ SAFETY_DECAY.toNat * total.toNat := by
   obtain ⟨total', totalOk', periodOk'⟩ :=
     balanceChurnPeriod_of_computeWeakSubjectivityPeriod_eq_ok electra periodOk churnOk
@@ -336,24 +348,24 @@ theorem getValidatorChurnLimit_of_computeWeakSubjectivityPeriodPhase0 {config : 
   obtain ⟨_, _, _, _, delta, deltaOk, -⟩ := h
   exact ⟨delta, deltaOk⟩
 
-/-- Phase 0: the period is at most the withdrawal delay plus the longer of two bounds.
-
-The first is `160 N / (600 delta)` and the second is `230 N / (600 Delta)`.
-
-Here `N` is the number of active validators.
-
-The churn of validators in one epoch is `delta`, and `Delta` is the deposits that fit in one epoch.
-
-The bound needs no condition beyond success of the computation, which computes `delta`. -/
-theorem computeWeakSubjectivityPeriodPhase0_le {config : Config}
+/-- Phase 0: the period is at most the withdrawal delay plus the longer of two bounds. -/
+theorem computeWeakSubjectivityPeriodPhase0_le
+    -- A configuration, a state, a period and a churn.
+    {config : Config}
     {state : BeaconState preset fork} {period : Epoch} {delta : UInt64}
+    -- The Phase 0 rule gives the period `period` for `state`.
     (h : computeWeakSubjectivityPeriodPhase0 config state = .ok period)
+    -- The churn of validators in one epoch is `delta`.
     (deltaOk : getValidatorChurnLimit config state = .ok delta) :
+    -- The period is at most the withdrawal delay plus the longer of two bounds.
     period.toNat ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat +
+      -- The first is `160 N / (600 delta)`, with `N` the number of active validators.
       max (160 * (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat /
           (600 * delta.toNat))
+        -- The second is `230 N / (600 Delta)`, with `Delta` the deposits that fit in one epoch.
         (230 * (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat /
           (600 * (preset.MAX_DEPOSITS.toNat * preset.SLOTS_PER_EPOCH.toNat))) := by
+  -- The bound needs no condition beyond success of the computation, which computes `delta`.
   unfold computeWeakSubjectivityPeriodPhase0 at h
   simp only [bind_ok_iff, mapError_ok_iff, deltaOk, Except.ok.injEq, exists_eq_left'] at h
   obtain ⟨_, _, _, _, Delta, hDelta, epochs, hepochs, hadd⟩ := h
@@ -411,16 +423,22 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
   rw [closed]
   exact churnEpochs_le largeBalances averageLe
 
-/-- Before Electra, with large balances, the epochs of churn move at most a twentieth of the total.
-
-Each epoch of churn moves `delta` validators of the largest effective balance.
-
-That balance is a whole number of ether, and no average balance exceeds it. -/
-theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra {config : Config}
-    {state : BeaconState preset fork} (before : fork < .pectra) {period total delta : UInt64}
+/-- Before Electra, with large balances, the churn epochs move at most a twentieth of the total. -/
+theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
+    -- A configuration and a state.
+    {config : Config}
+    {state : BeaconState preset fork}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- A period, a total balance and a churn of validators.
+    {period total delta : UInt64}
+    -- The period of `state` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
+    -- The total active balance of `state` is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- The churn of validators in one epoch is `delta`.
     (deltaOk : getValidatorChurnLimit config state = .ok delta)
+    -- The largest effective balance is a whole number of ether.
     (wholeEther : preset.MAX_EFFECTIVE_BALANCE.toNat % ETH_TO_GWEI.toNat = 0)
     -- The total is at most the largest effective balance for each active validator.
     (totalLe : total.toNat ≤
@@ -430,6 +448,7 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra {config : Config}
     (largeBalances : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
       320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
         ETH_TO_GWEI.toNat)) :
+    -- The churn epochs, at `delta` validators of the largest balance each, move at most `total/20`.
     20 * ((period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * delta.toNat *
       preset.MAX_EFFECTIVE_BALANCE.toNat) ≤ total.toNat := by
   -- Before Electra the period is the Phase 0 rule.
@@ -523,20 +542,21 @@ theorem roundToIncrement_bounds {amount floor increment : Nat} (hincrement : 0 <
     Nat.mul_le_mul_left _ hcount
   omega
 
-/-- In Electra and Fulu: the period is at most a bound that depends only on the parameters.
-
-The epochs that the churn needs are at most `10 Q (m + i) / (200 m)`.
-
-Here `Q` is the churn quotient, `m` the minimum churn and `i` the increment.
-
-The minimum must be a positive whole number of increments, and the quotient positive. -/
-theorem computeWeakSubjectivityPeriodElectra_le {config : Config}
+/-- In Electra and Fulu: the period is at most a bound that depends only on the parameters. -/
+theorem computeWeakSubjectivityPeriodElectra_le
+    -- A configuration, a state and a period.
+    {config : Config}
     {state : BeaconState preset fork} {period : Epoch}
+    -- The minimum churn `m` is positive.
     (hminimum : 0 < config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat)
+    -- The minimum churn is a whole number of increments `i`.
     (hwhole : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat %
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The churn quotient `Q` is positive.
     (hquotient : 0 < config.CHURN_LIMIT_QUOTIENT.toNat)
+    -- The rule of Electra and Fulu gives the period `period` for `state`.
     (h : computeWeakSubjectivityPeriodElectra config state = .ok period) :
+    -- The period is at most the delay plus `10 Q (m + i) / (200 m)` epochs of churn.
     period.toNat ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat +
       10 * config.CHURN_LIMIT_QUOTIENT.toNat *
           (config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat +
@@ -597,33 +617,43 @@ theorem computeWeakSubjectivityPeriodElectra_le_mainnet
   Nat.le_trans (computeWeakSubjectivityPeriodElectra_le (by decide) (by decide) (by decide) h)
     (by decide)
 
-/-- From Gloas: the three churns follow from the total active balance, and bound it above.
-
-Let `Qe` and `Qc` be the quotients, `m` the minimum, `M` the cap and `i` the increment.
-
-When `m` is a multiple of `i`, the exit churn `e` is at least `m` and activations take `min M e`.
-
-Rounding loses less than `i` in each share, so `(2 Qc + 3 Qe) t < Qe Qc (2 e + 3 c + 5 i)`. -/
-private theorem gloasWeightedChurn_bounds {config : Config} {state : BeaconState preset fork}
-    {total churn : Gwei} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas: the three churns follow from the total active balance, and bound it above. -/
+private theorem gloasWeightedChurn_bounds
+    -- A configuration, a state, a total balance and a churn.
+    {config : Config} {state : BeaconState preset fork}
+    {total churn : Gwei}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The increment `i` is positive.
     (hincrement : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The minimum churn `m` is a whole number of increments.
     (hwhole : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat %
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The exit churn quotient `Qe` is positive.
     (hexitQ : 0 < config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat)
+    -- The consolidation churn quotient `Qc` is positive.
     (hconsQ : 0 < config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat)
+    -- The total active balance `t` of `state` is `total`.
     (htotal : getTotalActiveBalance state = .ok total)
+    -- The weighted churn of `state` is `churn`.
     (hchurn : gloasWeightedChurn config state = .ok churn) :
+    -- Some exit churn `e` and consolidation churn `c` satisfy the facts below.
     ∃ e c : Nat,
+      -- The exit churn is at least the minimum `m`.
       config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ e ∧
+      -- The total is below `Qe (e + i)`.
       total.toNat < config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat *
         (e + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+      -- The total bounds the churns: `(2 Qc + 3 Qe) t < Qe Qc (2 e + 3 c + 5 i)`.
       (2 * config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat +
           3 * config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) * total.toNat <
         config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat *
           config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat *
           (2 * e + 3 * c + 5 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+      -- The churn adds two thirds of `e`, a third of `min M e` for the activation cap `M`, and `c`.
       churn.toNat = (2 * e) / 3 +
         min config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat e / 3 + c := by
+  -- Rounding to the increment loses less than `i` in each share.
   obtain ⟨exit, act, cons, hex, hac, hco, -, -, hch⟩ := gloasWeightedChurn_eq_ok_iff.mp hchurn
   simp only [getActivationChurnLimit, hex, bind, Except.bind, pure, Except.pure,
     Except.ok.injEq] at hac
@@ -670,23 +700,27 @@ private theorem gloasWeightedChurn_bounds {config : Config} {state : BeaconState
         _ = Qe * Qc * (2 * (e + i) + 3 * (c + i)) := (Nat.mul_add _ _ _).symm
         _ = Qe * Qc * (2 * e + 3 * c + 5 * i) := by rw [this]
 
-/-- From Gloas: the period is at most a bound that depends only on the parameters.
-
-Here `Qe` and `Qc` are the quotients, `m` the minimum, `M` the activation cap and `i` the increment.
-
-The activations must cover the rounding: `5 i + 2 ≤ 3 (min M m / 3)`.
-
-The epochs that the churn needs are then at most `30 Qe Qc / (200 (2 Qc + 3 Qe))`. -/
-theorem computeWeakSubjectivityPeriodGloas_le {config : Config}
-    {state : BeaconState preset fork} {period : Epoch} (gloas : .glamsterdam ≤ fork)
+/-- From Gloas: the period is at most a bound that depends only on the parameters. -/
+theorem computeWeakSubjectivityPeriodGloas_le
+    -- A configuration, a state and a period.
+    {config : Config}
+    {state : BeaconState preset fork} {period : Epoch}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The minimum churn `m` is a whole number of increments `i`.
     (hwhole : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat %
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The exit churn quotient `Qe` is positive.
     (hexitQ : 0 < config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat)
+    -- The consolidation churn quotient `Qc` is positive.
     (hconsQ : 0 < config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat)
+    -- The activations cover the rounding: `5 i + 2 <= 3 (min M m / 3)`, for the activation cap `M`.
     (hactFloor : 5 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat + 2 ≤
       3 * (min config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat
         config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat / 3))
+    -- The rule of Gloas gives the period `period` for `state`.
     (h : computeWeakSubjectivityPeriodGloas config state = .ok period) :
+    -- The period is at most the delay plus `30 Qe Qc / (200 (2 Qc + 3 Qe))` epochs of churn.
     period.toNat ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat +
       30 * config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat *
           config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat /
@@ -786,40 +820,46 @@ theorem checkpointBlockRoot_of_filled {state : BeaconState preset fork} {epoch :
   simp [checkpointBlockRoot, started, filled, Except.mapError, bind, Except.bind, pure,
     Except.pure]
 
-/-- At the first slot of the epoch, the post state of a block there gives the root of that block.
-
-The state hashes to the state root of the block.
-
-Its latest block header is the header of the block, with a zero state root. -/
-theorem checkpointBlockRoot_of_block {state : BeaconState preset fork} {epoch : Epoch}
+/-- At the first slot of the epoch, the post state of a block there gives the root of that block. -/
+theorem checkpointBlockRoot_of_block
+    -- A state, an epoch, a block and the root of its body.
+    {state : BeaconState preset fork} {epoch : Epoch}
     {block : BeaconBlock preset fork} {bodyRoot : Root}
+    -- The state is at the first slot of the epoch.
     (started : computeStartSlotAtEpoch preset epoch = .ok state.slot)
+    -- The state hashes to the state root of the block.
     (posted : SszType.hashTreeRoot state = .ok block.stateRoot)
+    -- The body of the block hashes to `bodyRoot`.
     (bodyRooted : SszType.hashTreeRoot block.body = .ok bodyRoot)
+    -- The latest block header of the state is the header of the block, with a zero state root.
     (header : state.latestBlockHeader =
       { slot := block.slot, proposerIndex := block.proposerIndex,
         parentRoot := block.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot }) :
+    -- The root that the state gives for the epoch is the root of the block.
     checkpointBlockRoot state epoch = (SszType.hashTreeRoot block).mapError .ssz := by
   rw [← BeaconBlock.hashTreeRoot_header bodyRooted]
   simp only [checkpointBlockRoot, started, header, Except.mapError, bind, Except.bind,
     ↓reduceIte, posted, pure, Except.pure]
 
-/-- A checkpoint is within its period exactly when every step of the check succeeds.
-
-The state is at the epoch of the checkpoint, and holds the checkpoint's root at that epoch.
-
-The period and the current slot have values, and the end of the period is below `2^64`.
-
-The answer is then whether the current epoch is at most the end of the period. -/
-theorem isWithinWeakSubjectivityPeriod_eq_ok_iff {storeFork : Base.Fork} {config : Config}
+/-- A checkpoint is within its period exactly when every step of the check succeeds. -/
+theorem isWithinWeakSubjectivityPeriod_eq_ok_iff
+    -- A store at some fork, a configuration, a state, a checkpoint and an answer.
+    {storeFork : Base.Fork} {config : Config}
     {store : Store preset storeFork} {wsState : BeaconState preset fork}
     {wsCheckpoint : Checkpoint} {within : Bool} :
+    -- The check succeeds with the answer `within` exactly when the facts below hold.
     isWithinWeakSubjectivityPeriod config store wsState wsCheckpoint = .ok within ↔
+      -- The state is at the epoch of the checkpoint.
       computeEpochAtSlot preset wsState.slot = wsCheckpoint.epoch ∧
+        -- The state holds the root of the checkpoint at that epoch.
         checkpointBlockRoot wsState wsCheckpoint.epoch = .ok wsCheckpoint.root ∧
+        -- The period of the state has a value `period`.
         ∃ period slot, computeWeakSubjectivityPeriod config wsState = .ok period ∧
+          -- The current slot of the store has a value `slot`.
           store.getCurrentSlot config = .ok slot ∧
+          -- The end of the period is below `2^64`.
           wsCheckpoint.epoch.toNat + period.toNat < 2 ^ 64 ∧
+          -- The answer is whether the current epoch is at most the end of the period.
           within = decide ((computeEpochAtSlot preset slot).toNat ≤
             wsCheckpoint.epoch.toNat + period.toNat) := by
   unfold isWithinWeakSubjectivityPeriod
@@ -848,47 +888,62 @@ theorem isWithinWeakSubjectivityPeriod_eq_ok_iff {storeFork : Base.Fork} {config
     simp [hepoch, hroot, hperiod, hslot, addChecked_of_lt hlt, bind, Except.bind, pure,
       Except.pure, Except.mapError, UInt64.le_iff_toNat_le, toNat_add_of_lt hlt]
 
-/-- After the first slot of the epoch, the check succeeds as the check that reads the buffer does.
-
-The state then reads the root of the checkpoint from its buffer of block roots.
-
-So the conditions and the answer are those of a check that always reads that buffer. -/
-theorem isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt {storeFork : Base.Fork}
+/-- After the first slot of the epoch, the check succeeds as one that reads the buffer does. -/
+theorem isWithinWeakSubjectivityPeriod_eq_ok_iff_of_lt
+    -- A store at some fork, a configuration, a state, a checkpoint, an answer and a slot.
+    {storeFork : Base.Fork}
     {config : Config} {store : Store preset storeFork} {wsState : BeaconState preset fork}
     {wsCheckpoint : Checkpoint} {within : Bool} {start : Slot}
+    -- The first slot of the epoch of the checkpoint is `start`.
     (started : computeStartSlotAtEpoch preset wsCheckpoint.epoch = .ok start)
+    -- The state is after that first slot.
     (later : start < wsState.slot) :
+    -- The check succeeds with the answer `within` exactly when the facts below hold.
     isWithinWeakSubjectivityPeriod config store wsState wsCheckpoint = .ok within ↔
+      -- The buffer of block roots of the state holds the root of the checkpoint at its epoch.
       getBlockRoot wsState wsCheckpoint.epoch = .ok wsCheckpoint.root ∧
+        -- The state is at the epoch of the checkpoint.
         computeEpochAtSlot preset wsState.slot = wsCheckpoint.epoch ∧
+        -- The period of the state has a value `period`.
         ∃ period slot, computeWeakSubjectivityPeriod config wsState = .ok period ∧
+          -- The current slot of the store has a value `slot`.
           store.getCurrentSlot config = .ok slot ∧
+          -- The end of the period is below `2^64`.
           wsCheckpoint.epoch.toNat + period.toNat < 2 ^ 64 ∧
+          -- The answer is whether the current epoch is at most the end of the period.
           within = decide ((computeEpochAtSlot preset slot).toNat ≤
             wsCheckpoint.epoch.toNat + period.toNat) := by
   rw [isWithinWeakSubjectivityPeriod_eq_ok_iff, checkpointBlockRoot_of_lt started later,
     mapError_ok_iff]
   exact ⟨fun ⟨e, r, rest⟩ => ⟨r, e, rest⟩, fun ⟨r, e, rest⟩ => ⟨e, r, rest⟩⟩
 
-/-- The check accepts the state at the checkpoint when the checkpoint block is at the first slot.
-
-The state is the post state of that block, and the checkpoint names the root of the block.
-
-The answer is then whether the current epoch is at most the end of the period. -/
-theorem isWithinWeakSubjectivityPeriod_of_block {storeFork : Base.Fork} {config : Config}
+/-- The check accepts the state at the checkpoint when the checkpoint block is at the first slot. -/
+theorem isWithinWeakSubjectivityPeriod_of_block
+    -- A store at some fork, a configuration, a state, an epoch, a block and its roots.
+    {storeFork : Base.Fork} {config : Config}
     {store : Store preset storeFork} {wsState : BeaconState preset fork} {epoch : Epoch}
     {block : BeaconBlock preset fork} {bodyRoot root : Root} {period slot : UInt64}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH)
+    -- The state is at the first slot of the epoch.
     (started : computeStartSlotAtEpoch preset epoch = .ok wsState.slot)
+    -- The state is the post state of the block: it hashes to the state root of the block.
     (posted : SszType.hashTreeRoot wsState = .ok block.stateRoot)
+    -- The body of the block hashes to `bodyRoot`.
     (bodyRooted : SszType.hashTreeRoot block.body = .ok bodyRoot)
+    -- The latest block header of the state is the header of the block, with a zero state root.
     (header : wsState.latestBlockHeader =
       { slot := block.slot, proposerIndex := block.proposerIndex,
         parentRoot := block.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot })
+    -- The block hashes to `root`, the root that the checkpoint names.
     (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The period of the state is `period`.
     (hperiod : computeWeakSubjectivityPeriod config wsState = .ok period)
+    -- The current slot of the store is `slot`.
     (hslot : store.getCurrentSlot config = .ok slot)
+    -- The end of the period is below `2^64`.
     (hlt : epoch.toNat + period.toNat < 2 ^ 64) :
+    -- The check succeeds, and answers whether the current epoch is at most the end of the period.
     isWithinWeakSubjectivityPeriod config store wsState { epoch, root } =
       .ok (decide ((computeEpochAtSlot preset slot).toNat ≤ epoch.toNat + period.toNat)) := by
   refine isWithinWeakSubjectivityPeriod_eq_ok_iff.mpr
