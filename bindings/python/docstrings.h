@@ -368,6 +368,9 @@
 #define DOC_enr_endpoints \
   "The IPv4 and IPv6 endpoints of a record, each `None` when its address is absent."
 
+#define DOC_enr_multiaddrs \
+  "The libp2p and discovery multiaddrs of a record in binary; the signature is not checked."
+
 #define DOC_discv5_log_distance \
   "The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."
 
@@ -1546,6 +1549,12 @@
 
 #define DOC_libp2p_decode_peer_id_text \
   "The key protobuf that a secp256k1 peer ID names, in either text form."
+
+#define DOC_libp2p_multiaddr_from_text \
+  "The binary form of the multiaddr that a text names."
+
+#define DOC_libp2p_multiaddr_to_text \
+  "The text form of the multiaddr that a binary form names."
 
 #define DOC_gossip_message_id \
   "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest."

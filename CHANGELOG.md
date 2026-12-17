@@ -156,6 +156,23 @@ Not yet released.
   `parentPayloadStatus_eq_full_iff` (new, `Consensus/Proofs/ForkChoice/Store.lean`) states when a parent is full.
   `processBlock_of_onBlock` and `parentSlot_of_onBlock` move from `Consensus/Proofs/Gossip/BlockHandler.lean` to `Consensus/Proofs/ForkChoice/Reachable.lean`, and `PaymentRelease.map_eq` from `PaymentReleaseRun.lean` to `PaymentRelease.lean`, with the same statements.
   No public statement changes.
+- In Lean and Python, EthLib reads and writes multiaddrs of `ip4`, `ip6`, `tcp`, `udp`, `quic-v1` and `p2p` in binary and in text, and derives them from a node record ([#6545](https://github.com/ethereum/EthLib/issues/6545)).
+  `Protocol`, `Component`, `MultiaddrError`, `PeerIdsValid`, `encode`, `decode`, `toText`, `fromText` and `parsePort` (new, namespace `EthLib.Networking.Libp2p.Multiaddr`, `Networking/Libp2p/Multiaddr.lean`), and `Multiaddr` (new, `EthLib.Networking.Libp2p`), follow the codes of the multiaddr protocol table.
+  The binary reader passes each `p2p` value through `peerIdOfMultihash`, and a refusal carries its `PeerIdTextError`.
+  The text reader reads IPv6 in the forms of RFC 4291 section 2.2, with an IPv4 tail in dotted decimal, and the writer gives the form of RFC 5952, with the mixed notation of its section 5 for the IPv4-mapped prefix only.
+  IPv4 text is dotted decimal without leading zeros, and a peer ID is written as its legacy text and read in either form.
+  `endpointPorts`, `RecordMultiaddrs` and `Enr.multiaddrs` (new, `Networking/Enr/Multiaddr.lean`) give the libp2p multiaddrs of a record, QUIC then TCP, apart from its discovery multiaddrs, the UDP ports.
+  `parseIpv4`, `ipv4Text`, `isIpv4Mapped`, `ipv4OfGroups`, `compressGroups`, `groupsOfBytes`, `bytesOfGroups`, `parseIpv6Bytes` and `ipv6Text` (new, `Networking/Encoding/IpAddress.lean`) read and write addresses as bytes, and an IPv4 tail in dotted decimal.
+  `parseCanonicalDecimal` (new, `Base/Decimal.lean`) reads the decimal form of a number below a bound, and `parseCanonicalDecimal_toDigits` and `parseCanonicalDecimal_eq_some_iff` (new, `Base/Proofs/Decimal.lean`) state its round trip.
+  `parseSubnetId`, `parsePort` and the IPv4 octet reader `parseDecOctet` call it, and the statements about `parseSubnetId` and `parseDecOctet` do not change.
+  `decode_eq_ok_iff` and `decode_encode` (new, `Networking/Proofs/Libp2p/Multiaddr.lean`) state that the binary reader accepts exactly the binary form of a non-empty multiaddr with `PeerIdsValid`.
+  `fromText_toText`, `ne_nil_of_fromText_eq_ok` and `peerIdsValid_of_fromText_eq_ok` (new, same file) state that such a multiaddr reads back from its text, and that the text reader accepts only such multiaddrs.
+  `multiaddrs_eq_ok_iff`, `mem_endpointPorts`, `ne_nil_of_mem_multiaddrs`, `peerIdsValid_of_mem_multiaddrs`, `fromText_toText_of_mem_multiaddrs` and `decode_encode_of_mem_multiaddrs` (new, `Networking/Proofs/Enr/Multiaddr.lean`) state both lists of a record, which endpoint and port each entry comes from, and that each entry reads back in both forms.
+  `parseIpv4_ipv4Text`, `parseIpv6Bytes_ipv6Text`, `parseIpv4Groups_ipv4OfGroups`, `parseIpv6_compressGroups`, `parseIpv6_mapped`, `mem_ipv4Text`, `mem_compressGroups` and `mem_compressIpv6` (new, `Networking/Proofs/Encoding/IpAddress.lean`) state the round trips of the address texts and the characters that they use.
+  `zeroRun_longest` and `zeroRun_eq_none` (new), with `zeroRun_spec`, state that compression replaces the first longest run of two or more zero groups, and none when no two zero groups are adjacent, by RFC 5952 sections 4.2.2 and 4.2.3.
+  `of_peerIdOfMultihash` (`Networking/Proofs/Libp2p/PeerId.lean`) becomes public, and `peerIdOfMultihash_self`, `peerIdOfMultihash_of_multihashOfText` and `peerIdOfMultihash_peerId` (new, same file) state that the reader accepts again each peer ID that it gives, that a text names, or that a key has.
+  `mem_intercalate` and `intercalate_singleton_cons` (new, `Base/Proofs/List.lean`) and `Uvarint.encode_ne_nil` (new, `Networking/Proofs/Encoding/Uvarint.lean`) are shared list and varint facts.
+  `from_text` and `to_text` (new, `ethlib.networking.libp2p.multiaddr`) and `multiaddrs` and `RecordMultiaddrs` (new, `ethlib.networking.enr`) call them from Python, through `libp2p_multiaddr_from_text`, `libp2p_multiaddr_to_text` and `enr_multiaddrs` (new) of the extension, with the error class `MultiaddrError` (new).
 
 - In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#6564](https://github.com/ethereum/EthLib/pull/6564), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
   `Cryptography/Proofs/AdmissibleEncoding.lean` (new) holds the admissible and generalized admissible encodings of Brier et al., Definitions 4 and 6, with the distance of VCVio.
@@ -5261,6 +5278,17 @@ Not yet released.
   The four commit files of execution-apis that need no transaction pool run in order on one view.
   `buildBlockParams` now reads the parent hash before the other parameters, so a request with several bad parameters may get another message.
   No existing theorem statement changes.
+- In Lean, the IPv6 text of the builder API moves to `Networking/Encoding/IpAddress.lean`, so that multiaddrs share it ([#6545](https://github.com/ethereum/EthLib/issues/6545)).
+  `parseHexGroup`, `parseDecOctet`, `parseIpv4Groups`, `parseField`, `parseFields`, `parseGroups`, `splitDoubleColon`, `parseIpv6`, `hexGroup`, `joinGroups`, `zeroRun` and `compressIpv6` move from the namespace `EthLib.Consensus.BuilderApi` to `EthLib.Networking.Encoding.IpAddress`.
+  `parseIpv6` now returns an `Option`, and the URL reader of the builder API maps `none` to `AuthDataError.badIpv6`, as before.
+  `compressIpv6` takes a first argument `dottedTail`; with `true` it writes an IPv4-mapped address as `::ffff:` and dotted decimal, and with `false` it writes hexadecimal groups only.
+  The builder API passes `false`, as its validator document requires, so its default data does not change.
+  Their lemmas, such as `parseIpv6_compressIpv6`, `compressIpv6_injective`, `parseGroups_joinGroups` and `zeroRun_spec`, move from `Consensus/Proofs/BuilderApi/AuthData.lean` to the namespace `EthLib.Networking.Proofs.Encoding.IpAddress`.
+  `parseIpv6_compressIpv6` and `compressIpv6_injective` take `dottedTail` and hold for both values, and `parseIpv6_compressIpv6` states `some` for `.ok`.
+  `compressIpv6_ascii` and the other lemmas of the builder API state `compressIpv6 false`.
+  `joinGroups_ascii` is removed; `compressIpv6_ascii` now follows from `mem_compressIpv6`.
+  No module of EthLib and no file of `tests/downstream` names the old forms.
+
 - In Lean, under synchrony, the block checks of an honest receiver pass on a timely honest block, unless the receiver's finalized checkpoint is off the parent's chain or roots collide ([#6555](https://github.com/ethereum/EthLib/pull/6555)).
   So the head theorems of an honest proposal no longer assume that the receiver's block checks pass; they assume only that the handler finishes a block whose checks pass.
   `ProposalAt.validateOnBlock_ok_of_synchronous` (new, `Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) shows that an up-to-date receiver, `Δ` after the proposal, holds a block at its root or validates it.

@@ -545,6 +545,10 @@ def enr_endpoints(record: bytes, /) -> tuple[tuple[bytes, int | None, int | None
     """The IPv4 and IPv6 endpoints of a record, each `None` when its address is absent."""
     ...
 
+def enr_multiaddrs(record: bytes, /) -> tuple[list[bytes], list[bytes]]:
+    """The libp2p and discovery multiaddrs of a record in binary; the signature is not checked."""
+    ...
+
 def discv5_log_distance(a: bytes, b: bytes, /) -> int:
     """The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."""
     ...
@@ -2115,6 +2119,14 @@ def libp2p_multihash_of_peer_id_text(text: str, /) -> bytes:
 
 def libp2p_decode_peer_id_text(text: str, /) -> bytes:
     """The key protobuf that a secp256k1 peer ID names, in either text form."""
+    ...
+
+def libp2p_multiaddr_from_text(text: str, /) -> bytes:
+    """The binary form of the multiaddr that a text names."""
+    ...
+
+def libp2p_multiaddr_to_text(multiaddr: bytes, /) -> str:
+    """The text form of the multiaddr that a binary form names."""
     ...
 
 def gossip_message_id(fork: str, max_payload_size: int, topic: bytes, data: bytes, /) -> bytes:

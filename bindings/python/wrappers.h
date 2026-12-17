@@ -167,6 +167,7 @@ extern PyObject* MULTISTREAM_ERROR;
 extern PyObject* MPLEX_ERROR;
 extern PyObject* YAMUX_ERROR;
 extern PyObject* LIBP2P_IDENTITY_ERROR;
+extern PyObject* MULTIADDR_ERROR;
 extern PyObject* TLS_CERTIFICATE_ERROR;
 extern PyObject* GOSSIP_ERROR;
 extern PyObject* DISCV5_ERROR;
@@ -381,6 +382,7 @@ PyObject* py_enr_sign_v4                                  (PyObject* self, PyObj
 PyObject* py_enr_make_record_v4                           (PyObject* self, PyObject* args);
 PyObject* py_enr_eth_fork_id                              (PyObject* self, PyObject* args);
 PyObject* py_enr_endpoints                                (PyObject* self, PyObject* args);
+PyObject* py_enr_multiaddrs                               (PyObject* self, PyObject* args);
 PyObject* py_enr_consensus_entries                        (PyObject* self, PyObject* args);
 
 PyObject* py_discv5_log_distance                          (PyObject* self, PyObject* args);
@@ -696,6 +698,8 @@ PyObject* py_libp2p_peer_id_text                          (PyObject* self, PyObj
 PyObject* py_libp2p_peer_id_cid_text                      (PyObject* self, PyObject* args);
 PyObject* py_libp2p_multihash_of_peer_id_text             (PyObject* self, PyObject* args);
 PyObject* py_libp2p_decode_peer_id_text                   (PyObject* self, PyObject* args);
+PyObject* py_libp2p_multiaddr_from_text                   (PyObject* self, PyObject* args);
+PyObject* py_libp2p_multiaddr_to_text                     (PyObject* self, PyObject* args);
 PyObject* py_gossip_message_id                            (PyObject* self, PyObject* args);
 PyObject* py_gossip_decode_payload                        (PyObject* self, PyObject* args);
 PyObject* py_gossip_rpc_decode                            (PyObject* self, PyObject* args);

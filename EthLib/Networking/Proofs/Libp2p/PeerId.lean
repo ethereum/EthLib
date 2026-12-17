@@ -20,6 +20,8 @@ The text parser reads back both text forms of a peer ID, and a CID in each base 
 A text names a key exactly when it holds the peer ID of the key, and its legacy text is unique.
 
 A multihash read has at most 44 bytes, and the bound on the length of a text refuses no peer ID.
+
+The multihash reader accepts each peer ID that it gives, that a text names or that a key has.
 -/
 
 @[expose] public section
@@ -210,7 +212,7 @@ private theorem peerIdOfMultihash_of_read {bytes digest : List UInt8} {code : Na
   simp [peerIdOfMultihash, hread, hvalid, Except.mapError, bind, Except.bind, pure, Except.pure]
 
 /-- An accepted multihash is the bytes themselves, and has at most 44 of them. -/
-private theorem of_peerIdOfMultihash {bytes : List UInt8} {id : ByteArray}
+theorem of_peerIdOfMultihash {bytes : List UInt8} {id : ByteArray}
     (h : peerIdOfMultihash bytes = .ok id) : ⟨bytes.toArray⟩ = id ∧ bytes.length ≤ 44 := by
   unfold peerIdOfMultihash at h
   cases hr : Multihash.read bytes with
@@ -223,6 +225,12 @@ private theorem of_peerIdOfMultihash {bytes : List UInt8} {id : ByteArray}
     · simp only [hr, hv, Except.mapError, bind, Except.bind, Bool.not_true, Bool.false_eq_true,
         ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
       exact ⟨h, length_le_of_read hr hv⟩
+
+/-- A peer ID that the multihash reader gives is accepted again as itself. -/
+theorem peerIdOfMultihash_self {bytes : List UInt8} {id : ByteArray}
+    (h : peerIdOfMultihash bytes = .ok id) : peerIdOfMultihash id.data.toList = .ok id := by
+  obtain ⟨rfl, -⟩ := of_peerIdOfMultihash h
+  simpa using h
 
 /-- The legacy text of at most 44 bytes, the longest peer ID, is within the bound of a text. -/
 private theorem length_peerIdText_le {id : ByteArray} (hsize : id.size ≤ 44) :
@@ -311,6 +319,17 @@ theorem size_le_of_multihashOfText {text : String} {id : ByteArray}
     · obtain ⟨bytes, -, hp⟩ := exists_of_bind_eq_ok h
       obtain ⟨rfl, hlen⟩ := of_peerIdOfMultihash hp
       simpa using hlen
+
+/-- A multihash that a text names is accepted by the multihash reader as itself. -/
+theorem peerIdOfMultihash_of_multihashOfText {text : String} {id : ByteArray}
+    (h : multihashOfText text = .ok id) : peerIdOfMultihash id.data.toList = .ok id := by
+  unfold multihashOfText at h
+  by_cases hlong : maxTextLength < text.length
+  · simp [hlong, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+  · simp only [hlong, ↓reduceIte] at h
+    split at h <;>
+    · obtain ⟨bytes, -, hp⟩ := exists_of_bind_eq_ok h
+      exact peerIdOfMultihash_self hp
 
 /-- The text of at most 46 bytes in any base that EthLib reads is within the bound of a text. -/
 private theorem length_encode_le (base : Multibase.Base) {bytes : List UInt8}
@@ -571,5 +590,10 @@ theorem eq_peerIdText_of_decodePeerIdText {text : String} {point : Point} {rest 
     (hone : text.toList = '1' :: rest) (h : decodePeerIdText text = .ok point) :
     text = peerIdText (peerId point) :=
   (peerIdText_of_multihashOfText (.inl hone) (decodePeerIdText_eq_ok_iff.mp h).1).symm
+
+/-- The peer ID of a point other than infinity is accepted by the multihash reader as itself. -/
+theorem peerIdOfMultihash_peerId {point : Point} (hinf : point ≠ .infinity) :
+    peerIdOfMultihash (peerId point).data.toList = .ok (peerId point) := by
+  rw [peerIdOfMultihash_of_read (read_peerId hinf) (isPeerIdMultihash_encodePublicKey hinf)]
 
 end EthLib.Networking.Proofs.Libp2p.PeerId

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Decimal
 public import EthLib.Base.Hex
 
 /-!
@@ -93,18 +94,12 @@ def parseTopic (topic : String) : Except TopicError (Vector UInt8 4 × String) :
   if '/' ∈ name then throw (.name (String.ofList name))
   return (digest, String.ofList name)
 
-/-- The subnet ID that a decimal string writes.
-
-A number has one decimal form with no leading zero.
-
-So the parser accepts a string only if printing its value gives the string back.
-
-That rejects an empty string, a leading zero, a character that is not a digit, and 2^64 or more. -/
+/-- The subnet ID that a decimal string writes, in its one form without a leading zero. -/
 def parseSubnetId (digits : List Char) : Option SubnetID :=
-  -- The value `sum d_i * 10^(k - 1 - i)` of the digits `d_0 ... d_(k-1)`, most significant first.
-  let value := digits.foldl (fun acc c => 10 * acc + (c.toNat - '0'.toNat)) 0
   -- Accepted only below 2^64 and when the decimal form of the value is the string itself.
-  if value < 2 ^ 64 ∧ Nat.toDigits 10 value = digits then some value.toUInt64 else none
+  --
+  -- That rejects an empty string, a leading zero and a character that is not a digit.
+  (Base.parseCanonicalDecimal (2 ^ 64) digits).map Nat.toUInt64
 
 /-- The subnet ID in the name of a subnet topic, given the base name the caller expects. -/
 def parseSubnetTopicName (base name : String) : Option SubnetID :=
