@@ -109,6 +109,55 @@ theorem processSyncCommitteeUpdates_epoch {altair : .altair ≤ fork}
   subst same
   exact epochOk
 
+/-- The sync committee update fails exactly when the next epoch overflows or a needed draw fails. -/
+theorem processSyncCommitteeUpdates_eq_error_iff
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The error is any error of a transition.
+    {error : TransitionError} :
+    -- The update fails with `error` exactly in one of two cases.
+    processSyncCommitteeUpdates state altair = .error error ↔
+      -- In the first case, the error is the overflow of a 64-bit sum.
+      (error = .accessor (.arith .overflow) ∧
+        -- The current epoch is the largest 64-bit value, so the next epoch overflows.
+        (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      -- In the second case, the next epoch fits in 64 bits.
+      ((getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        -- The next epoch starts a period of sync committees.
+        ((getCurrentEpoch state).toNat + 1) %
+          preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0 ∧
+        -- The draw of the next committee from the state before the update fails with `error`.
+        liftAccessor (getNextSyncCommittee state) = .error error) := by
+  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
+  · have noOverflow : (getCurrentEpoch state).toNat + 1 ≠ 2 ^ 64 := by omega
+    -- The next epoch starts a period by its 64-bit value exactly when it does by its number.
+    have boundaryIff : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 ↔
+        ((getCurrentEpoch state).toNat + 1) %
+          preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0 := by
+      rw [← UInt64.toNat_inj, UInt64.toNat_mod, toNat_add_of_lt (by simpa using fits)]
+      simp
+    -- The draw reads neither committee, so the new current committee does not change it.
+    have sameDraw := getNextSyncCommittee_eq_of_eq (state := state)
+      (other := { state with currentSyncCommittee := fun _ => state.nextSyncCommittee altair })
+      rfl rfl rfl Iff.rfl
+    unfold processSyncCommitteeUpdates
+    simp only [liftAccessor_liftArith_addChecked_one_ok fits, ok_bind, noOverflow, and_false,
+      false_or, fits, true_and, ← boundaryIff]
+    split
+    · next boundary =>
+      -- At the start of a period, the update fails exactly when the draw fails.
+      simp only [boundary, true_and, sameDraw, bind_eq_error_iff, pure, Except.pure, reduceCtorEq,
+        and_false, exists_false, or_false]
+    · next inside =>
+      -- Inside a period, the update keeps the state and does not fail.
+      simp [inside, pure, Except.pure]
+  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
+      have := (getCurrentEpoch state).toNat_lt
+      omega
+    unfold processSyncCommitteeUpdates
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
+    simp [bind, Except.bind, overflow, eq_comm]
+
 /-- Outside the last epoch of a period, a successful sync committee update changes nothing. -/
 theorem processSyncCommitteeUpdates_eq_of_inside {altair : .altair ≤ fork}
     (inside : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
