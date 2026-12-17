@@ -40,16 +40,21 @@ theorem receiveFrame_beforeHello {length : Capability → Nat} {ours : Hello}
   simp only [receiveFrame, split, Except.mapError, bind, Except.bind, hc, ↓reduceIte]
   rfl
 
-/-- Before the peer's Hello, a Hello with the key of the handshake opens the session.
-
-The session holds the shared capabilities with their IDs, and the Snappy flag of both versions. -/
+/-- Before the peer's Hello, a Hello with the key of the handshake opens the session. -/
 theorem receiveFrame_hello_active {length : Capability → Nat} {ours theirs : Hello}
+    -- The key that the handshake authenticated, and the encoded message data and frame data.
     {remote : Cryptography.Secp256k1.Point} {data frame : ByteArray}
+    -- The peer's Hello encodes in RLP to `data`.
     (encoded : encode (Message.hello theirs).toItem = .ok data)
+    -- The frame data of the peer's Hello, without Snappy, is `frame`.
     (framed : encodeMessage false (.hello theirs) = .ok frame)
+    -- The peer's Hello names the key `remote` that the handshake authenticated.
     (named : theirs.nodeId = Rlpx.encodePublicKey remote) :
+    -- The session becomes active with both Hellos, reports the Hello and sends nothing.
     receiveFrame length ours (.awaitHello remote) frame =
+      -- The session uses Snappy when both versions allow it.
       .ok (.active ours theirs (snappyEnabled ours.protocolVersion theirs.protocolVersion)
+        -- The session holds the shared capabilities with their first IDs.
         (sharedMessageOffsets length ours.capabilities theirs.capabilities),
         some (.p2p (.hello theirs)), []) := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage_false encoded framed
@@ -72,19 +77,23 @@ theorem receiveFrame_hello_unexpectedIdentity {length : Capability → Nat} {our
   simp only [receiveFrame, hs, hb, Except.mapError, bind, Except.bind, other]
   rfl
 
-/-- After the recipient's handshake, a Hello that names another key than `auth` closes the session.
-
-The key that the session keeps is the one that `initiator-pubk` of `auth` encodes.
-
-The session sends a Disconnect for an unexpected identity, `0x09`. -/
+/-- After the recipient's handshake, a Hello with another key than `auth` closes the session. -/
 theorem receiveFrame_hello_of_respond {length : Capability → Nat} {ours theirs : Hello}
+    -- The recipient's keys, the sealing of `ack`, the two packets, and the data of the Hello.
     {keys : Rlpx.Keys} {sealing : Rlpx.Sealing} {auth ack data frame : ByteArray}
+    -- The initiator's key that the recipient keeps, and the secrets of the session.
     {remote : Cryptography.Secp256k1.Point} {secrets : Rlpx.Secrets}
+    -- The recipient answers `auth` with `ack`, the key `remote` and the secrets.
     (responded : Rlpx.respond keys sealing auth = .ok (ack, remote, secrets))
+    -- The peer's Hello encodes in RLP to `data`.
     (encoded : encode (Message.hello theirs).toItem = .ok data)
+    -- The frame data of the peer's Hello, without Snappy, is `frame`.
     (framed : encodeMessage false (.hello theirs) = .ok frame) :
+    -- Some message `msg` and ephemeral key satisfy the two facts below.
     ∃ msg remoteEphemeral,
+      -- The recipient reads `auth` as `msg`, the static key `remote` and the ephemeral key.
       Rlpx.readAuth keys.staticKey auth = .ok (msg, remote, remoteEphemeral) ∧
+      -- Another key than `initiator-pubk` of `msg` closes the session with a Disconnect `0x09`.
       (theirs.nodeId ≠ msg.initiatorPubkey →
         receiveFrame length ours (.awaitHello remote) frame =
           .ok (.closed (some 0x09), none, [.sendDisconnect .unexpectedIdentity])) := by

@@ -397,36 +397,46 @@ theorem receiveMessage_pending {node : Local} {rand : Randoms} {now : Nat} {stat
   | none => simp [receiveMessage, hs, pending]
   | some session => simp [receiveMessage, hs, noOpen session hs, pending]
 
-/-- A message that no session opens, with no pending challenge, gets a new WHOAREYOU.
-
-The node stores the challenge, sent now.
-
-The sessions that the peer holds at other endpoints play no part, since keys are per endpoint. -/
+/-- A message that no session opens, with no pending challenge, gets a new WHOAREYOU. -/
 theorem receiveMessage_new {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    -- The peer at an endpoint, the nonce and the packet of the message.
     {key : SessionCacheKey} {nonce : Vector UInt8 12} {packet : Packet}
+    -- The new WHOAREYOU and its challenge data.
     {whoareyou challengeData : ByteArray}
+    -- No session of the peer at this endpoint opens the packet, whatever other endpoints hold.
     (noOpen : NoOpen state key packet)
+    -- No challenge for the peer at this endpoint is pending at `now`.
     (noChallenge : state.challenge? now key = none)
+    -- The WHOAREYOU for the peer, which mirrors the nonce, is `whoareyou` with `challengeData`.
     (made : makeWhoareyou key.nodeId rand.maskingIv nonce rand.idNonce (node.knownSeq key.nodeId) =
       .ok (whoareyou, challengeData)) :
+    -- The node stores the challenge for the peer at this endpoint, sent now.
     receiveMessage node rand now state key nonce packet =
       ({ state with
           challenges := putChallenge state.challenges key ⟨whoareyou, challengeData, now⟩ },
+        -- The node sends the new WHOAREYOU.
         [whoareyou]) := by
   cases hs : state.session? key with
   | none => simp [receiveMessage, hs, noChallenge, made]
   | some session => simp [receiveMessage, hs, noOpen session hs, noChallenge, made]
 
-/-- A second message that does not open, before the challenge expires, gets the same WHOAREYOU.
-
-The second step may have other random values and another nonce, and it changes nothing. -/
+/-- A second message that does not open, before the challenge expires, gets the same WHOAREYOU. -/
 theorem receiveMessage_resend {node : Local} {rand rand' : Randoms} {now later : Nat}
+    -- The states before and after the first step, the peer at an endpoint, and two nonces.
     {state state' : NodeState} {key : SessionCacheKey} {nonce nonce' : Vector UInt8 12}
+    -- The two packets, and the WHOAREYOU of the first step.
     {packet packet' : Packet} {whoareyou : ByteArray}
-    (noOpen : NoOpen state key packet) (noOpen' : NoOpen state key packet')
+    -- No session of the peer at this endpoint, in the first state, opens the first packet.
+    (noOpen : NoOpen state key packet)
+    -- No session of the peer at this endpoint, in the first state, opens the second packet.
+    (noOpen' : NoOpen state key packet')
+    -- No challenge for the peer at this endpoint is pending at `now`.
     (noChallenge : state.challenge? now key = none)
+    -- The time `later` is less than the handshake timeout after `now`.
     (soon : later < now + HANDSHAKE_TIMEOUT)
+    -- The first step, at `now`, gives the state `state'` and sends the one packet `whoareyou`.
     (first : receiveMessage node rand now state key nonce packet = (state', [whoareyou])) :
+    -- The second step, with any random values and nonce, keeps `state'` and resends `whoareyou`.
     receiveMessage node rand' later state' key nonce' packet' = (state', [whoareyou]) := by
   cases hm : makeWhoareyou key.nodeId rand.maskingIv nonce rand.idNonce
     (node.knownSeq key.nodeId) with
@@ -491,28 +501,39 @@ theorem answerIn_challenges (node : Local) (rand : Randoms) (now : Nat) (state :
 
 /-- A handshake that opens removes the challenge it answers from the store. -/
 theorem getElem?_challenges_receiveHandshake {node : Local} {rand : Randoms} {now : Nat}
+    -- The state, the peer at an endpoint, and the record and bytes of the handshake packet.
     {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
+    -- The pending challenge, the peer's public key, and what the node reads from the packet.
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
+    -- The challenge `challenge` is pending for the peer at this endpoint at `now`.
     (stored : state.challenge? now key = some challenge)
+    -- The node has the peer's public key `srcKey`, or else the record of the packet gives it.
     (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey)
+    -- The packet opens under the challenge data and `srcKey`, and gives `received`.
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
+    -- After the step, the store holds no challenge for the peer at this endpoint.
     (receiveHandshake node rand now state key record bytes).1.challenges[key]? = none := by
   simp only [receiveHandshake, stored, known, opens]
   rw [answerIn_challenges]
   exact Std.TreeMap.getElem?_erase_self
 
-/-- In the state right after a handshake opens, any handshake packet under its key changes nothing.
-
-So the same packet, sent again as the next packet, at any time, opens no second session. -/
+/-- Right after a handshake opens, any handshake packet under its key changes nothing. -/
 theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms} {now later : Nat}
+    -- The state, the peer at an endpoint, and the records and bytes of two handshake packets.
     {state : NodeState} {key : SessionCacheKey} {record bytes record' bytes' : ByteArray}
+    -- The pending challenge, the peer's public key, and what the node reads from the first packet.
     {challenge : SentChallenge} {srcKey : Point} {received : HandshakeReceived}
+    -- The challenge `challenge` is pending for the peer at this endpoint at `now`.
     (stored : state.challenge? now key = some challenge)
+    -- The node has the peer's public key `srcKey`, or else the record of the packet gives it.
     (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey)
+    -- The packet opens under the challenge data and `srcKey`, and gives `received`.
     (opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
       .ok received) :
+    -- The state `next` follows the step that opens the handshake.
     let next := (receiveHandshake node rand now state key record bytes).1
+    -- A next handshake packet, even the same one, at any time, keeps `next` and gets no answer.
     receiveHandshake node rand' later next key record' bytes' = (next, []) := by
   intro next
   apply receiveHandshake_unchallenged
@@ -522,34 +543,46 @@ theorem receiveHandshake_replay {node : Local} {rand rand' : Randoms} {now later
 
 /-- While a challenge is pending, a message packet that no session opens gets that WHOAREYOU. -/
 theorem receivePacket_resend {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    -- The endpoint, the bytes, the packet that they decode to, and its source ID.
     {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
+    -- The pending challenge.
     {challenge : SentChallenge}
+    -- The bytes decode, at the node's ID, to `packet`.
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
+    -- The packet is an ordinary message packet from `srcId`.
     (message : packet.header.authdata = .message srcId)
+    -- No session of `srcId` at this endpoint opens the packet.
     (noOpen : NoOpen state ⟨srcId, endpoint⟩ packet)
+    -- The challenge `challenge` is pending for `srcId` at this endpoint at `now`.
     (pending : state.challenge? now ⟨srcId, endpoint⟩ = some challenge) :
+    -- The state stays, and the node sends the WHOAREYOU of that challenge again.
     receivePacket node rand now state endpoint bytes = (state, [challenge.packet]) := by
   simp only [receivePacket, decoded, message]
   exact receiveMessage_pending noOpen pending
 
-/-- A message packet from an endpoint where the peer has no session gets a new WHOAREYOU.
-
-The node stores the challenge, sent now.
-
-The sessions of the peer at other endpoints play no part. -/
+/-- A message packet from an endpoint where the peer has no session gets a new WHOAREYOU. -/
 theorem receivePacket_endpoint {node : Local} {rand : Randoms} {now : Nat} {state : NodeState}
+    -- The endpoint, the bytes, the packet that they decode to, and its source ID.
     {endpoint : Endpoint} {bytes : ByteArray} {packet : Packet} {srcId : NodeId}
+    -- The new WHOAREYOU and its challenge data.
     {whoareyou challengeData : ByteArray}
+    -- The bytes decode, at the node's ID, to `packet`.
     (decoded : Packet.decode node.nodeId bytes = .ok packet)
+    -- The packet is an ordinary message packet from `srcId`.
     (message : packet.header.authdata = .message srcId)
+    -- The peer `srcId` has no session at this endpoint, whatever it holds at other endpoints.
     (noSession : state.session? ⟨srcId, endpoint⟩ = none)
+    -- No challenge for `srcId` at this endpoint is pending at `now`.
     (noChallenge : state.challenge? now ⟨srcId, endpoint⟩ = none)
+    -- The WHOAREYOU for `srcId`, which mirrors the packet's nonce, is `whoareyou` with its data.
     (made : makeWhoareyou srcId rand.maskingIv packet.header.nonce rand.idNonce
       (node.knownSeq srcId) = .ok (whoareyou, challengeData)) :
+    -- The node stores the challenge for `srcId` at this endpoint, sent now.
     receivePacket node rand now state endpoint bytes =
       ({ state with
           challenges :=
             putChallenge state.challenges ⟨srcId, endpoint⟩ ⟨whoareyou, challengeData, now⟩ },
+        -- The node sends the new WHOAREYOU.
         [whoareyou]) := by
   simp only [receivePacket, decoded, message]
   refine receiveMessage_new (fun session h => ?_) noChallenge made
@@ -617,31 +650,40 @@ theorem size_sendRequest_le {node : Local} {rand : Randoms} {now : Nat} {state :
 
 /-! ## The handshake -/
 
-/-- After a handshake run by both nodes, node B opens what node A seals, and the other way.
-
-Node B sent a WHOAREYOU for the pending request of node A, and its challenge is still pending.
-
-Node A steps on it and sends a handshake packet, and node B steps on that packet.
-
-Each node has the public key of the other. -/
+/-- After a handshake run by both nodes, node B opens what node A seals, and the other way. -/
 theorem handshake_agree {nodeA nodeB : Local} {randA randB : Randoms} {nowA nowB sentAt : Nat}
+    -- The states of both nodes before and after their steps, and the endpoints of the nodes.
     {stateA stateA' stateB stateB' : NodeState} {endpointA endpointB : Endpoint}
+    -- The pending request, and the masking IV, ID nonce and sequence number of the WHOAREYOU.
     {request : Request} {maskingIv : Vector UInt8 16} {idNonce : Vector UInt8 16} {seq : UInt64}
+    -- The WHOAREYOU, its challenge data, the handshake packet and the replies of node B.
     {whoareyou challengeData handshake : ByteArray} {replies : List ByteArray}
+    -- The session of node A.
     {session : Session}
+    -- Node A has the public key of node B.
     (keyOfB : nodeA.publicKeyOf nodeB.nodeId = some (Point.mul nodeB.staticKey Point.generator))
+    -- Node B has the public key of node A.
     (keyOfA : nodeB.publicKeyOf nodeA.nodeId = some (Point.mul nodeA.staticKey Point.generator))
+    -- Node A has the request `request` pending at the endpoint `endpointB`.
     (pending : stateA.requests[endpointB]? = some request)
+    -- The request goes to node B.
     (toB : request.id = nodeB.nodeId)
+    -- The WHOAREYOU for node A, which mirrors the nonce of the request, is `whoareyou`.
     (made : makeWhoareyou nodeA.nodeId maskingIv request.nonce idNonce seq =
       .ok (whoareyou, challengeData))
+    -- Node B still has that challenge pending for node A at `endpointA` at `nowB`.
     (kept : stateB.challenge? nowB ⟨nodeA.nodeId, endpointA⟩ =
       some ⟨whoareyou, challengeData, sentAt⟩)
+    -- Node A steps on the WHOAREYOU and sends the one handshake packet `handshake`.
     (stepA : receivePacket nodeA randA nowA stateA endpointB whoareyou = (stateA', [handshake]))
+    -- Node B steps on the handshake packet.
     (stepB : receivePacket nodeB randB nowB stateB endpointA handshake = (stateB', replies))
+    -- After its step, node A holds the session `session` with node B at `endpointB`.
     (sessionA : stateA'.session? ⟨nodeB.nodeId, endpointB⟩ = some session) :
+    -- After its step, node B holds a session with node A at `endpointA`.
     (stateB'.session? ⟨nodeA.nodeId, endpointA⟩).map
         (fun s => (s.incomingKey, s.outgoingKey)) =
+      -- Node B opens under the key that node A seals with, and seals under the one A opens with.
       some (session.outgoingKey, session.incomingKey) := by
   obtain ⟨-, readA⟩ := Proofs.Discv5.Session.readWhoareyou_makeWhoareyou made
   simp only [receivePacket, decode_makeWhoareyou made] at stepA

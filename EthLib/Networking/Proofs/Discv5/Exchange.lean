@@ -98,11 +98,16 @@ theorem answersRequest_findnode_iff {id : ByteArray} {distances : List Nat} {m :
 
 /-- After the first NODES answer, later answers fill only the space left under both bounds. -/
 theorem acceptNodes_append {limit : Nat} {request : Message} {received : List Message}
+    -- The request ID, the total and the records of the first answer.
     {id : ByteArray} {total : UInt64} {records : List Item}
+    -- The first received message that answers the request is a NODES message with `total`.
     (first : (received.filter (answersRequest request)).head? = some (.nodes id total records))
+    -- The messages that arrive later.
     (more : List Message) :
+    -- The answers kept from all messages start with those kept from `received`.
     acceptNodes limit request (received ++ more) =
       acceptNodes limit request received ++
+        -- Then come the later answers in order, as many as `total` and `limit` leave room for.
         (more.filter (answersRequest request)).take
           (min total.toNat limit - (acceptNodes limit request received).length) := by
   unfold acceptNodes
@@ -118,17 +123,21 @@ theorem acceptNodes_append {limit : Nat} {request : Message} {received : List Me
     rw [List.length_take, ← Nat.sub_eq_sub_min]
     exact List.take_append
 
-/-- No later message changes the answers kept for a FINDNODE exactly when either bound is reached.
-
-The first matching NODES message sets the total, even when it is zero. -/
+/-- No later message changes the answers kept for a FINDNODE exactly when a bound is reached. -/
 theorem acceptNodes_append_eq_self_iff (limit : Nat) (id : ByteArray)
+    -- The distances of the FINDNODE, and the messages received so far.
     (distances : List Nat) (received : List Message) :
+    -- No list of later messages changes the answers kept for the FINDNODE.
     (∀ more, acceptNodes limit (.findnode id distances) (received ++ more) =
         acceptNodes limit (.findnode id distances) received) ↔
+      -- Exactly when the node keeps `limit` answers.
       (acceptNodes limit (.findnode id distances) received).length = limit ∨
+        -- Or the first answer gives some `total` and records.
         ∃ total records,
+          -- The first matching message is a NODES message with `total`, even when it is zero.
           (received.filter (answersRequest (.findnode id distances))).head? =
             some (.nodes id total records) ∧
+          -- The node keeps `total` answers.
           (acceptNodes limit (.findnode id distances) received).length = total.toNat := by
   -- A matching NODES message may carry an empty list of records.
   have one (n : UInt64) :

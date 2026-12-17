@@ -58,18 +58,22 @@ theorem readRequiredAt_isSome {α : Type} {fork : Fork} {key : ConsensusKey}
     simp only [pure, Except.pure, Except.ok.injEq] at ha
     simp [← ha]
 
-/--
-A node accepts a record exactly when each entry reads at the fork, and the entries are those values.
-
-The `eth2` entry must be present.
--/
-theorem readConsensusEntries_eq_ok_iff {count : UInt64} {fork : Fork} {r : Enr}
+/-- A node accepts a record exactly when each entry reads at the fork as the value it gets. -/
+theorem readConsensusEntries_eq_ok_iff
+    -- The count of attestation subnets, the fork of the node, the record and its entries.
+    {count : UInt64} {fork : Fork} {r : Enr}
     {e : ConsensusEntries count} :
+    -- The node reads the record at the fork as the entries `e` exactly when the parts below hold.
     readConsensusEntries count fork r = .ok e ↔
+      -- The `eth2` entry is present and reads as the one of `e`.
       readSsz EnrForkId r .eth2 = .ok (some e.eth2) ∧
+        -- The attestation subnets read as those of `e`, absent or not.
         readSsz (Attnets count) r .attnets = .ok e.attnets ∧
+        -- From Altair, the sync committee subnets read as those of `e`; before, `e` holds none.
         readAt fork .syncnets (readSsz Syncnets r .syncnets) = .ok e.syncnets ∧
+        -- From Fulu, the record carries the custody group count of `e`; before, `e` holds none.
         readRequiredAt fork .cgc (readCgc r) = .ok e.cgc ∧
+        -- From Fulu, the record carries the next fork digest of `e`; before, `e` holds none.
         readRequiredAt fork .nfd (readSsz (Vector UInt8 4) r .nfd) = .ok e.nfd := by
   constructor
   · intro h

@@ -74,23 +74,23 @@ theorem publicKeyV4_ok_of_verifyV4 {r : Enr} (h : verifyV4 r = true) :
   obtain ⟨q, _, hq, -⟩ := verifyV4_eq_true_iff.mp h
   exact ⟨q, hq⟩
 
-/-- A record verifies when ECDSA accepts `(r, s)` under the key of its `secp256k1` pair.
-
-The signature is `r` then `s`, each in 32 big-endian bytes, as the "v4" scheme of EIP-778 says.
-
-ECDSA signs the Keccak-256 hash of the RLP encoding of the content.
-
-Any nonce and either sign of `s` will do.
-
-So any ECDSA signature of that hash, under the key of its pair, makes the record verify. -/
-theorem verifyV4_of_verify {r : Enr} {q : Point} {rr ss : Fn} {content : ByteArray}
+/-- Any ECDSA signature of the content hash, under the key of its pair, makes a record verify. -/
+theorem verifyV4_of_verify
+    -- The record, the public key `q`, the signature `(rr, ss)` and the encoded content.
+    {r : Enr} {q : Point} {rr ss : Fn} {content : ByteArray}
+    -- The record names the "v4" identity scheme.
     (hid : r.get KEY_ID = some (.bytes SCHEME_V4))
+    -- Its `secp256k1` pair holds the compressed form of `q`.
     (hkey : r.get KEY_SECP256K1 = some (.bytes q.encodeCompressed))
+    -- The RLP encoding of its content is `content`.
     (hc : Serialization.Rlp.encode r.content = .ok content)
+    -- The signature is `rr` then `ss`, 32 big-endian bytes each, as the EIP-778 "v4" scheme says.
     (hsig : r.signature
       = ⟨((Base.ByteOrder.toBE 32 rr.val).toList
         ++ (Base.ByteOrder.toBE 32 ss.val).toList).toArray⟩)
+    -- ECDSA accepts `(rr, ss)` under `q` on the Keccak-256 hash of `content`, even for a high `ss`.
     (hv : Ecdsa.verify q (Hash.Keccak.keccak256 content) rr.val ss.val = true) :
+    -- The record verifies.
     verifyV4 r = true := by
   -- ECDSA rejects the point at infinity and points off the curve, so the key decodes.
   have hinf : q ≠ .infinity := fun h => by
@@ -115,23 +115,23 @@ theorem verifyV4_of_verify {r : Enr} {q : Point} {rr ss : Fn} {content : ByteArr
     Cryptography.Ecdsa.toNats_toBytes, hmod]
   exact hv
 
-/-- A record verifies when its signature is the deterministic one from its private key `sk`.
-
-Its `secp256k1` pair holds the compressed form of `sk G`.
-
-The nonce is that of RFC 6979, and `s` is low, as EIP-2 asks.
-
-The signature is `r` then `s`, each in 32 big-endian bytes, without the recovery ID.
-
-It signs the Keccak-256 hash of the RLP encoding of the content. -/
-theorem verifyV4_of_sign {r : Enr} {sk rr ss : Fn} {odd : Bool} {content : ByteArray}
+/-- A record verifies when its signature is the deterministic one from its private key `sk`. -/
+theorem verifyV4_of_sign
+    -- The record, the private key, the signature, its recovery bit and the encoded content.
+    {r : Enr} {sk rr ss : Fn} {odd : Bool} {content : ByteArray}
+    -- The record names the "v4" identity scheme.
     (hid : r.get KEY_ID = some (.bytes SCHEME_V4))
+    -- Its `secp256k1` pair holds the compressed form of `sk G`.
     (hkey : r.get KEY_SECP256K1 = some (.bytes (Point.mul sk Point.generator).encodeCompressed))
+    -- The RLP encoding of its content is `content`.
     (hc : Serialization.Rlp.encode r.content = .ok content)
+    -- The key signs the Keccak-256 hash of `content`, with the RFC 6979 nonce and a low `ss`.
     (hsign : Ecdsa.sign sk (Hash.Keccak.keccak256 content) = .ok (rr, ss, odd))
+    -- The signature is `rr` then `ss`, each in 32 big-endian bytes, without the recovery ID.
     (hsig : r.signature
       = ⟨((Base.ByteOrder.toBE 32 rr.val).toList
         ++ (Base.ByteOrder.toBE 32 ss.val).toList).toArray⟩) :
+    -- The record verifies.
     verifyV4 r = true :=
   -- The deterministic signer is one case of an ECDSA signature that the verifier accepts.
   verifyV4_of_verify hid hkey hc hsig (Ecdsa.verify_sign_rfc6979 hsign)

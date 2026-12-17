@@ -141,13 +141,21 @@ theorem readFrames_writeFrames {st : FrameState} {frames : List ByteArray} {byte
   readFrames_writeFrames_of_le h (Nat.le_refl _)
 
 /-- After an honest handshake, the recipient reads back the frame data that the initiator writes. -/
-theorem readFrames_of_respond_initiator {initiator recipient : Keys} {sealingI sealingR : Sealing}
+theorem readFrames_of_respond_initiator
+    -- The keys and randomness of both sides, their packets, the key `remote`, and their secrets.
+    {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Cryptography.Secp256k1.Point} {secrets mine : Secrets}
+    -- The frame data and the bytes of the stream.
     {frames : List ByteArray} {bytes : ByteArray}
+    -- The initiator builds `auth` for the public key of the recipient's static key.
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
+    -- The recipient answers `auth` with `ack` and derives its secrets `secrets`.
     (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets))
+    -- The initiator reads `ack` and derives its secrets `mine`.
     (hmine : finish initiator auth ack = .ok mine)
+    -- The initiator writes the frame data `frames` as the stream `bytes`.
     (h : writeFrames mine.egress frames = .ok bytes) :
+    -- The recipient reads `bytes` back as `frames`.
     readFrames bytes.size secrets.ingress bytes 0 = .ok frames := by
   -- The initiator's sending state is the recipient's receiving state.
   rw [finish_respond hauth hresp, Except.ok.injEq] at hmine
@@ -155,13 +163,21 @@ theorem readFrames_of_respond_initiator {initiator recipient : Keys} {sealingI s
   exact readFrames_writeFrames h
 
 /-- After an honest handshake, the initiator reads back the frame data that the recipient writes. -/
-theorem readFrames_of_respond_recipient {initiator recipient : Keys} {sealingI sealingR : Sealing}
+theorem readFrames_of_respond_recipient
+    -- The keys and randomness of both sides, their packets, the key `remote`, and their secrets.
+    {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Cryptography.Secp256k1.Point} {secrets mine : Secrets}
+    -- The frame data and the bytes of the stream.
     {frames : List ByteArray} {bytes : ByteArray}
+    -- The initiator builds `auth` for the public key of the recipient's static key.
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
+    -- The recipient answers `auth` with `ack` and derives its secrets `secrets`.
     (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets))
+    -- The initiator reads `ack` and derives its secrets `mine`.
     (hmine : finish initiator auth ack = .ok mine)
+    -- The recipient writes the frame data `frames` as the stream `bytes`.
     (h : writeFrames secrets.egress frames = .ok bytes) :
+    -- The initiator reads `bytes` back as `frames`.
     readFrames bytes.size mine.ingress bytes 0 = .ok frames := by
   -- The recipient's sending state is the initiator's receiving state.
   rw [finish_respond hauth hresp, Except.ok.injEq] at hmine

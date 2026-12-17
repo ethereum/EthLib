@@ -169,9 +169,18 @@ variable (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs now : Nat
 
 /-- The five cases of a GRAFT: three kinds of PRUNE, nothing, or a join. -/
 private theorem graft_cases :
-    (src ∈ s.explicit ∧ receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
+    -- First case: the sender is explicit.
+    (src ∈ s.explicit ∧
+      -- The state stays, and a PRUNE with no backoff answers.
+      receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       (s, { out with control := out.control ++ [(src, pruneOf g.topicId 0)] })) ∨
-    (src ∉ s.explicit ∧ g.topicId ∈ s.topics ∧ now < backoffEnd s.backoff g.topicId src ∧
+    -- Second case: the sender is not explicit.
+    (src ∉ s.explicit ∧
+      -- The topic is joined.
+      g.topicId ∈ s.topics ∧
+      -- The backoff of the sender for the topic ends after now.
+      now < backoffEnd s.backoff g.topicId src ∧
+      -- The sender leaves the mesh and its backoff grows; a PRUNE answers, and events are named.
       receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       ({ s with
           mesh := setPeers s.mesh g.topicId ((peersOf s.mesh g.topicId).filter (· != src))
@@ -182,16 +191,39 @@ private theorem graft_cases :
             (remainingSeconds now (backoffEnd s.backoff g.topicId src + backoffMs)))]
           events := out.events ++ (src, .graftInBackoff g.topicId) ::
             if src ∈ peersOf s.mesh g.topicId then [(src, .prune g.topicId)] else [] })) ∨
-    (src ∉ s.explicit ∧ (g.topicId ∉ s.topics ∨ ¬ now < backoffEnd s.backoff g.topicId src) ∧
+    -- Third case: the sender is not explicit.
+    (src ∉ s.explicit ∧
+      -- The topic is not joined, or the backoff of the sender for it ends at or before now.
+      (g.topicId ∉ s.topics ∨ ¬ now < backoffEnd s.backoff g.topicId src) ∧
+      -- The GRAFT changes neither the state nor the output.
       receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g = (s, out)) ∨
-    (src ∉ s.explicit ∧ g.topicId ∈ s.topics ∧ ¬ now < backoffEnd s.backoff g.topicId src ∧
-      src ∉ peersOf s.mesh g.topicId ∧ negative = false ∧
+    -- Fourth case: the sender is not explicit.
+    (src ∉ s.explicit ∧
+      -- The topic is joined.
+      g.topicId ∈ s.topics ∧
+      -- The backoff of the sender for the topic ends at or before now.
+      ¬ now < backoffEnd s.backoff g.topicId src ∧
+      -- The sender is not in the mesh of the topic.
+      src ∉ peersOf s.mesh g.topicId ∧
+      -- The score of the sender is not negative.
+      negative = false ∧
+      -- The mesh holds fewer peers than the high bound, or the sender is outbound.
       ((peersOf s.mesh g.topicId).length < p.D_high ∨ src ∈ s.outbound) ∧
+      -- The sender joins the end of the mesh, and the event of its GRAFT is named.
       receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       ({ s with mesh := setPeers s.mesh g.topicId (peersOf s.mesh g.topicId ++ [src]) },
         { out with events := out.events ++ [(src, .graft g.topicId)] })) ∨
-    (src ∉ s.explicit ∧ g.topicId ∈ s.topics ∧ ¬ now < backoffEnd s.backoff g.topicId src ∧
-      src ∉ peersOf s.mesh g.topicId ∧ negative = true ∧
+    -- Fifth case: the sender is not explicit.
+    (src ∉ s.explicit ∧
+      -- The topic is joined.
+      g.topicId ∈ s.topics ∧
+      -- The backoff of the sender for the topic ends at or before now.
+      ¬ now < backoffEnd s.backoff g.topicId src ∧
+      -- The sender is not in the mesh of the topic.
+      src ∉ peersOf s.mesh g.topicId ∧
+      -- The score of the sender is negative.
+      negative = true ∧
+      -- Its backoff ends at now plus the pruning backoff or later; a PRUNE carries that backoff.
       receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g =
       ({ s with
           backoff := extendBackoff s.backoff g.topicId src (now + pruneBackoffS.toNat * 1000) },
@@ -216,24 +248,29 @@ private theorem graft_cases :
   · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, h2, h3, h4, rfl,
       by simp [receiveGraft, h1, h2, h3, h4]⟩)))
 
-/-- A GRAFT keeps the topics, the explicit and outbound peers, the cache and the other outputs.
-
-It also keeps the fanout and the topics of the peers. -/
+/-- A GRAFT keeps the topics, the explicit and outbound peers, the cache and the other outputs. -/
 private theorem graft_fields :
+    -- The topics stay.
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.topics = s.topics ∧
+    -- The explicit and the outbound peers stay.
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.explicit =
       s.explicit ∧
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.outbound =
       s.outbound ∧
+    -- The message cache stays.
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.mcache = s.mcache ∧
+    -- The forwards, the deliveries and the answers stay.
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.forward =
       out.forward ∧
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.delivered =
       out.delivered ∧
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).2.answers =
       out.answers ∧
+    -- The seen cache stays.
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.seen = s.seen ∧
+    -- The fanout stays.
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.fanout = s.fanout ∧
+    -- The topics of the peers stay.
     (receiveGraft p pruneBackoffS backoffMs now src negative (s, out) g).1.peerTopics =
       s.peerTopics := by
   rcases graft_cases p pruneBackoffS backoffMs now src negative s out g with
@@ -427,16 +464,21 @@ variable (p : GossipsubParameters) (msgId : Message → MessageId)
 
 /-- A message changes only the caches, and adds only an accepted, new message to the outputs. -/
 private theorem message_step :
+    -- The state changes only in its seen cache and its message cache.
     (∃ se mc, (receiveMessage p msgId validate now src (s, out) m).1 =
       { s with seen := se, mcache := mc } ∧
+      -- The new seen cache holds, within its lifetime, every ID that the old one held.
       ∀ id, s.seen.contains now (p.seen_ttl * 1000) id = true →
         se.contains now (p.seen_ttl * 1000) id = true) ∧
+    -- A new forward carries `m`, on a joined topic, with an ID not in the seen cache, and accepted.
     (∀ x ∈ (receiveMessage p msgId validate now src (s, out) m).2.forward,
       x ∈ out.forward ∨ (x.2 = m ∧ m.topic ∈ s.topics ∧
         s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false ∧ validate m = .accept)) ∧
+    -- A new delivery is `m`, on a joined topic, with an ID not in the seen cache, and accepted.
     (∀ y ∈ (receiveMessage p msgId validate now src (s, out) m).2.delivered,
       y ∈ out.delivered ∨ (y = m ∧ m.topic ∈ s.topics ∧
         s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false ∧ validate m = .accept)) ∧
+    -- The control messages and the answers stay.
     (receiveMessage p msgId validate now src (s, out) m).2.control = out.control ∧
     (receiveMessage p msgId validate now src (s, out) m).2.answers = out.answers := by
   unfold receiveMessage
@@ -471,14 +513,15 @@ private theorem message_step :
     | reject r =>
       exact ⟨⟨_, s.mcache, rfl, mono⟩, fun x hx => Or.inl hx, fun x hx => Or.inl hx, rfl, rfl⟩
 
-/-- Receiving a message keeps every ID that the seen cache holds, at its time or later.
-
-A message that it forwards or delivers has its ID there, with the current time. -/
+/-- Receiving a message keeps every ID that the seen cache holds, at its time or later. -/
 private theorem message_step_seen :
+    -- The seen cache keeps every ID it holds, each at its time or later.
     (∀ id t, s.seen.Holds id t →
       (receiveMessage p msgId validate now src (s, out) m).1.seen.Holds id t) ∧
+    -- A new forward carries `m`, whose ID the seen cache then holds at the current time or later.
     (∀ x ∈ (receiveMessage p msgId validate now src (s, out) m).2.forward, x ∈ out.forward ∨
       (x.2 = m ∧ (receiveMessage p msgId validate now src (s, out) m).1.seen.Holds (msgId m) now)) ∧
+    -- A new delivery is `m`, whose ID the seen cache then holds at the current time or later.
     (∀ y ∈ (receiveMessage p msgId validate now src (s, out) m).2.delivered, y ∈ out.delivered ∨
       (y = m ∧ (receiveMessage p msgId validate now src (s, out) m).1.seen.Holds (msgId m) now))
     := by
@@ -503,19 +546,20 @@ private theorem message_step_seen :
     | ignore r => exact ⟨mono, fun x hx => Or.inl hx, fun y hy => Or.inl hy⟩
     | reject r => exact ⟨mono, fun x hx => Or.inl hx, fun y hy => Or.inl hy⟩
 
-/-- A message adds nothing to the forwards and deliveries, or it was not seen and adds itself.
-
-It is then delivered once, and forwarded to the mesh of its topic and to the explicit peers.
-
-The peer that sent it is skipped. -/
+/-- A message adds nothing to the forwards and deliveries, or it was not seen and adds itself. -/
 private theorem message_step_out :
+    -- First case: the forwards stay.
     ((receiveMessage p msgId validate now src (s, out) m).2.forward = out.forward ∧
+      -- The deliveries stay.
       (receiveMessage p msgId validate now src (s, out) m).2.delivered = out.delivered) ∨
+    -- Second case: the ID of `m` was not in the seen cache.
     (s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false ∧
+      -- `m` goes to its mesh and explicit peers that want it, except its sender.
       (receiveMessage p msgId validate now src (s, out) m).2.forward =
         out.forward ++
           ((peersOf s.mesh m.topic ++ s.explicit).filter
             fun q => q != src && relaysTo p now s (msgId m) q).map (·, m) ∧
+      -- `m` joins the deliveries.
       (receiveMessage p msgId validate now src (s, out) m).2.delivered = out.delivered ++ [m]) := by
   unfold receiveMessage
   by_cases hs : m.topic ∉ s.topics ∨ s.seen.contains now (p.seen_ttl * 1000) (msgId m) = true
@@ -534,17 +578,21 @@ end Message
 
 section Prune
 
-/-- A PRUNE only removes a peer from a mesh, and leaves the topics, peers and caches.
-
-It also keeps the fanout and the topics of the peers. -/
+/-- A PRUNE only removes a peer from a mesh, and leaves the topics, peers and caches. -/
 private theorem prune_step (pruneBackoffMs now : Nat) (src : PeerId) (s : RouterState)
     (e : List (PeerId × ScoreEvent)) (q : Prune) :
+    -- The topics stay.
     (receivePrune pruneBackoffMs now src (s, e) q).1.topics = s.topics ∧
+    -- The explicit peers stay.
     (receivePrune pruneBackoffMs now src (s, e) q).1.explicit = s.explicit ∧
+    -- The message cache and the seen cache stay.
     (receivePrune pruneBackoffMs now src (s, e) q).1.mcache = s.mcache ∧
     (receivePrune pruneBackoffMs now src (s, e) q).1.seen = s.seen ∧
+    -- The fanout stays.
     (receivePrune pruneBackoffMs now src (s, e) q).1.fanout = s.fanout ∧
+    -- The topics of the peers stay.
     (receivePrune pruneBackoffMs now src (s, e) q).1.peerTopics = s.peerTopics ∧
+    -- Each mesh holds only peers that it held before.
     ∀ t x, x ∈ peersOf (receivePrune pruneBackoffMs now src (s, e) q).1.mesh t →
       x ∈ peersOf s.mesh t := by
   by_cases ht : q.topicId ∈ s.topics
@@ -584,16 +632,21 @@ variable (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs pruneBack
 /-- The fold of the messages starts from any state, and sends no control message. -/
 private theorem message_fold (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (s0 : RouterState) (l : List Message) :
+    -- The state changes only in its seen cache and its message cache.
     (∃ se mc, (l.foldl (receiveMessage p msgId validate now src) (s0, {})).1 =
       { s0 with seen := se, mcache := mc } ∧
+      -- The new seen cache holds, within its lifetime, every ID that the old one held.
       ∀ id, s0.seen.contains now (p.seen_ttl * 1000) id = true →
         se.contains now (p.seen_ttl * 1000) id = true) ∧
+    -- A forward carries a message of the list, on a joined topic, with an unseen ID, and accepted.
     (∀ x ∈ (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.forward,
       x.2 ∈ l ∧ x.2.topic ∈ s0.topics ∧
         s0.seen.contains now (p.seen_ttl * 1000) (msgId x.2) = false ∧ validate x.2 = .accept) ∧
+    -- A delivery is a message of the list, on a joined topic, with an unseen ID, and accepted.
     (∀ y ∈ (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.delivered,
       y ∈ l ∧ y.topic ∈ s0.topics ∧
         s0.seen.contains now (p.seen_ttl * 1000) (msgId y) = false ∧ validate y = .accept) ∧
+    -- No control message and no answer is sent.
     (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.control = [] ∧
     (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.answers = [] := by
   have H := foldl_inv l (fun a : RouterState × RouterOutput =>
@@ -638,14 +691,38 @@ private theorem message_fold (msgId : Message → MessageId)
 /-- The fold of the GRAFTs: what it keeps, what it adds to the mesh, and how a backoff grows. -/
 private theorem graft_fold (a1 : RouterState × RouterOutput) (l : List Graft) :
     let a2 := l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) a1
-    a2.1.topics = a1.1.topics ∧ a2.1.explicit = a1.1.explicit ∧ a2.1.outbound = a1.1.outbound ∧
-    a2.1.mcache = a1.1.mcache ∧ a2.2.forward = a1.2.forward ∧ a2.2.delivered = a1.2.delivered ∧
-    a2.2.answers = a1.2.answers ∧ (∀ x ∈ a1.2.control, x ∈ a2.2.control) ∧
+    -- The topics stay.
+    a2.1.topics = a1.1.topics ∧
+    -- The explicit and the outbound peers stay.
+    a2.1.explicit = a1.1.explicit ∧
+    a2.1.outbound = a1.1.outbound ∧
+    -- The message cache stays.
+    a2.1.mcache = a1.1.mcache ∧
+    -- The forwards, the deliveries and the answers stay.
+    a2.2.forward = a1.2.forward ∧
+    a2.2.delivered = a1.2.delivered ∧
+    a2.2.answers = a1.2.answers ∧
+    -- Every control message already sent stays.
+    (∀ x ∈ a1.2.control, x ∈ a2.2.control) ∧
+    -- The seen cache stays.
     a2.1.seen = a1.1.seen ∧
+    -- A new control message carries no IWANT.
     (∀ x ∈ a2.2.control, x ∈ a1.2.control ∨ x.2.iwant = []) ∧
+    -- A peer of a mesh after the fold was there before, or it is the sender, under the facts below.
     (∀ t, ∀ x ∈ peersOf a2.1.mesh t, x ∈ peersOf a1.1.mesh t ∨
-      (x = src ∧ t ∈ a1.1.topics ∧ src ∉ a1.1.explicit ∧ backoffEnd a1.1.backoff t src ≤ now ∧
-        negative = false ∧ ((peersOf a1.1.mesh t).length < p.D_high ∨ src ∈ a1.1.outbound) ∧
+      -- The peer is the sender.
+      (x = src ∧
+        -- The topic is joined.
+        t ∈ a1.1.topics ∧
+        -- The sender is not explicit.
+        src ∉ a1.1.explicit ∧
+        -- The backoff of the sender for the topic ends at or before now.
+        backoffEnd a1.1.backoff t src ≤ now ∧
+        -- The score of the sender is not negative.
+        negative = false ∧
+        -- The mesh held fewer peers than the high bound, or the sender is outbound.
+        ((peersOf a1.1.mesh t).length < p.D_high ∨ src ∈ a1.1.outbound) ∧
+        -- A GRAFT of the list names the topic.
         ∃ g ∈ l, g.topicId = t)) := by
   intro a2
   have H := foldl_inv l (fun a : RouterState × RouterOutput =>
@@ -716,19 +793,26 @@ private theorem graft_fold_backoff_mono (t : String) (l : List Graft)
       Nat.le_trans h (graft_backoff_mono p pruneBackoffS backoffMs now src negative s o g t))
     (Nat.le_refl _)
 
-/-- The first GRAFT of a topic from a negative-score peer gets a PRUNE with the pruning backoff.
-
-The topic is joined, and the peer is not explicit, out of its backoff, and outside the mesh.
-
-The PRUNE carries the pruning backoff.
-
-After the fold, the backoff of the peer for the topic ends at now plus that backoff or later. -/
-private theorem graft_fold_negative {t : String} (l : List Graft) (hg : ∃ g ∈ l, g.topicId = t)
-    (acc : RouterState × RouterOutput) (hn : negative = true) (hx : src ∉ acc.1.explicit)
-    (ht : t ∈ acc.1.topics) (hb : backoffEnd acc.1.backoff t src ≤ now)
+/-- The first GRAFT of a topic from a negative-score peer gets a PRUNE with the pruning backoff. -/
+private theorem graft_fold_negative {t : String} (l : List Graft)
+    -- A GRAFT of the list names the topic.
+    (hg : ∃ g ∈ l, g.topicId = t)
+    -- `acc` is the state and the output before the fold.
+    (acc : RouterState × RouterOutput)
+    -- The score of the sender is negative.
+    (hn : negative = true)
+    -- The sender is not explicit.
+    (hx : src ∉ acc.1.explicit)
+    -- The topic is joined.
+    (ht : t ∈ acc.1.topics)
+    -- The backoff of the sender for the topic ends at or before now.
+    (hb : backoffEnd acc.1.backoff t src ≤ now)
+    -- The sender is not in the mesh of the topic.
     (hm : src ∉ peersOf acc.1.mesh t) :
+    -- The sender gets a PRUNE of the topic that carries the pruning backoff.
     (src, pruneOf t pruneBackoffS) ∈
         (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) acc).2.control ∧
+      -- After the fold, its backoff for the topic ends at now plus the pruning backoff or later.
       now + pruneBackoffS.toNat * 1000 ≤
         backoffEnd (l.foldl (receiveGraft p pruneBackoffS backoffMs now src negative) acc).1.backoff
           t src := by
@@ -784,27 +868,24 @@ private theorem graft_fold_prune {g : Graft} (l : List Graft) (hg : g ∈ l)
       · exact Or.inr ⟨h1, Nat.lt_of_lt_of_le h2
           (graft_backoff_mono p pruneBackoffS backoffMs now src negative s o x _)⟩
 
-/-- The fold of the messages keeps the seen IDs, and records the ID of each message it sends.
-
-The ID is recorded with the time of the RPC.
-
-It forwards each message it delivers to the mesh of its topic and to the explicit peers.
-
-The peer that sent the RPC is skipped.
-
-With a positive lifetime of the seen cache, it delivers at most one message of each ID. -/
+/-- The fold of the messages keeps the seen IDs, and records the ID of each message it sends. -/
 private theorem message_fold_seen (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (s0 : RouterState) (l : List Message) :
+    -- The seen cache keeps every ID it holds, each at its time or later.
     (∀ id t, s0.seen.Holds id t →
       (l.foldl (receiveMessage p msgId validate now src) (s0, {})).1.seen.Holds id t) ∧
+    -- The seen cache then holds the ID of each forward, at the time of the RPC or later.
     (∀ x ∈ (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.forward,
       (l.foldl (receiveMessage p msgId validate now src) (s0, {})).1.seen.Holds (msgId x.2) now) ∧
+    -- The seen cache then holds the ID of each delivery, at the time of the RPC or later.
     (∀ y ∈ (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.delivered,
       (l.foldl (receiveMessage p msgId validate now src) (s0, {})).1.seen.Holds (msgId y) now) ∧
+    -- Each delivery goes to its mesh and explicit peers that want it, except the sender.
     (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.forward =
       List.flatMap (fun m => ((peersOf s0.mesh m.topic ++ s0.explicit).filter
         fun q => q != src && relaysTo p now s0 (msgId m) q).map (·, m))
         (l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.delivered ∧
+    -- With a positive lifetime of the seen cache, it delivers at most one message of each ID.
     (0 < p.seen_ttl →
       ((l.foldl (receiveMessage p msgId validate now src) (s0, {})).2.delivered.map msgId).Nodup)
     := by
@@ -932,25 +1013,36 @@ private theorem prune_fold_backoff_mono (s : RouterState) (e : List (PeerId × S
       · simp [receivePrune, hq])
     (Nat.le_refl _)
 
-/-- One IHAVE changes only the control messages and the counts of IHAVEs and asked IDs.
-
-It counts itself for its sender, under the cap, and sends at most one IWANT, which it counts. -/
+/-- One IHAVE changes only the control messages and the counts of IHAVEs and asked IDs. -/
 private theorem ihave_step (c : ClientChoices) (s : RouterState) (k : GossipCounts)
     (o : RouterOutput)
     (h : IHave) :
     let r := receiveIHave p c now src s (k, o) h
-    r.2.forward = o.forward ∧ r.2.delivered = o.delivered ∧ r.2.answers = o.answers ∧
+    -- The forwards, the deliveries and the answers stay.
+    r.2.forward = o.forward ∧
+    r.2.delivered = o.delivered ∧
+    r.2.answers = o.answers ∧
+    -- The counts of answers stay.
     r.1.answered = k.answered ∧
+    -- For every other peer, the counts of IHAVEs and of asked IDs stay.
     (∀ q, q ≠ src → countOf r.1.ihaves q = countOf k.ihaves q ∧
       countOf r.1.requested q = countOf k.requested q) ∧
+    -- The count of IHAVEs of the sender is at most the larger of its old count and the cap.
     countOf r.1.ihaves src ≤ max (countOf k.ihaves src) c.maxIHaveMessages ∧
+    -- The count of asked IDs of the sender is at most the larger of its old count and the cap.
     countOf r.1.requested src ≤ max (countOf k.requested src) c.maxIHaveLength ∧
+    -- The IHAVE adds control messages `new` after the old ones.
     ∃ new, r.2.control = o.control ++ new ∧
+      -- The count of IHAVEs of the sender grows by at least the number of IWANTs in `new`.
       (new.flatMap (·.2.iwant)).length + countOf k.ihaves src ≤ countOf r.1.ihaves src ∧
+      -- The count of asked IDs of the sender grows by the number of IDs that those IWANTs name.
       countOf r.1.requested src =
         countOf k.requested src + ((new.flatMap (·.2.iwant)).flatMap (·.messageIds)).length ∧
+      -- Each message of `new` goes to the sender, and the IHAVE names a joined topic.
       ∀ x ∈ new, x.1 = src ∧ h.topicId ∈ s.topics ∧
+        -- It is one IWANT, whose IDs the IHAVE names.
         ∃ ids, x.2 = { iwant := [{ messageIds := ids }] } ∧ ∀ b ∈ ids, b ∈ h.messageIds ∧
+          -- Each ID has 20 bytes and was not in the seen cache.
           ∃ id, MessageId.ofBytes? b = some id ∧
             s.seen.contains now (p.seen_ttl * 1000) id = false := by
   intro r
@@ -1014,25 +1106,36 @@ private theorem ihave_step (c : ClientChoices) (s : RouterState) (k : GossipCoun
       refine ⟨rfl, rfl, rfl, rfl, fun q hq => ⟨countOf_setCount_ne _ _ hq, rfl⟩,
         by simpa [hi] using hle, Nat.le_max_left _ _, [], by simp, by simp [hi], by simp, by simp⟩
 
-/-- The IHAVEs change no output but the control messages, drop none, and add only IWANTs.
-
-They count, for their sender, the IHAVEs under the cap and the IDs asked for under the cap. -/
+/-- The IHAVEs change no output but the control messages, drop none, and add only IWANTs. -/
 private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts)
     (o0 : RouterOutput)
     (l : List IHave) :
     let r := l.foldl (receiveIHave p c now src s) (k0, o0)
-    r.2.forward = o0.forward ∧ r.2.delivered = o0.delivered ∧ r.2.answers = o0.answers ∧
+    -- The forwards, the deliveries and the answers stay.
+    r.2.forward = o0.forward ∧
+    r.2.delivered = o0.delivered ∧
+    r.2.answers = o0.answers ∧
+    -- The counts of answers stay.
     r.1.answered = k0.answered ∧
+    -- For every other peer, the counts of IHAVEs and of asked IDs stay.
     (∀ q, q ≠ src → countOf r.1.ihaves q = countOf k0.ihaves q ∧
       countOf r.1.requested q = countOf k0.requested q) ∧
+    -- The count of IHAVEs of the sender is at most the larger of its old count and the cap.
     countOf r.1.ihaves src ≤ max (countOf k0.ihaves src) c.maxIHaveMessages ∧
+    -- The count of asked IDs of the sender is at most the larger of its old count and the cap.
     countOf r.1.requested src ≤ max (countOf k0.requested src) c.maxIHaveLength ∧
+    -- The IHAVEs add control messages `new` after the old ones.
     ∃ new, r.2.control = o0.control ++ new ∧
+      -- The count of IHAVEs of the sender grows by at least the number of IWANTs in `new`.
       (new.flatMap (·.2.iwant)).length + countOf k0.ihaves src ≤ countOf r.1.ihaves src ∧
+      -- The count of asked IDs of the sender grows by the number of IDs that those IWANTs name.
       countOf r.1.requested src =
         countOf k0.requested src + ((new.flatMap (·.2.iwant)).flatMap (·.messageIds)).length ∧
+      -- Each message of `new` goes to the sender, for an IHAVE of the list on a joined topic.
       ∀ x ∈ new, x.1 = src ∧ ∃ i ∈ l, i.topicId ∈ s.topics ∧
+        -- It is one IWANT, whose IDs that IHAVE names.
         ∃ ids, x.2 = { iwant := [{ messageIds := ids }] } ∧ ∀ b ∈ ids, b ∈ i.messageIds ∧
+          -- Each ID has 20 bytes and was not in the seen cache.
           ∃ id, MessageId.ofBytes? b = some id ∧
             s.seen.contains now (p.seen_ttl * 1000) id = false := by
   intro r
@@ -1065,19 +1168,27 @@ private theorem ihave_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCou
   · obtain ⟨x1, x2, x3⟩ := f4 x hx
     exact ⟨x1, h, hh, x2, x3⟩
 
-/-- One ID of an IWANT changes only the answers and the count of that ID for the sender.
-
-It answers at most once, with the message that the cache holds, under the limit. -/
+/-- One ID of an IWANT changes only the answers and the count of that ID for the sender. -/
 private theorem answer_step (c : ClientChoices) (s : RouterState) (k : GossipCounts)
     (o : RouterOutput)
     (id : MessageId) :
     let r := answerId c src s (k, o) id
-    r.2.forward = o.forward ∧ r.2.delivered = o.delivered ∧ r.2.control = o.control ∧
-    r.1.ihaves = k.ihaves ∧ r.1.requested = k.requested ∧
+    -- The forwards, the deliveries and the control messages stay.
+    r.2.forward = o.forward ∧
+    r.2.delivered = o.delivered ∧
+    r.2.control = o.control ∧
+    -- The counts of IHAVEs and of asked IDs stay.
+    r.1.ihaves = k.ihaves ∧
+    r.1.requested = k.requested ∧
+    -- The count of answers of every other pair of a peer and an ID stays.
     (∀ e, e ≠ (src, id) → countOf r.1.answered e = countOf k.answered e) ∧
+    -- The count of the sender for the ID is at most the larger of its old count and the limit.
     countOf r.1.answered (src, id) ≤ max (countOf k.answered (src, id)) c.gossipRetransmission ∧
+    -- The ID adds answers to the sender, the messages `l`, after the old answers.
     ∃ l : List Message, r.2.answers = o.answers ++ l.map (src, ·) ∧
+      -- Each message of `l` is the one that the cache holds under the ID.
       (∀ m ∈ l, s.mcache.get id = some m) ∧
+      -- The count of the sender for the ID grows by the length of `l`.
       countOf r.1.answered (src, id) = countOf k.answered (src, id) + l.length := by
   intro r
   cases hg : s.mcache.get id with
@@ -1102,23 +1213,30 @@ private theorem answer_step (c : ClientChoices) (s : RouterState) (k : GossipCou
       refine ⟨rfl, rfl, rfl, rfl, rfl, fun e he => countOf_setCount_ne _ _ he,
         by simp only [ha]; omega, [m], rfl, by simp, by simp [ha]⟩
 
-/-- The IWANTs change no output but the answers, and no count but those of their sender.
-
-Each answer carries a message that the cache holds under an ID that an IWANT named.
-
-The answers of each ID are counted, and never past the limit. -/
+/-- The IWANTs change no output but the answers, and no count but those of their sender. -/
 private theorem iwant_fold (c : ClientChoices) (s : RouterState) (k0 : GossipCounts)
     (o0 : RouterOutput)
     (l : List IWant) :
     let r := l.foldl (receiveIWant c src s) (k0, o0)
-    r.2.forward = o0.forward ∧ r.2.delivered = o0.delivered ∧ r.2.control = o0.control ∧
-    r.1.ihaves = k0.ihaves ∧ r.1.requested = k0.requested ∧
+    -- The forwards, the deliveries and the control messages stay.
+    r.2.forward = o0.forward ∧
+    r.2.delivered = o0.delivered ∧
+    r.2.control = o0.control ∧
+    -- The counts of IHAVEs and of asked IDs stay.
+    r.1.ihaves = k0.ihaves ∧
+    r.1.requested = k0.requested ∧
+    -- The counts of answers of every other peer stay, for every ID.
     (∀ q id, q ≠ src → countOf r.1.answered (q, id) = countOf k0.answered (q, id)) ∧
+    -- For each ID, the count of the sender is at most the larger of its old count and the limit.
     (∀ id, countOf r.1.answered (src, id) ≤
       max (countOf k0.answered (src, id)) c.gossipRetransmission) ∧
+    -- The IWANTs add answers to the sender, one per pair of an ID and a message in `a`.
     ∃ a : List (MessageId × Message), r.2.answers = o0.answers ++ a.map (src, ·.2) ∧
+      -- The cache holds the message of each pair under its ID.
       (∀ x ∈ a, s.mcache.get x.1 = some x.2 ∧
+        -- An IWANT of the list names that ID, in 20 bytes.
         ∃ w ∈ l, ∃ b ∈ w.messageIds, MessageId.ofBytes? b = some x.1) ∧
+      -- For each ID, the count of the sender grows by the number of pairs of `a` with that ID.
       ∀ id, countOf r.1.answered (src, id) =
         countOf k0.answered (src, id) + (a.filter (·.1 = id)).length := by
   intro r
@@ -1325,34 +1443,52 @@ private theorem receiveRpc_eq
     { s3 with counts := t.1 }
   exact ⟨pt, s1, a1, a2, s3, t, dn, k, e1, e2, e3, e4, e5, e6, by rw [e7, hk], e8⟩
 
-/-- The tail of an RPC keeps the forwards and deliveries, drops no control, and answers an IWANT.
-
-It counts the gossip of the sender, within the limits, and no other count changes. -/
+/-- The tail of an RPC keeps the forwards and deliveries, drops no control, and answers an IWANT. -/
 private theorem tail_props (cond : Prop) [Decidable cond] (o : RouterOutput) (s3 : RouterState)
     (ctrl : Control) (t : GossipCounts × RouterOutput)
+    -- When `cond` holds, `t` is the old counts and `o`, else the result of the gossip of `ctrl`.
     (ht : t = if cond then (s3.counts, o) else ctrl.iwant.foldl (receiveIWant c src s3)
       (ctrl.ihave.foldl (receiveIHave p c now src s3) (s3.counts, o))) :
-    t.2.forward = o.forward ∧ t.2.delivered = o.delivered ∧ (∀ x ∈ o.control, x ∈ t.2.control) ∧
+    -- The forwards and the deliveries stay.
+    t.2.forward = o.forward ∧
+    t.2.delivered = o.delivered ∧
+    -- Every control message already sent stays.
+    (∀ x ∈ o.control, x ∈ t.2.control) ∧
+    -- A new answer goes to the sender, with a cached message whose ID an IWANT of `ctrl` names.
     (∀ x ∈ t.2.answers, x ∈ o.answers ∨ (x.1 = src ∧ ∃ w ∈ ctrl.iwant, ∃ b ∈ w.messageIds, ∃ id,
       MessageId.ofBytes? b = some id ∧ s3.mcache.get id = some x.2)) ∧
+    -- When `cond` holds, the counts and the output stay.
     (cond → t = (s3.counts, o)) ∧
+    -- A new control message goes to the sender, for an IHAVE of `ctrl` on a joined topic.
     (∀ x ∈ t.2.control, x ∈ o.control ∨ (x.1 = src ∧ ∃ i ∈ ctrl.ihave, i.topicId ∈ s3.topics ∧
+      -- It is one IWANT, whose IDs that IHAVE names.
       ∃ ids, x.2 = { iwant := [{ messageIds := ids }] } ∧ ∀ b ∈ ids, b ∈ i.messageIds ∧
+        -- Each ID has 20 bytes and was not in the seen cache.
         ∃ id, MessageId.ofBytes? b = some id ∧
           s3.seen.contains now (p.seen_ttl * 1000) id = false)) ∧
+    -- For every other peer, the counts of IHAVEs, of asked IDs and of answers stay.
     (∀ q, q ≠ src → countOf t.1.ihaves q = countOf s3.counts.ihaves q ∧
       countOf t.1.requested q = countOf s3.counts.requested q ∧
       ∀ id, countOf t.1.answered (q, id) = countOf s3.counts.answered (q, id)) ∧
+    -- The count of IHAVEs of the sender is at most the larger of its old count and the cap.
     countOf t.1.ihaves src ≤ max (countOf s3.counts.ihaves src) c.maxIHaveMessages ∧
+    -- The count of asked IDs of the sender is at most the larger of its old count and the cap.
     countOf t.1.requested src ≤ max (countOf s3.counts.requested src) c.maxIHaveLength ∧
+    -- Each answer count of the sender is at most the larger of its old count and the limit.
     (∀ id, countOf t.1.answered (src, id) ≤
       max (countOf s3.counts.answered (src, id)) c.gossipRetransmission) ∧
+    -- The tail adds control messages `new` after the old ones.
     (∃ new, t.2.control = o.control ++ new ∧
+      -- The count of IHAVEs of the sender grows by at least the number of IWANTs in `new`.
       (new.flatMap (·.2.iwant)).length + countOf s3.counts.ihaves src ≤ countOf t.1.ihaves src ∧
+      -- The count of asked IDs of the sender grows by the number of IDs that those IWANTs name.
       countOf t.1.requested src = countOf s3.counts.requested src +
         ((new.flatMap (·.2.iwant)).flatMap (·.messageIds)).length) ∧
+    -- The tail adds answers to the sender, one per pair of an ID and a message in `a`.
     ∃ a : List (MessageId × Message), t.2.answers = o.answers ++ a.map (src, ·.2) ∧
+      -- The cache holds the message of each pair under its ID.
       (∀ x ∈ a, s3.mcache.get x.1 = some x.2) ∧
+      -- For each ID, the count of the sender grows by the number of pairs of `a` with that ID.
       ∀ id, countOf t.1.answered (src, id) =
         countOf s3.counts.answered (src, id) + (a.filter (·.1 = id)).length := by
   by_cases hb : cond
@@ -1399,27 +1535,50 @@ private theorem tail_props (cond : Prop) [Decidable cond] (o : RouterOutput) (s3
     · rw [w10, i4]
 
 /-- Everything that the theorems need of the result of an RPC that is not ignored. -/
-private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+private theorem receiveRpc_facts
+    -- The router reads the RPC: its sender is not graylisted, or it is explicit.
+    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    -- `r` is any pair of a state and an output.
     (r : RouterState × RouterOutput)
+    -- The state and output after the RPC are `r`.
     (hr : receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = r) :
+    -- A forward carries a message of the RPC, on a joined topic, with an unseen ID, and accepted.
     (∀ x ∈ r.2.forward, x.2 ∈ rpc.publish ∧ x.2.topic ∈ s.topics ∧
       s.seen.contains now (p.seen_ttl * 1000) (msgId x.2) = false ∧ validate x.2 = .accept) ∧
+    -- A delivery is a message of the RPC, on a joined topic, with an unseen ID, and accepted.
     (∀ y ∈ r.2.delivered, y ∈ rpc.publish ∧ y.topic ∈ s.topics ∧
       s.seen.contains now (p.seen_ttl * 1000) (msgId y) = false ∧ validate y = .accept) ∧
+    -- A peer of a mesh after the RPC was there before, or it is the sender, under the facts below.
     (∀ t q, q ∈ peersOf r.1.mesh t → q ∈ peersOf s.mesh t ∨
-      (q = src ∧ t ∈ s.topics ∧ src ∉ s.explicit ∧ backoffEnd s.backoff t src ≤ now ∧
+      -- The peer is the sender.
+      (q = src ∧
+        -- The topic is joined.
+        t ∈ s.topics ∧
+        -- The sender is not explicit.
+        src ∉ s.explicit ∧
+        -- The backoff of the sender for the topic ends at or before now.
+        backoffEnd s.backoff t src ≤ now ∧
+        -- The score of the sender is not negative.
         (standing src).negative = false ∧
+        -- The mesh held fewer peers than the high bound, or the sender is outbound.
         ((peersOf s.mesh t).length < p.D_high ∨ src ∈ s.outbound) ∧
+        -- A GRAFT of the RPC names the topic.
         ∃ g ∈ rpc.control.graft, g.topicId = t)) ∧
+    -- A GRAFT from an explicit sender, or within its backoff for a joined topic, gets a PRUNE.
     (∀ g ∈ rpc.control.graft, (src ∈ s.explicit ∨
       (g.topicId ∈ s.topics ∧ now < backoffEnd s.backoff g.topicId src)) →
       ∃ b, (src, pruneOf g.topicId b) ∈ r.2.control) ∧
+    -- The explicit peers stay.
     r.1.explicit = s.explicit ∧
+    -- An answer goes to the sender, with a message cached after the RPC under an ID an IWANT names.
     (∀ x ∈ r.2.answers, x.1 = src ∧ ∃ w ∈ rpc.control.iwant, ∃ b ∈ w.messageIds, ∃ id,
       MessageId.ofBytes? b = some id ∧ r.1.mcache.get id = some x.2) ∧
+    -- An IWANT goes to the sender, for an IHAVE of the RPC.
     (∀ x ∈ r.2.control, ∀ w ∈ x.2.iwant, x.1 = src ∧ ∃ i ∈ rpc.control.ihave,
+      -- That IHAVE has a joined topic and names each ID, of 20 bytes and not in the seen cache.
       i.topicId ∈ s.topics ∧ ∀ b ∈ w.messageIds, b ∈ i.messageIds ∧ ∃ id,
         MessageId.ofBytes? b = some id ∧ s.seen.contains now (p.seen_ttl * 1000) id = false) ∧
+    -- A sender below the gossip threshold that is not explicit gets no answer and no IWANT.
     ((standing src).belowGossip = true → src ∉ s.explicit →
       r.2.answers = [] ∧ ∀ x ∈ r.2.control, x.2.iwant = []) := by
   obtain ⟨pt, s1, a1, a2, s3, tl, _dn, _k, hpt, hs1, ha1, ha2, hs3, htl, hr1, hr2⟩ :=
@@ -1508,19 +1667,18 @@ private theorem receiveRpc_facts (hn : ¬ ((standing src).belowGraylist = true �
 
 /-- What an RPC that the graylist does not drop does to the seen cache and to what it sends. -/
 private theorem receiveRpc_seen_facts
+    -- The router reads the RPC: its sender is not graylisted, or it is explicit.
     (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    -- `r` is any pair of a state and an output.
     (r : RouterState × RouterOutput)
+    -- The state and output after the RPC are `r`.
     (hr : receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = r) :
     -- It keeps the seen IDs, each at its time or later.
     (∀ id t, s.seen.Holds id t → r.1.seen.Holds id t) ∧
     -- It records the ID of each message it forwards or delivers, with the time of the RPC.
     (∀ x ∈ r.2.forward, r.1.seen.Holds (msgId x.2) now) ∧
     (∀ y ∈ r.2.delivered, r.1.seen.Holds (msgId y) now) ∧
-    -- It forwards each message it delivers, and nothing else.
-    --
-    -- Each goes to the mesh of its topic before the RPC and to the explicit peers.
-    --
-    -- It skips the peer that sent the RPC, and each peer that does not want the message.
+    -- Each delivery goes to its old mesh and the explicit peers that want it, except the sender.
     r.2.forward = List.flatMap (fun m =>
       ((peersOf s.mesh m.topic ++ s.explicit).filter
         fun q => q != src && relaysTo p now s (msgId m) q).map (·, m))
@@ -1574,22 +1732,34 @@ private theorem receiveRpc_leave_facts
 
 /-- What an RPC that the graylist does not drop does to the counts of gossip. -/
 private theorem receiveRpc_count_facts
+    -- The router reads the RPC: its sender is not graylisted, or it is explicit.
     (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    -- `r` is any pair of a state and an output.
     (r : RouterState × RouterOutput)
+    -- The state and output after the RPC are `r`.
     (hr : receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s = r) :
+    -- For every other peer, the counts of IHAVEs, of asked IDs and of answers stay.
     (∀ q, q ≠ src → countOf r.1.counts.ihaves q = countOf s.counts.ihaves q ∧
       countOf r.1.counts.requested q = countOf s.counts.requested q ∧
       ∀ id, countOf r.1.counts.answered (q, id) = countOf s.counts.answered (q, id)) ∧
+    -- The count of IHAVEs of the sender is at most the larger of its old count and the cap.
     countOf r.1.counts.ihaves src ≤ max (countOf s.counts.ihaves src) c.maxIHaveMessages ∧
+    -- The count of IHAVEs of the sender grows by at least the number of IWANTs sent.
     (r.2.control.flatMap (·.2.iwant)).length + countOf s.counts.ihaves src ≤
       countOf r.1.counts.ihaves src ∧
+    -- The count of asked IDs of the sender is at most the larger of its old count and the cap.
     countOf r.1.counts.requested src ≤ max (countOf s.counts.requested src) c.maxIHaveLength ∧
+    -- The count of asked IDs of the sender grows by the number of IDs that the IWANTs name.
     countOf r.1.counts.requested src = countOf s.counts.requested src +
       ((r.2.control.flatMap (·.2.iwant)).flatMap (·.messageIds)).length ∧
+    -- Each answer count of the sender is at most the larger of its old count and the limit.
     (∀ id, countOf r.1.counts.answered (src, id) ≤
       max (countOf s.counts.answered (src, id)) c.gossipRetransmission) ∧
+    -- The answers go to the sender, one per pair of an ID and a message in `a`.
     ∃ a : List (MessageId × Message), r.2.answers = a.map (src, ·.2) ∧
+      -- The cache after the RPC holds the message of each pair under its ID.
       (∀ x ∈ a, r.1.mcache.get x.1 = some x.2) ∧
+      -- For each ID, the count of the sender grows by the number of pairs of `a` with that ID.
       ∀ id, countOf r.1.counts.answered (src, id) =
         countOf s.counts.answered (src, id) + (a.filter (·.1 = id)).length := by
   obtain ⟨pt, s1, a1, a2, s3, tl, _dn, _k, -, hs1, ha1, ha2, hs3, htl, hr1, hr2⟩ :=
@@ -1623,19 +1793,26 @@ private theorem receiveRpc_count_facts
   · rw [T11, List.flatMap_append, hnone]; simpa using T13
   · rw [T14, hans]; simp
 
-/-- An IWANT gets the message of an ID it names, when the cache holds it and the limit allows.
-
-The RPC holds one IWANT, from a peer that is neither graylisted nor ignored for its gossip.
-
-The ID has 20 bytes, and its count for the sender is below the limit before the RPC. -/
+/-- An IWANT gets the message of an ID it names, when the cache holds it and the limit allows. -/
 theorem receiveRpc_answer_mem
+    -- The router reads the RPC: its sender is not graylisted, or it is explicit.
     (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
-    (hg : ¬ ((standing src).belowGossip = true ∧ src ∉ s.explicit)) {w : IWant}
-    (hw : rpc.control.iwant = [w]) {b : ByteArray} (hb : b ∈ w.messageIds) {id : MessageId}
-    (hid : MessageId.ofBytes? b = some id) {m : Message}
+    -- The router reads its gossip: the sender is not below the gossip threshold, or is explicit.
+    (hg : ¬ ((standing src).belowGossip = true ∧ src ∉ s.explicit))
+    -- The RPC holds one IWANT, `w`.
+    {w : IWant} (hw : rpc.control.iwant = [w])
+    -- The IWANT names the bytes `b`.
+    {b : ByteArray} (hb : b ∈ w.messageIds)
+    -- They are the 20 bytes of the ID `id`.
+    {id : MessageId} (hid : MessageId.ofBytes? b = some id)
+    -- `m` is any message.
+    {m : Message}
+    -- After the RPC, the cache holds the message `m` under that ID.
     (hm : (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
       s).1.mcache.get id = some m)
+    -- Before the RPC, the count of answers of that ID to the sender is below the limit.
     (hc : countOf s.counts.answered (src, id) < c.gossipRetransmission) :
+    -- The sender gets `m` in answer.
     (src, m) ∈
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.answers
     := by
@@ -1695,17 +1872,22 @@ theorem receiveRpc_graylist (hg : (standing src).belowGraylist = true) (hx : src
   cases receiveExtensions src rpc.control.extensions s.peerExtensions
   simp [hg, hx]
 
-/-- Only a message of the RPC that its validation accepted is forwarded or delivered.
-
-Its topic was joined, and its ID was not in the seen cache before the RPC. -/
+/-- Only a message of the RPC that its validation accepted is forwarded or delivered. -/
 theorem receiveRpc_forward_accept {q : PeerId} {m : Message}
+    -- The RPC forwards `m` to `q`, or delivers `m`.
     (h : (q, m) ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward ∨
       m ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now
           src rpc s).2.delivered) :
-    m ∈ rpc.publish ∧ m.topic ∈ s.topics ∧
-      s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false ∧ validate m = .accept := by
+    -- The message is one of the RPC.
+    m ∈ rpc.publish ∧
+      -- Its topic was joined.
+      m.topic ∈ s.topics ∧
+      -- Its ID was not in the seen cache before the RPC.
+      s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false ∧
+      -- Its validation accepted it.
+      validate m = .accept := by
   by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
   · rw [receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn.1
       hn.2] at h
@@ -1716,20 +1898,26 @@ theorem receiveRpc_forward_accept {q : PeerId} {m : Message}
     · exact F _ h
     · exact D _ h
 
-/-- A peer is in the mesh of a topic after the RPC only if it was there, or every rule let it in.
-
-It then sent a GRAFT for the topic, which this node joined.
-
-It is not explicit, its backoff for the topic had ended, and its score is not negative.
-
-The mesh was below the high bound before the RPC, or the peer is outbound. -/
+/-- A peer is in the mesh of a topic after the RPC only if it was there, or every rule let it in. -/
 theorem receiveRpc_mesh {t : String} {q : PeerId}
+    -- The peer `q` is in the mesh of `t` after the RPC.
     (h : q ∈ peersOf
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.mesh t) :
+    -- It was in the mesh before the RPC.
     q ∈ peersOf s.mesh t ∨
-      (q = src ∧ t ∈ s.topics ∧ src ∉ s.explicit ∧ backoffEnd s.backoff t src ≤ now ∧
+      -- Or it is the sender.
+      (q = src ∧
+        -- The topic was joined.
+        t ∈ s.topics ∧
+        -- The sender is not explicit.
+        src ∉ s.explicit ∧
+        -- The backoff of the sender for the topic had ended at or before now.
+        backoffEnd s.backoff t src ≤ now ∧
+        -- The score of the sender is not negative.
         (standing src).negative = false ∧
+        -- The mesh held fewer peers than the high bound before the RPC, or the sender is outbound.
         ((peersOf s.mesh t).length < p.D_high ∨ src ∈ s.outbound) ∧
+        -- A GRAFT of the RPC names the topic.
         ∃ g ∈ rpc.control.graft, g.topicId = t) := by
   by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
   · rw [receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn.1
@@ -1776,19 +1964,26 @@ theorem receiveRpc_graft_prune {g : Graft} (hg : g ∈ rpc.control.graft)
     now src rpc s hn _ rfl
   exact P g hg h
 
-/-- A GRAFT from a peer with a negative score, for a joined topic, gets a PRUNE with a backoff.
-
-The peer is not explicit or graylisted, and is in neither its backoff nor the mesh of the topic.
-
-The PRUNE carries the pruning backoff of the client choices.
-
-After the RPC, the backoff of the peer for the topic ends at now plus that backoff or later. -/
-theorem receiveRpc_graft_negative_prune {g : Graft} (hg : g ∈ rpc.control.graft)
-    (hn : (standing src).negative = true) (hl : (standing src).belowGraylist = false)
-    (hx : src ∉ s.explicit) (ht : g.topicId ∈ s.topics)
-    (hb : backoffEnd s.backoff g.topicId src ≤ now) (hm : src ∉ peersOf s.mesh g.topicId) :
+/-- A GRAFT from a peer with a negative score, for a joined topic, gets a PRUNE with a backoff. -/
+theorem receiveRpc_graft_negative_prune {g : Graft}
+    -- The GRAFT `g` is one of the RPC.
+    (hg : g ∈ rpc.control.graft)
+    -- The score of the sender is negative.
+    (hn : (standing src).negative = true)
+    -- The sender is not below the graylist threshold.
+    (hl : (standing src).belowGraylist = false)
+    -- The sender is not explicit.
+    (hx : src ∉ s.explicit)
+    -- The topic of the GRAFT is joined.
+    (ht : g.topicId ∈ s.topics)
+    -- The backoff of the sender for the topic ends at or before now.
+    (hb : backoffEnd s.backoff g.topicId src ≤ now)
+    -- The sender is not in the mesh of the topic.
+    (hm : src ∉ peersOf s.mesh g.topicId) :
+    -- The sender gets a PRUNE of the topic that carries the pruning backoff of the client choices.
     (src, pruneOf g.topicId c.pruneBackoffS) ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.control ∧
+      -- After the RPC, its backoff for the topic ends at now plus the pruning backoff or later.
       now + c.pruneBackoffS.toNat * 1000 ≤
         backoffEnd
           (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.backoff
@@ -1912,15 +2107,15 @@ theorem receiveRpc_seen {id : MessageId} {t : Nat} (he : s.seen.Holds id t) :
   · exact (receiveRpc_seen_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
       hn _ rfl).1 id t he
 
-/-- A message that an RPC forwards or delivers has its ID in the seen cache after the RPC.
-
-The ID is held at the time of the RPC or later. -/
+/-- A message that an RPC forwards or delivers has its ID in the seen cache after the RPC. -/
 theorem receiveRpc_forward_seen {q : PeerId} {m : Message}
+    -- The RPC forwards `m` to `q`, or delivers `m`.
     (h : (q, m) ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward ∨
       m ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now
           src rpc s).2.delivered) :
+    -- The seen cache after the RPC holds the ID of `m`, at the time of the RPC or later.
     (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.seen.Holds
       (msgId m) now := by
   by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
@@ -1954,35 +2149,37 @@ theorem receiveRpc_seen_skip {id : MessageId} {t₀ : Nat} (he : s.seen.Holds id
       rpc s (q := q) (Or.inr h)).2.2.1
     simp [hc] at this
 
-/-- After an RPC forwards or delivers a message, no later RPC forwards or delivers its ID.
-
-This holds while the last RPC comes less than the lifetime of the seen cache after the first. -/
+/-- After an RPC forwards or delivers a message, no later RPC forwards or delivers its ID. -/
 theorem receiveRpc_forward_once {q : PeerId} {m : Message}
+    -- The first RPC forwards `m` to `q`, or delivers `m`.
     (h : (q, m) ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward ∨
       m ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.delivered)
     -- Any RPCs may come between, with any sender, parameters, choices, message ID and validation.
     (steps : List (RouterState → RouterState))
+    -- Each step is the reading of one RPC, with any arguments.
     (hsteps : ∀ f ∈ steps, ∃ (p' : GossipsubParameters) (c' : ClientChoices)
       (backoffMs' pruneBackoffMs' : Nat)
       (standing' : PeerId → Standing) (msgId' : Message → MessageId)
       (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc),
       f = fun r => (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now'
         src' rpc' r).1)
+    -- The state `s'` follows the first RPC and the steps between, in order.
     {s' : RouterState} (hs' : s' = steps.foldl (fun r f => f r)
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1)
-    -- The last RPC may take any other arguments.
-    --
-    -- It uses the same parameters and message ID function as the first.
+    -- The last RPC takes any other arguments, but the parameters and ID function of the first.
     (c' : ClientChoices) (backoffMs' pruneBackoffMs' : Nat) (standing' : PeerId → Standing)
     (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc)
     -- It comes less than the lifetime of the seen cache after the first.
-    (ht : now' < now + p.seen_ttl * 1000) {q' : PeerId} {m' : Message}
-    (hid : msgId m' = msgId m) :
+    (ht : now' < now + p.seen_ttl * 1000)
+    -- The message `m'` has the ID of `m`.
+    {q' : PeerId} {m' : Message} (hid : msgId m' = msgId m) :
+    -- The last RPC does not forward `m'` to `q'`.
     (q', m') ∉
         (receiveRpc p c' backoffMs' pruneBackoffMs' standing' msgId validate' now' src' rpc'
           s').2.forward ∧
+      -- The last RPC does not deliver `m'`.
       m' ∉
         (receiveRpc p c' backoffMs' pruneBackoffMs' standing' msgId validate' now' src' rpc'
           s').2.delivered := by
@@ -2152,16 +2349,19 @@ theorem receiveRpc_forward_nodup (hp : 0 < p.seen_ttl) (hm : ∀ t, (peersOf s.m
   subst hab
   exact hd _ a ha hb
 
-/-- An RPC changes the counts of gossip of its sender only.
-
-So the IHAVEs, asked IDs and answers of any other peer keep their counts. -/
-theorem receiveRpc_counts_other {q : PeerId} (hq : q ≠ src) :
+/-- An RPC changes the counts of gossip of its sender only. -/
+theorem receiveRpc_counts_other {q : PeerId}
+    -- The peer `q` is not the sender.
+    (hq : q ≠ src) :
+    -- The count of IHAVEs of `q` stays.
     countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.ihaves q = countOf s.counts.ihaves q ∧
+      -- The count of asked IDs of `q` stays.
       countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.requested q = countOf s.counts.requested q ∧
+      -- The count of answers to `q` stays, for every ID.
       ∀ id, countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.answered (q, id) = countOf s.counts.answered (q, id) := by
@@ -2172,15 +2372,13 @@ theorem receiveRpc_counts_other {q : PeerId} (hq : q ≠ src) :
   · exact (receiveRpc_count_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc
       s hn _ rfl).1 q hq
 
-/-- An RPC reads IHAVEs of its sender only up to the cap per heartbeat, and counts them.
-
-The count of the sender stays within the cap, or at its count before the RPC if that was past it.
-
-It grows by one for each IHAVE that the router reads, so by at least the IWANTs that it sends. -/
+/-- An RPC reads IHAVEs of its sender only up to the cap per heartbeat, and counts them. -/
 theorem receiveRpc_ihave_count :
+    -- The count of IHAVEs of the sender is at most the larger of its old count and the cap.
     countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.ihaves src ≤ max (countOf s.counts.ihaves src) c.maxIHaveMessages ∧
+      -- It grows by at least the number of IWANTs that the RPC sends.
       ((receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).2.control.flatMap (·.2.iwant)).length + countOf s.counts.ihaves src ≤
         countOf
@@ -2194,15 +2392,15 @@ theorem receiveRpc_ihave_count :
       validate now src rpc s hn _ rfl
     exact ⟨I1, I2⟩
 
-/-- An RPC counts every ID that its IWANTs ask the sender for, and asks for none past the cap.
-
-The count of the sender stays within the cap per heartbeat, or at its count before the RPC. -/
+/-- An RPC counts every ID that its IWANTs ask the sender for, and asks for none past the cap. -/
 theorem receiveRpc_requested :
+    -- The count of asked IDs of the sender grows by the number of IDs that the IWANTs name.
     countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.requested src = countOf s.counts.requested src +
         (((receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).2.control.flatMap (·.2.iwant)).flatMap (·.messageIds)).length ∧
+      -- The count of asked IDs of the sender is at most the larger of its old count and the cap.
       countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.requested src ≤ max (countOf s.counts.requested src) c.maxIHaveLength := by
@@ -2214,21 +2412,21 @@ theorem receiveRpc_requested :
       msgId validate now src rpc s hn _ rfl
     exact ⟨R2, R1⟩
 
-/-- An RPC counts each message it sends the sender in answer to an IWANT, under its ID.
-
-Each answer carries the message that the cache holds under that ID after the RPC.
-
-The count of each ID stays within the limit, or at its count before the RPC. -/
+/-- An RPC counts each message it sends the sender in answer to an IWANT, under its ID. -/
 theorem receiveRpc_answered :
+    -- Each answer count of the sender is at most the larger of its old count and the limit.
     (∀ id, countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.answered (src, id) ≤
       max (countOf s.counts.answered (src, id)) c.gossipRetransmission) ∧
+    -- The answers go to the sender, one per pair of an ID and a message in `a`.
     ∃ a : List (MessageId × Message),
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.answers =
         a.map (src, ·.2) ∧
+      -- The cache after the RPC holds the message of each pair under its ID.
       (∀ x ∈ a, (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
         s).1.mcache.get x.1 = some x.2) ∧
+      -- For each ID, the count of the sender grows by the number of pairs of `a` with that ID.
       ∀ id, countOf
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
           s).1.counts.answered (src, id) =
@@ -2404,17 +2602,18 @@ theorem receiveRpc_dontSend {q : PeerId} {id : MessageId} {t : Nat}
     rw [e]
     exact receiveIDontWants_holds c now src _ x (hx ▸ h)
 
-/-- An RPC records each 20-byte ID that an IDONTWANT within the cap names, for its sender.
-
-The IDONTWANT is among the first ones of the RPC that the cap per heartbeat still allows.
-
-The RPC comes from a peer that the graylist does not drop. -/
+/-- An RPC records each 20-byte ID that an IDONTWANT within the cap names, for its sender. -/
 theorem receiveRpc_dontSend_record
-    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit)) {d : IDontWant}
-    (hd : d ∈ rpc.control.idontwant.take
+    -- The router reads the RPC: its sender is not graylisted, or it is explicit.
+    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    -- The IDONTWANT `d` is among the first ones of the RPC that the cap per heartbeat allows.
+    {d : IDontWant} (hd : d ∈ rpc.control.idontwant.take
       (c.maxIDontWantMessages - countOf s.counts.idontwants src))
-    {b : ByteArray} (hb : b ∈ d.messageIds) {id : MessageId}
-    (hid : MessageId.ofBytes? b = some id) :
+    -- It names the bytes `b`.
+    {b : ByteArray} (hb : b ∈ d.messageIds)
+    -- They are the 20 bytes of the ID `id`.
+    {id : MessageId} (hid : MessageId.ofBytes? b = some id) :
+    -- After the RPC, the IDs the sender does not want hold `id`, at the time of the RPC or later.
     (dontSendOf
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.dontSend
         src).Holds id now := by
@@ -2893,10 +3092,13 @@ theorem receiveRpc_graft_negative_event (hn : (standing src).negative = true) (q
 
 /-- A message names its first delivery when its ID is new, and seen IDs come from such names. -/
 private theorem message_first (a : RouterState × RouterOutput) (m : Message) :
+    -- A message on a joined topic, with an ID not in the seen cache, names its first delivery.
     (m.topic ∈ a.1.topics → a.1.seen.contains now (p.seen_ttl * 1000) (msgId m) = false →
       (src, .first m.topic (msgId m) (validate m)) ∈
         (receiveMessage p msgId validate now src a m).2.events) ∧
+    -- The topics stay.
     (receiveMessage p msgId validate now src a m).1.topics = a.1.topics ∧
+    -- A seen ID was seen before `m`, or is the ID of `m`, whose first delivery is named.
     ∀ id, (receiveMessage p msgId validate now src a m).1.seen.contains now
         (p.seen_ttl * 1000) id = true →
       a.1.seen.contains now (p.seen_ttl * 1000) id = true ∨

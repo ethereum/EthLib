@@ -107,48 +107,64 @@ theorem receive_pong_unsolicited {node : Local} {now : Nat} {state : PeerState}
 
 /-- The Pong for a Ping that has not expired carries the hash of the Ping. -/
 theorem receive_ping {node : Local} {now : Nat} {state : PeerState} {address : Address}
+    -- The received packet, and the fields of its Ping.
     {received : Received} {version : Nat} {sender recipient : Endpoint} {expiration : Nat}
     {enrSeq : Option UInt64}
+    -- The received packet is a Ping with these fields.
     (ping : received.packet = .ping version sender recipient expiration enrSeq)
+    -- The Ping has not expired: its expiration is at least `now`.
     (fresh : now ≤ expiration) :
+    -- The state stays, and the node sends back one Pong that carries the hash of the Ping.
     receive node now state address received = (state,
-      [.pong ⟨address.ip, address.port, sender.tcpPort⟩ received.hash node.expiration
-        node.enrSeq]) := by
+      -- The Pong names as `to` the source address of the Ping, with its TCP port, then its hash.
+      [.pong ⟨address.ip, address.port, sender.tcpPort⟩ received.hash
+        -- The Pong carries the node's expiration and its record sequence number.
+        node.expiration node.enrSeq]) := by
   have : ¬ expiration < now := Nat.not_lt.mpr fresh
   simp [receive, ping, Packet.expired, Packet.expiration?, this]
 
-/-- A Pong with the hash of the node's Ping, received in time, proves its sender for 12 hours.
-
-The Ping went to the key that signed the Pong, at the IP address that the Pong came from.
-
-The proof holds at every time up to 12 hours after the Pong. -/
+/-- A Pong with the hash of the node's Ping, received in time, proves its sender for 12 hours. -/
 theorem proven_receive_pong {node : Local} {now later : Nat} {state : PeerState}
+    -- The address of the packet, the packet, and the fields of its Pong.
     {address : Address} {received : Received} {recipient : Endpoint} {hash : Vector UInt8 32}
     {expiration : Nat} {enrSeq : Option UInt64}
-    (pong : received.packet = .pong recipient hash expiration enrSeq) (fresh : now ≤ expiration)
-    (sent : (state (received.sender, address.ip)).lastPingHash = some hash) (from_ : now ≤ later)
+    -- The received packet is a Pong that carries `hash`.
+    (pong : received.packet = .pong recipient hash expiration enrSeq)
+    -- The Pong has not expired: its expiration is at least `now`.
+    (fresh : now ≤ expiration)
+    -- The most recent Ping to the signer of the Pong, at the IP address of the Pong, has `hash`.
+    (sent : (state (received.sender, address.ip)).lastPingHash = some hash)
+    -- The time `later` is at least `now`.
+    (from_ : now ≤ later)
+    -- The time `later` is at most 12 hours after `now`.
     (within : later ≤ now + ENDPOINT_PROOF_SECONDS) :
+    -- After the Pong, its signer at the IP address that it came from is proven at `later`.
     proven later (receive node now state address received).1 (received.sender, address.ip) =
       true := by
   have : ¬ expiration < now := Nat.not_lt.mpr fresh
   simp [receive, pong, Packet.expired, Packet.expiration?, this, sent, proven, PeerState.set,
     within, from_]
 
-/-- A Ping, then the Pong that its receiver sends, prove the receiver to the sender.
-
-The node sends a Ping with the hash of the packet, and the Pong of the receiver carries that hash.
-
-Here the key that the Ping went to signs the Pong.
--/
+/-- A Ping, then the Pong that its receiver sends, prove the receiver to the sender. -/
 theorem proven_ping_pong {node peer : Local} {now : Nat} {state : PeerState}
+    -- The receiver's key and address, the Ping and the Pong as received, and the answer.
     {key : Point} {address : Address} {ping pong : Received} {reply : Packet}
+    -- The receiver's state, the address that the Ping came from, and the fields of the Ping.
     {senderState : PeerState} {from_ : Address} {version : Nat} {sender recipient : Endpoint}
     {expiration : Nat} {enrSeq : Option UInt64}
+    -- The packet `ping` is a Ping with these fields.
     (isPing : ping.packet = .ping version sender recipient expiration enrSeq)
+    -- The Ping has not expired: its expiration is at least `now`.
     (freshPing : now ≤ expiration)
+    -- The receiver answers the Ping with the one packet `reply`.
     (answer : (receive peer now senderState from_ ping).2 = [reply])
-    (delivered : pong.packet = reply) (signer : pong.sender = key)
+    -- The packet of `pong` is that answer.
+    (delivered : pong.packet = reply)
+    -- The key that the Ping went to signs the Pong.
+    (signer : pong.sender = key)
+    -- The expiration that the receiver puts on its Pong is at least `now`.
     (freshPong : now ≤ peer.expiration) :
+    -- With its Ping hash kept for `key` at the IP of `address`, the Pong proves `key` there now.
     proven now (receive node now (sendPing state (key, address.ip) ping.hash) address pong).1
       (key, address.ip) = true := by
   rw [receive_ping isPing freshPing] at answer
@@ -171,15 +187,21 @@ theorem receive_other {node : Local} {now : Nat} {state : PeerState} {address : 
       · rfl
     all_goals rfl
 
-/-- A proof at a time comes from a Pong with the hash of the node's Ping to that key and IP address.
-
-Either the node was proven before, or the packet is such a Pong, signed by that key, received now.
--/
+/-- A proof comes from a Pong with the hash of the node's Ping to that key and IP address. -/
 theorem lastPongTime_receive {node : Local} {now time : Nat} {state : PeerState}
+    -- The address of the packet, a node at an IP address, and the packet.
     {address : Address} {other : Remote} {received : Received}
+    -- After the packet, the node keeps the Pong time `time` for `other`.
     (h : ((receive node now state address received).1 other).lastPongTime = some time) :
+    -- Either the node kept that Pong time for `other` before.
     (state other).lastPongTime = some time ∨
-      (other = (received.sender, address.ip) ∧ time = now ∧ received.packet.expired now = false ∧
+      -- Or `other` is the key that signed the packet, at the IP address that it came from.
+      (other = (received.sender, address.ip) ∧
+        -- The time is `now`.
+        time = now ∧
+        -- The packet has not expired at `now`.
+        received.packet.expired now = false ∧
+        -- The packet is a Pong with the hash of the most recent Ping to `other`.
         match received.packet with
         | .pong _ hash _ _ => (state (received.sender, address.ip)).lastPingHash = some hash
         | _ => False) := by
