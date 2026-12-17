@@ -352,15 +352,19 @@ private theorem stipend_add_allowance_le {value : U256} (h : value ≠ 0) :
   simp only [h, ↓reduceIte]
   split <;> simp [CALL_STIPEND, ACCOUNT_WRITE, CALL_VALUE] <;> omega
 
-/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value.
-
-It keeps the logs. -/
+/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value. -/
 theorem payCall_gasHeld [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
+    -- The memory cost, the extra price, the state gas of a new account and the gas passed on.
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    -- The extra price is at least the price of the value.
     (above : callValueCost fork call.value ≤ extraGas)
+    -- The payment succeeds, passes on `subCall` gas and leaves the frame `after`.
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    -- The frame keeps its logs.
     after.substate.logs = evm.substate.logs ∧
+      -- The gas held after, the gas passed on and the term below sum to at most the gas held.
       GasMeter.gasHeld after.gas + subCall +
+          -- That term is the allowance of a transfer log when the call sends value, else 0.
           (if call.value = 0 then 0 else p.allowance fork) ≤
         GasMeter.gasHeld evm.gas := by
   have paid := payCall_gasHeld_le above h
@@ -510,15 +514,19 @@ theorem stipend_add_transferAllowance_le {value : U256} (h : value ≠ 0) :
     CALL_STIPEND + transferAllowance fork ≤ callValueCost fork value :=
   LogPrice.four.stipend_add_allowance_le h
 
-/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value.
-
-It keeps the logs. -/
+/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value. -/
 theorem payCall_gasHeld [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
+    -- The memory cost, the extra price, the state gas of a new account and the gas passed on.
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    -- The extra price is at least the price of the value.
     (above : callValueCost fork call.value ≤ extraGas)
+    -- The payment succeeds, passes on `subCall` gas and leaves the frame `after`.
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    -- The frame keeps its logs.
     after.substate.logs = evm.substate.logs ∧
+      -- The gas held after, the gas passed on and the term below sum to at most the gas held.
       GasMeter.gasHeld after.gas + subCall +
+          -- That term is the allowance of a transfer log when the call sends value, else 0.
           (if call.value = 0 then 0 else transferAllowance fork) ≤
         GasMeter.gasHeld evm.gas :=
   LogPrice.four.payCall_gasHeld above h

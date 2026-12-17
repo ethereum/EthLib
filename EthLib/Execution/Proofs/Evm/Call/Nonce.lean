@@ -280,17 +280,25 @@ theorem nonceLe_prepareCreation_depositCode {state prepared : TransactionState}
       (hm.2.trans (parent_prepareCreation hp)) hd,
     (parent_depositCode hd).trans (hm.2.trans (parent_prepareCreation hp))⟩
 
-/-- Every successful call and creation keeps or raises every nonce, at every fork.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_nonceLe [LawfulGasMeter Meter] (n : Nat) :
+/-- Every successful call and creation keeps or raises every nonce, at every fork. -/
+theorem processMessage_nonceLe [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- Every address has in the state of `ended` a nonce at least its starting nonce.
         NonceLe state ended.val.state) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- Every address has in the state of `ended` a nonce at least its starting nonce.
         NonceLe state ended.val.state) := by
   have both := (stepRules_nonceLe (fork := fork) (Meter := Meter)).and stepRules_parent
     |>.processMessage

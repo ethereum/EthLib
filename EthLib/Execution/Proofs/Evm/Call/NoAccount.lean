@@ -78,21 +78,21 @@ private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Mes
     exact r.1 _ (hosts hev)
   · exact r.1 _ (settled_of_getAccount (.inr (hstatic hsize)))
 
-/-- A run of a frame that runs at a settled address never fails for no account.
-
-Each call that the runner runs with code only at a settled address must never fail that way.
-
-So must each creation that it runs.
-
-Each message that the runner completes must keep every settled account. -/
+/-- A run of a frame that runs at a settled address never fails for no account. -/
 private theorem runFrame_ne_noAccount [LawfulGasMeter Meter] {bound : Nat}
+    -- The runner of the messages that the frame sends.
     {runChild : MessageRunner fork Meter bound}
+    -- Each creation, and each call with code only at a settled address, never fails for no account.
     (never : ∀ caller message lt, (message.target ≠ none → Hosts fork message caller.state) →
       ∀ address, runChild caller message lt ≠ .error (.state (.noAccount address)))
+    -- Each message that the runner completes keeps every settled account.
     (keeps : ∀ caller message lt ended, runChild caller message lt = .ok ended →
       SettledLe fork caller.state ended.val.state)
+    -- The frame holds at most `bound` gas.
     {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    -- A frame with code runs at an address settled in its state, and `address` is any address.
     (hosts : FrameHosts evm) (address : Address) :
+    -- The run of the frame does not fail for no account at `address`.
     runFrame (step fork) (step_decreases fork) bound runChild evm within ≠
       .error (.state (.noAccount address)) := by
   -- Every step, call and creation keeps the settled accounts, so the frame keeps its account.
@@ -140,18 +140,24 @@ private theorem moveEther_ne_noAccount (tx : TransactionState) (sender recipient
     cases h
     rcases State.TransactionState.error_moveEther hx with h | h <;> cases h
 
-/-- No call or creation fails for a write of storage at an address with no account.
-
-A call must run with code only at a settled address.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
+/-- No call or creation fails for a write of storage at an address with no account. -/
+theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → Hosts fork message state →
+      -- The meter holds at most the gas of the message, which has `n` gas.
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call runs with code only at an address settled in the state.
+      Hosts fork message state →
+      -- The call does not fail for no account, at any address.
       ∀ address, processMessage fork message state substate meter held ≠
         .error (.state (.noAccount address))) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, which has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation does not fail for no account, at any address.
       ∀ address, processCreateMessage fork message state substate meter held ≠
         .error (.state (.noAccount address))) := by
   induction n using Nat.strongRecOn with

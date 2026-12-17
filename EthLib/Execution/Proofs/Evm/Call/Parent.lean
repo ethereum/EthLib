@@ -146,17 +146,23 @@ theorem exists_rollbackOnError_processMessage [LawfulGasMeter Meter] {message : 
   simp only at hval
   exact ⟨ended0.val, hval.symm⟩
 
-/-- Every successful call and creation keeps the block of the state, at every fork.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_parent [LawfulGasMeter Meter] (n : Nat) :
+/-- Every successful call and creation keeps the block of the state, at every fork. -/
+theorem processMessage_parent [LawfulGasMeter Meter]
+    -- The gas of the message, the measure of a strong induction over calls and creations together.
+    (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call succeeds with a frame `ended` that ends it.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The state of that frame has the block of the starting state.
         ended.val.state.parent = state.parent) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation succeeds with a frame `ended` that ends it.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The state of that frame has the block of the starting state.
         ended.val.state.parent = state.parent) :=
   stepRules_parent.processMessage
     (M := fun _ state _ _ ended => ended.state.parent = state.parent)

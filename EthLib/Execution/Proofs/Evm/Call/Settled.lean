@@ -257,20 +257,25 @@ theorem settledLe_entered {message : Message fork} {state entry : TransactionSta
   · exact ⟨(settledLe_startState message state).trans (settledLe_moveEther hm),
       (nonceLe_startState message state).trans (nonceLe_moveEther hm)⟩
 
-/-- By induction on gas, calls and creations keep the settled accounts, the nonces and the block.
-
-A call also keeps its message, so a creation knows where its init code ran. -/
+/-- By induction on gas, calls and creations keep the settled accounts and lower no nonce. -/
 private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The call keeps the settled accounts, the block and its message, and lowers no nonce.
         CallSettled message state substate meter ended.val) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The creation keeps the settled accounts, lowers no nonce, and keeps the block.
         CreateSettled message state substate meter ended.val) := by
   -- No step lowers a nonce, and only the deposit of code changes a code hash.
   have T := (stepRules_settledStep (fork := fork) (Meter := Meter)).and stepRules_messageCode
+  -- A call keeps its message, so a creation knows where its init code ran.
   refine processMessage_rel_byKind
     (R := fun a b => SettledStep a b ∧ b.message = a.message ∧ b.code = a.code)
     (Inv := fun _ => True)

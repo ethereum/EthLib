@@ -308,21 +308,20 @@ theorem nonceOrCodeSlots_prepareCreation (hs : SlotsOf slots P) (hP : ¬P 0 0)
     obtain ⟨h1, h2⟩ := hw key
     rw [HasNonceOrCode.congr hacc, h1, h2]
 
-/-- A rollback to a snapshot on the same block counts the slots of the snapshot.
-
-The rolled-back state must keep every account that the snapshot created.
-
-Each account that it created and the snapshot did not must have no nonce or code in the snapshot.
--/
-theorem nonceOrCodeSlots_restoreTxState (hs : SlotsOf slots P) {tx snapshot : TransactionState}
+/-- A rollback to a snapshot on the same block counts the slots of the snapshot. -/
+theorem nonceOrCodeSlots_restoreTxState
+    -- In every state, `slots` holds exactly the slots whose original and current words satisfy `P`.
+    (hs : SlotsOf slots P) {tx snapshot : TransactionState}
+    -- The state and the snapshot are on the same block.
     (hparent : tx.parent = snapshot.parent)
+    -- The rolled-back state keeps every account that the snapshot created.
     (hkept : ∀ address, address ∈ snapshot.createdAccounts → address ∈ tx.createdAccounts)
-    -- The words before the transaction may differ at an account created since the snapshot.
-    --
-    -- But none of the slots of such an account is counted.
+    -- An account created since the snapshot has no nonce or code in the snapshot.
     (hnew : ∀ address, address ∈ tx.createdAccounts → address ∉ snapshot.createdAccounts →
       ¬HasNonceOrCode snapshot address) :
+    -- The rollback counts the same slots as the snapshot.
     nonceOrCodeSlots slots (tx.restoreTxState snapshot) = nonceOrCodeSlots slots snapshot := by
+  -- Its words before the transaction may differ, but none of its slots is counted.
   refine nonceOrCodeSlots_congr hs (fun other => HasNonceOrCode.congr ?_)
     fun other hc key => ⟨TransactionState.getStorage_restoreTxState hparent other key, ?_⟩
   · simp only [TransactionState.getAccount,
@@ -413,17 +412,22 @@ theorem card_nonceOrCodeFreshSlots_setStorage {tx tx' : TransactionState} {addre
       (tx'.freshSlots.card : Int) - tx.freshSlots.card :=
   card_nonceOrCodeSlots_setStorage slotsOf_freshSlots hcode h
 
-/-- From Glamsterdam, the state gas of a storage write, net of its refill, pays for its slots.
-
-The write is at an account with a nonce or code.
-
-Its net state gas is the state gas of a new slot times the change in the counted slots. -/
-theorem sstoreStateGas_sub_sstoreStateRefill_of_hasNonceOrCode (h : fork ≥ .glamsterdam)
+/-- From Glamsterdam, the state gas of a storage write, net of its refill, pays for its slots. -/
+theorem sstoreStateGas_sub_sstoreStateRefill_of_hasNonceOrCode
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
+    -- The states before and after, and the slot and the new word of the write.
     {tx tx' : TransactionState} {address : Address} {key : Bytes32} {new : U256}
-    (hcode : HasNonceOrCode tx address) (hw : tx.setStorage address key new = .ok tx') :
+    -- The write is at an account with a nonce or code.
+    (hcode : HasNonceOrCode tx address)
+    -- The write of `new` at the slot succeeds with the state `tx'`.
+    (hw : tx.setStorage address key new = .ok tx') :
+    -- The state gas of the write, from its original and current words, is the first term.
     (sstoreStateGas fork (tx.getStorageOriginal address key) (tx.getStorage address key) new :
         Int) -
+      -- The refill of the write is subtracted.
       sstoreStateRefill fork (tx.getStorageOriginal address key) (tx.getStorage address key) new =
+      -- The net is the state gas of a new slot times the change in the counted fresh slots.
       STORAGE_SET_STATE_GAS *
         (((nonceOrCodeFreshSlots tx').card : Int) - (nonceOrCodeFreshSlots tx).card) := by
   rw [card_nonceOrCodeFreshSlots_setStorage hcode hw]

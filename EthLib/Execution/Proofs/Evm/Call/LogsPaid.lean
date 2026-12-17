@@ -74,12 +74,17 @@ private theorem ite_le_left (p : Prop) [Decidable p] (a : Nat) : (if p then a el
 
 /-- A message sent from a frame that paid for it, and its allowance, raises no potential. -/
 private theorem keeps_child [LawfulGasMeter Meter] {evm caller : Evm fork Meter}
+    -- The message the step sends, and the function that resumes the caller after it.
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The caller has the logs of `evm`.
     (logs : caller.substate.logs = evm.substate.logs)
+    -- The caller holds, with the gas and the allowance of the message, at most the gas of `evm`.
     (gas : GasMeter.gasHeld caller.gas + message.gas + p.messageAllowance message ≤
       GasMeter.gasHeld evm.gas)
+    -- Each frame that resumes has at most the potentials of the caller and the child together.
     (resumes : ∀ child after, resume child = .ok after →
       p.potential after ≤ p.potential caller + p.potential child) :
+    -- The caller and each frame resuming after a paid child have at most the potential of `evm`.
     StepResult.Keeps (LogsRel p) (ChildPaid p) evm (.child caller message resume) := by
   refine ⟨p.potential_le_of_logs logs (by omega), fun child after hres hc => ?_⟩
   -- A child that succeeds passes on its logs, and gives back the gas it holds.
@@ -368,24 +373,31 @@ private theorem weightOf_entered {message : Message fork} {state entry : Transac
   · refine Nat.le_trans (p.weightOf_pushTransferLog _ _ _ _) (Nat.add_le_add_left ?_ _)
     exact ite_le_ite (fun hc => ⟨ht.1, hc⟩) _
 
-/-- Every call and creation that returns a frame raises its potential by at most its allowance.
-
-The potential is the factor of a price times the weight of the logs, plus the gas held.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
+/-- Every call and creation that returns a frame raises its potential by at most its allowance. -/
 private theorem LogPrice.processMessage_logs_induction (p : LogPrice) [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
     (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The factor times the log weight, plus the gas held, rises at most by the bound below.
         p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter +
+            -- The bound is the allowance of the message.
             p.messageAllowance message) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The factor times the log weight, plus the gas held, rises at most by the bound below.
         p.factor * p.weightOf ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           p.factor * p.weightOf substate.logs.toList + GasMeter.gasHeld meter +
+            -- The bound is the allowance of the message.
             p.messageAllowance message) :=
   processMessage_frame_byKind (F := fun a b => p.potential b ≤ p.potential a)
     (Mcall := MessagePaid p) (Mcreate := MessagePaid p)
@@ -435,23 +447,31 @@ theorem LogPrice.processCreateMessage_logs (p : LogPrice) [LawfulGasMeter Meter]
   Nat.le_trans ((p.processMessage_logs_induction message.gas).2 message state substate meter held
     rfl ended h) (Nat.add_le_add_left (p.messageAllowance_le message) _)
 
-/-- Every call and creation that returns a frame raises its potential by at most its allowance.
-
-The potential is four times the weight of the logs, plus the gas held.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_logsWeight_induction [LawfulGasMeter Meter] (n : Nat) :
+/-- Every call and creation that returns a frame raises its potential by at most its allowance. -/
+theorem processMessage_logsWeight_induction [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- Four times the log weight, plus the gas held, rises at most by the bound below.
         4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter +
+            -- The bound is the allowance of the message.
             messageAllowance message) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- Four times the log weight, plus the gas held, rises at most by the bound below.
         4 * logsWeight ended.val.substate.logs.toList + GasMeter.gasHeld ended.val.gas ≤
           4 * logsWeight substate.logs.toList + GasMeter.gasHeld meter +
+            -- The bound is the allowance of the message.
             messageAllowance message) :=
   LogPrice.four.processMessage_logs_induction n
 

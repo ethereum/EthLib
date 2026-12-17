@@ -448,15 +448,24 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
       exact hrefund
 
 /-- From Spurious Dragon, by induction on gas, every call and creation ends as it should. -/
-private theorem refund_induction [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
+private theorem refund_induction [LawfulGasMeter Meter]
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
+    -- The gas `n` of the message.
     (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- When its code runs only at an account with a nonce or code, the call ends as it should.
         CallRefund message state substate meter ended.val) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- At an address with no nonce or code, the creation ends as it should.
         CreateRefund message state substate meter ended.val) :=
   -- The proof is by strong induction on the gas of the message, for calls and creations together.
   processMessage_frame_byKind
@@ -472,31 +481,42 @@ private theorem refund_induction [LawfulGasMeter Meter] (hfork : .spuriousDragon
     (fun hentry hrun => callRefund_rollbackOnError hentry hrun)
     (fun hp hm hd => createRefund_depositCode hfork hp hm hd) n
 
-/-- From Spurious Dragon, a call that succeeds gains at least the refund of the slots it clears.
-
-The clears counted are the slots it leaves cleared at accounts with a nonce or code.
-
-When it has code, its current account must have a nonce or code. -/
-theorem processMessage_clearedRefund_le [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
+/-- From Spurious Dragon, a call that succeeds gains at least the refund of the slots it clears. -/
+theorem processMessage_clearedRefund_le [LawfulGasMeter Meter]
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
+    -- The message, and the state, substate and meter that it starts from.
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message, and `ended` is the frame that ends the call.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- When the message has code, its current account has a nonce or code.
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
+    -- The call ends with the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
+    -- The frame ends with no error.
     (hok : ended.val.error = none) :
+    -- The refund of cleared slots at accounts with a nonce or code grows no more than the counter.
     clearedRefund fork ended.val.state - clearedRefund fork state ≤
       ended.val.substate.refundCounter - substate.refundCounter :=
   ((refund_induction hfork message.gas).1 message state substate meter held rfl ended h
     hcode).2.2.1 hok
 
 /-- From Spurious Dragon, a creation that succeeds gains at least the refund of the slots it clears.
-
-Its address must have no nonce or code. -/
+-/
 theorem processCreateMessage_clearedRefund_le [LawfulGasMeter Meter]
-    (hfork : .spuriousDragon ≤ fork) {message : Message fork} {state : TransactionState}
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
+    -- The message, and the state it starts from.
+    {message : Message fork} {state : TransactionState}
+    -- The substate, a meter that holds at most the gas of the message, and the ended frame.
     {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The address of the creation has no nonce or code.
     (hcode : ¬HasNonceOrCode state message.currentTarget)
+    -- The creation ends with the frame `ended`.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
+    -- The frame ends with no error.
     (hok : ended.val.error = none) :
+    -- The refund of cleared slots at accounts with a nonce or code grows no more than the counter.
     clearedRefund fork ended.val.state - clearedRefund fork state ≤
       ended.val.substate.refundCounter - substate.refundCounter :=
   ((refund_induction hfork message.gas).2 message state substate meter held rfl ended h
@@ -584,17 +604,25 @@ theorem counterEnds_depositCode {message : Message fork} {state prepared : Trans
   · rw [hsub]
     exact hm hevm
 
-/-- Before Istanbul, a message that succeeds ends with at least the counter it starts from.
-
-That holds of a call and of a creation, and for every state. -/
-private theorem counter_induction [LawfulGasMeter Meter] (hfork : fork < .istanbul) (n : Nat) :
+/-- Before Istanbul, a message that succeeds ends with at least the counter it starts from. -/
+private theorem counter_induction [LawfulGasMeter Meter]
+    -- The fork is before Istanbul.
+    (hfork : fork < .istanbul)
+    -- The gas `n` of the message.
+    (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- If its frame ends with no error, the refund counter ends at least where it starts.
         CounterEnds message state substate meter ended.val) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- If its frame ends with no error, the refund counter ends at least where it starts.
         CounterEnds message state substate meter ended.val) :=
   have T := frameStepRules_counterLe (Meter := Meter) hfork
   processMessage_rel (Inv := fun _ => True) T.refl T.trans (fun _ _ => trivial)

@@ -96,13 +96,22 @@ theorem accessDelegation_halt {evm : Evm fork Meter} {address : Address} {known 
 
 -- The callee and frame of a call to a delegated account, from the definition.
 private theorem accessDelegation_of_delegate {evm after : Evm fork Meter} {address : Address}
+    -- The price known before the state is read, and the resolved callee.
     {known : Nat} {callee : Callee}
-    (h : accessDelegation evm address known = .ok (callee, after)) (pectra : fork ≥ .pectra)
+    -- Resolving the delegation of `address` succeeds with the callee and the frame `after`.
+    (h : accessDelegation evm address known = .ok (callee, after))
+    -- The fork is Pectra or later.
+    (pectra : fork ≥ .pectra)
+    -- The account at `address` holds the code `code`.
     {code : ByteArray} (hc : evm.state.getCode (evm.state.getAccount address).codeHash = .ok code)
+    -- That code is a delegation indicator that names `delegate`.
     {delegate : Address} (hd : delegatedAddress code = some delegate) :
+    -- The delegate holds a code `delegateCode`.
     ∃ delegateCode, accountCode evm delegate = .ok delegateCode ∧
+      -- The callee runs that code at the delegate, as delegated, at the price of its access.
       callee = ⟨delegate, delegateCode, true,
         accountAccessCost fork (accessAddress evm delegate).1⟩ ∧
+      -- The frame is the frame after the access to the delegate, with its account read recorded.
       after = recordAccountRead (accessAddress evm delegate).2 delegate := by
   unfold accessDelegation at h
   obtain ⟨read, hread, h⟩ := Base.bind_ok_iff.mp h
@@ -234,26 +243,35 @@ theorem state_finishCall {kind : CallKind} {call : CallOperands} {callee : Calle
 
 Call preparation only adds account reads. -/
 theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : CallOperands}
-    {result : StepResult fork Meter} (pop : popCallOperands kind evm = .ok (call, popped))
+    -- The result of the step.
+    {result : StepResult fork Meter}
+    -- Popping the operands of the call gives `call` and the frame `popped`.
+    (pop : popCallOperands kind evm = .ok (call, popped))
+    -- The call step succeeds with `result`.
     (h : callStep kind evm = .ok result) :
+    -- From Pectra, the delegate named by the code at the target, if any.
     let resolved := if fork ≥ .pectra then
       (accountCode evm call.address).toOption.bind delegatedAddress else none
     -- A call records its target, once its gas check passes, before resolving a delegation.
     let target := evm.state.recordAccountRead call.address
+    -- The state with the target read and the read of any resolved delegate.
     let delegated := match (generalizing := false) resolved with
       | some delegate => target.recordAccountRead delegate
       | none => target
     match (generalizing := false) result with
     | .next after =>
-      -- A halt before delegation finishes keeps the target read alone.
-      --
-      -- It happens only from Glamsterdam, when the gas check on a resolved delegate fails.
-      --
-      -- The error is then out of gas.
-      (fork ≥ .glamsterdam ∧ (∃ delegate, resolved = some delegate) ∧
-        after.state = target ∧ after.error = some .outOfGas) ∨
+      -- A halt on the gas check of a delegate, before it is read, needs Glamsterdam.
+      (fork ≥ .glamsterdam ∧
+        -- A delegate is resolved.
+        (∃ delegate, resolved = some delegate) ∧
+        -- The halt keeps the target read alone.
+        after.state = target ∧
+        -- The error is out of gas.
+        after.error = some .outOfGas) ∨
       -- A halt after delegation keeps any delegate read too.
-      (after.state = delegated ∧ ∃ e, e.aborts = false ∧ after.error = some e) ∨
+      (after.state = delegated ∧
+        -- Its error does not abort the execution.
+        ∃ e, e.aborts = false ∧ after.error = some e) ∨
       -- Then it reads the current account's balance, before deciding whether to run a message.
       after.state = delegated.recordAccountRead evm.message.currentTarget
     -- A child is sent only after the current account is read.
@@ -313,36 +331,43 @@ theorem state_callStep {kind : CallKind} {evm popped : Evm fork Meter} {call : C
 /-- A creation that has paid reads its sender first, before the checks on the sender and the depth.
 -/
 theorem state_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
+    -- The optional salt of CREATE2, and the result of the step.
     {salt : Option U256} {result : StepResult fork Meter}
+    -- Launching the creation succeeds with `result`.
     (h : launchCreate evm value initCode salt = .ok result) :
+    -- The current account, which is the sender.
     let current := evm.message.currentTarget
+    -- The account of the sender.
     let sender := evm.state.getAccount current
+    -- The state with the read of the sender.
     let senderRead := evm.state.recordAccountRead current
-    -- The checks are on the balance and the nonce of the sender, and on the depth.
-    --
-    -- When one of them fails, it runs no message and keeps only the read of the sender.
+    -- The value exceeds the balance, the nonce is maximal, or the child depth exceeds the limit.
     ((sender.balance < value ∨ sender.nonce = MAX_NONCE ∨
         evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+      -- The step then runs no message and keeps only the read of the sender.
       ∃ after, result = .next after ∧ after.state = senderRead) ∨
-    -- Otherwise it derives the new address, reads it, then halts or raises the sender's nonce.
-    (value ≤ sender.balance ∧ sender.nonce ≠ MAX_NONCE ∧
+    -- Otherwise the value is at most the balance.
+    (value ≤ sender.balance ∧
+      -- The nonce of the sender is not maximal.
+      sender.nonce ≠ MAX_NONCE ∧
+      -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
+      -- The step derives the new address.
       ∃ address, creationAddress current sender.nonce salt initCode = .ok address ∧
+        -- The state with the reads of the sender and of the new address.
         let both := senderRead.recordAccountRead address
         match (generalizing := false) result with
         | .next after =>
           -- A halt keeps both reads, with an error that does not abort the execution.
           (after.state = both ∧ ∃ e, e.aborts = false ∧ after.error = some e) ∨
           -- At an address that is not deployable, it runs no message.
-          --
-          -- It keeps both reads and the new nonce.
           (evm.state.accountDeployable address = false ∧
+            -- It keeps both reads and the new nonce.
             both.incrementNonce fork current = .ok after.state)
         -- At a deployable address, it sends a message.
-        --
-        -- The caller keeps both reads and the new nonce.
         | .child caller _ _ =>
           evm.state.accountDeployable address = true ∧
+            -- The caller keeps both reads and the new nonce.
             both.incrementNonce fork current = .ok caller.state) := by
   dsimp only
   by_cases fails : (evm.state.getAccount evm.message.currentTarget).balance < value ∨
@@ -408,27 +433,39 @@ private theorem reads_incrementNonce_recordAccountRead {tx state : State.Transac
   ext a
   simp [State.TransactionState.recordAccountRead, Std.ExtTreeSet.mem_insert, or_left_comm]
 
-/-- A creation that has paid adds its sender to the account reads, and keeps the storage reads.
-
-When the checks on the sender and the depth pass, it also adds the new address.
-
-That holds whether the step then halts, finds a collision at the new address, or sends a message. -/
+/-- A creation that has paid adds its sender to the account reads, and keeps the storage reads. -/
 theorem reads_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
+    -- The optional salt of CREATE2, and the result of the step.
     {salt : Option U256} {result : StepResult fork Meter}
+    -- Launching the creation succeeds with `result`.
     (h : launchCreate evm value initCode salt = .ok result) :
+    -- The current account, which is the sender.
     let current := evm.message.currentTarget
+    -- The account of the sender.
     let sender := evm.state.getAccount current
+    -- The value exceeds the balance, the nonce is maximal, or the child depth exceeds the limit.
     ((sender.balance < value ∨ sender.nonce = MAX_NONCE ∨
         evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+      -- The step then goes on in the same frame.
       ∃ after, result = .next after ∧
+        -- The sender joins the account reads.
         after.state.accountReads = evm.state.accountReads.insert current ∧
+        -- The storage reads stay.
         after.state.storageReads = evm.state.storageReads) ∨
-    (value ≤ sender.balance ∧ sender.nonce ≠ MAX_NONCE ∧
+    -- Otherwise the value is at most the balance.
+    (value ≤ sender.balance ∧
+      -- The nonce of the sender is not maximal.
+      sender.nonce ≠ MAX_NONCE ∧
+      -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
+      -- The step derives the new address.
       ∃ address, creationAddress current sender.nonce salt initCode = .ok address ∧
+        -- The step may halt, find a collision at the new address, or send a message.
         match (generalizing := false) result with
         | .next after | .child after _ _ =>
+          -- The sender and the new address join the account reads.
           after.state.accountReads = (evm.state.accountReads.insert current).insert address ∧
+            -- The storage reads stay.
             after.state.storageReads = evm.state.storageReads) := by
   rcases state_launchCreate h with ⟨fails, after, rfl, hstate⟩ |
       ⟨hbal, hnonce, hdepth, address, haddr, hres⟩
@@ -447,71 +484,97 @@ theorem reads_launchCreate {evm : Evm fork Meter} {value : U256} {initCode : Byt
 
 /-- CREATE and CREATE2 read the sender first, before the checks on the sender and the depth. -/
 theorem state_createStep {create2 : Bool} {evm : Evm fork Meter} {value start size : U256}
+    -- The salt of CREATE2, the rest of the stack, and the result of the step.
     {salt : U256} {rest : List U256} {result : StepResult fork Meter}
+    -- The stack holds the value, the start and size of the init code, CREATE2's salt, and `rest`.
     (hs : evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+    -- The creation step succeeds with `result`.
     (h : createStep create2 evm = .ok result) :
+    -- The current account, which is the sender.
     let current := evm.message.currentTarget
+    -- The account of the sender.
     let sender := evm.state.getAccount current
+    -- The state with the read of the sender.
     let senderRead := evm.state.recordAccountRead current
     -- CREATE2 hashes the init code that it reads from the grown memory.
     let initCode := memoryReadBytes
       (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
       start.toNat size.toNat
+    -- The salt for CREATE2, and none for CREATE.
     let saltOption := if create2 then some salt else none
-    -- When one of those checks fails, they run no message and keep only the read of the sender.
+    -- The value exceeds the balance, the nonce is maximal, or the child depth exceeds the limit.
     ((sender.balance < value ∨ sender.nonce = MAX_NONCE ∨
         evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+      -- They then run no message and keep only the read of the sender.
       ∃ after, result = .next after ∧ after.state = senderRead) ∨
-    -- Otherwise they derive the new address and read it.
-    (value ≤ sender.balance ∧ sender.nonce ≠ MAX_NONCE ∧
+    -- Otherwise the value is at most the balance.
+    (value ≤ sender.balance ∧
+      -- The nonce of the sender is not maximal.
+      sender.nonce ≠ MAX_NONCE ∧
+      -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
+      -- They derive the new address.
       ∃ address, creationAddress current sender.nonce saltOption initCode = .ok address ∧
+        -- The state with the reads of the sender and of the new address.
         let both := senderRead.recordAccountRead address
         match (generalizing := false) result with
         | .next after =>
           -- A halt keeps both reads, with an error that does not abort the execution.
           (after.state = both ∧ ∃ e, e.aborts = false ∧ after.error = some e) ∨
           -- At an address that is not deployable, they run no message.
-          --
-          -- They keep both reads and the new nonce.
           (evm.state.accountDeployable address = false ∧
+            -- They keep both reads and the new nonce.
             both.incrementNonce fork current = .ok after.state)
         -- At a deployable address, they send a message.
-        --
-        -- The caller keeps both reads and the new nonce.
         | .child caller _ _ =>
           evm.state.accountDeployable address = true ∧
+            -- The caller keeps both reads and the new nonce.
             both.incrementNonce fork current = .ok caller.state) := by
   obtain ⟨paid, sc, hlaunch⟩ := launchCreate_of_createStep hs h
   have hstate := state_launchCreate hlaunch
   simpa only [sc.state, sc.message] using hstate
 
-/-- CREATE and CREATE2 add the sender to the account reads, and keep the storage reads.
-
-When the checks on the sender and the depth pass, they also add the new address.
-
-That holds whether the step then halts, finds a collision at the new address, or sends a message. -/
+/-- CREATE and CREATE2 add the sender to the account reads, and keep the storage reads. -/
 theorem reads_createStep {create2 : Bool} {evm : Evm fork Meter} {value start size : U256}
+    -- The salt of CREATE2, the rest of the stack, and the result of the step.
     {salt : U256} {rest : List U256} {result : StepResult fork Meter}
+    -- The stack holds the value, the start and size of the init code, CREATE2's salt, and `rest`.
     (hs : evm.stack.val = value :: start :: size :: ((if create2 then [salt] else []) ++ rest))
+    -- The creation step succeeds with `result`.
     (h : createStep create2 evm = .ok result) :
+    -- The current account, which is the sender.
     let current := evm.message.currentTarget
+    -- The account of the sender.
     let sender := evm.state.getAccount current
+    -- The init code, read from the grown memory.
     let initCode := memoryReadBytes
       (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
       start.toNat size.toNat
+    -- The salt for CREATE2, and none for CREATE.
     let saltOption := if create2 then some salt else none
+    -- The value exceeds the balance, the nonce is maximal, or the child depth exceeds the limit.
     ((sender.balance < value ∨ sender.nonce = MAX_NONCE ∨
         evm.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+      -- The step then goes on in the same frame.
       ∃ after, result = .next after ∧
+        -- The sender joins the account reads.
         after.state.accountReads = evm.state.accountReads.insert current ∧
+        -- The storage reads stay.
         after.state.storageReads = evm.state.storageReads) ∨
-    (value ≤ sender.balance ∧ sender.nonce ≠ MAX_NONCE ∧
+    -- Otherwise the value is at most the balance.
+    (value ≤ sender.balance ∧
+      -- The nonce of the sender is not maximal.
+      sender.nonce ≠ MAX_NONCE ∧
+      -- The child depth is at most the limit.
       evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT ∧
+      -- The step derives the new address.
       ∃ address, creationAddress current sender.nonce saltOption initCode = .ok address ∧
+        -- The step may halt, find a collision at the new address, or send a message.
         match (generalizing := false) result with
         | .next after | .child after _ _ =>
+          -- The sender and the new address join the account reads.
           after.state.accountReads = (evm.state.accountReads.insert current).insert address ∧
+            -- The storage reads stay.
             after.state.storageReads = evm.state.storageReads) := by
   obtain ⟨paid, sc, hlaunch⟩ := launchCreate_of_createStep hs h
   have hreads := reads_launchCreate hlaunch

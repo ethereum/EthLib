@@ -212,12 +212,18 @@ private theorem stateGasUsed_rollbackOnError_of_failed {snapshot : TransactionSt
 
 /-- A call ends as it should, once its frame ends related to its start frame. -/
 private theorem callPays_rollbackOnError {message : Message fork}
+    -- The states before and after entry, the substates, and the meter.
     {state entry : TransactionState} {substate entrySubstate : Substate} {meter : StateGasMeter}
+    -- The frame that ends the run of the call.
     {ended : Evm fork StateGasMeter}
+    -- The start frame has the state and substate before or after the transfer of value.
     (hentry : Entered fork message state substate entry entrySubstate)
+    -- The start frame relates to `ended`, if its code runs only at an account with a nonce or code.
     (hrun : CodeAtNonceOrCode (startFrame message entry entrySubstate meter) →
+      -- The start frame must also have no error.
       (startFrame message entry entrySubstate meter).error = none →
       FrameRel (startFrame message entry entrySubstate meter) ended) :
+    -- The call ends as it should, after its rollback.
     CallPays message state substate meter (rollbackOnError state ended) := by
   intro hcode
   have kentry := keepsNonceOrCode_entered hentry
@@ -378,14 +384,24 @@ private theorem createPays_depositCode (hfork : .glamsterdam ≤ fork) {message 
     exact hfloor.trans hg
 
 /-- From Glamsterdam, by induction on gas, every call and creation ends as it should. -/
-private theorem pays_induction (hfork : .glamsterdam ≤ fork) (n : Nat) :
+private theorem pays_induction
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The gas `n` of the message.
+    (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : StateGasMeter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- When its code runs only at an account with a nonce or code, the call ends as it should.
         CallPays message state substate meter ended.val) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : StateGasMeter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- At an address with no nonce or code, the creation ends as it should.
         CreatePays message state substate meter ended.val) :=
   -- The proof is by strong induction on the gas of the message, for calls and creations together.
   processMessage_frame_byKind
@@ -403,19 +419,21 @@ private theorem pays_induction (hfork : .glamsterdam ≤ fork) (n : Nat) :
     (fun hentry hrun => callPays_rollbackOnError hentry hrun)
     (fun hp hm hd => createPays_depositCode hfork hp hm hd) n
 
-/-- From Glamsterdam, a call pays for the slots it counts.
-
-When it has code, its current account must have a nonce or code.
-
-That holds whether or not it ends with an error. -/
-theorem processMessage_messagePays (hfork : .glamsterdam ≤ fork) {message : Message fork}
+/-- From Glamsterdam, a call pays for the slots it counts. -/
+theorem processMessage_messagePays
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- The message of the call.
+    {message : Message fork}
+    -- The state, substate and meter that the message starts from.
     {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
+    -- The meter holds at most the gas of the message, and `ended` is the frame that ends the call.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- When the message has code, its current account has a nonce or code.
     (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
+    -- The call ends with the frame `ended`, with or without an error.
     (h : processMessage fork message state substate meter held = .ok ended) :
-    -- Its net state gas is at least a floor plus the state gas of the slots it adds.
-    --
-    -- The floor is the least of the net state gas of its meter and that of its meter rolled back.
+    -- The frame keeps its reservoir and committed spill, and pays state gas for each slot it adds.
     MessagePays message state substate meter ended.val :=
   ((pays_induction hfork message.gas).1 message state substate meter held rfl ended h
     hcode).2.2.2.2

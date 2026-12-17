@@ -118,14 +118,24 @@ theorem depositCode (rules : MeterRules Q) {snapshot : TransactionState}
   · exact rules.charge hc
 
 /-- Every successful call and creation relates its starting meter to the frame that ends it. -/
-theorem processMessage_and (rules : MeterRules Q) [LawfulGasMeter Meter] (n : Nat) :
+theorem processMessage_and
+    -- Every meter operation keeps the relation `Q`, and `n` is an amount of gas.
+    (rules : MeterRules Q) [LawfulGasMeter Meter] (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call succeeds with the frame `ended`.
       ∀ ended, Evm.processMessage fork message state substate meter held = .ok ended →
+        -- The relation holds from the starting meter to the meter of `ended`.
         Q meter ended.val.gas) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation succeeds with the frame `ended`.
       ∀ ended, Evm.processCreateMessage fork message state substate meter held = .ok ended →
+        -- The relation holds from the starting meter to the meter of `ended`.
         Q meter ended.val.gas) :=
   processMessage_rel (R := fun a b => Q a.gas b.gas) (Inv := fun _ => True)
     (M := fun _ _ _ meter ended => Q meter ended.gas)
