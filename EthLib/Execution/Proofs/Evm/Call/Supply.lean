@@ -322,18 +322,26 @@ theorem ordinaryStepRules_supply :
 
 It keeps it exactly from Glamsterdam, and from Cancun when the end state has no created account.
 
-It also keeps the block of the state.
-
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_supplyLe [LawfulGasMeter Meter] (n : Nat) :
+theorem processMessage_supplyLe [LawfulGasMeter Meter]
+    -- The gas of the message.
+    (n : Nat) :
+    -- A successful call with gas `n` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        SupplyLe fork state ended.val.state ∧ ended.val.state.parent = state.parent) ∧
+        -- The supply does not rise, created accounts stay, and it stays when no step can burn.
+        SupplyLe fork state ended.val.state ∧
+          -- The block of the state stays.
+          ended.val.state.parent = state.parent) ∧
+    -- A successful creation with gas `n` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        SupplyLe fork state ended.val.state ∧ ended.val.state.parent = state.parent) :=
+        -- The supply does not rise, created accounts stay, and it stays when no step can burn.
+        SupplyLe fork state ended.val.state ∧
+          -- The block of the state stays.
+          ended.val.state.parent = state.parent) :=
   (stepRules_supplyLe (fork := fork) (Meter := Meter)).and stepRules_parent
     |>.processMessage
     (M := fun _ state _ _ ended =>

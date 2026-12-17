@@ -61,14 +61,22 @@ theorem swapN_of_length_le {n : Fin 16} {evm : Evm fork Meter} {gas : Meter}
 
 /-- SWAP(n + 1) on a stack with `top` on top and `x` at depth `n + 1`: pay, then exchange them. -/
 theorem swapN_of_getElem? {n : Fin 16} {evm : Evm fork Meter} {top x : U256} {rest : List U256}
-    (h : evm.stack.val = top :: rest) (hx : rest[n.val]? = some x) :
+    -- The stack holds `top` on top of `rest`.
+    (h : evm.stack.val = top :: rest)
+    -- The word at depth `n` of `rest` is `x`.
+    (hx : rest[n.val]? = some x) :
+    -- The step charges the price of SWAP, and on success it gives the frame below.
     swapN n evm = (GasMeter.charge evm.gas OPCODE_SWAP).map fun gas =>
       { evm with
+        -- The stack holds `x` on top, and `top` in place of `x`.
         stack := ⟨x :: rest.set n.val top, by
           have := evm.stack.property
           rw [h] at this
           simpa using this⟩,
-        gas, pc := evm.pc + 1 } := by
+        -- The gas is what remains after the charge.
+        gas,
+        -- The program counter moves past the opcode.
+        pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨top :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   rcases hc : GasMeter.charge evm.gas OPCODE_SWAP with _ | _ <;>
     simp [hc, swapN, chargeGas, bind, Except.bind, pure, Except.pure, Except.map, hstack, hx,
@@ -76,33 +84,39 @@ theorem swapN_of_getElem? {n : Fin 16} {evm : Evm fork Meter} {top x : U256} {re
 
 /-- POP on a stack with `x` on top: pay, then drop `x`. -/
 theorem popStep_cons {evm : Evm fork Meter} {x : U256} {rest : List U256}
+    -- The stack holds `x` on top of `rest`.
     (h : evm.stack.val = x :: rest) :
+    -- The step charges the price of POP, and on success it gives the frame below.
     popStep evm = (GasMeter.charge evm.gas OPCODE_POP).map fun gas =>
       { evm with
+        -- The stack is `rest`.
         stack := ⟨rest, by
           have := evm.stack.property
           rw [h, List.length_cons] at this
           omega⟩,
+        -- The gas is what remains after the charge.
+        gas,
         -- The program counter moves past the opcode.
-        gas, pc := evm.pc + 1 } := by
+        pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨x :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   simp only [popStep, popWord, chargeGas, hstack, Stack.pop]
   rcases hc : GasMeter.charge evm.gas OPCODE_POP with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, advance]
 
-/-- PUSHn, for each width from 0 to 32, on a stack with room: pay, then push the next `n` bytes.
-
-PUSH0 pays the price of PUSH0, and the other widths the price of PUSH.
-
-The program counter moves past the opcode and its `n` bytes. -/
+/-- PUSHn, for each width from 0 to 32, on a stack with room: pay, then push the next `n` bytes. -/
 theorem pushN_of_length_lt {n : Fin 33} {evm : Evm fork Meter}
+    -- The stack holds fewer words than the limit.
     (room : evm.stack.val.length < STACK_LIMIT) :
+    -- PUSH0 pays the price of PUSH0, the other widths the price of PUSH, then the frame below.
     pushN n evm = (GasMeter.charge evm.gas (if n.val = 0 then OPCODE_PUSH0 else OPCODE_PUSH)).map
       fun gas =>
         { evm with
           -- The next `n` bytes of code are pushed as one big-endian word.
           stack := ⟨pushData evm.code evm.pc n :: evm.stack.val, room⟩,
-          gas, pc := evm.pc + (1 + n) } := by
+          -- The gas is what remains after the charge.
+          gas,
+          -- The program counter moves past the opcode and its `n` bytes.
+          pc := evm.pc + (1 + n) } := by
   have full : ¬evm.stack.val.length = STACK_LIMIT := Nat.ne_of_lt room
   unfold pushN
   generalize (if n.val = 0 then OPCODE_PUSH0 else OPCODE_PUSH) = price
@@ -112,14 +126,22 @@ theorem pushN_of_length_lt {n : Fin 33} {evm : Evm fork Meter}
 
 /-- EXP pays its base price and its price per byte of the exponent, which the fork sets. -/
 theorem expStep_of_cons {fork : Fork} {evm : Evm fork Meter} {base exponent : U256}
-    {rest : List U256} (h : evm.stack.val = base :: exponent :: rest) :
+    -- Let `rest` be the words below the operands.
+    {rest : List U256}
+    -- The stack holds the base and the exponent on top of `rest`.
+    (h : evm.stack.val = base :: exponent :: rest) :
+    -- The step charges the base price and the price per byte of the exponent of the fork.
     expStep fork evm = (GasMeter.charge evm.gas
       (OPCODE_EXP_BASE + (gasSchedule fork).OPCODE_EXP_PER_BYTE * exponentBytes exponent)).map
         fun gas =>
       { evm with
+        -- The two operands are replaced by the base raised to the exponent.
         stack := ⟨exp base exponent :: rest,
           length_cons_le (dropped := [base, exponent]) h (by simp)⟩,
-        gas, pc := evm.pc + 1 } := by
+        -- The gas is what remains after the charge.
+        gas,
+        -- The program counter moves past the opcode.
+        pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨base :: exponent :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by
     have := length_cons_le (x := base) (dropped := [base, exponent]) h (by simp)
@@ -146,17 +168,24 @@ theorem expStep_cons {fork : Fork} (hfork : fork ≥ .spuriousDragon) {evm : Evm
 
 /-- KECCAK256 pays its price on the hashed bytes, plus the growth of memory to hold them. -/
 theorem keccak256Step_cons {evm : Evm fork Meter} {start size : U256} {rest : List U256}
+    -- The stack holds the start and the size of the range on top of `rest`.
     (h : evm.stack.val = start :: size :: rest) :
+    -- KECCAK256 runs as below.
     keccak256Step evm =
       -- The step pays 30 gas, 6 gas per hashed word and the growth of memory.
       (GasMeter.charge evm.gas (keccak256Cost size +
         (extendMemory evm.memory.size [(start, size)]).cost)).map fun gas =>
+        -- The new memory `memory` is the old one grown for the range.
         let memory :=
           memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy
         { evm with
+          -- The two operands are replaced by the hash of the range in `memory`.
           stack := ⟨keccak (memoryReadBytes memory start.toNat size.toNat) :: rest,
             length_cons_le (dropped := [start, size]) h (by simp)⟩,
-          memory, gas, pc := evm.pc + 1 } := by
+          -- The frame takes `memory` and the gas that remains after the charge.
+          memory, gas,
+          -- The program counter moves past the opcode.
+          pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨start :: size :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by
     have := length_cons_le (x := start) (dropped := [start, size]) h (by simp)
@@ -170,14 +199,24 @@ theorem keccak256Step_cons {evm : Evm fork Meter} {start size : U256} {rest : Li
 
 /-- KECCAK256 on a range that needs no growth pays only its price and keeps memory. -/
 theorem keccak256Step_of_extendMemory_eq_zero {evm : Evm fork Meter} {start size : U256}
-    {rest : List U256} (h : evm.stack.val = start :: size :: rest)
+    -- Let `rest` be the words below the operands.
+    {rest : List U256}
+    -- The stack holds the start and the size of the range on top of `rest`.
+    (h : evm.stack.val = start :: size :: rest)
+    -- The growth of memory for the range costs nothing and adds no bytes.
     (noGrowth : extendMemory evm.memory.size [(start, size)] = ⟨0, 0⟩) :
+    -- KECCAK256 runs as below.
     keccak256Step evm =
+      -- The step pays 30 gas and 6 gas per hashed word, and on success gives the frame below.
       (GasMeter.charge evm.gas (keccak256Cost size)).map fun gas =>
         { evm with
+          -- The two operands are replaced by the hash of the range in the old memory.
           stack := ⟨keccak (memoryReadBytes evm.memory start.toNat size.toNat) :: rest,
             length_cons_le (dropped := [start, size]) h (by simp)⟩,
-          gas, pc := evm.pc + 1 } := by
+          -- The gas is what remains after the charge.
+          gas,
+          -- The program counter moves past the opcode.
+          pc := evm.pc + 1 } := by
   rw [keccak256Step_cons h, noGrowth]
   simp only [Nat.add_zero, memoryExtend_zero]
 

@@ -130,50 +130,73 @@ theorem isSome_environmentStep {op : Op} :
   cases op <;> simp [environmentStep, Op.since, Fork.frontier_le] <;> split <;>
     simp_all
 
-/-- CHAINID, from Istanbul, on a stack with room: pay the base price, push the chain id.
-
-Its price is the base price, 2 gas, as EIP-1344 gives. -/
-theorem environmentStep_chainid (h : .istanbul ≤ fork) {evm : Evm fork Meter}
+/-- CHAINID, from Istanbul, on a stack with room: pay the base price, push the chain id. -/
+theorem environmentStep_chainid
+    -- The fork is Istanbul or later.
+    (h : .istanbul ≤ fork)
+    {evm : Evm fork Meter}
+    -- The stack holds fewer words than its limit.
     (room : evm.stack.val.length < STACK_LIMIT) :
+    -- The table of the environment has a step for CHAINID.
     ∃ step, environmentStep fork .chainid = some step ∧
+      -- It charges the base price, 2 gas as EIP-1344 gives, and on success gives the frame below.
       step evm = (GasMeter.charge evm.gas GasCosts.BASE).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The gas left is what remains after the charge.
           gas
+          -- The chain id of the block is pushed on the stack.
           stack := ⟨BitVec.ofNat 256 evm.message.blockEnv.chainId.toNat :: evm.stack.val, room⟩
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } :=
   ⟨readFrame GasCosts.OPCODE_CHAINID fun evm =>
       BitVec.ofNat 256 evm.message.blockEnv.chainId.toNat,
     by simp [environmentStep, h], readFrame_of_length_lt room⟩
 
-/-- SLOTNUM, from Glamsterdam, on a stack with room: pay the base price, push the slot.
-
-Its price is the base price, 2 gas, as EIP-7843 gives. -/
-theorem environmentStep_slotnum (h : .glamsterdam ≤ fork) {evm : Evm fork Meter}
+/-- SLOTNUM, from Glamsterdam, on a stack with room: pay the base price, push the slot. -/
+theorem environmentStep_slotnum
+    -- The fork is Glamsterdam or later.
+    (h : .glamsterdam ≤ fork)
+    {evm : Evm fork Meter}
+    -- The stack holds fewer words than its limit.
     (room : evm.stack.val.length < STACK_LIMIT) :
+    -- The table of the environment has a step for SLOTNUM.
     ∃ step, environmentStep fork .slotnum = some step ∧
+      -- It charges the base price, 2 gas as EIP-7843 gives, and on success gives the frame below.
       step evm = (GasMeter.charge evm.gas GasCosts.BASE).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The gas left is what remains after the charge.
           gas
+          -- The slot number of the block is pushed on the stack.
           stack := ⟨BitVec.ofNat 256 (evm.message.blockEnv.slotNumber h).toNat :: evm.stack.val,
             room⟩
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } :=
   ⟨readFrame GasCosts.OPCODE_SLOTNUM fun evm =>
       BitVec.ofNat 256 (evm.message.blockEnv.slotNumber h).toNat,
     by simp [environmentStep, h], readFrame_of_length_lt room⟩
 
-/-- BLOBBASEFEE, from Dencun, on a stack with room: pay the base price, push the blob base fee.
-
-Its price is the base price, 2 gas, as EIP-7516 gives.
-
-The fee must be below `2^256`, so that a word holds it. -/
-theorem environmentStep_blobbasefee (h : .dencun ≤ fork) {evm : Evm fork Meter}
+/-- BLOBBASEFEE, from Dencun, on a stack with room: pay the base price, push the blob base fee. -/
+theorem environmentStep_blobbasefee
+    -- The fork is Dencun or later.
+    (h : .dencun ≤ fork)
+    {evm : Evm fork Meter}
+    -- The stack holds fewer words than its limit.
     (room : evm.stack.val.length < STACK_LIMIT)
+    -- The blob base fee is less than `2^256`, so that a word holds it.
     (fits : evm.message.blockEnv.blobBaseFee h < 2 ^ 256) :
+    -- The table of the environment has a step for BLOBBASEFEE.
     ∃ step, environmentStep fork .blobbasefee = some step ∧
+      -- It charges the base price, 2 gas as EIP-7516 gives, and on success gives the frame below.
       step evm = (GasMeter.charge evm.gas GasCosts.BASE).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The gas left is what remains after the charge.
           gas
+          -- The blob base fee of the block is pushed on the stack.
           stack := ⟨BitVec.ofNat 256 (evm.message.blockEnv.blobBaseFee h) :: evm.stack.val, room⟩
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } := by
   refine ⟨readNumber GasCosts.OPCODE_BLOBBASEFEE fun evm => evm.message.blockEnv.blobBaseFee h,
     by simp [environmentStep, h], ?_⟩

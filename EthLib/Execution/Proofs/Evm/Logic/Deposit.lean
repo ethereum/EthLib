@@ -31,22 +31,25 @@ open GasCosts
 
 variable {fork : Fork}
 
-/-- From Berlin to before Glamsterdam, a frame with no error deposits its output as code.
-
-From London, the output must not start with `0xEF`.
-
-It holds at most 24576 bytes, and the frame holds 200 gas for each of them.
-
-The deposit pays that gas and sets the code of the current account. -/
-theorem depositCode_of_ok (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
-    {snapshot : TransactionState} {evm : Evm fork Nat} (herr : evm.error = none)
-    -- From London, an output that starts with the byte `0xEF` fails, by EIP-3541.
+/-- From Berlin to before Glamsterdam, a frame with no error deposits its output as code. -/
+theorem depositCode_of_ok
+    -- The fork is Berlin or later, after the limit of EIP-170 on the size of code.
+    (hfork : .berlin ≤ fork)
+    -- The fork is before Glamsterdam, so the limit is 24576 bytes and the price 200 gas a byte.
+    (hglam : fork < .glamsterdam)
+    -- The state before the creation, and the frame that ends the init code.
+    {snapshot : TransactionState} {evm : Evm fork Nat}
+    -- The frame has no error.
+    (herr : evm.error = none)
+    -- From London, the output does not start with the byte `0xEF`, which fails by EIP-3541.
     (hprefix : .london ≤ fork → evm.output[0]? ≠ some 0xef)
-    -- From Spurious Dragon, an output longer than 24576 bytes fails, by EIP-170.
-    --
-    -- The deposit pays 200 gas a byte, from Frontier.
-    (hsize : evm.output.size ≤ 24576) (hgas : evm.output.size * CODE_DEPOSIT_PER_BYTE ≤ evm.gas) :
+    -- The output holds at most 24576 bytes, since a longer one fails by EIP-170.
+    (hsize : evm.output.size ≤ 24576)
+    -- The frame holds 200 gas for each byte of the output, the price from Frontier.
+    (hgas : evm.output.size * CODE_DEPOSIT_PER_BYTE ≤ evm.gas) :
+    -- Setting the output as the code of the current account gives a state `state'`.
     ∃ state', evm.state.setCode fork evm.message.currentTarget evm.output = .ok state' ∧
+      -- The deposit pays that gas and takes that state.
       depositCode fork snapshot evm =
         .ok { evm with
           gas := evm.gas - evm.output.size * CODE_DEPOSIT_PER_BYTE, state := state' } := by
@@ -72,22 +75,25 @@ theorem depositCode_of_prefix (hfork : .london ≤ fork) {snapshot : Transaction
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
   simp [depositCode, herr, hprefix, hfork, hby, GasMeter.exhaust]
 
-/-- From Berlin to before Glamsterdam, an output too long or too dear fails to deposit.
-
-From London, the output does not start with `0xEF`.
-
-It holds more than 24576 bytes, or the frame holds less than 200 gas for each of them.
-
-The frame then has the state from before the creation, no gas, no output and out of gas. -/
-theorem depositCode_of_outOfGas (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
-    {snapshot : TransactionState} {evm : Evm fork Nat} (herr : evm.error = none)
+/-- From Berlin to before Glamsterdam, an output too long or too dear fails to deposit. -/
+theorem depositCode_of_outOfGas
+    -- The fork is Berlin or later, after the limit of EIP-170 on the size of code.
+    (hfork : .berlin ≤ fork)
+    -- The fork is before Glamsterdam, so the limit is 24576 bytes and the price 200 gas a byte.
+    (hglam : fork < .glamsterdam)
+    -- The state before the creation, and the frame that ends the init code.
+    {snapshot : TransactionState} {evm : Evm fork Nat}
+    -- The frame has no error.
+    (herr : evm.error = none)
+    -- From London, the output does not start with `0xEF`.
     (hprefix : .london ≤ fork → evm.output[0]? ≠ some 0xef)
-    -- The limit of 24576 bytes is from EIP-170.
-    --
-    -- The price of 200 gas a byte is from Frontier.
+    -- It holds more than 24576 bytes, or the frame holds less than 200 gas for each of them.
     (hbad : 24576 < evm.output.size ∨ evm.gas < evm.output.size * CODE_DEPOSIT_PER_BYTE) :
+    -- The deposit gives the frame with the fields below.
     depositCode fork snapshot evm = .ok { evm with
+      -- It has the state from before the creation, no gas and no output.
       state := evm.state.restoreTxState snapshot, gas := 0, output := .empty,
+      -- Its error is out of gas.
       error := some .outOfGas } := by
   have hng : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hglam
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
@@ -101,18 +107,23 @@ theorem depositCode_of_outOfGas (hfork : .berlin ≤ fork) (hglam : fork < .glam
     simp [depositCode, herr, hp, hng, chargeCodeDeposit, GasMeter.charge, hg, maxCodeSize_eq,
       hsd, hs, hby, GasMeter.exhaust]
 
-/-- From Glamsterdam, an output of more than 65536 bytes fails to deposit, before any charge.
-
-The output does not start with `0xEF`.
-
-The frame halts out of gas, with the state from before the creation and no output. -/
+/-- From Glamsterdam, an output of more than 65536 bytes fails to deposit, before any charge. -/
 theorem depositCode_of_maxCodeSize_lt {Meter : Type} [GasMeter Meter]
-    (hglam : .glamsterdam ≤ fork) {snapshot : TransactionState} {evm : Evm fork Meter}
-    (herr : evm.error = none) (hprefix : evm.output[0]? ≠ some 0xef)
-    -- The limit of 65536 bytes is from EIP-7954.
+    -- The fork is Glamsterdam or later.
+    (hglam : .glamsterdam ≤ fork)
+    -- The state before the creation, and the frame that ends the init code.
+    {snapshot : TransactionState} {evm : Evm fork Meter}
+    -- The frame has no error.
+    (herr : evm.error = none)
+    -- The output does not start with `0xEF`.
+    (hprefix : evm.output[0]? ≠ some 0xef)
+    -- The output holds more than 65536 bytes, the limit of EIP-7954.
     (hsize : 65536 < evm.output.size) :
+    -- The deposit fails before it charges for the code, and gives the frame with the fields below.
     depositCode fork snapshot evm = .ok { evm with
+      -- It has the state from before the creation, and its meter is exhausted.
       state := evm.state.restoreTxState snapshot, gas := GasMeter.exhaust evm.gas,
+      -- It has no output, and halts out of gas.
       output := .empty, error := some .outOfGas } := by
   have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hglam
   have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun h => hprefix h.2
@@ -173,20 +184,23 @@ theorem chargeCodeDeposit_ok_iff (hglam : .glamsterdam ≤ fork) (meter : StateG
         omega
       · simp [h2, h3]
 
-/-- A creation with no value and no precompile ends as its init code ends, then deposits.
-
-It prepares the state of the new account first, and its init code runs from that state.
-
-The frame that ends the init code is rolled back on a failure, then deposits its output. -/
+/-- A creation with no value and no precompile ends as its init code ends, then deposits. -/
 theorem processCreateMessage_eq_ok {message : Message fork} {state : TransactionState}
+    -- The substate it starts from, and the frame that ends the creation.
     {substate : Substate} {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The message moves no value.
     (noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0))
+    -- The code address of the message is no precompile.
     (noPrecompile : precompileAddress fork message = none)
+    -- The creation ends with the frame `ended`.
     (h : processCreateMessage fork message state substate = .ok ended) :
+    -- First the creation prepares the state `prepared` of the new account.
     ∃ prepared stopped, prepareCreation fork state message.currentTarget = .ok prepared ∧
+      -- The init code runs from that state, with a new meter, to a stopped frame `stopped`.
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
         (startFrame message (startState fork message prepared) substate
           (GasMeter.start message.gas message.reservoir)) (Nat.le_refl _) = .ok stopped ∧
+      -- That frame, rolled back on a failure, deposits its output, which gives `ended`.
       depositCode fork state (rollbackOnError prepared stopped) = .ok ended.val := by
   rw [processCreateMessage_unfold] at h
   obtain ⟨prepared, hprep, h⟩ := Base.bind_ok_iff.mp h
@@ -228,19 +242,19 @@ def CreatesAs (code : ByteArray) (G : Message fork → TransactionState → Subs
         -- The frame that ends the creation is the deposit of that frame, rolled back on a failure.
         depositCode fork caller.state (rollbackOnError prepared stopped) = .ok child
 
-/-- The runner of the interpreter meets the assumption of a specification of some init code.
-
-The specification holds of every message with that code and `G`, from the frame it starts.
-
-The init code sends no message. -/
+/-- The runner of the interpreter meets the assumption of a specification of some init code. -/
 theorem meets_of_spec_create {code : ByteArray}
+    -- The condition on a message and its start, and the postcondition of its stopped frame.
     {G : Message fork → TransactionState → Substate → Prop}
     {Q : Message fork → TransactionState → Substate → Evm fork Nat → Prop}
+    -- From the frame of each message with that code and `G`, a specification with no message holds.
     (hspec : ∀ message state substate, message.code = code → G message state substate →
       Spec fork
         (At code message 0 [] .empty message.gas (startState fork message state) substate .empty)
         (Q message state substate))
+    -- The bound on the gas of messages.
     (bound : Nat) :
+    -- The runner meets the assumption on creations with that init code.
     Meets (CreatesAs code G Q) (processRunner fork bound) := by
   refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile prepared hprep hg => ?_,
     (meets_process fork bound).aborts⟩

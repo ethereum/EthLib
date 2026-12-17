@@ -60,26 +60,28 @@ variable {code : ByteArray} {message : Message fork} {memory : ByteArray}
   {state : State.TransactionState} {substate : Substate}
   {returnData : ByteArray}
 
-/-- A table of keys sends the word `x` to the destination of the first entry with key `x`.
-
-When no key is `x`, the run goes on past the table.
-
-It pays 22 gas for each entry it tests, and keeps the word on the stack.
-
-The key takes `n` bytes and the destination `m` bytes, from 1 to 32 each, in every entry.
-
-It holds over the steps from frames that are monotone in gas. -/
-theorem branchTableG {n m : Fin 33} (hn : n.val ≠ 0) (hm : m.val ≠ 0) {x : U256}
-    -- The stack must have room for two words.
-    {rest : List U256} (hstack : rest.length + 2 < STACK_LIMIT) :
-    -- Each destination must be a valid destination of a jump.
+/-- A table of keys sends the word `x` to the destination of the first entry with key `x`. -/
+theorem branchTableG {n m : Fin 33}
+    -- The key of every entry takes `n` bytes, from 1 to 32.
+    (hn : n.val ≠ 0)
+    -- The destination of every entry takes `m` bytes, from 1 to 32.
+    (hm : m.val ≠ 0)
+    -- The word to branch on, and the stack below it.
+    {x : U256} {rest : List U256}
+    -- The stack must have room for two more words.
+    (hstack : rest.length + 2 < STACK_LIMIT) :
+    -- The code holds the table from `pc`, and each destination is a valid jump destination.
     ∀ {pc gas : Nat} {entries : List (U256 × U256)}, Table code n m pc entries →
-      -- The price holds at every fork with the one-counter meter.
+      -- With one counter of gas at any fork, the frame has 22 gas for each entry tested.
       22 * tested x entries ≤ gas →
+      -- The rule holds over the steps from frames that are monotone in gas.
       HoareG fork (At code message pc (x :: rest) memory gas state substate returnData)
-        -- The stack keeps the word, and memory, the state and the substate stay as they are.
+        -- The run jumps to the first destination with key `x`, or goes on past the table.
         (At code message (branch x pc (entrySize n m) entries) (x :: rest) memory
-          (gas - 22 * tested x entries) state substate returnData)
+          -- It pays 22 gas for each entry it tests.
+          (gas - 22 * tested x entries)
+          -- The stack keeps the word, and memory, the state and the substate stay as they are.
+          state substate returnData)
   | pc, gas, [], _, _ => Triple.of_imp fun _ h => h
   | pc, gas, (key, dest) :: entries, ⟨⟨l0, b0⟩, ⟨l1, b1⟩, hkey, ⟨l2, b2⟩, ⟨l3, b3⟩, hdest,
       ⟨l4, b4⟩, valid, table⟩, hgas => by
@@ -137,24 +139,28 @@ theorem branchTableG {n m : Fin 33} (hn : n.val ≠ 0) (hm : m.val ≠ 0) {x : U
       simp only [branch, tested, hk, ite_false]
       exact HoareG.gas_eq (h15.seq ih) (by omega)
 
-/-- A table of keys sends the word `x` to the destination of the first entry with key `x`.
-
-When no key is `x`, the run goes on past the table.
-
-It pays 22 gas for each entry it tests, and keeps the word on the stack.
-
-The key takes `n` bytes and the destination `m` bytes, from 1 to 32 each, in every entry. -/
-theorem branchTable {n m : Fin 33} (hn : n.val ≠ 0) (hm : m.val ≠ 0) {x : U256}
-    -- The stack must have room for two words.
-    {rest : List U256} (hstack : rest.length + 2 < STACK_LIMIT) :
-    -- Each destination must be a valid destination of a jump.
+/-- A table of keys sends the word `x` to the destination of the first entry with key `x`. -/
+theorem branchTable {n m : Fin 33}
+    -- The key of every entry takes `n` bytes, from 1 to 32.
+    (hn : n.val ≠ 0)
+    -- The destination of every entry takes `m` bytes, from 1 to 32.
+    (hm : m.val ≠ 0)
+    -- The word to branch on, and the stack below it.
+    {x : U256} {rest : List U256}
+    -- The stack must have room for two more words.
+    (hstack : rest.length + 2 < STACK_LIMIT) :
+    -- The code holds the table from `pc`, and each destination is a valid jump destination.
     ∀ {pc gas : Nat} {entries : List (U256 × U256)}, Table code n m pc entries →
-      -- The price holds at every fork with the one-counter meter.
+      -- With one counter of gas at any fork, the frame has 22 gas for each entry tested.
       22 * tested x entries ≤ gas →
+      -- The rule holds over the steps of the logic.
       Hoare fork (At code message pc (x :: rest) memory gas state substate returnData)
-        -- The stack keeps the word, and memory, the state and the substate stay as they are.
+        -- The run jumps to the first destination with key `x`, or goes on past the table.
         (At code message (branch x pc (entrySize n m) entries) (x :: rest) memory
-          (gas - 22 * tested x entries) state substate returnData) :=
+          -- It pays 22 gas for each entry it tests.
+          (gas - 22 * tested x entries)
+          -- The stack keeps the word, and memory, the state and the substate stay as they are.
+          state substate returnData) :=
   fun table hgas => (branchTableG hn hm hstack table hgas).toHoare
 
 /-- When no key of the table is `x`, the run goes past all its entries. -/

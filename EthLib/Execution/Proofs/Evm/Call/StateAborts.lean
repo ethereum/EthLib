@@ -308,10 +308,9 @@ private theorem fine_resume [LawfulGasMeter Meter] {evm caller child : Evm fork 
   · simp only [resumeCreate]
     fine
 
-/-- A run of a frame whose nonces fit fails only with an error of the state.
-
-The numbers that the environment of the frame pushes as words must fit them. -/
+/-- A run of a frame whose nonces fit fails only with an error of the state. -/
 private theorem runFrame_state [LawfulGasMeter Meter] {bound : Nat}
+    -- The runner of the messages that the frame sends.
     {runChild : MessageRunner fork Meter bound}
     -- From such a state, each message that the runner runs must fail only with a state error.
     (never : ∀ caller message lt e, caller.state.NoncesFit →
@@ -326,10 +325,17 @@ private theorem runFrame_state [LawfulGasMeter Meter] {bound : Nat}
       -- For a creation, this is needed only when its address starts with a nonce of at most 1.
       (message.target = none → (caller.state.getAccount message.currentTarget).nonce ≤ 1) →
       ended.val.state.NoncesFit)
+    -- The frame, whose gas is within the bound of the runner.
     {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
-    (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv)
+    -- Every nonce of the state of the frame is at most `2^64 - 1`.
+    (hfit : evm.state.NoncesFit)
+    -- The numbers that the environment of the frame pushes as words are below `2^256`.
+    (hwords : WordsFit evm.message.blockEnv evm.message.txEnv)
+    -- The error of the run.
     (e : EvmError)
+    -- The run of the frame fails with that error.
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .error e) :
+    -- The error is an error of the state.
     ∃ error, e = .state error := by
   revert hfit hwords h
   refine runFrame_induct
@@ -398,21 +404,26 @@ private theorem noncesFit_moveEther {tx tx' : TransactionState} {sender recipien
 
 /-- Every call and creation from a state whose nonces fit fails only with an error of the state.
 
-A creation must start at an address whose nonce is below `2^64 - 1`.
-
-The numbers that the environment of the message pushes as words must fit them.
-
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
-private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
+private theorem processMessage_state_of_gas [LawfulGasMeter Meter]
+    -- The gas of the message.
+    (n : Nat) :
+    -- A call with gas `n` from a state whose nonces are at most `2^64 - 1` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → state.NoncesFit →
+      -- The numbers that the environment of the message pushes as words are below `2^256`.
       WordsFit message.blockEnv message.txEnv →
+      -- If the call fails, its error is an error of the state.
       ∀ e, processMessage fork message state substate meter held = .error e →
         ∃ error, e = .state error) ∧
+    -- A creation with gas `n` from a state whose nonces are at most `2^64 - 1` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → state.NoncesFit →
+      -- The numbers that the environment of the message pushes as words are below `2^256`.
       WordsFit message.blockEnv message.txEnv →
+      -- The address of the creation has a nonce less than `2^64 - 1`.
       (state.getAccount message.currentTarget).nonce < MAX_NONCE →
+      -- If the creation fails, its error is an error of the state.
       ∀ e, processCreateMessage fork message state substate meter held = .error e →
         ∃ error, e = .state error) := by
   induction n using Nat.strongRecOn with

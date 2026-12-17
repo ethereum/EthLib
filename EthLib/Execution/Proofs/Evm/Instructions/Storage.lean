@@ -33,17 +33,28 @@ private theorem istanbul_le_of_glamsterdam (h : fork ≥ .glamsterdam) : fork �
   Nat.le_trans (by decide) h
 
 /-- The price of SSTORE, fork by fork, from the three values of the slot. -/
-theorem sstoreCost_eq (original current new : U256) (cold : Bool) :
+theorem sstoreCost_eq
+    -- Let the slot hold `original` first and `current` now, take `new`, and be cold if `cold`.
+    (original current new : U256) (cold : Bool) :
+    -- The price of SSTORE is as below.
     sstoreCost fork original current new cold =
+      -- From Glamsterdam, the price starts with a cold or a warm access.
       if fork ≥ .glamsterdam then
         (if cold then COLD_STORAGE_ACCESS else WARM_ACCESS) +
+          -- Add the price of a write when a slot that holds its original value changes.
           if original = current ∧ current ≠ new then STORAGE_WRITE else 0
+      -- From Istanbul, the price starts with the cold surcharge if the slot is cold.
       else if fork ≥ .istanbul then
         (if cold then COLD_STORAGE_ACCESS else 0) +
+          -- A change of a slot that holds its original value pays a set or a reset.
           if original = current ∧ current ≠ new then
+            -- It pays a set from an original zero, and a reset otherwise.
             if original = 0 then STORAGE_SET else sstoreResetCost fork
+          -- Any other write pays the price of a read.
           else sstoreReadCost fork
+      -- Before Istanbul, a write of a nonzero value into a zero slot pays a set.
       else if new ≠ 0 ∧ current = 0 then STORAGE_SET
+      -- Before Istanbul, any other write pays 5000.
       else COLD_STORAGE_WRITE := by
   have hr := @sstoreResetCost_of_lt_istanbul fork
   have hg := @istanbul_le_of_glamsterdam fork
@@ -55,20 +66,32 @@ theorem sstoreCost_eq (original current new : U256) (cold : Bool) :
     cases cold <;> simp_all <;> grind
 
 /-- The change of the refund counter by SSTORE, fork by fork, from the three values. -/
-theorem sstoreRefund_eq (original current new : U256) :
+theorem sstoreRefund_eq
+    -- Let the slot hold `original` at the start and `current` now, and take `new`.
+    (original current new : U256) :
+    -- The refund of SSTORE is as below.
     sstoreRefund fork original current new =
+      -- From Istanbul, a write of the current value changes no refund.
       if fork ≥ .istanbul then
         if current = new then 0 else
+          -- Clearing a slot with nonzero original and current values gains the refund of a clear.
           (if original ≠ 0 ∧ current ≠ 0 ∧ new = 0 then
             ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0) -
+          -- A write into a slot now zero, with a nonzero original value, takes that refund back.
           (if original ≠ 0 ∧ current = 0 then
             ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int) else 0) +
+          -- A write that restores the original value gets back part of the earlier price.
           (if original = new then
+            -- From Glamsterdam, it gets back the price of a write.
             if fork ≥ .glamsterdam then (STORAGE_WRITE : Int)
+            -- Otherwise, from an original zero, it gets back a set less a read.
             else if original = 0 then (STORAGE_SET : Int) - sstoreReadCost fork
+            -- Otherwise, it gets back a reset less a read.
             else (sstoreResetCost fork : Int) - sstoreReadCost fork
           else 0)
+      -- Before Istanbul, a write of zero into a nonzero slot gains the refund of a clear.
       else if new = 0 ∧ current ≠ 0 then ((gasSchedule fork).REFUND_STORAGE_CLEAR : Int)
+      -- Before Istanbul, any other write changes no refund.
       else 0 := by
   have hg := @istanbul_le_of_glamsterdam fork
   unfold sstoreRefund sstoreCase
@@ -209,19 +232,20 @@ theorem sstoreTotalCost_le (hfork : fork ≥ .berlin) (original current new : U2
     simp only [COLD_STORAGE_ACCESS, STORAGE_SET] at hcost
     omega
 
-/-- From Glamsterdam, a write and the write that restores the original value cost two accesses.
-
-That is net of refunds: the second write gives back the write price of the first.
-
-The first access may be cold, and the second is warm.
-
-The state gas that the first write charges, the second refills. -/
-theorem sstore_restore_of_glamsterdam (h : fork ≥ .glamsterdam) (original new : U256)
-    (cold : Bool) :
+/-- From Glamsterdam, a write and the write that restores the original value cost two accesses. -/
+theorem sstore_restore_of_glamsterdam
+    -- The fork is Glamsterdam or later.
+    (h : fork ≥ .glamsterdam)
+    -- Let the slot hold `original`, take `new` as its first write, and start cold if `cold`.
+    (original new : U256) (cold : Bool) :
+    -- Take the prices of the first write, maybe on a cold slot, and the second, on a warm one.
     ((sstoreCost fork original original new cold + sstoreCost fork original new original false :
       Nat) : Int) -
+      -- Subtract the refunds of both writes.
       (sstoreRefund fork original original new + sstoreRefund fork original new original) =
+      -- The result is a cold or a warm access, then a warm access.
       (if cold then COLD_STORAGE_ACCESS else WARM_ACCESS) + WARM_ACCESS ∧
+    -- The state gas that the two writes charge equals the state gas that they refill.
     sstoreStateGas fork original original new + sstoreStateGas fork original new original =
       sstoreStateRefill fork original original new + sstoreStateRefill fork original new original
   := by
@@ -304,24 +328,28 @@ theorem state_accessStorageKey (evm : Evm fork Meter) (address : Address) (key :
 
 variable [GasMeter Meter]
 
-/-- SLOAD on a key: access the slot, pay, read the slot, put its word in place of the key.
-
-From Berlin, the price depends on whether the slot is cold. -/
+/-- SLOAD on a key: access the slot, pay, read the slot, put its word in place of the key. -/
 theorem sloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
+    -- The stack holds the key on top of `rest`.
     (h : evm.stack.val = word :: rest) :
+    -- SLOAD runs as below.
     sloadStep evm =
-      -- The step accesses the slot of the current account.
+      -- The step pops the key and accesses the slot of the current account.
       let accessed := accessStorageKey { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ }
         evm.message.currentTarget (U256.toBeBytes word)
-      -- The step pays the cold or warm price of the fork.
+      -- It pays the price of the fork, which from Berlin depends on whether the slot is cold.
       (GasMeter.charge accessed.2.gas (sloadCost fork accessed.1)).map fun gas =>
         { accessed.2 with
+          -- The gas is what remains after the charge.
           gas
+          -- The state records the read of the slot.
           state := accessed.2.state.recordStorageRead evm.message.currentTarget
             (U256.toBeBytes word)
+          -- The key is replaced by the word of the slot in the state.
           stack := ⟨evm.state.getStorage evm.message.currentTarget (U256.toBeBytes word) :: rest,
             by have := evm.stack.property; rw [h] at this; simpa using this⟩
+          -- The program counter moves past the opcode.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨word :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by

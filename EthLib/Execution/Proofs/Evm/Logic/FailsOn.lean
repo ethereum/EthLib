@@ -117,15 +117,19 @@ theorem of_hoare {P Q : Evm fork Meter → Prop} (h : Hoare fork P Q) : HoareOn 
 
 /-- A step that sends a message of `S`, to a frame of `Q` from every frame that ends it. -/
 theorem of_child [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop}
-    -- From each frame of `P`, the step asks for a message, and the message is in `S`.
+    -- Each frame of `P` is running, and its step asks for a message.
     (h : ∀ evm, P evm → evm.running = true ∧ ∃ caller message resume,
-      step fork evm = .ok (.child caller message resume) ∧ S caller message ∧
+      -- The step hands the frame `caller` and the message to the runner.
+      step fork evm = .ok (.child caller message resume) ∧
+      -- The message is in `S`.
+      S caller message ∧
       -- Each frame that ends the message with at most its gas, and meets the assumption, resumes.
       ∀ child, GasMeter.gasHeld child.gas ≤ message.gas → callee caller message child →
-        -- The resume gives a frame of `Q`, or fails with an error that does not abort.
+        -- The resume gives a frame of `Q`.
         (∃ after, resume child = .ok after ∧ Q after) ∨
-          -- Then the frame halts exceptionally with that error, and the halted frame is in `Q`.
+          -- Or it fails with an error `e` that does not abort, and `evm` halted on `e` is in `Q`.
           ∃ e, resume child = .error e ∧ e.aborts = false ∧ Q (exceptionalHalt evm e)) :
+    -- Each frame of `P` reaches one of `Q`, or the runner fails on a message of `S`.
     HoareOn fork callee S P Q := by
   intro bound runChild meets evm hp within
   obtain ⟨running, caller, message, resume, sent, hS, hresume⟩ := h evm hp
@@ -234,21 +238,27 @@ theorem loop {I : Nat → Evm fork Meter → Prop} {Q : Evm fork Meter → Prop}
       (fun k => hoareOn_iff_triple.mp (body k) bound runChild meets)
       (hoareOn_iff_triple.mp exit bound runChild meets) n
 
-/-- A run that succeeds through a triple goes on from a frame of the postcondition.
-
-It holds for every runner whose frames meet the assumption.
-
-The bound on the gas of messages is any bound that holds the gas of the frame. -/
+/-- A run that succeeds through a triple goes on from a frame of the postcondition. -/
 theorem runFrame_of_ok {bound : Nat}
+    -- The runner of messages, and the precondition and the postcondition.
     {runChild : MessageRunner fork Meter bound} {P Q : Evm fork Meter → Prop}
-    (h : HoareOn fork callee S P Q) (meets : MeetsOk callee runChild) {evm stopped : Evm fork Meter}
-    (hp : P evm) (within : GasMeter.gasHeld evm.gas ≤ bound)
-    -- Say the loop runs a frame of the precondition to a stopped frame `stopped`.
-    --
-    -- The loop itself returns no error.
+    -- The triple holds, and its runner may fail on the messages of `S`.
+    (h : HoareOn fork callee S P Q)
+    -- Every frame that the runner gives meets the assumption.
+    (meets : MeetsOk callee runChild)
+    -- A frame, and a stopped frame.
+    {evm stopped : Evm fork Meter}
+    -- The frame `evm` meets the precondition.
+    (hp : P evm)
+    -- The gas of the frame is at most the bound on the gas of messages.
+    (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The loop runs `evm` to the stopped frame `stopped`, and returns no error.
     (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok stopped) :
-    -- Then it runs a frame of the postcondition to `stopped` too.
-    ∃ after, Q after ∧ ∃ within' : GasMeter.gasHeld after.gas ≤ bound,
+    -- Some frame `after` meets the postcondition.
+    ∃ after, Q after ∧
+      -- The gas of `after` is at most the bound.
+      ∃ within' : GasMeter.gasHeld after.gas ≤ bound,
+      -- The loop runs `after` to `stopped` too.
       runFrame (step fork) (step_decreases fork) bound runChild after within' = .ok stopped := by
   obtain ⟨after, hreach, hq | ⟨running, caller, message, resume, sent, -, lt, e, failed⟩⟩ :=
     h bound runChild meets evm hp within
@@ -260,19 +270,25 @@ theorem runFrame_of_ok {bound : Nat}
 
 end HoareOn
 
-/-- A run that succeeds through a triple over the steps goes on from a frame of the postcondition.
-
-It holds for every runner of messages, and every bound that holds the gas of the frame. -/
+/-- A successful run through a triple over the steps goes on from a frame of the postcondition. -/
 theorem Hoare.runFrame_of_ok [LawfulGasMeter Meter] {bound : Nat}
+    -- Any runner of messages, and the precondition and the postcondition.
     {runChild : MessageRunner fork Meter bound} {P Q : Evm fork Meter → Prop}
-    (h : Hoare fork P Q) {evm stopped : Evm fork Meter} (hp : P evm)
+    -- The triple over the steps holds.
+    (h : Hoare fork P Q)
+    -- A frame, and a stopped frame.
+    {evm stopped : Evm fork Meter}
+    -- The frame `evm` meets the precondition.
+    (hp : P evm)
+    -- The gas of the frame is at most the bound, which may be any such bound.
     (within : GasMeter.gasHeld evm.gas ≤ bound)
-    -- Say the loop runs a frame of the precondition to a stopped frame `stopped`.
-    --
-    -- The loop itself returns no error.
+    -- The loop runs `evm` to the stopped frame `stopped`, and returns no error.
     (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok stopped) :
-    -- Then it runs a frame of the postcondition to `stopped` too.
-    ∃ after, Q after ∧ ∃ within' : GasMeter.gasHeld after.gas ≤ bound,
+    -- Some frame `after` meets the postcondition.
+    ∃ after, Q after ∧
+      -- The gas of `after` is at most the bound.
+      ∃ within' : GasMeter.gasHeld after.gas ≤ bound,
+      -- The loop runs `after` to `stopped` too.
       runFrame (step fork) (step_decreases fork) bound runChild after within' = .ok stopped :=
   HoareOn.runFrame_of_ok (callee := fun _ _ _ => True) (S := fun _ _ => False)
     (HoareOn.of_hoare h) (fun _ _ _ _ _ => trivial) hp within hs
@@ -354,22 +370,36 @@ theorem mono {S' : Evm fork Meter → Message fork → Prop} {P Q : Evm fork Met
 theorem toUnder {P Q : Evm fork Meter → Prop} (h : SpecOn fork callee S P Q) :
     SpecUnder fork callee P Q := HoareOn.toUnder h
 
-/-- From a frame of the precondition, the loop gives a stopped frame of the postcondition.
-
-Or it fails.
-
-The theorem holds for every runner whose frames meet the assumption. -/
+/-- From a frame of the precondition, the loop stops in a frame of the postcondition, or fails. -/
 theorem runFrame [LawfulGasMeter Meter] {bound : Nat} {runChild : MessageRunner fork Meter bound}
-    {P Q : Evm fork Meter → Prop} (h : SpecOn fork callee S P Q) (meets : MeetsOk callee runChild)
-    -- The bound on the gas of messages is any bound that holds the gas of the frame.
-    {evm : Evm fork Meter} (hp : P evm) (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The precondition and the postcondition.
+    {P Q : Evm fork Meter → Prop}
+    -- The specification holds, and its runner may fail on the messages of `S`.
+    (h : SpecOn fork callee S P Q)
+    -- Every frame that the runner gives meets the assumption.
+    (meets : MeetsOk callee runChild)
+    -- A frame.
+    {evm : Evm fork Meter}
+    -- The frame `evm` meets the precondition.
+    (hp : P evm)
+    -- The gas of the frame is at most the bound, which may be any such bound.
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The loop gives a stopped frame `stopped`.
     (∃ stopped, runFrame (step fork) (step_decreases fork) bound runChild evm within =
-      .ok stopped ∧ Q stopped) ∨
-    -- When the loop fails, a frame that it reaches sends a message of `S`.
+      .ok stopped ∧
+      -- The frame `stopped` meets the postcondition.
+      Q stopped) ∨
+    -- Or the steps reach a frame `after` from `evm`.
     ∃ after caller message resume lt e, Reaches (StepBy fork bound runChild) evm after ∧
-      after.running = true ∧ step fork after = .ok (.child caller message resume) ∧
-      -- The runner fails on that message, and the loop fails with the same error.
-      S caller message ∧ runChild caller message lt = .error e ∧
+      -- The frame `after` is running.
+      after.running = true ∧
+      -- Its step hands the frame `caller` and a message to the runner.
+      step fork after = .ok (.child caller message resume) ∧
+      -- The message is in `S`.
+      S caller message ∧
+      -- The runner fails on that message with the error `e`.
+      runChild caller message lt = .error e ∧
+      -- The loop fails with the same error.
       runFrame (step fork) (step_decreases fork) bound runChild evm within = .error e := by
   obtain ⟨after, hreach, ⟨halted, hq⟩ | failed⟩ := h bound runChild meets evm hp within
   · rw [runFrame_eq_of_reaches StepBy.gasHeld_le StepBy.runFrame_eq hreach within,

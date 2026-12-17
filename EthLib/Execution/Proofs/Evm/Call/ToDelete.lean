@@ -219,26 +219,35 @@ theorem createdAccounts_depositCode {snapshot : TransactionState} {evm after : E
 
 /-- From Cancun, every call and creation that returns a frame keeps the created accounts.
 
-Each account it marks for deletion was marked before it started.
-
-Otherwise the transaction has created it by the end of the message.
-
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem deletesCreated_processMessage_induction [LawfulGasMeter Meter] (hfork : .dencun ≤ fork)
+theorem deletesCreated_processMessage_induction [LawfulGasMeter Meter]
+    -- The fork is Cancun or later.
+    (hfork : .dencun ≤ fork)
+    -- The gas of the message.
     (n : Nat) :
+    -- A call with gas `n` that returns a frame is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- Every account that the transaction created at the start stays created.
         CreatedLe state ended.val.state ∧
+          -- Each account marked for deletion at the end is in one of the two cases below.
           ∀ address ∈ ended.val.substate.accountsToDelete,
+            -- It was marked for deletion at the start.
             address ∈ substate.accountsToDelete ∨
+              -- Or the transaction has created it by the end of the message.
               address ∈ ended.val.state.createdAccounts) ∧
+    -- A creation with gas `n` that returns a frame is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- Every account that the transaction created at the start stays created.
         CreatedLe state ended.val.state ∧
+          -- Each account marked for deletion at the end is in one of the two cases below.
           ∀ address ∈ ended.val.substate.accountsToDelete,
+            -- It was marked for deletion at the start.
             address ∈ substate.accountsToDelete ∨
+              -- Or the transaction has created it by the end of the message.
               address ∈ ended.val.state.createdAccounts) :=
   (stepRules_deletesCreated hfork).processMessage
     (M := fun _ state substate _ ended => CreatedLe state ended.state ∧

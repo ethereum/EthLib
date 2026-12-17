@@ -68,16 +68,25 @@ theorem state_accessAddress (evm : Evm fork Meter) (address : Address) :
 
 /-- BALANCE on an address word with room on the stack: access, pay, read, push the balance. -/
 theorem balanceStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256} {rest : List U256}
+    -- The stack holds the address word on top of `rest`.
     (h : evm.stack.val = word :: rest) :
+    -- The step of BALANCE is the result below.
     balanceStep evm =
+      -- The step pops the word and accesses its address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
+      -- The step pays the price of the fork, cold or warm from Berlin.
       (GasMeter.charge accessed.2.gas (balanceCost fork accessed.1)).map fun gas =>
+        -- The frame after the access changes in the fields below.
         { accessed.2 with
+          -- The gas is that left after the charge.
           gas
+          -- The step records the read of the account.
           state := accessed.2.state.recordAccountRead (toAddressMasked word)
+          -- The balance of the account takes the place of the address.
           stack := ⟨(evm.state.getAccount (toAddressMasked word)).balance :: rest,
             by have := evm.stack.property; rw [h] at this; simpa using this⟩
+          -- The counter moves to the next instruction.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨word :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by
@@ -93,22 +102,27 @@ theorem balanceStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256} {
   simp only [bind, Except.bind, pure, Except.pure, hacc]
   rcases hc : GasMeter.charge _ _ with _ | _ <;> simp [Except.map, Stack.push, room] <;> rfl
 
-/-- EXTCODEHASH on an address word: access, pay, read, push the code hash of its account.
-
-An address with no account, or with the empty account, gives 0. -/
+/-- EXTCODEHASH on an address word: access, pay, read, push the code hash of its account. -/
 theorem extcodehashStep_cons [GasMeter Meter] {evm : Evm fork Meter} {word : U256}
+    -- The stack holds the address word on top of `rest`.
     {rest : List U256} (h : evm.stack.val = word :: rest) :
+    -- The step of EXTCODEHASH is the result below.
     extcodehashStep evm =
+      -- The step pops the word and accesses its address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
-      -- The step pays the cold or warm price of the access in the fork.
+      -- The step pays the price of the fork, cold or warm from Berlin.
       (GasMeter.charge accessed.2.gas (extcodehashCost fork accessed.1)).map fun gas =>
+        -- The frame after the access changes in the fields below.
         { accessed.2 with
+          -- The gas is that left after the charge.
           gas
+          -- The step records the read of the account.
           state := accessed.2.state.recordAccountRead (toAddressMasked word)
-          -- The code hash of the account takes the place of the address.
+          -- The code hash takes the place of the address, or 0 for no account or the empty one.
           stack := ⟨codeHashWord (evm.state.getAccount (toAddressMasked word)) :: rest,
             by have := evm.stack.property; rw [h] at this; simpa using this⟩
+          -- The counter moves to the next instruction.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨word :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by
@@ -137,23 +151,31 @@ theorem aborts_of_accountCode {evm : Evm fork Meter} {address : Address} {e : Ev
     rw [hc] at h
     cases h
 
-/-- EXTCODESIZE on an address word whose code is found: access, pay, push the size of the code.
-
-The lookup of the code can fail with a state error, which this theorem excludes. -/
+/-- EXTCODESIZE on an address word whose code is found: access, pay, push the size of the code. -/
 theorem extcodesizeStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter} {word : U256}
-    {rest : List U256} {code : ByteArray} (h : evm.stack.val = word :: rest)
+    -- Let `rest` be the rest of the stack and `code` the code of the account.
+    {rest : List U256} {code : ByteArray}
+    -- The stack holds the address word on top of `rest`.
+    (h : evm.stack.val = word :: rest)
+    -- The lookup of the code can fail with a state error, which this theorem excludes.
     (found : accountCode evm (toAddressMasked word) = .ok code) :
+    -- The step of EXTCODESIZE is the result below.
     extcodesizeStep evm =
+      -- The step pops the word and accesses its address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
-      -- The step pays the cold or warm price of the access in the fork.
+      -- The step pays the price of the fork, cold or warm from Berlin.
       (GasMeter.charge accessed.2.gas (externalBaseCost fork accessed.1)).map fun gas =>
+        -- The frame after the access changes in the fields below.
         { accessed.2 with
+          -- The gas is that left after the charge.
           gas
+          -- The step records the read of the account.
           state := accessed.2.state.recordAccountRead (toAddressMasked word)
           -- The size of the code takes the place of the address.
           stack := ⟨BitVec.ofNat 256 code.size :: rest,
             by have := evm.stack.property; rw [h] at this; simpa using this⟩
+          -- The counter moves to the next instruction.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨word :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by
@@ -177,27 +199,32 @@ theorem extcodesizeStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter} {
 
 /-- EXTCODECOPY on an address word, a start, an offset and a size, whose code is found. -/
 theorem extcodecopyStep_of_accountCode [GasMeter Meter] {evm : Evm fork Meter}
+    -- Let the four operands be on top of the words `rest`, and `code` be the code of the account.
     {word start offset size : U256} {rest : List U256} {code : ByteArray}
+    -- The stack holds the address, the memory start, the code offset and the size.
     (h : evm.stack.val = word :: start :: offset :: size :: rest)
     -- The lookup of the code can fail with a state error, which this theorem excludes.
     (found : accountCode evm (toAddressMasked word) = .ok code) :
+    -- The step of EXTCODECOPY is the result below.
     extcodecopyStep evm =
-      -- The step accesses the address.
+      -- The step pops the four operands and accesses the address.
       let accessed := accessAddress { evm with stack := ⟨rest, by
         have := evm.stack.property; rw [h] at this; simp at this; omega⟩ } (toAddressMasked word)
+      -- Memory grows to cover the range from the start with the size.
       let growth := extendMemory evm.memory.size [(start, size)]
-      -- The step pays for the access, 3 gas a word and the growth of memory.
+      -- The step pays the base price of the fork, 3 gas a word and the growth of memory.
       (GasMeter.charge accessed.2.gas (externalBaseCost fork accessed.1 +
           GasCosts.OPCODE_COPY_PER_WORD * wordCount size.toNat + growth.cost)).map fun gas =>
+        -- The frame after the access changes in the fields below.
         { accessed.2 with
+          -- The gas is that left after the charge.
           gas
           -- The step records the read of the account.
           state := accessed.2.state.recordAccountRead (toAddressMasked word)
-          -- The step writes the bytes of the code from the offset, with zeros past its end.
-          --
-          -- The write is made after memory has grown.
+          -- Grown memory takes, at the start, the code from the offset, with zeros past its end.
           memory := memoryWrite (memoryExtend evm.memory growth.expandBy) start.toNat
             ⟨(bufferRead code offset.toNat size.toNat).toArray⟩
+          -- The counter moves to the next instruction.
           pc := evm.pc + 1 } := by
   have hstack : evm.stack =
       ⟨word :: start :: offset :: size :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
@@ -240,20 +267,25 @@ theorem memory_accessAddress (evm : Evm fork Meter) (a : Address) :
   obtain ⟨_, h⟩ := accessAddress_snd evm a
   rw [h]
 
-/-- EXTCODECOPY sets each byte of its range to the byte of the code of the account from the offset.
-
-It keeps every other byte. -/
+/-- EXTCODECOPY sets each byte of its range to the byte of the account code from the offset. -/
 theorem byteAtOrZero_extcodecopyStep [GasMeter Meter] {evm after : Evm fork Meter}
+    -- Let the four operands be on top of the words `rest`.
     {word start offset size : U256} {rest : List U256}
+    -- The stack holds the address, the memory start, the code offset and the size.
     (hstack : evm.stack.val = word :: start :: offset :: size :: rest)
     -- Memory must start at a size that is a multiple of 32.
-    (hmod : evm.memory.size % 32 = 0) (h : extcodecopyStep evm = .ok after) :
+    (hmod : evm.memory.size % 32 = 0)
+    -- The step completes with the frame `after`.
+    (h : extcodecopyStep evm = .ok after) :
     -- The code is the one that the step reads for the account, in the frame before the step.
     ∃ code, accountCode evm (toAddressMasked word) = .ok code ∧ ∀ i,
+      -- The byte at `i` of memory after the step is given below.
       byteAtOrZero after.memory i =
+        -- The byte `i` is in the range from the start with the size.
         if start.toNat ≤ i ∧ i < start.toNat + size.toNat then
-          -- Past the end of the code, the byte is zero.
+          -- It is the byte of the code as far from the offset, or zero past the end of the code.
           byteAtOrZero code (offset.toNat + (i - start.toNat))
+        -- Every other byte stays.
         else byteAtOrZero evm.memory i := by
   unfold extcodecopyStep at h
   obtain ⟨⟨x, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h

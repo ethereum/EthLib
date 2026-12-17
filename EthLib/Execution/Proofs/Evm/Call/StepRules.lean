@@ -245,13 +245,21 @@ theorem lift (rules : FrameStepRules fork R)
   StepResult.Keeps.lift (R := R) (C := C) rules.trans h r
 
 /-- A successful send of a message keeps the relation. -/
-theorem genericCall (rules : FrameStepRules fork R)
+theorem genericCall
+    -- The relation `R` meets the rules for the steps of a frame.
+    (rules : FrameStepRules fork R)
+    -- A relation `C` of a caller, the message it sends and the frame that ends the message.
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
+    -- When `C` holds, `R` relates the caller to the caller that takes in the frame that ends.
     (inc : ∀ {caller message child}, C caller message child →
-      R caller (incorporateChild fork caller child)) {evm : Evm fork Meter}
+      R caller (incorporateChild fork caller child))
+    -- The frame, the message, the state gas of a new account and the output range in memory.
+    {evm : Evm fork Meter}
     {message : Message fork} {newAccount : Nat} {outputStart outputSize : U256}
     {result : StepResult fork Meter}
+    -- The send of the message gives the result `result`.
     (h : genericCall evm message newAccount outputStart outputSize = .ok result) :
+    -- The result keeps `R` from the frame, given `C` of the message.
     result.Keeps R C evm := by
   unfold Evm.genericCall at h
   split at h
@@ -263,13 +271,21 @@ theorem genericCall (rules : FrameStepRules fork R)
     exact ⟨pre, fun _ _ hres p => rules.trans pre (rules.resumeCall hres (inc p))⟩
 
 /-- The successful end of a call instruction keeps the relation. -/
-theorem finishCall (rules : FrameStepRules fork R)
+theorem finishCall
+    -- The relation `R` meets the rules for the steps of a frame.
+    (rules : FrameStepRules fork R)
+    -- A relation `C` of a caller, the message it sends and the frame that ends the message.
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
+    -- When `C` holds, `R` relates the caller to the caller that takes in the frame that ends.
     (inc : ∀ {caller message child}, C caller message child →
-      R caller (incorporateChild fork caller child)) {kind : CallKind} {call : CallOperands}
+      R caller (incorporateChild fork caller child))
+    -- The kind of call, its operands, the callee, the gas granted, and the frame.
+    {kind : CallKind} {call : CallOperands}
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
+    -- The paid call finishes with the result `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The result keeps `R` from the frame, given `C` of the message.
     result.Keeps R C evm := by
   unfold Evm.finishCall finishCallUsing at h
   split at h
@@ -527,6 +543,7 @@ The rules for steps do not cover the start of a call or the deposit of code.
 
 So the relation `M` must handle both of them. -/
 theorem processMessage [LawfulGasMeter Meter] (rules : StepRules fork R)
+    -- A relation `M` of a message, its start state, substate and meter, and the frame that ends it.
     {M : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
     -- A call must satisfy `M` after its rollback, when its frame ends related to its start frame.
     (call : ∀ {message : Message fork} {state entry : TransactionState}
@@ -544,11 +561,14 @@ theorem processMessage [LawfulGasMeter Meter] (rules : StepRules fork R)
     -- A message that satisfies `M` must end in a frame related to the frame that sends it.
     (ends : ∀ {caller : Evm fork Meter} {message : Message fork} {ended : Evm fork Meter},
       ChildRel M caller message ended → R caller ended)
+    -- The gas of the message.
     (n : Nat) :
+    -- Every successful call with gas `n` satisfies `M`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, Evm.processMessage fork message state substate meter held = .ok ended →
         M message state substate meter ended.val) ∧
+    -- Every successful creation with gas `n` satisfies `M`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
@@ -659,18 +679,23 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
         rw [← getAccount_of_staticStep h]
         exact hc nonempty
 
-/-- The successful end of a call instruction says what it sends.
-
-The callee comes from an access to the called address in a frame with the accounts of `evm`. -/
-private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
+/-- The successful end of a call instruction says what it sends. -/
+private theorem sends_finishCall
+    -- The kind of call, its operands, the callee, the gas granted, and the frame.
+    {kind : CallKind} {call : CallOperands}
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
+    -- When the callee has code, the called address holds code in the state of the frame.
     (hcallee : callee.code.size ≠ 0 →
       (evm.state.getAccount call.address).codeHash ≠ State.EMPTY_CODE_HASH)
+    -- The state of the frame has read the called address.
     (hread : call.address ∈ evm.state.accountReads)
+    -- The callee runs the code of the called address unless, from Pectra, that code delegates.
     (hcode : ∀ code, evm.state.getCode (evm.state.getAccount call.address).codeHash = .ok code →
       (if fork ≥ .pectra then delegatedAddress code else none) = none → callee.code = code)
+    -- The paid call finishes with the result `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The result says what it sends from the frame.
     Sends evm result := by
   unfold Evm.finishCall finishCallUsing at h
   split at h

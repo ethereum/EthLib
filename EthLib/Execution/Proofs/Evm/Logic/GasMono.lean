@@ -145,17 +145,25 @@ variable {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U2
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
   {returnData : ByteArray}
 
-/-- The rule of an opcode whose instruction, on each frame of the rule, follows that with less gas.
-
-It comes from the instruction that its byte runs on a frame of the code. -/
+/-- The rule of an opcode whose instruction, on each frame of the rule, follows it with less gas. -/
 theorem At.ruleG_of_follows {byte : UInt8} {op : Op}
+    -- The instruction of the opcode, and the postcondition.
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} {post : Evm fork Nat → Prop}
-    (hlt : pc < code.size) (hbyte : code[pc] = byte) (decoded : Op.ofByte fork byte = some op)
+    -- The counter `pc` lies within the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at `pc`.
+    (hbyte : code[pc] = byte)
+    -- At the fork, the byte is the opcode `op`.
+    (decoded : Op.ofByte fork byte = some op)
+    -- The opcode has the instruction `run`, which gives the next frame.
     (hrun : instruction fork op = some run)
+    -- On each frame of the rule, the instruction with `k` less gas fails, or gives `k` less gas.
     (mono : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∀ k low, evm = addGas k low → Follows k (run low) (run evm))
+    -- On each frame of the rule, the instruction gives a frame of the postcondition.
     (h : ∀ evm, At code message pc stack memory gas state substate returnData evm →
       ∃ after, run evm = .ok after ∧ post after) :
+    -- Over the steps from frames that are monotone in gas, the rule leads to the postcondition.
     HoareG fork (At code message pc stack memory gas state substate returnData) post := by
   apply Triple.of_step
   intro evm hp
