@@ -156,6 +156,16 @@ Not yet released.
   `parentPayloadStatus_eq_full_iff` (new, `Consensus/Proofs/ForkChoice/Store.lean`) states when a parent is full.
   `processBlock_of_onBlock` and `parentSlot_of_onBlock` move from `Consensus/Proofs/Gossip/BlockHandler.lean` to `Consensus/Proofs/ForkChoice/Reachable.lean`, and `PaymentRelease.map_eq` from `PaymentReleaseRun.lean` to `PaymentRelease.lean`, with the same statements.
   No public statement changes.
+
+- In Lean and Python, the reader of a req/resp response stream, at the bounds of each chunk's fork, and the rules of the requester and the responder ([#6559](https://github.com/ethereum/EthLib/pull/6559)).
+  `readPayload` and `readSuccessChunk` (new, `Networking/ReqResp/Stream.lean`) read a payload or a successful chunk at the front of a stream; the payload reader reads no byte past `max_compressed_len(n)` after its length prefix.
+  `readResponseStream`, `StreamRead` and `StreamEnd` (new, same file) return the successful chunks of a response stream and why reading stopped: the end of the stream, an error code with its message, the requested count, or an invalid chunk.
+  `handleRequest` and `RequestHandling` (new, same file) give the SSZ bytes of a request within the header and length rules, or its error, which the responder answers with `invalidRequestChunk` (new), code 1.
+  `successBounds` and `readResponseStreamAtFork` (new, `Consensus/ReqResp/Stream.lean`) read a response stream at a fork, each successful chunk at the bounds of the fork that its digest names; `mayOpenStream` (new, `Consensus/ReqResp/Concurrency.lean`) keeps at most `MAX_CONCURRENT_REQUESTS` streams to one peer open for a protocol ID.
+  `handleRequestAtFork` and `RequestError` (new, `Consensus/ReqResp/Stream.lean`) check a request at the fork of the exchange: the protocol, the payload, then its deserialization as the request type, with an SSZ error of code 401.
+  The proofs in `Networking/Proofs/ReqResp/Stream.lean`, `Consensus/Proofs/ReqResp/Stream.lean`, `Consensus/Proofs/ReqResp/Concurrency.lean` and `Networking/Proofs/Snappy/Read.lean` characterize each reason to stop, show that each chunk read is one that the decoder of one chunk accepts, and characterize the requests that the handler at a fork reads.
+  The Python functions `reqresp.read_response_stream`, `reqresp.handle_request`, `consensus.reqresp_read_stream`, `consensus.reqresp_handle_request` and `consensus.reqresp_may_open_stream` call them.
+  The existing decoders and the codes of the existing errors do not change.
 - In Lean and Python, EthLib reads and writes multiaddrs of `ip4`, `ip6`, `tcp`, `udp`, `quic-v1` and `p2p` in binary and in text, and derives them from a node record ([#6545](https://github.com/ethereum/EthLib/issues/6545)).
   `Protocol`, `Component`, `MultiaddrError`, `PeerIdsValid`, `encode`, `decode`, `toText`, `fromText` and `parsePort` (new, namespace `EthLib.Networking.Libp2p.Multiaddr`, `Networking/Libp2p/Multiaddr.lean`), and `Multiaddr` (new, `EthLib.Networking.Libp2p`), follow the codes of the multiaddr protocol table.
   The binary reader passes each `p2p` value through `peerIdOfMultihash`, and a refusal carries its `PeerIdTextError`.
@@ -173,16 +183,6 @@ Not yet released.
   `of_peerIdOfMultihash` (`Networking/Proofs/Libp2p/PeerId.lean`) becomes public, and `peerIdOfMultihash_self`, `peerIdOfMultihash_of_multihashOfText` and `peerIdOfMultihash_peerId` (new, same file) state that the reader accepts again each peer ID that it gives, that a text names, or that a key has.
   `mem_intercalate` and `intercalate_singleton_cons` (new, `Base/Proofs/List.lean`) and `Uvarint.encode_ne_nil` (new, `Networking/Proofs/Encoding/Uvarint.lean`) are shared list and varint facts.
   `from_text` and `to_text` (new, `ethlib.networking.libp2p.multiaddr`) and `multiaddrs` and `RecordMultiaddrs` (new, `ethlib.networking.enr`) call them from Python, through `libp2p_multiaddr_from_text`, `libp2p_multiaddr_to_text` and `enr_multiaddrs` (new) of the extension, with the error class `MultiaddrError` (new).
-
-- In Lean and Python, the reader of a req/resp response stream, at the bounds of each chunk's fork, and the rules of the requester and the responder ([#6559](https://github.com/ethereum/EthLib/pull/6559)).
-  `readPayload` and `readSuccessChunk` (new, `Networking/ReqResp/Stream.lean`) read a payload or a successful chunk at the front of a stream; the payload reader reads no byte past `max_compressed_len(n)` after its length prefix.
-  `readResponseStream`, `StreamRead` and `StreamEnd` (new, same file) return the successful chunks of a response stream and why reading stopped: the end of the stream, an error code with its message, the requested count, or an invalid chunk.
-  `handleRequest` and `RequestHandling` (new, same file) give the SSZ bytes of a request within the header and length rules, or its error, which the responder answers with `invalidRequestChunk` (new), code 1.
-  `successBounds` and `readResponseStreamAtFork` (new, `Consensus/ReqResp/Stream.lean`) read a response stream at a fork, each successful chunk at the bounds of the fork that its digest names; `mayOpenStream` (new, `Consensus/ReqResp/Concurrency.lean`) keeps at most `MAX_CONCURRENT_REQUESTS` streams to one peer open for a protocol ID.
-  `handleRequestAtFork` and `RequestError` (new, `Consensus/ReqResp/Stream.lean`) check a request at the fork of the exchange: the protocol, the payload, then its deserialization as the request type, with an SSZ error of code 401.
-  The proofs in `Networking/Proofs/ReqResp/Stream.lean`, `Consensus/Proofs/ReqResp/Stream.lean`, `Consensus/Proofs/ReqResp/Concurrency.lean` and `Networking/Proofs/Snappy/Read.lean` characterize each reason to stop, show that each chunk read is one that the decoder of one chunk accepts, and characterize the requests that the handler at a fork reads.
-  The Python functions `reqresp.read_response_stream`, `reqresp.handle_request`, `consensus.reqresp_read_stream`, `consensus.reqresp_handle_request` and `consensus.reqresp_may_open_stream` call them.
-  The existing decoders and the codes of the existing errors do not change.
 
 - In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#6564](https://github.com/ethereum/EthLib/pull/6564), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
   `Cryptography/Proofs/AdmissibleEncoding.lean` (new) holds the admissible and generalized admissible encodings of Brier et al., Definitions 4 and 6, with the distance of VCVio.
