@@ -4714,12 +4714,23 @@ That check follows "Cells (0x15)" in [`execution/eth.md`](https://github.com/eth
 The caller gives the number of blobs of each transaction, and the check trusts it.
 
 `CellMask.has_eq_true_iff` states which index a bitmap marks: index `i` exactly when `i < 128` and bit `i % 8` of byte `i / 8` is set, counting from the least significant bit.
-"Cells (0x15)" fixes no bit order ([devp2p#293](https://github.com/ethereum/devp2p/pull/293) proposes one), and the check reads the bitmaps only through the subset rule and the count.
+"Cells (0x15)" fixes no bit order, and EIP-8070 calls the bitmap a 128-bit number without its byte order.
+EthLib takes the order of the SSZ form of a `Bitvector[128]`, which is also the little-endian order of that number, as [devp2p#293](https://github.com/ethereum/devp2p/pull/293) proposes.
+The shape check reads the bitmaps only through the subset rule and the count, but the cell check reads bit `i` as cell index `i`, so it depends on this order.
 `CellMask.subset_eq_true_iff` states the subset rule in those marks: one bitmap is a subset of another exactly when the other marks each index that it marks.
 `CellMask.count_eq_sum` states that the count of a bitmap, the `popcount` of "Cells (0x15)", is the number of set bits of its 16 bytes.
 `CellMask.count_le_count_of_subset` states that a subset counts no more indices than the bitmap that holds it.
 Together, `checkCells_eq_ok_iff` and `CellMask.count_le_count_of_subset` give that a response that passes has no more cells for each blob than the request asks for.
-No export calls the cells check, so no test of the bindings runs it.
+No export calls the shape check, so no test of the bindings runs it.
+
+`verifyCells` (`Execution/Network/Cells.lean`) checks that the cells of a response open the commitments of their transactions, with the cell proofs of those transactions.
+The cell of blob `b` at the `i`-th marked index sits at place `b * popcount + i` of its group, as "Cells (0x15)" fixes.
+Its proof is proof `128 b + j` of the transaction, for its cell index `j`, as the network form of [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594) orders the cell proofs.
+`getElem?_cellOpenings` (`Execution/Proofs/Network/Cells.lean`) states that layout, and `verifyCellGroup_eq_ok_iff` that a group passes exactly when its counts hold, each cell is 2048 bytes, and the batch check of EIP-7594 passes on the layout.
+`verifyCells_eq_ok_true_iff` states that a response passes exactly when each group passes.
+The source says that a peer that sends an invalid cell must be disconnected; EthLib gives the verdict and leaves the disconnect to the caller.
+The caller gives the commitments and the cell proofs of each transaction, from its elided network form, and the check trusts that they belong to the transaction.
+The Python suite checks it on the pinned KZG vectors of two blobs, with cells out of place and a big-endian bitmap.
 
 ### The slot at a time in milliseconds
 

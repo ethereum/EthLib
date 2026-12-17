@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Base.Exports
+public import EthLib.Base.Exports.PyValue
+public import EthLib.Cryptography.Exports.Kzg
 public import EthLib.Execution.Network.Bodies
 public import EthLib.Execution.Network.Message
 public import EthLib.Networking.Exports.ForkId
@@ -23,7 +25,8 @@ public section
 
 namespace EthLib.Execution.Network.Exports
 
-open EthLib.Exports (ExportError Result UnreadArgument forkUpTo rejectArgument toResult)
+open EthLib.Exports (ExportError PyValue Result UnreadArgument forkUpTo pyExport rejectArgument
+  toResult)
 
 /-- A message for a rejected message, phrased for someone reading a Python traceback. -/
 def ethMessage : EthError → String
@@ -234,5 +237,50 @@ def checkBodyExport (fork header body : ByteArray) : Result Bool := do
   let .ok item := Serialization.Rlp.decode body
     | rejectArgument none "body is not RLP"
   toResult none ((checkBody h ⟨item, body⟩).map fun _ => true)
+
+/-- A message for a refused response of cells, phrased for someone reading a Python traceback. -/
+def cellsMessage : CellsError → String
+  | .maskNotSubset => "cells bitmap marks an index that the request does not"
+  | .notRequested => "transactions are not requested ones in the order of the request"
+  | .groupCount t g => s!"response has {g} groups of cells for {t} transactions"
+  | .blobCount t c => s!"{c} blob counts given for {t} transactions"
+  | .cellCount i e a => s!"group {i} has {a} cells, not {e}"
+  | .cellSize size => s!"a cell has {size} bytes, not 2048"
+  | .notAnswer => "response is not Cells with the request ID of the request"
+  | .proofCount i e a => s!"transaction {i} has {a} cell proofs, not {e}"
+  | .kzg e => s!"cell check rejected an input: {e.message}"
+
+/-- A refused response of cells reaches Python with its code, and its message names the fault. -/
+instance : ExportError CellsError where
+  -- Cell errors have codes from 401.
+  code := CellsError.code
+  message := cellsMessage
+
+/-- Whether the groups of cells of a Cells response open the commitments of their transactions.
+
+The arguments are the bitmap, the groups, and the commitments and proofs of each transaction. -/
+def verifyCellsOf
+    (args : ByteArray × List (List ByteArray) × List (List ByteArray × List ByteArray)) :
+    Result Bool := do
+  let (maskBytes, groups, transactions) := args
+  let mask ← toResult none (Base.exactBytes 16 maskBytes fun _ =>
+    UnreadArgument.mk "a cell bitmap is not 16 bytes")
+  -- Each commitment and each proof is 48 bytes.
+  let points (items : List ByteArray) : Result (List Cryptography.Kzg.Bytes48) :=
+    items.mapM fun b => toResult none (Base.exactBytes 48 b fun _ =>
+      UnreadArgument.mk "a commitment or a cell proof is not 48 bytes")
+  let transactions ← transactions.mapM fun (commitments, proofs) => do
+    return (← points commitments, ← points proofs)
+  let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError CellsError.kzg)
+  toResult none (verifyCells setup mask groups transactions)
+
+/-- Whether the groups of cells of a Cells response open the commitments of their transactions.
+
+A bitmap, a commitment or a proof of the wrong size has code 0.
+
+A group of the wrong shape, or an input that the batch check rejects, has the code of that fault. -/
+@[export eth_verify_cells]
+def verifyCellsExport (args : PyValue) : Result PyValue :=
+  pyExport verifyCellsOf args
 
 end EthLib.Execution.Network.Exports

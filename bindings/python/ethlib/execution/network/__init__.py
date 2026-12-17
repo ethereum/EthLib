@@ -67,6 +67,21 @@ def check_pooled(version: int, request: bytes, response: bytes) -> None:
     _native.eth_check_pooled(version, request, response)
 
 
+def verify_cells(
+    mask: bytes,
+    groups: Sequence[Sequence[bytes]],
+    transactions: Sequence[tuple[Sequence[bytes], Sequence[bytes]]],
+) -> bool:
+    """Whether the cell groups of a Cells response open the commitments of their transactions."""
+    # Each transaction gives its commitments and its cell proofs, 128 for each commitment.
+    # A group of the wrong shape, or an input that the batch check rejects, raises EthWireError.
+    return _native.eth_verify_cells(
+        mask,
+        [list(group) for group in groups],
+        [(list(commitments), list(proofs)) for commitments, proofs in transactions],
+    )
+
+
 def wire_hash(tx: bytes) -> bytes:
     """The hash of the RLP item `tx` of a transaction, as it crosses the wire."""
     return _native.eth_wire_hash(tx)
@@ -119,5 +134,6 @@ __all__ = [
     "receipts_match",
     "session",
     "snap",
+    "verify_cells",
     "wire_hash",
 ]

@@ -1781,6 +1781,10 @@ def eth_check_partial_receipts(gas_limits: bytes, block_gas_limit: int, receipts
     """The checks that EIP-7975 asks of the receipts of a block that arrive in parts."""
     ...
 
+def eth_verify_cells(mask: bytes, groups: list[list[bytes]] | tuple[list[bytes] | tuple[bytes, ...], ...], transactions: list[tuple[list[bytes], list[bytes]]] | tuple[tuple[list[bytes] | tuple[bytes, ...], list[bytes] | tuple[bytes, ...]], ...], /) -> bool:
+    """Whether the groups of cells of a Cells response open the commitments of their transactions."""
+    ...
+
 def snap_message_decode(version: int, id: int, data: bytes, /) -> bytes:
     """The canonical data of the message with the ID `id` and the data `data`, on a version."""
     ...
