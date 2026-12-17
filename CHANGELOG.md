@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the code of the builder exit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
+  `Execution/Proofs/Blocks/SystemCall/BuilderExits.lean` (new) holds its 458 bytes of code, built from the reference implementation that the EIP cites.
+  `spec_getFee` gives the fee, which counts the requests of the block so far above the target of 2, or the revert.
+  `RequestContract` has a new field `fee`, which `BUILDER_EXIT_REQUEST` sets to the fee of EIP-8282, `countedFee`.
+  `spec_add` and `spec_add_covered` add a request of the caller and a public key of 48 bytes, under each gas meter.
+  `spec_dequeue` takes at most 16 requests and resets the count.
+  An input sets the inhibitor; with no input, the call clears it or updates the excess.
+  `systemCall_dequeue` gives the system call of a block from Glamsterdam, for an input below `2^256` bytes.
+  `Execution/Proofs/Blocks/SystemCall/BuilderQueue.lean` (new) holds the fee and the excess of EIP-8282, and the pieces of code that the builder contracts share.
+  The statements of the EIP-7002 and EIP-7251 contracts change only where a shared piece now takes the offset `0`.
+  `FeePathCode` holds its four revert bytes in the new field `rev : RevertCode`, and `DequeueTailCode` its last 12 bytes in the new field `finish : DequeueEndCode`.
+  `RevertCode.run`, `RevertCode.jumpi` and `DequeueEndCode.spec` replace `FeePathCode.revert_run`, `FeePathCode.jumpi_revert` and `DequeueTailCode.spec_end`.
+  `RequestQueue.deq_loop`, `deqGas_eq`, `deqGas_le`, `lt_of_feeFits`, `holds_recordHead` and `extract_wordBytes_and` (new, or moved from private copies in each contract) prove the dequeue loop, its gas bound, the bound on the excess and the first words of a record once for every contract.
+
 - In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#6535](https://github.com/ethereum/EthLib/pull/6535), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
   `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
   A number is hex after `0x` or `0X`, decimal, or a JSON number of natural value, and the empty string is 0.
@@ -4858,6 +4872,16 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the shared pieces of the request contracts take the offset of their bytes in the code, so the builder contracts of EIP-8282 reuse them ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
+  `FeeLoopCode` and `AddPathCode` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`, `AddPath.lean`) take the offset `o` as an argument, which is 0 for the EIP-7002 and EIP-7251 contracts.
+  `RequestContract` has a field `fee`, which defaults to the fee of EIP-7002.
+  It also has a field `after` for the storage after the system call, which defaults to the rule of EIP-7002.
+  `RequestContract.Dequeues` and `RequestContract.systemCall_dequeue` state that storage with `c.after` in place of `afterDequeue`.
+  `RequestContract.spec_getFee`, `RequestContract.spec_pay` (`FeePath.lean`) and `RequestContract.costs_add` (`AddCost.lean`) take the premise `c.FeeOfExcess`, that the fee is that of EIP-7002.
+  `FeeLoopCode.of_ofNat` takes the offset and the checks of the two jump destinations that move with it.
+  `RequestContract.spec_dequeue` (`DequeueStart.lean`) takes the check of the caller as `SystemJumpCode c.code 1 system` (`RequestQueue.lean`), in place of the address of the revert.
+  `DequeueTailCode` (`DequeueTail.lean`) reads the move of the head from a field `head : DequeueHeadCode code o`, which the builder contracts share.
 
 - In Lean, the list of accounts that the state input export decodes moves to `Execution/State/Alloc.lean`, so the genesis reader shares it ([#6535](https://github.com/ethereum/EthLib/pull/6535)).
   `State.Exports.Entry` becomes `State.AllocEntry`, and `State.Exports.ofEntries` becomes `State.ofAllocEntries`, whose step is the new `State.addAllocEntry`.

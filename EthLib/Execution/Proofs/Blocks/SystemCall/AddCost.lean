@@ -31,9 +31,9 @@ variable (c : RequestContract) {fork : Fork} {message : Message fork} {gas : Nat
 The bound is the fee path, for a loop of `m` steps, then the reads and writes of the storage. -/
 theorem costs_add {system revert n m : Nat}
     (hfee : FeePathCode c.code system c.feeFraction revert c.inputSize)
-    (hadd : AddPathCode c.code n c.inputSize)
-    -- The loop of the code fixes the fee at an excess of 0 to 1 wei.
-    (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
+    (hadd : AddPathCode c.code 0 n c.inputSize)
+    -- The fee is that of EIP-7002, and the code fixes the fee at an excess of 0 to 1 wei.
+    (hexcess : c.FeeOfExcess) (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
     -- The account of the contract exists, and the input has the size of a request.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
@@ -56,7 +56,7 @@ theorem costs_add {system revert n m : Nat}
   have hspec := c.spec_pay (m := m) (returnData := returnData) (P := fun evm =>
       Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
         (requestLog message.caller message.data) state substate evm ∧
-      gas ≤ evm.gas + (2266 + 87 * m + K)) hfee hmin hfork hcaller hsize hfits (by omega)
+      gas ≤ evm.gas + (2266 + 87 * m + K)) hfee hexcess hmin hfork hcaller hsize hfits (by omega)
     fun _ g ss (hg : gas - (2266 + 87 * m) ≤ g) hlogs => by
       refine Spec.consequence (hadd.spec_add
         (S := state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) hfork

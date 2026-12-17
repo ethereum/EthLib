@@ -27,6 +27,234 @@ def DEQUEUE_TAIL_NUMBER : Nat :=
   0xffffffffffffffffffffffffffffffffffffffffffffffffffff141561000057505f5b6001546000 * 256 ^ 33 +
   0x828201116100005750505f610000565b01600090035b5f555f6001556000025ff3
 
+/-- The first 30 bytes of the end of the system call, the first byte highest, 0 at each constant.
+
+They move the head of the queue, or empty it. -/
+def DEQUEUE_HEAD_NUMBER : Nat := 0x5b91018092146100005790600255610000565b90505f6002555f6003555b
+
+/-- A code holds the move of the head of the queue from the offset `o`, up to `o + 29`. -/
+structure DequeueHeadCode (code : ByteArray) (o : Nat) : Prop where
+  -- The bytes lie inside the code, and each jump destination fits in two bytes.
+  size_le : o + 30 ≤ code.size
+  end_lt : o + 30 < 2 ^ 16
+  byte : ∀ i (h : o + i < code.size), i < 30 → i ≠ 7 → i ≠ 8 → i ≠ 15 → i ≠ 16 →
+    code[o + i] = NatCode.natByte DEQUEUE_HEAD_NUMBER 30 i
+  -- The slot 2 twice and the slot 3.
+  --
+  -- The bytes fix them; the step tactic reads them as words.
+  push11 : pushData code (o + 11) 1 = BitVec.ofNat 256 2
+  push22 : pushData code (o + 22) 1 = BitVec.ofNat 256 2
+  push26 : pushData code (o + 26) 1 = BitVec.ofNat 256 3
+  -- The jumps land at `o + 18` and `o + 29`.
+  push6 : pushData code (o + 6) 2 = BitVec.ofNat 256 (o + 18)
+  push14 : pushData code (o + 14) 2 = BitVec.ofNat 256 (o + 29)
+  dest18 : isValidJumpDest (validJumpDestinations code) (o + 18) = true
+  dest29 : isValidJumpDest (validJumpDestinations code) (o + 29) = true
+
+namespace DequeueHeadCode
+
+/-- The positions of the constants in the move of the head. -/
+def CONSTANTS : List Nat := [7, 8, 15, 16]
+
+/-- A code stored as a number holds the move, except at the constants, when the check passes. -/
+theorem byte_ofNat {n len o : Nat}
+    (hcheck : holdsExcept n len o DEQUEUE_HEAD_NUMBER 30 CONSTANTS = true) :
+    ∀ i (h : o + i < (NatCode.ofNat n len).size), i < 30 → i ≠ 7 → i ≠ 8 → i ≠ 15 → i ≠ 16 →
+      (NatCode.ofNat n len)[o + i] = NatCode.natByte DEQUEUE_HEAD_NUMBER 30 i := by
+  intro i h hi h1 h2 h3 h4
+  exact getElem_of_holdsExcept hcheck h hi (by simp [CONSTANTS]; omega)
+
+variable {code : ByteArray} {o : Nat} (hc : DequeueHeadCode code o)
+  {fork : Fork} {message : Message fork} {returnData : ByteArray}
+
+include hc
+
+/-- A jump destination of the move, as a word, gives back its position. -/
+theorem toNat_dest {k : Nat} (hk : k ≤ 30) : (BitVec.ofNat 256 (o + k)).toNat = o + k := by
+  have := hc.end_lt
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+
+set_option hygiene false in
+/-- Runs one step of the move, reading its bytes from the facts of `hc` and `hl`. -/
+local macro "head_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push11, hc.push22,
+  hc.push26, hc.push6, hc.push14, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
+  DEQUEUE_HEAD_NUMBER, Nat.add_assoc])
+
+set_option hygiene false in
+/-- Proves a fact about a byte of the move, from the facts of `hc` and `hl`. -/
+local macro "head_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
+  not_false_eq_true, DEQUEUE_HEAD_NUMBER, Nat.add_assoc])
+
+/-- From `o`, the code moves the head of the queue past `c` requests, or empties the queue.
+
+It reaches `o + 29` with `c` alone on the stack.
+
+It spends at most 50,000 gas, five times that from Glamsterdam. -/
+theorem move_then {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : Nat}
+    {r : U256 → U256} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)
+    (hstatic : message.isStatic = false)
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    (hr : storageOf S message.currentTarget = r)
+    -- The head does not move past the tail.
+    (hle : (r 2).toNat + c ≤ (r 3).toNat) (hg : 50000 * storageGasScale fork ≤ g)
+    (next : ∀ S' g' ss', WritesStorage message.currentTarget (afterHead r c) S S' →
+      (S'.getAccountOptional message.currentTarget).isSome = true →
+      g ≤ g' + 50000 * storageGasScale fork → ss'.logs = ss.logs →
+      Spec fork (At code message (o + 29) [BitVec.ofNat 256 c] M g' S' ss' returnData) Q) :
+    Spec fork (At code message o [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r 2, r 3] M g S ss
+      returnData) Q := by
+  have hl : ∀ i, i < 30 → o + i < code.size := fun _ h => by have := hc.size_le; omega
+  have hscale := one_le_storageGasScale fork
+  have ht := (r 3).isLt
+  have hnh : add (r 2) (BitVec.ofNat 256 c) = BitVec.ofNat 256 ((r 2).toNat + c) := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [add, BitVec.toNat_add, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (by omega : c < 2 ^ 256), Nat.mod_eq_of_lt (by omega)]
+  change Spec fork (At code message (o + 0) _ _ _ _ _ _) _
+  head_step
+  head_step
+  head_step
+  rw [hnh]
+  head_step
+  head_step
+  head_step
+  head_step
+  have heqv : r 3 = BitVec.ofNat 256 ((r 2).toNat + c) ↔ (r 2).toNat + c = (r 3).toNat := by
+    constructor
+    · intro e
+      have := congrArg BitVec.toNat e
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at this
+      omega
+    · intro e
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+      omega
+  by_cases hnt : (r 2).toNat + c = (r 3).toNat
+  · -- The head reaches the tail: the JUMPI lands at `o + 18`, which empties the queue.
+    have hz : equal (r 3) (BitVec.ofNat 256 ((r 2).toNat + c)) ≠ 0 := by
+      rw [equal, ite_eq_left (heqv.mpr hnt)]
+      decide
+    refine Triple.seq (jumpi_taken (hl 9 (by decide)) (by head_code) (by omega) hz
+      (by rw [hc.toNat_dest (by decide)]; exact hc.dest18)) ?_
+    rw [hc.toNat_dest (by decide)]
+    head_step
+    head_step
+    head_step
+    head_step
+    head_step
+    refine sstore_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) hstatic hacc
+      (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ hl₁ => ?_
+    head_step
+    head_step
+    refine sstore_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) hstatic
+      hacc₁ (by omega) fun S₂ hw₂ hacc₂ g₂ ss₂ hg₂ hl₂ => ?_
+    have hw := WritesStorage.trans hw₁ hw₂
+    rw [show setSlot (storageOf S₁ message.currentTarget) 3#256 0 = afterHead r c by
+      rw [funext hw₁.1, hr, afterHead, ite_eq_left hnt]; rfl] at hw
+    exact next S₂ g₂ ss₂ hw hacc₂ (by omega) (by rw [hl₂, hl₁])
+  · -- Otherwise the head moves past the requests, and the JUMP lands at `o + 29`.
+    have hz : equal (r 3) (BitVec.ofNat 256 ((r 2).toNat + c)) = 0 := by
+      simp only [equal]
+      rw [ite_eq_right_iff]
+      exact fun e => absurd (heqv.mp e) hnt
+    head_step
+    head_step
+    head_step
+    refine sstore_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) hstatic hacc
+      (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ hl₁ => ?_
+    head_step
+    refine Triple.seq (jump (hl 17 (by decide)) (by head_code) (by omega)
+      (by rw [hc.toNat_dest (by decide)]; exact hc.dest29)) ?_
+    rw [hc.toNat_dest (by decide)]
+    have hw : WritesStorage message.currentTarget (afterHead r c) S S₁ := by
+      rw [show afterHead r c = setSlot (storageOf S message.currentTarget) 2#256
+        (BitVec.ofNat 256 ((r 2).toNat + c)) by rw [hr, afterHead, ite_eq_right hnt]; rfl]
+      exact hw₁
+    exact next S₁ _ ss₁ hw hacc₁ (by omega) hl₁
+
+end DequeueHeadCode
+
+/-- The last 12 bytes of the system call, the first byte highest, 0 at the size of a record.
+
+They write the excess, reset the count, and return the records. -/
+def DEQUEUE_END_NUMBER : Nat := 0x5b5f555f6001556000025ff3
+
+/-- A code holds the last 12 bytes of the system call from the offset `o`, for records of `size`. -/
+structure DequeueEndCode (code : ByteArray) (o size : Nat) : Prop where
+  size_le : o + 12 ≤ code.size
+  byte : ∀ i (h : o + i < code.size), i < 12 → i ≠ 8 →
+    code[o + i] = NatCode.natByte DEQUEUE_END_NUMBER 12 i
+  -- The slot 1, and the size `size` of a record.
+  push4 : pushData code (o + 4) 1 = BitVec.ofNat 256 1
+  push7 : pushData code (o + 7) 1 = BitVec.ofNat 256 size
+
+namespace DequeueEndCode
+
+/-- A code stored as a number holds the last bytes, but the size, when the check passes. -/
+theorem byte_ofNat {n len o : Nat}
+    (hcheck : holdsExcept n len o DEQUEUE_END_NUMBER 12 [8] = true) :
+    ∀ i (h : o + i < (NatCode.ofNat n len).size), i < 12 → i ≠ 8 →
+      (NatCode.ofNat n len)[o + i] = NatCode.natByte DEQUEUE_END_NUMBER 12 i := by
+  intro i h hi h1
+  exact getElem_of_holdsExcept hcheck h hi (by simpa using h1)
+
+variable {code : ByteArray} {o size : Nat} (hc : DequeueEndCode code o size)
+  {fork : Fork} {message : Message fork} {returnData : ByteArray}
+
+include hc
+
+set_option hygiene false in
+/-- Runs one step of the last bytes, reading them from the facts of `hc` and `hl`. -/
+local macro "end_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push4, hc.push7, ne_eq,
+  Nat.reduceEqDiff, not_false_eq_true, DEQUEUE_END_NUMBER, Nat.add_assoc])
+
+set_option hygiene false in
+/-- Proves a fact about a byte of the last bytes, from the facts of `hc` and `hl`. -/
+local macro "end_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
+  not_false_eq_true, DEQUEUE_END_NUMBER, Nat.add_assoc])
+
+/-- From `o`, the code writes the excess `v`, resets the count, and returns the records. -/
+theorem spec {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
+    {v x : U256} (hfork : .shapella ≤ fork)
+    (hstatic : message.isStatic = false)
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- Memory holds the records, `size` bytes for each of the `x` requests taken.
+    (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
+    (hg : 50000 * storageGasScale fork ≤ g) :
+    Spec fork (At code message o [v, x] M g S ss returnData)
+      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
+        (setSlot (setSlot (storageOf S message.currentTarget) 0 v) 1 0) S) := by
+  have hl : ∀ i, i < 12 → o + i < code.size := fun _ h => by have := hc.size_le; omega
+  have hscale := one_le_storageGasScale fork
+  change Spec fork (At code message (o + 0) _ _ _ _ _ _) _
+  end_step
+  end_step
+  refine sstore_then (Nat.le_trans (by decide) hfork) (by end_code) (by end_code) hstatic hacc
+    (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
+  end_step
+  end_step
+  refine sstore_then (Nat.le_trans (by decide) hfork) (by end_code) (by end_code) hstatic hacc₁
+    (by omega) fun S₂ hw₂ _ g₂ ss₂ hg₂ _ => ?_
+  end_step
+  end_step
+  end_step
+  have hle : extendMemory M.size [((0 : U256), mul (BitVec.ofNat 256 size) x)] = ⟨0, 0⟩ :=
+    extendMemory_of_le (by simpa using hM)
+  refine Spec.consequence («return» (by end_code) (by end_code)
+    (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
+  rintro evm ⟨-, herr, hout, -, hst, -⟩
+  refine ⟨by simpa using herr, ?_, ?_⟩
+  · rw [hout, hle]
+    dsimp only
+    rw [memoryExtend_zero]
+    rfl
+  · rw [hst]
+    have hw := WritesStorage.trans hw₁ hw₂
+    rw [show storageOf S₁ message.currentTarget = _ from funext hw₁.1] at hw
+    exact hw
+
+end DequeueEndCode
+
 /-- A code holds the end of the system call from the offset `o`. -/
 structure DequeueTailCode (code : ByteArray) (o target size : Nat) : Prop where
   -- The bytes lie inside the code, and each jump destination fits in two bytes.
@@ -35,23 +263,19 @@ structure DequeueTailCode (code : ByteArray) (o target size : Nat) : Prop where
   byte : ∀ i (h : o + i < code.size), i < 113 → i ≠ 7 → i ≠ 8 → i ≠ 15 → i ≠ 16 → i ≠ 69 →
     i ≠ 70 → i ≠ 79 → i ≠ 85 → i ≠ 86 → i ≠ 92 → i ≠ 93 → i ≠ 98 → i ≠ 109 →
     code[o + i] = NatCode.natByte DEQUEUE_TAIL_NUMBER 113 i
-  -- The slot 2 twice, the slot 3, the inhibitor, and the slot 1 twice.
+  -- The first 30 bytes move the head of the queue.
+  head : DequeueHeadCode code o
+  -- The last 12 bytes write the excess, reset the count, and return the records.
+  finish : DequeueEndCode code (o + 101) size
+  -- The inhibitor, and the slot 1.
   --
   -- The bytes fix them; the step tactic reads them as words.
-  push11 : pushData code (o + 11) 1 = BitVec.ofNat 256 2
-  push22 : pushData code (o + 22) 1 = BitVec.ofNat 256 2
-  push26 : pushData code (o + 26) 1 = BitVec.ofNat 256 3
   push33 : pushData code (o + 33) 32 = BitVec.ofNat 256 (2 ^ 256 - 1)
   push75 : pushData code (o + 75) 1 = BitVec.ofNat 256 1
-  push105 : pushData code (o + 105) 1 = BitVec.ofNat 256 1
-  -- The jumps land at `o` plus 18, 29, 74, 95 and 101.
-  push6 : pushData code (o + 6) 2 = BitVec.ofNat 256 (o + 18)
-  push14 : pushData code (o + 14) 2 = BitVec.ofNat 256 (o + 29)
+  -- The other jumps land at `o` plus 74, 95 and 101.
   push68 : pushData code (o + 68) 2 = BitVec.ofNat 256 (o + 74)
   push84 : pushData code (o + 84) 2 = BitVec.ofNat 256 (o + 95)
   push91 : pushData code (o + 91) 2 = BitVec.ofNat 256 (o + 101)
-  dest18 : isValidJumpDest (validJumpDestinations code) (o + 18) = true
-  dest29 : isValidJumpDest (validJumpDestinations code) (o + 29) = true
   dest74 : isValidJumpDest (validJumpDestinations code) (o + 74) = true
   dest95 : isValidJumpDest (validJumpDestinations code) (o + 95) = true
   dest101 : isValidJumpDest (validJumpDestinations code) (o + 101) = true
@@ -60,7 +284,6 @@ structure DequeueTailCode (code : ByteArray) (o target size : Nat) : Prop where
   -- Each is one byte.
   push78 : pushData code (o + 78) 1 = BitVec.ofNat 256 target
   push97 : pushData code (o + 97) 1 = BitVec.ofNat 256 target
-  push108 : pushData code (o + 108) 1 = BitVec.ofNat 256 size
   target_lt : target < 256
   size_lt : size < 256
 
@@ -123,54 +346,14 @@ theorem jump_to {pc k : Nat} {rest : List U256} {memory : ByteArray} {gas : Nat}
 
 set_option hygiene false in
 /-- Runs one step of the end, reading its bytes from the facts of `hc` and `hl`. -/
-local macro "tail_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push11, hc.push22,
-  hc.push26, hc.push33, hc.push75, hc.push105, hc.push6, hc.push14, hc.push68, hc.push84,
-  hc.push91, hc.push78, hc.push97, hc.push108, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
-  DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
+local macro "tail_step" : tactic => `(tactic| evm_step [hc.byte, hl, hc.push33, hc.push75,
+  hc.push68, hc.push84, hc.push91, hc.push78, hc.push97, ne_eq,
+  Nat.reduceEqDiff, not_false_eq_true, DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
 
 set_option hygiene false in
 /-- Proves a fact about a byte of the end, from the facts of `hc` and `hl`. -/
 local macro "tail_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, DEQUEUE_TAIL_NUMBER, Nat.add_assoc])
-
-/-- From `o + 101`, the code writes the excess `v`, resets the count, and returns the records. -/
-theorem spec_end {S : TransactionState} {ss : Substate} {M : ByteArray} {g : Nat}
-    {v x : U256} (hfork : .shapella ≤ fork)
-    (hstatic : message.isStatic = false)
-    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    -- Memory holds the records, `size` bytes for each of the `x` requests taken.
-    (hM : (mul (BitVec.ofNat 256 size) x).toNat ≤ M.size)
-    (hg : 50000 * storageGasScale fork ≤ g) :
-    Spec fork (At code message (o + 101) [v, x] M g S ss returnData)
-      (Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
-        (setSlot (setSlot (storageOf S message.currentTarget) 0 v) 1 0) S) := by
-  have hl : ∀ i, i < 113 → o + i < code.size := fun _ h => hc.lt_size h
-  have hscale := one_le_storageGasScale fork
-  tail_step
-  tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-    (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
-  tail_step
-  tail_step
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc₁
-    (by omega) fun S₂ hw₂ _ g₂ ss₂ hg₂ _ => ?_
-  tail_step
-  tail_step
-  tail_step
-  have hle : extendMemory M.size [((0 : U256), mul (BitVec.ofNat 256 size) x)] = ⟨0, 0⟩ :=
-    extendMemory_of_le (by simpa using hM)
-  refine Spec.consequence («return» (by tail_code) (by tail_code)
-    (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
-  rintro evm ⟨-, herr, hout, -, hst, -⟩
-  refine ⟨by simpa using herr, ?_, ?_⟩
-  · rw [hout, hle]
-    dsimp only
-    rw [memoryExtend_zero]
-    rfl
-  · rw [hst]
-    have hw := WritesStorage.trans hw₁ hw₂
-    rw [show storageOf S₁ message.currentTarget = _ from funext hw₁.1] at hw
-    exact hw
 
 /-- From `o + 74`, the code computes the new excess from the previous excess `p` and the count.
 
@@ -239,7 +422,7 @@ theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p :
     tail_step
     rw [hsub (by omega)]
     simp only [hgt, ite_true]
-    exact Spec.consequence (hc.spec_end hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
+    exact Spec.consequence (hc.finish.spec hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
       (post _)
   · have hz : greaterThan (BitVec.ofNat 256 (p + n)) (BitVec.ofNat 256 target) = 0 := by
       simp [greaterThan, Nat.mod_eq_of_lt hp, Nat.mod_eq_of_lt (by omega : target < 2 ^ 256),
@@ -254,7 +437,7 @@ theorem spec_count {S : TransactionState} {ss : Substate} {M : ByteArray} {g p :
     refine Triple.seq (hc.jump_to (k := 101) (by decide) hc.dest101 (by tail_code)
       (by tail_code) (by omega)) ?_
     simp only [hgt, ite_false]
-    exact Spec.consequence (hc.spec_end hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
+    exact Spec.consequence (hc.finish.spec hfork hstatic hacc₁ hM (by omega)) (fun _ h => h)
       (post _)
 
 /-- From `o + 29`, the code updates the excess for the target per block, and resets the count.
@@ -358,7 +541,6 @@ theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max 
         BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData)
       (Returned message.currentTarget M (size * numDequeued max r) (afterDequeue max target r)
         S) := by
-  have hl : ∀ i, i < 113 → o + i < code.size := fun _ h => hc.lt_size h
   have hscale := one_le_storageGasScale fork
   obtain ⟨hht, hex⟩ := hb
   have hc2 : numDequeued max r ≤ max := Nat.min_le_right _ _
@@ -371,92 +553,25 @@ theorem spec_head {S : TransactionState} {ss : Substate} {M : ByteArray} {g max 
   have hsz := hc.size_lt
   generalize hc' : numDequeued max r = c at hc2 hle hMs ⊢
   have hcm : size * c < 2 ^ 256 := Nat.lt_of_le_of_lt (Nat.mul_le_mul_left size hc2) hmax
-  have hnh : add (r 2) (BitVec.ofNat 256 c) = BitVec.ofNat 256 ((r 2).toNat + c) := by
-    apply BitVec.eq_of_toNat_eq
-    simp only [add, BitVec.toNat_add, BitVec.toNat_ofNat]
-    rw [Nat.mod_eq_of_lt (by omega : c < 2 ^ 256), Nat.mod_eq_of_lt (by omega)]
   have hmul : (mul (BitVec.ofNat 256 size) (BitVec.ofNat 256 c)).toNat = size * c := by
     simp only [mul, BitVec.toNat_mul, BitVec.toNat_ofNat]
     rw [Nat.mod_eq_of_lt (by omega : c < 2 ^ 256), Nat.mod_eq_of_lt (by omega : size < 2 ^ 256)]
     exact Nat.mod_eq_of_lt hcm
   have hM : (mul (BitVec.ofNat 256 size) (BitVec.ofNat 256 c)).toNat ≤ M.size := by
     rw [hmul]; exact hMs
-  have hr0 : ∀ F : U256 → U256, F 0 = r 0 → F 1#256 = r 1 →
-      previousExcess (F 0) + (F 1#256).toNat < 2 ^ 256 := fun F h0 h1 => by
-    rw [h0, h1]; exact hex
-  change Spec fork (At code message (o + 0) _ _ _ _ _ _) _
-  tail_step
-  tail_step
-  tail_step
-  rw [hnh]
-  tail_step
-  tail_step
-  tail_step
-  tail_step
-  have heqv : r 3 = BitVec.ofNat 256 ((r 2).toNat + c) ↔ (r 2).toNat + c = (r 3).toNat := by
-    constructor
-    · intro e
-      have := congrArg BitVec.toNat e
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at this
-      omega
-    · intro e
-      apply BitVec.eq_of_toNat_eq
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-      omega
-  by_cases hnt : (r 2).toNat + c = (r 3).toNat
-  · have hz : equal (r 3) (BitVec.ofNat 256 ((r 2).toNat + c)) ≠ 0 := by
-      rw [equal, ite_eq_left (heqv.mpr hnt)]
-      decide
-    refine Triple.seq (hc.jumpi_to (k := 18) (by decide) hc.dest18 (by tail_code)
-      (by tail_code) hz (by omega)) ?_
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-      (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
-    tail_step
-    tail_step
-    refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic
-      hacc₁ (by omega) fun S₂ hw₂ hacc₂ g₂ ss₂ hg₂ _ => ?_
-    have eF : storageOf S₂ message.currentTarget = setSlot (setSlot r 2 0) 3 0 := by
-      rw [funext hw₂.1, funext hw₁.1, hr]
-      rfl
-    refine Spec.consequence (hc.spec_excess hfork hstatic hacc₂
-      (hr0 _ (by rw [eF]; simp [setSlot]) (by rw [eF]; simp [setSlot])) hM (by omega))
-      (fun _ h => h) fun evm h => ?_
-    obtain ⟨h1, h2, h3⟩ := h
-    refine ⟨h1, by rw [h2, hmul], ?_⟩
-    have hw := WritesStorage.trans (WritesStorage.trans hw₁ hw₂) h3
-    rw [eF, deq_store max target r (setSlot (setSlot r 2 0) 3 0)
-      (by rw [hc', ite_eq_left hnt])] at hw
-    exact hw
-  · have hz : equal (r 3) (BitVec.ofNat 256 ((r 2).toNat + c)) = 0 := by
-      simp only [equal]
-      rw [ite_eq_right_iff]
-      exact fun e => absurd (heqv.mp e) hnt
-    tail_step
-    tail_step
-    tail_step
-    refine sstore_then (Nat.le_trans (by decide) hfork) (by tail_code) (by tail_code) hstatic hacc
-      (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
-    tail_step
-    refine Triple.seq (hc.jump_to (k := 29) (by decide) hc.dest29 (by tail_code)
-      (by tail_code) (by omega)) ?_
-    have eF : storageOf S₁ message.currentTarget =
-        setSlot r 2 (BitVec.ofNat 256 ((r 2).toNat + c)) := by
-      rw [funext hw₁.1, hr]
-      rfl
-    refine Spec.consequence (hc.spec_excess hfork hstatic hacc₁
-      (hr0 _ (by rw [eF]; simp [setSlot]) (by rw [eF]; simp [setSlot])) hM (by omega))
-      (fun _ h => h) fun evm h => ?_
-    obtain ⟨h1, h2, h3⟩ := h
-    refine ⟨h1, by rw [h2, hmul], ?_⟩
-    have hw := WritesStorage.trans hw₁ h3
-    rw [eF, deq_store max target r (setSlot r 2 (BitVec.ofNat 256 ((r 2).toNat + c)))
-      (by rw [hc', ite_eq_right hnt])] at hw
-    exact hw
+  -- The move of the head keeps the excess and the count.
+  refine hc.head.move_then hfork hstatic hacc hr hle (by omega)
+    fun S' g' ss' hw hacc' hg' _ => ?_
+  have eF : storageOf S' message.currentTarget = afterHead r c := funext hw.1
+  have h0 : afterHead r c 0 = r 0 := by unfold afterHead; split <;> simp [setSlot]
+  have h1 : afterHead r c 1#256 = r 1 := by unfold afterHead; split <;> simp [setSlot]
+  refine Spec.consequence (hc.spec_excess hfork hstatic hacc'
+    (by rw [eF, h0, h1]; exact hex) hM (by omega)) (fun _ h => h) fun evm h => ?_
+  obtain ⟨h1, h2, h3⟩ := h
+  refine ⟨h1, by rw [h2, hmul], ?_⟩
+  have hw' := WritesStorage.trans hw h3
+  rw [eF, deq_store max target r (afterHead r c) (by rw [hc']; rfl)] at hw'
+  exact hw'
 
 end DequeueTailCode
 

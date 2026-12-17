@@ -1,15 +1,15 @@
 module
 
-public import EthLib.Execution.Proofs.Blocks.SystemCall.FeePath
+public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 
 /-!
 # Proofs: the start of the system call of a request contract
 
-The codes of EIP-7002 and EIP-7251 start their system call with the same 23 bytes, at two offsets.
+The codes of EIP-7002, EIP-7251 and EIP-8282 start their system call with the same 23 bytes.
 
 Those bytes read the tail and the head of the queue, and take at most the maximum of requests.
 
-One theorem proves the system call for every code that holds these bytes and the fee path.
+One theorem proves the system call for every code that holds these bytes and the caller check.
 -/
 
 @[expose] public section
@@ -74,9 +74,8 @@ local macro "start_code" : tactic => `(tactic| evm_code [hstart.byte, hl', ne_eq
 
 /-- A call from the system address takes requests from the queue, from the start of the code.
 
-The code holds the fee path, whose call of the system address jumps to the start at `system`. -/
-theorem spec_dequeue {system revert rest : Nat}
-    (hfee : FeePathCode c.code system c.feeFraction revert c.inputSize)
+The caller check of the code jumps to the start at `system` for the system address. -/
+theorem spec_dequeue {system rest : Nat} (hsys : SystemJumpCode c.code 1 system)
     (hstart : DequeueStartCode c.code system c.maxPerBlock)
     -- From the head of the loop at `system + 22`, the code takes the requests and ends the call.
     --
@@ -88,8 +87,7 @@ theorem spec_dequeue {system revert rest : Nat}
           BitVec.ofNat 256 (numDequeued c.maxPerBlock r), r 2, r 3] .empty g S ss returnData)
         fun evm => evm.error = none ∧
           evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
-          WritesStorage message.currentTarget (afterDequeue c.maxPerBlock c.targetPerBlock r) S
-            evm.state)
+          WritesStorage message.currentTarget (c.after message.data r) S evm.state)
     (hfork : .shapella ≤ fork) (hcaller : message.caller = SYSTEM_ADDRESS)
     -- The account of the contract exists, and its counters meet the bounds of the queue.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
@@ -101,10 +99,9 @@ theorem spec_dequeue {system revert rest : Nat}
       -- The frame stops with no error, and returns the records of the requests it takes.
       evm.error = none ∧
       evm.output = dequeued c.maxPerBlock c.record (storageOf state message.currentTarget) ∧
-      -- The state holds the storage after the requests are taken, and keeps the rest.
+      -- The state holds the storage after the call with its input, and keeps the rest.
       WritesStorage message.currentTarget
-        (afterDequeue c.maxPerBlock c.targetPerBlock (storageOf state message.currentTarget))
-        state evm.state := by
+        (c.after message.data (storageOf state message.currentTarget)) state evm.state := by
   have hscale := one_le_storageGasScale fork
   -- The gas of the rest of the call as one number, so that each bound on gas is linear.
   have hgas' : rest * storageGasScale fork + 5000 ≤ gas := by
@@ -113,9 +110,8 @@ theorem spec_dequeue {system revert rest : Nat}
     omega
   generalize rest * storageGasScale fork = R at hgas' hrest
   clear hgas
-  have hb := hfee.byte
-  have hl : ∀ i, i < 143 → i < c.code.size := fun _ h => hfee.lt_size h
-  have hsys := hfee.system_lt
+  have hl : ∀ i, i < 26 → i < c.code.size := fun _ h => by have := hsys.size_le; omega
+  have hsl := hsys.system_lt
   have hmax := hstart.max_lt
   have hdl := hstart.dest_lt
   have hl' : ∀ i, i < 23 → system + i < c.code.size := fun _ h => by
@@ -126,24 +122,19 @@ theorem spec_dequeue {system revert rest : Nat}
   rw [hr] at hb'
   obtain ⟨hht, hex⟩ := hb'
   have ht := (r 3).isLt
-  -- The caller check of the fee path, from byte 0 to the JUMPI at byte 25.
-  evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
-    FEE_PATH_NUMBER]
-  evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
-    FEE_PATH_NUMBER]
-  evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
-    FEE_PATH_NUMBER]
+  -- The caller check, from byte 0 to the JUMPI at byte 25.
+  evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.byte23, hsys.push1, hsys.push23]
+  evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.byte23, hsys.push1, hsys.push23]
+  evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.byte23, hsys.push1, hsys.push23]
   rw [hcaller, equal_SYSTEM_ADDRESS_self]
-  evm_step [hb, hl, hfee.push1, hfee.push23, ne_eq, Nat.reduceEqDiff, not_false_eq_true,
-    FEE_PATH_NUMBER]
+  evm_step [hl, hsys.byte0, hsys.byte1, hsys.byte22, hsys.byte23, hsys.push1, hsys.push23]
   -- The caller is the system address, so the JUMPI at byte 25 lands at `system`.
   have hsw : (BitVec.ofNat 256 system).toNat = system := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   have hj := jumpi_taken (fork := fork) (message := message) (memory := .empty) (state := state)
     (substate := substate) (returnData := returnData) (rest := [])
     (destination := BitVec.ofNat 256 system) (condition := 1) (gas := gas - 11) (hl 25 (by decide))
-    (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER])
-    (by omega) (by decide) (by rw [hsw]; exact hfee.dest_system)
+    hsys.jumpi (by omega) (by decide) (by rw [hsw]; exact hsys.dest_system)
   rw [hsw] at hj
   refine Triple.seq hj ?_
   change Spec fork (At c.code message (system + 0) _ _ _ _ _ _) _
@@ -174,12 +165,11 @@ theorem spec_dequeue {system revert rest : Nat}
   -- The reads of the two slots keep the storage and the rest of the state.
   have post : ∀ evm : Evm fork Nat,
       (evm.error = none ∧ evm.output = taken c.record r (numDequeued c.maxPerBlock r) ∧
-      WritesStorage message.currentTarget (afterDequeue c.maxPerBlock c.targetPerBlock r)
+      WritesStorage message.currentTarget (c.after message.data r)
         ((state.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
           ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) evm.state) →
       evm.error = none ∧ evm.output = dequeued c.maxPerBlock c.record r ∧
-        WritesStorage message.currentTarget (afterDequeue c.maxPerBlock c.targetPerBlock r)
-          state evm.state :=
+        WritesStorage message.currentTarget (c.after message.data r) state evm.state :=
     fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, WritesStorage.trans (WritesStorage.trans
       (WritesStorage.recordStorageRead message.currentTarget state message.currentTarget
         (U256.toBeBytes 3#256))

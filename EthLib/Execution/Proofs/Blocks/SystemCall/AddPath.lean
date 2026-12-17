@@ -9,7 +9,7 @@ From byte 143, the codes of EIP-7002 and EIP-7251 store a request and log it.
 
 Their bytes differ only in the number of words of the input, and in its size.
 
-The lemmas here run those bytes once, for any number of words.
+The lemmas here run those bytes once, for any number of words and at any offset.
 -/
 
 @[expose] public section
@@ -31,7 +31,7 @@ def requestWordsOf (n : Nat) (caller : Address) (input : ByteArray) : List U256 
 def requestLog (caller : Address) (input : ByteArray) : ByteArray :=
   (wordBytes caller.toU256).extract 12 32 ++ input
 
-/-- The 32 bytes from byte 143, with 0 for the number of slots of a request at byte 157.
+/-- The 32 bytes that start the add path, with 0 for the number of slots of a request at byte 14.
 
 They count the request, read the tail, store the caller, and store the first word of the input. -/
 def ADD_HEAD_NUMBER : Nat :=
@@ -50,36 +50,40 @@ def ADD_LAST_NUMBER : Nat := 0x6000359055
 The bytes 7 and 13 hold the size of the input and the size of the log, and are 0 here. -/
 def ADD_LOG_NUMBER : Nat := 0x3360601b5f5260005f60143760005fa060010160035500
 
-/-- The bytes of a code from byte 143 add a request of `n` input words and `size` input bytes.
+/-- The bytes of a code from byte `o + 143` add a request of `n` input words and `size` bytes.
+
+The EIP-7002 and EIP-7251 contracts hold them at `o = 0`, and the builder exit contract at 22.
 
 Each offset of a word is one byte, so `n` is at most 8. -/
-structure AddPathCode (code : ByteArray) (n size : Nat) : Prop where
+structure AddPathCode (code : ByteArray) (o n size : Nat) : Prop where
   -- The input has at least two words, and the size of its log fits in one byte.
   two_le : 2 ≤ n
   log_lt : 20 + size < 256
-  size_le : 180 + 8 * (n - 2) + 23 ≤ code.size
+  size_le : o + 180 + 8 * (n - 2) + 23 ≤ code.size
   -- The first 32 bytes, with the number of slots of a request, one more than the words.
-  head : ∀ i (h : i < code.size), 143 ≤ i → i < 175 → i ≠ 157 →
-    code[i] = NatCode.natByte ADD_HEAD_NUMBER 32 (i - 143)
-  push156 : pushData code 156 1 = BitVec.ofNat 256 (n + 1)
-  -- The words 1 to `n - 2`, the word `j` from byte `175 + 8 * (j - 1)`, at offset `32 * j`.
-  word : ∀ j, 1 ≤ j → j + 2 ≤ n → ∀ i (h : 175 + 8 * (j - 1) + i < code.size), i < 8 → i ≠ 1 →
-    code[175 + 8 * (j - 1) + i] = NatCode.natByte ADD_WORD_NUMBER 8 i
+  head : ∀ i (h : o + i < code.size), 143 ≤ i → i < 175 → i ≠ 157 →
+    code[o + i] = NatCode.natByte ADD_HEAD_NUMBER 32 (i - 143)
+  push156 : pushData code (o + 156) 1 = BitVec.ofNat 256 (n + 1)
+  -- The words 1 to `n - 2`, at offset `32 * j` in the input for the word `j`.
+  --
+  -- The word `j` starts at byte `o + 175 + 8 * (j - 1)`.
+  word : ∀ j, 1 ≤ j → j + 2 ≤ n → ∀ i (h : o + 175 + 8 * (j - 1) + i < code.size), i < 8 →
+    i ≠ 1 → code[o + 175 + 8 * (j - 1) + i] = NatCode.natByte ADD_WORD_NUMBER 8 i
   pushWord : ∀ j, 1 ≤ j → j + 2 ≤ n →
-    pushData code (175 + 8 * (j - 1)) 1 = BitVec.ofNat 256 (32 * j)
-  -- The last word, from byte `175 + 8 * (n - 2)`.
-  last : ∀ i (h : 175 + 8 * (n - 2) + i < code.size), i < 5 → i ≠ 1 →
-    code[175 + 8 * (n - 2) + i] = NatCode.natByte ADD_LAST_NUMBER 5 i
-  pushLast : pushData code (175 + 8 * (n - 2)) 1 = BitVec.ofNat 256 (32 * (n - 1))
-  -- The log, from byte `180 + 8 * (n - 2)`, with the size of the input and of the log.
-  log : ∀ i (h : 180 + 8 * (n - 2) + i < code.size), i < 23 → i ≠ 7 → i ≠ 13 →
-    code[180 + 8 * (n - 2) + i] = NatCode.natByte ADD_LOG_NUMBER 23 i
-  pushSize : pushData code (180 + 8 * (n - 2) + 6) 1 = BitVec.ofNat 256 size
-  pushLog : pushData code (180 + 8 * (n - 2) + 12) 1 = BitVec.ofNat 256 (20 + size)
+    pushData code (o + 175 + 8 * (j - 1)) 1 = BitVec.ofNat 256 (32 * j)
+  -- The last word, from byte `o + 175 + 8 * (n - 2)`.
+  last : ∀ i (h : o + 175 + 8 * (n - 2) + i < code.size), i < 5 → i ≠ 1 →
+    code[o + 175 + 8 * (n - 2) + i] = NatCode.natByte ADD_LAST_NUMBER 5 i
+  pushLast : pushData code (o + 175 + 8 * (n - 2)) 1 = BitVec.ofNat 256 (32 * (n - 1))
+  -- The log, from byte `o + 180 + 8 * (n - 2)`, with the size of the input and of the log.
+  log : ∀ i (h : o + 180 + 8 * (n - 2) + i < code.size), i < 23 → i ≠ 7 → i ≠ 13 →
+    code[o + 180 + 8 * (n - 2) + i] = NatCode.natByte ADD_LOG_NUMBER 23 i
+  pushSize : pushData code (o + 180 + 8 * (n - 2) + 6) 1 = BitVec.ofNat 256 size
+  pushLog : pushData code (o + 180 + 8 * (n - 2) + 12) 1 = BitVec.ofNat 256 (20 + size)
 
 namespace AddPathCode
 
-variable {code : ByteArray} {n size : Nat} {fork : Fork} {message : Message fork}
+variable {code : ByteArray} {o n size : Nat} {fork : Fork} {message : Message fork}
   {returnData : ByteArray}
 
 /-- The storage after the count and the first `k` words of a request are stored, from `read`. -/
@@ -179,40 +183,40 @@ theorem toNat_pushData_one_lt (code : ByteArray) (pc : Nat) :
   omega
 
 /-- A request has at most eight input words, since the offset of each word fits in a byte. -/
-theorem le_eight (hc : AddPathCode code n size) : n ≤ 8 := by
+theorem le_eight (hc : AddPathCode code o n size) : n ≤ 8 := by
   -- From ten words on, the word 8 is a middle word, whose offset 256 is no byte.
   have h9 : n ≤ 9 := by
     refine Nat.le_of_not_lt fun h => ?_
     have h8 := hc.pushWord 8 (by decide) (by omega)
-    have := toNat_pushData_one_lt code (175 + 8 * (8 - 1))
+    have := toNat_pushData_one_lt code (o + 175 + 8 * (8 - 1))
     rw [h8] at this
     simp at this
   -- At nine words, the last word has that offset.
-  have := toNat_pushData_one_lt code (175 + 8 * (n - 2))
+  have := toNat_pushData_one_lt code (o + 175 + 8 * (n - 2))
   rw [hc.pushLast, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at this
   omega
 
 set_option hygiene false in
 /-- Runs one step of the first 32 bytes, from the facts of the code. -/
 local macro "head_step" : tactic => `(tactic| evm_step [hc.head, hl, pushData_one, ne_eq,
-  Nat.reduceEqDiff, Nat.reduceLeDiff, not_false_eq_true, ADD_HEAD_NUMBER])
+  Nat.reduceEqDiff, Nat.reduceLeDiff, not_false_eq_true, ADD_HEAD_NUMBER, Nat.add_assoc])
 
 set_option hygiene false in
-/-- Runs the PUSH1 of the number of slots of a request, at byte 156. -/
+/-- Runs the PUSH1 of the number of slots of a request, at byte `o + 156`. -/
 local macro "slots_step" : tactic => `(tactic| evm_step [hc.head, hl, hc.push156, ne_eq,
-  Nat.reduceEqDiff, Nat.reduceLeDiff, not_false_eq_true, ADD_HEAD_NUMBER])
+  Nat.reduceEqDiff, Nat.reduceLeDiff, not_false_eq_true, ADD_HEAD_NUMBER, Nat.add_assoc])
 
 set_option hygiene false in
 /-- Proves a fact about a byte of the first 32 bytes, from the facts of the code. -/
 local macro "head_code" : tactic => `(tactic| evm_code [hc.head, hl, ne_eq, Nat.reduceEqDiff,
-  Nat.reduceLeDiff, not_false_eq_true, ADD_HEAD_NUMBER])
+  Nat.reduceLeDiff, not_false_eq_true, ADD_HEAD_NUMBER, Nat.add_assoc])
 
-/-- From byte 143, the code counts the request, stores the caller and the first word of the input.
+/-- From byte `o + 143`, the code counts the request, stores the caller and the first input word.
 
-It reaches byte 175 with the slot of the next word and the tail.
+It reaches byte `o + 175` with the slot of the next word and the tail.
 
 It spends at most 72,200 gas, five times that from Glamsterdam. -/
-theorem head_then (hc : AddPathCode code n size) {S : TransactionState} {ss : Substate}
+theorem head_then (hc : AddPathCode code o n size) {S : TransactionState} {ss : Substate}
     {g : Nat} {Q : Evm fork Nat → Prop}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
@@ -222,12 +226,12 @@ theorem head_then (hc : AddPathCode code n size) {S : TransactionState} {ss : Su
           (storageOf S message.currentTarget) 2) S S' →
       (S'.getAccountOptional message.currentTarget).isSome = true →
       g ≤ g' + 72200 * storageGasScale fork → ss'.logs = ss.logs →
-      Spec fork (At code message 175
+      Spec fork (At code message (o + 175)
         [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) + BitVec.ofNat 256 2,
           storageOf S message.currentTarget 3] .empty g' S' ss' returnData) Q) :
-    Spec fork (At code message 143 [] .empty g S ss returnData) Q := by
+    Spec fork (At code message (o + 143) [] .empty g S ss returnData) Q := by
   have hscale := one_le_storageGasScale fork
-  have hl : ∀ i, i < 203 → i < code.size := fun i h => by have := hc.size_le; omega
+  have hl : ∀ i, i < 203 → o + i < code.size := fun i h => by have := hc.size_le; omega
   head_step
   refine sload_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) (by omega)
     fun g0 ss0 hg0 hl0 => ?_
@@ -308,12 +312,12 @@ set_option hygiene false in
 local macro "word_code" : tactic => `(tactic| evm_code [hw, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, ADD_WORD_NUMBER, Nat.add_assoc])
 
-/-- From byte `175 + 8 * (j - 1)`, the code stores the word `j` of the input.
+/-- From byte `o + 175 + 8 * (j - 1)`, the code stores the word `j` of the input.
 
 It goes to the slot `j + 1` of the request.
 
 It reaches the block of the next word, for at most 22,200 gas, five times that from Glamsterdam. -/
-theorem word_then (hc : AddPathCode code n size) {j : Nat} (hj1 : 1 ≤ j) (hj2 : j + 2 ≤ n)
+theorem word_then (hc : AddPathCode code o n size) {j : Nat} (hj1 : 1 ≤ j) (hj2 : j + 2 ≤ n)
     {S S' : TransactionState} {ss ss' : Substate} {g g' : Nat} {Q : Evm fork Nat → Prop}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
@@ -327,11 +331,11 @@ theorem word_then (hc : AddPathCode code n size) {j : Nat} (hj1 : 1 ≤ j) (hj2 
           (storageOf S message.currentTarget) (j + 2)) S S'' →
       (S''.getAccountOptional message.currentTarget).isSome = true →
       g ≤ g'' + storageGasScale fork * (50000 + 22200 * (j + 1)) → ss''.logs = ss.logs →
-      Spec fork (At code message (175 + 8 * j)
+      Spec fork (At code message (o + 175 + 8 * j)
         [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) +
           BitVec.ofNat 256 (j + 2), storageOf S message.currentTarget 3] .empty g'' S'' ss''
           returnData) Q) :
-    Spec fork (At code message (175 + 8 * (j - 1))
+    Spec fork (At code message (o + 175 + 8 * (j - 1))
       [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) +
         BitVec.ofNat 256 (j + 1), storageOf S message.currentTarget 3] .empty g' S' ss'
         returnData) Q := by
@@ -347,19 +351,19 @@ theorem word_then (hc : AddPathCode code n size) {j : Nat} (hj1 : 1 ≤ j) (hj2 
     omega
   have h9 := hc.le_eight
   have hw := hc.word j hj1 hj2
-  have hpw : pushData code (175 + 8 * (j - 1) + 0) 1 = BitVec.ofNat 256 (32 * j) :=
+  have hpw : pushData code (o + 175 + 8 * (j - 1) + 0) 1 = BitVec.ofNat 256 (32 * j) :=
     hc.pushWord j hj1 hj2
-  have hl : ∀ i, i < 8 → 175 + 8 * (j - 1) + i < code.size := fun i h => by
+  have hl : ∀ i, i < 8 → o + 175 + 8 * (j - 1) + i < code.size := fun i h => by
     have := hc.size_le
     omega
   have h32 : (BitVec.ofNat 256 (32 * j)).toNat = 32 * j := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  rw [show 175 + 8 * j = 175 + 8 * (j - 1) + 8 by omega] at next
-  generalize 175 + 8 * (j - 1) = o at hw hpw hl next ⊢
-  rw [← Nat.add_zero o]
+  rw [show o + 175 + 8 * j = o + 175 + 8 * (j - 1) + 8 by omega] at next
+  generalize o + 175 + 8 * (j - 1) = p at hw hpw hl next ⊢
+  rw [← Nat.add_zero p]
   offset_step
   word_step
-  rw [show pushData code (o + 0) 1 = BitVec.ofNat 256 (32 * j) from hpw, h32]
+  rw [show pushData code (p + 0) 1 = BitVec.ofNat 256 (32 * j) from hpw, h32]
   word_step
   refine sstore_then (Nat.le_trans (by decide) hfork) (by word_code) (by word_code) hstatic hacc
     (by omega) fun S1 hw1 hacc1 g1 ss1 hg1 hl1 => ?_
@@ -403,10 +407,10 @@ set_option hygiene false in
 local macro "log_code" : tactic => `(tactic| evm_code [hlg, hl2, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, ADD_LOG_NUMBER, Nat.add_assoc])
 
-/-- From byte `175 + 8 * (n - 2)`, the code stores the last word, logs the request and stops.
+/-- From byte `o + 175 + 8 * (n - 2)`, the code stores the last word, logs the request and stops.
 
 The tail grows by one, and the request is added. -/
-theorem last_then (hc : AddPathCode code n size) {S S' : TransactionState} {ss ss' : Substate}
+theorem last_then (hc : AddPathCode code o n size) {S S' : TransactionState} {ss ss' : Substate}
     {g g' : Nat} (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false) (hsize : message.data.size = size)
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g)
@@ -416,7 +420,7 @@ theorem last_then (hc : AddPathCode code n size) {S S' : TransactionState} {ss s
     (hacc : (S'.getAccountOptional message.currentTarget).isSome = true)
     (hg : g ≤ g' + storageGasScale fork * (50000 + 22200 * (n - 1)))
     (hlogs : ss'.logs = ss.logs) :
-    Spec fork (At code message (175 + 8 * (n - 2))
+    Spec fork (At code message (o + 175 + 8 * (n - 2))
       [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) + BitVec.ofNat 256 n,
         storageOf S message.currentTarget 3] .empty g' S' ss' returnData) fun evm =>
       Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
@@ -432,26 +436,26 @@ theorem last_then (hc : AddPathCode code n size) {S S' : TransactionState} {ss s
     exact Nat.mul_le_mul_left _ (by omega)
   have hls := hc.log_lt
   have hw := hc.last
-  have hpw : pushData code (175 + 8 * (n - 2) + 0) 1 = BitVec.ofNat 256 (32 * (n - 1)) :=
+  have hpw : pushData code (o + 175 + 8 * (n - 2) + 0) 1 = BitVec.ofNat 256 (32 * (n - 1)) :=
     hc.pushLast
   have hlg := hc.log
   have hps := hc.pushSize
   have hpl := hc.pushLog
-  have hl : ∀ i, i < 5 → 175 + 8 * (n - 2) + i < code.size := fun i h => by
+  have hl : ∀ i, i < 5 → o + 175 + 8 * (n - 2) + i < code.size := fun i h => by
     have := hc.size_le
     omega
-  have hl2 : ∀ i, i < 23 → 180 + 8 * (n - 2) + i < code.size := fun i h => by
+  have hl2 : ∀ i, i < 23 → o + 180 + 8 * (n - 2) + i < code.size := fun i h => by
     have := hc.size_le
     omega
   have h32 : (BitVec.ofNat 256 (32 * (n - 1))).toNat = 32 * (n - 1) := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  have ho : 175 + 8 * (n - 2) + 5 = 180 + 8 * (n - 2) + 0 := by omega
-  generalize 180 + 8 * (n - 2) = o2 at hlg hps hpl hl2 ho
-  generalize 175 + 8 * (n - 2) = o at hw hpw hl ho ⊢
-  rw [← Nat.add_zero o]
+  have ho : o + 175 + 8 * (n - 2) + 5 = o + 180 + 8 * (n - 2) + 0 := by omega
+  generalize o + 180 + 8 * (n - 2) = o2 at hlg hps hpl hl2 ho
+  generalize o + 175 + 8 * (n - 2) = p at hw hpw hl ho ⊢
+  rw [← Nat.add_zero p]
   last_step
   last_step
-  rw [show pushData code (o + 0) 1 = BitVec.ofNat 256 (32 * (n - 1)) from hpw, h32]
+  rw [show pushData code (p + 0) 1 = BitVec.ofNat 256 (32 * (n - 1)) from hpw, h32]
   last_step
   refine sstore_then (Nat.le_trans (by decide) hfork) (by last_code) (by last_code) hstatic hacc
     (by omega) fun S1 hw1 hacc1 g1 ss1 hg1 hl1 => ?_
@@ -541,7 +545,7 @@ theorem last_then (hc : AddPathCode code n size) {S S' : TransactionState} {ss s
 /-- From the block of the word `j`, the code adds the request.
 
 `k` middle words are left, the word `j` included. -/
-theorem words_then (hc : AddPathCode code n size) {S : TransactionState} {ss : Substate}
+theorem words_then (hc : AddPathCode code o n size) {S : TransactionState} {ss : Substate}
     {g : Nat} (hfork : .shapella ≤ fork)
     (hstatic : message.isStatic = false) (hsize : message.data.size = size)
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g) (k : Nat) :
@@ -550,7 +554,7 @@ theorem words_then (hc : AddPathCode code n size) {S : TransactionState} {ss : S
         (storageOf S message.currentTarget) (j + 1)) S S' →
       (S'.getAccountOptional message.currentTarget).isSome = true →
       g ≤ g' + storageGasScale fork * (50000 + 22200 * j) → ss'.logs = ss.logs →
-      Spec fork (At code message (175 + 8 * (j - 1))
+      Spec fork (At code message (o + 175 + 8 * (j - 1))
         [4 + storageOf S message.currentTarget 3 * BitVec.ofNat 256 (n + 1) +
           BitVec.ofNat 256 (j + 1), storageOf S message.currentTarget 3] .empty g' S' ss'
           returnData) fun evm =>
@@ -572,10 +576,10 @@ theorem words_then (hc : AddPathCode code n size) {S : TransactionState} {ss : S
     have h := ih (j + 1) (by omega) (by omega) S'' g'' ss'' hw' hacc' hg' hlogs'
     rwa [Nat.add_sub_cancel] at h
 
-/-- From byte 143, the code adds the request of the caller and the input.
+/-- From byte `o + 143`, the code adds the request of the caller and the input.
 
 It stores the words of the request at the tail of the queue, and logs the caller and the input. -/
-theorem spec_add (hc : AddPathCode code n size) {S : TransactionState} {ss : Substate} {g : Nat}
+theorem spec_add (hc : AddPathCode code o n size) {S : TransactionState} {ss : Substate} {g : Nat}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
     (hsize : message.data.size = size)
@@ -586,7 +590,7 @@ theorem spec_add (hc : AddPathCode code n size) {S : TransactionState} {ss : Sub
     -- From Glamsterdam, each of these budgets is five times larger.
     (hgas : 25000 * storageGasScale fork * (n + 4) ≤ g) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
-    Spec fork (At code message 143 [] .empty g S ss returnData) fun evm =>
+    Spec fork (At code message (o + 143) [] .empty g S ss returnData) fun evm =>
       Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
         (requestLog message.caller message.data) S ss evm ∧
       -- The run spends at most that gas.
