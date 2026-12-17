@@ -141,19 +141,30 @@ theorem decodeItem_of_readItem {input : ByteArray} {pos stop next : Nat} {item :
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨hNext', rfl⟩
 
-/-- What the decoder learns from a prefix, then a payload, then more bytes.
-
-The first byte is at least `0x80`, and the length bytes read back as the kind and the length. -/
+/-- What the decoder learns from a prefix, then a payload, then more bytes. -/
 theorem readItem_prefix {input : ByteArray} {pos stop : Nat} {first : UInt8}
-    {lengthBytes payload rest : List UInt8} {kind : PayloadKind} (hStop : stop ≤ input.size)
+    {lengthBytes payload rest : List UInt8} {kind : PayloadKind}
+    -- The bytes read end by the end of the input.
+    (hStop : stop ≤ input.size)
+    -- The first byte is at least `0x80`.
     (hFirst : 0x80 ≤ first)
+    -- Any bytes that start with the length bytes read back as the kind and the payload length.
     (hRead : ∀ (input : ByteArray) (pos stop : Nat) (rest : List UInt8), pos ≤ stop →
       ∀ hBound : stop ≤ input.size, (input.extract pos stop).data.toList = lengthBytes ++ rest →
       readPrefix input first pos stop = .ok (kind, lengthBytes.length, payload.length))
+    -- The bytes from `pos` to `stop` are the first byte, the length bytes, the payload, then more.
     (hInput : (input.extract pos stop).data.toList = first :: (lengthBytes ++ payload ++ rest)) :
-    pos < stop ∧ input[pos]! = first ∧ ¬ first < 0x80 ∧
+    -- A byte is left at `pos`.
+    pos < stop ∧
+      -- The byte at `pos` is `first`.
+      input[pos]! = first ∧
+      -- It is not below `0x80`.
+      ¬ first < 0x80 ∧
+      -- The length bytes after it read back as the kind and the length of the payload.
       readPrefix input first (pos + 1) stop = .ok (kind, lengthBytes.length, payload.length) ∧
+      -- The payload ends by `stop`.
       pos + 1 + lengthBytes.length + payload.length ≤ stop ∧
+      -- The bytes after the first byte and the length bytes are the payload.
       (input.extract (pos + 1 + lengthBytes.length)
         (pos + 1 + lengthBytes.length + payload.length)).data.toList = payload := by
   obtain ⟨hPos, hGet, hTail⟩ := extract_toList_eq_cons hStop hInput
@@ -167,12 +178,18 @@ theorem readItem_prefix {input : ByteArray} {pos stop : Nat} {first : UInt8}
 
 /-- A list reads back from its prefix and the encodings of its items, with any bytes after them. -/
 theorem readItem_list {input : ByteArray} {pos stop : Nat} {payload rest : List UInt8}
-    {items : List Item} {pre : ByteArray} (hStop : stop ≤ input.size)
+    {items : List Item} {pre : ByteArray}
+    -- The bytes read end by the end of the input.
+    (hStop : stop ≤ input.size)
+    -- `pre` is the prefix of a list whose payload has the length of `payload`.
     (h : lengthPrefix .list payload.length = .ok pre)
+    -- The bytes from `pos` to `stop` are the prefix, the payload, then more.
     (hInput : (input.extract pos stop).data.toList = pre.data.toList ++ payload ++ rest)
+    -- Wherever the payload sits in the input, the items read from it are `items`.
     (hItems : ∀ start, ∀ hBound : start + payload.length ≤ input.size,
       (input.extract start (start + payload.length)).data.toList = payload →
       decodeItems input start (start + payload.length) = .ok items) :
+    -- The item read at `pos` is the list of `items`, and it ends after the prefix and the payload.
     readItem input pos stop = .ok (.list items, pos + pre.size + payload.length) := by
   obtain ⟨first, lengthBytes, hPre, hFirst, hRead⟩ :=
     lengthPrefix_readPrefix .list payload.length pre h

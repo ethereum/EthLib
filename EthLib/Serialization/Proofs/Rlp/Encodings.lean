@@ -42,11 +42,19 @@ private theorem readHead_of_decodeItem {input : ByteArray} {pos stop next : Nat}
 
 /-- The splitter steps over one item whose head ends at `next`. -/
 private theorem splitItems_step {input : ByteArray} {pos stop next : Nat}
-    {bounded : stop ≤ input.size} {done : Array ByteArray} (hPos : pos < stop)
+    -- The range ends within the input.
+    {bounded : stop ≤ input.size}
+    -- `done` holds the items split so far.
+    {done : Array ByteArray}
+    -- Some byte is left before `stop`.
+    (hPos : pos < stop)
+    -- The head at `pos` reads as a byte string that ends at `next`.
     (hHead : (∃ value after within,
         readHead input pos stop bounded = .ok (.bytes value next after within))
+      -- Or it reads as a list that ends at `next`.
       ∨ ∃ start after ordered within,
         readHead input pos stop bounded = .ok (.list start next after ordered within)) :
+    -- The splitter goes on from `next`, with the bytes from `pos` to `next` added.
     splitItems input pos stop bounded done =
       splitItems input next stop bounded (done.push (input.extract pos next)) := by
   rw [splitItems, ite_eq_left hPos]

@@ -24,14 +24,23 @@ private theorem each_basic_bytes {element : Desc} {values : List Value} {parts :
 
 /-- Equal-length sequences under the same element type have aligned leaf shapes. -/
 theorem sequenceLayout_shapes {element : Desc} {left right : List Value}
+    -- The declared capacity, the two optional mixing words and the two layouts are any.
     {positions : Option Nat} {leftMixin rightMixin : Option Bytes}
     {first second : MerkleLayout}
+    -- The two sequences have one length.
     (lengths : left.length = right.length)
+    -- The element type admits every value of `left`.
     (leftFits : ∀ value ∈ left, Fits element value)
+    -- The element type admits every value of `right`.
     (rightFits : ∀ value ∈ right, Fits element value)
+    -- The sequence `left` with its mixing word is laid out as `first`.
     (laid : sequenceLayout element left positions leftMixin = .ok first)
+    -- The sequence `right` with its mixing word is laid out as `second`.
     (otherLaid : sequenceLayout element right positions rightMixin = .ok second) :
-    first.limit = second.limit ∧ first.leaves.shapes = second.leaves.shapes := by
+    -- The two layouts have one capacity, or both have none.
+    first.limit = second.limit ∧
+      -- The leaves of the two layouts have one shape.
+      first.leaves.shapes = second.leaves.shapes := by
   -- Composite elements contribute one typed position each, while basic elements share packed nodes.
   cases basic : element.isBasic with
   | false =>

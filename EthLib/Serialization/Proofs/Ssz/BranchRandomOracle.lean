@@ -173,23 +173,17 @@ theorem experimentWith_extractBranches_queryBound (depth : Nat)
       (fun t => t.isRight = true) (q + 2 * depth) :=
   experimentWith_queryBound hq (extractBranches_queryBound depth)
 
-/-- Two different leaves at one index with one root, at probability at most `Q^2 / N`.
-
-A win needs both branches to have `depth` nodes, and `N` is the number of digests.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included.
-
-The oracle cache starts empty, and the adversary's private sampling is not counted. -/
+/-- Two different leaves at one index with one root, at probability at most `Q^2 / N`. -/
 theorem prEvent_branchWins_le [SampleableType Hash32] (depth : Nat)
+    -- `adversary` is any adversary, and `Q` counts calls to the hash oracle, not its sampling.
     (adversary : OracleComp (unifSpec + HashOracle) BranchClaim) {Q : Nat}
-    -- The extraction climbs each branch with one call per node.
-    --
-    -- So it adds at most `2 * depth` calls.
+    -- The experiment makes at most `Q` calls to the hash oracle, repeats included.
     (hQ : IsQueryBoundP (experimentWith (extractBranches queryHash depth) adversary)
       (fun t => t.isRight = true) Q) :
-    -- The roots are computed with the oracle as the node hash.
+    -- The oracle cache starts empty, and the roots are computed with the oracle as the node hash.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractBranches queryHash depth) adversary)).run ∅}[BranchWins depth z.1] ≤
+      -- A win, with branches of `depth` nodes, has probability at most `Q^2 / N` for `N` digests.
       Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractBranches queryHash depth) (BranchWins depth)
@@ -265,14 +259,20 @@ def normalizedClaim (gindex : Nat) (firstLeaf : Vector UInt8 32)
     firstBranch.drop (firstBranch.length - Nat.log2 gindex), secondLeaf,
     secondBranch.drop (secondBranch.length - Nat.log2 gindex)⟩
 
-/-- Two different leaves whose normalized branches pass at one index and one root win.
-
-The depth of the claim is that of the index, and its roots are computed with SHA-256. -/
-theorem branchWins_of_isValidNormalizedMerkleBranch {gindex : Nat} (named : 2 ≤ gindex)
+/-- Two different leaves whose normalized branches pass at one index and one root win. -/
+theorem branchWins_of_isValidNormalizedMerkleBranch {gindex : Nat}
+    -- The generalized index is at least 2, so it is not the root.
+    (named : 2 ≤ gindex)
+    -- `firstLeaf`, `secondLeaf` and `root` are 32-byte nodes, and the two branches are node lists.
     {firstLeaf secondLeaf root : Vector UInt8 32}
-    {firstBranch secondBranch : List (Vector UInt8 32)} (differ : firstLeaf ≠ secondLeaf)
+    {firstBranch secondBranch : List (Vector UInt8 32)}
+    -- The two leaves differ.
+    (differ : firstLeaf ≠ secondLeaf)
+    -- The normalized branch of the first leaf passes at `gindex` against `root`.
     (first : isValidNormalizedMerkleBranch firstLeaf firstBranch gindex root = .ok true)
+    -- The normalized branch of the second leaf passes at `gindex` against `root`.
     (second : isValidNormalizedMerkleBranch secondLeaf secondBranch gindex root = .ok true) :
+    -- The normalized claim wins at the depth of the index, with roots computed with SHA-256.
     BranchWins (Nat.log2 gindex) (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
       (Nat.log2 gindex)
       (normalizedClaim gindex firstLeaf firstBranch secondLeaf secondBranch)).run :=
@@ -286,16 +286,22 @@ theorem hashTreeRootM_bytes48_queryBound (bytes : Vector UInt8 48) :
       (SszType.toValue bytes)).run (fun _ => True) 1 :=
   hashTreeRootAtM_queryBound _ _ _ (by decide +kernel)
 
-/-- A replayed root of 48 bytes caches its message, and is the answer of the table to it.
-
-It needs the table to agree with the cache. -/
+/-- A replayed root of 48 bytes caches its message, and is the answer of the table to it. -/
 theorem cached_of_hashTreeRootM_bytes48 {cache : HashOracle.QueryCache}
-    {f : QueryImpl HashOracle Id} (hf : cache.AgreesWithFn f) {bytes : Vector UInt8 48}
+    -- `f` is a full answer table for the hash oracle.
+    {f : QueryImpl HashOracle Id}
+    -- The table agrees with the cache on every cached query.
+    (hf : cache.AgreesWithFn f)
+    -- `bytes` are the 48 bytes, and `root` is the result of their root.
+    {bytes : Vector UInt8 48}
     {root : Except Err Bytes}
+    -- Replayed on the cache, with the oracle as the hash, the root of `bytes` gives `root`.
     (hrun : simulateQ cache.toPartialImpl (hashTreeRootM (Hasher.ofHash queryHash)
       (SszType.desc (Vector UInt8 48)) (SszType.toValue bytes)).run = some root) :
+    -- The cache holds the bytes padded with 16 zero bytes, with the answer of the table.
     cache ⟨bytes.toArray ++ Array.replicate 16 0⟩ =
         some (f ⟨bytes.toArray ++ Array.replicate 16 0⟩) ∧
+      -- The result is the answer of the table to that message, as a node.
       root = .ok (tableHash f ⟨bytes.toArray ++ Array.replicate 16 0⟩) := by
   have heval := cache.evalWithAnswerFn_eq_of_agreesWithFn hf _ hrun
   rw [hashTreeRootM_bytes48] at hrun heval
@@ -382,14 +388,13 @@ theorem hashTreeRootM_bytes48List {m : Type → Type} [Monad m] [LawfulMonad m]
     simp only [List.size_toArray, count, over, ↓reduceIte, ExceptT.run_lift, bind_map_left,
       bind_pure_comp]
 
-/-- The root of a vector of 48-byte vectors is the tree over their roots, with no count mixed in.
-
-It needs the sequence to have the length of the vector.
-
-It holds for a hasher in any lawful monad. -/
+/-- The root of a vector of 48-byte vectors is the tree over their roots. -/
 theorem hashTreeRootM_bytes48Vector {m : Type → Type} [Monad m] [LawfulMonad m]
+    -- The hasher, over any lawful monad, the length and the sequence of 48-byte vectors are any.
     (hasher : Hasher m) {length : Nat} {vectors : List (Vector UInt8 48)}
+    -- The sequence has the length of the vector.
     (count : vectors.length = length) :
+    -- The root of the sequence as that vector is the tree over its roots, with no count mixed in.
     (hashTreeRootM hasher (.vector (SszType.desc (Vector UInt8 48)) length)
         (.seq (vectors.map SszType.toValue))).run = (do
       -- Each vector is rooted with one hash.
@@ -446,43 +451,43 @@ theorem hashTreeRootM_bytes48List_queryBound (limit : Nat) (vectors : List (Vect
     simp only [boundedCalls]
     omega)
 
-/-- The root of a vector of 48-byte vectors makes at most `length + width - 1` oracle calls.
-
-The tree of the vector has `width` leaves, the least power of two at least `length`.
-
-A sequence of the vector's length makes one call per vector, and one per inner node at most.
-
-A sequence of another length is refused before any call.
-
-It holds for any sequence, as the count of the type bounds the calls on every value. -/
+/-- The root of a vector of 48-byte vectors makes one call per vector and per inner node at most. -/
 theorem hashTreeRootM_bytes48Vector_queryBound (length : Nat) (vectors : List (Vector UInt8 48)) :
     IsQueryBoundP (hashTreeRootM (Hasher.ofHash queryHash)
       (.vector (SszType.desc (Vector UInt8 48)) length) (.seq (vectors.map SszType.toValue))).run
+      -- Its tree has as many leaves as the least power of two at least `length`.
       (fun _ => True) (length + 2 ^ depthFor length - 1) :=
+  -- The bound of the type covers every sequence: one of another length is refused before any call.
   (hashTreeRootAtM_queryBound _ _ _ (hashBound_bytes48Sequence length).2).mono (by
     have tree := Nat.one_le_two_pow (n := depthFor length)
     simp only [boundedCalls]
     omega)
 
-/-- Two sequences of 48-byte vectors with one replayed tree root are equal, or the cache collides.
-
-The trees are over the roots of the vectors, with one depth.
-
-It needs both sequences of one length, at most the width of the trees. -/
+/-- Two sequences of 48-byte vectors with one replayed root are equal, or the cache collides. -/
 private theorem collision_or_eq_of_subtreeAtM_bytes48 {cache : HashOracle.QueryCache}
+    -- `depth` is the depth of both trees, and `first` and `second` are lists of 48-byte vectors.
     {depth : Nat} {first second : List (Vector UInt8 48)}
-    (sameLength : first.length = second.length) (fits : first.length ≤ 2 ^ depth)
+    -- The two sequences have one length.
+    (sameLength : first.length = second.length)
+    -- That length is at most `2 ^ depth`, the width of the trees.
+    (fits : first.length ≤ 2 ^ depth)
+    -- `firstRoots` and `secondRoots` hold the roots of the vectors, and `node` is the common root.
     {firstRoots secondRoots : List Bytes} {node : Bytes}
+    -- Replayed on the cache, the 16-byte-padded vectors of `first` hash to the list `firstRoots`.
     (hfirstRoots : simulateQ cache.toPartialImpl (first.mapM fun bytes =>
       (Hasher.ofHash queryHash).hash ⟨bytes.toArray ++ Array.replicate 16 0⟩) =
         some firstRoots)
+    -- Replayed on the cache, the tree of depth `depth` over `firstRoots` has the root `node`.
     (hfirst : simulateQ cache.toPartialImpl
       (subtreeAtM (Hasher.ofHash queryHash) firstRoots.toArray depth 0) = some node)
+    -- Replayed on the cache, the 16-byte-padded vectors of `second` hash to the list `secondRoots`.
     (hsecondRoots : simulateQ cache.toPartialImpl (second.mapM fun bytes =>
       (Hasher.ofHash queryHash).hash ⟨bytes.toArray ++ Array.replicate 16 0⟩) =
         some secondRoots)
+    -- Replayed on the cache, the tree of depth `depth` over `secondRoots` has the root `node`.
     (hsecond : simulateQ cache.toPartialImpl
       (subtreeAtM (Hasher.ofHash queryHash) secondRoots.toArray depth 0) = some node) :
+    -- The cache has a collision, or the two sequences are equal.
     Collision cache ∨ first = second := by
   -- A table that extends the cache fixes the value of every replayed computation.
   obtain ⟨f, hf⟩ := cache.exists_agreesWithFn
@@ -565,18 +570,25 @@ private theorem collision_or_eq_of_subtreeAtM_bytes48 {cache : HashOracle.QueryC
   · exact .inl (collision_of_cached hab hequal (cached_of_subtreeAtM hf hfirst a ha)
       (cached_of_subtreeAtM hf hsecond b hb))
 
-/-- Two different lists of 48-byte vectors with one root under the oracle expose a collision.
-
-It needs the limit below `2^256`, so that the count mixed into the root is exact. -/
+/-- Two different lists of 48-byte vectors with one root under the oracle expose a collision. -/
 theorem collision_of_hashTreeRootM_bytes48List {cache : HashOracle.QueryCache} {limit : Nat}
-    (fits : limit < 2 ^ 256) {first second : List (Vector UInt8 48)} (differ : first ≠ second)
+    -- The limit is below `2^256`, so that the count mixed into the root is exact.
+    (fits : limit < 2 ^ 256)
+    -- `first` and `second` are two lists of 48-byte vectors.
+    {first second : List (Vector UInt8 48)}
+    -- The two lists differ.
+    (differ : first ≠ second)
+    -- `root` is the common root of the two lists.
     {root : Bytes}
+    -- Replayed on the cache, the root of `first` as a list of limit `limit` is `root`.
     (hfirst : simulateQ cache.toPartialImpl (hashTreeRootM (Hasher.ofHash queryHash)
       (.list (SszType.desc (Vector UInt8 48)) limit) (.seq (first.map SszType.toValue))).run =
         some (.ok root))
+    -- Replayed on the cache, the root of `second` as a list of limit `limit` is `root`.
     (hsecond : simulateQ cache.toPartialImpl (hashTreeRootM (Hasher.ofHash queryHash)
       (.list (SszType.desc (Vector UInt8 48)) limit) (.seq (second.map SszType.toValue))).run =
         some (.ok root)) :
+    -- The cache has a collision.
     Collision cache := by
   rw [hashTreeRootM_bytes48List] at hfirst hsecond
   by_cases firstOver : limit < first.length
@@ -608,18 +620,25 @@ theorem collision_of_hashTreeRootM_bytes48List {cache : HashOracle.QueryCache} {
     (Nat.le_trans (by omega) (le_two_pow_depthFor limit)) hfirstRoots hfirstNode hsecondRoots
     hsecondNode).elim id fun same => absurd same differ
 
-/-- Two vectors of 48-byte vectors with one replayed root are equal, or the cache has a collision.
-
-It needs both sequences to have the length of the vector, and holds at every length. -/
+/-- Two vectors of 48-byte vectors with one replayed root are equal, or the cache collides. -/
 theorem collision_or_eq_of_hashTreeRootM_bytes48Vector {cache : HashOracle.QueryCache}
-    {length : Nat} {first second : List (Vector UInt8 48)} (firstCount : first.length = length)
-    (secondCount : second.length = length) {root : Except Err Bytes}
+    -- `length` is any vector length, and `first` and `second` are lists of 48-byte vectors.
+    {length : Nat} {first second : List (Vector UInt8 48)}
+    -- The first sequence has the length of the vector.
+    (firstCount : first.length = length)
+    -- The second sequence has the length of the vector.
+    (secondCount : second.length = length)
+    -- `root` is the common result of the two roots.
+    {root : Except Err Bytes}
+    -- Replayed on the cache, the root of `first` as a vector of length `length` gives `root`.
     (hfirst : simulateQ cache.toPartialImpl (hashTreeRootM (Hasher.ofHash queryHash)
       (.vector (SszType.desc (Vector UInt8 48)) length) (.seq (first.map SszType.toValue))).run =
         some root)
+    -- Replayed on the cache, the root of `second` as a vector of length `length` gives `root`.
     (hsecond : simulateQ cache.toPartialImpl (hashTreeRootM (Hasher.ofHash queryHash)
       (.vector (SszType.desc (Vector UInt8 48)) length) (.seq (second.map SszType.toValue))).run =
         some root) :
+    -- The cache has a collision, or the two sequences are equal.
     Collision cache ∨ first = second := by
   rw [hashTreeRootM_bytes48Vector _ firstCount] at hfirst
   rw [hashTreeRootM_bytes48Vector _ secondCount] at hsecond

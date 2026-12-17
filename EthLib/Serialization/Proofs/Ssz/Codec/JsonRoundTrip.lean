@@ -45,12 +45,17 @@ theorem byteElements_byteRun : ∀ (values : List Value) (data : Bytes),
 
 /-- Each entry of a sequence document reads back as the element it was written from. -/
 theorem valueOfEntries_jsonOfEach (element : Desc) (spelling : Spelling)
+    -- A document written for a value of the element type reads back as that value.
     (back : ∀ (value : Value) (document : Json), Fits element value →
       jsonOf element spelling value = .ok document →
         valueOf element spelling document = .ok value) :
+    -- Take any elements and documents.
     ∀ (values : List Value) (documents : List Json),
+      -- Each element fits the element type.
       (∀ value ∈ values, Fits element value) →
+      -- Writing the elements one by one gives the documents.
       jsonOfEach element spelling values = .ok documents →
+      -- Reading the documents one by one gives the elements back.
       valueOfEntries element spelling documents = .ok values
   | [], documents, _, wrote => by simp_all [jsonOfEach, valueOfEntries]
   | value :: rest, documents, fitted, wrote => by
@@ -80,25 +85,26 @@ theorem getObjVal?_zip {names : List String} {parts : List Json} (distinct : nam
   getObjVal?_mkObj (Base.pairwise_zip_of_pairwise distinct parts)
     (List.mem_of_getElem? (zip_getElem? names parts offset name part named held))
 
-/--
-Each field of a struct reads back as the value it was written from.
-
-What the object yields at each position is a hypothesis.
-
-So only the recursion over the fields is proved here.
--/
+/-- Each field of a struct reads back as the value it was written from. -/
 theorem valueOfFields_jsonOfFields (names : List String) (document : Json) (spelling : Spelling) :
+    -- Take any fields, values, documents and first position.
     ∀ (fields : List Desc) (values : List Value) (documents : List Json) (position : Nat),
+      -- The mapping reads back every value it writes at the type of each field.
       (∀ pair ∈ fields.zip values, Rewrites pair.1) →
+      -- Each value fits the type of its field.
       (∀ pair ∈ fields.zip values, Fits pair.1 pair.2) →
+      -- Writing the fields from `position` gives the documents.
       jsonOfFields fields spelling position values = .ok documents →
+      -- The object holds each document under the name at its position.
       (∀ (offset : Nat) (part : Json), documents[offset]? = some part →
         document.getObjVal? (names.getD (position + offset) "") = .ok part) →
+      -- Reading the fields from `position` gives the values back.
       valueOfFields fields names spelling position document = .ok values
   | [], [], documents, _, _, _, wrote, _ => by simp_all [jsonOfFields, valueOfFields]
   | [], _ :: _, _, _, _, _, wrote, _ | _ :: _, [], _, _, _, _, wrote, _ => by
     simp [jsonOfFields] at wrote
   | field :: fields, value :: values, documents, position, rewrites, fitted, wrote, reads => by
+    -- The last hypothesis gives what the object holds, so only the recursion is proved here.
     rw [jsonOfFields] at wrote
     cases head : jsonOf field (spelling.part position) value <;>
       cases tail : jsonOfFields fields spelling (position + 1) values <;>
@@ -123,10 +129,15 @@ theorem valueOfFields_jsonOfFields (names : List String) (document : Json) (spel
 /-- The option a selector names is the one the reader walks to. -/
 theorem valueOfOption_found (spelling : Spelling) (payload : Json) (option : Desc)
     (value : Value) :
+    -- Take any selectors, options, first position, selector and slot.
     ∀ (selectors : List Nat) (options : List Desc) (start selector slot : Nat),
+      -- The selector first appears at position `slot` among the selectors.
       selectors.findIdx? (· == selector) = some slot →
+      -- The selector names `option`.
       lookupOption selectors options selector = .ok option →
+      -- The payload reads as `value` under the spelling at position `start + slot`.
       valueOf option (spelling.part (start + slot)) payload = .ok value →
+      -- The reader of the options gives the union of the selector and `value`.
       valueOfOption selectors options spelling start selector payload
         = .ok (.union selector value)
   | [], _, _, _, _, found, _, _ => by simp at found
@@ -207,11 +218,19 @@ theorem find?_undeclared (names : List String) (documents : List Json) :
 /-- A struct object reads back as the values it was written from. -/
 theorem valueOfFields_object {names : List String} {fields : List Desc} {values : List Value}
     {spelling : Spelling} {documents : List Json}
-    (distinct : names.Nodup) (counted : names.length = fields.length)
+    -- No name appears twice.
+    (distinct : names.Nodup)
+    -- There are as many names as fields.
+    (counted : names.length = fields.length)
+    -- There are as many values as fields.
     (paired : fields.length = values.length)
+    -- The mapping reads back every value it writes at the type of each field.
     (rewrites : ∀ pair ∈ fields.zip values, Rewrites pair.1)
+    -- Each value fits the type of its field.
     (fitted : ∀ pair ∈ fields.zip values, Fits pair.1 pair.2)
+    -- Writing the fields from the first position gives the documents.
     (wrote : jsonOfFields fields spelling 0 values = .ok documents) :
+    -- The object of the names and documents reads back as the values.
     valueOfFields fields names spelling 0 (Json.mkObj (names.zip documents)) = .ok values := by
   refine valueOfFields_jsonOfFields names _ spelling fields values documents 0
     rewrites fitted wrote ?_
@@ -261,10 +280,16 @@ private theorem keys_ofList_pair {a b : String} (x y : Json) (lt : compare b a =
 /-- A union object reads back as the value it was written from, under its own selector. -/
 theorem valueOf_union {selectors : List Nat} {options : List Desc} {spelling : Spelling}
     {selector : Nat} {option : Desc} {data : Value} {payload : Json}
-    (named : lookupOption selectors options selector = .ok option) (back : Rewrites option)
+    -- The selector names `option`.
+    (named : lookupOption selectors options selector = .ok option)
+    -- The mapping reads back every value it writes at the type `option`.
+    (back : Rewrites option)
+    -- The data fits the type `option`.
     (fitted : Fits option data)
+    -- The data is written as `payload`, under the spelling at the position of the selector.
     (wrote : jsonOf option (spelling.part ((selectors.findIdx? (· == selector)).getD 0)) data
       = .ok payload) :
+    -- The object with the selector in decimal and the payload reads back as the union value.
     valueOf (.compatibleUnion selectors options) spelling
         (Json.mkObj [("selector", decimalJson selector), ("data", payload)])
       = .ok (.union selector data) := by
@@ -293,13 +318,22 @@ theorem valueOf_union {selectors : List Nat} {options : List Desc} {spelling : S
 /-- What the reader checks and reads on a struct object, shared by both struct shapes. -/
 theorem valueOf_struct {names : List String} {fields : List Desc} {values : List Value}
     {spelling : Spelling} {documents : List Json}
+    -- The mapping reads back every value it writes at the type of each field.
     (rewrites : ∀ field ∈ fields, Rewrites field)
-    (distinct : names.Nodup) (counted : names.length = fields.length)
+    -- No name appears twice.
+    (distinct : names.Nodup)
+    -- There are as many names as fields.
+    (counted : names.length = fields.length)
+    -- There are as many values as fields.
     (paired : fields.length = values.length)
+    -- Each value fits the type of its field.
     (fitted : ∀ pair ∈ fields.zip values, Fits pair.1 pair.2)
+    -- Writing the fields from the first position gives the documents.
     (wrote : jsonOfFields fields spelling 0 values = .ok documents) :
+    -- The object of the names and documents carries no name outside `names`.
     (objectNames (Json.mkObj (names.zip documents))).find?
         (fun name => !names.contains name) = none
+      -- The object reads back as the values.
       ∧ valueOfFields fields names spelling 0 (Json.mkObj (names.zip documents)) = .ok values :=
   ⟨find?_undeclared names documents,
     valueOfFields_object distinct counted paired

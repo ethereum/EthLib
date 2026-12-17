@@ -28,19 +28,34 @@ private theorem layout_ext {left right : MerkleLayout}
   cases right
   simp_all
 
-/--
-Without a collision between the two computations, an SSZ root determines its whole value.
-Counts are checked before comparing variable-shaped subtrees, and nested values use the same argument.
--/
+/-- Without a collision between the two computations, an SSZ root determines its whole value. -/
 theorem valueTreeAt_eq_of_noCollision {hash : ByteArray → ByteArray} (budget : Nat)
+    -- The type `shape`, the values `left` and `right`, and their computations are any.
     {shape : Desc} {left right : Value}
-    {first second : CommitmentTree} (enough : shape.nesting ≤ budget)
-    (sound : shape.wellFormed = .ok ()) (leftFits : Fits shape left) (rightFits : Fits shape right)
-    (leftSized : CommitmentSized shape left) (rightSized : CommitmentSized shape right)
+    {first second : CommitmentTree}
+    -- The budget is at least the nesting depth of the type.
+    (enough : shape.nesting ≤ budget)
+    -- The type is well formed.
+    (sound : shape.wellFormed = .ok ())
+    -- The type admits the left value.
+    (leftFits : Fits shape left)
+    -- The type admits the right value.
+    (rightFits : Fits shape right)
+    -- Every nested variable-size count of the left value fits its 256-bit mixing word.
+    (leftSized : CommitmentSized shape left)
+    -- Every nested variable-size count of the right value fits its 256-bit mixing word.
+    (rightSized : CommitmentSized shape right)
+    -- Within the budget, the left value expands to the computation `first`.
     (leftTrace : valueTreeAt budget shape left = .ok first)
+    -- Within the budget, the right value expands to the computation `second`.
     (rightTrace : valueTreeAt budget shape right = .ok second)
-    (clean : NoCollision first second hash) (same : first.root hash = second.root hash)
+    -- No message hashed in `first` collides with a message hashed in `second`.
+    (clean : NoCollision first second hash)
+    -- The two computations have one root.
+    (same : first.root hash = second.root hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
+    -- The two values are equal.
     left = right := by
   -- The recursion budget decreases whenever a leaf contains another SSZ value.
   induction budget generalizing shape left right first second with
@@ -86,29 +101,41 @@ theorem valueTreeAt_eq_of_noCollision {hash : ByteArray → ByteArray} (budget :
     apply merkleLayout_injective sound leftFits rightFits leftSized rightSized laid
     exact otherLaid.trans (congrArg Except.ok layouts.symm)
 
-/--
-Two values of one well-formed type with one root are equal, or a search finds a collision.
-
-The root is the one that a hash with 32-byte digests computes.
-
-The search compares the hash inputs of the two root computations.
-
-Every nested variable-size count must fit its 256-bit mixing word.
--/
-theorem hashTreeRootM_binding (hash : ByteArray → ByteArray) (width : ∀ x, (hash x).size = 32)
+/-- Two values of one well-formed type with one root are equal, or a search finds a collision. -/
+theorem hashTreeRootM_binding (hash : ByteArray → ByteArray)
+    -- Every digest of the hash has 32 bytes.
+    (width : ∀ x, (hash x).size = 32)
+    -- The type `shape`, the values `left` and `right`, and the common root `root` are any.
     {shape : Desc} {left right : Value} {root : Bytes}
-    (sound : shape.wellFormed = .ok ()) (leftFits : Fits shape left) (rightFits : Fits shape right)
-    (leftSized : CommitmentSized shape left) (rightSized : CommitmentSized shape right)
+    -- The type is well formed.
+    (sound : shape.wellFormed = .ok ())
+    -- The type admits the left value.
+    (leftFits : Fits shape left)
+    -- The type admits the right value.
+    (rightFits : Fits shape right)
+    -- Every nested variable-size count of the left value fits its 256-bit mixing word.
+    (leftSized : CommitmentSized shape left)
+    -- Every nested variable-size count of the right value fits its 256-bit mixing word.
+    (rightSized : CommitmentSized shape right)
+    -- With the hash as node hash, the root of the left value is `root`.
     (first : (hashTreeRootM (Hasher.ofHash (m := Id) hash) shape left).run = .ok root)
+    -- With the hash as node hash, the root of the right value is `root`.
     (second : (hashTreeRootM (Hasher.ofHash (m := Id) hash) shape right).run = .ok root) :
+    -- The values are equal, or they have two computations `leftTree` and `rightTree`.
     left = right ∨ ∃ leftTree rightTree,
-      valueTree shape left = .ok leftTree ∧ valueTree shape right = .ok rightTree ∧
-      -- The search returns two different 64-byte inputs with one digest.
-      --
-      -- One of them is hashed in each computation.
+      -- The left value expands to the computation `leftTree`.
+      valueTree shape left = .ok leftTree ∧
+      -- The right value expands to the computation `rightTree`.
+      valueTree shape right = .ok rightTree ∧
+      -- The search over the hash inputs of the two computations returns a pair `a` and `b`.
       ∃ a b, findMessageCollision (leftTree.messages hash) (rightTree.messages hash) hash
           = some (a, b) ∧
-        a ∈ leftTree.messages hash ∧ b ∈ rightTree.messages hash ∧ MessageCollision a b hash := by
+        -- The input `a` is hashed in the left computation.
+        a ∈ leftTree.messages hash ∧
+        -- The input `b` is hashed in the right computation.
+        b ∈ rightTree.messages hash ∧
+        -- The inputs `a` and `b` are two different 64-byte inputs with one digest.
+        MessageCollision a b hash := by
   -- Expand both roots into finite computations with the same results.
   obtain ⟨leftTree, leftTrace, leftRoot, leftComplete⟩ :=
     valueTree_of_hashTreeRootM hash _ _ _ first
@@ -130,24 +157,36 @@ theorem hashTreeRootM_binding (hash : ByteArray → ByteArray) (width : ∀ x, (
     exact .inr ⟨leftTree, rightTree, leftTrace, rightTrace, pair.1, pair.2, found,
       findMessageCollision_valid found⟩
 
-/--
-Two values of one well-formed type with one root are equal, or a search finds a collision.
-
-The search compares the hash inputs of the two root computations.
-
-It returns two different 64-byte inputs with one SHA-256 digest, one hashed in each computation.
-
-Every nested variable-size count must fit its 256-bit mixing word.
--/
+/-- Two values of one well-formed type with one root are equal, or a search finds a collision. -/
 theorem hashTreeRoot_binding {shape : Desc} {left right : Value} {root : Bytes}
-    (sound : shape.wellFormed = .ok ()) (leftFits : Fits shape left) (rightFits : Fits shape right)
-    (leftSized : CommitmentSized shape left) (rightSized : CommitmentSized shape right)
+    -- The type is well formed.
+    (sound : shape.wellFormed = .ok ())
+    -- The type admits the left value.
+    (leftFits : Fits shape left)
+    -- The type admits the right value.
+    (rightFits : Fits shape right)
+    -- Every nested variable-size count of the left value fits its 256-bit mixing word.
+    (leftSized : CommitmentSized shape left)
+    -- Every nested variable-size count of the right value fits its 256-bit mixing word.
+    (rightSized : CommitmentSized shape right)
+    -- The root of the left value is `root`.
     (first : hashTreeRoot shape left = .ok root)
+    -- The root of the right value is `root`.
     (second : hashTreeRoot shape right = .ok root) :
+    -- The values are equal, or they have two computations `leftTree` and `rightTree`.
     left = right ∨ ∃ leftTree rightTree,
-      valueTree shape left = .ok leftTree ∧ valueTree shape right = .ok rightTree ∧
+      -- The left value expands to the computation `leftTree`.
+      valueTree shape left = .ok leftTree ∧
+      -- The right value expands to the computation `rightTree`.
+      valueTree shape right = .ok rightTree ∧
+      -- The search over the hash inputs of the two computations returns a pair `a` and `b`.
       ∃ a b, findMessageCollision leftTree.messages rightTree.messages = some (a, b) ∧
-        a ∈ leftTree.messages ∧ b ∈ rightTree.messages ∧ MessageCollision a b := by
+        -- The input `a` is hashed in the left computation.
+        a ∈ leftTree.messages ∧
+        -- The input `b` is hashed in the right computation.
+        b ∈ rightTree.messages ∧
+        -- The inputs `a` and `b` are two different 64-byte inputs with one SHA-256 digest.
+        MessageCollision a b := by
   -- The specification's hasher is the one built from SHA-256 alone.
   rw [hashTreeRoot, ← ofHash_sha256] at first second
   exact hashTreeRootM_binding _ Cryptography.Hash.Sha256.hash_size sound leftFits rightFits

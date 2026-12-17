@@ -10,12 +10,17 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.ProgressiveProofTree
 namespace EthLib.Serialization.Ssz
 
 private theorem progressiveReading_parent_eq (chunks : Array Bytes) (index depth start level : Nat)
+    -- At least one turn is left.
     (positive : 0 < depth)
+    -- The parent position has two children in the progressive tree.
     (interior : ProgressiveInterior chunks.size (index / 2) (depth - 1) start level) :
+    -- The reading of the parent hashes the readings of the node and its sibling.
     progressiveReading chunks (index / 2) (depth - 1) start level =
+      -- An even index is the left child, so its own reading comes first.
       if index % 2 = 0 then
         combine (progressiveReading chunks index depth start level)
           (progressiveReading chunks (gindexSibling index) depth start level)
+      -- An odd index is the right child, so the reading of its sibling comes first.
       else combine (progressiveReading chunks (gindexSibling index) depth start level)
         (progressiveReading chunks index depth start level) := by
   -- The current node and its sibling are the two ordered children of their shared parent.
@@ -30,15 +35,29 @@ private theorem progressiveReading_parent_eq (chunks : Array Bytes) (index depth
     simpa only [ite_eq_right (by omega : index % 2 ≠ 0)] using equation
 
 /-- A successful progressive read has a sibling and parent whenever its nested values do. -/
-theorem progressiveNode_closed (layout : MerkleLayout) (budget : Nat) (chunks : Array Bytes)
+theorem progressiveNode_closed
+    -- The layout, the walk budget and the chunks of the leaves are any.
+    (layout : MerkleLayout) (budget : Nat) (chunks : Array Bytes)
+    -- The leaves of the layout materialize as `chunks`.
     (materialized : layoutChunksAt budget layout = .ok chunks)
+    -- Each nested type is within the budget, and its node reads expose sibling and parent.
     (children : ∀ slots, layout.leaves = .nested slots → ∀ child inner,
       some (child, inner) ∈ slots → child.nesting ≤ budget ∧ WalkerClosed (nodeRoot child inner))
-    (index depth start level : Nat) (positive : 0 < depth)
-    (node : Bytes) (read : progressiveNode budget layout index depth start (4 ^ level) = .ok node) :
+    -- The index, its turns left, and the first leaf and level number of the spine level are any.
+    (index depth start level : Nat)
+    -- At least one turn is left.
+    (positive : 0 < depth)
+    -- `node` is the node that is read.
+    (node : Bytes)
+    -- The progressive walk from a level of `4 ^ level` leaves reads `node`.
+    (read : progressiveNode budget layout index depth start (4 ^ level) = .ok node) :
+    -- There are a parent node and a sibling node.
     ∃ parent sibling,
+      -- The walk of the parent index, with one turn fewer, reads `parent`.
       progressiveNode budget layout (index / 2) (depth - 1) start (4 ^ level) = .ok parent ∧
+      -- The walk of the sibling index reads `sibling`.
       progressiveNode budget layout (gindexSibling index) depth start (4 ^ level) = .ok sibling ∧
+      -- The parent hashes the two nodes, the one with the even index on the left.
       parent = if index % 2 = 0 then combine node sibling else combine sibling node := by
   -- A left turn delegates to bounded closure, and a right turn repeats the spine argument.
   induction depth generalizing start level node with

@@ -46,19 +46,27 @@ end EthLib.Serialization.Ssz.CommitmentTree
 
 namespace EthLib.Serialization.Ssz
 
+/-- Slots whose roots a hash computes expand to complete computations with those roots. -/
 private theorem trace_slots (hash : ByteArray → ByteArray) (budget : Nat)
+    -- Within the budget, each root that the hash computes has a complete computation with it.
     (children : ∀ shape value root,
       (hashTreeRootAtM (Hasher.ofHash (m := Id) hash) budget shape value).run = .ok root →
       ∃ tree, valueTreeAt budget shape value = .ok tree ∧ tree.root hash = root ∧ tree.Complete) :
+    -- For any list of slots and any list of roots, the facts below hold.
     ∀ (slots : List (Option (Desc × Value))) (roots : List Bytes),
+    -- The slots root to `roots`, a gap to the zero node and a value to its own root.
     slots.mapM (fun slot : Option (Desc × Value) => match slot with
       | none => Except.ok zeroChunk
       | some (shape, value) =>
         (hashTreeRootAtM (Hasher.ofHash (m := Id) hash) budget shape value).run) = .ok roots →
+    -- The slots expand to `trees`, a gap to a zero leaf and a value to its computation.
     ∃ trees : List CommitmentTree, slots.mapM (fun slot : Option (Desc × Value) => match slot with
       | none => Except.ok (CommitmentTree.leaf zeroChunk)
       | some (shape, value) => valueTreeAt budget shape value) = .ok trees ∧
-      trees.map (·.root hash) = roots ∧ ∀ tree ∈ trees, tree.Complete := by
+      -- The roots of the computations are `roots`.
+      trees.map (·.root hash) = roots ∧
+      -- Every leaf of every computation is a 32-byte node.
+      ∀ tree ∈ trees, tree.Complete := by
   -- Expand each occupied slot recursively while preserving its position in the root sequence.
   intro slots
   induction slots with

@@ -182,12 +182,26 @@ theorem PathSelects.list_basic (element : Desc) (limit : Nat) (values : List Val
       rfl
 
 /-- A present basic progressive-list element selects an occupied chunk on the spine. -/
-theorem PathSelects.progressiveList_basic (element : Desc) {limit : Option Nat}
-    (values : List Value) (basic : element.isBasic = true)
+theorem PathSelects.progressiveList_basic
+    -- `element` is the element type, and `limit` is the optional limit of the list.
+    (element : Desc) {limit : Option Nat}
+    -- `values` are the elements.
+    (values : List Value)
+    -- The element type is basic: a boolean or an unsigned integer.
+    (basic : element.isBasic = true)
+    -- The progressive list type is well formed.
     (sound : (Desc.progressiveList element limit).wellFormed = .ok ())
+    -- The elements fit the progressive list type.
     (fitted : Fits (.progressiveList element limit) (.seq values))
-    (count : values.length < 2 ^ 256) (ordinal : Nat) (inside : ordinal < values.length) :
+    -- The number of elements is less than `2 ^ 256`.
+    (count : values.length < 2 ^ 256)
+    -- `ordinal` is the position of the selected element.
+    (ordinal : Nat)
+    -- The position is less than the number of elements.
+    (inside : ordinal < values.length) :
+    -- The elements serialize one by one to `parts`.
     ∃ parts, serializeEach element values = .ok parts ∧
+      -- The path to that position selects the packed chunk that holds its first byte.
       PathSelects (.progressiveList element limit) (.seq values) [.position ordinal]
         (padded zeroChunk (packElements parts) (ordinal * element.itemLength / bytesPerChunk)) := by
   -- Present elements lie in occupied chunks, whose spine positions remain stable as the list grows.

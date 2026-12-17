@@ -96,12 +96,17 @@ decreasing_by all_goals have := current.bounded; omega
 
 /-- From `pos` to `stop`: the items so far if no byte is left, else one item, then the rest. -/
 theorem decodeItemsFrom_unfold (input : ByteArray) (pos stop : Nat) (done : List Item)
+    -- The range ends within the input.
     (bounded : stop ≤ input.size := by omega) :
+    -- The loop is the step below.
     decodeItemsFrom input pos stop done =
+      -- If a byte is left, it reads one item that ends at `next`.
       if pos < stop then do
         let (item, ⟨next, _⟩) ← decodeItem input pos stop
+        -- Then it goes on from `next`, with that item added to the items so far.
         decodeItemsFrom input next stop (item :: done)
       else
+        -- Otherwise it gives the items so far, in the order they were read.
         .ok done.reverse := by
   unfold decodeItemsFrom
   rw [decodeItemsLoop]
@@ -120,30 +125,45 @@ theorem decodeItemsFrom_unfold (input : ByteArray) (pos stop : Nat) (done : List
   · simp [hPos]
 
 /-- One item read at `pos`: the decoder, written as one recursion with the items of a list. -/
-theorem decodeItem_eq (input : ByteArray) (pos stop : Nat) (bounded : stop ≤ input.size) :
+theorem decodeItem_eq (input : ByteArray) (pos stop : Nat)
+    -- The range ends within the input.
+    (bounded : stop ≤ input.size) :
+    -- The read of one item is the recursion below.
     decodeItem input pos stop =
+      -- A byte must be left at `pos`.
       if hPos : pos < stop then
+        -- The first byte of the item is `first`.
         let first := input[pos]'(by omega)
+        -- A byte below `0x80` is its own encoding, a byte string of one byte.
         if first < 0x80 then
           .ok (.bytes ⟨#[first]⟩, ⟨pos + 1, by omega, by omega⟩)
         else do
+          -- Otherwise the prefix gives the kind, the count `k` of length bytes, and the length.
           let (kind, k, length) ← readPrefix input first (pos + 1) stop
+          -- The payload starts after the first byte and the `k` length bytes.
           let start := pos + 1 + k
+          -- The payload must end by `stop`.
           if hFit : start + length ≤ stop then
+            -- The item ends at the end of its payload.
             let next : { next : Nat // pos < next ∧ next ≤ stop } :=
               ⟨start + length, by omega, hFit⟩
             match kind with
             | .bytes =>
+              -- One byte below `0x80` written with a prefix is rejected.
               if low : length = 1 ∧ ∃ inside : start < input.size, input[start] < 0x80 then
                 .error (.singleByteWithPrefix (input[start]'low.2.1))
               else
+                -- Any other byte string is its payload.
                 .ok (.bytes (input.extract start (start + length)), next)
             | .list =>
+              -- A list holds the items read from its payload.
               let items ← decodeItems input start (start + length)
               .ok (.list items, next)
           else
+            -- A payload that ends past `stop` means the input is too short.
             .error (.inputTooShort length (stop - start))
       else
+        -- With no byte left, the input is too short.
         .error (.inputTooShort 1 0) := by
   unfold decodeItem readHead
   by_cases hPos : pos < stop
@@ -190,13 +210,19 @@ decreasing_by all_goals omega
 
 /-- The items from `pos` to `stop`: none if no byte is left, else the first item, then the rest. -/
 theorem decodeItems_eq (input : ByteArray) (pos stop : Nat)
+    -- The range ends within the input.
     (bounded : stop ≤ input.size := by omega) :
+    -- The items are the step below.
     decodeItems input pos stop =
+      -- If a byte is left, the first item ends at `next`.
       (if pos < stop then do
         let (item, ⟨next, _⟩) ← decodeItem input pos stop
+        -- The rest are the items from `next`.
         let items ← decodeItems input next stop
+        -- The result is the first item, then the rest.
         .ok (item :: items)
       else
+        -- Otherwise there is no item.
         .ok []) := by
   rw [decodeItems, decodeItemsFrom_unfold input pos stop [] bounded]
   split

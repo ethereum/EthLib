@@ -279,11 +279,15 @@ private theorem byteDigitsFrom_same {left right : List Json}
 
 /-- Matching objects hold, at each name, nothing in both or matching values. -/
 private theorem lookup_same {left right : Std.TreeMap.Raw String Json}
+    -- Each name is in both objects or in neither.
     (present : ∀ name, ((Json.obj left).getObjVal? name).toOption.isSome =
       ((Json.obj right).getObjVal? name).toOption.isSome)
+    -- A name in both objects holds matching values.
     (each : ∀ name value other, (Json.obj left).getObjVal? name = .ok value →
       (Json.obj right).getObjVal? name = .ok other → SameUpToCase value other)
+    -- `name` is any name.
     (name : String) :
+    -- The name holds nothing in both objects, or matching values.
     Option.Rel SameUpToCase ((Json.obj left).getObjVal? name).toOption
       ((Json.obj right).getObjVal? name).toOption := by
   have known := present name

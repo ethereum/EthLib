@@ -73,18 +73,26 @@ theorem hashTreeRoot_vector_composite (element : Desc) (composite : element.isBa
   simp [ok_eq_pure, merkleLayout, sequenceLayout, composite, MerkleLayout.nesting, leafChunks,
     Function.comp_def, slotRoot, finishLayout]
 
-/--
-A list of basic elements of `L` bytes each, within its limit `N`: `H(r || len)`.
-
-The root `r` is that of their packed bytes, in a tree of `ceil(N L / 32)` chunks.
--/
-theorem hashTreeRoot_list_basic (element : Desc) (basic : element.isBasic = true)
-    (limit : Nat) (values : List Value) (bounded : values.length ≤ limit) :
+/-- A list of basic elements, within its limit `N`: `H(r || len)`. -/
+theorem hashTreeRoot_list_basic
+    -- `element` is the element type of the list.
+    (element : Desc)
+    -- The element type is basic.
+    (basic : element.isBasic = true)
+    -- The limit `N` of the list is `limit`, and `values` are its values.
+    (limit : Nat) (values : List Value)
+    -- The list holds at most `N` values.
+    (bounded : values.length ≤ limit) :
+    -- The root of the list comes from these steps.
     hashTreeRoot (.list element limit) (.seq values) = (do
+      -- The count of values becomes the word `len`.
       let word ← lengthWord values.length
+      -- Each value is encoded against the element type.
       let parts ← serializeEach element values
+      -- With `L` bytes per element, `r` roots their packed bytes in `ceil(N L / 32)` chunks.
       let root ← merkleizeBoundedUnchecked (packElements parts)
         (some (chunksForBytes (limit * element.itemLength)))
+      -- The result is `H(r || len)`.
       return mixIn root word) := by
   have within : ¬values.length > limit := Nat.not_lt.mpr bounded
   rw [hashTreeRoot_unfold]

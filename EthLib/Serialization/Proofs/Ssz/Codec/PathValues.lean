@@ -32,13 +32,25 @@ theorem Desc.itemLength_composite {element : Desc} (composite : element.isBasic 
 
 /-- A container path continues through the actual value paired with its declared field. -/
 theorem PathSelects.containerField {names : List String} {fields : List Desc} {values : List Value}
+    -- The container type is well formed.
     (sound : (Desc.container names fields).wellFormed = .ok ())
+    -- The values fit the container type.
     (fitted : Fits (.container names fields) (.seq values))
+    -- Every nested variable-size count in the values fits its 256-bit mixing word.
     (sized : CommitmentSized (.container names fields) (.seq values))
+    -- The field name, its position, the field type and value, and the rest of the path are any.
     {name : String} {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep}
-    {node : Bytes} (named : names.idxOf? name = some ordinal)
-    (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
+    -- `node` is the node that the path selects.
+    {node : Bytes}
+    -- The first field named `name` is at position `ordinal`.
+    (named : names.idxOf? name = some ordinal)
+    -- The field at that position has type `child`.
+    (selectedType : fields[ordinal]? = some child)
+    -- The value at that position is `inner`.
+    (selectedValue : values[ordinal]? = some inner)
+    -- The rest of the path selects `node` inside that value.
     (suffix : PathSelects child inner rest node) :
+    -- The field step, then the rest of the path, selects `node` in the container.
     PathSelects (.container names fields) (.seq values) (.field name :: rest) node := by
   -- Pairing fields and values preserves the ordinal used by both the type and Merkle layout.
   obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted sized
@@ -57,12 +69,21 @@ theorem PathSelects.containerField {names : List String} {fields : List Desc} {v
 
 /-- A vector of composite values preserves the selected element's entire remaining path. -/
 theorem PathSelects.vectorElement {element : Desc} {count : Nat} {values : List Value}
+    -- The vector type is well formed.
     (sound : (Desc.vector element count).wellFormed = .ok ())
+    -- The values fit the vector type.
     (fitted : Fits (.vector element count) (.seq values))
+    -- Every nested variable-size count in the values fits its 256-bit mixing word.
     (sized : CommitmentSized (.vector element count) (.seq values))
+    -- The element type is composite, not basic.
     (composite : element.isBasic = false)
+    -- The position, the element value, the rest of the path and the node it selects are any.
     {ordinal : Nat} {inner : Value} {rest : List PathStep} {node : Bytes}
-    (selected : values[ordinal]? = some inner) (suffix : PathSelects element inner rest node) :
+    -- The element at position `ordinal` is `inner`.
+    (selected : values[ordinal]? = some inner)
+    -- The rest of the path selects `node` inside that element.
+    (suffix : PathSelects element inner rest node) :
+    -- The position step, then the rest of the path, selects `node` in the vector.
     PathSelects (.vector element count) (.seq values) (.position ordinal :: rest) node := by
   -- Composite elements are roots of their own trees, with one root per declared position.
   obtain ⟨root, rooted, _⟩ := hashTreeRoot_total _ _ sound fitted sized
@@ -130,14 +151,27 @@ theorem PathSelects.progressiveListElement {element : Desc} {limit : Option Nat}
 
 /-- A progressive container path follows the chosen field across preceding layout gaps. -/
 theorem PathSelects.progressiveField {active : List Bool} {names : List String}
+    -- `fields` and `values` are the field types and the field values.
     {fields : List Desc} {values : List Value}
+    -- The progressive container type is well formed.
     (sound : (Desc.progressiveContainer active names fields).wellFormed = .ok ())
+    -- The values fit the progressive container type.
     (fitted : Fits (.progressiveContainer active names fields) (.seq values))
+    -- Every nested variable-size count in the values fits its 256-bit mixing word.
     (sized : CommitmentSized (.progressiveContainer active names fields) (.seq values))
+    -- The field name, its position, the field type and value, and the rest of the path are any.
     {name : String} {ordinal : Nat} {child : Desc} {inner : Value} {rest : List PathStep}
-    {node : Bytes} (named : names.idxOf? name = some ordinal)
-    (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
+    -- `node` is the node that the path selects.
+    {node : Bytes}
+    -- The first field named `name` is at position `ordinal`.
+    (named : names.idxOf? name = some ordinal)
+    -- The field at that position has type `child`.
+    (selectedType : fields[ordinal]? = some child)
+    -- The value at that position is `inner`.
+    (selectedValue : values[ordinal]? = some inner)
+    -- The rest of the path selects `node` inside that value.
     (suffix : PathSelects child inner rest node) :
+    -- The field step, then the rest of the path, selects `node` in the progressive container.
     PathSelects (.progressiveContainer active names fields) (.seq values)
       (.field name :: rest) node := by
   -- EIP-7495 places the field at its set-bit position before the child path is followed.

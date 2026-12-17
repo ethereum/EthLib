@@ -293,13 +293,20 @@ private theorem root_slots (budget : Nat) : ∀ slots : List (Option (Desc × Va
     · simp only [List.mapM_cons, first, rooted, Bind.bind, Except.bind, pure, Except.pure]
     · exact List.forall_mem_cons.mpr ⟨sized, widths⟩
 
-private theorem materialize_layout (budget : Nat) (layout : MerkleLayout)
+private theorem materialize_layout
+    -- `budget` is a recursion budget, and `layout` is a layout.
+    (budget : Nat) (layout : MerkleLayout)
+    -- Leaves are 32-byte nodes or admitted, sized values of well-formed types, within any capacity.
     (fitted : LayoutFits layout)
+    -- If the leaves are nested, each occupied position has a 32-byte root at the budget.
     (each : ∀ slots, layout.leaves = .nested slots → ∀ shape value,
       some (shape, value) ∈ slots →
       ∃ root, hashTreeRootAt budget shape value = .ok root ∧ root.size = bytesPerChunk) :
+    -- Turning every leaf of the layout into a node at the budget gives some `chunks`.
     ∃ chunks, layoutChunksAt budget layout = .ok chunks ∧
+      -- Each of those nodes is 32 bytes wide.
       (∀ chunk ∈ chunks, chunk.size = bytesPerChunk) ∧
+      -- A bounded tree holds at most its capacity of those nodes.
       ∀ capacity, layout.limit = some capacity → chunks.size ≤ capacity := by
   -- Materialization preserves the leaf count and the width of every node.
   rcases layout with ⟨leaves, limit, mixin⟩

@@ -59,30 +59,45 @@ private theorem headerAt_shift {input : ByteArray} {stop : Nat} (pos : Nat)
   · rw [dite_eq_right_of_eq_false (by simp; omega), dite_eq_right_of_eq_false (by simp; omega)]
     simp [throw, throwThe, MonadExceptOf.throw, Functor.map, Except.map]
 
-/-- The reader at offset 0 in its form on the list of the input's octets.
-
-It reads the value at the start, then hands back a copy of the bytes after it. -/
+/-- The reader at offset 0 in its form on the list of the input's octets. -/
 theorem read_eq (input : ByteArray) : read input = (do
     match input.data.toList with
+    -- The input starts with an identifier octet and an initial length octet.
     | tag :: first :: rest =>
+      -- A high tag number, or the end-of-contents octet 0, is rejected.
       if tag.toNat % 32 = 31 ∨ tag = 0 then throw (.tag none tag)
+      -- The reader computes the length of the content and the count of octets before it.
       let (length, header) ←
+        -- An initial octet below 128 is the length itself, and the content starts after two octets.
         if first.toNat < 128 then pure (first.toNat, 2)
         else do
+          -- Otherwise its low seven bits count the length octets that follow.
           let count := first.toNat - 128
+          -- The indefinite form and the reserved initial octet 255 are rejected.
           if count = 0 ∨ count = 127 then throw (.length first)
+          -- The input must hold that many length octets.
           if rest.length < count then throw (.truncated (2 + count) input.size)
+          -- The length octets are the first `count` octets of the rest.
           let bytes := rest.take count
           match bytes with
+          -- An empty list of length octets is rejected as a bad length.
           | [] => throw (.length first)
           | head :: _ =>
+            -- A leading zero octet is rejected.
             if head = 0 then throw (.length first)
+            -- The length is the big-endian value of those octets.
             let length := EthLib.Base.ByteOrder.ofBE bytes
+            -- A length below 128 must take the short form, so it is rejected here.
             if length < 128 then throw (.length first)
+            -- The content starts after the two octets and the length octets.
             pure (length, 2 + count)
+      -- The input must hold the whole content.
       if input.size < header + length then throw (.truncated (header + length) input.size)
+      -- The value holds its tag and its content.
       return (⟨tag, input.extract header (header + length),
+        -- It also holds its whole encoding, and a copy of the bytes after it comes back with it.
         input.extract 0 (header + length)⟩, input.extract (header + length) input.size)
+    -- An input of fewer than two octets is truncated.
     | _ => throw (.truncated 2 input.size)
   : Except Error (Value × ByteArray)) := by
   unfold EthLib.Serialization.Der.read readAt headerAt
@@ -375,27 +390,29 @@ private theorem toList_extract (b : ByteArray) (x y : Nat) :
     (b.extract x y).data.toList = (b.data.toList.drop x).take (y - x) := by
   rw [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
 
-/-- A read gives `value` and `rest` exactly when the input is the encoding of `value`, then `rest`.
-
-The length is definite and on the fewest octets (X.690 §§8.1.3, 10.1). -/
+/-- A read gives `value` and `rest` exactly when the input encodes `value` in DER, then `rest`. -/
 theorem read_ok_iff {input rest : ByteArray} {value : Value} :
+    -- The read succeeds with `value` and `rest` exactly when the facts below hold.
     read input = .ok (value, rest) ↔
       -- The identifier is one octet whose five low bits are not all set (X.690 §8.1.2).
-      --
+      value.tag.toNat % 32 ≠ 31 ∧
       -- It is not zero, the identifier of the end-of-contents octets (X.690 §8.1.5).
-      value.tag.toNat % 32 ≠ 31 ∧ value.tag ≠ 0 ∧
+      value.tag ≠ 0 ∧
+      -- The input is the encoding of `value`, then `rest`.
       input.data.toList = value.encoded.data.toList ++ rest.data.toList ∧
-      -- A content of fewer than 128 octets has its length in one octet.
+      -- A content of fewer than 128 octets has its length in one octet (X.690 §8.1.3.4).
       ((value.content.size < 128 ∧ value.encoded.data.toList =
           value.tag :: UInt8.ofNat value.content.size :: value.content.data.toList) ∨
-        -- A longer content has an octet `129 + k`, then its length on `k + 1` big-endian octets.
-        --
-        -- Its length lies in `[256 ^ k, 256 ^ (k + 1))`, so the first of those octets is not zero.
-        --
-        -- `k` is below 126, because the initial octet 255 is reserved.
-        ∃ k, 256 ^ k ≤ value.content.size ∧ value.content.size < 256 ^ (k + 1) ∧ k < 126 ∧
-          128 ≤ value.content.size ∧ value.encoded.data.toList =
+        -- Or the length lies in `[256 ^ k, 256 ^ (k + 1))`, so its first length octet is not zero.
+        ∃ k, 256 ^ k ≤ value.content.size ∧ value.content.size < 256 ^ (k + 1) ∧
+          -- `k` is less than 126, because the initial octet 255 is reserved.
+          k < 126 ∧
+          -- The length is at least 128, so the short form does not fit it (X.690 §10.1).
+          128 ≤ value.content.size ∧
+          -- The encoding is the tag and an initial octet `129 + k`, of the definite long form.
+          value.encoded.data.toList =
             value.tag :: UInt8.ofNat (129 + k) ::
+              -- Then come the length on `k + 1` big-endian octets, and the content.
               ((ByteOrder.toBE (k + 1) value.content.size).toList
                 ++ value.content.data.toList)) := by
   constructor
@@ -671,15 +688,19 @@ private theorem emod_cases {i M : Int} (lo : -M ≤ 2 * i) (hi : 2 * i < M) :
   · refine .inr ⟨by omega, ?_⟩
     rw [Int.emod_eq_add_self_emod, Int.emod_eq_of_lt (by omega) (by omega)]
 
-/-- Bytes with no redundant sign octet read as `i` exactly when they hold `i` on the fewest octets.
--/
+/-- Bytes with no redundant sign octet read as `i` exactly when they hold `i` on fewest octets. -/
 private theorem twos_complement_iff (first : UInt8) (rest : List UInt8) (i : Int) :
+    -- The second octet, if any, does not make a first octet 0 or 255 redundant.
     ((∀ next tail, rest = next :: tail →
         ¬ ((first = 0 ∧ next.toNat < 128) ∨ (first = 255 ∧ 128 ≤ next.toNat))) ∧
+      -- The octets read as `i` in two's complement: a first octet of 128 or more is negative.
       i = if first.toNat < 128 then (ByteOrder.ofBE (first :: rest) : Int)
         else ByteOrder.ofBE (first :: rest) - 256 ^ (rest.length + 1)) ↔
+    -- That holds exactly when `i` lies in `[-(128 * 256 ^ k), 128 * 256 ^ k)` for some `k`.
     ∃ k : Nat, -(128 * 256 ^ k : Int) ≤ i ∧ i < 128 * 256 ^ k ∧
+      -- No smaller `j` has `i` in its range, so `k + 1` is the fewest octets.
       (∀ j < k, i < -(128 * 256 ^ j : Int) ∨ 128 * 256 ^ j ≤ i) ∧
+      -- The octets are `i` modulo `256 ^ (k + 1)` on `k + 1` big-endian octets.
       first :: rest = (ByteOrder.toBE (k + 1) (i % 256 ^ (k + 1)).toNat).toList := by
   have hN := ByteOrder.ofBE_cons first rest
   have hR := ByteOrder.ofBE_lt rest
@@ -775,18 +796,17 @@ private theorem twos_complement_iff (first : UInt8) (rest : List UInt8) (i : Int
       · have := mulQ 128 first.toNat (by omega)
         rcases hcase with ⟨h0, h⟩ | ⟨h0, h⟩ <;> rw [h] at hval <;> omega
 
-/-- An INTEGER reads as `i` exactly when its tag is 2 and its content is `i` on the fewest octets.
-
-The octets are two's complement (X.690 §8.3.3). -/
+/-- An INTEGER reads as `i` exactly when its tag is 2 and it holds `i` on the fewest octets. -/
 theorem integer_ok_iff {value : Value} {i : Int} :
-    integer value = .ok i ↔ value.tag = 2 ∧ ∃ k : Nat,
+    -- The INTEGER reads as `i` exactly when the facts below hold.
+    integer value = .ok i ↔
+      -- The tag is 2, and some `k` gives the facts that follow.
+      value.tag = 2 ∧ ∃ k : Nat,
       -- `i` lies in `[-(128 * 256 ^ k), 128 * 256 ^ k)`, the range of `k + 1` octets.
       -(128 * 256 ^ k : Int) ≤ i ∧ i < 128 * 256 ^ k ∧
-      -- No shorter content holds `i`.
-      --
-      -- So a first octet 0 or 255 is never redundant (X.690 §8.3.2).
+      -- No shorter content holds `i`, so a first octet 0 or 255 is never redundant (X.690 §8.3.2).
       (∀ j < k, i < -(128 * 256 ^ j : Int) ∨ 128 * 256 ^ j ≤ i) ∧
-      -- The content is `i` modulo `256 ^ (k + 1)` on `k + 1` big-endian octets.
+      -- The content is `i` in two's complement on `k + 1` big-endian octets (X.690 §8.3.3).
       value.content.data.toList = (ByteOrder.toBE (k + 1) (i % 256 ^ (k + 1)).toNat).toList := by
   unfold integer
   generalize hc : value.content.data.toList = c
@@ -1236,17 +1256,26 @@ private theorem foldlM_oidStep (c : List UInt8) :
           Except.pure, bind, Except.bind, decide_false, ih.2, false_or, true_and,
           ne_eq, not_false_eq_true]
 
-/-- An OBJECT IDENTIFIER reads as `bytes` exactly when its tag is 6 and `bytes` is its content.
-
-The first subidentifier combines two arcs, and any value of it names a valid pair (§8.19.4). -/
+/-- An OBJECT IDENTIFIER reads as `bytes` exactly when its tag is 6 and `bytes` is its content. -/
 theorem oid_ok_iff {value : Value} {bytes : ByteArray} :
-    oid value = .ok bytes ↔ value.tag = 6 ∧ bytes = value.content ∧
+    -- The OBJECT IDENTIFIER reads as `bytes` exactly when the facts below hold.
+    oid value = .ok bytes ↔
+      -- The tag is 6.
+      value.tag = 6 ∧
+      -- The result is the content.
+      bytes = value.content ∧
       -- The content must be one or more subidentifiers (X.690 §8.19.2).
       ∃ parts : List (List UInt8), parts ≠ [] ∧ value.content.data.toList = parts.flatten ∧
-        -- The first octet of a subidentifier is not 80, so that it takes the fewest octets.
-        ∀ p ∈ parts, p.head? ≠ some 0x80 ∧ ∃ init last, p = init ++ [last] ∧
-          -- Bit 8 is set on each octet of a subidentifier but the last, and clear on the last.
-          (∀ b ∈ init, 0x80 ≤ b.toNat) ∧ last.toNat < 0x80 := by
+        -- Each one has this form, and any first one names a valid pair of arcs (X.690 §8.19.4).
+        ∀ p ∈ parts,
+          -- The first octet of a subidentifier is not 0x80, so that it takes the fewest octets.
+          p.head? ≠ some 0x80 ∧
+          -- The subidentifier is some octets `init`, then a last octet `last`.
+          ∃ init last, p = init ++ [last] ∧
+          -- Bit 8 is set on each octet of `init`.
+          (∀ b ∈ init, 0x80 ≤ b.toNat) ∧
+          -- Bit 8 is clear on `last`.
+          last.toNat < 0x80 := by
   rw [oid_eq]
   change _ ↔ _ ∧ _ ∧ ∃ parts : List (List UInt8), parts ≠ [] ∧
     value.content.data.toList = parts.flatten ∧ ∀ p ∈ parts, Sub p
