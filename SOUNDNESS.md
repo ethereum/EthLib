@@ -2604,6 +2604,8 @@ Its new base agrees with the old one outside the touched slots, the moved and re
 `Entered.of_not_transfers` proves that a message that moves no value starts from the start state and the substate of its caller.
 `Logic.meets_runsAll` proves that the runner of the interpreter meets the specifications of a family of codes that call each other, at every bound.
 Each specification is a triple under the assumption that the whole family runs as specified, so a callee may call its caller back.
+When the callee and its caller are both codes of the family, the code of the caller runs again under its own specification, when its condition holds of that message.
+Its condition and its postcondition read the state of the frame that sends the message, so they see what the caller wrote to the state before the call.
 Each specification holds from every frame that a message with its code enters, so a message may move a value.
 The proof is an induction on the bound on the gas of messages.
 `HoareUnder.of_exists` proves a triple from a precondition that gives a witness, with a triple for each witness.
@@ -2662,7 +2664,6 @@ All eight rules take the map of the transaction from `to` to the precompile as a
 The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
 The pushed value reads only whether the frame halted with an error.
 P256VERIFY answers an invalid signature with an empty output and no error, so the caller then pushes 1.
-No theorem reasons about a callee that calls back into its caller and depends on the state that the caller wrote.
 `SpecUnder fork callee P Q` holds under every runner that meets `callee`, and for every bound that holds the gas of the frame.
 From every frame of `P`, the steps of `StepBy` reach a stopped frame of `Q`, or a frame whose runner fails on its message.
 So `SpecUnder.runFrame` concludes that `runFrame` returns a stopped frame of `Q`, or fails with an error that aborts.
