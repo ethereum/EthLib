@@ -513,7 +513,8 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     exact frame8.balancesMatch matched7
   have validators9Deposited : paid.validators = deposited.validators :=
     validators9.trans fields8.1
-  obtain ⟨updated, updatedOk⟩ := processEffectiveBalanceUpdates_total bands matched9
+  obtain ⟨updated, updatedOk⟩ := processEffectiveBalanceUpdates_total positive.increment
+    positive.hysteresis bands matched9
     (by
       rw [balances9]
       intro balance member

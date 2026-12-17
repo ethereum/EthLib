@@ -48,8 +48,20 @@ structure Preset.DivisorsPositive (preset : Preset) : Prop where
   -- The run computes epochs from slots.
   slotsPerEpoch : preset.SLOTS_PER_EPOCH ≠ 0
   -- It also counts balances in increments, as the slashings do at every fork.
+  --
+  -- The update of a balance outside its band fails on a zero increment, as the specification does.
+  --
+  -- So the totality of the whole update over matched states needs the increment positive.
+  --
+  -- A matched state has one balance for each validator.
+  --
+  -- With a zero increment, the whole update can still succeed, when no balance leaves its band.
   increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0
-  -- The update of an effective balance divides the increment by the hysteresis quotient.
+  -- The update of an effective balance fails on a zero quotient, as the specification does.
+  --
+  -- So the totality of the whole update over matched states needs the quotient positive.
+  --
+  -- The whole update of an empty registry still succeeds with a zero quotient.
   hysteresis : preset.HYSTERESIS_QUOTIENT ≠ 0
   -- The reset of the deposit votes fails on a period of no epoch, as the specification does.
   --

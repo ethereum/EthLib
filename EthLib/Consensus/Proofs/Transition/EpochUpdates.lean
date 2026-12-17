@@ -41,11 +41,13 @@ theorem updatedEffectiveBalance_cases {largest balance effectiveBalance result :
     (computed : updatedEffectiveBalance preset largest balance effectiveBalance = .ok result) :
     result = effectiveBalance ∨
       result = min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest := by
-  simp only [updatedEffectiveBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, leaves, _, rfl⟩ := computed
-  cases leaves
-  · exact .inl rfl
-  · exact .inr rfl
+  simp only [updatedEffectiveBalance, bind_ok_iff] at computed
+  obtain ⟨_, _, _, _, _, _, leaves, _, computed⟩ := computed
+  split at computed
+  · split at computed
+    · cases computed
+    · exact .inr (Except.ok.inj computed).symm
+  · exact .inl (Except.ok.inj computed).symm
 
 /-- The downward band of hysteresis, in Gwei: a quarter of an increment on mainnet. -/
 abbrev Preset.downwardBand (preset : Preset) : Nat :=
@@ -74,6 +76,13 @@ theorem updatedEffectiveBalance_split {largest balance effectiveBalance result :
         effectiveBalance.toNat + preset.upwardBand < balance.toNat)) := by
   simp only [updatedEffectiveBalance, leavesBand, liftAccessor, liftArith, Except.mapError, bind,
     Except.bind, pure, Except.pure] at computed
+  rcases hq : divChecked preset.EFFECTIVE_BALANCE_INCREMENT preset.HYSTERESIS_QUOTIENT with
+    _ | hysteresis
+  · simp [hq] at computed
+  -- A quotient that is not zero gives the step that the bands read.
+  obtain rfl : hysteresis = preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT :=
+    UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp hq).2, UInt64.toNat_div])
+  simp only [hq] at computed
   rcases hd : mulChecked (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT)
     preset.HYSTERESIS_DOWNWARD_MULTIPLIER with _ | down
   · simp [hd] at computed
@@ -90,9 +99,11 @@ theorem updatedEffectiveBalance_split {largest balance effectiveBalance result :
   have sumNat := (addChecked_ok_iff.mp hs).2
   simp only [hs] at computed
   by_cases lt : sum < effectiveBalance
-  · simp [lt] at computed
+  · simp only [lt, ↓reduceIte] at computed
+    split at computed
+    · cases computed
     have := UInt64.lt_iff_toNat_lt.mp lt
-    exact .inr ⟨computed.symm, .inl (by omega)⟩
+    exact .inr ⟨(Except.ok.inj computed).symm, .inl (by omega)⟩
   · simp [lt] at computed
     rcases hs2 : addChecked effectiveBalance up with _ | sum2
     · simp [hs2] at computed
@@ -100,9 +111,11 @@ theorem updatedEffectiveBalance_split {largest balance effectiveBalance result :
     simp only [hs2] at computed
     have := Nat.not_lt.mp (fun h => lt (UInt64.lt_iff_toNat_lt.mpr h))
     by_cases lt2 : sum2 < balance
-    · simp [lt2] at computed
+    · simp only [lt2, decide_true, ↓reduceIte] at computed
+      split at computed
+      · cases computed
       have := UInt64.lt_iff_toNat_lt.mp lt2
-      exact .inr ⟨computed.symm, .inr (by omega)⟩
+      exact .inr ⟨(Except.ok.inj computed).symm, .inr (by omega)⟩
     · simp [lt2] at computed
       have := Nat.not_lt.mp (fun h => lt2 (UInt64.lt_iff_toNat_lt.mpr h))
       exact .inl ⟨computed.symm, by omega, by omega⟩
@@ -235,6 +248,79 @@ theorem updatedEffectiveBalance_band {largest balance effectiveBalance result : 
       have := Nat.min_eq_left le
       omega
 
+/-- With a zero increment and a positive hysteresis quotient, the update keeps the value or fails.
+
+It fails with a division by zero exactly when the balance differs from the effective balance. -/
+private theorem updatedEffectiveBalance_of_increment_eq_zero
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    {largest balance effectiveBalance : Gwei} :
+    updatedEffectiveBalance preset largest balance effectiveBalance =
+      if balance = effectiveBalance then .ok effectiveBalance
+      else .error (.accessor (.arith .divisionByZero)) := by
+  -- The hysteresis step is zero over a positive quotient, so both bands are zero.
+  have step : divChecked preset.EFFECTIVE_BALANCE_INCREMENT preset.HYSTERESIS_QUOTIENT = .ok 0 :=
+    divChecked_ok_iff.mpr ⟨quotient, by simp [zero]⟩
+  have band (multiplier : Gwei) : mulChecked 0 multiplier = .ok 0 :=
+    mulChecked_ok_iff.mpr ⟨by simp, by simp⟩
+  have sum (amount : Gwei) : addChecked amount 0 = .ok amount :=
+    addChecked_ok_iff.mpr ⟨by simpa using amount.toNat_lt, by simp⟩
+  simp only [updatedEffectiveBalance, leavesBand, step, band, sum, liftArith, liftAccessor,
+    Except.mapError, bind, Except.bind, pure, Except.pure]
+  -- With bands of zero, a balance leaves them exactly when it is not the effective balance.
+  rcases Nat.lt_trichotomy balance.toNat effectiveBalance.toNat with lt | eq | gt
+  · have lt := UInt64.lt_iff_toNat_lt.mpr lt
+    simp only [lt, ↓reduceIte, zero, (UInt64.ne_of_lt lt)]
+    rfl
+  · obtain rfl := UInt64.toNat_inj.mp eq
+    simp
+  · have gt := UInt64.lt_iff_toNat_lt.mpr gt
+    simp only [UInt64.not_lt.mpr (UInt64.le_of_lt gt), gt, ↓reduceIte, decide_true, zero,
+      (UInt64.ne_of_lt gt).symm]
+    rfl
+
+/-- The update of an effective balance divides by zero exactly on a zero divisor that it reaches.
+
+A zero hysteresis quotient gives that error at once.
+
+A zero increment makes both bands zero, so each balance other than the effective one gives it. -/
+theorem updatedEffectiveBalance_eq_divisionByZero_iff {largest balance effectiveBalance : Gwei} :
+    updatedEffectiveBalance preset largest balance effectiveBalance =
+        .error (.accessor (.arith .divisionByZero)) ↔
+      -- The hysteresis step divides the increment by the quotient.
+      preset.HYSTERESIS_QUOTIENT = 0 ∨
+        -- The rounding of a balance that leaves the band then takes a remainder by the increment.
+        (preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧ balance ≠ effectiveBalance) := by
+  by_cases quotient : preset.HYSTERESIS_QUOTIENT = 0
+  · simp [quotient, updatedEffectiveBalance, divChecked, liftArith, liftAccessor, Except.mapError,
+      bind, Except.bind]
+  by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
+  · rw [updatedEffectiveBalance_of_increment_eq_zero zero quotient]
+    by_cases same : balance = effectiveBalance <;> simp [same, quotient, zero]
+  -- With both divisors positive, the update fails only with an overflow of a band or of a sum.
+  simp only [quotient, zero, false_and, or_self, iff_false]
+  rw [updatedEffectiveBalance, divChecked_ok_iff.mpr ⟨quotient, UInt64.toNat_div _ _⟩]
+  simp only [leavesBand, liftArith, liftAccessor, Except.mapError, bind, Except.bind, pure,
+    Except.pure]
+  cases down : mulChecked (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT)
+      preset.HYSTERESIS_DOWNWARD_MULTIPLIER with
+  | error fault => rw [(mulChecked_error_iff.mp down).1]; simp
+  | ok downward =>
+    cases up : mulChecked (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT)
+        preset.HYSTERESIS_UPWARD_MULTIPLIER with
+    | error fault => rw [(mulChecked_error_iff.mp up).1]; simp
+    | ok upward =>
+      simp only
+      cases low : addChecked balance downward with
+      | error fault => rw [(addChecked_error_iff.mp low).1]; simp
+      | ok lowered =>
+        simp only
+        by_cases below : lowered < effectiveBalance
+        · simp [below, zero]
+        · simp only [below, ↓reduceIte]
+          cases high : addChecked effectiveBalance upward with
+          | error fault => rw [(addChecked_error_iff.mp high).1]; simp
+          | ok raised => by_cases above : raised < balance <;> simp [above, zero]
+
 /-- The increment of the mainnet preset is positive and at most its upward band. -/
 theorem Preset.incrementWithinUpwardBand_mainnet : Preset.mainnet.IncrementWithinUpwardBand := by
   decide
@@ -324,6 +410,133 @@ theorem processEffectiveBalanceUpdates_induction (P : BeaconState preset fork �
     (holds : P state) (computed : processEffectiveBalanceUpdates state = .ok after) : P after := by
   unfold processEffectiveBalanceUpdates at computed
   exact foldlM_ok_invariant P step holds computed
+
+/-- With a zero hysteresis quotient, the whole update succeeds only on an empty registry.
+
+It then keeps the state.
+
+When each validator has a balance, it fails on any other registry with a division by zero. -/
+theorem processEffectiveBalanceUpdates_eq_of_hysteresisQuotient_eq_zero
+    (zero : preset.HYSTERESIS_QUOTIENT = 0)
+    -- The registry and the balances have one entry for each validator.
+    (matched : BalancesMatch state) :
+    processEffectiveBalanceUpdates state =
+      if state.validators.data.size = 0 then .ok state
+      else .error (.accessor (.arith .divisionByZero)) := by
+  unfold processEffectiveBalanceUpdates
+  split
+  · rename_i empty
+    rw [empty]
+    rfl
+  · -- The first validator and its balance are read before the division by the quotient.
+    rename_i nonempty
+    obtain ⟨count, size⟩ := Nat.exists_eq_succ_of_ne_zero nonempty
+    have first : 0 < state.validators.data.size := by omega
+    have owned : 0 < state.balances.data.size := by
+      unfold BalancesMatch at matched
+      omega
+    rw [size, List.range_succ_eq_map, List.foldlM_cons, updateEffectiveBalance,
+      getValidatorAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem first),
+      getBalanceAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem owned)]
+    simp only [liftAccessor, Except.mapError, bind, Except.bind,
+      updatedEffectiveBalance_eq_divisionByZero_iff.mpr (.inl zero)]
+
+/-- With a zero increment and a positive hysteresis quotient, one update keeps the state or fails.
+
+It fails with a division by zero exactly when the balance differs from the effective balance. -/
+private theorem updateEffectiveBalance_of_increment_eq_zero
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    {index : Nat} {validator : Validator} {balance : Gwei}
+    (found : state.validators.data[index]? = some validator)
+    (owned : state.balances.data[index]? = some balance) :
+    updateEffectiveBalance state index =
+      if balance = validator.effectiveBalance then .ok state
+      else .error (.accessor (.arith .divisionByZero)) := by
+  rw [updateEffectiveBalance, getValidatorAt_eq_ok_iff.mpr found,
+    getBalanceAt_eq_ok_iff.mpr owned]
+  simp only [liftAccessor, Except.mapError, bind, Except.bind,
+    updatedEffectiveBalance_of_increment_eq_zero zero quotient]
+  by_cases kept : balance = validator.effectiveBalance
+  · -- The validator written back is the one read, so the registry stays.
+    simp only [kept, ↓reduceIte]
+    obtain ⟨inside, rfl⟩ := Array.getElem?_eq_some_iff.mp found
+    have same : state.validators.set index state.validators.data[index] inside =
+        state.validators :=
+      RootedForkList.ext (by rw [RootedForkList.data_set, Array.set_getElem_self])
+    simp only [BeaconState.setValidatorAt, inside, ↓reduceDIte, BeaconState.putValidator, same]
+  · simp only [kept, ↓reduceIte]
+
+open Classical in
+/-- With a zero increment and a positive hysteresis quotient, updates keep the state or fail.
+
+They fail with a division by zero exactly when one reads a balance other than the effective one.
+
+Every index must be in the registry. -/
+private theorem foldlM_updateEffectiveBalance_of_increment_eq_zero
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    (matched : BalancesMatch state) (l : List Nat)
+    (inside : ∀ j ∈ l, j < state.validators.data.size) :
+    l.foldlM updateEffectiveBalance state =
+      if ∃ j ∈ l, ∃ pair, (state.validators.data.zip state.balances.data)[j]? = some pair ∧
+          pair.2 ≠ pair.1.effectiveBalance then
+        .error (.accessor (.arith .divisionByZero))
+      else .ok state := by
+  induction l with
+  | nil => simp [pure, Except.pure]
+  | cons j l ih =>
+    have lt := inside j (List.mem_cons_self ..)
+    have owned : j < state.balances.data.size := by
+      unfold BalancesMatch at matched
+      omega
+    have entry : (state.validators.data.zip state.balances.data)[j]? =
+        some (state.validators.data[j], state.balances.data[j]) :=
+      Array.getElem?_zip_eq_some.mpr
+        ⟨Array.getElem?_eq_getElem lt, Array.getElem?_eq_getElem owned⟩
+    rw [List.foldlM_cons, updateEffectiveBalance_of_increment_eq_zero zero quotient
+      (Array.getElem?_eq_getElem lt) (Array.getElem?_eq_getElem owned)]
+    by_cases same : state.balances.data[j] = state.validators.data[j].effectiveBalance
+    · have kept : ¬ ∃ pair, (state.validators.data.zip state.balances.data)[j]? = some pair ∧
+          pair.2 ≠ pair.1.effectiveBalance := by
+        rintro ⟨pair, found, other⟩
+        rw [entry, Option.some.injEq] at found
+        subst found
+        exact other same
+      rw [ite_eq_left same]
+      simp only [bind, Except.bind]
+      rw [ih (fun k mem => inside k (List.mem_cons_of_mem _ mem))]
+      simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left, kept, false_or]
+    · rw [ite_eq_right same, ite_eq_left ⟨j, List.mem_cons_self .., _, entry, same⟩]
+      rfl
+
+/-- With a zero increment and a positive quotient, the whole update keeps the state or fails.
+
+When each validator has a balance, it fails exactly when a balance differs from its effective one.
+
+The failure is then a division by zero. -/
+theorem processEffectiveBalanceUpdates_eq_of_increment_eq_zero
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    -- The registry and the balances have one entry for each validator.
+    (matched : BalancesMatch state) :
+    processEffectiveBalanceUpdates state =
+      -- A pair is a validator of the registry and its balance.
+      if ∃ pair ∈ state.validators.data.zip state.balances.data,
+          pair.2 ≠ pair.1.effectiveBalance then
+        .error (.accessor (.arith .divisionByZero))
+      else .ok state := by
+  unfold processEffectiveBalanceUpdates
+  rw [foldlM_updateEffectiveBalance_of_increment_eq_zero zero quotient matched _
+    (fun j mem => List.mem_range.mp mem)]
+  -- A pair of the two lists is one at a position of the registry, and conversely.
+  by_cases differs : ∃ pair ∈ state.validators.data.zip state.balances.data,
+      pair.2 ≠ pair.1.effectiveBalance
+  · obtain ⟨pair, mem, other⟩ := differs
+    obtain ⟨j, entry⟩ := Array.mem_iff_getElem?.mp mem
+    have lt := (Array.getElem?_eq_some_iff.mp (Array.getElem?_zip_eq_some.mp entry).1).1
+    rw [ite_eq_left ⟨j, List.mem_range.mpr lt, pair, entry, other⟩,
+      ite_eq_left ⟨pair, mem, other⟩]
+  · rw [ite_eq_right differs, ite_eq_right]
+    rintro ⟨j, -, pair, entry, other⟩
+    exact differs ⟨pair, Array.mem_of_getElem? entry, other⟩
 
 /-! ## Registry updates and slashings -/
 

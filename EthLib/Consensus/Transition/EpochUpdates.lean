@@ -271,11 +271,16 @@ def leavesBand (balance effectiveBalance downward upward : Gwei) : Except Transi
   if (← liftAccessor (liftArith (addChecked balance downward))) < effectiveBalance then pure true
   else pure (decide ((← liftAccessor (liftArith (addChecked effectiveBalance upward))) < balance))
 
-/-- The effective balance that a balance gives, with some hysteresis. -/
+/-- The effective balance that a balance gives, with some hysteresis.
+
+It fails if the hysteresis quotient is zero.
+
+When the balance leaves the band, it also fails if the increment is zero. -/
 def updatedEffectiveBalance (preset : Preset) (largest balance effectiveBalance : Gwei) :
     Except TransitionError Gwei := do
   -- The hysteresis step `h = floor(EFFECTIVE_BALANCE_INCREMENT / HYSTERESIS_QUOTIENT)`.
-  let hysteresis := preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT
+  let hysteresis ← liftAccessor (liftArith
+    (divChecked preset.EFFECTIVE_BALANCE_INCREMENT preset.HYSTERESIS_QUOTIENT))
   -- The band reaches `h * HYSTERESIS_DOWNWARD_MULTIPLIER` below the effective balance.
   --
   -- It reaches `h * HYSTERESIS_UPWARD_MULTIPLIER` above it.
@@ -287,9 +292,13 @@ def updatedEffectiveBalance (preset : Preset) (largest balance effectiveBalance 
   --
   -- It then becomes the balance rounded down to an increment, at most the largest value.
   let leaves ← leavesBand balance effectiveBalance downward upward
-  return if leaves then
-      min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest
-    else effectiveBalance
+  if leaves then
+    -- The balance `B` rounds down to `B - (B mod EFFECTIVE_BALANCE_INCREMENT)`.
+    --
+    -- The remainder by an increment of zero is a division by zero.
+    if preset.EFFECTIVE_BALANCE_INCREMENT = 0 then throw (.accessor (.arith .divisionByZero))
+    else return min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest
+  else return effectiveBalance
 
 /-- The state with the effective balance of one validator updated from its balance.
 

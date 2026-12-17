@@ -9,6 +9,8 @@ The update succeeds when each balance and each effective balance is below 2^63 G
 
 The two bands of the preset must also be below 2^63 Gwei, as they are on mainnet and minimal.
 
+The increment and the hysteresis quotient of the preset must be positive.
+
 The update leaves the balances unchanged.
 
 Each validator keeps every field except its effective balance.
@@ -24,7 +26,9 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 
 /-- The two bands of hysteresis of a preset are each below 2^63 Gwei.
 
-A zero quotient or a zero increment also passes, though the division by it is undefined. -/
+A zero quotient or a zero increment makes both bands zero, so it also passes.
+
+The update can fail on either, so the theorem that it succeeds asks that both be positive. -/
 abbrev Preset.HysteresisBandsBelow (preset : Preset) : Prop :=
   (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT).toNat *
       preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat < 2 ^ 63 ∧
@@ -39,8 +43,12 @@ theorem Preset.hysteresisBandsBelow_mainnet : Preset.mainnet.HysteresisBandsBelo
 theorem Preset.hysteresisBandsBelow_minimal : Preset.minimal.HysteresisBandsBelow := by
   decide
 
-/-- An updated effective balance succeeds when each amount is below 2^63 Gwei. -/
+/-- An updated effective balance succeeds with positive divisors and each amount below 2^63 Gwei. -/
 private theorem updatedEffectiveBalance_exists_ok {largest balance effectiveBalance : Gwei}
+    -- The rounding of a balance that leaves its band takes a remainder by the increment.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The hysteresis step divides the increment by the quotient.
+    (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
     (bands : preset.HysteresisBandsBelow) (low : balance.toNat < 2 ^ 63)
     (old : effectiveBalance.toNat < 2 ^ 63) :
     ∃ result, updatedEffectiveBalance preset largest balance effectiveBalance = .ok result := by
@@ -48,6 +56,8 @@ private theorem updatedEffectiveBalance_exists_ok {largest balance effectiveBala
   --
   -- Each sum is checked, so an amount near 2^64 Gwei can make the update fail.
   obtain ⟨down, up⟩ := bands
+  have stepOk := divChecked_ok_iff.mpr
+    ⟨quotient, UInt64.toNat_div preset.EFFECTIVE_BALANCE_INCREMENT _⟩
   have downOk := mulChecked_of_lt (Nat.lt_trans down (by decide))
   have upOk := mulChecked_of_lt (Nat.lt_trans up (by decide))
   have downNat := (mulChecked_ok_iff.mp downOk).2
@@ -58,9 +68,14 @@ private theorem updatedEffectiveBalance_exists_ok {largest balance effectiveBala
   have sumUp := addChecked_of_lt (a := effectiveBalance)
     (b := preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT *
       preset.HYSTERESIS_UPWARD_MULTIPLIER) (by omega)
-  simp only [updatedEffectiveBalance, leavesBand, liftAccessor, liftArith, downOk, upOk, sumDown,
-    sumUp, Except.mapError, bind, Except.bind, pure, Except.pure]
-  split <;> rename_i heq <;> split at heq <;> simp_all
+  simp only [updatedEffectiveBalance, leavesBand, liftAccessor, liftArith, stepOk, downOk, upOk,
+    sumDown, sumUp, increment, Except.mapError, bind, Except.bind, pure, Except.pure, ↓reduceIte]
+  split
+  -- The test of the band succeeds, since both of its sums fit.
+  · rename_i heq
+    split at heq <;> simp_all
+  -- The balance either leaves the band or not, and the update succeeds in both cases.
+  · split <;> exact ⟨_, rfl⟩
 
 /-- An updated effective balance stays below 2^63 Gwei when the old one and the balance are. -/
 private theorem updatedEffectiveBalance_lt {largest balance effectiveBalance result : Gwei}
@@ -111,9 +126,15 @@ private theorem updateEffectiveBalance_ok {index : Nat}
 
 /-- The update of one effective balance succeeds at a position of the registry.
 
+The increment and the hysteresis quotient must be positive.
+
 Every amount must be below 2^63 Gwei, and the registry must hold one balance per validator. -/
-private theorem updateEffectiveBalance_exists_ok {index : Nat} (bands : preset.HysteresisBandsBelow)
-    (matched : BalancesMatch state)
+private theorem updateEffectiveBalance_exists_ok {index : Nat}
+    -- The rounding of a balance that leaves its band takes a remainder by the increment.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The hysteresis step divides the increment by the quotient.
+    (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    (bands : preset.HysteresisBandsBelow) (matched : BalancesMatch state)
     (lt : index < state.validators.data.size)
     (balances : ∀ balance ∈ state.balances.data, balance.toNat < 2 ^ 63)
     (effective : ∀ validator ∈ state.validators.data, validator.effectiveBalance.toNat < 2 ^ 63) :
@@ -126,7 +147,8 @@ private theorem updateEffectiveBalance_exists_ok {index : Nat} (bands : preset.H
   have read : getBalanceAt state index = .ok state.balances.data[index] := by
     rw [getBalanceAt_eq_ok_iff, Array.getElem?_eq_getElem balanceLt]
   obtain ⟨effectiveBalance, updated⟩ := updatedEffectiveBalance_exists_ok
-    (largest := maxEffectiveBalanceAtFork preset fork state.validators.data[index]) bands
+    (largest := maxEffectiveBalanceAtFork preset fork state.validators.data[index]) increment
+    quotient bands
     (balances _ (Array.getElem_mem balanceLt)) (effective _ (Array.getElem_mem lt))
   have set : state.setValidatorAt index
       { state.validators.data[index] with effectiveBalance } =
@@ -143,8 +165,11 @@ private theorem updateEffectiveBalance_exists_ok {index : Nat} (bands : preset.H
 
 The amounts are the balances, the effective balances and the two bands of the preset.
 
-The registry must hold one balance for each validator. -/
-theorem processEffectiveBalanceUpdates_total (bands : preset.HysteresisBandsBelow)
+The registry must hold one balance for each validator.
+
+The increment and the hysteresis quotient must be positive. -/
+theorem processEffectiveBalanceUpdates_total (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0) (bands : preset.HysteresisBandsBelow)
     (matched : BalancesMatch state)
     (balances : ∀ balance ∈ state.balances.data, balance.toNat < 2 ^ 63)
     (effective : ∀ validator ∈ state.validators.data, validator.effectiveBalance.toNat < 2 ^ 63) :
@@ -157,7 +182,7 @@ theorem processEffectiveBalanceUpdates_total (bands : preset.HysteresisBandsBelo
   rintro current index member ⟨sizes, kept, bounded⟩
   have currentBalances : ∀ balance ∈ current.balances.data, balance.toNat < 2 ^ 63 :=
     kept ▸ balances
-  obtain ⟨next, computed⟩ := updateEffectiveBalance_exists_ok bands
+  obtain ⟨next, computed⟩ := updateEffectiveBalance_exists_ok increment quotient bands
     (balancesMatch_of_sameSizes sizes matched)
     (by rw [sizes.1]; exact List.mem_range.mp member) currentBalances bounded
   obtain ⟨same, below⟩ := updateEffectiveBalance_keeps currentBalances bounded computed
