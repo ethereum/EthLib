@@ -68,8 +68,8 @@ def frozenAccumulatorRoot (epochs : Array Bytes32) : Except Ssz.Err Bytes32 :=
 /-- The slots of one period of historical roots and summaries: 8192, as the proof objects fix. -/
 def SLOTS_PER_HISTORICAL_ROOT : Nat := 8192
 
-/-- The blocks of one epoch of the accumulator, 8192, as EIP-7643 sets them. -/
-def EPOCH_SIZE : Nat := 8192
+/-- The blocks of one epoch of the accumulator: 8192, as EIP-7643 sets them, as in an era1 file. -/
+def EPOCH_SIZE : Nat := MAX_ERA1_BLOCKS
 
 /-- The depth of the hash of a header in the tree of its epoch record. -/
 def ACCUMULATOR_PROOF_DEPTH : Nat := 15
@@ -103,7 +103,7 @@ def EXECUTION_PROOF_GINDEX_DENEB : Nat := 6444
 
 /-- The generalized index of the parent block hash of the bid, in a beacon block from Gloas.
 
-The body and the bid are progressive containers (EIP-7688), so the body puts the bid at node 357.
+The body and the bid message are progressive containers (EIP-7688); the body puts the bid at 357.
 
 Its message is node 714, and the parent block hash, first field of the message, node 2856.
 
@@ -292,6 +292,8 @@ def historicalRootAt (roots : HistoryRoots) (slot : Nat) : Except HeaderProofErr
   return root
 
 /-- The block summary root of the period of a slot, from Capella.
+
+The trusted roots must hold every historical root, or each summary is read at a wrong place.
 
 EthLib's reading: the historical roots froze at Capella, one per period before it.
 

@@ -315,7 +315,7 @@ theorem executionBlockHashGindex_eq_of_lt (merged : .paris ≤ fork)
   have named := BeaconBlockBody.idxOf?_executionPayload merged beforeGloas
   rw [desc]
   rw [payloadDesc] at chosen
-  -- The payload has 16 leaves at Capella and 32 from Deneb, and the hash is leaf 12.
+  -- The payload has 16 leaves until Deneb and 32 from Deneb, and the hash is leaf 12.
   by_cases deneb : Fork.dencun ≤ fork <;> simp only [deneb, ↓reduceIte] at payloadFilled ⊢
   · exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ _ named chosen)
       (getGeneralizedIndex_step

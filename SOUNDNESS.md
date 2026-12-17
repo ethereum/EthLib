@@ -4993,7 +4993,13 @@ From Gloas, the leaf is the parent block hash of the bid of the next beacon bloc
 `verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
 `verifyHeaderProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that check as the fork of the header, then the climbs of the proof object.
 `verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (`Execution/Proofs/History/HeaderProof.lean`) state that two accepted climbs of one place open one block hash, or a search over the two climbs names a SHA-256 collision.
-They cover the climbs that the checks run; no theorem states binding for `verifyHeaderProof` or `verifyE2hsProof` as a whole.
+The binding theorems of `verifyProofObject`, `verifySummariesProof` and `verifyE2hsSummaries` (same file) carry this to each proof type: two proof objects of one type that pass for one block number, or for one slot from the Merge, open one block hash, or a search names a collision.
+`accumulatorProofIndex_gindex` ties the place of the accumulator climb to the hash field of the record of the block.
+
+Each proof type fixes the node of the block hash in the beacon block of its fork, but the slot of the proof is not checked against that fork.
+A slot of another fork names a node that holds another field there, such as a fixed zero subtree or a deposit.
+A proof that passes at such a slot needs a header whose Keccak-256 hash is that node, which EthLib assumes infeasible.
+The verifier also must pass every historical root: with one root missing, each summary is read one period off, so the proofs from Capella fail.
 
 The generalized index of the leaf in a beacon block is a number in EthLib, since the execution layer does not import the beacon containers.
 Each number has its derivation in a comment, from the field positions of the beacon block, its body and its payload or bid.

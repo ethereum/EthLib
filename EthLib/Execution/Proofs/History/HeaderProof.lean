@@ -2,19 +2,18 @@ module
 
 public import EthLib.Execution.History.HeaderProof
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Branch
+public import EthLib.Serialization.Proofs.Ssz.Type.PathSteps
 public import EthLib.Serialization.Proofs.Ssz.Merkle.MultiproofPositions
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: the header proofs of history files
 
-A proof that passes opens one block hash at its place.
+Two proofs of one place that pass open one block hash.
 
 Two that open different hashes there name a SHA-256 collision, which a search returns.
 
 The epoch check passes exactly when the file starts an epoch whose root it matches.
-
-The mainnet check passes exactly when the roots give the root of EIP-7643.
 -/
 
 @[expose] public section
@@ -65,7 +64,8 @@ theorem verifyAccumulatorProof_binding {roots : HistoryRoots} {blockHash other :
   -- The place of the block sits below `2^15`, so its generalized index has depth 15.
   have below : accumulatorProofIndex (number % EPOCH_SIZE) < 2 ^ ACCUMULATOR_PROOF_DEPTH := by
     have := Nat.mod_lt number (show 0 < EPOCH_SIZE by decide)
-    simp only [accumulatorProofIndex, ACCUMULATOR_PROOF_DEPTH, EPOCH_SIZE] at this ⊢
+    simp only [accumulatorProofIndex, ACCUMULATOR_PROOF_DEPTH, EPOCH_SIZE, MAX_ERA1_BLOCKS]
+      at this ⊢
     omega
   have reduced : (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % EPOCH_SIZE))
       % 2 ^ ACCUMULATOR_PROOF_DEPTH = accumulatorProofIndex (number % EPOCH_SIZE) := by
@@ -155,6 +155,194 @@ theorem verifyHeaderProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots
       exact ⟨fun h => ⟨_, _, ⟨rfl, rfl⟩, h⟩, fun ⟨_, _, ⟨hb, hn⟩, h⟩ => hb ▸ hn ▸ h⟩
     · simp [same, Ne.symm same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
+/-- A bind that returns unit has a first step that returns a value, which the rest accepts. -/
+private theorem bind_eq_ok_unit {ε α : Type} {x : Except ε α} {f : α → Except ε Unit}
+    (h : x >>= f = .ok ()) : ∃ a, x = .ok a ∧ f a = .ok () := by
+  cases x with
+  | error e => simp [bind, Except.bind] at h
+  | ok a => exact ⟨a, rfl, h⟩
+
+/-- Two accumulator proofs that pass for one block number open one block hash.
+
+Otherwise the search over their climbs names a SHA-256 collision. -/
+theorem verifyProofObject_accumulator_binding {roots : HistoryRoots} {blockHash other : Hash32}
+    {number : Nat} {object otherObject : ByteArray}
+    {proof otherProof : BlockProofHistoricalHashesAccumulator}
+    (decoded : SszType.decode object = .ok proof)
+    (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    (first : verifyProofObject roots blockHash number .historicalHashesAccumulator object = .ok ())
+    (second :
+      verifyProofObject roots other number .historicalHashesAccumulator otherObject = .ok ()) :
+    blockHash = other ∨
+      BranchCollision (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex (number % EPOCH_SIZE))
+        blockHash other proof.toList otherProof.toList := by
+  have one : verifyAccumulatorProof roots blockHash number proof = .ok () := by
+    simpa [verifyProofObject, decoded, Except.mapError, bind, Except.bind] using first
+  have two : verifyAccumulatorProof roots other number otherProof = .ok () := by
+    simpa [verifyProofObject, otherDecoded, Except.mapError, bind, Except.bind] using second
+  exact verifyAccumulatorProof_binding one two
+
+/-- Two historical roots proofs that pass for one slot open one block hash.
+
+Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+theorem verifyProofObject_historicalRoots_binding {roots : HistoryRoots}
+    {blockHash other : Hash32} {number otherNumber : Nat} {object otherObject : ByteArray}
+    {proof otherProof : BlockProofHistoricalRoots}
+    (decoded : SszType.decode object = .ok proof)
+    (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    (sameSlot : proof.slot = otherProof.slot)
+    (first : verifyProofObject roots blockHash number .historicalRoots object = .ok ())
+    (second : verifyProofObject roots other otherNumber .historicalRoots otherObject = .ok ()) :
+    blockHash = other ∨
+      BranchCollision EXECUTION_PROOF_GINDEX blockHash other proof.executionBlockProof.toList
+        otherProof.executionBlockProof.toList ∨
+      BranchCollision
+        (2 ^ HISTORICAL_ROOTS_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
+        proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
+        otherProof.beaconBlockProof.toList := by
+  have one := first
+  have two := second
+  simp only [verifyProofObject, decoded, otherDecoded, Except.mapError, bind, Except.bind]
+    at one two
+  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_unit one
+  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_unit two
+  rw [← sameSlot] at hroot' two
+  rw [hroot] at hroot'
+  cases hroot'
+  exact verifyBeaconProof_binding (by decide) (by decide) one two
+
+/-- Two summaries proofs of one node that pass for one slot open one block hash.
+
+Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+theorem verifySummariesProof_binding {roots : HistoryRoots} {gindex : Nat}
+    {blockHash other : Hash32} {proof otherProof : BlockProofHistoricalSummaries (Nat.log2 gindex)}
+    (named : 2 ≤ gindex) (sameSlot : proof.slot = otherProof.slot)
+    (first : verifySummariesProof roots gindex blockHash proof = .ok ())
+    (second : verifySummariesProof roots gindex other otherProof = .ok ()) :
+    blockHash = other ∨
+      BranchCollision gindex blockHash other proof.executionBlockProof.toList
+        otherProof.executionBlockProof.toList ∨
+      BranchCollision
+        (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
+        proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
+        otherProof.beaconBlockProof.toList := by
+  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_unit first
+  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_unit second
+  rw [← sameSlot] at hroot' two
+  rw [hroot] at hroot'
+  cases hroot'
+  exact verifyBeaconProof_binding named (by decide) one two
+
+/-- A summaries proof of type 2, 3 or 4 passes exactly when it reads and passes the summaries check.
+
+It reads as the object of the node of its type. -/
+theorem verifyProofObject_summaries_eq_ok_iff {roots : HistoryRoots} {blockHash : Hash32}
+    {number gindex : Nat} {proofType : ProofType} {object : ByteArray}
+    (typed : proofType = .historicalSummariesCapella ∧ gindex = EXECUTION_PROOF_GINDEX ∨
+      proofType = .historicalSummariesDeneb ∧ gindex = EXECUTION_PROOF_GINDEX_DENEB ∨
+      proofType = .historicalSummariesGloas ∧ gindex = EXECUTION_PROOF_GINDEX_GLOAS) :
+    verifyProofObject roots blockHash number proofType object = .ok () ↔
+      ∃ proof : BlockProofHistoricalSummaries (Nat.log2 gindex),
+        SszType.decode object = .ok proof ∧
+          verifySummariesProof roots gindex blockHash proof = .ok () := by
+  -- Each of the three types reads the object as a summaries proof, then checks it.
+  have key : ∀ g : Nat, ((SszType.decode (α := BlockProofHistoricalSummaries (Nat.log2 g))
+      object).mapError HeaderProofError.ssz >>= fun p => verifySummariesProof roots g blockHash p)
+      = .ok () ↔ ∃ proof : BlockProofHistoricalSummaries (Nat.log2 g),
+        SszType.decode object = .ok proof ∧
+          verifySummariesProof roots g blockHash proof = .ok () :=
+    fun g => by
+      cases SszType.decode (α := BlockProofHistoricalSummaries (Nat.log2 g)) object <;>
+        simp [Except.mapError, bind, Except.bind]
+  rcases typed with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+  · simp only [verifyProofObject]
+    exact key _
+
+/-- A passing e2hs summaries check has a trusted root that the beacon check accepts. -/
+private theorem verifyE2hsSummaries_ok {roots : HistoryRoots} {gindex : Nat} {blockHash : Hash32}
+    {object : ByteArray} {proof : E2hsBlockProofHistoricalSummaries}
+    (decoded : SszType.decode object = .ok proof)
+    (h : verifyE2hsSummaries roots gindex blockHash object = .ok ()) :
+    ∃ trusted, blockSummaryRootAt roots proof.slot.toNat = .ok trusted ∧
+      verifyBeaconProof gindex blockHash proof.executionBlockProof.data.toList
+        proof.beaconBlockRoot proof.beaconBlockProof.toList proof.slot.toNat
+        HISTORICAL_SUMMARIES_PROOF_DEPTH trusted = .ok () := by
+  simp only [verifyE2hsSummaries, decoded, Except.mapError, bind, Except.bind] at h
+  split at h
+  · exact bind_eq_ok_unit h
+  · simp at h
+
+/-- Two e2hs summaries proofs of one node that pass for one slot open one block hash.
+
+Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+theorem verifyE2hsSummaries_binding {roots : HistoryRoots} {gindex : Nat}
+    {blockHash other : Hash32} {object otherObject : ByteArray}
+    {proof otherProof : E2hsBlockProofHistoricalSummaries}
+    (named : 2 ≤ gindex)
+    (decoded : SszType.decode object = .ok proof)
+    (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    (sameSlot : proof.slot = otherProof.slot)
+    (first : verifyE2hsSummaries roots gindex blockHash object = .ok ())
+    (second : verifyE2hsSummaries roots gindex other otherObject = .ok ()) :
+    blockHash = other ∨
+      BranchCollision gindex blockHash other proof.executionBlockProof.data.toList
+        otherProof.executionBlockProof.data.toList ∨
+      BranchCollision
+        (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
+        proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
+        otherProof.beaconBlockProof.toList := by
+  obtain ⟨trusted, hroot, one⟩ := verifyE2hsSummaries_ok decoded first
+  obtain ⟨trusted', hroot', two⟩ := verifyE2hsSummaries_ok otherDecoded second
+  rw [← sameSlot] at hroot' two
+  rw [hroot] at hroot'
+  cases hroot'
+  exact verifyBeaconProof_binding named (by decide) one two
+
+/-- The hash of the header at the place `i` of an epoch is node `2^15 + 2 i` of its record list.
+
+So the accumulator proof opens the hash field of the record of the block. -/
+theorem accumulatorProofIndex_gindex {i : Nat} (inside : i < EPOCH_SIZE) :
+    getGeneralizedIndex (SszType.desc (SszList HeaderRecord MAX_ERA1_BLOCKS))
+      [.position i, .field "block_hash"] =
+      .ok (2 ^ ACCUMULATOR_PROOF_DEPTH + accumulatorProofIndex i) := by
+  -- The list has 8192 records of one chunk each, below the length word at node 2.
+  have listed := resolveStep_list (SszType.desc HeaderRecord) 8192 i inside
+  have item : (SszType.desc HeaderRecord).itemLength = 32 := rfl
+  have leaves : nextPow2 ((8192 * 32 + bytesPerChunk - 1) / bytesPerChunk) = 2 ^ 13 := by
+    decide +kernel
+  have chunk : i * 32 / bytesPerChunk = i := by
+    show i * 32 / 32 = i
+    omega
+  rw [item, leaves, chunk, gindexConcat_eq (by decide) (by omega)] at listed
+  have small : i < 2 ^ 13 := inside
+  have log : Nat.log2 (2 ^ 13 + i) = 13 := by
+    rw [Nat.log2_eq_iff (by omega)]
+    omega
+  rw [log] at listed
+  have resolved : (SszType.desc (SszList HeaderRecord MAX_ERA1_BLOCKS)).resolveStep
+      (.position i) = .ok (2 ^ 14 + i, some (SszType.desc HeaderRecord)) := by
+    have sum : 2 * 2 ^ 13 + (2 ^ 13 + i - 2 ^ 13) = 2 ^ 14 + i := by omega
+    simp only [Bind.bind, Except.bind, Pure.pure, Except.pure, sum] at listed
+    exact listed
+  -- A record has 2 fields, so its block hash is node 2.
+  have named : (SszType.desc HeaderRecord).resolveStep (.field "block_hash") =
+      .ok (2, some (SszType.desc Hash32)) := by
+    have desc : SszType.desc HeaderRecord =
+        .container ["block_hash", "total_difficulty"] [SszType.desc Hash32, SszType.desc U256] :=
+      rfl
+    rw [desc]
+    simpa [nextPow2, depthFor] using resolveStep_container ["block_hash", "total_difficulty"]
+      [SszType.desc Hash32, SszType.desc U256] "block_hash" 0 _ rfl rfl
+  have field := getGeneralizedIndex_step named (getGeneralizedIndex_nil _)
+    (gindexConcat_root_right (by omega))
+  refine getGeneralizedIndex_step resolved field ?_
+  rw [gindexConcat_eq (by omega) (by omega)]
+  have two : Nat.log2 2 = 1 := rfl
+  rw [two]
+  simp only [ACCUMULATOR_PROOF_DEPTH, accumulatorProofIndex]
+  congr 1
+  omega
+
 /-- The epoch check passes exactly when the file starts an epoch.
 
 The trusted root of that epoch must also be the accumulator of the file. -/
@@ -173,18 +361,5 @@ theorem checkEpochRoot_eq_ok_iff {roots : HistoryRoots} {startingNumber : Nat}
         simp [start, hroot, pure, Except.pure]
       · simp [start, hroot, same, Ne.symm same, throw, throwThe, MonadExceptOf.throw]
   · simp [start, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-
-/-- The mainnet check passes exactly when the epoch roots give the root of EIP-7643. -/
-theorem checkMainnetEpochRoots_eq_ok_iff {epochs : Array Bytes32} :
-    checkMainnetEpochRoots epochs = .ok () ↔
-      frozenAccumulatorRoot epochs = .ok MAINNET_ACCUMULATOR_ROOT := by
-  unfold checkMainnetEpochRoots
-  cases hroot : frozenAccumulatorRoot epochs with
-  | error e => simp [Except.mapError, bind, Except.bind]
-  | ok root =>
-    by_cases same : root = MAINNET_ACCUMULATOR_ROOT
-    · subst same
-      simp [Except.mapError, bind, Except.bind, pure, Except.pure]
-    · simp [Except.mapError, bind, Except.bind, same, throw, throwThe, MonadExceptOf.throw]
 
 end EthLib.Execution.History

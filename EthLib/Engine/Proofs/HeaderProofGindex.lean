@@ -61,8 +61,10 @@ theorem executionProofGindexGloas_eq (gloas : .glamsterdam ≤ fork) :
   exact BeaconBlock.getGeneralizedIndex_body (executionBlockHashGindexGloas_eq_of_le gloas)
     (by rw [gindexConcat_eq (by decide) (by decide)]; exact congrArg Except.ok (by decide))
 
-/-- In a vector of 8192 roots, the root at the place `i` is node `2^13 + i`. -/
-private theorem roots_gindex {i : Nat} (inside : i < SLOTS_PER_HISTORICAL_ROOT) :
+/-- The root of the block at the place `i` of a period is node `2^13 + i` of its block roots.
+
+So its branch to the block summary root of the period has 13 nodes. -/
+theorem blockSummaryRoot_gindex {i : Nat} (inside : i < SLOTS_PER_HISTORICAL_ROOT) :
     getGeneralizedIndex
         (SszType.desc (RootedVector Root Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat))
         [.position i] =
@@ -107,7 +109,7 @@ theorem historicalBatchBlockRoot_gindex {i : Nat} (inside : i < SLOTS_PER_HISTOR
         SszType.desc (RootedVector Root Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat)]
       "block_roots" 0 _ rfl rfl
   have small : i < 2 ^ 13 := inside
-  refine getGeneralizedIndex_step named (roots_gindex inside) ?_
+  refine getGeneralizedIndex_step named (blockSummaryRoot_gindex inside) ?_
   have summaries : HISTORICAL_SUMMARIES_PROOF_DEPTH = 13 := rfl
   have roots : HISTORICAL_ROOTS_PROOF_DEPTH = 14 := rfl
   rw [summaries, gindexConcat_eq (by decide) (by omega), roots]
@@ -118,15 +120,5 @@ theorem historicalBatchBlockRoot_gindex {i : Nat} (inside : i < SLOTS_PER_HISTOR
     omega
   rw [log]
   omega
-
-/-- The root of the block at the place `i` of a period is node `2^13 + i` of its block roots.
-
-So its branch to the block summary root of the period has 13 nodes. -/
-theorem blockSummaryRoot_gindex {i : Nat} (inside : i < SLOTS_PER_HISTORICAL_ROOT) :
-    getGeneralizedIndex
-        (SszType.desc (RootedVector Root Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat))
-        [.position i] =
-      .ok (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + i) := by
-  exact roots_gindex inside
 
 end EthLib.Engine
