@@ -4444,8 +4444,15 @@ The export decodes every frame first, so the table does not check the size of th
 ### The transaction pool of the eth protocol
 
 The eth capability lists the checks on a transaction that a peer sends: a known type, a valid signature, a gas limit that covers the intrinsic gas, a sender that holds the cost, and a nonce at least the sender's ([`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity)).
-`admitToPool` (`Execution/Network/Pool.lean`) runs them, and keeps a transaction exactly when they pass (`admitToPool_eq_ok_iff`, `Execution/Proofs/Network/Pool.lean`).
-A transaction that the next block could include is kept (`admitToPool_of_checkInclusion`).
+`admitToPool` (`Execution/Network/Pool.lean`) runs these checks on a transaction whose signature identifies its sender.
+From Hegotá it also reads the raw code of that sender.
+[EIP-7851, Validation](https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation) requires rejection if the code is exactly 23 bytes and starts with `0xef0101`.
+If the state lacks the code, the pool reports the missing code hash.
+This check covers admission only.
+EthLib does not model eviction of pending transactions after a new block.
+
+`admitToPool_eq_ok_iff` (`Execution/Proofs/Network/Pool.lean`) gives the exact conditions for admission.
+A transaction that passes the block inclusion check at the same state passes pool admission (`admitToPool_of_checkInclusion`).
 A kept transaction whose nonce is ahead of its sender's can enter no block at that state (`admitToPool_future_nonce`).
 A node disconnects a peer only for a transaction of a type that no fork defines (`peerAction_eq_disconnect_iff`).
 The transactions that it may send whole hold no blob transaction, as [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) requires (`transactions_no_blob`).

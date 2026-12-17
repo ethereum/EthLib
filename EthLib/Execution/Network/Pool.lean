@@ -6,19 +6,14 @@ public import EthLib.Execution.Transactions.Inclusion
 /-!
 # `Execution.Network.Pool`
 
-The rules by which a node keeps a transaction that a peer sends, in its pool of transactions.
+The rules for admitting a transaction from a peer to the local pool.
 
-The source is the section Transaction Encoding and Validity of [`execution/eth.md`][eth] in devp2p.
+[Transaction Encoding and Validity][eth] in devp2p gives the checks when a peer sends a transaction.
+
+From Hegotá, [EIP-7851, Validation][eip7851] bars a recovered sender with a disabled ECDSA key.
 
 [eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity
-
-A transaction must pass these rules when it is received:
-
-- its type must be known;
-- its signature must be valid;
-- its gas limit must cover its intrinsic gas;
-- its sender must hold its cost;
-- its nonce must be at least the nonce of its sender.
+[eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation
 -/
 
 @[expose] public section
@@ -29,51 +24,40 @@ open EthLib.Base
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Transactions
 
-/-- Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`.
+/-- Return the sender if the pool accepts a transaction from a peer, or the first error.
 
-It returns the sender.
+The pool allows any nonce gap.
 
-The rules that need no state are those of a transaction alone, which go beyond the source.
-
-They check the chain, the signature and the type, and that the gas limit covers the intrinsic gas.
-
-The type must be active at the fork, which is stricter than the source and which it allows.
-
-The source allows a node to enforce more rules.
-
-A transaction that fails them never enters a block.
-
-Then the nonce must be at least the nonce of the sender.
-
-Last, the sender must hold the most the transaction can cost, with the value it sends.
-
-The source writes that cost for a legacy transaction, as the gas limit times the gas price.
-
-For later types, the price is the most fee per gas, and the most fee of the blobs adds to it.
-
-The errors are those of a transaction alone, a nonce too low, and a balance below the cost. -/
+From Hegotá it must also read the sender's code to check for a disabled ECDSA key. -/
 def admitToPool (fork : Fork) (chainId : UInt64) (state : TransactionState)
     (tx : Transaction) : Except InclusionError Address := do
   -- The type is known, the signature is valid, and the gas limit covers the intrinsic gas.
   --
-  -- Stricter than the source, which allows it: the type must be active at the fork.
+  -- The type must be active at the fork, a stricter check that devp2p allows.
   --
   -- The chain ID and the other rules of a transaction alone must hold too.
+  --
+  -- A transaction that fails them cannot enter a block.
   let (sender, _) ← (checkTransaction fork chainId tx).mapError .transaction
   let account := state.getAccount sender
   -- The nonce is at least the nonce of the sender.
   --
   -- A nonce above that of the sender passes, unlike in a block.
   --
-  -- The source leaves nonce gaps to the node; EthLib accepts any gap.
+  -- The devp2p rules leave nonce gaps to the node.
   --
-  -- The source checks the balance first; the order only chooses the error.
+  -- The devp2p rules list the balance first, but the order only selects the error.
   failIf (tx.nonce.toNat < account.nonce) (.nonceTooLow account.nonce tx.nonce.toNat)
-  -- The balance covers `gas-limit * gas-price + value`.
+  -- For a legacy transaction the balance covers `gas-limit * gas-price + value`.
   --
   -- For later types the price is the most fee per gas, and the most fee of the blobs adds to it.
   let cost := tx.maxGasFee + tx.value.toNat
   failIf (account.balance.toNat < cost) (.insufficientBalance account.balance.toNat cost)
+  if fork ≥ .hegota then
+    -- Read the raw code of the recovered sender without following a delegation.
+    let code ← (state.getCode account.codeHash).mapError fun _ => .missingCode account.codeHash
+    -- EIP-7851 requires rejection for exactly 23 bytes starting with `0xef0101`.
+    failIf (Evm.isEcdsaDisabledDelegation code) (.senderNotEoa sender)
   return sender
 
 /-- What a node does with a peer that sent a transaction its pool refuses. -/
