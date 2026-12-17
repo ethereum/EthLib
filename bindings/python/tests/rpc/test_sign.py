@@ -38,8 +38,8 @@ def test_eth_sign_example_recovers_its_address() -> None:
 
 
 @given(st.binary(max_size=300))
-def test_personal_digest_follows_erc191(message: bytes) -> None:
+def test_personal_digest_matches_decimal_length(message: bytes) -> None:
     # ERC-191, version 0x45: `0x19`, `Ethereum Signed Message:\n`, the length, the message.
-    # The length is in decimal, the reading of the definition, which ERC-191 does not fix.
+    # The length is in decimal, as EthLib writes it; ERC-191 does not name the base.
     signed = b"\x19Ethereum Signed Message:\n" + str(len(message)).encode() + message
     assert transactions.personal_digest(message) == keccak.keccak256(signed)

@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Base.Address
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
 
@@ -25,7 +24,7 @@ open EthLib.Base
 def signedData (version : UInt8) (versionData data : ByteArray) : ByteArray :=
   -- ERC-191, Specification: `0x19 <1 byte version> <version specific data> <data to sign>`.
   --
-  -- The byte `0x19` is its own RLP encoding, so the signed data is never one RLP item.
+  -- ERC-191 chooses `0x19` because that byte is its own RLP encoding.
   ByteArray.mk #[0x19, version] ++ versionData ++ data
 
 /-- The ASCII decimal digits of a number, most significant first, and the digit `0` for zero. -/
@@ -41,16 +40,18 @@ def personalMessage (message : ByteArray) : ByteArray :=
   --
   -- ERC-191 does not name the base of the length.
   --
-  -- EthLib writes it in decimal ASCII, as the implementation that ERC-191 cites does.
+  -- EthLib writes it in decimal ASCII.
+  --
+  -- No pinned source fixes the base for a message of 10 bytes or more.
   signedData 0x45 ("thereum Signed Message:\n".toUTF8 ++ decimalDigits message.size) message
 
 /-- The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`.
 
 `eth_sign` returns a signature of this digest by the key of the address it names. -/
 def personalDigest (message : ByteArray) : Hash32 :=
-  -- The signing method returns an EIP-191 signature over the provided data.
+  -- `src/eth/sign.yaml`: the method "returns an EIP-191 signature over the provided data".
   --
-  -- Its version is `0x45`: the signature of its example recovers its address from this digest.
+  -- The version is `0x45`, the one that ERC-191 gives to these signatures.
   Cryptography.Hash.Keccak.keccak256 (personalMessage message)
 
 end EthLib.Execution.Transactions

@@ -12,8 +12,9 @@ Not yet released.
 - In Lean and Python, the signed data of ERC-191 and the personal digest that `eth_sign` signs ([#6554](https://github.com/ethereum/EthLib/pull/6554)).
   `signedData`, `personalMessage` and `personalDigest` (new, `Execution/Transactions/SignedData.lean`) give the signed data of any version, that of version `0x45`, and its Keccak-256 hash.
   `decode_signedData` (new, `Execution/Proofs/Transactions/SignedData.lean`) shows that signed data never decodes as one RLP item, and gives the error of the decoder.
-  `hashItems_eq_keccak256_signedData_collision` and `hashTypedItems_eq_keccak256_signedData_collision` (new, same file) show that the hash of an RLP list, or of a type byte other than `0x19` and a list, equal to the hash of signed data names a Keccak-256 collision.
-  Every signing hash of a transaction is one of these two forms, with a type from 1 to 4.
+  `hashItems_eq_keccak256_signedData_collision` (new, same file) shows that the hash of an RLP list equal to the hash of signed data names a Keccak-256 collision.
+  `hashTypedItems_eq_keccak256_signedData_collision` (new, same file) shows the same for a type byte other than `0x19`, then a list, which covers the hash that an authorization of EIP-7702 signs.
+  `signingInput_eq_keccak256_signedData_collision` (new, same file) shows it for the hash that any transaction signs, with the bytes that the transaction signs as the other input.
   `personalMessage_injective` (new, same file) shows that two messages never share their signed data.
   `hashItems_eq_ok_iff` and `hashTypedItems_eq_ok_iff` (`Execution/Proofs/Transactions/Signature.lean`) are now public.
   The Python function `transactions.personal_digest` gives the digest; the tests recover the address of the example of `eth_sign` in execution-apis from its signature.

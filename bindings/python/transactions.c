@@ -144,18 +144,13 @@ py_personal_digest(
   PyObject* self,
   PyObject* args
 ) {
-  /* Take exactly one argument, and only `bytes`. */
   PyObject* message_obj;
   if (!PyArg_ParseTuple(args, "O", &message_obj)) return NULL;
-  if (!PyBytes_Check(message_obj)) {
-    PyErr_SetString(PyExc_TypeError, "message must be bytes");
-    return NULL;
-  }
-  /* The export takes ownership of the copy, and returns the digest itself.
+  lean_object* message;
+  if (parse_bytes(message_obj, "message", &message)) return NULL;
+  /* The export is total, and returns the digest itself.
    * The helper copies the digest into `bytes` and frees it. */
-  return pybytes_of_bytearray(eth_personal_digest(
-    mk_bytearray((const uint8_t*) PyBytes_AS_STRING(message_obj),
-                 (size_t) PyBytes_GET_SIZE(message_obj))));
+  return pybytes_of_bytearray(eth_personal_digest(message));
 }
 
 PyObject*

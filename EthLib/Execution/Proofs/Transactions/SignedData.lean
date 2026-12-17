@@ -69,10 +69,65 @@ theorem hashTypedItems_eq_keccak256_signedData_collision {type : UInt8} (ht : ty
   have := congrArg (fun b : ByteArray => b.data.toList.head?) he
   simpa [signedData, ByteArray.data_append] using this
 
+/-- The hash that a legacy transaction signs is the hash of a list of items. -/
+private theorem signingInput_legacy_hashItems {fork : Fork} {tx : LegacyTransaction}
+    {hash : Hash32} {id : Fin 2} (h : signingInput fork (.legacy tx) = .ok (hash, id)) :
+    ∃ items, hashItems items = .ok hash := by
+  -- The chain that `v` reports picks one of the two legacy hashes, each a hash of items.
+  cases hc : Transaction.chainId fork (.legacy tx) with
+  | error e =>
+    simp only [signingInput, Transaction.chainId, bind, Except.bind] at h hc
+    cases hv : legacyRecovery fork tx.v <;> simp [hv, Functor.map, Except.map] at h hc
+  | ok c =>
+    cases c with
+    | none => exact ⟨_, signingInput_legacy_no_chain h hc⟩
+    | some c => exact ⟨_, signingInput_legacy_chain h hc⟩
+
+/-- A signing hash of a transaction equal to the hash of signed data names a Keccak-256 collision.
+
+The other input is the bytes that the transaction signs: an RLP list, or its type and a list. -/
+theorem signingInput_eq_keccak256_signedData_collision {fork : Fork} {tx : Transaction}
+    {hash : Hash32} {id : Fin 2} (h : signingInput fork tx = .ok (hash, id))
+    (version : UInt8) (versionData data : ByteArray)
+    (hd : keccak256 (signedData version versionData data) = hash) :
+    ∃ bytes, bytes ≠ signedData version versionData data ∧
+      keccak256 bytes = keccak256 (signedData version versionData data) ∧
+      ∃ items, (tx.type = 0 ∧ hashItems items = .ok hash ∧ decode bytes = .ok (.list items)) ∨
+        (hashTypedItems tx.type items = .ok hash ∧ ∃ payload,
+          decode payload = .ok (.list items) ∧ bytes = ByteArray.mk #[tx.type] ++ payload) := by
+  cases tx with
+  | legacy tx =>
+    -- A legacy transaction signs the hash of a list.
+    obtain ⟨items, hh⟩ := signingInput_legacy_hashItems h
+    obtain ⟨bytes, hb, hne, hk⟩ :=
+      hashItems_eq_keccak256_signedData_collision hh version versionData data hd
+    exact ⟨bytes, hne, hk, items, .inl ⟨rfl, hh, hb⟩⟩
+  -- A typed transaction signs a typed hash, whose type is 1 to 4, never `0x19`.
+  | accessList tx =>
+    have hh := (signingInput_accessList_eq_ok_iff.mp h).1
+    obtain ⟨payload, hp, hne, hk⟩ :=
+      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+    exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
+  | feeMarket tx =>
+    have hh := (signingInput_feeMarket_eq_ok_iff.mp h).1
+    obtain ⟨payload, hp, hne, hk⟩ :=
+      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+    exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
+  | blob tx =>
+    have hh := (signingInput_blob_eq_ok_iff.mp h).1
+    obtain ⟨payload, hp, hne, hk⟩ :=
+      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+    exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
+  | setCode tx =>
+    have hh := (signingInput_setCode_eq_ok_iff.mp h).1
+    obtain ⟨payload, hp, hne, hk⟩ :=
+      hashTypedItems_eq_keccak256_signedData_collision (by decide) hh version versionData data hd
+    exact ⟨_, hne, hk, _, .inr ⟨hh, payload, hp, rfl⟩⟩
+
 /-! ## The personal message -/
 
-/-- The digits of a number grow in count with the number. -/
-private theorem decimalDigits_size_le {n m : Nat} (h : n ≤ m) :
+/-- A larger number never has fewer decimal digits. -/
+private theorem decimalDigits_size_mono {n m : Nat} (h : n ≤ m) :
     (decimalDigits n).size ≤ (decimalDigits m).size := by
   simp only [decimalDigits, ByteArray.size, List.size_toArray, List.length_map]
   rw [Nat.length_toDigits_le_iff (by decide) Nat.length_toDigits_pos]
@@ -81,18 +136,18 @@ private theorem decimalDigits_size_le {n m : Nat} (h : n ≤ m) :
 
 /-- Two messages with the same signed data of version `0x45` are equal.
 
-The size of the signed data grows with the size of the message, so it fixes that size. -/
+The size of the signed data is strictly monotone in the size of the message, so it fixes it. -/
 theorem personalMessage_injective : Function.Injective personalMessage := by
   intro m m' h
   have hSize := congrArg ByteArray.size h
   simp only [personalMessage, signedData, ByteArray.size_append] at hSize
-  -- The sizes of the two messages are equal, since the digits grow with the size.
+  -- The sizes of the two messages are equal, since a larger size never has fewer digits.
   have hEq : m.size = m'.size := by
     rcases Nat.lt_trichotomy m.size m'.size with hlt | heq | hgt
-    · have := decimalDigits_size_le (Nat.le_of_lt hlt)
+    · have := decimalDigits_size_mono (Nat.le_of_lt hlt)
       omega
     · exact heq
-    · have := decimalDigits_size_le (Nat.le_of_lt hgt)
+    · have := decimalDigits_size_mono (Nat.le_of_lt hgt)
       omega
   -- The bytes before the message are then equal, so the messages are equal.
   have hList := congrArg (fun b : ByteArray => b.data.toList) h
