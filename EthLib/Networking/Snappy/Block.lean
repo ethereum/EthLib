@@ -109,9 +109,14 @@ def readPreamble (bs : List UInt8) : Except SnappyError (Nat × List UInt8) :=
 
 /-- The uncompressed length a block declares, read from its first bytes alone (§1).
 
-The preamble takes at most five bytes, so this reads no more, and decompresses nothing. -/
+It gives the length or the error that the preamble of the whole block gives.
+
+It decompresses nothing. -/
 def declaredLength (bs : ByteArray) : Except SnappyError Nat :=
-  (readPreamble (bs.extract 0 preambleMaxLength).toList).map (·.1)
+  -- Five bytes hold the preamble of any allowed length (§1).
+  --
+  -- One more byte lets the preamble reader tell its two failures apart.
+  (readPreamble (bs.extract 0 (preambleMaxLength + 1)).toList).map (·.1)
 
 /-- Copy the given number of bytes from `offset` back onto the end of the output (§2.2).
 
