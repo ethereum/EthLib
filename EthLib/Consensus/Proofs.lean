@@ -24,8 +24,10 @@ public import EthLib.Consensus.Proofs.BeaconApi.LightClient
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrap
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrapReachable
 public import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
+public import EthLib.Consensus.Proofs.BeaconApi.Outcome
 public import EthLib.Consensus.Proofs.BeaconApi.Pool
 public import EthLib.Consensus.Proofs.BeaconApi.Preparation
+public import EthLib.Consensus.Proofs.BeaconApi.Preferences
 public import EthLib.Consensus.Proofs.BeaconApi.Produce
 public import EthLib.Consensus.Proofs.BeaconApi.Publish
 public import EthLib.Consensus.Proofs.BeaconApi.RandaoKept
