@@ -4776,7 +4776,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `Logic.callValue` (`Execution/Proofs/Evm/Logic/Call.lean`) now also states that its message runs precompiles, is no CALLCODE, and keeps the transaction of the current message ([#6497](https://github.com/ethereum/EthLib/pull/6497)).
+- In Lean, `Logic.callValue` (`Execution/Proofs/Evm/Logic/Call.lean`) now also states that its message runs precompiles, is not a CALLCODE, and keeps the transaction of the current message ([#6497](https://github.com/ethereum/EthLib/pull/6497)).
   The three facts come after `msg.isStatic = false` and before the frame after the call, so a caller that destructures the postcondition must take three more.
 
 - Every name and every sentence that said "schedule" alone now says which schedule it is.

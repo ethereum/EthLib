@@ -12,9 +12,9 @@ It does so unless the message disables precompiles, as a delegation does.
 
 The runner of the interpreter, with the one-counter gas meter, provably runs it so.
 
-Rules for a call read the result of a precompile from it.
+Rules for a call read the result of a precompile from the frame that ends its message.
 
-They cover each kind of call that sends no value of its own, and CALL with a value.
+They cover CALL and CALLCODE with no value, STATICCALL, DELEGATECALL and CALL with a value.
 -/
 
 @[expose] public section
@@ -200,7 +200,7 @@ private theorem precompileEnd_startFrame_error {msg : Message fork} {entry : Tra
       exceptionalHalt (startFrame msg entry entrySubstate msg.gas) (.precompile address) := by
   simp [runPrecompile, enabled, startFrame, GasMeter.gasLeft, runs]
 
-/-- A precompile of the fork fails with an error, or with a price above its gas, which fails too. -/
+/-- A precompile of the fork with a price above its gas fails with an error. -/
 private theorem exists_run_eq_error {address : Nat} {data : ByteArray} {gas : Nat}
     (hadded : Precompiles.isPrecompile fork address = true)
     (failed : (∃ e, Precompiles.run fork address data gas = some (.error e)) ∨
@@ -493,7 +493,7 @@ theorem callPrecompile_fails (hfork : .berlin ≤ fork)
 
 /-! ## CALL with a value -/
 
-/-- The start of a message reads each account as the state before it does. -/
+/-- Starting a message leaves the account at every address as it was. -/
 private theorem getAccount_startState (message : Message fork) (state : TransactionState)
     (address : Address) :
     (startState fork message state).getAccount address = state.getAccount address := by

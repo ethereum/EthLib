@@ -1059,7 +1059,7 @@ theorem callValue (hfork : .berlin ≤ fork)
         msg.value = v ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
         -- The message is not static.
         msg.isStatic = false ∧
-        -- It runs precompiles, is no CALLCODE, and keeps the transaction of the current message.
+        -- It runs precompiles, is not a CALLCODE, and keeps the transaction of the current message.
         msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧ msg.txEnv = message.txEnv ∧
         At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
           (memoryWrite (memoryExtend memory
