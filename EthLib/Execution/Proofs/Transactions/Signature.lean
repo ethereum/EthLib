@@ -326,22 +326,33 @@ theorem recoverSender_verify {fork : Fork} {tx : Transaction} {sender : Address}
   obtain ⟨hash, id, x, y, hInput, hRecover, rfl⟩ := recoverSender_eq_ok h
   exact ⟨hash, id, x, y, hInput, Ecdsa.verify_recover hRecover, rfl⟩
 
-/-- An honest signer is the sender.
-
-The signer has the key `d` and the nonce `k`, and `R = k G` is `(x, y)` with `0 < x < n`.
-
-The transaction carries `r = x`, the `s` of the signature and the parity of `y`.
-
-When its `s` passes the rule of the fork, the sender is the address of `d G`. -/
+/-- An honest signer is the sender. -/
 theorem recoverSender_sign {fork : Fork} {tx : Transaction} {hash : Vector UInt8 32}
-    (d k : Fn) (hd : d ≠ 0) {x y qx qy : Fp}
-    (hR : Point.mul k .generator = .affine x y) (hx : x.val < Fn.modulus) (hx0 : x.val ≠ 0)
+    -- The signer has the key `d` and the nonce `k`.
+    (d k : Fn)
+    -- The key is not zero.
+    (hd : d ≠ 0)
+    -- The points `R` and `Q` have the coordinates `(x, y)` and `(qx, qy)`.
+    {x y qx qy : Fp}
+    -- The point `R = k G` is the affine point `(x, y)`.
+    (hR : Point.mul k .generator = .affine x y)
+    -- The coordinate `x` is less than the group order `n`.
+    (hx : x.val < Fn.modulus)
+    -- The coordinate `x` is not zero.
+    (hx0 : x.val ≠ 0)
+    -- The `s` of the signature, `k⁻¹ (hash + x d)` modulo `n`, is not zero.
     (hs : k.inv * (Fin.ofNat _ (Ecdsa.hashToInt hash) + Fin.ofNat _ x.val * d) ≠ 0)
+    -- The public key `Q = d G` is the affine point `(qx, qy)`.
     (hQ : Point.mul d .generator = .affine qx qy)
+    -- The transaction signs `hash`, and its recovery id is the parity of `y`.
     (hInput : signingInput fork tx = .ok (hash, Ecdsa.parityId y))
+    -- The transaction carries `r = x`.
     (hr : tx.r.toNat = x.val)
+    -- The transaction carries the `s` of the signature.
     (hsTx : tx.s.toNat = (k.inv * (Fin.ofNat _ (Ecdsa.hashToInt hash) + Fin.ofNat _ x.val * d)).val)
+    -- Its `s` passes the rule of the fork.
     (hValid : validS fork tx.s.toNat = true) :
+    -- The sender is the address of `Q`.
     recoverSender fork tx = .ok (address qx qy) := by
   have hRecover := Ecdsa.recover_sign d k hash hd hR hx hx0 hs
   have hRange : 0 < tx.r.toNat ∧ tx.r.toNat < Fn.modulus ∧ validS fork tx.s.toNat = true :=

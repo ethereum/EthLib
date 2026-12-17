@@ -260,19 +260,27 @@ theorem applyAuthorizations_rebuildState {block : BlockState} {chainId : Nat}
 
 /-! ## The message -/
 
-/-- Preparing the first frame of a message keeps the rebuild property and a caller's nonce or code.
-
-A call that runs code runs it at a target with a nonce or code. -/
+/-- Preparing the first frame keeps the rebuild property and the nonce or code of the caller. -/
 theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (valid : RebuildState block state) (hcaller : HasNonceOrCode state message.caller)
+    -- The state has the rebuild property on the block.
+    (valid : RebuildState block state)
+    -- The caller has a positive nonce or holds code.
+    (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    -- The first frame of the message starts as `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    RebuildState block first.state ∧ HasNonceOrCode first.state first.message.caller ∧
+    -- The state of the frame has the rebuild property.
+    RebuildState block first.state ∧
+      -- The caller of the frame has a positive nonce or holds code in that state.
+      HasNonceOrCode first.state first.message.caller ∧
+      -- For a creation, a contract may be deployed at the address that the frame runs at.
       (message.target = none →
         first.state.accountDeployable first.message.currentTarget = true) ∧
+      -- A call that runs code runs it at an account with a positive nonce or code.
       (message.target ≠ none → first.message.code.size ≠ 0 →
         HasNonceOrCode first.state first.message.currentTarget) := by
   cases htgt : message.target with
@@ -329,19 +337,22 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
       rw [hcur]
       exact k3.2 _ (hhash hcode_ne)
 
-/-- From Spurious Dragon, the message of a transaction keeps the rebuild property.
-
-Its caller must have a nonce or code.
-
-A call must run at its recipient, as the message of a transaction does. -/
+/-- From Spurious Dragon, the message of a transaction keeps the rebuild property. -/
 theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
+    -- The fork is Spurious Dragon or later.
     (hfork : .spuriousDragon ≤ fork) {block : BlockState} {chainId : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
-    (valid : RebuildState block state) (hcaller : HasNonceOrCode state message.caller)
+    -- The state has the rebuild property on the block.
+    (valid : RebuildState block state)
+    -- The caller has a positive nonce or holds code.
+    (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient, as the message of a transaction does.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    -- The message call gives `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
+    -- The state after the message has the rebuild property.
     RebuildState block output.state := by
   rw [processMessageCall_unfold] at h
   rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
@@ -377,20 +388,29 @@ private theorem slot_erase (writes : StorageMap) (address other : Address) (key 
   simp only [StorageMap.slot, Std.ExtTreeMap.getElem?_erase, Std.compare_eq_iff_eq]
   split <;> rfl
 
-/-- A wipe of one account with no nonce or code in the block keeps what the end needs.
-
-The account is left with no code and no writes, and every other account and its writes stay. -/
+/-- A wipe of one account with no nonce or code in the block keeps what the end needs. -/
 private theorem _root_.EthLib.Execution.Evm.RebuildEnd.of_wipe
     {block : BlockState} {tx tx' : TransactionState}
-    {address : Address} (valid : RebuildEnd block tx)
+    {address : Address}
+    -- The state `tx` keeps what the end of a transaction needs.
+    (valid : RebuildEnd block tx)
+    -- The account at `address` has neither a positive nonce nor code in the block.
     (hblock : ¬HasNonceOrCode (TransactionState.ofBlock block) address)
-    (hp : tx'.parent = tx.parent) (hcode : tx'.getCode = tx.getCode)
+    -- The wipe keeps the parent state.
+    (hp : tx'.parent = tx.parent)
+    -- The wipe returns the same code under each hash.
+    (hcode : tx'.getCode = tx.getCode)
+    -- Every other account stays.
     (hacc : ∀ other, other ≠ address → tx'.getAccount other = tx.getAccount other)
+    -- The account is left with no writes, and the writes of every other account stay.
     (hslot : ∀ other key, tx'.storageWrites.slot other key =
       if address = other then none else tx.storageWrites.slot other key)
+    -- The account is left with no code.
     (hhash : (tx'.getAccount address).codeHash = EMPTY_CODE_HASH)
+    -- Each storage cleared after the wipe is at `address`, or was already cleared in `tx`.
     (hclears : ∀ other, other ∈ tx'.storageClears →
       other = address ∨ other ∈ tx.storageClears) :
+    -- The state after the wipe keeps what the end needs.
     RebuildEnd block tx' := by
   refine ⟨hp.trans valid.parent, fun hash code hread => valid.code hash code (hcode ▸ hread),
     fun other hempty => ?_, fun other hmem => ?_, fun other code hn hc hv => ?_⟩
@@ -466,25 +486,18 @@ private theorem _root_.EthLib.Execution.Evm.RebuildEnd.clearAccountPreservingBal
       · exact .inl rfl
       · exact hmid other hmem
 
-/-- Deleting the accounts of a transaction keeps what its end needs.
-
-Each account to delete must be one that the transaction created, as it is from Dencun.
-
-No account may be touched, as from Paris. -/
+/-- Deleting the accounts of a transaction keeps what its end needs. -/
 theorem deleteAccounts_rebuildEnd {block : BlockState}
-    {state state' : TransactionState} {output : CallOutput} (valid : RebuildState block state)
+    {state state' : TransactionState} {output : CallOutput}
+    -- The state has the rebuild property on the block.
+    (valid : RebuildState block state)
+    -- Each account to delete is one that the transaction created, as it is from Dencun.
     (hcreated : ∀ address ∈ output.accountsToDelete, address ∈ state.createdAccounts)
+    -- No account is touched, as from Paris.
     (htouched : ∀ address, address ∉ output.touchedAccounts)
+    -- The deletions give the state `state'`.
     (h : deleteAccounts fork state output = .ok state') :
-    -- The deletion keeps less than the rebuild property.
-    --
-    -- An account that it deletes may lose its balance.
-    --
-    -- The deletion keeps the block and each code under its hash.
-    --
-    -- Each wipe is still at an account with no nonce or code in the block.
-    --
-    -- It also keeps every account with nonce 0 off delegations.
+    -- The state after the deletions keeps what the end needs, though a balance may go.
     RebuildEnd block state' := by
   refine deleteAccounts_invariant (RebuildEnd block) h valid.toRebuildEnd ?_ ?_
   -- Each account to delete was created in the transaction.
@@ -501,11 +514,7 @@ theorem deleteAccounts_rebuildEnd {block : BlockState}
 
 /-! ## The transaction -/
 
-/-- A run of a transaction meets the hypotheses on the start of its message.
-
-After the purchase of gas, the state has the rebuild property and the caller has a nonce.
-
-A call of the run goes to its recipient. -/
+/-- A run of a transaction meets the hypotheses on the start of its message. -/
 theorem TransactionRun.messageReady [LawfulGasMeter Meter] {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     {target : Address} {bought : TransactionState} {message : Message fork}
@@ -515,8 +524,13 @@ theorem TransactionRun.messageReady [LawfulGasMeter Meter] {env : BlockEnvironme
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The run takes its steps with these values.
     (h : TransactionRun Meter env block included tx out target bought message output settled) :
-    RebuildState block bought ∧ HasNonceOrCode bought message.caller ∧
+    -- After the purchase of gas, the state has the rebuild property.
+    RebuildState block bought ∧
+      -- The caller has a positive nonce or holds code in that state.
+      HasNonceOrCode bought message.caller ∧
+      -- A call of the run goes to its recipient.
       (∀ t, message.target = some t → message.currentTarget = t) := by
   obtain ⟨hTarget, hBought, hMessage, -⟩ := h
   -- Buying the gas keeps the rebuild property, and raises the nonce of the sender.
@@ -526,13 +540,19 @@ theorem TransactionRun.messageReady [LawfulGasMeter Meter] {env : BlockEnvironme
   exact (recipient_of_transactionMessage hTarget hMessage t ht).symm
 
 /-- From Dencun, a run of a transaction with any gas meter keeps what its end needs. -/
-private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter] (hfork : .dencun ≤ fork)
+private theorem runTransaction_rebuildEnd [LawfulGasMeter Meter]
+    -- The fork is Dencun or later.
+    (hfork : .dencun ≤ fork)
     {env : BlockEnvironment fork} {block : BlockState} {included : Included}
     {tx : Transaction} {output : TransactionOutput}
+    -- Each code read in the block state has its Keccak-256 hash.
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
+    -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The run with the meter gives `output`.
     (h : runTransaction Meter env block included tx = .ok output) :
+    -- The state at the end keeps what the end of a transaction needs.
     RebuildEnd block output.state := by
   obtain ⟨target, bought, message, out, settled, hrun⟩ := runTransaction_eq_ok h
   -- Buying the gas keeps the rebuild property of the state on its block.

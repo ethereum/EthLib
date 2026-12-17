@@ -101,21 +101,21 @@ private theorem freshSlots_foldlM_applyAuthorization {Meter : Type} [GasMeter Me
       b.state.freshSlots ⊆ a.state.freshSlots) (fun _ => subset_rfl) (fun one two => two.trans one)
     (fun _ _ _ h => freshSlots_applyAuthorization h)
 
-/-- The first frame of a message has no new fresh slot, and runs at the address of the message.
-
-A creation runs at an address with no nonce or code.
-
-A call whose frame holds code goes to a recipient with a nonce or code.
-
-The recipient holds that code, or a delegation indicator. -/
+/-- The first frame of a message has no new fresh slot, and runs at the address of the message. -/
 private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId : Nat}
+    -- Take the message, its states, the authorizations, the paid first writes and the first frame.
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
+    -- Every fresh slot of the first frame is a fresh slot of `state`.
     first.state.freshSlots ⊆ state.freshSlots ∧
+      -- The first frame runs at the address of the message.
       first.message.currentTarget = message.currentTarget ∧
+      -- A creation runs at an address with no nonce or code.
       (message.target = none → ¬HasNonceOrCode first.state message.currentTarget) ∧
+      -- A call whose frame holds code goes to a recipient with a nonce or code.
       ∀ target, message.target = some target → first.message.code.size ≠ 0 →
         HasNonceOrCode first.state target := by
   cases htgt : message.target with
@@ -129,6 +129,7 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
       omega
     · exact hnc (by simpa [FirstFrame.ofMeter] using hc)
   | some target =>
+    -- The recipient holds the code of the frame, or a delegation indicator.
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htgt h
     -- Name the read of the code of the recipient, as the rest of the proof rewrites it.
     have hcode := run.codeOk
@@ -169,18 +170,22 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
 
 /-! ## The net state gas of the message -/
 
-/-- From Glamsterdam, the message of a transaction uses a net state gas of at least zero.
-
-The state it starts from must have no fresh slot, as a transaction with no storage write has.
-
-A call must run at its recipient, as the message of a transaction does. -/
+/-- From Glamsterdam, the message of a transaction uses a net state gas of at least zero. -/
 theorem processMessageCall_stateGasUsed_nonneg
-    (hfork : .glamsterdam ≤ fork) {chainId : Nat} {message : Message fork}
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- Take the chain, the message, its states, the authorizations, the paid writes and the output.
+    {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} {output : CallOutput} (hfresh : state.freshSlots = ∅)
+    {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- The state has no fresh slot, as a transaction with no storage write has.
+    (hfresh : state.freshSlots = ∅)
+    -- A call runs at its recipient, as the message of a transaction does.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
+    -- The message call gives `output`.
     (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
       .ok output) :
+    -- The net state gas used is at least zero.
     0 ≤ output.stateGasUsed := by
   rw [processMessageCall_unfold] at h
   split at h
@@ -247,28 +252,32 @@ private theorem freshSlots_buyGas {env : BlockEnvironment fork} {state state' : 
   obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp h
   exact (freshSlots_modifyState h2).trans (freshSlots_modifyState h1)
 
-/-- From Glamsterdam, a transaction leaves at most its gas limit less its intrinsic gas.
-
-What it leaves is the execution gas left and the reservoir left of its message.
-
-So its gas used before the refund, the gas limit less both, never floors at zero.
-
-The run named here is the transaction's: its target, its paid state, its message and its call. -/
+/-- From Glamsterdam, a transaction leaves at most its gas limit less its intrinsic gas. -/
 theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
-    (hGlam : .glamsterdam ≤ fork) (h : processTransaction env block included tx = .ok out) :
+    -- The fork is Glamsterdam or later.
+    (hGlam : .glamsterdam ≤ fork)
+    -- The transaction runs to the output `out`.
+    (h : processTransaction env block included tx = .ok out) :
+    -- The gas past the intrinsic gas splits into the execution gas and the reservoir.
     let gas := allocateGas fork tx included.intrinsicGas
+    -- The run of the transaction has a target, a state after buying gas, a message and an output.
     ∃ target bought message output,
+      -- The message goes to `target`.
       messageTarget included.sender
           ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
         .ok target ∧
+      -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
+      -- The transaction gives `message`, with the execution gas.
       transactionMessage env ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some⟩
           included.sender target gas.execution tx = .ok message ∧
+      -- The message call, with the reservoir, gives `output`.
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok output ∧
+      -- The gas left and the reservoir left sum to at most the gas limit less the intrinsic gas.
       output.gasLeft + output.reservoir ≤ tx.gas.toNat - included.intrinsicGas := by
   obtain ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, -, -⟩ :=
     processTransaction_gasUsed_of_glamsterdam hGlam (processTransaction_lt_hegota h) h
@@ -289,6 +298,7 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
   have hheld := processMessageCall_spent_le hOutput
   dsimp only at hheld
   rw [hmg] at hheld
+  -- So the gas used before the refund, the gas limit less what is left, never floors at zero.
   omega
 
 end EthLib.Execution.Transactions

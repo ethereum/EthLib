@@ -134,30 +134,32 @@ theorem nonceOrCodeClearedSlots_eq_empty {block : BlockState} {tx : TransactionS
 
 /-! ## The message -/
 
-/-- The frame that ends the message of a transaction, when it succeeds, has a counter of at least 0.
-
-It holds when each wipe before the first frame runs hid only zero words of the block state. -/
+/-- A frame that ends the message of a transaction with no error has a counter of at least 0. -/
 theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
     {block : BlockState} {chainId : Nat} {message : Message fork} {state : TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     {first : FirstFrame fork Meter}
-    -- The state that the message starts from has the rebuild property and no write of storage.
-    (valid : RebuildState block state) (hw : NoStorageWrite state)
-    -- The caller has a nonce or code, and a call runs at its recipient.
+    -- The state that the message starts from has the rebuild property on the block state.
+    (valid : RebuildState block state)
+    -- That state has written no word of storage.
+    (hw : NoStorageWrite state)
+    -- The caller has a positive nonce or holds code.
     (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     -- The substate starts with a counter of at least zero.
     (hsub : 0 ≤ substate.refundCounter)
+    -- The preparation of the first frame succeeds with `first`.
     (hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first)
     -- Each wipe in the state of the first frame hid only zero words of the block state.
-    --
-    -- For a transaction, those are empty authorities that an authorization to address 0 names.
     (hwipe : WipesHideZeros block first.state) :
+    -- For a call, a frame run from `first` that ends with no error has a counter of at least 0.
     (∀ ended, message.target ≠ none →
       processMessage fork first.message first.state first.substate first.meter first.held =
         .ok ended →
       ended.val.error = none → 0 ≤ ended.val.substate.refundCounter) ∧
+    -- The same holds for a creation, whose frame runs its init code from `first`.
     (∀ ended, message.target = none →
       processCreateMessage fork first.message first.state first.substate first.meter
         first.held = .ok ended →
@@ -174,6 +176,7 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
   -- From Istanbul, the first frame has no cleared slot, and the counter pays for those it adds.
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
   obtain ⟨vfirst, -, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hfirst
+  -- For a transaction, the wipes are at empty authorities that an authorization to address 0 names.
   have hzero : clearedRefund fork first.state = 0 := by
     unfold clearedRefund
     rw [nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame hfirst)]
@@ -192,24 +195,31 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
     have := hclear ended.val.state
     omega
 
-/-- The frame that ends the message of a transaction, when it succeeds, has a counter of at least 0.
-
-The hypotheses are those above, with no account of nonce 0 and no code holding storage instead.
-
-Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 accounts. -/
+/-- A frame that ends the message of a transaction with no error has a counter of at least 0. -/
 theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (valid : RebuildState block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
+    -- The state that the message starts from has the rebuild property on the block state.
+    (valid : RebuildState block state)
+    -- The block state can be rebuilt, which 28 mainnet accounts break until EIP-8253.
+    (empty : Rebuildable block)
+    -- The state that the message starts from has written no word of storage.
+    (hw : NoStorageWrite state)
+    -- The caller has a positive nonce or holds code.
     (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    -- The substate starts with a counter of at least zero.
     (hsub : 0 ≤ substate.refundCounter)
+    -- The preparation of the first frame succeeds with `first`.
     (hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
+    -- For a call, a frame run from `first` that ends with no error has a counter of at least 0.
     (∀ ended, message.target ≠ none →
       processMessage fork first.message first.state first.substate first.meter first.held =
         .ok ended →
       ended.val.error = none → 0 ≤ ended.val.substate.refundCounter) ∧
+    -- The same holds for a creation, whose frame runs its init code from `first`.
     (∀ ended, message.target = none →
       processCreateMessage fork first.message first.state first.substate first.meter
         first.held = .ok ended →
@@ -217,39 +227,46 @@ theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : B
   prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub hfirst
     ((prepareFirstFrame_rebuildState valid hcaller htarget hfirst).1.wipesHideZeros empty)
 
-/-- The message of a transaction that succeeds settles the refund of its frame, with no clamp.
-
-That refund is the counter of the frame that ends the message, at least zero.
-
-A call adds the refund of its authorizations.
-
-The hypotheses on the state are those of the frame. -/
+/-- The message of a transaction that succeeds settles the refund of its frame, with no clamp. -/
 theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
     {block : BlockState} {chainId : Nat} {message : Message fork} {state : TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     {output : CallOutput}
-    (valid : RebuildState block state) (hw : NoStorageWrite state)
+    -- The state that the message starts from has the rebuild property on the block state.
+    (valid : RebuildState block state)
+    -- That state has written no word of storage.
+    (hw : NoStorageWrite state)
+    -- The caller has a positive nonce or holds code.
     (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    -- The substate starts with a counter of at least zero.
     (hsub : 0 ≤ substate.refundCounter)
     -- Each wipe in the state of the first frame hid only zero words of the block state.
     (hwipe : ∀ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths
       paid = .ok first → WipesHideZeros block first.state)
+    -- The message call gives `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
+    -- That output carries no error.
     (hok : output.error = none) :
+    -- There is a first frame, and a final frame that holds at most the gas of the first message.
     ∃ (first : FirstFrame fork Meter) (ended : {evm : Evm fork Meter //
         GasMeter.gasHeld evm.gas ≤ first.message.gas}),
+      -- The preparation of the first frame succeeds with `first`.
       prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
         .ok first ∧
+      -- A creation runs its init code from `first` to `ended`, and a call runs its code.
       (if message.target = none then
         processCreateMessage fork first.message first.state first.substate first.meter
           first.held = .ok ended
       else
         processMessage fork first.message first.state first.substate first.meter first.held =
           .ok ended) ∧
+      -- The refund is the counter of `ended`, plus the refund of the authorizations for a call.
       (output.refund : Int) =
         (if message.target = none then 0 else first.refund) + ended.val.substate.refundCounter ∧
+      -- That counter is at least zero.
       0 ≤ ended.val.substate.refundCounter := by
   rw [processMessageCall_unfold] at h
   rcases hfirst : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
@@ -294,42 +311,51 @@ theorem processMessageCall_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMete
     rw [hrefund, Int.toNat_of_nonneg hpos]
     simp [hsome]
 
-/-- The message of a transaction that succeeds settles the refund of its frame, with no clamp.
-
-The hypotheses are those above, with no account of nonce 0 and no code holding storage instead.
-
-Mainnet meets that hypothesis only once a fork applies EIP-8253, for its 28 accounts. -/
+/-- The message of a transaction that succeeds settles the refund of its frame, with no clamp. -/
 theorem processMessageCall_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
-    (valid : RebuildState block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
+    -- The state that the message starts from has the rebuild property on the block state.
+    (valid : RebuildState block state)
+    -- The block state can be rebuilt, which 28 mainnet accounts break until EIP-8253.
+    (empty : Rebuildable block)
+    -- The state that the message starts from has written no word of storage.
+    (hw : NoStorageWrite state)
+    -- The caller has a positive nonce or holds code.
     (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    -- The substate starts with a counter of at least zero.
     (hsub : 0 ≤ substate.refundCounter)
+    -- The message call gives `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
+    -- That output carries no error.
     (hok : output.error = none) :
+    -- There is a first frame, and a final frame that holds at most the gas of the first message.
     ∃ (first : FirstFrame fork Meter) (ended : {evm : Evm fork Meter //
         GasMeter.gasHeld evm.gas ≤ first.message.gas}),
+      -- The preparation of the first frame succeeds with `first`.
       prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
         .ok first ∧
+      -- A creation runs its init code from `first` to `ended`, and a call runs its code.
       (if message.target = none then
         processCreateMessage fork first.message first.state first.substate first.meter
           first.held = .ok ended
       else
         processMessage fork first.message first.state first.substate first.meter first.held =
           .ok ended) ∧
+      -- The refund is the counter of `ended`, plus the refund of the authorizations for a call.
       (output.refund : Int) =
         (if message.target = none then 0 else first.refund) + ended.val.substate.refundCounter ∧
+      -- That counter is at least zero.
       0 ≤ ended.val.substate.refundCounter :=
   processMessageCall_refundCounter_nonneg_of_wipesHideZeros valid hw hcaller htarget hsub
     (fun _ hfirst =>
       (prepareFirstFrame_rebuildState valid hcaller htarget hfirst).1.wipesHideZeros empty)
     h hok
 
-/-- The state of a transaction after it buys its gas is ready for its message.
-
-It has the rebuild property and no write of storage, and its sender has a nonce. -/
+/-- The state of a transaction after it buys its gas is ready for its message. -/
 theorem buyGas_refundReady {env : BlockEnvironment fork} {block : BlockState}
     {sender : Address} {tx : Transaction} {bought : TransactionState}
     -- Each code read in the block state before it has its hash.
@@ -337,16 +363,18 @@ theorem buyGas_refundReady {env : BlockEnvironment fork} {block : BlockState}
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The sender buys the gas on the block state, which gives the state `bought`.
     (h : buyGas env (.ofBlock block) sender tx = .ok bought) :
-    RebuildState block bought ∧ NoStorageWrite bought ∧ HasNonceOrCode bought sender := by
+    -- The state `bought` has the rebuild property on the block state.
+    RebuildState block bought ∧
+      -- It has written no word of storage.
+      NoStorageWrite bought ∧
+      -- Its sender has a positive nonce or holds code.
+      HasNonceOrCode bought sender := by
   obtain ⟨vb, -, hnonce⟩ := buyGas_rebuildState (RebuildState.ofBlock code delegations) h
   exact ⟨vb, (noStorageWrite_ofBlock block).buyGas h, .inl hnonce⟩
 
-/-- A run of a transaction meets the hypotheses on the start of its message.
-
-So the refund that it settles is the counter of the frame that ends its message, at least zero.
-
-That also needs that the wipes of its first frame hid only zero words. -/
+/-- A run of a transaction meets the hypotheses on the start of its message. -/
 theorem TransactionRun.refundReady [LawfulGasMeter Meter] {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     {target : Address} {bought : TransactionState} {message : Message fork}
@@ -356,9 +384,17 @@ theorem TransactionRun.refundReady [LawfulGasMeter Meter] {env : BlockEnvironmen
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled) :
-    RebuildState block bought ∧ NoStorageWrite bought ∧ HasNonceOrCode bought message.caller ∧
+    -- The state `bought` after the purchase of gas has the rebuild property on the block state.
+    RebuildState block bought ∧
+      -- It has written no word of storage.
+      NoStorageWrite bought ∧
+      -- The caller of the message has a positive nonce or holds code.
+      HasNonceOrCode bought message.caller ∧
+      -- A call runs at its recipient.
       (∀ t, message.target = some t → message.currentTarget = t) ∧
+      -- The substate that the message starts with has a counter of 0.
       (startSubstate fork env.coinbase included.sender target tx).refundCounter = 0 := by
   obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations
   exact ⟨vb, (noStorageWrite_ofBlock block).buyGas h.2.1, hcaller, htarget, rfl⟩
@@ -377,11 +413,7 @@ theorem _root_.EthLib.Execution.State.Rebuildable.emptyAccountsHoldNoStorage {bl
     (empty : Rebuildable block) : EmptyAccountsHoldNoStorage block :=
   fun address hempty => empty.storage address hempty.1 hempty.2.1
 
-/-- Each storage that a first frame of a run wipes held only zeros, or is at an empty account.
-
-Any first frame from the state after the purchase of gas counts.
-
-The zeros and the empty account are those of the block state. -/
+/-- Each storage that a first frame of a run wipes held only zeros, or is at an empty account. -/
 theorem TransactionRun.wipes [LawfulGasMeter Meter] {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     {target : Address} {bought : TransactionState} {message : Message fork}
@@ -393,11 +425,16 @@ theorem TransactionRun.wipes [LawfulGasMeter Meter] {env : BlockEnvironment fork
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
+    -- `first` is a first frame of the message from `bought`, whatever its other arguments.
     (hfirst : prepareFirstFrame (Meter := Meter) chainId { message with reservoir } bought
       substate auths paid = .ok first)
+    -- The state of that frame wipes the storage at `address`.
     {address : Address} (hmem : address ∈ first.state.storageClears) :
+    -- Every word of that storage is 0 in the block state.
     (∀ key, (TransactionState.ofBlock block).getStorage address key = 0) ∨
+      -- Or the account is empty in the block state: nonce 0, no code and balance 0.
       TransactionState.EmptyAt address (.ofBlock block) := by
   obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations
   -- The account has no code in the block state, since the state of the frame wipes it.
@@ -430,15 +467,16 @@ theorem TransactionRun.wipesHideZeros [LawfulGasMeter Meter] {env : BlockEnviron
     (delegations : DelegationsHaveNonce (.ofBlock block))
     -- No account with nonce 0, no code and balance 0 holds storage there.
     (empty : EmptyAccountsHoldNoStorage block)
+    -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
+    -- `first` is a first frame of the message from `bought`, whatever its other arguments.
     (hfirst : prepareFirstFrame (Meter := Meter) chainId { message with reservoir } bought
       substate auths paid = .ok first) :
+    -- Each storage that the state of that frame wipes held only zero words in the block state.
     WipesHideZeros block first.state :=
   fun _ hmem => (h.wipes code delegations hfirst hmem).elim id (empty _)
 
-/-- The message of a run that succeeds settles the counter of the frame that ends it, at least 0.
-
-The block state must hold no storage at an empty account, which mainnet meets. -/
+/-- The message of a run that succeeds settles the counter of the frame that ends it, at least 0. -/
 theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
     {target : Address} {bought : TransactionState} {message : Message fork}
@@ -448,24 +486,31 @@ theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockE
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
-    -- No account with nonce 0, no code and balance 0 holds storage there.
+    -- No account with nonce 0, no code and balance 0 holds storage there, which mainnet meets.
     (empty : EmptyAccountsHoldNoStorage block)
+    -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
+    -- The output of the message call carries no error.
     (hok : output.error = none) :
+    -- There is a first frame, and a final frame that holds at most the gas of the first message.
     ∃ (first : FirstFrame fork Meter) (ended : {evm : Evm fork Meter //
         GasMeter.gasHeld evm.gas ≤ first.message.gas}),
+      -- The first frame from `bought`, with the start substate and the authorizations, is `first`.
       prepareFirstFrame (Meter := Meter) env.chainId.toNat
           { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
           bought (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok first ∧
+      -- A creation runs its init code from `first` to `ended`, and a call runs its code.
       (if message.target = none then
         processCreateMessage fork first.message first.state first.substate first.meter
           first.held = .ok ended
       else
         processMessage fork first.message first.state first.substate first.meter first.held =
           .ok ended) ∧
+      -- The refund is the counter of `ended`, plus the refund of the authorizations for a call.
       (output.refund : Int) =
         (if message.target = none then 0 else first.refund) + ended.val.substate.refundCounter ∧
+      -- That counter is at least zero.
       0 ≤ ended.val.substate.refundCounter := by
   obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations
   exact processMessageCall_refundCounter_nonneg_of_wipesHideZeros vb hw hcaller htarget

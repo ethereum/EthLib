@@ -61,16 +61,19 @@ private theorem prepareFirstFrame_simulatedLogs (logs : Array Blocks.Log) (chain
     | simp only [map_bind, map_pure]
     | split)
 
-/-- Outputs read from two runs differ only in their simulated logs when the frames do.
-
-The output must read the frame only outside its simulated logs. -/
+/-- Outputs read from two runs differ only in their simulated logs when the frames do. -/
 private theorem erase_bind_output {bound : Nat}
+    -- Take two runs, each a failure or a frame whose held gas is at most `bound`.
     (x y : Except EvmError { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ bound })
+    -- `output` reads the output of a frame.
     (output : Evm fork Meter → CallOutput)
+    -- The output reads the frame only outside its simulated logs.
     (reads : ∀ evm, { output evm with simulatedLogs := #[] } =
       { output evm.eraseSimulatedLogs with simulatedLogs := #[] })
+    -- The two runs are equal once the simulated logs of their frames are erased.
     (h : (fun ended => ended.val.eraseSimulatedLogs) <$> x =
       (fun ended => ended.val.eraseSimulatedLogs) <$> y) :
+    -- The outputs of the two runs are equal once their simulated logs are erased.
     (fun out => { out with simulatedLogs := #[] }) <$> (x >>= fun e => pure (output e.val)) =
       (fun out => { out with simulatedLogs := #[] }) <$> (y >>= fun e => pure (output e.val)) := by
   cases x <;> cases y <;> simp only [Functor.map, Except.map, Except.error.injEq,
@@ -79,12 +82,14 @@ private theorem erase_bind_output {bound : Nat}
   · show Except.ok _ = Except.ok _
     rw [reads, h, ← reads]
 
-/-- Two messages that differ only in the simulated logs they start with differ only in them.
-
-Both fail with the same error, or both give the same output but for its simulated logs. -/
-theorem processMessageCall_eraseSimulatedLogs [LawfulGasMeter Meter] (logs : Array Blocks.Log)
+/-- Two messages that differ only in the simulated logs they start with differ only in them. -/
+theorem processMessageCall_eraseSimulatedLogs [LawfulGasMeter Meter]
+    -- The simulated logs that the first message starts with.
+    (logs : Array Blocks.Log)
+    -- Take the chain, the message, its states, the authorizations and the paid first writes.
     (chainId : Nat) (message : Message fork) (state : State.TransactionState)
     (substate : Substate) (auths : List Authorization) (paid : Std.ExtTreeSet Address) :
+    -- Both fail with the same error, or give the same output but for its simulated logs.
     (fun output => { output with simulatedLogs := #[] }) <$>
         processMessageCall (Meter := Meter) chainId message state
           { substate with simulatedLogs := logs } auths paid =
@@ -118,13 +123,20 @@ theorem processMessageCall_eraseSimulatedLogs [LawfulGasMeter Meter] (logs : Arr
     by_cases h : evm.error.isSome = true <;> simp [h]
 
 /-- From Glamsterdam, a message call that starts with equal lists of logs ends with equal lists. -/
-theorem simulatedLogs_processMessageCall [LawfulGasMeter Meter] (hfork : fork ≥ .glamsterdam)
+theorem simulatedLogs_processMessageCall [LawfulGasMeter Meter]
+    -- The fork is Glamsterdam or later.
+    (hfork : fork ≥ .glamsterdam)
+    -- Take the chain, the message, its states, the authorizations and the paid first writes.
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+    -- Take the output of the message call.
     {output : CallOutput}
+    -- The message call gives `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
+    -- The substate starts with simulated logs equal to its logs.
     (start : substate.simulatedLogs = substate.logs) :
+    -- The output ends with simulated logs equal to its logs.
     output.simulatedLogs = output.logs := by
   rw [processMessageCall_unfold] at h
   split at h
