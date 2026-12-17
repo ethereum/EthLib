@@ -639,8 +639,9 @@ def test_default_time_above_uint64_message() -> None:
 def test_gap_timestamp_at_uint64_boundary() -> None:
     """A successor must be later than the last gap, even near the uint64 bound."""
     limit = 2**64
-    # The fixture uses a 12-second block time. Simulate HEAD+1 and HEAD+3,
-    # leaving exactly one gap. Its time is limit-2 or limit, respectively.
+    # The fixture uses a 12-second block time.
+    # Simulate HEAD+1 and HEAD+3, leaving exactly one gap.
+    # Its time is limit-2 or limit, respectively.
     requests = [
         _request(
             {
