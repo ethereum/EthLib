@@ -18,6 +18,8 @@ The key protobuf and the peer ID of a secp256k1 key decode back, and so does a D
 The text parser reads back both text forms of a peer ID, and a CID in each base it writes.
 
 A text names a key exactly when it holds the peer ID of the key, and its legacy text is unique.
+
+A multihash read has at most 44 bytes, and the bound on the length of a text refuses no peer ID.
 -/
 
 @[expose] public section
@@ -186,6 +188,42 @@ theorem multihashOfCidText_encode (base : Multibase.Base) (id : List UInt8) :
     Proofs.Encoding.Uvarint.decode_encode h1, Proofs.Encoding.Uvarint.decode_encode hcodec,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
+/-- A multihash that a peer ID can be has at most 44 bytes: two header bytes and 42 more. -/
+private theorem length_le_of_read {bytes digest : List UInt8} {code : Nat}
+    (hread : Multihash.read bytes = .ok (code, digest))
+    (hvalid : isPeerIdMultihash code digest = true) : bytes.length ≤ 44 := by
+  obtain ⟨-, -, rfl⟩ := Multihash.read_eq_ok_iff.mp hread
+  have hsmall : ∀ n ≤ 42, (Uvarint.encode n).length = 1 := by decide
+  simp only [isPeerIdMultihash, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+    decide_eq_true_eq] at hvalid
+  rcases hvalid with ⟨rfl, hle⟩ | ⟨rfl, hlen⟩
+  · simp only [List.length_append, hsmall 0 (by omega), hsmall _ hle]
+    omega
+  · simp only [List.length_append, hsmall 0x12 (by omega), hlen]
+    decide
+
+/-- A multihash that a peer ID can be is accepted as itself. -/
+private theorem peerIdOfMultihash_of_read {bytes digest : List UInt8} {code : Nat}
+    (hread : Multihash.read bytes = .ok (code, digest))
+    (hvalid : isPeerIdMultihash code digest = true) :
+    peerIdOfMultihash bytes = .ok ⟨bytes.toArray⟩ := by
+  simp [peerIdOfMultihash, hread, hvalid, Except.mapError, bind, Except.bind, pure, Except.pure]
+
+/-- An accepted multihash is the bytes themselves, and has at most 44 of them. -/
+private theorem of_peerIdOfMultihash {bytes : List UInt8} {id : ByteArray}
+    (h : peerIdOfMultihash bytes = .ok id) : ⟨bytes.toArray⟩ = id ∧ bytes.length ≤ 44 := by
+  unfold peerIdOfMultihash at h
+  cases hr : Multihash.read bytes with
+  | error e => simp [hr, Except.mapError, bind, Except.bind] at h
+  | ok v =>
+    obtain ⟨code, digest⟩ := v
+    cases hv : isPeerIdMultihash code digest
+    · simp [hr, hv, Except.mapError, bind, Except.bind, throw, throwThe,
+        MonadExceptOf.throw] at h
+    · simp only [hr, hv, Except.mapError, bind, Except.bind, Bool.not_true, Bool.false_eq_true,
+        ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+      exact ⟨h, length_le_of_read hr hv⟩
+
 /-- The legacy text of at most 44 bytes, the longest peer ID, is within the bound of a text. -/
 private theorem length_peerIdText_le {id : ByteArray} (hsize : id.size ≤ 44) :
     (peerIdText id).length ≤ maxTextLength := by
@@ -207,12 +245,12 @@ private theorem length_peerIdCidText_le {id : ByteArray} (hsize : id.size ≤ 44
   have h2 : (Uvarint.encode libp2pKeyCodec).length = 1 := by decide
   omega
 
-/-- A multihash of at most 44 bytes that starts with the byte 0 reads back from its legacy text. -/
+/-- A peer ID multihash that starts with the byte 0 reads back from its legacy text. -/
 theorem multihashOfText_peerIdText {id : ByteArray} {code : Nat} {digest : List UInt8}
-    (hsize : id.size ≤ 44) (hzero : id.data[0]? = some 0)
-    (hread : Multihash.read id.data.toList = .ok (code, digest)) :
+    (hzero : id.data[0]? = some 0) (hread : Multihash.read id.data.toList = .ok (code, digest))
+    (hvalid : isPeerIdMultihash code digest = true) :
     multihashOfText (peerIdText id) = .ok id := by
-  have hlength := length_peerIdText_le hsize
+  have hlength := length_peerIdText_le (by simpa using length_le_of_read hread hvalid)
   obtain ⟨rest, hrest⟩ : ∃ rest, id.data.toList = 0 :: rest := by
     cases hl : id.data.toList with
     | nil => simp [← Array.getElem?_toList, hl] at hzero
@@ -230,13 +268,14 @@ theorem multihashOfText_peerIdText {id : ByteArray} {code : Nat} {digest : List 
   unfold multihashOfText
   simp only [Nat.not_lt.mpr hlength, ↓reduceIte]
   rw [htext] at hlist ⊢
-  simp [hlist, hread, Except.mapError, bind, Except.bind, pure, Except.pure]
+  simp [hlist, peerIdOfMultihash_of_read hread hvalid, Except.mapError, bind, Except.bind]
 
-/-- Every multihash of at most 44 bytes reads back from its CID text. -/
+/-- Every peer ID multihash reads back from its CID text. -/
 theorem multihashOfText_peerIdCidText {id : ByteArray} {code : Nat} {digest : List UInt8}
-    (hsize : id.size ≤ 44) (hread : Multihash.read id.data.toList = .ok (code, digest)) :
+    (hread : Multihash.read id.data.toList = .ok (code, digest))
+    (hvalid : isPeerIdMultihash code digest = true) :
     multihashOfText (peerIdCidText id) = .ok id := by
-  have hlength := length_peerIdCidText_le hsize
+  have hlength := length_peerIdCidText_le (by simpa using length_le_of_read hread hvalid)
   have htext : (peerIdCidText id).toList = 'b' :: Multibase.encodeData .base32
       (Uvarint.encode 1 ++ Uvarint.encode libp2pKeyCodec ++ id.data.toList) := by
     simp [peerIdCidText, Multibase.encode, Multibase.Base.prefixChar]
@@ -245,7 +284,151 @@ theorem multihashOfText_peerIdCidText {id : ByteArray} {code : Nat} {digest : Li
   unfold multihashOfText
   simp only [Nat.not_lt.mpr hlength, ↓reduceIte]
   rw [htext]
-  simp [hcid, hread, Except.mapError, bind, Except.bind, pure, Except.pure]
+  simp [hcid, peerIdOfMultihash_of_read hread hvalid, bind, Except.bind]
+
+/-- A value that a bind computes comes from a value of the first step. -/
+private theorem exists_of_bind_eq_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {y : β}
+    (h : x >>= f = .ok y) : ∃ a, x = .ok a ∧ f a = .ok y := by
+  cases x with
+  | error e => cases h
+  | ok a => exact ⟨a, rfl, h⟩
+
+/-- A value that survives a change of error is the value before it. -/
+private theorem mapError_eq_ok {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {a : α}
+    (h : x.mapError f = .ok a) : x = .ok a := by
+  cases x with
+  | error e => simp [Except.mapError] at h
+  | ok b => simpa [Except.mapError] using h
+
+/-- A multihash that a text names has at most 44 bytes, so the bound on a text refuses no other. -/
+theorem size_le_of_multihashOfText {text : String} {id : ByteArray}
+    (h : multihashOfText text = .ok id) : id.size ≤ 44 := by
+  unfold multihashOfText at h
+  by_cases hlong : maxTextLength < text.length
+  · simp [hlong, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+  · simp only [hlong, ↓reduceIte] at h
+    split at h <;>
+    · obtain ⟨bytes, -, hp⟩ := exists_of_bind_eq_ok h
+      obtain ⟨rfl, hlen⟩ := of_peerIdOfMultihash hp
+      simpa using hlen
+
+/-- The text of at most 46 bytes in any base that EthLib reads is within the bound of a text. -/
+private theorem length_encode_le (base : Multibase.Base) {bytes : List UInt8}
+    (hsize : bytes.length ≤ 46) : (Multibase.encode base bytes).length ≤ maxTextLength := by
+  -- In base16, each byte takes two digits.
+  have hhex : ∀ l : List UInt8, (l.flatMap byteHexDigits).length = 2 * l.length := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons b rest ih =>
+      simp only [List.flatMap_cons, List.length_append, byteHexDigits, List.length_cons,
+        List.length_nil, ih]
+      omega
+  have hpow : 256 ^ bytes.length ≤ 256 ^ 46 := Nat.pow_le_pow_right (by omega) hsize
+  -- In base36 and base58btc, 46 bytes take at most 72 and 63 digits.
+  have h36 := BaseX.length_encodeList_le (A := Base36.alphabet) (bytes := bytes) (k := 72)
+    (Nat.le_trans hpow (by decide))
+  have h58 := BaseX.length_encodeList_le (A := Base58.alphabet) (bytes := bytes) (k := 63)
+    (Nat.le_trans hpow (by decide))
+  cases base <;>
+    simp only [Multibase.encode, Multibase.encodeData, List.length_cons, List.length_map, hhex,
+      Base32.length_encodeList, Base32.charCount, maxTextLength] <;> omega
+
+/-- The bound on a text refuses no text whose multihash a peer ID can be, in either form. -/
+theorem length_le_of_peerIdOfMultihash {text : String} {bytes : List UInt8} {id : ByteArray}
+    (hbytes : BaseX.decodeList Base58.alphabet 0 text.toList = .ok bytes ∨
+      multihashOfCidText text.toList = .ok bytes)
+    (h : peerIdOfMultihash bytes = .ok id) : text.length ≤ maxTextLength := by
+  have hlen := (of_peerIdOfMultihash h).2
+  rcases hbytes with hb | hb
+  -- A legacy text is the base58btc of its bytes.
+  · have htext := BaseX.encodeList_of_decodeList Base58.alphabet_lawful hb
+    have := length_peerIdText_le (id := ⟨bytes.toArray⟩) (by simpa using hlen)
+    simpa [peerIdText, Base58.encode, htext, String.length_toList] using this
+  -- A CID text is the multibase text of the version 1, the codec and the bytes.
+  · unfold multihashOfCidText at hb
+    obtain ⟨cid, hd, hb⟩ := exists_of_bind_eq_ok hb
+    obtain ⟨⟨version, rest⟩, hv, hb⟩ := exists_of_bind_eq_ok hb
+    by_cases hver : version = 1
+    · simp only [hver, ne_eq, not_true_eq_false, ↓reduceIte] at hb
+      obtain ⟨⟨codec, mh⟩, hc, hb⟩ := exists_of_bind_eq_ok hb
+      by_cases hcodec : codec = libp2pKeyCodec
+      · simp only [hcodec, not_true_eq_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hb
+        subst hb
+        -- The CID is two varints of one byte each, then the bytes.
+        have hcidlen : cid.length ≤ 46 := by
+          rw [← (Proofs.Encoding.Uvarint.encode_decode (mapError_eq_ok hv)).2,
+            ← (Proofs.Encoding.Uvarint.encode_decode (mapError_eq_ok hc)).2, hver, hcodec]
+          have h1 : (Uvarint.encode 1).length = 1 := by decide
+          have h2 : (Uvarint.encode libp2pKeyCodec).length = 1 := by decide
+          simp only [List.length_append, h1, h2]
+          omega
+        rcases Multibase.encode_of_decode (mapError_eq_ok hd) with henc | ⟨base, -, henc⟩
+        · rw [← String.length_toList, henc]
+          exact length_encode_le _ hcidlen
+        · rw [← String.length_toList, ← List.length_map (f := Char.toLower), henc]
+          exact length_encode_le _ hcidlen
+      · simp [hcodec, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hb
+    · simp [hver, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hb
+
+/-- The base58btc text of a SHA-256 multihash starts with `Qm`. -/
+private theorem peerIdText_sha256 {digest : List UInt8} (h : digest.length = 32) :
+    (peerIdText ⟨#[0x12, 0x20] ++ digest.toArray⟩).toList =
+      'Q' :: 'm' :: (peerIdText ⟨#[0x12, 0x20] ++ digest.toArray⟩).toList.drop 2 := by
+  have hd := ByteOrder.ofBE_lt digest
+  rw [h] at hd
+  -- The multihash is a number from 0x1220 times 2^256, below 0x1221 times 2^256.
+  --
+  -- Its quotient by 58^44 is 1378, which is 23 times 58 plus 44: the digits `Q` and `m`.
+  have hq : ByteOrder.ofBE (0x12 :: 0x20 :: digest) / Base58.alphabet.radix ^ 44 = 1378 := by
+    simp only [ByteOrder.ofBE_cons, h, List.length_cons]
+    apply Nat.div_eq_of_lt_le
+    · show 1378 * 58 ^ 44 ≤ _
+      simp only [Nat.reducePow, Nat.reduceMul, UInt8.reduceToNat] at hd ⊢
+      omega
+    · show _ < (1378 + 1) * 58 ^ 44
+      simp only [Nat.reducePow, Nat.reduceMul, Nat.reduceAdd, UInt8.reduceToNat] at hd ⊢
+      omega
+  have h1378 : BaseX.digits Base58.alphabet 1378 = ['Q', 'm'] := by
+    rw [BaseX.digits_of_ne_zero (by decide), BaseX.digits_of_ne_zero (by decide)]
+    show BaseX.digits Base58.alphabet (1378 / 58 / 58) ++ _ ++ _ = _
+    rw [show 1378 / 58 / 58 = 0 by decide, BaseX.digits_zero]
+    decide
+  have hprefix := BaseX.digits_div_pow_prefix (A := Base58.alphabet)
+    (ByteOrder.ofBE (0x12 :: 0x20 :: digest)) 44
+  rw [hq, h1378] at hprefix
+  obtain ⟨tail, htail⟩ := hprefix
+  have htext : (peerIdText ⟨#[0x12, 0x20] ++ digest.toArray⟩).toList =
+      BaseX.digits Base58.alphabet (ByteOrder.ofBE (0x12 :: 0x20 :: digest)) := by
+    simp [peerIdText, Base58.encode, BaseX.encodeList]
+  rw [htext, ← htail]
+  rfl
+
+/-- A SHA-256 multihash, the code 0x12 and the size 32, reads back from its legacy text `Qm`. -/
+theorem multihashOfText_peerIdText_sha256 {digest : List UInt8} (h : digest.length = 32) :
+    multihashOfText (peerIdText ⟨#[0x12, 0x20] ++ digest.toArray⟩) =
+      .ok ⟨#[0x12, 0x20] ++ digest.toArray⟩ := by
+  have hread : Multihash.read (0x12 :: 0x20 :: digest) = .ok (0x12, digest) :=
+    Multihash.read_eq_ok_iff.mpr ⟨by decide, by rw [h]; decide, by rw [h]; rfl⟩
+  have hvalid : isPeerIdMultihash 0x12 digest = true := by
+    simp [isPeerIdMultihash, h]
+  have hlength := length_peerIdText_le (id := ⟨#[0x12, 0x20] ++ digest.toArray⟩)
+    (by simp [h])
+  obtain ⟨tail, htext⟩ : ∃ tail, (peerIdText ⟨#[0x12, 0x20] ++ digest.toArray⟩).toList =
+      'Q' :: 'm' :: tail := ⟨_, peerIdText_sha256 h⟩
+  -- The text starts with `Qm`, so it is read as base58btc, which gives back the bytes.
+  have hlist : BaseX.decodeList Base58.alphabet 0 ('Q' :: 'm' :: tail) =
+      .ok (0x12 :: 0x20 :: digest) := by
+    rw [← htext]
+    simp [peerIdText, Base58.encode, BaseX.decodeList_encodeList Base58.alphabet_lawful]
+  have hpeer : peerIdOfMultihash (0x12 :: 0x20 :: digest) =
+      .ok ⟨#[0x12, 0x20] ++ digest.toArray⟩ := by
+    rw [peerIdOfMultihash_of_read hread hvalid]
+    simp
+  unfold multihashOfText
+  simp only [Nat.not_lt.mpr hlength, ↓reduceIte]
+  rw [htext]
+  simp [hlist, hpeer, Except.mapError, bind, Except.bind]
 
 /-- The peer ID of a point other than infinity is the identity multihash of its key protobuf. -/
 private theorem read_peerId {point : Point} (hinf : point ≠ .infinity) :
@@ -260,13 +443,13 @@ private theorem read_peerId {point : Point} (hinf : point ≠ .infinity) :
     simp [peerId, ByteArray.data_append]
     rfl
 
-/-- The peer ID of a point other than infinity has 39 bytes, within the 44 of a peer ID. -/
-private theorem size_peerId_le {point : Point} (hinf : point ≠ .infinity) :
-    (peerId point).size ≤ 44 := by
+/-- The key protobuf of a point other than infinity has 37 bytes, at most the 42 of a peer ID. -/
+private theorem isPeerIdMultihash_encodePublicKey {point : Point} (hinf : point ≠ .infinity) :
+    isPeerIdMultihash 0 (encodePublicKey point).data.toList = true := by
   cases point with
   | infinity => exact absurd rfl hinf
   | affine x y =>
-    simp [peerId, encodePublicKey, ByteArray.size_append, Point.size_encodeCompressed]
+    simp [isPeerIdMultihash, encodePublicKey, Point.size_encodeCompressed, ByteArray.data_append]
 
 /-- The legacy text of the peer ID of a point of the curve, not infinity, names that point. -/
 theorem decodePeerIdText_peerIdText_peerId {point : Point} (hcurve : point.isOnCurve = true)
@@ -274,13 +457,14 @@ theorem decodePeerIdText_peerIdText_peerId {point : Point} (hcurve : point.isOnC
   have hzero : (peerId point).data[0]? = some 0 := by
     simp [peerId, ByteArray.data_append]
   simp [decodePeerIdText,
-    multihashOfText_peerIdText (size_peerId_le hinf) hzero (read_peerId hinf),
+    multihashOfText_peerIdText hzero (read_peerId hinf) (isPeerIdMultihash_encodePublicKey hinf),
     decodePeerId_peerId hcurve hinf, bind, Except.bind, Except.mapError]
 
 /-- The CID text of the peer ID of a point of the curve, other than infinity, names that point. -/
 theorem decodePeerIdText_peerIdCidText_peerId {point : Point} (hcurve : point.isOnCurve = true)
     (hinf : point ≠ .infinity) : decodePeerIdText (peerIdCidText (peerId point)) = .ok point := by
-  simp [decodePeerIdText, multihashOfText_peerIdCidText (size_peerId_le hinf) (read_peerId hinf),
+  simp [decodePeerIdText,
+    multihashOfText_peerIdCidText (read_peerId hinf) (isPeerIdMultihash_encodePublicKey hinf),
     decodePeerId_peerId hcurve hinf, bind, Except.bind, Except.mapError]
 
 /-- A decoded key protobuf names a point of the curve other than infinity. -/
@@ -347,19 +531,13 @@ theorem peerIdText_of_multihashOfText {text : String} {id : ByteArray} {rest : L
     · cases hb : BaseX.decodeList Base58.alphabet 0 ('1' :: rest) with
       | error e => simp [hlong, hb, Except.mapError, bind, Except.bind] at h
       | ok bytes =>
-        refine hbase bytes hb ?_
-        cases hr : Multihash.read bytes with
-        | error e => simp [hlong, hb, hr, Except.mapError, bind, Except.bind] at h
-        | ok v =>
-          simpa [hlong, hb, hr, Except.mapError, bind, Except.bind, pure, Except.pure] using h
+        refine hbase bytes hb (of_peerIdOfMultihash ?_).1
+        simpa [hlong, hb, Except.mapError, bind, Except.bind] using h
     · cases hb : BaseX.decodeList Base58.alphabet 0 ('Q' :: 'm' :: rest) with
       | error e => simp [hlong, hb, Except.mapError, bind, Except.bind] at h
       | ok bytes =>
-        refine hbase bytes hb ?_
-        cases hr : Multihash.read bytes with
-        | error e => simp [hlong, hb, hr, Except.mapError, bind, Except.bind] at h
-        | ok v =>
-          simpa [hlong, hb, hr, Except.mapError, bind, Except.bind, pure, Except.pure] using h
+        refine hbase bytes hb (of_peerIdOfMultihash ?_).1
+        simpa [hlong, hb, Except.mapError, bind, Except.bind] using h
 
 /-- A text that starts with `1` and names a point is the legacy text of the peer ID of the point. -/
 theorem eq_peerIdText_of_decodePeerIdText {text : String} {point : Point} {rest : List Char}

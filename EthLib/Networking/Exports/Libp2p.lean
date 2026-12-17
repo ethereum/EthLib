@@ -391,7 +391,7 @@ def peerIdTextExport (args : PyValue) : Result PyValue :=
 def peerIdCidTextExport (args : PyValue) : Result PyValue :=
   pyExport (fun (id : ByteArray) => pure (peerIdCidText id)) args
 
-/-- The multihash that a peer ID text names, in either form, checked as a multihash. -/
+/-- The multihash that a peer ID text names, in either form, checked as a peer ID. -/
 @[export eth_libp2p_multihash_of_peer_id_text]
 def multihashOfPeerIdTextExport (args : PyValue) : Result PyValue :=
   pyExport (fun (text : String) => toResult "libp2p peer ID text rejected" do

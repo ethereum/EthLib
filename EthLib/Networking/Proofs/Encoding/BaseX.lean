@@ -55,14 +55,14 @@ private theorem digitsOnto_eq_append (n : Nat) (acc : List Char) :
       simp
 
 /-- The digits of a positive number: those of its quotient by the radix, then its remainder. -/
-private theorem digits_of_ne_zero {n : Nat} (h : n ≠ 0) :
+theorem digits_of_ne_zero {n : Nat} (h : n ≠ 0) :
     digits A n = digits A (n / A.radix) ++ [A.encodeDigit (n % A.radix)] := by
   rw [digits, digitsOnto.eq_def A n []]
   simp only [h, ↓reduceIte]
   rw [digitsOnto_eq_append]
 
 /-- Zero has no digits. -/
-private theorem digits_zero : digits A 0 = [] := by
+theorem digits_zero : digits A 0 = [] := by
   rw [digits, digitsOnto.eq_def A 0 []]
   simp
 
@@ -227,6 +227,19 @@ theorem length_digits_le {n k : Nat} (h : n < A.radix ^ k) : (digits A n).length
       have := ih hq
       omega
 
+/-- The digits of a number start with the digits of its quotient by a power of the radix. -/
+theorem digits_div_pow_prefix (n k : Nat) : digits A (n / A.radix ^ k) <+: digits A n := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    refine List.IsPrefix.trans ?_ ih
+    rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul]
+    by_cases h : n / A.radix ^ k = 0
+    · rw [h, Nat.zero_div, digits_zero]
+      exact List.nil_prefix
+    · rw [digits_of_ne_zero h]
+      exact List.prefix_append _ _
+
 /-- A text has at most one character per byte, plus `k` digits when `256 ^ size ≤ radix ^ k`. -/
 theorem length_encodeList_le {bytes : List UInt8} {k : Nat}
     (hk : 256 ^ bytes.length ≤ A.radix ^ k) : (encodeList A bytes).length ≤ bytes.length + k := by
@@ -296,7 +309,9 @@ theorem exists_decodeList_eq_ok {start : Nat} {chars : List Char}
 theorem decodeList_encodeList (hA : A.Lawful) (start : Nat) (bytes : List UInt8) :
     decodeList A start (encodeList A bytes) = .ok bytes := by
   have hrest : ∀ b ∈ (bytes.dropWhile (· == 0)).head?, b ≠ 0 := fun b hb => by
-    simpa using List.head?_dropWhile_eq_false (· == (0 : UInt8)) bytes b hb
+    have := List.head?_dropWhile_not (· == (0 : UInt8)) bytes
+    rw [Option.mem_def.mp hb] at this
+    simpa using this
   -- The bytes are their leading zero bytes, then the rest.
   have hbytes : List.replicate (bytes.takeWhile (· == 0)).length 0
       ++ bytes.dropWhile (· == 0) = bytes := by
@@ -331,7 +346,10 @@ theorem encodeList_of_decodeList (hA : A.Lawful) {start : Nat} {chars : List Cha
         (a == 0) = false := fun a ha => by
       simpa using ByteOrder.head_toBE_byteLength_ne_zero n a ha
     have hhead : ∀ c ∈ (chars.dropWhile (· == A.encodeDigit 0)).head?, c ≠ A.encodeDigit 0 :=
-      fun c hc => by simpa using List.head?_dropWhile_eq_false (· == A.encodeDigit 0) chars c hc
+      fun c hc => by
+        have := List.head?_dropWhile_not (· == A.encodeDigit 0) chars
+        rw [Option.mem_def.mp hc] at this
+        simpa using this
     have hdigits := digits_of_value hA hv hhead
     simp only [encodeList, List.takeWhile_append_of_head? hall hstop,
       List.dropWhile_append_of_head? hall hstop, List.length_replicate,

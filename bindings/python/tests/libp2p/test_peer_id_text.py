@@ -336,3 +336,58 @@ def test_a_text_over_the_bound_is_rejected(text: str) -> None:
     with raises(identity.Libp2pIdentityError, TEXT + f"tooLong {len(text)}") as info:
         identity.decode_peer_id_text(text)
     assert info.value.code == 111
+
+
+# A key of 60 bytes is over 42, so the spec hashes it with SHA-256.
+# So its identity multihash is no peer ID, in any text.
+# Its CID has 64 bytes, so its base16 text has 129 characters, over the bound, and is refused first.
+LONG_KEY_ID = bytes.fromhex("003c") + bytes(range(60))
+LONG_KEY_CID = CID_HEADER + LONG_KEY_ID
+NOT_PEER_ID = TEXT + "notPeerIdMultihash 0 60"
+
+
+@pytest.mark.parametrize(
+    ("text", "message", "code"),
+    [
+        (big_base(LONG_KEY_ID, BASE58), NOT_PEER_ID, 112),
+        (base32_text(LONG_KEY_CID), NOT_PEER_ID, 112),
+        (base32_text(LONG_KEY_CID).upper(), NOT_PEER_ID, 112),
+        ("z" + big_base(LONG_KEY_CID, BASE58), NOT_PEER_ID, 112),
+        ("k" + big_base(LONG_KEY_CID, BASE36), NOT_PEER_ID, 112),
+        ("K" + big_base(LONG_KEY_CID, BASE36).upper(), NOT_PEER_ID, 112),
+        ("f" + LONG_KEY_CID.hex(), TEXT + "tooLong 129", 111),
+        ("F" + LONG_KEY_CID.hex().upper(), TEXT + "tooLong 129", 111),
+    ],
+)
+def test_the_identity_multihash_of_a_long_key_is_refused_in_every_base(
+    text: str, message: str, code: int
+) -> None:
+    with raises(identity.Libp2pIdentityError, message) as info:
+        identity.multihash_of_peer_id_text(text)
+    assert info.value.code == code
+
+
+@pytest.mark.parametrize(
+    ("multihash", "error"),
+    [
+        # The identity multihash of a 43-byte key, one byte over the 42 that it may hold.
+        (bytes.fromhex("002b") + bytes(43), "0 43"),
+        # The SHA-256 code 0x12 with a digest of 31 bytes, not 32.
+        (bytes.fromhex("121f") + bytes(31), "18 31"),
+        # The SHA-512 code 0x13, which no peer ID uses.
+        (bytes.fromhex("1340") + bytes(64), "19 64"),
+    ],
+)
+def test_a_multihash_that_is_no_peer_id_is_refused(multihash: bytes, error: str) -> None:
+    message = TEXT + "notPeerIdMultihash " + error
+    with raises(identity.Libp2pIdentityError, message) as info:
+        identity.multihash_of_peer_id_text(base32_text(CID_HEADER + multihash))
+    assert info.value.code == 112
+
+
+# An identity multihash of 42 bytes, the most that a peer ID holds whole, and a SHA-256 multihash.
+@pytest.mark.parametrize("multihash", [bytes.fromhex("002a") + bytes(range(42)), SHA256_ID])
+def test_each_kind_of_peer_id_multihash_is_read_from_its_legacy_text(multihash: bytes) -> None:
+    text = identity.peer_id_text(multihash)
+    assert text == big_base(multihash, BASE58)
+    assert identity.multihash_of_peer_id_text(text) == multihash

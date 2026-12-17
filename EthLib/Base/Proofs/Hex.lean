@@ -251,7 +251,7 @@ theorem hexBytes?_flatMap (bytes : List UInt8) :
   simp [hexBytes?, hexBytesFrom?_flatMap]
 
 /-- Lowering a raised character lowers the character itself. -/
-theorem toLower_toUpper (c : Char) : c.toUpper.toLower = c.toLower := by
+theorem _root_.Char.toLower_toUpper (c : Char) : c.toUpper.toLower = c.toLower := by
   have ea : 'a'.val.toNat = 97 := rfl
   have ez : 'z'.val.toNat = 122 := rfl
   have eA : 'A'.val.toNat = 65 := rfl
@@ -273,6 +273,51 @@ theorem toLower_toUpper (c : Char) : c.toUpper.toLower = c.toLower := by
     simp only [Char.toLower, hl, hU, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
     omega
   · simp only [Char.toUpper, h, ↓reduceDIte]
+
+/-- Raising a lowered character raises the character itself. -/
+theorem _root_.Char.toUpper_toLower (c : Char) : c.toLower.toUpper = c.toUpper := by
+  have ea : 'a'.val.toNat = 97 := rfl
+  have ez : 'z'.val.toNat = 122 := rfl
+  have eA : 'A'.val.toNat = 65 := rfl
+  have eZ : 'Z'.val.toNat = 90 := rfl
+  by_cases h : c.val ≥ 'A'.val ∧ c.val ≤ 'Z'.val
+  · have hn : 65 ≤ c.val.toNat ∧ c.val.toNat ≤ 90 := by
+      simpa only [ge_iff_le, UInt32.le_iff_toNat_le, eA, eZ] using h
+    have hl : c.toLower.val.toNat = c.val.toNat + 32 := by
+      simp only [Char.toLower, h, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
+      omega
+    have hu : ¬ ('a'.val ≤ c.val ∧ c.val ≤ 'z'.val) := by
+      simp only [UInt32.le_iff_toNat_le, ea, ez]
+      omega
+    have hL : 'a'.val ≤ c.toLower.val ∧ c.toLower.val ≤ 'z'.val := by
+      simp only [UInt32.le_iff_toNat_le, ea, ez]
+      omega
+    apply Char.ext
+    apply UInt32.toNat_inj.mp
+    simp only [Char.toUpper, hu, hL, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
+    omega
+  · simp only [Char.toLower, h, ↓reduceDIte]
+
+/-- A character is its lowered form, or the raised form of its lowered form. -/
+theorem _root_.Char.eq_toLower_or_eq_toUpper_toLower (c : Char) :
+    c = c.toLower ∨ c = c.toLower.toUpper := by
+  have ea : 'a'.val.toNat = 97 := rfl
+  have ez : 'z'.val.toNat = 122 := rfl
+  have eA : 'A'.val.toNat = 65 := rfl
+  have eZ : 'Z'.val.toNat = 90 := rfl
+  by_cases h : c.val ≥ 'A'.val ∧ c.val ≤ 'Z'.val
+  · have hn : 65 ≤ c.val.toNat ∧ c.val.toNat ≤ 90 := by
+      simpa only [ge_iff_le, UInt32.le_iff_toNat_le, eA, eZ] using h
+    have hl : c.toLower.val.toNat = c.val.toNat + 32 := by
+      simp only [Char.toLower, h, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
+      omega
+    have hL : 'a'.val ≤ c.toLower.val ∧ c.toLower.val ≤ 'z'.val := by
+      simp only [UInt32.le_iff_toNat_le, ea, ez]
+      omega
+    refine .inr (Char.ext (UInt32.toNat_inj.mp ?_))
+    simp only [Char.toUpper, hL, and_self, ↓reduceDIte, UInt32.toNat_add, UInt32.toNat_sub]
+    omega
+  · exact .inl (by simp only [Char.toLower, h, ↓reduceDIte])
 
 /-- Each lowercase digit stays itself when lowered. -/
 private theorem toLower_hexDigitChar (d : Fin 16) : (hexDigitChar d).toLower = hexDigitChar d := by

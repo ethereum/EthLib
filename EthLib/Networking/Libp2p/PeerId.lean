@@ -155,10 +155,16 @@ The CID form follows the [CID decoding algorithm][cid] and the [multibase table]
 
 Both forms hold a [multihash][multihash], which the parser checks.
 
+It also checks that the multihash is a [peer ID][peerid].
+
+The codes of the identity and SHA-256 multihashes are from the [multicodec table][codes].
+
 [text]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#string-representation
 [cid]: https://github.com/multiformats/cid/blob/9eca1c5ba064823a5ddbe13e9925f9b6c9d19c84/README.md#decoding-algorithm
 [multibase]: https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/multibase.csv
 [multihash]: https://github.com/multiformats/multihash/blob/b43ec1026a610fa87878e53b3daecf3a14b3ef6f/README.md#format
+[peerid]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#peer-ids
+[codes]: https://github.com/multiformats/multicodec/blob/4268a8d991bbbd70abc7a20e90cc183463265931/table.csv
 -/
 
 /-- The multicodec `libp2p-key`, 0x72, of a peer ID written as a CID. -/
@@ -188,8 +194,12 @@ inductive PeerIdTextError where
   | base36 (error : BaseX.BaseXError)
   /-- The bytes are not a multihash. -/
   | multihash (error : Multihash.MultihashError)
-  /-- The text has `length` characters, more than any peer ID text that EthLib reads. -/
+  /-- The text has `length` characters, more than `maxTextLength`. -/
   | tooLong (length : Nat)
+  /-- The multihash has the code `code` and a digest of `size` bytes, so it is no peer ID.
+
+  A peer ID is an identity multihash of at most 42 bytes, or a SHA-256 multihash of 32 bytes. -/
+  | notPeerIdMultihash (code size : Nat)
   deriving Repr, DecidableEq
 
 /-- The stable code of an error, from 101, one per constructor other than the peer ID error.
@@ -208,6 +218,7 @@ def PeerIdTextError.code : PeerIdTextError → UInt32
   | .base36 _ => 109
   | .multihash _ => 110
   | .tooLong _ => 111
+  | .notPeerIdMultihash _ _ => 112
 
 /-- The error of a peer ID text for an error of its multibase text. -/
 def PeerIdTextError.ofMultibase : Multibase.MultibaseError → PeerIdTextError
@@ -245,6 +256,21 @@ def multihashOfCidText (chars : List Char) : Except PeerIdTextError (List UInt8)
   -- The rest of the CID is the multihash, which is the peer ID.
   return multihash
 
+/-- Whether a multihash code and digest form a peer ID, from the section Peer Ids of peer-IDs. -/
+def isPeerIdMultihash (code : Nat) (digest : List UInt8) : Bool :=
+  -- A key of at most 42 bytes is held whole, under the code 0x00 of the identity multihash.
+  (code == 0x00 && decide (digest.length ≤ 42)) ||
+  -- A longer key is hashed with SHA-256, the code 0x12, whose digest has 32 bytes.
+  (code == 0x12 && digest.length == 32)
+
+/-- The peer ID that bytes hold, when they are a multihash that a peer ID can be. -/
+def peerIdOfMultihash (bytes : List UInt8) : Except PeerIdTextError ByteArray := do
+  -- The bytes must be a code, a digest size and a digest of that size.
+  let (code, digest) ← (Multihash.read bytes).mapError .multihash
+  -- The multihash must be a peer ID: the identity of a short key, or a SHA-256 digest.
+  if !isPeerIdMultihash code digest then throw (.notPeerIdMultihash code digest.length)
+  return ⟨bytes.toArray⟩
+
 /-- The most characters of a peer ID text that EthLib reads, with a margin over the longest. -/
 def maxTextLength : Nat :=
   -- A peer ID is the identity multihash of a key of at most 42 bytes, or a SHA-256 multihash.
@@ -254,7 +280,7 @@ def maxTextLength : Nat :=
   -- The digits of a big number are read in time quadratic in their count, so the bound caps it.
   128
 
-/-- The multihash that a peer ID text names, in either form. -/
+/-- The multihash that a peer ID text names, in either form, when a peer ID can be it. -/
 def multihashOfText (text : String) : Except PeerIdTextError ByteArray := do
   -- A longer text is refused before any digit is read.
   if maxTextLength < text.length then throw (.tooLong text.length)
@@ -264,9 +290,8 @@ def multihashOfText (text : String) : Except PeerIdTextError ByteArray := do
       (BaseX.decodeList Base58.alphabet 0 text.toList).mapError .base58
     -- Any other text is a CID in multibase, or no peer ID.
     | chars => multihashOfCidText chars
-  -- The bytes must be a code, a digest size and a digest of that size.
-  let _ ← (Multihash.read bytes).mapError .multihash
-  return ⟨bytes.toArray⟩
+  -- The bytes must be a multihash that a peer ID can be.
+  peerIdOfMultihash bytes
 
 /-- The secp256k1 public key that a peer ID text names, in either form. -/
 def decodePeerIdText (text : String) : Except PeerIdTextError Point := do
