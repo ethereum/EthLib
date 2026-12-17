@@ -914,12 +914,16 @@ theorem processBlock_of_onBlock {after : Store preset fork}
 
 The state that the store keeps for the parent comes at or after the slot of the parent block. -/
 theorem parentSlot_of_onBlock {after : Store preset fork} {orphanParent : Root}
+    -- The store is linked: each kept state is at or after the block of its root.
     (linked : store.Linked orphanParent)
+    -- The handler accepts a new block, with that root.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
     (new : ¬ store.blocks.contains blockRoot)
     (added : store.onBlock config checks sources signed = .ok after)
+    -- The store holds the parent block.
     {parent : BeaconBlock preset fork}
     (parentKnown : store.blocks[signed.message.parentRoot]? = some parent) :
+    -- The parent comes before the block.
     parent.slot < signed.message.slot := by
   obtain ⟨pre, _, _, stored, slots, -, -⟩ := processBlock_of_onBlock root new added
   obtain ⟨block, blockFound, slotLe⟩ := linked.stateAfter _ _ stored
