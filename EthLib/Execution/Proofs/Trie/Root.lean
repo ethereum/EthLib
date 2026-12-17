@@ -29,11 +29,17 @@ With a plain hash they run in the identity monad, and each step reads as a plain
 -/
 
 /-- Holding a child and keeping the encoding of a child held by hash, with a plain hash. -/
-theorem encodeChild_eq (hash : ByteArray → Hash32) (node : Option InternalNode) :
+theorem encodeChild_eq
+    -- The hash and the node.
+    (hash : ByteArray → Hash32) (node : Option InternalNode) :
+    -- With a plain hash, holding a child runs as the computation below.
     (encodeChildM (m := Id) hash node).run = (do
+      -- The node is first encoded in RLP.
       let encoded ← encode (unencoded node)
+      -- An encoding of less than 32 bytes is held as the node itself, and no encoding is kept.
       if encoded.size < 32 then
         return (unencoded node, none)
+      -- A longer encoding is held by its hash, and the encoding is kept.
       else
         return (.bytes ⟨(hash encoded).toArray⟩, some encoded) :
         Except RlpError (Item × Option ByteArray)) := by
@@ -101,14 +107,24 @@ private theorem branch_ref {α β R : Type} (f : α → Except RlpError (Item ×
   cases mapMVector f xs <;> rfl
 
 /-- Two branch steps whose children have the same references give the same node. -/
-private theorem branch_fst {α β γ δ R : Type}
+private theorem branch_fst
+    -- The types, and two ways to build a child, each with a reference first.
+    {α β γ δ R : Type}
     (f : α → Except RlpError (Item × Option ByteArray × β))
     (g : α → Except RlpError (Item × Option ByteArray × γ))
-    (hfg : ∀ x, (f x).map Prod.fst = (g x).map Prod.fst) (xs : List α)
-    (hlen : xs.length = 16) (k : Vector Item 16 → R)
+    -- The two ways give the same reference, or the same error.
+    (hfg : ∀ x, (f x).map Prod.fst = (g x).map Prod.fst)
+    -- The inputs of the children.
+    (xs : List α)
+    -- There are 16 inputs, one per child of a branch.
+    (hlen : xs.length = 16)
+    -- The node built from the references, and a value built from the full children.
+    (k : Vector Item 16 → R)
     (b : Vector (Item × Option ByteArray × β) 16 → δ) :
+    -- The first way builds the node and the value, then keeps the node.
     ((mapMVector f xs).bind fun children =>
       Except.ok (k ((children.cast hlen).map (·.1)), b (children.cast hlen))).map Prod.fst =
+      -- That equals the node built alone with the second way.
       (mapMVector g xs).bind fun children => Except.ok (k ((children.cast hlen).map (·.1))) := by
   have hmap := mapMVector_map f (fun x => (g x).map Prod.fst) Prod.fst hfg xs
   rw [← mapMVector_map g (fun x => (g x).map Prod.fst) Prod.fst (fun _ => rfl) xs] at hmap
@@ -136,27 +152,37 @@ theorem patricializeStep_singleton (hash : ByteArray → Hash32)
   rfl
 
 /-- Two keys or more give an extension over their shared run, or else a branch. -/
-theorem patricializeStep_cons_cons (hash : ByteArray → Hash32)
+theorem patricializeStep_cons_cons
+    -- The hash, the nested call, two keys or more with their values, and the level.
+    (hash : ByteArray → Hash32)
     (recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
     (first second : List Nibble × ByteArray) (rest : List (List Nibble × ByteArray)) (level : Nat) :
+    -- With a plain hash, the step on these keys runs as the computation below.
     patricializeStep hash recurse (first :: second :: rest) level = (do
+      -- The keys with their values.
       let obj := first :: second :: rest
+      -- The rest of the first path after `level`.
       let substring := first.1.drop level
+      -- The length of the longest run after `level` that every path shares.
       let prefixLength :=
         obj.foldl
           (fun length (key, _) => min length (commonPrefixLength substring (key.drop level)))
           substring.length
+      -- A shared run gives an extension over the run, which holds the node of the keys below it.
       if 0 < prefixLength then
         let subnode ← encodeInternalNode hash (← recurse obj (level + prefixLength))
         return some (.extension (substring.take prefixLength) subnode)
       else
+        -- Otherwise the value is that of the last key that ends at `level`, or empty.
         let value :=
           obj.foldl (fun value (key, keyValue) => if key.length = level then keyValue else value)
             .empty
+        -- Each of the 16 children holds the node of the keys whose next nibble is its index.
         let subnodes ← mapMVector (fun nibble => do
             encodeInternalNode hash
               (← recurse (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1)))
           (List.finRange 16)
+        -- The step gives a branch with those children and that value.
         return some (.branch (subnodes.cast (by simp)) value) : Except RlpError _) := by
   obtain ⟨key, value⟩ := first
   simp only [patricializeStep, patricializeStepM, composeStepM, ExceptT.run, exceptT_id_bind,
@@ -182,12 +208,15 @@ theorem patricializeStep_cons_cons (hash : ByteArray → Hash32)
       cases encodeChildM (m := Id) hash child <;> rfl
 
 /-- A step that builds a value beside each node gives the node of the plain step. -/
-theorem composeStep_fst {β : Type} (hash : ByteArray → Hash32) (empty : β)
+theorem composeStep_fst
+    -- The hash, the default value, the two builders of values, the nested call, keys and level.
+    {β : Type} (hash : ByteArray → Hash32) (empty : β)
     (extension : List Nibble → Option ByteArray → β → β)
     (branch : Vector (Option ByteArray × β) 16 → β)
     (recurse : List (List Nibble × ByteArray) → Nat →
       ExceptT RlpError Id (Option InternalNode × β))
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
+    -- The node of the step that builds values is that of the plain step on the nested nodes.
     (composeStepM hash empty extension branch recurse obj level).run.map Prod.fst =
       patricializeStep hash (fun sub deeper => (recurse sub deeper).run.map Prod.fst) obj
         level := by
@@ -320,17 +349,19 @@ theorem foldl_min_le (obj : List (List Nibble × ByteArray)) (f : List Nibble ×
   | nil => exact Nat.le_refl _
   | cons entry rest ih => exact Nat.le_trans (ih _) (Nat.min_le_left _ _)
 
-/-- One step gives the same node for two ways of making the nested calls, when they agree on the calls the step makes.
-
-- An extension calls on the same keys, at a level above `level` and at most the longest path.
-- A branch calls on the keys of each next nibble, one level down. -/
-theorem patricializeStep_congr (hash : ByteArray → Hash32)
+/-- One step gives the same node for two nested calls that agree on the calls the step makes. -/
+theorem patricializeStep_congr
+    -- The hash, the two nested calls, the keys and the level.
+    (hash : ByteArray → Hash32)
     {recurse₁ recurse₂ : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode)}
     {obj : List (List Nibble × ByteArray)} {level : Nat}
+    -- The calls agree on the same keys at each level above `level` and at most the longest path.
     (hextension : ∀ deeper, level < deeper → deeper ≤ longestPath obj → recurse₁ obj deeper = recurse₂ obj deeper)
+    -- The calls agree on the keys of each next nibble, one level down.
     (hbranch : ∀ nibble : Nibble,
       recurse₁ (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1)
         = recurse₂ (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1)) :
+    -- The step gives the same result with either nested call.
     patricializeStep hash recurse₁ obj level = patricializeStep hash recurse₂ obj level := by
   match obj, hextension, hbranch with
   | [], _, _ => rfl

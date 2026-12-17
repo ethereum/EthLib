@@ -209,19 +209,30 @@ theorem lookupNode_hash (hash : ByteArray → Hash32) {proof : List ByteArray}
 /-! ## The checks before the proof -/
 
 /-- Sorted keys from the start on, with no empty value, reduce the check to its last step. -/
-theorem verifyRange_eq (hash : ByteArray → Hash32) (root start : Hash32)
+theorem verifyRange_eq
+    -- The hash, the root, the starting key, the entries and the proof nodes.
+    (hash : ByteArray → Hash32) (root start : Hash32)
     (entries : List (Hash32 × ByteArray)) (proof : List ByteArray)
+    -- The paths of the keys are in strictly increasing order.
     (hsorted : strictlyIncreasing (entries.map fun entry =>
       bytesToNibbleList ⟨entry.1.toArray⟩) = true)
+    -- The path of each key is at least the path of the starting key.
     (hstart : ∀ entry ∈ entries,
       bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨entry.1.toArray⟩)
+    -- No value is the empty byte string.
     (hfull : ∀ entry ∈ entries, entry.2.size ≠ 0) :
+    -- The range check gives the result of its last step.
     verifyRange hash root start entries proof =
+      -- With no proof, the check builds the trie of the entries.
       if proof.isEmpty then
         match Trie.root hash ⟨false, entries.map fun (key, value) => (⟨key.toArray⟩, value)⟩ with
+        -- A built root equal to `root` passes with no key after the range, another one fails.
         | .ok built => if built = root then .ok false else .error .mismatch
+        -- A failed RLP encoding is passed on.
         | .error (.rlp error) => .error (.rlp error)
+        -- An empty value gives the error of an empty value at the index past the last entry.
         | .error .emptyValue => .error (.emptyValue entries.length)
+      -- With a proof, the check walks from the root between the starting key and the last key.
       else
         checkSubtree hash (proof.map fun encoded => (hash encoded, encoded))
           (bytesToNibbleList ⟨start.toArray⟩)
