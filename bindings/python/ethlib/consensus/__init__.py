@@ -515,6 +515,10 @@ def reqresp_decode_chunk(
     return chunk_fork, ResponseChunk(code, context, payload)
 
 
+# The status of a peer: fork digest, finalized root and epoch, head root and slot.
+StatusFields: TypeAlias = tuple[bytes, bytes, int, bytes, int]
+
+
 # What a response check reads from each item, field by field.
 # A block: its slot, the root of its parent and its own root.
 ResponseBlock: TypeAlias = tuple[int, bytes, bytes]
@@ -1549,6 +1553,27 @@ def api_fork_choice(
     )
 
 
+def status_verdict(
+    name: str,
+    fork: str,
+    anchor_state: bytes,
+    anchor_block: bytes,
+    steps: Sequence[ForkChoiceStep],
+    local_digest: bytes,
+    peer: StatusFields,
+    *,
+    config: dict[str, Any] | None = None,
+    verify: bool = True,
+) -> tuple[Literal["keep", "other_fork", "other_finalized"], bytes | None]:
+    """What a node does with the status of a peer: keep, other_fork, other_finalized, or raise."""
+    # The store is built from the steps of a fork choice case, with its own config if it has one.
+    # A disconnect for another finalized block comes with the root of the local block.
+    # The verdict reads no field that Status v2 adds, so a peer passes its five v1 fields.
+    return _native.consensus_status_verdict(
+        name, fork, anchor_state, anchor_block, list(steps), verify, config, local_digest, *peer
+    )
+
+
 def api_chain_heads(
     name: str,
     fork: str,
@@ -2568,6 +2593,7 @@ __all__ = [
     "api_attestation_data",
     "api_payload_attestation_data",
     "api_fork_choice",
+    "status_verdict",
     "api_chain_heads",
     "api_syncing",
     "api_chain_events",
@@ -2635,6 +2661,7 @@ __all__ = [
     "ResponseLightClientUpdate",
     "ResponseLightClientBootstrap",
     "ResponseItems",
+    "StatusFields",
     "reqresp_is_valid_response",
     "compute_subnet_for_attestation",
     "compute_subnet_for_blob_sidecar",

@@ -563,6 +563,9 @@
 #define DOC_consensus_api_fork_choice \
   "The JSON response of the fork choice endpoint, as a `dict`."
 
+#define DOC_consensus_status_verdict \
+  "The verdict on the status of a peer, against the store after the steps of a fork choice case."
+
 #define DOC_consensus_api_chain_heads \
   "The JSON response of the heads endpoint, as a `dict`."
 

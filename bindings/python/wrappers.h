@@ -451,6 +451,7 @@ PyObject* py_consensus_api_light_client_latest(PyObject* self, PyObject* args);
 PyObject* py_consensus_api_attestation_data      (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_payload_attestation_data(PyObject* self, PyObject* args);
 PyObject* py_consensus_api_fork_choice           (PyObject* self, PyObject* args);
+PyObject* py_consensus_status_verdict            (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_chain_heads           (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_syncing               (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_chain_events          (PyObject* self, PyObject* args);

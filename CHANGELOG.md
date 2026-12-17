@@ -89,6 +89,16 @@ Not yet released.
   They leave the namespace `Security`, so a caller writes `Bls.G1.ofFr_injective` for `Bls.Security.G1.ofFr_injective`; no module of EthLib and no file of `tests/downstream` names the old form.
   `G2.Represents.unique` (new, same file) is the `G2` form of the uniqueness of a represented scalar, and both forms follow from these two theorems.
   The Python function `bls.batch_verify` takes the keys, messages, signatures and 32-byte scalars; the tests run the four `batch_verify` cases of `ethereum/bls12-381-tests` v0.1.2 with drawn scalars.
+
+- In Lean, EthLib gives the verdict of the status handshake of the consensus layer: keep the peer, or disconnect for another fork or another finalized block ([#6551](https://github.com/ethereum/EthLib/pull/6551)).
+  `statusVerdict` and `shouldSyncFrom` (new, `Consensus/ReqResp/Handshake.lean`) read the two disconnect conditions and the sync rule of the Phase 0 networking text.
+  `statusVerdict_eq_otherFinalized_iff` (new, `Consensus/Proofs/ReqResp/Handshake.lean`) states when a node disconnects for another finalized block, and which block it names.
+  `statusVerdict_eq_otherFork_iff` and `statusVerdict_of_forkDigest_ne` (new, same file) give the disconnect for another fork, and `statusVerdict_of_getCheckpointBlock` the comparison with the local block.
+  `statusVerdict_of_finalizedEpoch_lt`, `statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` (new, same file) state the three cases that keep a peer.
+  `statusVerdict_of_own` (new, same file) keeps a peer with the local checkpoint when the local finalized block is at or before the start of its epoch.
+  `shouldSyncFrom_asymm` and `shouldSyncFrom_or_iff` (new, same file) show that one side syncs exactly when the statuses differ in finalized epoch or head slot, and never both.
+  In Python, `status_verdict` (`ethlib.consensus`) gives the verdict against the store of a fork choice case.
+  No existing statement changes.
 - In Lean, the header proofs of history files are decoded and checked against the roots that a verifier trusts ([#6527](https://github.com/ethereum/EthLib/pull/6527)).
   `verifyHeaderProof` (new, `Execution/History/HeaderProof.lean`) checks the five typed proofs of ere files, and `verifyEreProof` the proof of an ere block, block 0 before the Merge included.
   `verifyE2hsProof` checks the proof of an e2hs header, in the form of the [Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header) that the e2hs document pins.

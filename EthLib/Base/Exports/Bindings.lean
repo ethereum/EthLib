@@ -1318,6 +1318,13 @@ def bindings : List Binding := [
       "steps: list[ForkChoiceStep], verify: bool, optimistic_roots: list[bytes], " ++
       "config: dict[str, Any] | None) -> dict[str, Any]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
+  ⟨"consensus_status_verdict", `EthLib.Consensus.Exports.statusVerdictOf,
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, " ++
+      "local_digest: bytes, fork_digest: bytes, finalized_root: bytes, finalized_epoch: int, " ++
+      "head_root: bytes, head_slot: int) -> " ++
+      "tuple[Literal['keep', 'other_fork', 'other_finalized'], bytes | None]",
+    [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_chain_heads", `EthLib.Consensus.Exports.apiChainHeadsExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
       "steps: list[ForkChoiceStep], verify: bool, optimistic_roots: list[bytes], " ++

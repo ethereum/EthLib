@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1454 | 88 |
-| altair | 1473 | 89 |
-| bellatrix | 1482 | 89 |
-| shapella | 1492 | 89 |
-| dencun | 1505 | 89 |
-| pectra | 1530 | 89 |
-| fusaka | 1537 | 89 |
-| glamsterdam | 1655 | 94 |
-| hegota | 1639 | 93 |
+| phase0 | 1456 | 88 |
+| altair | 1475 | 89 |
+| bellatrix | 1484 | 89 |
+| shapella | 1494 | 89 |
+| dencun | 1507 | 89 |
+| pectra | 1532 | 89 |
+| fusaka | 1539 | 89 |
+| glamsterdam | 1657 | 94 |
+| hegota | 1641 | 93 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -4804,6 +4804,34 @@ In the source each limit is a 64-bit product, which fails once it reaches `2^64`
 EthLib keeps the exact product, so the request type for blob sidecars by root is defined for every config.
 `mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars` (`Consensus/Proofs/DataAvailability/Blob.lean`) and `mulChecked_eq_ok_iff_computeMaxRequestDataColumnSidecars` (`Consensus/Proofs/DataAvailability/ColumnReads.lean`) show that the checked 64-bit product succeeds exactly below `2^64`, with the value of the limit.
 No published config reaches that bound: mainnet gives 768, 1152 and 16384.
+
+### The verdict of the status handshake
+
+The [Phase 0 networking text, Status](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/p2p-interface.md#status) says that a node SHOULD disconnect after the status handshake in two cases.
+The fork digest of the peer is not the local one, or the finalized checkpoint of the peer is not in the local chain at its epoch.
+`statusVerdict` (`Consensus/ReqResp/Handshake.lean`) gives the verdict, with the fork choice store as the local chain.
+
+The source does not say which chain is the local one, nor what a node does when it cannot tell.
+EthLib reads the local chain as the chain of the local finalized block, which the head of the fork choice descends from.
+It keeps a peer whose finalized epoch is after the local one, since the local finalized chain does not reach that epoch yet.
+It keeps a peer whose epoch starts before the oldest block that it holds of its own chain, as after a checkpoint sync.
+The example of the source disconnects because the node knows that the chains are disjoint, and such a node does not know it.
+At the genesis epoch, a peer sends the zero root, as the source notes, and EthLib keeps it.
+A store that lacks its own finalized block, or whose walk fails otherwise, is malformed, and the verdict fails on it for a peer that reaches the walk.
+
+`statusVerdict_eq_otherFinalized_iff` (`Consensus/Proofs/ReqResp/Handshake.lean`) shows when a disconnect for another finalized block happens, and that it names the local block.
+It happens exactly when the peer is on the same fork, its epoch is not after the local finalized epoch, it does not send the zero root at genesis, and the local chain holds another block at that epoch.
+`statusVerdict_eq_otherFork_iff` shows that the verdict is another fork exactly when the digests differ, and `statusVerdict_of_getCheckpointBlock` the comparison with the local block.
+`statusVerdict_of_finalizedEpoch_lt`, `statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` state the three cases above that keep a peer.
+`statusVerdict_of_own` shows that a peer that sends the local digest and the local finalized checkpoint is kept, when the local finalized block is at or before the start of its epoch.
+That holds in a store from genesis or from an anchor at the start of an epoch.
+
+The local fork digest comes from the epoch of the wall clock, so two nodes whose clocks disagree at a fork boundary disconnect, as the source recommends.
+Since a later finalized epoch is not compared, a node that holds such a block on a branch which conflicts with its own finalized block keeps the peer.
+The sync rule then requests blocks that the fork choice rejects.
+
+`shouldSyncFrom` reads the rule that the side with the lower finalized epoch, or the lower head slot at equal epochs, requests blocks from a kept peer.
+`shouldSyncFrom_asymm` shows that at most one side syncs from the other, and `shouldSyncFrom_or_iff` that one side does exactly when the statuses differ in finalized epoch or head slot.
 
 ### Serving blocks by range, and backfill
 
@@ -12914,12 +12942,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 590 operations and 27 size constants.
-The Python extension calls 590 of the operations and 27 of the constants.
+Lean exports 591 operations and 27 size constants.
+The Python extension calls 591 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12365 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2820), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1497), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (97), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (896), `x25519.c` (21).
+12379 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1499), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (97), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (223), `trie.c` (128), `wrappers.h` (897), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

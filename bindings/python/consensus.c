@@ -2818,3 +2818,14 @@ py_consensus_get_execution_payload_envelope(
   return except_into_pybytes(
     eth_consensus_get_execution_payload_envelope(a[0], a[1], a[2], a[3], a[4]), SSZ_ERROR);
 }
+
+extern lean_object*
+eth_consensus_status_verdict(lean_object* args);
+
+PyObject*
+py_consensus_status_verdict(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_status_verdict, args, 13, FORK_CHOICE_ERROR);
+}
