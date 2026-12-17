@@ -34,40 +34,58 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- A latest honest vote supports the safe prefix, or bounded honest stores name a collision.
-
-Each signed origin of the latest message must have a slot that starts at or after `first`.
-
-The honest signer then chose its head inside the safe interval. -/
+/-- A latest honest vote supports the safe prefix, or bounded honest stores name a collision. -/
 theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor, and `last` bounds the times read.
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
-    {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J) {k : ℕ}
+    -- The voter `v` is honest.
+    {v w : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {k : ℕ}
+    -- A latest message.
     {message : LatestMessage fork}
+    -- At event `k`, the receiver's store holds that message as the latest one of `v`.
     (latest : ((e.world k).state w).latestMessages[v]? = some message)
+    -- The receiver's store does not count `v` as an equivocator.
     (counted : v ∉ ((e.world k).state w).equivocatingIndices)
+    -- The receiver's store is up to date at event `k`.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
-      ((e.world k).state w)) (bounded : (e.world k).time ≤ last)
+      ((e.world k).state w))
+    -- The time of event `k` is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The fork's attestation deadline is `due`, into the slot.
     {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
+    -- The deadline falls before the end of the slot.
     (inSlot : due < config.SLOT_DURATION_MS)
+    -- The start `first` of the safe interval, in milliseconds.
     {first : ℕ}
+    -- Each signed origin of the latest message has a slot that starts at or after `first`.
     (fresh : ∀ (attestation : Attestation preset fork) (signedIn : Message preset fork)
       (startTime : UInt64), message = LatestMessage.ofAttestation attestation →
       signedIn ∈ (e.world k).view w →
       (v, attestation.data) ∈ statements config checks anchorState anchorBlock signedIn →
       computeTimeAtSlotMs config genesisTimeMs attestation.data.slot = .ok startTime →
       first ≤ startTime.toNat) {root : Root}
+    -- From `first` until before event `k`, each up-to-date honest head descends from `root`.
     (safe : ∀ earlier, first ≤ earlier → earlier < (e.world k).time →
       ∀ u ∈ J, ∀ n head, (e.world n).time = earlier →
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config = .ok head →
       ((e.world n).state u).isAncestor head ⟨root, .pending⟩ = .ok true)
+    -- The block of `root`.
     {rootBlock : BeaconBlock preset fork}
+    -- The receiver's store holds that block at `root`.
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The block is at or after the slot of the anchor block.
     (aboveAnchor : anchorBlock.slot ≤ rootBlock.slot) {state : BeaconState preset fork}
+    -- The voter is unslashed and active in `state`.
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset) :
+    -- The receiver's store counts `v` among the supporters of `root`, read from `state`.
     v ∈ ((e.world k).state w).supportersOf state ⟨root, .pending⟩ ∨
+    -- Or two honest stores, by time `last`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
@@ -110,6 +128,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
     subst slot
     exact UInt64.lt_irrefl _ past
   obtain ⟨_, _, _, dataRoot, _, _⟩ := getAttestationData_eq_ok_iff.mp made
+  -- The honest signer then chose its head inside the safe interval.
   have supported := safe _ firstLe before v honest n head rfl current headOk
   obtain ⟨sourceBlock, sourceKnown⟩ :
       ∃ b, ((e.world n).state v).blocks[root]? = some b := by
@@ -152,43 +171,66 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
 
 /-- Finality compatibility admits the head, covers the prefix, or names a store collision. -/
 private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) {last : ℕ}
-    (admitted : BlocksAdmitted e 0 Δ last)
-    {anchor : Store preset fork}
+    -- An assumption: by `last`, a block held `Δ` before that passes validation passes the handler.
+    (admitted : BlocksAdmitted e 0 Δ last) {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor.
     (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- That slot is the first slot of an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- By `last`, each honest justified chain holds the block finalized at each event no later.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ last →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root)
-    {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J)
+    -- The voter `v` is honest.
+    {v w : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J)
+    -- The arrival event is no later than the endpoint event.
     {n arrival endpoint : ℕ} (later : arrival ≤ endpoint)
+    -- The time of the endpoint is at most `last`.
     (bounded : (e.world endpoint).time ≤ last)
+    -- The arrival is at least the delay after event `n`.
     (late : (e.world n).time + Δ ≤ (e.world arrival).time)
+    -- The receiver's store is up to date at the arrival.
     (upToDate : UpToDate config checks sources (e.world arrival).time
       ((e.world arrival).view w) ((e.world arrival).state w))
+    -- The voter's head node, a root, and their blocks.
     {head : ForkChoiceNode} {root : Root} {headBlock rootBlock : BeaconBlock preset fork}
+    -- At event `n`, the voter's store holds the block of its head.
     (headKnown : ((e.world n).state v).blocks[head.root]? = some headBlock)
+    -- At event `n`, the voter's store holds `rootBlock` at `root`.
     (sourceKnown : ((e.world n).state v).blocks[root]? = some rootBlock)
+    -- At the endpoint, the receiver's store holds the same block at `root`.
     (known : ((e.world endpoint).state w).blocks[root]? = some rootBlock)
+    -- At event `n`, the voter's head descends from `root`.
     (supports : ((e.world n).state v).isAncestor head ⟨root, .pending⟩ = .ok true)
+    -- The finalized epoch read at the arrival starts by the slot of `root`, whose chain holds it.
     (compatible : ((∃ boundary,
       computeStartSlotAtEpoch preset ((e.world arrival).state w).finalizedCheckpoint.epoch =
         .ok boundary ∧ boundary ≤ rootBlock.slot ∧
       ((e.world endpoint).state w).getCheckpointBlock root
         ((e.world arrival).state w).finalizedCheckpoint.epoch =
           .ok ((e.world arrival).state w).finalizedCheckpoint.root) ∨
+      -- Or the chain of the voter's head holds that finalized checkpoint.
       ((e.world n).state v).getCheckpointBlock head.root
         ((e.world arrival).state w).finalizedCheckpoint.epoch =
           .ok ((e.world arrival).state w).finalizedCheckpoint.root) ∨
+      -- Or, at the endpoint, that finalized checkpoint descends from `root`.
       ((e.world endpoint).state w).isAncestor
         ⟨((e.world arrival).state w).finalizedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true) :
+    -- The receiver holds the block of the voter's head at the arrival.
     (((e.world arrival).state w).blocks[head.root]? = some headBlock ∨
+      -- Or, at the endpoint, the receiver's justified checkpoint descends from `root`.
       ((e.world endpoint).state w).isAncestor
         ⟨((e.world endpoint).state w).justifiedCheckpoint.root, .pending⟩
         ⟨root, .pending⟩ = .ok true ∧
+      -- And then neither of the first two cases of compatibility holds.
       ¬ ((∃ boundary,
         computeStartSlotAtEpoch preset ((e.world arrival).state w).finalizedCheckpoint.epoch =
           .ok boundary ∧ boundary ≤ rootBlock.slot ∧
@@ -198,6 +240,7 @@ private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) 
         ((e.world n).state v).getCheckpointBlock head.root
           ((e.world arrival).state w).finalizedCheckpoint.epoch =
             .ok ((e.world arrival).state w).finalizedCheckpoint.root)) ∨
+    -- Or two honest stores, by time `last`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
@@ -603,12 +646,22 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
 
 /-- An honest store within the bound reads a current epoch, at most the horizon. -/
 private theorem current_epoch_in_horizon {anchor : Store preset fork} {time : ℕ} {horizon : Epoch}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor.
     (start : ∀ u ∈ J, e.start u = anchor)
-    (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Up to `time`, each current epoch that an honest store reads is at most the horizon.
     (inHorizon : ∀ u ∈ J, ∀ j epoch, (e.world j).time ≤ time →
       ((e.world j).state u).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
-    {u : ValidatorIndex} (honest : u ∈ J) {j : ℕ} (before : (e.world j).time ≤ time) :
+    -- The validator `u` is honest.
+    {u : ValidatorIndex} (honest : u ∈ J)
+    -- The time of event `j` is at most `time`.
+    {j : ℕ} (before : (e.world j).time ≤ time) :
+    -- The store of `u` at event `j` reads a current epoch, at most the horizon.
     ∃ epoch, ((e.world j).state u).getCurrentStoreEpoch config = .ok epoch ∧ epoch ≤ horizon := by
   have forward := e.forwardReachable
     (fun u hu => (start u hu) ▸ Store.ForwardReachable.anchor anchored) j u honest
@@ -620,12 +673,24 @@ private theorem current_epoch_in_horizon {anchor : Store preset fork} {time : �
   exact ⟨_, epochOk, inHorizon u honest j _ before epochOk⟩
 
 private theorem justified_epoch_in_horizon {anchor : Store preset fork} {time : ℕ} {horizon : Epoch}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) (sound : Invariant anchorState)
-    (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Up to `time`, each current epoch that an honest store reads is at most the horizon.
     (inHorizon : ∀ u ∈ J, ∀ j epoch, (e.world j).time ≤ time →
       ((e.world j).state u).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
-    {u : ValidatorIndex} (honest : u ∈ J) {j : ℕ} (before : (e.world j).time ≤ time) :
+    -- The validator `u` is honest.
+    {u : ValidatorIndex} (honest : u ∈ J)
+    -- The time of event `j` is at most `time`.
+    {j : ℕ} (before : (e.world j).time ≤ time) :
+    -- The justified epoch of the store of `u` at event `j` is at most the horizon.
     ((e.world j).state u).justifiedCheckpoint.epoch ≤ horizon := by
   have forward := e.forwardReachable
     (fun u hu => (start u hu) ▸ Store.ForwardReachable.anchor anchored) j u honest
@@ -634,23 +699,33 @@ private theorem justified_epoch_in_horizon {anchor : Store preset fork} {time : 
   exact UInt64.le_trans (forward.justified_epoch_le_current sound slots
     (UInt64.le_of_eq anchorSlot) epochOk).1 inside
 
-/-- The justified state of an honest store within the horizon has its registry within the limit.
-
-From Gloas, the anchor's registry must leave room for pending deposits.
-
-The room covers the deposits of each epoch from the anchor's epoch to the horizon. -/
+/-- The justified state of an honest store within the horizon has its registry within the limit. -/
 private theorem justified_registry_within_limit {anchor : Store preset fork} {time : ℕ}
     {horizon : Epoch}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) (sound : Invariant anchorState)
-    (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Up to `time`, each current epoch that an honest store reads is at most the horizon.
     (inHorizon : ∀ u ∈ J, ∀ j epoch, (e.world j).time ≤ time →
       ((e.world j).state u).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
+    -- From Gloas, the anchor's registry leaves room for the deposits of each epoch to the horizon.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
-    {u : ValidatorIndex} (honest : u ∈ J) {j : ℕ} (before : (e.world j).time ≤ time)
+    -- The validator `u` is honest.
+    {u : ValidatorIndex} (honest : u ∈ J)
+    -- The time of event `j` is at most `time`.
+    {j : ℕ} (before : (e.world j).time ≤ time)
+    -- The checkpoint state of the store's justified checkpoint is `state`.
     {state : BeaconState preset fork}
     (stateOk : ((e.world j).state u).checkpointState ((e.world j).state u).justifiedCheckpoint =
       .ok state) :
+    -- The registry of `state` is within its limit.
     state.RegistryWithinLimit := by
   by_cases gloas : .glamsterdam ≤ fork
   · have forward := e.forwardReachable
@@ -663,20 +738,31 @@ private theorem justified_registry_within_limit {anchor : Store preset fork} {ti
 
 /-- Restrict finalized-prefix compatibility to ordered events of one honest validator. -/
 private theorem finalized_prefix_of_chain {anchor : Store preset fork} {time : ℕ} {horizon : Epoch}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (start : ∀ w ∈ J, e.start w = anchor)
-    (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- Each honest store starts from the anchor.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Up to `time`, realized or unrealized honest justified chains hold lower finalized blocks.
     (chain : ∀ u ∈ J, ∀ w ∈ J, ∀ n k, (e.world n).time ≤ time → (e.world k).time ≤ time →
       ∀ checkpoint : Checkpoint,
       (checkpoint = ((e.world k).state w).justifiedCheckpoint ∨
         checkpoint = ((e.world k).state w).unrealizedJustifiedCheckpoint) →
       ((e.world n).state u).finalizedCheckpoint.epoch ≤ checkpoint.epoch →
+      -- This holds for the checkpoints whose epoch is at most the horizon.
       checkpoint.epoch ≤ horizon →
       ((e.world k).state w).getCheckpointBlock checkpoint.root
         ((e.world n).state u).finalizedCheckpoint.epoch =
           .ok ((e.world n).state u).finalizedCheckpoint.root)
+    -- Up to `time`, each current epoch that an honest store reads is at most the horizon.
     (inHorizon : ∀ w ∈ J, ∀ k epoch, (e.world k).time ≤ time →
       ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon) :
+    -- Up to `time`, each honest justified chain holds the block finalized at each event no later.
     ∀ u ∈ J, ∀ i j, i ≤ j → (e.world j).time ≤ time →
       ((e.world j).state u).getCheckpointBlock ((e.world j).state u).justifiedCheckpoint.root
         ((e.world i).state u).finalizedCheckpoint.epoch =
@@ -815,27 +901,44 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- Viability places earlier finalized checkpoints below the root unless justification covers it. -/
 theorem rootFinal_or_justified_covers {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor.
     (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot) {last : ℕ}
+    -- By `last`, each honest justified chain holds the block finalized at each event no later.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ last →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root)
-    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (bounded : (e.world k).time ≤ last)
+    -- The receiver `w` is honest.
+    {w : ValidatorIndex} (receiver : w ∈ J)
+    -- The time of event `k` is at most `last`.
+    {k : ℕ} (bounded : (e.world k).time ≤ last)
+    -- In the receiver's store at event `k`, each block sits at a later slot than its parent.
     (lower : ((e.world k).state w).ParentsBelow)
+    -- A root and its block.
     {root : Root} {rootBlock : BeaconBlock preset fork}
+    -- The receiver's store holds that block at `root`.
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- The nodes of the filtered tree.
     {nodes : List ForkChoiceNode}
+    -- The receiver's filtered tree, from its justified block to the viable leaves, is `nodes`.
     (treeOk : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- The receiver's justified checkpoint descends from `root`.
     (covered : ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+      -- Or the pending node of `root` is in the filtered tree.
       (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) :
+    -- The receiver's justified checkpoint descends from `root`.
     ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+      -- Or each finalized epoch of the receiver up to event `k` starts by the slot of `root`.
       ∀ k' ≤ k, ∃ boundary,
         computeStartSlotAtEpoch preset ((e.world k').state w).finalizedCheckpoint.epoch =
           .ok boundary ∧ boundary ≤ rootBlock.slot ∧
+        -- And the chain of `root` holds that finalized checkpoint.
         ((e.world k).state w).getCheckpointBlock root
           ((e.world k').state w).finalizedCheckpoint.epoch =
             .ok ((e.world k').state w).finalizedCheckpoint.root := by
@@ -1179,16 +1282,30 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
     tree coverage margin headOk
 
 private theorem duty_prefix_bounds {anchor : Store preset fork} {time : ℕ} {horizon : Epoch}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) (sound : Invariant anchorState)
-    (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Up to `time`, each current epoch that an honest store reads is at most the horizon.
     (inHorizon : ∀ u ∈ J, ∀ j epoch, (e.world j).time ≤ time →
       ((e.world j).state u).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon)
+    -- Up to `time`, no block that an honest store holds has a zero state root.
     (nonzero : ∀ u ∈ J, ∀ j, (e.world j).time ≤ time →
       ∀ (r : Root) (b : BeaconBlock preset fork),
         ((e.world j).state u).blocks[r]? = some b → b.stateRoot ≠ Vector.replicate 32 0)
-    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (atTime : (e.world k).time = time) :
+    -- The receiver `w` is honest.
+    {w : ValidatorIndex} (receiver : w ∈ J)
+    -- Event `k` is at `time`.
+    {k : ℕ} (atTime : (e.world k).time = time) :
+    -- The anchor block has a nonzero state root.
     anchorBlock.stateRoot ≠ Vector.replicate 32 0 ∧
+    -- Up to `time`, each honest justified epoch is at most the horizon.
     ∀ u ∈ J, ∀ j, (e.world j).time ≤ time →
       ((e.world j).state u).justifiedCheckpoint.epoch ≤ horizon := by
   have forward := fun u hu j => e.forwardReachable
