@@ -302,12 +302,17 @@ private theorem Tally.start (a : BeaconState preset fork) (matched : BalancesMat
 
 /-- A slot step inside the epoch keeps the tally. -/
 private theorem Tally.slot {a s cached : BeaconState preset fork} {next : Slot} {n : ℕ}
+    -- The sets `deb`, `conv`, `props`, `sl`, `keys`, the maps `pc`, `dep` and two amounts.
     {deb conv props sl : Finset ValidatorIndex} {pc : ValidatorIndex → ℕ}
     {credits shares : ℕ} {keys : Finset ValidatorIndex} {dep : ValidatorIndex → ℕ}
+    -- The tally holds from `a` to `s` after `n` blocks.
     (tally : Tally a s n deb conv props sl pc credits shares keys dep)
+    -- The caching of the slot takes `s` to `cached`.
     (computed : processSlot s = .ok cached)
+    -- The slot `next` is in the current epoch of `s`.
     (epoch : getCurrentEpoch ({ cached with slot := next } : BeaconState preset fork) =
       getCurrentEpoch s) :
+    -- The same tally holds from `a` to `cached` at the slot `next`.
     Tally a { cached with slot := next } n deb conv props sl pc credits shares keys dep := by
   obtain ⟨_, rfl⟩ := processSlot_ok computed
   exact { tally with
@@ -322,8 +327,11 @@ private theorem Tally.block {a s t : BeaconState preset fork} {engine : Executio
     {block : BeaconBlock preset fork} {n : ℕ} {deb conv props sl : Finset ValidatorIndex}
     {pc : ValidatorIndex → ℕ} {credits shares : ℕ} {keys : Finset ValidatorIndex}
     {dep : ValidatorIndex → ℕ}
+    -- The tally holds from `a` to `s` after `n` blocks.
     (tally : Tally a s n deb conv props sl pc credits shares keys dep)
+    -- The block takes `s` to `t`.
     (computed : processBlock config checks engine s block = .ok t) :
+    -- Some sets, amounts and functions make a tally from `a` to `t` after `n + 1` blocks.
     ∃ (deb' conv' props' sl' : Finset ValidatorIndex) (pc' : ValidatorIndex → ℕ)
       (credits' shares' : ℕ) (keys' : Finset ValidatorIndex) (dep' : ValidatorIndex → ℕ),
       Tally a t (n + 1) deb' conv' props' sl' pc' credits' shares' keys' dep' := by

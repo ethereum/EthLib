@@ -132,15 +132,21 @@ private theorem withdrawalValue_empty (index : BuilderIndex) :
     withdrawalValue index BuilderPendingPayment.empty.withdrawal = 0 := by
   simp [BuilderPendingPayment.empty]
 
-private theorem parentPosition_eq (positive : preset.PaymentQuorumPositive)
+private theorem parentPosition_eq
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
     (state : BeaconState preset fork) :
+    -- The position of the parent payment depends on the epoch of the latest block header.
     parentPosition state =
+      -- In the current epoch, it is the offset of that slot in the second half of the window.
       if state.latestBlockHeader.slot.toNat / epochSize preset =
           state.slot.toNat / epochSize preset then
         some (epochSize preset + state.latestBlockHeader.slot.toNat % epochSize preset)
+      -- In the epoch before, it is the offset of that slot in the first half.
       else if state.latestBlockHeader.slot.toNat / epochSize preset =
           state.slot.toNat / epochSize preset - 1 then
         some (state.latestBlockHeader.slot.toNat % epochSize preset)
+      -- In any other epoch, there is none.
       else none :=
   slotPaymentPosition_map_toNat positive.slotsPerEpoch_bounds state state.latestBlockHeader.slot
 
@@ -158,14 +164,24 @@ private theorem parentPosition_lt (positive : preset.PaymentQuorumPositive)
       omega
     · nomatch located
 
-private theorem account_same_epoch (positive : preset.PaymentQuorumPositive)
+private theorem account_same_epoch
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
+    -- The step keeps the slot of the latest block header.
     (header : after.latestBlockHeader.slot = state.latestBlockHeader.slot)
+    -- The step keeps the latest bid.
     (bid : after.latestExecutionPayloadBid gloas = state.latestExecutionPayloadBid gloas)
+    -- The step keeps the queue of builder withdrawals.
     (queue : paymentQueue after gloas = paymentQueue state gloas)
+    -- The step keeps the payment at each position.
     (payments : ∀ i, paymentAt after gloas i = paymentAt state gloas i)
+    -- The step stays in the same epoch.
     (epoch : after.slot.toNat / epochSize preset = state.slot.toNat / epochSize preset)
+    -- The payment of the parent at `state` has no weight and pays the latest bid or nothing.
     (holds : ParentFacts state gloas) :
+    -- The same holds at `after`.
     ParentFacts after gloas ∧
+      -- What each builder owes, with the latest bid for the parent payment, stays.
       ∀ index, builderPaymentAccount after gloas index =
         builderPaymentAccount state gloas index := by
   have position : parentPosition after = parentPosition state := by
@@ -181,18 +197,29 @@ private theorem account_same_epoch (positive : preset.PaymentQuorumPositive)
       sumPositions_congr fun i _ => by simp only [pendingAccount, paymentValue, position, payments]
     simp only [builderPaymentAccount_eq, queue, bid, sums]
 
-private theorem account_next_epoch (positive : preset.PaymentQuorumPositive)
+private theorem account_next_epoch
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
+    -- The step keeps the slot of the latest block header.
     (header : after.latestBlockHeader.slot = state.latestBlockHeader.slot)
+    -- The step keeps the latest bid.
     (bid : after.latestExecutionPayloadBid gloas = state.latestExecutionPayloadBid gloas)
+    -- The quorum of the epoch is positive.
     {quorum : Gwei} (quorumPos : 0 < quorum)
+    -- The queue of builder withdrawals gains the payments of the first half released at quorum.
     (queue : paymentQueue after gloas = paymentQueue state gloas ++
       releasedPayments (state.builderPendingPayments gloas).elements.toList
         (epochSize preset) quorum)
+    -- The pending payments shift by one epoch.
     (payments : after.builderPendingPayments gloas =
       shiftPayments (state.builderPendingPayments gloas))
+    -- The step moves to the next epoch.
     (epoch : after.slot.toNat / epochSize preset = state.slot.toNat / epochSize preset + 1)
+    -- The payment of the parent at `state` has no weight and pays the latest bid or nothing.
     (holds : ParentFacts state gloas) :
+    -- The same holds at `after`.
     ParentFacts after gloas ∧
+      -- What each builder owes, with the latest bid for the parent payment, does not grow.
       ∀ index, builderPaymentAccount after gloas index ≤
         builderPaymentAccount state gloas index := by
   let size := epochSize preset
@@ -417,13 +444,21 @@ private theorem account_settleParentPayment
     simp only [builderPaymentAccount_eq, sumPositions] at ledger ⊢
     omega
 
-private theorem account_parentPayload (positive : preset.PaymentQuorumPositive)
-    {body : BeaconBlockBody preset fork} (holds : AccountFacts state gloas)
+private theorem account_parentPayload
+    -- The preset has a positive payment quorum.
+    (positive : preset.PaymentQuorumPositive)
+    {body : BeaconBlockBody preset fork}
+    -- The facts on the payments that a block needs hold at `state`.
+    (holds : AccountFacts state gloas)
+    -- The parent payload of the body takes `state` to `after`.
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
+    -- Each position keeps its payment or becomes empty.
     (∀ i, paymentAt after gloas i = paymentAt state gloas i ∨
       paymentAt after gloas i = .empty) ∧
+      -- What each builder owes at `after`, queued and pending, is at most its account at `state`.
       ∀ index, owedBy index (paymentQueue after gloas) +
         sumPositions (2 * epochSize preset) (paymentValue after gloas index) ≤
+          -- The account is what it owes at `state`, with the latest bid for the parent payment.
           builderPaymentAccount state gloas index := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, same⟩ |
     ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk,

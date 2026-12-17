@@ -100,17 +100,24 @@ private theorem parentPaymentPosition_lt (newer : state.latestBlockHeader.slot <
         omega
     · cases found
 
-/-- The invariant gives the form inside a block to a step that adds at most the reserve.
-
-The step must keep the slot and the builders, and must not fill a position after the parent. -/
+/-- The invariant gives the form inside a block to a step that adds at most the reserve. -/
 private theorem BuilderDebtCovered.toSettled {gloas : .glamsterdam ≤ fork}
-    (holds : BuilderDebtCovered state gloas) (newer : state.latestBlockHeader.slot < state.slot)
-    (slot : after.slot = state.slot) (builders : after.builders = state.builders)
+    -- The invariant holds at `state`.
+    (holds : BuilderDebtCovered state gloas)
+    -- The latest block header is from a slot before that of `state`.
+    (newer : state.latestBlockHeader.slot < state.slot)
+    -- The step keeps the slot.
+    (slot : after.slot = state.slot)
+    -- The step keeps the builders.
+    (builders : after.builders = state.builders)
+    -- The step adds to the debt of each builder at most the value that the invariant reserves.
     (total : ∀ index, pendingBuilderTotal after gloas index ≤
       pendingBuilderTotal state gloas index + lateBidValue state gloas index)
+    -- The step keeps empty each empty position after that of the parent payment.
     (later : ∀ position,
       (∀ parent, parentPaymentPosition state = some parent → parent.toNat < position) →
         paymentAt state gloas position = .empty → paymentAt after gloas position = .empty) :
+    -- The form inside a block holds at `after`.
     BuilderDebtSettled after gloas := by
   have balance : ∀ index, builderBalance after gloas index = builderBalance state gloas index :=
     fun _ => by simp only [builderBalance, builders]
@@ -235,18 +242,21 @@ theorem builderFrame_processConsolidationRequest {electra : .pectra ≤ fork}
   · exact builderFrame_switchToCompoundingValidator switched
   · exact builderFrame_queueConsolidation queued
 
-/-- The deposit, withdrawal and consolidation requests of validators run in turn.
-
-They keep the builder fields and the two slots. -/
+/-- The deposit, withdrawal and consolidation requests of validators keep the builder fields. -/
 theorem builderFrame_validatorRequests {electra : .pectra ≤ fork}
+    -- The three lists of requests, and the states `deposited` and `withdrawn` between them.
     {deposits : List DepositRequest} {withdrawals : List WithdrawalRequest}
     {consolidations : List ConsolidationRequest} {deposited withdrawn : BeaconState preset fork}
+    -- The deposit requests take `state` to `deposited`.
     (depositsOk : deposits.foldlM (processDepositRequest · electra ·) state = .ok deposited)
+    -- The withdrawal requests take `deposited` to `withdrawn`.
     (withdrawalsOk : withdrawals.foldlM (processWithdrawalRequest config · electra ·) deposited =
       .ok withdrawn)
+    -- The consolidation requests take `withdrawn` to `after`.
     (consolidationsOk :
       consolidations.foldlM (processConsolidationRequest config · electra ·) withdrawn =
         .ok after) :
+    -- The builder fields, the slot and the slot of the latest block header stay.
     BuilderFrame state after :=
   (BuilderFrame.foldlM (fun _ _ _ ok => builderFrame_processDepositRequest ok)
       depositsOk).trans <|
@@ -255,17 +265,23 @@ theorem builderFrame_validatorRequests {electra : .pectra ≤ fork}
     BuilderFrame.foldlM (fun _ _ _ ok => builderFrame_processConsolidationRequest ok)
       consolidationsOk
 
-/-- The builder deposit and exit requests run in turn.
-
-They keep the slot, the payments, the withdrawals of builders and the latest bid. -/
+/-- The builder deposit and exit requests, run in turn, keep the fields of the payments. -/
 theorem builderRequests_paymentFields {gloas : .glamsterdam ≤ fork}
+    -- The lists `deposits` and `exits` of requests, and the state `deposited` between them.
     {deposits : List BuilderDepositRequest} {exits : List BuilderExitRequest}
     {deposited : BeaconState preset fork}
+    -- The builder deposit requests take `state` to `deposited`.
     (depositsOk : deposits.foldlM (processBuilderDepositRequest config checks · gloas ·) state =
       .ok deposited)
+    -- The builder exit requests take `deposited` to `after`.
     (exitsOk : exits.foldlM (processBuilderExitRequest config · gloas ·) deposited = .ok after) :
-    after.slot = state.slot ∧ after.builderPendingPayments = state.builderPendingPayments ∧
+    -- The slot stays.
+    after.slot = state.slot ∧
+      -- The pending payments of builders stay.
+      after.builderPendingPayments = state.builderPendingPayments ∧
+      -- The pending withdrawals of builders stay.
       after.builderPendingWithdrawals = state.builderPendingWithdrawals ∧
+      -- The latest bid stays.
       after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := by
   have kept := foldlM_ok_invariant (fun s => s.slot = state.slot ∧
       s.builderPendingPayments = state.builderPendingPayments ∧
@@ -282,23 +298,29 @@ theorem builderRequests_paymentFields {gloas : .glamsterdam ≤ fork}
       obtain ⟨_, rfl⟩ := processBuilderExitRequest_eq ok
       exact before) kept exitsOk
 
-/-- A step that only changes the builders keeps the form, if each builder keeps its bounds.
-
-A builder that owes something keeps at least its balance, and its exit once it has started.
-
-The registry must not shrink. -/
+/-- A step that only changes the builders keeps the form, if each builder keeps its bounds. -/
 private theorem BuilderDebtSettled.of_builders {gloas : .glamsterdam ≤ fork}
+    -- The step keeps the slot.
     (slot : after.slot = state.slot)
+    -- The step keeps the pending payments of builders.
     (payments : after.builderPendingPayments = state.builderPendingPayments)
+    -- The step keeps the pending withdrawals of builders.
     (withdrawals : after.builderPendingWithdrawals = state.builderPendingWithdrawals)
+    -- The registry of builders does not shrink.
     (grows : (state.builders gloas).data.size ≤ (after.builders gloas).data.size)
+    -- Each builder owes nothing, or its record before and after is related as below.
     (each : ∀ index : BuilderIndex, pendingBuilderTotal state gloas index = 0 ∨
       ∀ old builder, (state.builders gloas).data[index.toNat]? = some old →
         (after.builders gloas).data[index.toNat]? = some builder →
+        -- Its balance does not fall.
         old.balance.toNat ≤ builder.balance.toNat ∧
+          -- If it has started to exit at `after`, it had already started at `state`.
           (builder.withdrawableEpoch ≠ FAR_FUTURE_EPOCH →
             old.withdrawableEpoch ≠ FAR_FUTURE_EPOCH))
-    (holds : BuilderDebtSettled state gloas) : BuilderDebtSettled after gloas := by
+    -- The form inside a block holds at `state`.
+    (holds : BuilderDebtSettled state gloas) :
+    -- The form inside a block holds at `after`.
+    BuilderDebtSettled after gloas := by
   have total : ∀ index,
       pendingBuilderTotal after gloas index = pendingBuilderTotal state gloas index :=
     fun _ => by simp only [pendingBuilderTotal, payments, withdrawals]
@@ -488,25 +510,37 @@ theorem BuilderDebtSettled.processBlockHeader {gloas : .glamsterdam ≤ fork}
 
 /-! ## The bid -/
 
-/-- A bid with a value, recorded at the empty position of the parent, restores the invariant.
-
-Its builder has not started to exit, and its balance covers its debt and the value. -/
+/-- A bid with a value, recorded at the empty position of the parent, restores the invariant. -/
 private theorem BuilderDebtSettled.recordBid {gloas : .glamsterdam ≤ fork}
+    -- The bid, its `proposer`, its `builder`, the position `parent` and the position `place`.
     {bid : ExecutionPayloadBid preset fork} {proposer : ValidatorIndex} {builder : Builder}
     {parent : UInt64} {place : Fin (2 * preset.SLOTS_PER_EPOCH.toNat)}
-    (holds : BuilderDebtSettled state gloas) (paid : 0 < bid.value)
+    -- The form inside a block holds at `state`.
+    (holds : BuilderDebtSettled state gloas)
+    -- The bid has a nonzero value.
+    (paid : 0 < bid.value)
+    -- The bid is placed at the position of the slot of `state`, in the second half of the window.
     (placed : place.val =
       preset.SLOTS_PER_EPOCH.toNat + state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat)
+    -- The builder of the bid is in the registry of `state`.
     (stored : (state.builders gloas).data[bid.builderIndex.toNat]? = some builder)
+    -- The builder has not started to exit.
     (far : builder.withdrawableEpoch = FAR_FUTURE_EPOCH)
+    -- The balance of the builder covers its debt and the value of the bid.
     (enough : pendingBuilderTotal state gloas bid.builderIndex + bid.value.toNat ≤
       builder.balance.toNat)
+    -- The latest bid of `after` is this bid.
     (latest : after.latestExecutionPayloadBid gloas = bid)
+    -- The step keeps the builders.
     (builders : after.builders = state.builders)
+    -- The step keeps the pending withdrawals of builders.
     (withdrawals : after.builderPendingWithdrawals = state.builderPendingWithdrawals)
+    -- The step records the payment of the bid at its position, and changes no other payment.
     (payments : after.builderPendingPayments gloas =
       (state.builderPendingPayments gloas).set place (bidPayment bid proposer))
+    -- The parent payment of `after` sits at the position of the bid.
     (found : parentPaymentPosition after = some parent) (parentAt : parent.toNat = place.val) :
+    -- The invariant holds at `after`.
     BuilderDebtCovered after gloas := by
   have empty := holds.laterEmpty place (Nat.le_of_eq placed.symm)
   have recorded : paymentAt after gloas place = bidPayment bid proposer := by

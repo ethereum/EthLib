@@ -83,14 +83,22 @@ theorem _root_.EthLib.Consensus.Step.mem_departureCharges {x y : ForkedBeaconSta
 
 /-- An existing validator whose exit becomes assigned has a charge at that exit epoch. -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_of_assigned
+    -- A run leads from `x` to `y`.
     {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (i : Nat) (old current : Validator)
+    -- The validator at position `i` of `x` is `old`.
     (before : x.state.validators.data[i]? = some old)
+    -- The validator at position `i` of `y` is `current`.
     (after : y.state.validators.data[i]? = some current)
+    -- The exit epoch of `old` is unset.
     (unset : old.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The exit epoch of `current` is assigned.
     (assigned : current.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- Some departure charge of the run is at position `i`.
     ∃ charge ∈ tail.departureCharges,
-      charge.index = i ∧ charge.epoch = current.exitEpoch.toNat := by
+      charge.index = i ∧
+      -- The charge is at the exit epoch of `current`.
+      charge.epoch = current.exitEpoch.toNat := by
   induction tail generalizing current with
   | nil =>
     have same : old = current := Option.some.inj (before.symm.trans after)
@@ -165,20 +173,26 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_ne_of_assigned
           exact assigned ((kept.exitEpoch assigned).symm.trans (same ▸ pending.1))
         · cases added
 
-/-- A departure charge of a run splits the run at the step that assigns its exit.
-
-Before that step the validator has no exit epoch, and after it the charged one.
-
-The charge holds the effective balance before the step. -/
+/-- A departure charge of a run splits the run at the step that assigns its exit. -/
 theorem _root_.EthLib.Consensus.Run.departure_charge_site {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`, and a departure charge of it.
     (tail : Run config checks x y) (charge : DepartureCharge)
     (member : charge ∈ tail.departureCharges) :
+    -- The run is a run `pre` to `a`, a step from `a` to `b`, then a run `post` to `y`.
     ∃ a b, ∃ pre : Run config checks x a, ∃ step : Step config checks a b,
       ∃ post : Run config checks b y, (pre.snoc step).append post = tail ∧
+        -- The validator at the charged position is `v` in `a`.
         ∃ v w, a.state.validators.data[charge.index]? = some v ∧
+          -- The validator at the charged position is `w` in `b`.
           b.state.validators.data[charge.index]? = some w ∧
-          v.exitEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
-          charge.amount = v.effectiveBalance.toNat ∧ charge.epoch = w.exitEpoch.toNat := by
+          -- The exit epoch of `v` is unset.
+          v.exitEpoch = FAR_FUTURE_EPOCH ∧
+          -- The exit epoch of `w` is assigned.
+          w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+          -- The charge holds the effective balance of `v`, before the step.
+          charge.amount = v.effectiveBalance.toNat ∧
+          -- The charge is at the exit epoch of `w`.
+          charge.epoch = w.exitEpoch.toNat := by
   induction tail with
   | nil => simp [Run.departureCharges] at member
   | @snoc a b pre step ih =>
@@ -201,17 +215,21 @@ theorem _root_.EthLib.Consensus.Run.departure_charge_site {x y : ForkedBeaconSta
             assigned.1, assigned.2, rfl, rfl⟩
         · cases charged
 
-/-- Every assigned exit at the end of a run was assigned at its start or charged.
-
-Each step of the run that appends a validator at the position gives it no exit. -/
+/-- Every assigned exit at the end of a run was assigned at its start or charged. -/
 private theorem _root_.EthLib.Consensus.Run.departure_origin_of_fresh
+    -- A run from `x` to `y`, and a position `i` of the registry.
     {x y : ForkedBeaconState preset} (tail : Run config checks x y) (i : Nat)
+    -- Each step of the run that appends a validator at position `i` gives it no exit epoch.
     (fresh : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → ∀ v, u.state.validators.data.size ≤ i →
         w.state.validators.data[i]? = some v → v.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The validator at position `i` of `y` is `v`.
     (v : Validator) (found : y.state.validators.data[i]? = some v)
+    -- The exit epoch of `v` is assigned.
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The validator at position `i` of `x` has the same exit epoch.
     (∃ old, x.state.validators.data[i]? = some old ∧ old.exitEpoch = v.exitEpoch) ∨
+      -- Or some departure charge of the run is at position `i` and at that exit epoch.
       ∃ charge ∈ tail.departureCharges, charge.index = i ∧ charge.epoch = v.exitEpoch.toNat := by
   induction tail generalizing v with
   | nil => exact Or.inl ⟨v, found, rfl⟩
@@ -428,16 +446,19 @@ private theorem ElectraQueuesKept.total {a b : BeaconState preset .pectra}
   rw [kept.size] at sum
   simp only [getTotalBalance, kept.size, sum]
 
-/-- The Electra upgrade keeps the epoch and opens the exit queue after every exit already scheduled.
-
-Both queues start with the churn limits of the upgraded state. -/
+/-- The Electra upgrade keeps the epoch and opens the exit queue after every scheduled exit. -/
 theorem electra_crossing_queues {pre : BeaconState preset .dencun}
+    -- The upgrade to Electra takes `pre` to `post`.
     {post : BeaconState preset .pectra} (ok : upgradeToElectra config pre = .ok post) :
+    -- The current epoch stays.
     getCurrentEpoch post = getCurrentEpoch pre ∧
+    -- Each assigned exit epoch of `pre` is before the earliest exit epoch of `post`.
     (∀ (i : Nat) (v : Validator), pre.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
       v.exitEpoch < post.earliestExitEpoch (by decide)) ∧
+    -- The exit balance to consume of `post` is its exit churn limit.
     exitChurnLimitAtFork config post = .ok (post.exitBalanceToConsume (by decide)) ∧
+    -- The consolidation balance to consume of `post` is its consolidation churn limit.
     getConsolidationChurnLimit config post =
       .ok (post.consolidationBalanceToConsume (by decide)) := by
   simp only [upgradeToElectra, bind_ok_iff] at ok
