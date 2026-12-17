@@ -93,9 +93,7 @@ abbrev honestConfirming : Protocol ValidatorIndex (Message preset fork)
 
 variable {config checks sources genesisTimeMs anchorState anchorBlock assignment}
 
-/-- A move of an honest validator keeps the store of the rule and its last slot, or runs the rule.
-
-The run is one fast confirmation, whose confirmed block another proof splits into four cases. -/
+/-- A move of an honest validator keeps the rule's store and last slot, or runs the rule. -/
 theorem ConfirmingMoves.fcr_eq_or {time : ℕ} {view : Set (Message preset fork)}
     {s after : ConfirmingState preset fork}
     -- The validator moves from `s` to `after`, at the time `time` and with the view `view`.

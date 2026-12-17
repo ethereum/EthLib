@@ -77,9 +77,9 @@ private theorem getAttestationScore_exists
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
-    -- The anchor block must not be after the anchor state.
+    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The parent root of the anchor block must name no held block.
+    -- The parent root of the anchor block names no held block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork}
     -- The store holds a block at the root of the node.
@@ -492,7 +492,7 @@ private theorem isPreviousSlotPayloadDecision_ok {anchorState : BeaconState pres
     {anchorBlock : BeaconBlock preset fork}
     -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
-    -- The anchor block must not be after the anchor state.
+    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- A slot lasts more than one millisecond.
     (slots : 1 < config.SLOT_DURATION_MS)
@@ -769,21 +769,21 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
     (gloas : .glamsterdam ≤ fork)
     -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
-    -- The anchor block must not be after the anchor state.
+    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The parent root of the anchor block must name no held block.
+    -- The parent root of the anchor block names no held block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    -- The committee windows must fit.
+    -- The parameters let every committee window read from a held head state.
     (fit : config.CommitteeWindowsFit preset)
-    -- The head reads must fit.
+    -- Slots last over 1 ms, and the reorg threshold of a stake up to `2 * 10^17` Gwei fits 64 bits.
     (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
-    -- The store must hold the state of its justified checkpoint.
+    -- The store holds the state of its justified checkpoint.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
-    -- That state must have its registry within the limit.
+    -- That state has its registry within the limit.
     (within : state.RegistryWithinLimit)
-    -- Each held block state must have its registry within the limit.
+    -- Each held block state has its registry within the limit.
     (held : HeldRegistriesWithinLimit store)
-    -- The active stake of that state must be at most `2 * 10^17` Gwei.
+    -- The active stake of that state is at most `2 * 10^17` Gwei.
     (bounded : stake (fun v => balanceAt state v.toNat)
       (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17)
     -- Each set of validators active in that state or known to equivocate weighs at most that cap.

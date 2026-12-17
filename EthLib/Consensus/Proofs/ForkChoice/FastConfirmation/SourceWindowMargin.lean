@@ -45,7 +45,7 @@ private theorem source_surplus_of_sets {ν : Type*} [DecidableEq ν] {J : Set ν
     (supIn : Sup ⊆ Wadv) (equivocatorsIn : I ⊆ Wadv) (apart : Disjoint Sup I)
     -- No member of `I` is honest.
     (equivocatorsDishonest : ∀ v ∈ I, v ∉ J)
-    -- The share `β` of the stake of `Wadv` is at most 100 times `A` plus the stake of `I`.
+    -- `β` times the stake of `Wadv` is at most 100 times the sum of `A` and the stake of `I`.
     (cover : β * stake w Wadv ≤ 100 * (A + stake w I))
     -- The discount `D` is at most the stake of `Hd`.
     (discount : D ≤ stake w Hd)
@@ -188,10 +188,7 @@ private theorem source_surplus_of_sets {ν : Type*} [DecidableEq ν] {J : Set ν
   have supSmall := stake_mono (w := w) supIn
   nlinarith
 
-/-- A caller margin needs an honest supporter or a parent voter.
-
-Without them the discount is zero and the supporters are Byzantine, so the adversary covers them.
--/
+/-- A caller margin needs an honest supporter or a parent voter. -/
 private theorem honest_vote_of_margin {ν : Type*} [DecidableEq ν] {J : Set ν}
     -- The honest set `J`, the weight `w` of each validator, and the sets of validators.
     [DecidablePred (· ∈ J)] {w : ν → ℕ} {Wadv Sup I Hd : Finset ν}
@@ -203,7 +200,7 @@ private theorem honest_vote_of_margin {ν : Type*} [DecidableEq ν] {J : Set ν}
     (supIn : Sup ⊆ Wadv) (equivocatorsIn : I ⊆ Wadv) (apart : Disjoint Sup I)
     -- No member of `I` is honest.
     (equivocatorsDishonest : ∀ v ∈ I, v ∉ J)
-    -- The share `β` of the stake of `Wadv` is at most 100 times `A` plus the stake of `I`.
+    -- `β` times the stake of `Wadv` is at most 100 times the sum of `A` and the stake of `I`.
     (cover : β * stake w Wadv ≤ 100 * (A + stake w I))
     -- The discount `D` is at most the stake of `Hd`.
     (discount : D ≤ stake w Hd)
@@ -211,6 +208,7 @@ private theorem honest_vote_of_margin {ν : Type*} [DecidableEq ν] {J : Set ν}
     (reserveAdv : stake w Wadv = 0 ∨ 100 * stake w {v ∈ Wadv | v ∉ J} ≤ β * stake w Wadv) :
     -- Some member of `Sup` is honest, or `Hd` is nonempty.
     (∃ v ∈ Sup, v ∈ J) ∨ Hd.Nonempty := by
+  -- Else the discount is zero and the supporters are Byzantine, so the adversary covers them.
   by_contra none
   obtain ⟨noSupporter, noVoter⟩ := not_or.mp none
   have empty : Hd = ∅ := Finset.not_nonempty_iff_eq_empty.mp noVoter
@@ -276,7 +274,7 @@ private theorem committeesKept_of_parentState
     (near : epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 1)
     -- The minimum seed lookahead is at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The caller head epoch plus the minimum lookahead plus one is less than `epoch` plus the ring.
+    -- The caller's head epoch plus the lookahead plus one is below `epoch` plus the ring of mixes.
     (callerRing : (getCurrentEpoch callerState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The same bound holds for the epoch of the receiver's head state.
@@ -365,9 +363,7 @@ private theorem weight_le_activeVoters {store : Store preset fork} {head : Root}
   rw [totalEq]
   rfl
 
-/-- Each supporter of a block is a member of the committees of a range that the head reads.
-
-So every vote is near the parent, and the head state agrees with its target state. -/
+/-- Each supporter of a block is a member of the committees of a range that the head reads. -/
 private theorem supportersOf_mem_range_of_near_parent
     -- The setting of the signature checks.
     {checks : SignatureChecks}
@@ -408,6 +404,7 @@ private theorem supportersOf_mem_range_of_near_parent
     (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants) :
     -- Each supporter of the pending node of `root` is one of `participants`.
     ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants := by
+  -- Every vote is near the parent, and the head state agrees with its target state.
   intro v supporter
   have found : store.blocks[root]? = some block := Store.block_ok_iff.mp blockOk
   -- The vote of the supporter comes from an attestation of a slot of the range.
@@ -1913,7 +1910,7 @@ private theorem caller_parent_voter_reaches
     (epochStartOk : computeStartSlotAtEpoch preset callerEpoch = .ok epochStart)
     -- The slot `epochStart` starts at `epochStartTime`.
     (epochStartTimeOk : computeTimeAtSlotMs config genesisTimeMs epochStart = .ok epochStartTime)
-    -- Up-to-date honest heads descend from `historical` from the epoch start until before `n`.
+    -- Up-to-date honest heads descend from `historical` from the epoch start until event `n`.
     (historyCovers : HonestHeadsCover (e := e) historical epochStartTime.toNat (e.world n).time)
     -- Up-to-date honest heads descend from `root` from event `n` until before `time`.
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
@@ -2219,9 +2216,7 @@ public theorem ValidatedDutyVotes.votesInSlots {Δ last : ℕ}
   have followingLe := UInt64.le_iff_toNat_le.mp followingLe
   omega
 
-/-- An honest member of the receiver's window from the caller's slot supports the root there.
-
-Its duties are due after the caller's time, by the receiver's, when honest heads descend from it. -/
+/-- An honest member of the receiver's window from the caller's slot supports the root there. -/
 private theorem receiver_window_member_reaches
     -- The delay bound and the time through which the run assumptions hold.
     {Δ time : ℕ}
@@ -2276,7 +2271,7 @@ private theorem receiver_window_member_reaches
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     -- The window ends before the receiver's current slot.
     (finishLt : finish < current)
-    -- The head epoch plus the minimum lookahead plus one is less than `slot`'s epoch plus the ring.
+    -- The head epoch plus the lookahead plus one is below `slot`'s epoch plus the ring of mixes.
     (receiverNear : ∀ headState,
       ((e.world k).state w).blockState receiverHead.root = .ok headState →
       (getCurrentEpoch headState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
@@ -2320,8 +2315,10 @@ private theorem receiver_window_member_reaches
   have started : e.startTime ≤ (e.world n).time := by
     have := e.monotone_time (Nat.zero_le n)
     simpa [Execution.world_zero, World.initial] using this
+  -- The window ends before the receiver's slot, so its duties are due by the receiver's time.
   have windowVotes := votes.votesInSlots fits (begin := slot) endTimeOk
     (by rw [upToDate.1, atTime] at endLe; exact endLe)
+  -- The duties are after the call, when honest heads descend from the root.
   exact e.mem_supportersOf_of_duty_interval_core dutyCtx
     anchorCtx started chain nonzero windowVotes beginOk endTimeOk
     (le_of_eq timeEq) (by rw [← atTime, ← upToDate.1]; exact endLe) rootCovers receiver atTime
@@ -2422,10 +2419,7 @@ private theorem committee_reads_agree
     callerParentFound receiverParentFound callerDescends receiverDescends callerStateFound
     receiverStateFound (by omega) minLookahead (by omega) (by omega)
 
-/-- Honest stores follow the model's time of genesis once a caller holds an honest latest vote.
-
-The vote is before the caller's slot, so its signer's duty vote has passed, on the model's clock.
--/
+/-- Honest stores follow the model's time of genesis once a caller holds an honest latest vote. -/
 private theorem genesis_of_honest_latest
     -- The delay bound and the time through which the run assumptions hold.
     {Δ time : ℕ}
@@ -2453,6 +2447,7 @@ private theorem genesis_of_honest_latest
     (latest : ((e.world n).state u).latestMessages[v]? = some message) (k : ℕ) :
     -- At event `k`, the receiver's store follows the time of genesis of the model.
     ((e.world k).state w).genesisTimeMs = genesisTimeMs := by
+  -- The vote precedes the caller's slot, so its signer's duty vote has passed on the model's clock.
   obtain ⟨attestation, signedIn, seen, -, signed, _, past⟩ :=
     signed_origin_before_slot anchored start caller latest slotOk
   obtain ⟨nextOk, nextTime, nextTimeOk, nextLeNat⟩ := successor_time_of_past past beginOk
@@ -2512,7 +2507,7 @@ private theorem window_reserves_and_weight [DecidablePred (· ∈ J)]
     {receiverStore : Store preset fork} {receiverHead : Root}
     -- The slots that bound the windows, and the allowance for exits.
     {first last slot startSlot finish receiverLast current : Slot} {exitAllowance : ℕ}
-    -- The caller's windows from `first` to `receiverLast` have little Byzantine stake.
+    -- Each caller window from `first` to `receiverLast` meets the reserve `exitAllowance`.
     (reserve : SourceWindowReserveWith (J := J) (config := config) ((e.world n).state u)
       callerHead source first receiverLast exitAllowance)
     -- The two weights.
@@ -2569,21 +2564,21 @@ private theorem window_reserves_and_weight [DecidablePred (· ∈ J)]
       exitAllowance) :
     -- Some reserve `X` meets the three bounds below.
     ∃ X,
-      -- The active `advParticipants` have no stake, or their Byzantine stake meets the reserve.
+      -- The active `advParticipants` have no stake, or their Byzantine stake meets the reserve `X`.
       (stake (fun v => balanceAt source v.toNat) (Store.activeMembers source advParticipants) = 0 ∨
         100 * stake (fun v => balanceAt source v.toNat)
             {v ∈ Store.activeMembers source advParticipants | v ∉ J} + 50 * X ≤
           config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat *
             stake (fun v => balanceAt source v.toNat)
               (Store.activeMembers source advParticipants)) ∧
-      -- Their Byzantine stake with that of `xParticipants`, plus half of `X`, is within the share.
+      -- The union with the active `xParticipants` also meets the reserve `X`.
       100 * stake (fun v => balanceAt source v.toNat)
           {v ∈ Store.activeMembers source advParticipants ∪
             Store.activeMembers source xParticipants | v ∉ J} + 50 * X ≤
         config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat * stake (fun v => balanceAt source v.toNat)
           (Store.activeMembers source advParticipants ∪
             Store.activeMembers source xParticipants) ∧
-      -- The weight plus the stake of `wcParticipants` is at most `maximum`, the union and `X`.
+      -- The weight plus the `wcParticipants` stake is at most `maximum`, the union stake and `X`.
       sourceMaximum.toNat +
             stake (fun v => balanceAt source v.toNat) (Store.activeMembers source wcParticipants) ≤
           maximum.toNat + stake (fun v => balanceAt source v.toNat)

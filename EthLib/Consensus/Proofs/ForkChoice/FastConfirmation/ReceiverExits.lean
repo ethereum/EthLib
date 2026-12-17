@@ -122,6 +122,7 @@ private theorem windowExitBoundWith_of_activeKept
   intro v member
   simp only [Finset.mem_filter] at member ⊢
   refine ⟨member.1, ?_⟩
+  -- The committees of a full epoch hold every validator active in it at the head state.
   cases active : isActiveAt headState epoch v.toNat
   · rfl
   · -- The window's slots cover the whole epoch, so its committees hold the active validator.
@@ -184,7 +185,7 @@ private theorem Execution.headRun_of_sourceOnParentChain
     (descends : ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true) :
     -- The receiver holds a state `headState` of the head's block.
     ∃ headState, ((e.world k).state w).blockStates[head.root]? = some headState ∧
-      -- The head state can follow the source by slots and blocks, with what such a run keeps.
+      -- The head state keeps what a run of slots and blocks from the source keeps.
       RunKept source headState ∧
       -- The source is at the checkpoint's epoch.
       getCurrentEpoch source = checkpoint.epoch := by

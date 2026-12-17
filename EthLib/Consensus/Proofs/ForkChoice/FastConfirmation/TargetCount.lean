@@ -287,7 +287,7 @@ theorem remaining_stake_bound_iff_committees_to_come
     let excess := total.toNat - stake weight active
     -- The honest share is 100 less the Byzantine threshold.
     let share := 100 - config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat
-    -- Outside the earlier committees, the honest stake covers the share of the rest and the margin.
+    -- Outside the earlier committees, honest stake covers the share of the rest plus `margin / 3`.
     3 * share * (stake weight {v ∈ active | v ∉ earlier} + excess) + 100 * margin ≤
         300 * stake weight {v ∈ unslashed | v ∉ earlier ∧ v ∈ J} ↔
       -- That holds exactly when the same bound holds over the later committees.
@@ -738,12 +738,7 @@ private theorem Execution.mem_window_of_target {anchor : Store preset fork}
     (Store.blockState_ok_iff.mpr headFound) (count ▸ below)
     ((kept _ _ rfl).trans committeeOk) member
 
-/-- A voter for the target of the head is in the committees that the rule reads.
-
-The head is stale when its block is at least two epochs before the current epoch.
-
-For a head with a block in the current epoch, or a block at most one epoch back, it is proved.
--/
+/-- A voter for the target of the head is in the committees that the rule reads. -/
 private theorem Execution.mem_window_of_target_or_stale
     -- The anchor store.
     {anchor : Store preset fork}
@@ -759,7 +754,7 @@ private theorem Execution.mem_window_of_target_or_stale
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The ring of mixes is longer than the minimum lookahead plus one epoch.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Up to time `limit`, the committees read from a stale head hold each voter for its target.
+    -- Up to `limit`, a head two or more epochs old has each voter for its target in its committees.
     {limit : ℕ} (stale : StaleHeadVotersInWindow (e := e) limit)
     -- The validator `w` is honest, and event `k` is at time `limit` or before.
     {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ} (bounded : (e.world k).time ≤ limit)
@@ -785,6 +780,7 @@ private theorem Execution.mem_window_of_target_or_stale
     (origin : ((e.world k).state w).VoteOrigin config v attestation) :
     -- The voter is in those committees.
     v ∈ participants := by
+  -- For a head with a block in the current epoch, the membership is proved.
   by_cases atOrAfter : ∀ headBlock : BeaconBlock preset fork,
       ((e.world k).state w).blocks[head.root]? = some headBlock → first ≤ headBlock.slot
   · exact Execution.mem_window_of_target anchored start anchorSlot minLookahead
@@ -810,6 +806,7 @@ private theorem Execution.mem_window_of_target_or_stale
       Except.ok.injEq] at walk
     subst walk
     exact rooted.symm
+  -- For a head with a block at most one epoch back, the membership is proved too.
   by_cases near : (computeEpochAtSlot preset slot).toNat ≤
       (computeEpochAtSlot preset headBlock.slot).toNat + 1
   · refine Execution.mem_window_of_target anchored start anchorSlot minLookahead
@@ -818,6 +815,7 @@ private theorem Execution.mem_window_of_target_or_stale
     rw [rootIsHead, headFound, Option.some.injEq] at found
     subst found
     exact near
+  -- A head two or more epochs back is stale, and the premise on stale heads gives the membership.
   · exact stale w honest k bounded head headBlock slot first lastSlot participants v attestation
       headOk headFound slotOk firstOk below (by omega) lastOk windowOk targetOk origin
 

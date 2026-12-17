@@ -149,7 +149,7 @@ private theorem justified_below_parent
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The pending node of `root` is in that tree.
     (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
-    -- The pending node of the justified block is not shown to be an ancestor of that node.
+    -- The justified block is not shown to descend from `root`.
     (uncovered : store.isAncestor ⟨store.justifiedCheckpoint.root, .pending⟩
       ⟨root, .pending⟩ ≠ .ok true) :
     -- The store holds a block `justified` at the justified root.

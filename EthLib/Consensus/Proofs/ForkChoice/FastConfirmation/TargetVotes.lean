@@ -56,7 +56,7 @@ def HonestTargetVotes
 
 /-- Instantiating honest count with successful support reads supplies its concrete voters. -/
 theorem quorum_of_count
-    -- A validator `u`, a number of events `n`, a margin and a head.
+    -- A validator `u`, an event count `n`, a margin and a head.
     {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     -- The honest count for `head` holds in the store of `u` after `n` events.
     (count : HonestTargetVotes e margin u n head)
@@ -120,7 +120,7 @@ theorem quorum_of_count
 
 /-- An accepted no-conflict test names the unrealized target or the honest set of the count. -/
 theorem quorum_of_no_conflicting_checkpoint
-    -- A validator `u`, a number of events `n`, a margin and a head.
+    -- A validator `u`, an event count `n`, a margin and a head.
     {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     -- The honest count for `head` is assumed, since the Boolean test does not establish it.
     (count : HonestTargetVotes e margin u n head)
@@ -175,7 +175,7 @@ theorem quorum_of_no_conflicting_checkpoint
 
 /-- An accepted current-target test names the honest set of the count. -/
 theorem quorum_of_current_target
-    -- A validator `u`, a number of events `n`, a margin and a head.
+    -- A validator `u`, an event count `n`, a margin and a head.
     {u : ValidatorIndex} {n margin : ℕ} {head : Root}
     -- The honest count for `head` is assumed, since the Boolean test does not establish it.
     (count : HonestTargetVotes e margin u n head)

@@ -252,7 +252,7 @@ theorem Execution.heldStatesBeforeUpgrade_of_bounded
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
     -- Up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit) :
-    -- This discharges the premise that, up to `limit`, held honest states are before the next fork.
+    -- Up to `limit`, each state that an honest store holds is at a slot before the next fork.
     HeldStatesBeforeUpgrade (e := e) limit := by
   intro w honest k time next member root state stored
   have forward := e.forwardReachableWith (anchorState := anchorState) (anchorBlock := anchorBlock)
@@ -587,7 +587,7 @@ private theorem call_runs
           (tail : Run config .bls ⟨fork, middle⟩ ⟨fork, pulled⟩),
           -- The run `edge` has at most one block.
           edge.blockCount ≤ 1 ∧
-          -- Both have at most one block per slot from the epoch's start to `pulled`, both included.
+          -- Together the runs have at most one block per slot from the epoch's start to `pulled`.
           edge.blockCount + tail.blockCount ≤
             pulled.slot.toNat - target.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat + 1 := by
   obtain ⟨pulledEpoch, epochBoundaryOk, boundary, boundaryOk, ancLe, middle, lookOk, ⟨ancRun⟩,
@@ -707,9 +707,9 @@ private theorem runs_of_call
 
 /-! ## Runs of the pin's window -/
 
-/-- The runs and epochs of the pin's `Setting`, for one call and one counting state. -/
+/-- The runs and epochs that the pin's drift setting needs, for one call and one counting state. -/
 theorem setting_runs_of_call
-    -- The fork has no lower bound, and the stores check signatures with BLS.
+    -- The stores check signatures with BLS; no hypothesis bounds the fork from below.
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
     -- A time bound, an anchor store and an epoch horizon.
@@ -763,7 +763,7 @@ theorem setting_runs_of_call
     (stored : ((e.world k).state w).blockStates[root]? = some rootState)
     -- The counting state is `rootState`, or `rootState` with more slots processed.
     (reach : counted = rootState ∨ ∃ slot, processSlots config .bls rootState slot = .ok counted)
-    -- If that epoch is after the anchor's, the receiver's chain of `root` has the finalized block.
+    -- If the finalized epoch of `anc` is after the anchor's, the receiver's chain of `root` has it.
     (finRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
       ((e.world k).state w).getCheckpointBlock root anc.finalizedCheckpoint.epoch =
         .ok anc.finalizedCheckpoint.root)

@@ -1322,9 +1322,7 @@ theorem isPreviousSlotPayloadDecision_of_previous {root : Root} {status : Payloa
     simp_all [isPreviousSlotPayloadDecision, Store.block, Except.mapError, bind, Except.bind,
       pure, Except.pure]
 
-/-- From Gloas, the walk picks the full or empty node of a verified block of the previous slot.
-
-Both nodes weigh nothing and have the same root, so the tiebreaker decides. -/
+/-- From Gloas, the walk picks the full or empty node of a verified block of the previous slot. -/
 theorem heaviestChild_of_previousSlot
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
@@ -1345,6 +1343,7 @@ theorem heaviestChild_of_previousSlot
     -- The heaviest child of the pending node is the full node when `extend` holds, else the empty.
     store.heaviestChild config tally nodes ⟨root, .pending⟩ =
       .ok (some ⟨root, if extend then .full else .empty⟩) := by
+  -- Both nodes weigh nothing and have the same root, so the tiebreaker decides.
   have emptyDecision := isPreviousSlotPayloadDecision_of_previous (status := .empty) found nextOk
     current (by decide)
   have fullDecision := isPreviousSlotPayloadDecision_of_previous (status := .full) found nextOk

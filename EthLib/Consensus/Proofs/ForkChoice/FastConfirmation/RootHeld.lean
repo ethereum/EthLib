@@ -43,7 +43,7 @@ theorem Execution.rootHeld_of_honest_vote
     (prompt : Prompt e time)
     -- The anchor store is the store of the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- The anchor state keeps the properties of every valid block.
+    -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -83,7 +83,7 @@ theorem Execution.rootHeld_of_honest_vote
     -- The epoch of `slot` is at most two after the current justified epoch of `rootState`.
     (recent : (computeEpochAtSlot preset slot).toNat ≤
       rootState.currentJustifiedCheckpoint.epoch.toNat + 2)
-    -- An honest validator sent a vote by the call, before `slot`, for a block above the root.
+    -- An honest validator sent a vote by the call, of a slot before `slot`, for `root` or above it.
     (vote : ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,
       (v, data) ∈ statements config checks anchorState anchorBlock m ∧ data.slot < slot ∧
       ((e.world n).state u).isAncestor ⟨data.beaconBlockRoot, .pending⟩ ⟨root, .pending⟩ =
@@ -92,7 +92,7 @@ theorem Execution.rootHeld_of_honest_vote
     HonestHoldsFrom (e := e) root (e.world n).time time ∨
       -- Or two honest stores collide on a root by `time`.
       HonestCollision (e := e) time ∨
-      -- Or an honest finality conflicts with the justification of a held state.
+      -- Or an honest finality conflicts with the justification of a held state, with evidence.
       HeldStateFinalityEvidence (e := e) pre time := by
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := params.slots
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by

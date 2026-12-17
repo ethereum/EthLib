@@ -1443,7 +1443,7 @@ theorem validatePayloadData_ok_iff {sources : BlockSources preset fork} {root : 
           ∀ column ∈ sources.sampled root, ∃ sidecar ∈ sidecars, sidecar.index = column) ∧
         -- Each returned column at a sampled index passes the three checks below.
         ∀ sidecar ∈ sidecars, sidecar.index ∈ sources.sampled root →
-          -- The column belongs to the block.
+          -- The check that the column belongs to the block passes; from Gloas it always passes.
           isDataColumnSidecarOfBlock preset sidecar root = true ∧
           -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar (fun _ => bid.blobKzgCommitments) = true ∧
@@ -2533,7 +2533,7 @@ theorem onExecutionPayloadEnvelope_sampled {checks : SignatureChecks}
       -- Each sampled index has a returned column that passes the three checks below.
       ∀ column ∈ sources.sampled signed.message.beaconBlockRoot,
         ∃ sidecar ∈ sidecars, sidecar.index = column ∧
-          -- The column belongs to the block.
+          -- The check that the column belongs to the block passes; from Gloas it always passes.
           isDataColumnSidecarOfBlock preset sidecar signed.message.beaconBlockRoot = true ∧
           -- The column has a valid shape.
           verifyDataColumnSidecar preset config sidecar
@@ -2601,7 +2601,7 @@ theorem onExecutionPayloadEnvelope_custody {checks : SignatureChecks}
     ∃ sidecars, sources.columns signed.message.beaconBlockRoot = some sidecars ∧
       -- Each custody column has a returned column that passes the three checks below.
       ∀ column ∈ custody, ∃ sidecar ∈ sidecars, sidecar.index = column ∧
-        -- The column belongs to the block.
+        -- The check that the column belongs to the block passes; from Gloas it always passes.
         isDataColumnSidecarOfBlock preset sidecar signed.message.beaconBlockRoot = true ∧
         -- The column has a valid shape.
         verifyDataColumnSidecar preset config sidecar
