@@ -55,27 +55,27 @@ theorem validRequests_of_getExecutionRequestsList
 
 /-! ## The version and the structure at a fork of the beacon chain -/
 
-/-- From Bellatrix to Gloas, the version of the method fits the structure that the request writes.
-
-The version is one of 1 to 5.
-
-Below version 5 it takes the structure version of the fork of the written payload.
-
-From version 5 that fork is Dencun.
-
-Version 5 comes from Gloas, version 4 from Electra, and version 3 from Deneb. -/
-private theorem version_facts (hFork : .bellatrix ≤ fork ∧ fork < .hegota) :
+/-- From Bellatrix to Gloas, the version of the method fits the structure the request writes. -/
+private theorem version_facts
+    -- The fork is Bellatrix or later, and before Hegotá.
+    (hFork : .bellatrix ≤ fork ∧ fork < .hegota) :
+    -- The version is one of 1 to 5.
     (1 ≤ newPayloadVersion fork ∧ newPayloadVersion fork ≤ 5) ∧
+    -- Below version 5, it takes the structure version of the fork of the written payload.
     (newPayloadVersion fork < 5 → acceptsNewPayloadStructure (newPayloadVersion fork)
       (if Fork.dencun ≤ (if Fork.dencun ≤ fork then Fork.dencun
           else if Fork.shapella ≤ fork then Fork.shapella else Fork.paris) then 3
         else if Fork.shapella ≤ (if Fork.dencun ≤ fork then Fork.dencun
           else if Fork.shapella ≤ fork then Fork.shapella else Fork.paris) then 2 else 1) =
         true) ∧
+    -- From version 5, the fork of the written payload is Dencun.
     (5 ≤ newPayloadVersion fork → Fork.dencun ≤ (if Fork.dencun ≤ fork then Fork.dencun
       else if Fork.shapella ≤ fork then Fork.shapella else Fork.paris)) ∧
+    -- The version is at least 5 exactly from Glamsterdam.
     (5 ≤ newPayloadVersion fork ↔ .glamsterdam ≤ fork) ∧
+    -- The version is at least 4 exactly from Pectra.
     (4 ≤ newPayloadVersion fork ↔ .pectra ≤ fork) ∧
+    -- The version is at least 3 exactly from Dencun.
     (3 ≤ newPayloadVersion fork ↔ .dencun ≤ fork) := by
   obtain ⟨low, high⟩ := hFork
   cases fork <;> revert low high <;> decide
@@ -123,28 +123,39 @@ private theorem toBlock_extraData {f : Fork} {p : ExecutionPayload f}
 /-! ## The checks of the method on decoded parameters -/
 
 
-/-- From Bellatrix to Gloas, the checks of the method read the written JSON of a request.
-
-A block that they give is the block of the payload, with the request lists and hashes of the model.
-
-A request that the model accepts is valid on a chain whose last block passes the terminal check. -/
-private theorem json_route {r : Consensus.NewPayloadRequest preset fork}
-    {params : Lean.Json} (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+/-- From Bellatrix to Gloas, the checks of the method read the written JSON of a request. -/
+private theorem json_route
+    -- A payload request `r` of the beacon chain, and JSON parameters `params`.
+    {r : Consensus.NewPayloadRequest preset fork} {params : Lean.Json}
+    -- The fork is Bellatrix or later, and before Hegotá.
+    (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The request writes `params` as the parameters of its version of the method.
     (hJson : newPayloadRequestJson r = some params) :
+    -- First, take any chain configuration and any block that passed the checks.
     (∀ {config : ChainConfig} {checked : CheckedBlock (newPayloadVersion fork)},
+      -- The checks of the version, before execution, give that block from `params`.
       checkNewPayload config (newPayloadVersion fork) params = .ok (.ok checked) →
+      -- The request lists of `r`, as the beacon chain makes them, are some `requests`.
       ∃ requests, r.requestsList = .ok requests ∧
+        -- The payload of `r`, with its parent beacon root and those lists, has that block.
         payloadBlock config r.executionPayload r.parentBeaconBlockRoot requests =
           some ⟨checked.fork, checked.block⟩ ∧
+        -- From Dencun, the block's blob versioned hashes are the hashes that `r` expects.
         ∀ deneb : .dencun ≤ fork,
           checked.block.blobVersionedHashes =
             (r.versionedHashes deneb).data.toList) ∧
+    -- Second, take any transition configuration, total difficulty and chain.
     (∀ {transition : TransitionConfiguration} {totalDifficulty : Nat} {chain : BlockChain},
+      -- The last recent block of the chain, if there is one, passes the terminal check.
       (∀ parent, chain.recent.getLast? = some parent →
         passesTerminalCheck transition totalDifficulty parent = true) →
+      -- The model of the execution layer on that chain accepts `r`.
       (executionEngine chain).verifyAndNotifyNewPayload r = .ok true →
+      -- The method on the chain gives an answer for `params`, with no JSON-RPC error.
       ∃ answer, newPayloadOnChain transition totalDifficulty chain (newPayloadVersion fork)
-        params = .ok answer ∧ answer.1.status = .valid) := by
+        params = .ok answer ∧
+        -- The status of that answer is valid.
+        answer.1.status = .valid) := by
   obtain ⟨hv, layout, dencunShape, five, four, three⟩ := version_facts hFork
   unfold newPayloadRequestJson at hJson
   have hne : newPayloadVersion fork ≠ 0 := by omega
@@ -284,28 +295,29 @@ private theorem json_route {r : Consensus.NewPayloadRequest preset fork}
     exact ⟨_, newPayloadOnChain_of_stateTransition_ok hC hLast hHash (hTerminal _ hLast) hST,
       rfl⟩
 
-/-- From Bellatrix to Gloas, the JSON of a request is valid exactly when the beacon chain accepts.
-
-The JSON must exist and get a valid answer from the method on a chain.
-
-Acceptance is that of the execution layer model of the beacon chain.
-
-The version of the method is the one that the beacon chain calls at its fork.
-
-The last block of the chain must pass the terminal block check, which the beacon chain skips.
-
-Without the parent of the payload as that last block, both routes refuse the request.
-
-The method then answers syncing or refuses at its checks, and the state transition fails. -/
-theorem newPayloadOnChain_valid_iff_accepts {transition : TransitionConfiguration}
-    {totalDifficulty : Nat} {chain : BlockChain} {r : Consensus.NewPayloadRequest preset fork}
+/-- From Bellatrix to Gloas, a request's JSON is valid exactly when the beacon chain accepts. -/
+theorem newPayloadOnChain_valid_iff_accepts
+    -- A transition configuration and the total difficulty of the last block of the chain.
+    {transition : TransitionConfiguration} {totalDifficulty : Nat}
+    -- A chain of the execution layer.
+    {chain : BlockChain}
+    -- A payload request `r` of the beacon chain.
+    {r : Consensus.NewPayloadRequest preset fork}
+    -- The fork is Bellatrix or later, and before Hegotá.
     (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The last block of the chain, if any, passes the terminal check, which the beacon chain skips.
     (hTerminal : ∀ parent, chain.recent.getLast? = some parent →
       passesTerminalCheck transition totalDifficulty parent = true) :
+    -- The request writes some JSON parameters `params`.
     (∃ params answer, newPayloadRequestJson r = some params ∧
+        -- The method on the chain, at the version the beacon chain calls, answers `params`.
         newPayloadOnChain transition totalDifficulty chain (newPayloadVersion fork) params =
-          .ok answer ∧ answer.1.status = .valid) ↔
+          .ok answer ∧
+        -- Its status is valid.
+        answer.1.status = .valid) ↔
+      -- The model of the execution layer accepts `r`.
       (executionEngine chain).verifyAndNotifyNewPayload r = .ok true := by
+  -- Without the parent as last block, the method is syncing or refuses, and the transition fails.
   constructor
   · -- A valid answer comes from a block that passed the checks and the state transition.
     rintro ⟨params, ⟨status, reason, next⟩, hJson, hRun, hValid⟩
@@ -341,33 +353,44 @@ theorem newPayloadOnChain_valid_iff_accepts {transition : TransitionConfiguratio
 
 /-! ## The block that the checks give -/
 
-/-- From Bellatrix to Gloas, the checks read the JSON of a request as the block of its payload.
-
-They read the request lists of the request, and the versioned hashes of its blob transactions. -/
-theorem payloadBlock_of_checkNewPayload {config : ChainConfig}
+/-- From Bellatrix to Gloas, the checks read the JSON of a request as the block of its payload. -/
+theorem payloadBlock_of_checkNewPayload
+    -- A chain configuration, a payload request `r`, its parameters and a checked block.
+    {config : ChainConfig}
     {r : Consensus.NewPayloadRequest preset fork} {params : Lean.Json}
     {checked : CheckedBlock (newPayloadVersion fork)}
+    -- The fork is Bellatrix or later, and before Hegotá.
     (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The request writes `params` as the parameters of its version of the method.
     (hJson : newPayloadRequestJson r = some params)
+    -- The checks of the version, before execution, give the block `checked` from `params`.
     (hCheck : checkNewPayload config (newPayloadVersion fork) params = .ok (.ok checked)) :
+    -- The request lists of `r`, as the beacon chain makes them, are some `requests`.
     ∃ requests, r.requestsList = .ok requests ∧
+      -- The block of the payload of `r`, with its parent beacon root and those lists, is `checked`.
       payloadBlock config r.executionPayload r.parentBeaconBlockRoot requests =
         some ⟨checked.fork, checked.block⟩ ∧
+      -- From Dencun, the blob versioned hashes of the block are the hashes that `r` expects.
       ∀ deneb : .dencun ≤ fork,
         checked.block.blobVersionedHashes =
           (r.versionedHashes deneb).data.toList :=
   (json_route hFork hJson).1 hCheck
 
-/-- From Bellatrix to Gloas, the block that the checks read from the JSON of a request extends it.
-
-Its parent hash is that of the payload, and its header hashes to the block hash of the payload. -/
-theorem header_of_checkNewPayload {config : ChainConfig}
+/-- From Bellatrix to Gloas, the block the checks read from the JSON of a request extends it. -/
+theorem header_of_checkNewPayload
+    -- A chain configuration, a payload request `r`, its parameters and a checked block.
+    {config : ChainConfig}
     {r : Consensus.NewPayloadRequest preset fork} {params : Lean.Json}
     {checked : CheckedBlock (newPayloadVersion fork)}
+    -- The fork is Bellatrix or later, and before Hegotá.
     (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The request writes `params` as the parameters of its version of the method.
     (hJson : newPayloadRequestJson r = some params)
+    -- The checks of the version, before execution, give the block `checked` from `params`.
     (hCheck : checkNewPayload config (newPayloadVersion fork) params = .ok (.ok checked)) :
+    -- The parent hash of the block is that of the payload of `r`.
     checked.block.header.parentHash = r.executionPayload.parentHash ∧
+      -- The header of the block hashes to the block hash of the payload.
       checked.block.header.hash = .ok r.executionPayload.blockHash :=
   let ⟨_, _, hBlock, _⟩ := payloadBlock_of_checkNewPayload hFork hJson hCheck
   header_of_payloadBlock hBlock
