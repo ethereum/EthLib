@@ -261,26 +261,35 @@ theorem segment_passDebit_le_guarded {m n : ForkedBeaconState preset}
   · apply Nat.div_le_div_right
     exact Nat.mul_le_mul_right _ weight
 
-/-- The penalties of one key over a branch from Altair are at most its pass rate per epoch ended.
-
-The rate must hold at each state of the branch before the epoch of its end.
-
-The branch ends `epoch y - epoch x` epochs, and each runs one rewards pass.
-
-Summing the bounds for the segments covers the entire run. -/
-theorem Run.passDebit_le {x y : ForkedBeaconState preset} (tail : Run config checks x y)
-    (indexable : y.state.RegistryIndexable) (altair : .altair ≤ x.fork) (high : ℕ)
+/-- The penalties of one key over a branch from Altair are at most its pass rate per epoch ended. -/
+theorem Run.passDebit_le {x y : ForkedBeaconState preset}
+    -- The branch runs from the state `x` to the state `y`.
+    (tail : Run config checks x y)
+    -- Each position of the last registry fits a 64-bit validator index.
+    (indexable : y.state.RegistryIndexable)
+    -- The branch starts at or after Altair.
+    (altair : .altair ≤ x.fork)
+    -- The horizon of the recorded events.
+    (high : ℕ)
+    -- The branch ends at an epoch of at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    {v : ℕ} (inside : v < x.state.validators.data.size) (pen : ℕ)
+    -- The key `v` is a position of the first registry.
+    {v : ℕ} (inside : v < x.state.validators.data.size)
+    -- The bound on the pass rate.
+    (pen : ℕ)
+    -- At each state `z` before the end's epoch, if its totals compute, its rate is at most `pen`.
     (rate : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat →
       (∃ total perIncrement, getTotalActiveBalance z.state = .ok total ∧
         getBaseRewardPerIncrement preset total = .ok perIncrement) →
       PinDrift.Internal.passPenaltyRate config z v ≤ pen)
+    -- The branch records the list `events` up to the horizon.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The penalties of `v` sum to at most `pen` per epoch ended, each with one rewards pass.
     (events.map (penaltyDebit v)).sum ≤
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * pen := by
+  -- Summing the bounds for the segments covers the entire run.
   have total := run_cuts_le_any_fork high tail
     (fun z => (∃ total perIncrement, getTotalActiveBalance z.state = .ok total ∧
         getBaseRewardPerIncrement preset total = .ok perIncrement) →
@@ -582,23 +591,31 @@ theorem ratio_of_pinGuard {x : ForkedBeaconState preset} {high : ℕ}
   simp only [stakeCeilingAt, stakeFloorAt] at ratio
   omega
 
-/-- Take a state reached from a guarded state within its window.
-
-It is before Gloas if the guarded state is, and from Gloas its registry has at most `2^40` keys.
-
-Its total is between the floor and the ceiling of the window at the state's index.
-
-From Gloas the floor and the ceiling read the churns of Gloas. -/
+/-- A state reached from a guarded state within its window has a total in the window's band. -/
 theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
+    -- A run reaches the guarded state `x` from the genesis state `g`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the direct safety conditions, and its caps are in order.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each largest effective balance is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The pin's guard holds at `x` for the horizon `high`.
     (guard : pinGuardAt config x high)
-    (run : Run config checks x z) (flag : x.fork < .glamsterdam → z.fork < .glamsterdam)
+    -- A run reaches the state `z` from `x`.
+    (run : Run config checks x z)
+    -- The state `z` is before Gloas if `x` is.
+    (flag : x.fork < .glamsterdam → z.fork < .glamsterdam)
+    -- From Gloas the registry of `z` has at most `2^40` validators.
     (small : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
-    (within : (getCurrentEpoch z.state).toNat ≤ high + 1) {total : Gwei}
-    (totalOk : getTotalActiveBalance z.state = .ok total) :
+    -- The state `z` is at an epoch of at most `high + 1`.
+    (within : (getCurrentEpoch z.state).toNat ≤ high + 1)
+    -- The total active balance of `z` is `total`.
+    {total : Gwei} (totalOk : getTotalActiveBalance z.state = .ok total) :
+    -- The window's floor at the index of `z` is at most `total`, with Gloas churns if `x` is Gloas.
     stakeFloorAtWith config (decide (.glamsterdam ≤ x.fork)) x high (ix x z) ≤ total.toNat ∧
+      -- The total is at most the ceiling of the window at that index.
       total.toNat ≤ stakeCeilingAtWith config (decide (.glamsterdam ≤ x.fork)) x high (ix x z) := by
   obtain ⟨-, -, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
   by_cases gloas : .glamsterdam ≤ x.fork
@@ -628,28 +645,41 @@ theorem total_within_guard {g x z : ForkedBeaconState preset} {high : ℕ}
     rw [value]
     exact max_le unit ceiling
 
-/-- Take two states reached from a state in its window, under the pin's guard.
-
-They are before Gloas if the guarded state is.
-
-From Gloas their registries have at most `2^40` keys.
-
-Their totals are within three halves of each other.
-
-So the band follows from the guard, and nothing assumes it. -/
+/-- Two states reached from a guarded state within its window have totals within three halves. -/
 theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
+    -- A run reaches the guarded state `x` from the genesis state `g`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the direct safety conditions, and its caps are in order.
     (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each largest effective balance is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The pin's guard holds at `x` for the horizon `high`.
     (guard : pinGuardAt config x high)
-    (toY : Run config checks x y) (yFlag : x.fork < .glamsterdam → y.fork < .glamsterdam)
+    -- A run reaches the state `y` from `x`.
+    (toY : Run config checks x y)
+    -- The state `y` is before Gloas if `x` is.
+    (yFlag : x.fork < .glamsterdam → y.fork < .glamsterdam)
+    -- From Gloas the registry of `y` has at most `2^40` validators.
     (ySmall : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
+    -- The state `y` is at an epoch of at most `high + 1`.
     (yWithin : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (toZ : Run config checks x z) (zFlag : x.fork < .glamsterdam → z.fork < .glamsterdam)
+    -- A run reaches the state `z` from `x`.
+    (toZ : Run config checks x z)
+    -- The state `z` is before Gloas if `x` is.
+    (zFlag : x.fork < .glamsterdam → z.fork < .glamsterdam)
+    -- From Gloas the registry of `z` has at most `2^40` validators.
     (zSmall : .glamsterdam ≤ z.fork → z.state.validators.data.size ≤ 2 ^ 40)
-    (zWithin : (getCurrentEpoch z.state).toNat ≤ high + 1) {yTotal zTotal : Gwei}
+    -- The state `z` is at an epoch of at most `high + 1`.
+    (zWithin : (getCurrentEpoch z.state).toNat ≤ high + 1)
+    -- The total active balances of `y` and `z`.
+    {yTotal zTotal : Gwei}
+    -- The total active balance of `y` is `yTotal`.
     (yOk : getTotalActiveBalance y.state = .ok yTotal)
+    -- The total active balance of `z` is `zTotal`.
     (zOk : getTotalActiveBalance z.state = .ok zTotal) :
+    -- Twice the total of `z` is at most three times the total of `y`.
     2 * zTotal.toNat ≤ 3 * yTotal.toNat := by
   -- The guard asks that twice the last ceiling be at most three times the last floor.
   have ratio := PinDrift.Internal.ratio_of_pinGuard guard
@@ -665,6 +695,7 @@ theorem total_band_of_guard {g x y z : ForkedBeaconState preset} {high : ℕ}
   have zMono := PinDrift.Internal.stakeCeilingAtWith_mono (config := config)
     (gloas := decide (.glamsterdam ≤ x.fork)) (x := x) (high := high)
     (show ix x z ≤ high + 1 - (getCurrentEpoch x.state).toNat by simp only [ix]; omega)
+  -- So the band follows from the guard, and nothing assumes it.
   omega
 
 end PinDrift.Internal
@@ -872,16 +903,21 @@ namespace PinDrift.Internal
 
 /-! ## Credits to exiting keys -/
 
-/-- A pending deposit leaves a balance alone unless its key is first found at that position.
-
-The validators only grow at the end. -/
+/-- A pending deposit leaves a balance alone unless its key is first found at that position. -/
 private theorem applyPendingDeposit_frame {s s' : BeaconState preset fork}
+    -- The pending deposit that is applied.
     {deposit : PendingDeposit}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
-    (computed : applyPendingDeposit config checks s deposit = .ok s') {i : ℕ}
-    (inside : i < s.validators.data.size)
+    -- Applying the deposit to the state `s` gives the state `s'`.
+    (computed : applyPendingDeposit config checks s deposit = .ok s')
+    -- The position `i` is in the registry of `s`.
+    {i : ℕ} (inside : i < s.validators.data.size)
+    -- The first validator with the deposit's public key is not at position `i`.
     (other : s.validators.data.findIdx? (·.pubkey == deposit.pubkey) ≠ some i) :
+    -- The balance at position `i` stays.
     s'.balances.data[i]? = s.balances.data[i]? ∧
+      -- The validators only grow at the end.
       ∃ suffix : List Validator,
         s'.validators.data.toList = s.validators.data.toList ++ suffix := by
   cases hf : s.validators.data.findIdx? (·.pubkey == deposit.pubkey) with

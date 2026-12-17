@@ -198,24 +198,27 @@ private theorem ExitsStay.of_data {f g : Fork} {s : BeaconState preset f} {t : B
     (same : t.validators.data = s.validators.data) : PinDrift.Internal.ExitsStay s t :=
   fun i v found => ⟨v, by rw [same]; exact found, rfl, rfl⟩
 
-/-- A slot's deposit event reads a registry that keeps the slot input's lifecycle facts.
-
-It also keeps the slot input's slashing and withdrawability facts.
-
-The event and slot inputs have the same epoch and registry size.
-
-The slot ends in a later epoch with the event input's exit and withdrawable epochs.
-
-The slot starts at or after Electra. -/
+/-- A deposit event of a slot reads a registry that keeps the facts of that slot's input. -/
 theorem Step.deposit_input {u w : ForkedBeaconState preset}
-    (ok : advanceSlotAcross config checks u = .ok w) (electra : .pectra ≤ u.fork)
+    -- Processing one slot takes the state `u` to the state `w`.
+    (ok : advanceSlotAcross config checks u = .ok w)
+    -- The slot starts at or after Electra.
+    (electra : .pectra ≤ u.fork)
+    -- The balance events recorded by that slot.
     {events : List (BalanceEvent preset)}
+    -- Replaying the slot records the list `events`.
     (replayed : (Step.slot ok : Step config checks u w).balanceEvents = .ok events) :
+    -- Every recorded event whose source is the deposits satisfies the facts below.
     ∀ e ∈ events, e.source = .deposits →
+      -- Its input keeps the lifecycle, slashing and withdrawability facts of the slot input.
       RegistryKept u.state e.before.state ∧
+      -- Its input has the registry size of the slot input.
       e.before.state.validators.data.size = u.state.validators.data.size ∧
+      -- Its input has the current epoch of the slot input.
       getCurrentEpoch e.before.state = getCurrentEpoch u.state ∧
+      -- The slot output has the exit and withdrawable epochs of the event input.
       PinDrift.Internal.ExitsStay e.before.state w.state ∧
+      -- The slot ends in a later epoch than it starts.
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch w.state).toNat := by
   intro e member source
   have electraU : .pectra ≤ u.fork := electra
