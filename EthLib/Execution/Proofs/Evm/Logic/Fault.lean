@@ -133,9 +133,11 @@ macro_rules
 
 The code is stored as one number.
 
-It covers a byte that is no opcode, an invalid jump, and a short stack or bad immediate byte.
+It covers a byte that is no opcode and an invalid jump.
 
-The last two need the module of the halts that the tables of the opcodes give.
+By the tables of the opcodes, it also covers a short stack and a bad immediate byte.
+
+For the opcodes of six tables, it also covers a stack overflow and too little gas.
 
 The rewrite rules `ls` turn the facts about the code into facts about numbers. -/
 syntax "evm_fault" " [" simpLemma,* "]" : tactic
