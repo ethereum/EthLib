@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rule for CALLCODE with a value above the balance ([#6560](https://github.com/ethereum/EthLib/pull/6560)).
+  `callcodeValueLow` (new, `Execution/Proofs/Evm/Logic/Call.lean`) sends no message and pushes 0, for any value above the balance of the current account.
+  It also applies in a static frame, and from Pectra it asks that the code of the address be no delegation.
+  `callStep_callcode_value_low` (new, same file) gives its step.
+  The frame pays as with enough value, and gets back the gas it would pass on, with the stipend of 2300.
+  No existing statement changes.
+
 - In Lean and Python, the signed data of ERC-191 and the personal digest that `eth_sign` signs ([#6554](https://github.com/ethereum/EthLib/pull/6554)).
   `signedData`, `personalMessage` and `personalDigest` (new, `Execution/Transactions/SignedData.lean`) give the signed data of any version, that of version `0x45`, and its Keccak-256 hash.
   `decode_signedData` (new, `Execution/Proofs/Transactions/SignedData.lean`) shows that signed data never decodes as one RLP item, and gives the error of the decoder.
