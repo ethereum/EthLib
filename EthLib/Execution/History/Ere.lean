@@ -88,7 +88,7 @@ def ProofType.toNat : ProofType → Nat
 inductive EreProof where
   /-- A proof of the type `proofType`, and the SSZ bytes of its object, unread by the reader. -/
   | typed (proofType : ProofType) (object : ByteArray)
-  /-- The proof of block 0, which EthLib ignores on every network: the data of its record. -/
+  /-- The proof record of block 0, unread, since a file does not name its network: its data. -/
   | genesis (data : ByteArray)
 
 /-- One block of a file, with the parts that the file holds. -/
@@ -314,7 +314,9 @@ def readEreBlock (start i : Nat) (records : BlockRecords) : Except EreError (Ere
   let td ← t.mapM fun t => return BitVec.ofNat 256 (Base.ByteOrder.ofLE (← ereBytes32Of t))
   -- The Proof entry of block 0 MUST be ignored, on a network that starts with proof of stake.
   --
-  -- EthLib cannot tell such a network from the file, so it ignores the proof of block 0 always.
+  -- The reader cannot tell such a network from the file, so it keeps that record unread.
+  --
+  -- The check of header proofs reads it, on a network that starts before the Merge.
   let proof ← p.mapM fun p => if start + i = 0 then pure (.genesis p.data) else readProof i p
   return (⟨header, body, receipts, td, proof, difficulty⟩, parent)
 

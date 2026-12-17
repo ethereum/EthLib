@@ -343,6 +343,129 @@ theorem accumulatorProofIndex_gindex {i : Nat} (inside : i < EPOCH_SIZE) :
   congr 1
   omega
 
+/-- A block summary root is read at the period of the slot less the number of historical roots.
+
+A period before the last historical root has none. -/
+theorem blockSummaryRootAt_eq_ok_iff {roots : HistoryRoots} {slot : Nat} {root : Bytes32} :
+    blockSummaryRootAt roots slot = .ok root ↔
+      roots.historicalRoots.size ≤ slot / SLOTS_PER_HISTORICAL_ROOT ∧
+        roots.blockSummaryRoots[slot / SLOTS_PER_HISTORICAL_ROOT - roots.historicalRoots.size]? =
+          some root := by
+  unfold blockSummaryRootAt
+  by_cases before : slot / SLOTS_PER_HISTORICAL_ROOT < roots.historicalRoots.size
+  · simp [before, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+    omega
+  · have after : roots.historicalRoots.size ≤ slot / SLOTS_PER_HISTORICAL_ROOT := by omega
+    cases hget : roots.blockSummaryRoots[slot / SLOTS_PER_HISTORICAL_ROOT -
+        roots.historicalRoots.size]? with
+    | none => simp [before, after, hget, throw, throwThe, MonadExceptOf.throw]
+    | some r =>
+      simp [before, after, hget, pure, Except.pure, eq_comm]
+
+/-- Two summaries proof objects of one type, 2, 3 or 4, that pass for one slot open one hash.
+
+Otherwise the search over the climbs in the beacon block or in the period names a collision. -/
+theorem verifyProofObject_summaries_binding {roots : HistoryRoots} {blockHash other : Hash32}
+    {number otherNumber gindex : Nat} {proofType : ProofType} {object otherObject : ByteArray}
+    {proof otherProof : BlockProofHistoricalSummaries (Nat.log2 gindex)}
+    (typed : proofType = .historicalSummariesCapella ∧ gindex = EXECUTION_PROOF_GINDEX ∨
+      proofType = .historicalSummariesDeneb ∧ gindex = EXECUTION_PROOF_GINDEX_DENEB ∨
+      proofType = .historicalSummariesGloas ∧ gindex = EXECUTION_PROOF_GINDEX_GLOAS)
+    (decoded : SszType.decode object = .ok proof)
+    (otherDecoded : SszType.decode otherObject = .ok otherProof)
+    (sameSlot : proof.slot = otherProof.slot)
+    (first : verifyProofObject roots blockHash number proofType object = .ok ())
+    (second : verifyProofObject roots other otherNumber proofType otherObject = .ok ()) :
+    blockHash = other ∨
+      BranchCollision gindex blockHash other proof.executionBlockProof.toList
+        otherProof.executionBlockProof.toList ∨
+      BranchCollision
+        (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
+        proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
+        otherProof.beaconBlockProof.toList := by
+  have named : 2 ≤ gindex := by
+    rcases typed with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ <;> subst h <;> decide
+  obtain ⟨p, hp, one⟩ := (verifyProofObject_summaries_eq_ok_iff typed).mp first
+  obtain ⟨q, hq, two⟩ := (verifyProofObject_summaries_eq_ok_iff typed).mp second
+  rw [decoded] at hp
+  rw [otherDecoded] at hq
+  cases hp
+  cases hq
+  exact verifySummariesProof_binding named sameSlot one two
+
+/-- An ere block without a proof is not tied to the chain. -/
+theorem verifyEreProof_none {config : ChainConfig} {roots : HistoryRoots} {header : ByteArray} :
+    verifyEreProof config roots header none = .error .noProof := by
+  rfl
+
+/-- A typed proof of an ere block is checked as a typed proof of its header. -/
+theorem verifyEreProof_typed {config : ChainConfig} {roots : HistoryRoots} {header : ByteArray}
+    {proofType : ProofType} {object : ByteArray} :
+    verifyEreProof config roots header (some (.typed proofType object)) =
+      verifyHeaderProof config roots header proofType object := by
+  rfl
+
+/-- The unread proof record of block 0 passes exactly when its header is before the Merge.
+
+The record must also hold a typed proof, which passes for the header. -/
+theorem verifyEreProof_genesis_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
+    {header data : ByteArray} :
+    verifyEreProof config roots header (some (.genesis data)) = .ok () ↔
+      ∃ blockHash number proofType object,
+        headerFacts config header = .ok (blockHash, number, .historicalHashesAccumulator) ∧
+        readProof 0 ⟨PROOF, data⟩ = .ok (.typed proofType object) ∧
+        verifyHeaderProof config roots header proofType object = .ok () := by
+  unfold verifyEreProof
+  cases facts : headerFacts config header with
+  | error e => simp [bind, Except.bind]
+  | ok triple =>
+    obtain ⟨blockHash, number, expected⟩ := triple
+    by_cases acc : expected = .historicalHashesAccumulator
+    · subst acc
+      cases hr : readProof 0 ⟨PROOF, data⟩ with
+      | error e =>
+        simp [hr, Except.mapError, bind, Except.bind]
+      | ok r =>
+        cases r with
+        | typed proofType object =>
+          simp [hr, Except.mapError, bind, Except.bind]
+          exact ⟨fun h => ⟨_, _, ⟨rfl, rfl⟩, h⟩, fun ⟨_, _, ⟨a, b⟩, h⟩ => a ▸ b ▸ h⟩
+        | genesis d =>
+          simp [hr, Except.mapError, bind, Except.bind]
+    · simp [acc, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- An e2hs proof passes exactly when the header reads, and its object passes for its fork.
+
+Block 0 passes only before the Merge, and no proof of a header from Gloas passes. -/
+theorem verifyE2hsProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
+    {header proof : ByteArray} :
+    verifyE2hsProof config roots header proof = .ok () ↔
+      ∃ blockHash number expected,
+        headerFacts config header = .ok (blockHash, number, expected) ∧
+        (number = 0 → expected = .historicalHashesAccumulator) ∧
+        ((expected = .historicalHashesAccumulator ∨ expected = .historicalRoots) ∧
+            verifyProofObject roots blockHash number expected proof = .ok () ∨
+          expected = .historicalSummariesCapella ∧
+            verifyE2hsSummaries roots EXECUTION_PROOF_GINDEX blockHash proof = .ok () ∨
+          expected = .historicalSummariesDeneb ∧
+            verifyE2hsSummaries roots EXECUTION_PROOF_GINDEX_DENEB blockHash proof = .ok ()) := by
+  unfold verifyE2hsProof
+  cases facts : headerFacts config header with
+  | error e => simp [bind, Except.bind]
+  | ok triple =>
+    obtain ⟨blockHash, number, expected⟩ := triple
+    -- The existential has one witness: the facts of the header.
+    have key : ∀ P : Hash32 → Nat → ProofType → Prop,
+        (∃ b n e, (Except.ok (blockHash, number, expected) : Except HeaderProofError _) =
+            .ok (b, n, e) ∧ P b n e) ↔
+          P blockHash number expected := by
+      intro P
+      simp
+      grind
+    rw [key]
+    cases expected <;> by_cases zero : number = 0 <;>
+      simp [zero, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
 /-- The epoch check passes exactly when the file starts an epoch.
 
 The trusted root of that epoch must also be the accumulator of the file. -/

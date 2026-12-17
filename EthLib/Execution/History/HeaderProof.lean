@@ -378,6 +378,7 @@ def verifyEreProof (config : ChainConfig) (roots : HistoryRoots) (header : ByteA
     -- Before the Merge, block 0 is in the accumulator, and its record holds a typed proof.
     match ← (readProof 0 ⟨PROOF, data⟩).mapError .proofRecord with
     | .typed proofType object => verifyHeaderProof config roots header proofType object
+    -- The reader of a proof record gives only a typed proof, so this case does not arise.
     | .genesis _ => throw .genesis
 
 /-- Whether a summaries proof, as e2hs writes it, ties the hash to the chain.
@@ -387,6 +388,8 @@ def verifyE2hsSummaries (roots : HistoryRoots) (gindex : Nat) (blockHash : Hash3
     (proof : ByteArray) : Except HeaderProofError Unit := do
   let p ← (Ssz.SszType.decode (α := E2hsBlockProofHistoricalSummaries) proof).mapError .ssz
   -- The list holds the branch of the depth of the node: 11 for Capella, 12 for Deneb.
+  --
+  -- The climb rejects another length too; this check only names the length in its error.
   let branch := p.executionBlockProof.data.toList
   unless branch.length = Nat.log2 gindex do
     throw (.branchLength (Nat.log2 gindex) branch.length)

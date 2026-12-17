@@ -15,7 +15,8 @@ Not yet released.
   `checkEpochRoot` checks the accumulator of an era1 or ere file against the epoch roots of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643), and `checkMainnetEpochRoots` checks those epoch roots against the root that EIP-7643 fixes.
   `verifyHeaderProof_eq_ok_iff` (new, `Execution/Proofs/History/HeaderProof.lean`) splits a typed check into the fork of the header and the climbs of its proof.
   `verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (new, same file) state that two accepted climbs of one place open one block hash, or a search names a SHA-256 collision.
-  `verifyProofObject_accumulator_binding`, `verifyProofObject_historicalRoots_binding`, `verifySummariesProof_binding` and `verifyE2hsSummaries_binding` (new, same file) state it for each proof type, and `accumulatorProofIndex_gindex` ties the accumulator climb to the hash of the record.
+  `verifyProofObject_accumulator_binding`, `verifyProofObject_historicalRoots_binding`, `verifyProofObject_summaries_binding` and `verifyE2hsSummaries_binding` (new, same file) state it for each proof type, and `accumulatorProofIndex_gindex` ties the accumulator climb to the hash of the record.
+  `verifyE2hsProof_eq_ok_iff`, `verifyEreProof_genesis_eq_ok_iff` and `blockSummaryRootAt_eq_ok_iff` (new, same file) state the checks of e2hs and ere blocks, and where a block summary root is read.
   `executionProofGindex_eq`, its Deneb and Gloas forms, and the two theorems of the period roots (new, `Engine/Proofs/HeaderProofGindex.lean`) tie the nodes that the proofs open to the beacon containers.
   `BranchCollision` (new, `Serialization/Proofs/Ssz/Merkle/Branch.lean`) names the collision that the search over two climbs returns, and `isValidMerkleBranch_findBranchCollision` now states its result with it.
   `headerTimestamp` (new, `Execution/Network/Blocks.lean`) reads the timestamp of a header.

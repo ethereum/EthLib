@@ -4993,8 +4993,11 @@ From Gloas, the leaf is the parent block hash of the bid of the next beacon bloc
 `verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
 `verifyHeaderProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that check as the fork of the header, then the climbs of the proof object.
 `verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (`Execution/Proofs/History/HeaderProof.lean`) state that two accepted climbs of one place open one block hash, or a search over the two climbs names a SHA-256 collision.
-The binding theorems of `verifyProofObject`, `verifySummariesProof` and `verifyE2hsSummaries` (same file) carry this to each proof type: two proof objects of one type that pass for one block number, or for one slot from the Merge, open one block hash, or a search names a collision.
+The binding theorems of `verifyProofObject` and `verifyE2hsSummaries` (same file) carry this to each proof type: two proof objects of one type that pass for one block number, or for one slot from the Merge, open one block hash, or a search names a collision.
 `accumulatorProofIndex_gindex` ties the place of the accumulator climb to the hash field of the record of the block.
+These theorems show that two proofs that pass agree; they do not show that the honest proof of a canonical block passes.
+That needs the node of the block hash in a real beacon block to be the hash of its payload, which `nodeRoot_executionBlockHash` (`Consensus/Proofs/LightClient/Execution.lean`) shows from Capella, and not yet for Bellatrix.
+The Python suite checks it on the published mainnet e2hs file of era 0 and on the pinned Portal vectors.
 
 Each proof type fixes the node of the block hash in the beacon block of its fork, but the slot of the proof is not checked against that fork.
 A slot of another fork names a node that holds another field there, such as a fixed zero subtree or a deposit.
@@ -5008,6 +5011,7 @@ The same file ties the depths of the climb above the beacon block, 14 and 13, to
 
 The Portal text computes the index of a historical summary "from the slot" and gives no formula.
 EthLib takes the period of the slot less the number of historical roots, which froze at Capella with one root per period before it.
+`blockSummaryRootAt_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that reading.
 That reading holds even when Capella starts within a period.
 A block before Capella in that period has no historical root, so no proof of it passes; mainnet and Sepolia start Capella at a period boundary.
 
@@ -5015,6 +5019,7 @@ The e2hs document pins an [earlier Portal text](https://github.com/ethereum/port
 There the proof from Capella holds the branch in the beacon block as a list of at most 12 nodes, with an offset, and that text has no proof from Gloas.
 The later text makes it a vector of 11 nodes for Capella and of 12 for Deneb, which the ere document uses.
 `verifyE2hsProof` follows the text that the e2hs document pins, and asks the list to hold the depth of the fork of the header.
+`verifyE2hsProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states the check of an e2hs proof, fork by fork.
 Whether published e2hs files after Capella use that form is open.
 
 The accumulator is trusted through its root: `frozenAccumulatorRoot` gives the root of a list of epoch roots, and `checkMainnetEpochRoots` compares it with the mainnet root that EIP-7643 fixes.
@@ -5022,6 +5027,7 @@ The accumulator is trusted through its root: `frozenAccumulatorRoot` gives the r
 
 The ere reader keeps the proof record of block 0 unread, since a file does not name its network.
 `verifyEreProof` reads it when the configuration puts block 0 before the Merge, where the accumulator covers it.
+`verifyEreProof_genesis_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that rule.
 On a network that starts with proof of stake, block 0 has no proof.
 There `verifyEreProof` rejects it with an error that asks for a check of the genesis block instead, as the ere document requires.
 `verifyE2hsProof` does the same; the e2hs document is silent, and EthLib applies the ere rule.
