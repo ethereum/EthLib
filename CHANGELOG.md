@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, with the one-counter gas meter, the program logic has rules for a frame that halts on a stack overflow, or on too little gas.
+  Too little gas is less than the constant price of the opcode.
+  The rules hold at every fork for the opcodes of six tables: stack, control flow, memory, return, transient storage and logs.
+  DUPN on a full stack is one case.
+  `stack_overflowG`, `stack_overflow`, `gas_shortG` and `gas_short` are new, in `Execution/Proofs/Evm/Logic/FaultTables.lean`.
+  Each goes from a running frame to a frame that halted with an error that does not abort, with no output and no gas, keeping its state and substate.
+  `HaltsOnlyFrame` (new, same file) names the six tables, and `evm_halts_frame` proves it for an opcode.
+  `At.faultG_of_fails_le` (new, same file) proves such a rule from a step that fails from each frame with the code, the program counter and the stack, and at most the gas.
+  `evm_fault` applies `stack_overflow` and `gas_short`.
+  No existing statement changes.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic reads a precompile from STATICCALL, DELEGATECALL and CALLCODE with no value, as it did from CALL with no value ([#6481](https://github.com/ethereum/EthLib/pull/6481)).
   `callKindPrecompile` and `callKindPrecompile_fails` (new, `Execution/Proofs/Evm/Logic/Precompile.lean`) take the kind of the call and give the frame after a precompile that succeeds or fails.
   `callPrecompile` and `callPrecompile_fails` follow from them at CALL.

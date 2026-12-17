@@ -2,22 +2,27 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
 public import EthLib.Execution.Proofs.Evm.OpTables
+public import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
-# Proofs: frames that halt on a short stack or a bad immediate byte
+# Proofs: frames that halt by the tables of their opcode
 
 A stack too short for its opcode halts the frame exceptionally, for every opcode at every fork.
 
 So does an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair.
 
-The tables of the opcodes give both facts, and the halt tactic applies both rules.
+A stack overflow and too little gas for the constant price halt it too.
+
+Those two rules hold for the opcodes of the tables whose errors never abort the run.
+
+The tables of the opcodes give these facts, and the halt tactic applies the rules.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Evm.Logic
 
-open EthLib.Base (Fork U256)
+open EthLib.Base (ErrorsMeet Fork U256)
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat} {stack : List U256}
   {memory : ByteArray} {gas : Nat} {state : State.TransactionState} {substate : Substate}
@@ -91,7 +96,202 @@ theorem immediate_invalid {byte : UInt8} {op : Op} (hlt : pc < code.size)
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (immediate_invalidG hlt hbyte hop hwords).toSpec
 
+/-! ## A stack overflow and too little gas -/
+
+/-- The opcode `op` runs an instruction of a table whose errors halt only the frame.
+
+These are the tables of the stack, control flow, memory, return, transient storage and logs. -/
+inductive HaltsOnlyFrame (fork : Fork) (op : Op) : Prop where
+  /-- An instruction of the stack. -/
+  | stackOnly {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+      (h : stackOnlyStep fork op = some run)
+  /-- An instruction of control flow. -/
+  | controlFlow {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+      (h : controlFlowStep op = some run)
+  /-- An instruction of memory and data. -/
+  | memoryData {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+      (h : memoryDataStep op = some run)
+  /-- RETURN or REVERT. -/
+  | returnOp {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+      (h : returnOpStep fork op = some run)
+  /-- TLOAD or TSTORE. -/
+  | transientStorage {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+      (h : transientStorageStep fork op = some run)
+  /-- A log. -/
+  | logOp {run : Evm fork Nat → Except EvmError (Evm fork Nat)} (h : logOpStep op = some run)
+
+/-- The instruction of such an opcode moves as the tables say when it succeeds.
+
+Its errors do not abort the run. -/
+private theorem HaltsOnlyFrame.run {op : Op} (h : HaltsOnlyFrame fork op) :
+    ∃ run, instruction (Meter := Nat) fork op = some run ∧
+      (∀ evm, ErrorsMeet (·.aborts = false) (run evm)) ∧
+      ∀ {evm after : Evm fork Nat} {takes leaves : Nat},
+        op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves) →
+        run evm = .ok after → Moves takes leaves (op.constantGas fork) evm after := by
+  cases h with
+  | stackOnly h =>
+    exact ⟨_, instruction_of_stackOnlyStep h, errorsMeet_stackOnlyStep h,
+      fun hw hr => stackOnlyStep_moves h hw hr⟩
+  | controlFlow h =>
+    refine ⟨_, ?_, errorsMeet_controlFlowStep h, fun hw hr => controlFlowStep_moves h hw hr⟩
+    -- No earlier table has the opcode.
+    cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+      rfl
+  | memoryData h =>
+    refine ⟨_, ?_, errorsMeet_memoryDataStep h, fun hw hr => memoryDataStep_moves h hw hr⟩
+    cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+      rfl
+  | returnOp h =>
+    refine ⟨_, ?_, errorsMeet_returnOpStep h, fun hw hr => returnOpStep_moves h hw hr⟩
+    cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at h <;>
+      (try split at h) <;> (try simp only [Option.some.injEq, reduceCtorEq] at h) <;> subst h <;>
+      simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
+        HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
+  | transientStorage h =>
+    refine ⟨_, ?_, errorsMeet_transientStorageStep h, fun hw hr => ?_⟩
+    · cases op <;> simp only [transientStorageStep, reduceCtorEq] at h <;> split at h <;>
+        simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+        simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
+          environmentStep, accountStep, storageStep, transientStorageStep, HOrElse.hOrElse,
+          OrElse.orElse, Option.orElse, *]
+    · cases op <;> simp only [transientStorageStep, reduceCtorEq] at h <;> split at h <;>
+        simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+        simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw <;>
+        obtain ⟨rfl, rfl⟩ := hw
+      · exact tloadStep_moves hr
+      · exact tstoreStep_moves hr
+  | logOp h =>
+    refine ⟨_, ?_, errorsMeet_logOpStep h, fun hw hr => ?_⟩
+    · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at h
+      subst h
+      rfl
+    · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at h
+      subst h
+      simp only [Op.stackWords, Option.some.injEq, Prod.mk.injEq] at hw
+      obtain ⟨rfl, rfl⟩ := hw
+      exact logStep_moves hr
+
+/-- A step of such an opcode that cannot move as the tables say fails, and does not abort. -/
+private theorem step_fails_of_haltsOnlyFrame {evm : Evm fork Nat} {op : Op} {takes leaves : Nat}
+    (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
+    (htable : HaltsOnlyFrame fork op)
+    (hwords : op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves))
+    (stuck : ∀ after, ¬Moves takes leaves (op.constantGas fork) evm after) :
+    ∃ e, e.aborts = false ∧ step fork evm = .error e := by
+  obtain ⟨run, hrun, halts, moves⟩ := htable.run
+  rw [step_of_instruction hlt hop hrun]
+  cases h : run evm with
+  | ok after => exact absurd (moves hwords h) (stuck after)
+  | error e => exact ⟨e, halts evm e h, rfl⟩
+
+/-- A frame halts exceptionally when its step fails from each frame like it with at most its gas.
+
+A frame like it has its code, pc and stack, and the error of each such step must not abort the run.
+
+The step is monotone in gas, since it also fails from the frame with less gas. -/
+theorem At.faultG_of_fails_le
+    (fails : ∀ evm : Evm fork Nat, evm.code = code → evm.pc = pc → evm.stack.val = stack →
+      evm.gas ≤ gas → ∃ e, e.aborts = false ∧ step fork evm = .error e) :
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) := by
+  apply Triple.of_step
+  intro evm hat
+  obtain ⟨hcode, -, -, hpc, hst, -, hg, hrun, -, -, hs, hss, -⟩ := hat
+  obtain ⟨e, he, hstep⟩ := fails evm hcode hpc hst (Nat.le_of_eq hg)
+  refine ⟨_, ⟨Step.halt hrun hstep he, ?_⟩, rfl, e, he, rfl, rfl, rfl, rfl, hs, hss⟩
+  -- The frame with less gas has the same code, program counter and stack, so its step fails too.
+  rintro k low rfl
+  have hk : low.gas + k = gas := hg
+  obtain ⟨e', -, hlow⟩ := fails low hcode hpc hst (by omega)
+  exact .inl (.inl ⟨e', hlow⟩)
+
+/-- A stack that the words of the opcode would overflow halts the frame exceptionally.
+
+The opcode runs an instruction of a table whose errors halt only the frame.
+
+It takes `takes` words and leaves `leaves`, by its tables and its immediate byte.
+
+The step is monotone in gas, since it fails with any gas. -/
+theorem stack_overflowG {byte : UInt8} {op : Op} {takes leaves : Nat} (hlt : pc < code.size)
+    (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
+    (htable : HaltsOnlyFrame fork op)
+    (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
+    (hover : STACK_LIMIT + takes < stack.length + leaves) :
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      -- The check that fails first depends on the instruction, so the error stays unnamed.
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  At.faultG_of_fails fun evm hcode hpc hst => by
+    subst hcode hpc
+    refine step_fails_of_haltsOnlyFrame hlt (by rw [hbyte]; exact hop) htable hwords
+      fun after moved => ?_
+    -- The stack after the step would hold more words than a stack can.
+    have hmoved := moved.stack
+    have hroom := after.stack.property
+    rw [hst] at hmoved
+    omega
+
+/-- A stack that the words of the opcode would overflow halts the frame exceptionally. -/
+theorem stack_overflow {byte : UInt8} {op : Op} {takes leaves : Nat} (hlt : pc < code.size)
+    (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
+    (htable : HaltsOnlyFrame fork op)
+    (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
+    (hover : STACK_LIMIT + takes < stack.length + leaves) :
+    Spec fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  (stack_overflowG hlt hbyte hop htable hwords hover).toSpec
+
+/-- Less gas than the constant price of the opcode halts the frame exceptionally.
+
+The opcode runs an instruction of a table whose errors halt only the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
+theorem gas_shortG {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    (hop : Op.ofByte fork byte = some op) (htable : HaltsOnlyFrame fork op)
+    (hgas : gas < op.constantGas fork) :
+    SpecG fork (At code message pc stack memory gas state substate returnData)
+      -- The check that fails first depends on the instruction, so the error stays unnamed.
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  At.faultG_of_fails_le fun evm hcode hpc _ hle => by
+    subst hcode hpc
+    have hop' : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact hop
+    -- An immediate byte that encodes no words halts the frame before any charge.
+    cases hw : op.stackWords (immediateByte evm.code evm.pc) with
+    | none => exact step_eq_error_of_stackWords_eq_none hlt hop' hw
+    | some words =>
+      refine step_fails_of_haltsOnlyFrame hlt hop' htable hw fun after moved => ?_
+      -- A step that goes on pays at least the constant price, which is more than the frame holds.
+      have hpaid := moved.gas
+      simp only [GasMeter.gasHeld] at hpaid
+      omega
+
+/-- Less gas than the constant price of the opcode halts the frame exceptionally. -/
+theorem gas_short {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    (hop : Op.ofByte fork byte = some op) (htable : HaltsOnlyFrame fork op)
+    (hgas : gas < op.constantGas fork) :
+    Spec fork (At code message pc stack memory gas state substate returnData)
+      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+  (gas_shortG hlt hbyte hop htable hgas).toSpec
+
 open Lean.Parser.Tactic
+
+/-- Proves that the opcode runs an instruction of a table whose errors halt only the frame.
+
+An instruction that comes from a fork reads the fork from a bound on it. -/
+syntax "evm_halts_frame" : tactic
+
+macro_rules
+  | `(tactic| evm_halts_frame) => `(tactic| first
+      | exact .stackOnly rfl
+      | exact .controlFlow rfl
+      | exact .memoryData rfl
+      | exact .returnOp rfl
+      | exact .transientStorage rfl
+      | exact .logOp rfl
+      -- DUPN, SWAPN and EXCHANGE, REVERT, TLOAD and TSTORE come from a fork.
+      | exact .stackOnly (ite_eq_left (by evm_fork))
+      | exact .returnOp (ite_eq_left (by evm_fork))
+      | exact .transientStorage (ite_eq_left (by evm_fork)))
 
 -- The halt tactic also tries these cases, besides those of the other halt rules.
 macro_rules
@@ -109,6 +309,26 @@ macro_rules
          case op => evm_code [$ls,*]
          case dec => refine ofByte_of_decode rfl ?_; evm_fork
          case words => evm_immediate [$ls,*])
+      | (refine' stack_overflow ?lt ?op ?dec ?table ?words ?over
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case dec => refine ofByte_of_decode rfl ?_; evm_fork
+         case table => evm_halts_frame
+         case words => evm_immediate [$ls,*]
+         case over => ((try simp only [List.length_cons, List.length_nil, STACK_LIMIT,
+           UInt8.reduceToNat, Nat.reduceAdd, Nat.reduceMod, Nat.reduceDiv, Nat.reduceXor]) <;>
+           evm_omega))
+      | (refine' gas_short ?lt ?op ?dec ?table ?gas
+         case lt => evm_code [$ls,*]
+         case op => evm_code [$ls,*]
+         case dec => refine ofByte_of_decode rfl ?_; evm_fork
+         case table => evm_halts_frame
+         -- The price is a number once the opcode is known; it is compared with the gas or a bound.
+         case gas => (simp only [Op.constantGas]; first
+           | decide
+           | exact Nat.lt_of_lt_of_le (by assumption) (by decide)
+           | exact Nat.lt_of_le_of_lt (by assumption) (by decide)
+           | (evm_prices; evm_omega)))
       | fail "no rule of an exceptional halt applies to the opcode at the program counter")
 
 end EthLib.Execution.Evm.Logic
