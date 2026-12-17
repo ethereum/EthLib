@@ -115,23 +115,24 @@ private theorem flagWeight_set {old new : ParticipationFlags} {earned : List UIn
   rw [zero, one, two, term, term, term]
   ring
 
-/-- Setting the flags of some attesters raises the weighted flags of a set of keys.
-
-The rise is at least the numerator of the attestation.
-
-The keys must hold every attester.
-
-Each base reward that the attestation reads must be at most the key's own. -/
+/-- Setting the flags of some attesters raises the weighted flags of a set of keys. -/
 private theorem participation_gain {f : Fork} {s : BeaconState preset f} {total : Gwei}
+    -- The earned flags, the attesters, the flags before, and the flags after with the numerator.
     {earned : List UInt64} {attesters : List ValidatorIndex}
     {participation : EpochParticipation preset f} {result : EpochParticipation preset f × Gwei}
+    -- No attester is listed twice.
     (distinct : (attesters.map UInt64.toNat).Nodup)
+    -- Setting the earned flags of each attester in turn gives new flags and a numerator.
     (computed : attesters.foldlM (addAttesterFlags s total earned) (participation, 0) =
       .ok result)
+    -- A set of keys, and a weight for each key.
     (keys : Finset ValidatorIndex) (base : ValidatorIndex → Nat)
+    -- The keys hold every attester.
     (among : ∀ a ∈ attesters, a ∈ keys)
+    -- Each base reward that the attestation reads is at most the weight of its key.
     (based : ∀ a ∈ attesters, ∀ reward, getBaseReward s total a = .ok reward →
       reward.toNat ≤ base a) :
+    -- The weighted flags of the keys rise by at least the numerator of the attestation.
     ∑ i ∈ keys, entryWeight (participation.data[i.toNat]?) * base i + result.2.toNat ≤
       ∑ i ∈ keys, entryWeight (result.1.data[i.toNat]?) * base i := by
   classical
@@ -177,24 +178,27 @@ private theorem participation_gain {f : Fork} {s : BeaconState preset f} {total 
           (if i ∈ attesters.toFinset then gain i else 0)) := Finset.sum_add_distrib.symm
     _ ≤ _ := Finset.sum_le_sum fun i _ => each i
 
-/-- An attestation raises the flag potential by at least `448` times its proposer credit.
-
-Its attesters are active at its target, the previous or the current epoch of its state.
-
-So they lie in the sets of keys, if those hold the active keys of the two epochs.
-
-The raise is at least the numerator of the proposer credit, which is `448` times that credit. -/
+/-- An attestation raises the flag potential by at least `448` times its proposer credit. -/
 private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset f}
+    -- The fork is Altair or later, so the attestation sets participation flags.
     (altair : .altair ≤ f)
+    -- The attestation, the slot of the parent block, and a proposer credit.
     {att : Attestation preset f} {parent : Slot} {credit : Nat}
+    -- The attestation takes the state `u` to `u'`.
     (ok : processAttestation config checks u parent att = .ok u')
+    -- The proposer credit, recomputed from the newly set flags, is `credit`.
     (credited : attestationCredit u att parent = .ok credit)
+    -- Two sets of keys, and a weight for each key.
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat}
+    -- The first set holds the keys active at the previous epoch of `u`.
     (previousActive : ∀ i ∈ getActiveValidatorIndices u (getPreviousEpoch u), i ∈ previous)
+    -- The second set holds the keys active at the current epoch of `u`.
     (currentActive : ∀ i ∈ getActiveValidatorIndices u (getCurrentEpoch u), i ∈ current)
+    -- The base reward of each key of the two sets is at most its weight.
     (based : ∀ total i reward, i ∈ previous ∨ i ∈ current →
       getTotalActiveBalance u = .ok total → getBaseReward u total i = .ok reward →
       reward.toNat ≤ base i) :
+    -- The rise is at least the numerator of the credit, which is `448` times that credit.
     flagPotential previous current base ⟨f, u⟩ + 448 * credit ≤
       flagPotential previous current base ⟨f, u'⟩ := by
   rw [processAttestation_of_altair altair] at ok
@@ -228,6 +232,7 @@ private theorem attestation_flagPotential {f : Fork} {u u' : BeaconState preset 
       exists_mem_getBeaconCommittee_of_getAttestingIndices run.attestersOk member
     rw [run.slotEpochOk]
     exact mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk inCommittee
+  -- The target is the previous or the current epoch of `u`, so the attesters lie in the two sets.
   have reads (keys : Finset ValidatorIndex) (inKeys : ∀ a ∈ run.attesters, a ∈ keys)
       (side : ∀ a ∈ keys, a ∈ previous ∨ a ∈ current) :
       ∀ a ∈ run.attesters, ∀ reward, getBaseReward u run.total a = .ok reward →
@@ -318,12 +323,23 @@ def BlockKept {f : Fork} (b : BeaconState preset f)
 
 /-- A replayed step that forms a block frame and records no reward, sync credit or sync debit. -/
 theorem BlockKept.step {f : Fork} {b : BeaconState preset f}
+    -- Two sets of keys, and a weight for each key.
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat}
+    -- Each key lies in the registry at the start `b` of the block.
     (inside : ∀ i ∈ previous ∪ current, i.toNat < b.validators.data.size)
+    -- The replay so far, the state after the step, and the events that the step adds.
     {pre : BalanceReplay preset f} {u : BeaconState preset f} {added : List (BalanceEvent preset)}
-    (held : BlockKept b previous current base pre) (frame : BlockFrame pre.1 u)
-    (quiet : sourceCredits .rewards added = 0) (silent : sourceCredits .sync added = 0)
+    -- The replay so far keeps the facts of the block.
+    (held : BlockKept b previous current base pre)
+    -- The step is a block frame: the registry does not shrink, each flag byte stays or is a new 0.
+    (frame : BlockFrame pre.1 u)
+    -- The added events record no reward credit.
+    (quiet : sourceCredits .rewards added = 0)
+    -- The added events record no sync credit.
+    (silent : sourceCredits .sync added = 0)
+    -- The added events record no sync debit.
     (mute : sourceDebits .sync added = 0) :
+    -- The replay after the step keeps the facts of the block.
     BlockKept b previous current base (u, pre.2 ++ added) := by
   have raised := flagPotential_le_of_flags (base := base) frame.flags
     fun i member => Nat.lt_of_lt_of_le (inside i member) held.2.2.2
@@ -346,15 +362,26 @@ private theorem BlockKept.carry {f : Fork} {b : BeaconState preset f}
   rwa [List.append_nil] at kept
 
 private theorem BlockKept.record {f : Fork} {b : BeaconState preset f}
+    -- Two sets of keys, and a weight for each key.
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat}
+    -- Each key lies in the registry at the start `b` of the block.
     (inside : ∀ i ∈ previous ∪ current, i.toNat < b.validators.data.size)
+    -- The source of the event, its credit and debit limits, and the step itself.
     {source : BalanceSource}
     {limits : BeaconState preset f → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
-    (frame : ∀ x y, action x = .ok y → BlockFrame x y) {pre post : BalanceReplay preset f}
+    -- Each successful run of the step is a block frame.
+    (frame : ∀ x y, action x = .ok y → BlockFrame x y)
+    -- The replay before and after the step.
+    {pre post : BalanceReplay preset f}
+    -- The step runs and records one event of its source with its limits.
     (ok : recordBalance source limits action pre = .ok post)
+    -- The source is neither the rewards nor the sync committee.
     (other : source ≠ .rewards ∧ source ≠ .sync)
-    (held : BlockKept b previous current base pre) : BlockKept b previous current base post := by
+    -- The replay before the step keeps the facts of the block.
+    (held : BlockKept b previous current base pre) :
+    -- The replay after the step keeps them too.
+    BlockKept b previous current base post := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨_, _, u, computed, rfl⟩ := ok
   exact held.step inside (frame _ _ computed) (by simp [sourceCredits, other.1])
@@ -386,12 +413,21 @@ theorem SiteKept.step {f : Fork} {b : BeaconState preset f}
   ⟨EffectiveKept.trans held.1 effective held.2.2, held.2.1.trans active, held.2.2.trans grows⟩
 
 private theorem SiteKept.carry {f : Fork} {b : BeaconState preset f}
+    -- Two sets of keys, and a weight for each key.
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat}
+    -- Each key lies in the registry at the start `b` of the block.
     (inside : ∀ i ∈ previous ∪ current, i.toNat < b.validators.data.size)
+    -- The step itself.
     {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
-    (step : ∀ x y, action x = .ok y → SiteStep x y) {pre post : BalanceReplay preset f}
+    -- Each successful run is a block frame that keeps the effective balances and the activity.
+    (step : ∀ x y, action x = .ok y → SiteStep x y)
+    -- The replay before and after the step.
+    {pre post : BalanceReplay preset f}
+    -- The step runs and records no event.
     (ok : carryBalance action pre = .ok post)
+    -- The replay before the step keeps the facts of the block, the effective balances and activity.
     (held : BlockKept b previous current base pre ∧ SiteKept b pre) :
+    -- The replay after the step keeps both.
     BlockKept b previous current base post ∧ SiteKept b post := by
   refine ⟨held.1.carry inside (fun x y computed => (step x y computed).1) ok, ?_⟩
   simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
@@ -400,15 +436,25 @@ private theorem SiteKept.carry {f : Fork} {b : BeaconState preset f}
   exact held.2.step kept.2.1 kept.2.2 kept.1.registryGrows _
 
 private theorem SiteKept.record {f : Fork} {b : BeaconState preset f}
+    -- Two sets of keys, and a weight for each key.
     {previous current : Finset ValidatorIndex} {base : ValidatorIndex → Nat}
+    -- Each key lies in the registry at the start `b` of the block.
     (inside : ∀ i ∈ previous ∪ current, i.toNat < b.validators.data.size)
+    -- The source of the event, its credit and debit limits, and the step itself.
     {source : BalanceSource}
     {limits : BeaconState preset f → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
-    (step : ∀ x y, action x = .ok y → SiteStep x y) {pre post : BalanceReplay preset f}
+    -- Each successful run is a block frame that keeps the effective balances and the activity.
+    (step : ∀ x y, action x = .ok y → SiteStep x y)
+    -- The replay before and after the step.
+    {pre post : BalanceReplay preset f}
+    -- The step runs and records one event of its source with its limits.
     (ok : recordBalance source limits action pre = .ok post)
+    -- The source is neither the rewards nor the sync committee.
     (other : source ≠ .rewards ∧ source ≠ .sync)
+    -- The replay before the step keeps the facts of the block, the effective balances and activity.
     (held : BlockKept b previous current base pre ∧ SiteKept b pre) :
+    -- The replay after the step keeps both.
     BlockKept b previous current base post ∧ SiteKept b post := by
   refine ⟨held.1.record inside (fun x y computed => (step x y computed).1) ok other, ?_⟩
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
@@ -756,15 +802,21 @@ private theorem gloas_block_credits {f : Fork} {b t : BeaconState preset f}
     simpa [sourceCredits, sourceDebits] using
       Nat.mul_le_mul_left preset.SYNC_COMMITTEE_SIZE.toNat (Nat.le_add_right _ proposer.toNat)
 
-/-- A slot within one epoch records no events and advances the slot by one.
-
-It preserves the latest block header's slot and the flag potential. -/
+/-- A slot within one epoch records no events and advances the slot by one. -/
 private theorem slot_same_epoch_data {m l : ForkedBeaconState preset}
+    -- One slot, with the upgrades due at the slot it reaches, takes `m` to `l`.
     (ok : advanceSlotAcross config checks m = .ok l)
+    -- The slot stays in the current epoch of `m`.
     (same : getCurrentEpoch l.state = getCurrentEpoch m.state)
+    -- The step of the slot records the events `added`.
     {added : List (BalanceEvent preset)} (addedOk : (Step.slot ok).balanceEvents = .ok added) :
-    added = [] ∧ l.state.slot.toNat = m.state.slot.toNat + 1 ∧
+    -- The slot records no event.
+    added = [] ∧
+      -- The slot number rises by one.
+      l.state.slot.toNat = m.state.slot.toNat + 1 ∧
+      -- The slot of the latest block header stays.
       l.state.latestBlockHeader.slot = m.state.latestBlockHeader.slot ∧
+      -- The flag potential stays, for any two sets of keys and any weights.
       ∀ previous current base, flagPotential previous current base m =
         flagPotential previous current base l := by
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
@@ -1162,59 +1214,104 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
 
 /-- From Altair, the credits of the blocks of a run inside one epoch meet the generic bounds. -/
 theorem epoch_credits_data_of_altair {r s : ForkedBeaconState preset}
+    -- A run of steps from `r` to `s`.
     (inner : Run config checks r s)
+    -- The run starts at Altair or later.
     (altair : .altair ≤ r.fork)
+    -- The run ends in the epoch where it starts.
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    -- A horizon, and the events of the steps that start by epoch `high + 1`.
     (high : Nat) {events : List (BalanceEvent preset)}
+    -- Replaying those steps records `events`.
     (replayed : inner.balanceEvents high = .ok events) :
+    -- Either the total active balance of `r` and its base reward per increment both read.
     ((∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
       getBaseRewardPerIncrement preset total = .ok perIncrement) ∨
-      (sourceCredits .rewards events = 0 ∧ sourceCredits .sync events = 0 ∧
-        sourceDebits .sync events = 0 ∧ PenaltyFree events)) ∧
+      -- Or the run records no proposer credit, no sync credit or debit, and no penalty.
+      (sourceCredits .rewards events = 0 ∧
+        sourceCredits .sync events = 0 ∧
+        sourceDebits .sync events = 0 ∧
+        PenaltyFree events)) ∧
+    -- The bounds below hold for each read of the total and of its base reward per increment.
     ∀ (total perIncrement : Gwei) (_totalOk : getTotalActiveBalance r.state = .ok total)
       (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
+    -- The proposer credits, times `448`, are at most `54` base rewards for each increment below.
     sourceCredits .rewards events * 448 ≤ 54 * perIncrement.toNat *
+      -- The increments of the effective stake at `r` of the keys active at its previous epoch.
       ((∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
           effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+        -- Plus the increments of the keys active at its current epoch.
         (∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
           effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+      -- The sync credits, times `28`, are at most the issuance envelope of the total.
       sourceCredits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
+      -- So are the sync debits.
       sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
+      -- No event of the run is a penalty or an inactivity event.
       PenaltyFree events :=
   (epoch_credits_generic inner altair same high replayed).2
 
 /-- The Electra credit interface projects the generic epoch certificate. -/
-theorem epoch_credits_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
+theorem epoch_credits_data {r s : ForkedBeaconState preset}
+    -- A run of steps from `r` to `s`.
+    (inner : Run config checks r s)
+    -- The run starts at Electra or later.
     (electra : .pectra ≤ r.fork)
+    -- The run ends in the epoch where it starts.
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    -- A horizon, and the events of the steps that start by epoch `high + 1`.
     (high : Nat) {events : List (BalanceEvent preset)}
+    -- Replaying those steps records `events`.
     (replayed : inner.balanceEvents high = .ok events) :
+    -- Either the total active balance of `r` and its base reward per increment both read.
     ((∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
       getBaseRewardPerIncrement preset total = .ok perIncrement) ∨
-      (sourceCredits .rewards events = 0 ∧ sourceCredits .sync events = 0 ∧
-        sourceDebits .sync events = 0 ∧ PenaltyFree events)) ∧
+      -- Or the run records no proposer credit, no sync credit or debit, and no penalty.
+      (sourceCredits .rewards events = 0 ∧
+        sourceCredits .sync events = 0 ∧
+        sourceDebits .sync events = 0 ∧
+        PenaltyFree events)) ∧
+    -- The bounds below hold for each read of the total and of its base reward per increment.
     ∀ (total perIncrement : Gwei) (_totalOk : getTotalActiveBalance r.state = .ok total)
       (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
+    -- The proposer credits, times `448`, are at most `54` base rewards for each increment below.
     sourceCredits .rewards events * 448 ≤ 54 * perIncrement.toNat *
+      -- The increments of the effective stake at `r` of the keys active at its previous epoch.
       ((∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
           effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
+        -- Plus the increments of the keys active at its current epoch.
         (∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
           effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+      -- The sync credits, times `28`, are at most the issuance envelope of the total.
       sourceCredits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
+      -- So are the sync debits.
       sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat ∧
+      -- No event of the run is a penalty or an inactivity event.
       PenaltyFree events :=
   epoch_credits_data_of_altair inner (Nat.le_trans (by decide) electra) same high replayed
 
 /-- The generic epoch certificate supplies sync bounds without a supplied per-increment read. -/
-theorem epoch_sync_data {r s : ForkedBeaconState preset} (inner : Run config checks r s)
+theorem epoch_sync_data {r s : ForkedBeaconState preset}
+    -- A run of steps from `r` to `s`.
+    (inner : Run config checks r s)
+    -- The run starts at Altair or later.
     (altair : .altair ≤ r.fork)
+    -- The run ends in the epoch where it starts.
     (same : getCurrentEpoch s.state = getCurrentEpoch r.state)
+    -- A horizon, and the events of the steps that start by epoch `high + 1`.
     (high : Nat) {events : List (BalanceEvent preset)}
+    -- Replaying those steps records `events`.
     (replayed : inner.balanceEvents high = .ok events) :
+    -- Each validator of `r` keeps its effective balance at the end `s`.
     (∀ i, i < r.state.validators.data.size → effectiveAt s i = effectiveAt r i) ∧
+    -- No event of the run is a penalty or an inactivity event.
     PenaltyFree events ∧
+    -- Either the total active balance of `r` and its base reward per increment both read.
     ((∃ total perIncrement, getTotalActiveBalance r.state = .ok total ∧
-      getBaseRewardPerIncrement preset total = .ok perIncrement) ∨ sourceDebits .sync events = 0) ∧
+      getBaseRewardPerIncrement preset total = .ok perIncrement) ∨
+      -- Or the run records no sync debit.
+      sourceDebits .sync events = 0) ∧
+    -- For each read of the total of `r`, the sync debits, times `28`, fit its issuance envelope.
     ∀ total, getTotalActiveBalance r.state = .ok total →
       sourceDebits .sync events * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat := by
   obtain ⟨effective, cases, bounds⟩ := epoch_credits_generic inner altair same high replayed
