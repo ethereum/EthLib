@@ -77,13 +77,20 @@ variable {noun signedNoun : String} {signed : SignedBeaconBlockHeader}
 
 /-- A header whose parent the node has not seen is ignored, after the clock checks. -/
 theorem validateSidecarHeader_of_unknown_parent
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds no block for the parent root of the header.
     (unknown : store.blocks[signed.message.parentRoot]? = none) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
+      -- Ignore it when its slot is a future slot.
       .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        -- Then it is ignored, since the store holds no parent block.
         .ignore s!"{noun}'s parent has not been seen") := by
   unfold validateSidecarHeader
   simp only [clock, start, unknown, bind, Except.bind, pure, Except.pure, Except.mapError,
@@ -91,65 +98,97 @@ theorem validateSidecarHeader_of_unknown_parent
 
 /-- A header whose parent the node saw without a state is rejected, after the clock checks. -/
 theorem validateSidecarHeader_of_parent_failed
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store holds no state for that parent root.
     (failed : store.blockStates[signed.message.parentRoot]? = none) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
+      -- Ignore it when its slot is a future slot.
       .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        -- Then it is rejected, since the store holds no parent state.
         .reject s!"{noun}'s parent failed validation") := by
   unfold validateSidecarHeader
   simp only [clock, start, known, failed, bind, Except.bind, pure, Except.pure, Except.mapError,
     ignoreUnless_andThenM, ignoreUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- A header whose proposer index names no validator of the head state is rejected.
-
-That check comes after the clock checks and the checks of the parent. -/
+/-- A header whose proposer index names no validator of the head state is rejected. -/
 theorem validateSidecarHeader_of_proposer_out_of_range
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names no validator of `state`.
     (outOfRange : state.validators.data[signed.message.proposerIndex.toNat]? = none) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
+      -- Ignore it when its slot is a future slot.
       .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        -- Then it is rejected, since its proposer index names no validator.
         .reject "proposer index out of range") := by
   unfold validateSidecarHeader
   simp only [clock, start, known, parentKnown, head, outOfRange, bind, Except.bind, pure,
     Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- The outcome of a header is its chain of checks, in order.
-
-This holds once the parent and its state are known and the fallible steps are computed. -/
+/-- The outcome of a header is its chain of checks, in order. -/
 theorem validateSidecarHeader_eq
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The proofs of the data give the outcome `checked`.
     (data : proofs () = .ok checked)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateSidecarHeader config checks store noun signedNoun signed currentTimeMs proofs =
+      -- Ignore it when its slot is a future slot.
       .ok ((ignoreUnless (!future) s!"{noun} is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
           s!"{noun} is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        -- Reject it unless the signature check gave true.
         (rejectUnless valid s!"invalid proposer signature on {signedNoun}").andThen fun _ =>
+        -- Reject it unless its slot is after the slot of `parent`.
         (rejectUnless (decide (parent.slot < signed.message.slot))
           s!"{noun} is not from a higher slot than its parent").andThen fun _ =>
+        -- Reject it unless `finalizedBlock` is the root of the finalized checkpoint.
         (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
           s!"finalized checkpoint is not an ancestor of {noun}'s block").andThen fun _ =>
+        -- Then the proofs of the data give their outcome `checked`.
         checked.andThen fun _ =>
+        -- Reject it unless its proposer index is `expected`.
         rejectUnless (signed.message.proposerIndex == expected)
           s!"{noun} proposer_index does not match expected proposer") := by
   unfold validateSidecarHeader
@@ -254,47 +293,68 @@ theorem blobSidecarProofs_of_invalid_commitment
     (by simp [verifyBlobKzgProof, Cryptography.Kzg.bytesToKzgCommitment, invalid, bind,
       Except.bind]) included
 
-/-- The outcome of a blob sidecar is its chain of checks, in order.
-
-This holds once the parent and its state are known and the fallible steps are computed. -/
+/-- The outcome of a blob sidecar is its chain of checks, in order. -/
 theorem validateBlobSidecar_eq
+    -- The subnet of the blob index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       sidecar.signedBlockHeader.message.slot sidecar.signedBlockHeader.message proposer.pubkey
       sidecar.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the blob gives `kzgValid`, and an input it cannot read gives false.
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
+      -- Ignore it if its key is among the seen keys.
       .ok ((ignoreUnless (!seen.blobSidecarTuples.contains (blobSidecarKey sidecar))
           "already seen blob sidecar from this proposer for this slot and index").andThen fun _ =>
+        -- Reject it unless its index is below the blob limit of the fork.
         (rejectUnless (decide (sidecar.index < maxBlobSidecarsPerBlock config fork))
           "blob index out of range").andThen fun _ =>
+        -- Reject it unless `subnet` is `subnetId`.
         (rejectUnless (subnet == subnetId) "blob sidecar is for wrong subnet").andThen fun _ =>
+        -- Ignore it when its slot is a future slot.
         (ignoreUnless (!future) "blob sidecar is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < sidecar.signedBlockHeader.message.slot))
           "blob sidecar is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        -- Reject it unless the signature check gave true.
         (rejectUnless valid "invalid proposer signature on blob sidecar block header").andThen
           fun _ =>
+        -- Reject it unless its slot is after the slot of `parent`.
         (rejectUnless (decide (parent.slot < sidecar.signedBlockHeader.message.slot))
           "blob sidecar is not from a higher slot than its parent").andThen fun _ =>
+        -- Reject it unless `finalizedBlock` is the root of the finalized checkpoint.
         (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
           "finalized checkpoint is not an ancestor of blob sidecar's block").andThen fun _ =>
+        -- Reject it unless its branch climbs from its commitment to its body root.
         (rejectUnless (verifyBlobSidecarInclusionProof preset fork sidecar)
           "invalid blob sidecar inclusion proof").andThen fun _ =>
+        -- Reject it unless the KZG check gave true.
         (rejectUnless kzgValid "invalid blob kzg proof").andThen fun _ =>
+        -- Reject it unless its proposer index is `expected`.
         rejectUnless (sidecar.signedBlockHeader.message.proposerIndex == expected)
           "blob sidecar proposer_index does not match expected proposer") := by
   unfold validateBlobSidecar
@@ -308,66 +368,108 @@ theorem validateBlobSidecar_eq
 
 /-- Once its inputs are computed, a blob sidecar is valid exactly when every check passes. -/
 theorem validateBlobSidecar_eq_accept
+    -- The subnet of the blob index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       sidecar.signedBlockHeader.message.slot sidecar.signedBlockHeader.message proposer.pubkey
       sidecar.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the blob gives `kzgValid`, and an input it cannot read gives false.
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
+    -- The sidecar is valid exactly when all the facts below hold.
     validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs subnetId =
         .ok accept ↔
+      -- Its key is not among the seen keys.
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
-        sidecar.index < maxBlobSidecarsPerBlock config fork ∧ subnet = subnetId ∧ future = false ∧
-        finalizedSlot < sidecar.signedBlockHeader.message.slot ∧ valid = true ∧
+        -- Its index is below the blob limit of the fork.
+        sidecar.index < maxBlobSidecarsPerBlock config fork ∧
+        -- Its subnet `subnet` is `subnetId`.
+        subnet = subnetId ∧
+        -- Its slot is not a future slot.
+        future = false ∧
+        -- Its slot is after `finalizedSlot`.
+        finalizedSlot < sidecar.signedBlockHeader.message.slot ∧
+        -- The signature check gave true.
+        valid = true ∧
+        -- Its slot is after the slot of `parent`.
         parent.slot < sidecar.signedBlockHeader.message.slot ∧
+        -- The root of the finalized checkpoint is `finalizedBlock`.
         finalizedBlock = store.finalizedCheckpoint.root ∧
-        verifyBlobSidecarInclusionProof preset fork sidecar = true ∧ kzgValid = true ∧
+        -- Its branch climbs from its commitment to its body root.
+        verifyBlobSidecarInclusionProof preset fork sidecar = true ∧
+        -- The KZG check gave true.
+        kzgValid = true ∧
+        -- Its proposer index is `expected`.
         sidecar.signedBlockHeader.message.proposerIndex = expected := by
   rw [validateBlobSidecar_eq subnetOf clock start known parentKnown head found signature
     checkpoint kzg proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   grind
 
-/-- Once its inputs are computed, a blob sidecar is ignored in three cases.
-
-Its key was seen, or its index and subnet pass and it is early or not after the finalized slot. -/
+/-- Once its inputs are computed, a blob sidecar is ignored exactly in the cases below. -/
 theorem validateBlobSidecar_ignored
+    -- The subnet of the blob index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       sidecar.signedBlockHeader.message.slot sidecar.signedBlockHeader.message proposer.pubkey
       sidecar.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the blob gives `kzgValid`, and an input it cannot read gives false.
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
+    -- The sidecar is ignored, for some reason, exactly in one of two cases.
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.ignore reason)) ↔
+      -- Either its key is among the seen keys.
       blobSidecarKey sidecar ∈ seen.blobSidecarTuples ∨
-        (sidecar.index < maxBlobSidecarsPerBlock config fork ∧ subnet = subnetId ∧
+        -- Or its index is below the blob limit of the fork, and the two facts below hold.
+        (sidecar.index < maxBlobSidecarsPerBlock config fork ∧
+          -- Its subnet `subnet` is `subnetId`.
+          subnet = subnetId ∧
+          -- Its slot is a future slot, or at most `finalizedSlot`.
           (future = true ∨ sidecar.signedBlockHeader.message.slot ≤ finalizedSlot)) := by
   rw [validateBlobSidecar_eq subnetOf clock start known parentKnown head found signature
     checkpoint kzg proposerOf]
@@ -376,37 +478,62 @@ theorem validateBlobSidecar_ignored
   simp [UInt64.not_lt]
   grind
 
-/-- Once its inputs are computed, a blob sidecar is rejected exactly when a check rejects it.
-
-Its key is unseen, and its index or subnet fails, or a check after the clock checks fails. -/
+/-- Once its inputs are computed, a blob sidecar is rejected exactly when a check rejects it. -/
 theorem validateBlobSidecar_rejected
+    -- The subnet of the blob index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForBlobSidecar config fork sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config sidecar.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[sidecar.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[sidecar.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[sidecar.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       sidecar.signedBlockHeader.message.slot sidecar.signedBlockHeader.message proposer.pubkey
       sidecar.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock sidecar.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the blob gives `kzgValid`, and an input it cannot read gives false.
     (kzg : (verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes
       sidecar.kzgProof.bytes).toOption.getD false = kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       sidecar.signedBlockHeader.message.slot = .ok expected) :
+    -- The sidecar is rejected, for some reason, exactly when the facts below hold.
     (∃ reason, validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
         subnetId = .ok (.reject reason)) ↔
+      -- Its key is not among the seen keys.
       blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
-        (maxBlobSidecarsPerBlock config fork ≤ sidecar.index ∨ subnet ≠ subnetId ∨
-          (future = false ∧ finalizedSlot < sidecar.signedBlockHeader.message.slot ∧
-            (valid = false ∨ sidecar.signedBlockHeader.message.slot ≤ parent.slot ∨
+        -- And either its index reaches the blob limit of the fork.
+        (maxBlobSidecarsPerBlock config fork ≤ sidecar.index ∨
+          -- Or its subnet `subnet` is not `subnetId`.
+          subnet ≠ subnetId ∨
+          -- Or its slot is not a future slot, and the two facts below hold.
+          (future = false ∧
+            -- Its slot is after `finalizedSlot`.
+            finalizedSlot < sidecar.signedBlockHeader.message.slot ∧
+            -- And either the signature check gave false.
+            (valid = false ∨
+              -- Or its slot is at most the slot of `parent`.
+              sidecar.signedBlockHeader.message.slot ≤ parent.slot ∨
+              -- Or the root of the finalized checkpoint is not `finalizedBlock`.
               finalizedBlock ≠ store.finalizedCheckpoint.root ∨
-              verifyBlobSidecarInclusionProof preset fork sidecar = false ∨ kzgValid = false ∨
+              -- Or its branch fails to climb from its commitment to its body root.
+              verifyBlobSidecarInclusionProof preset fork sidecar = false ∨
+              -- Or the KZG check gave false.
+              kzgValid = false ∨
+              -- Or its proposer index is not `expected`.
               sidecar.signedBlockHeader.message.proposerIndex ≠ expected))) := by
   have accepted := validateBlobSidecar_eq_accept (seen := seen) (blobs := blobs)
     (subnetId := subnetId) subnetOf clock start known parentKnown head found signature checkpoint
@@ -419,17 +546,18 @@ theorem validateBlobSidecar_rejected
   generalize ValidationResult.andThen _ _ = outcome at accepted ignored ⊢
   cases outcome <;> simp [UInt64.not_le] at accepted ignored ⊢ <;> grind
 
-/-- A valid blob sidecar was unseen, names a blob within the limit, and proves its blob.
-
-Its branch climbs to the body root of its header, and its KZG proof matches its commitment.
-
-This holds whatever the store, the clock and the subnet. -/
+/-- A valid blob sidecar was unseen, names a blob within the limit, and proves its blob. -/
 theorem validateBlobSidecar_accept
+    -- The blob sidecar is valid, whatever the store, the clock and the subnet.
     (accepted : validateBlobSidecar config checks setup seen store blobs sidecar currentTimeMs
       subnetId = .ok accept) :
+    -- Its key is not among the seen keys.
     blobSidecarKey sidecar ∉ seen.blobSidecarTuples ∧
+      -- Its index is below the blob limit of the fork.
       sidecar.index < maxBlobSidecarsPerBlock config fork ∧
+      -- Its branch climbs from its commitment to the body root of its header.
       verifyBlobSidecarInclusionProof preset fork sidecar = true ∧
+      -- Its KZG proof shows that its blob matches its commitment.
       verifyBlobKzgProof setup sidecar.blob sidecar.kzgCommitment.bytes sidecar.kzgProof.bytes =
         .ok true := by
   unfold validateBlobSidecar at accepted
@@ -497,45 +625,67 @@ theorem dataColumnSidecarProofs_eq {before : fork < .glamsterdam}
   simp only [dataColumnSidecarProofs, kzg, pure, Except.pure,
     rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- The outcome of a column sidecar is its chain of checks, in order.
-
-This holds once the parent and its state are known and the fallible steps are computed. -/
+/-- The outcome of a column sidecar is its chain of checks, in order. -/
 theorem validateDataColumnSidecar_eq
+    -- The signed header of the sidecar is `signed`.
     (header : sidecar.signedBlockHeader columns.2 = signed)
+    -- The subnet of the column index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the cells against the commitments of the sidecar gives `kzgValid`.
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
         subnetId =
+      -- Ignore it if its key is among the seen keys.
       .ok ((ignoreUnless
           (!seen.dataColumnSidecarTuples.contains (dataColumnSidecarKey columns.2 sidecar))
           "already seen sidecar from this proposer for this slot and index").andThen fun _ =>
+        -- Reject it unless its shape is valid for its own commitments.
         (rejectUnless (verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2))
           "invalid sidecar").andThen fun _ =>
+        -- Reject it unless `subnet` is `subnetId`.
         (rejectUnless (subnet == subnetId) "sidecar is for wrong subnet").andThen fun _ =>
+        -- Ignore it when its slot is a future slot.
         (ignoreUnless (!future) "sidecar is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < signed.message.slot))
           "sidecar is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        -- Reject it unless the signature check gave true.
         (rejectUnless valid "invalid proposer signature on sidecar block header").andThen
           fun _ =>
+        -- Reject it unless its slot is after the slot of `parent`.
         (rejectUnless (decide (parent.slot < signed.message.slot))
           "sidecar is not from a higher slot than its parent").andThen fun _ =>
+        -- Reject it unless `finalizedBlock` is the root of the finalized checkpoint.
         (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
           "finalized checkpoint is not an ancestor of sidecar's block").andThen fun _ =>
+        -- Reject it unless its branch climbs from its commitments root to its body root.
         (rejectUnless (verifyDataColumnSidecarInclusionProof preset columns.2 sidecar)
           "invalid sidecar inclusion proof").andThen fun _ =>
+        -- Reject it unless the KZG check gave true.
         (rejectUnless kzgValid "invalid sidecar kzg proofs").andThen fun _ =>
+        -- Reject it unless its proposer index is `expected`.
         rejectUnless (signed.message.proposerIndex == expected)
           "sidecar proposer_index does not match expected proposer") := by
   subst header
@@ -552,60 +702,102 @@ theorem validateDataColumnSidecar_eq
 
 /-- Once its inputs are computed, a column sidecar is valid exactly when every check passes. -/
 theorem validateDataColumnSidecar_eq_accept
+    -- The signed header of the sidecar is `signed`.
     (header : sidecar.signedBlockHeader columns.2 = signed)
+    -- The subnet of the column index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the cells against the commitments of the sidecar gives `kzgValid`.
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    -- The sidecar is valid exactly when all the facts below hold.
     validateDataColumnSidecar config checks setup seen store columns sidecar currentTimeMs
         subnetId = .ok accept ↔
+      -- Its key is not among the seen keys.
       dataColumnSidecarKey columns.2 sidecar ∉ seen.dataColumnSidecarTuples ∧
+        -- Its shape is valid for its own commitments.
         verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = true ∧
-        subnet = subnetId ∧ future = false ∧
-        finalizedSlot < signed.message.slot ∧ valid = true ∧
+        -- Its subnet `subnet` is `subnetId`.
+        subnet = subnetId ∧
+        -- Its slot is not a future slot.
+        future = false ∧
+        -- Its slot is after `finalizedSlot`.
+        finalizedSlot < signed.message.slot ∧
+        -- The signature check gave true.
+        valid = true ∧
+        -- Its slot is after the slot of `parent`.
         parent.slot < signed.message.slot ∧
+        -- The root of the finalized checkpoint is `finalizedBlock`.
         finalizedBlock = store.finalizedCheckpoint.root ∧
-        verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = true ∧ kzgValid = true ∧
+        -- Its branch climbs from its commitments root to its body root.
+        verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = true ∧
+        -- The KZG check gave true.
+        kzgValid = true ∧
+        -- Its proposer index is `expected`.
         signed.message.proposerIndex = expected := by
   rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown head found
     signature checkpoint kzg proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   grind
 
-/-- Once its inputs are computed, a column sidecar is ignored in three cases.
-
-Its key was seen, or its shape and subnet pass and it is early or not after the finalized slot. -/
+/-- Once its inputs are computed, a column sidecar is ignored exactly in the cases below. -/
 theorem validateDataColumnSidecar_ignored
+    -- The signed header of the sidecar is `signed`.
     (header : sidecar.signedBlockHeader columns.2 = signed)
+    -- The subnet of the column index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the cells against the commitments of the sidecar gives `kzgValid`.
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    -- The sidecar is ignored, for some reason, exactly in one of two cases.
     (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
         currentTimeMs subnetId = .ok (.ignore reason)) ↔
+      -- Either its key is among the seen keys.
       dataColumnSidecarKey columns.2 sidecar ∈ seen.dataColumnSidecarTuples ∨
+        -- Or its shape is valid for its own commitments, and the two facts below hold.
         (verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = true ∧
+          -- Its subnet `subnet` is `subnetId`.
           subnet = subnetId ∧
+          -- Its slot is a future slot, or at most `finalizedSlot`.
           (future = true ∨ signed.message.slot ≤ finalizedSlot)) := by
   rw [validateDataColumnSidecar_eq header subnetOf clock start known parentKnown head found
     signature checkpoint kzg proposerOf]
@@ -614,35 +806,59 @@ theorem validateDataColumnSidecar_ignored
   simp [UInt64.not_lt]
   grind
 
-/-- Once its inputs are computed, a column sidecar is rejected exactly when a check rejects it.
-
-Its key is unseen, and its shape or subnet fails, or a check after the clock checks fails. -/
+/-- Once its inputs are computed, a column sidecar is rejected exactly when a check rejects it. -/
 theorem validateDataColumnSidecar_rejected
+    -- The signed header of the sidecar is `signed`.
     (header : sidecar.signedBlockHeader columns.2 = signed)
+    -- The subnet of the column index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the header is a future slot.
     (clock : store.isFutureSlot config signed.message.slot currentTimeMs = .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[signed.message.proposerIndex.toNat]? = some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       signed.message.slot signed.message proposer.pubkey signed.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock signed.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The KZG check of the cells against the commitments of the sidecar gives `kzgValid`.
     (kzg : verifyDataColumnSidecarKzgProofs setup sidecar (noBidBeforeGloas columns.2) =
       kzgValid)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState signed.message.slot = .ok expected) :
+    -- The sidecar is rejected, for some reason, exactly when the facts below hold.
     (∃ reason, validateDataColumnSidecar config checks setup seen store columns sidecar
         currentTimeMs subnetId = .ok (.reject reason)) ↔
+      -- Its key is not among the seen keys.
       dataColumnSidecarKey columns.2 sidecar ∉ seen.dataColumnSidecarTuples ∧
+        -- And either its shape is invalid for its own commitments.
         (verifyDataColumnSidecar preset config sidecar (noBidBeforeGloas columns.2) = false ∨
+          -- Or its subnet `subnet` is not `subnetId`.
           subnet ≠ subnetId ∨
-          (future = false ∧ finalizedSlot < signed.message.slot ∧
-            (valid = false ∨ signed.message.slot ≤ parent.slot ∨
+          -- Or its slot is not a future slot, and the two facts below hold.
+          (future = false ∧
+            -- Its slot is after `finalizedSlot`.
+            finalizedSlot < signed.message.slot ∧
+            -- And either the signature check gave false.
+            (valid = false ∨
+              -- Or its slot is at most the slot of `parent`.
+              signed.message.slot ≤ parent.slot ∨
+              -- Or the root of the finalized checkpoint is not `finalizedBlock`.
               finalizedBlock ≠ store.finalizedCheckpoint.root ∨
+              -- Or its branch fails to climb from its commitments root to its body root.
               verifyDataColumnSidecarInclusionProof preset columns.2 sidecar = false ∨
+              -- Or the KZG check gave false.
               kzgValid = false ∨
+              -- Or its proposer index is not `expected`.
               signed.message.proposerIndex ≠ expected))) := by
   have accepted := validateDataColumnSidecar_eq_accept (seen := seen) (columns := columns)
     (subnetId := subnetId) header subnetOf clock start known parentKnown head found signature
@@ -719,59 +935,85 @@ theorem validateGloasDataColumnSidecar_recordGloasDataColumnSidecar :
       .ok (.ignore "already seen sidecar for this block root and index") :=
   validateGloasDataColumnSidecar_of_seen (by simp [Seen.recordGloasDataColumnSidecar])
 
-/-- From Gloas the outcome of a column sidecar is its chain of checks, in order.
-
-It holds once the subnet, the clock, the block with its state and the KZG check are computed. -/
+/-- From Gloas the outcome of a column sidecar is its chain of checks, in order. -/
 theorem validateGloasDataColumnSidecar_eq
+    -- The subnet of the column index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the sidecar is a future slot.
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
+    -- The store holds the block `block` for the block root that the sidecar names.
     (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
+    -- The store holds the state `state` for that block root.
     (held : store.blockStates[sidecar.beaconBlockRoot gloas]? = some state)
+    -- The KZG check of the cells against the bid commitments of `block` gives `valid`.
     (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = valid) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
+      -- Ignore it if its block root and column are among the seen keys.
       .ok ((ignoreUnless (!seen.dataColumnSidecarRoots.contains
           (sidecar.beaconBlockRoot gloas, sidecar.index))
           "already seen sidecar for this block root and index").andThen fun _ =>
+        -- Reject it unless `subnet` is `subnetId`.
         (rejectUnless (subnet == subnetId) "sidecar is for wrong subnet").andThen fun _ =>
+        -- Ignore it when its slot is a future slot.
         (ignoreUnless (!future) "sidecar is from a future slot").andThen fun _ =>
+        -- Reject it unless its slot is the slot of `block`.
         (rejectUnless (sidecar.slot gloas == block.slot)
           "sidecar's slot does not match block's slot").andThen fun _ =>
+        -- Reject it unless its shape is valid for the bid commitments of `block`.
         (rejectUnless (verifyDataColumnSidecar preset config sidecar block.bidCommitments)
           "invalid sidecar").andThen fun _ =>
+        -- Reject it unless the KZG check gave true.
         rejectUnless valid "invalid sidecar kzg proofs") := by
   unfold validateGloasDataColumnSidecar
   simp only [subnetOf, clock, known, held, proofs, bind, Except.bind, pure, Except.pure,
     Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM,
     rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- From Gloas a column sidecar is valid exactly when every check passes, once its inputs are set.
--/
+/-- From Gloas a column sidecar is valid exactly when every check passes. -/
 theorem validateGloasDataColumnSidecar_eq_accept
+    -- The subnet of the column index of the sidecar is `subnet`.
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
+    -- The clock check gives `future`, whether the slot of the sidecar is a future slot.
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
+    -- The store holds the block `block` for the block root that the sidecar names.
     (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
+    -- The store holds the state `state` for that block root.
     (held : store.blockStates[sidecar.beaconBlockRoot gloas]? = some state)
+    -- The KZG check of the cells against the bid commitments of `block` gives `valid`.
     (proofs : verifyDataColumnSidecarKzgProofs setup sidecar block.bidCommitments = valid) :
+    -- The sidecar is valid exactly when all the facts below hold.
     validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs subnetId =
         .ok accept ↔
+      -- Its block root and column are not among the seen keys.
       (sidecar.beaconBlockRoot gloas, sidecar.index) ∉ seen.dataColumnSidecarRoots ∧
-        subnet = subnetId ∧ future = false ∧ sidecar.slot gloas = block.slot ∧
+        -- Its subnet `subnet` is `subnetId`.
+        subnet = subnetId ∧
+        -- Its slot is not a future slot.
+        future = false ∧
+        -- Its slot is the slot of `block`.
+        sidecar.slot gloas = block.slot ∧
+        -- Its shape is valid for the bid commitments of `block`.
         verifyDataColumnSidecar preset config sidecar block.bidCommitments = true ∧
+        -- The KZG check gave true.
         valid = true := by
   rw [validateGloasDataColumnSidecar_eq subnetOf clock known held proofs]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   simp
 
-/-- From Gloas a valid column sidecar has the slot of its block.
-
-It also has one cell per commitment of the bid of its block, and at least one. -/
+/-- From Gloas a valid column sidecar matches the slot and the bid commitments of its block. -/
 theorem validateGloasDataColumnSidecar_shape
+    -- The store holds the block `block` for the block root that the sidecar names.
     (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
+    -- The column sidecar is valid.
     (accepted : validateGloasDataColumnSidecar config setup seen store gloas sidecar currentTimeMs
       subnetId = .ok accept) :
+    -- Its slot is the slot of `block`.
     sidecar.slot gloas = block.slot ∧
+      -- It carries one cell per commitment of the bid of `block`.
       sidecar.column.data.size =
         ((block.body.signedExecutionPayloadBid gloas).message.blobKzgCommitments).data.size ∧
+      -- It carries at least one cell.
       sidecar.column.data.size ≠ 0 := by
   unfold validateGloasDataColumnSidecar at accepted
   simp only [known, ignoreUnless_andThenM, rejectUnless_andThenM, bind, Except.bind] at accepted
@@ -912,16 +1154,19 @@ def partialHeaderPrechecks (config : Config) (headers : PartialHeaders preset fo
       (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat))
     "header's kzg_commitments is too long"
 
-/-- A partial header runs its checks that read no store first, then the checks of a header.
-
-This holds once the root of its block is computed, whatever the store holds. -/
+/-- A partial header runs its checks that read no store first, then the checks of a header. -/
 theorem partialHeaderOutcome_eq_prechecks
+    -- The hash tree root of the block header of `header` is `blockRoot`.
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot) :
+    -- Whatever the store holds, the outcome of the header is the chain below.
     partialHeaderOutcome config checks headers store root header currentTimeMs =
+      -- First come the checks that read only the headers seen and the header.
       (partialHeaderPrechecks config headers root header blockRoot).andThenM fun _ =>
+        -- Then come the checks of a signed header.
         validateSidecarHeader config checks store "header" "header" header.signedBlockHeader
           currentTimeMs fun _ =>
+        -- Their proofs of the data reject it unless its branch reaches its body root.
         pure (rejectUnless (verifyPartialDataColumnHeaderInclusionProof preset header)
           "invalid header inclusion proof") := by
   unfold partialHeaderOutcome partialHeaderPrechecks
@@ -939,50 +1184,68 @@ theorem partialHeaderOutcome_of_prechecks
   rw [partialHeaderOutcome_eq_prechecks hash, andThenM_of_ne_accept failed]
   rfl
 
-/-- The outcome of a partial header is its chain of checks, in order.
-
-The checks that read only the headers seen and the header come first, then the clock and the store.
-
-This holds once the parent and its state are known and the fallible steps are computed. -/
+/-- The outcome of a partial header is its chain of checks, in order. -/
 theorem partialHeaderOutcome_eq
+    -- The hash tree root of the block header of `header` is `blockRoot`.
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       header.signedBlockHeader.message.slot header.signedBlockHeader.message proposer.pubkey
       header.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     partialHeaderOutcome config checks headers store root header currentTimeMs =
+      -- Reject it unless it equals the header recorded for `root`, if any.
       .ok ((rejectUnless ((headers.find? root).all (· == header))
           "header differs from previously validated header").andThen fun _ =>
+        -- Reject it unless `blockRoot` is `root`.
         (rejectUnless (blockRoot == root)
           "header's block root does not match group id's block root").andThen fun _ =>
+        -- Reject it unless it carries at least one commitment.
         (rejectUnless (header.kzgCommitments.data.size != 0)
           "header's kzg_commitments is empty").andThen fun _ =>
+        -- Reject it unless it carries at most the blob limit of the epoch of its slot.
         (rejectUnless (decide (header.kzgCommitments.data.size ≤ (config.getBlobParameters
         (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat))
           "header's kzg_commitments is too long").andThen fun _ =>
+        -- Ignore it when its slot is a future slot.
         (ignoreUnless (!future) "header is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < header.signedBlockHeader.message.slot))
           "header is not from a slot greater than the latest finalized slot").andThen fun _ =>
+        -- Reject it unless the signature check gave true.
         (rejectUnless valid "invalid proposer signature on header").andThen fun _ =>
+        -- Reject it unless its slot is after the slot of `parent`.
         (rejectUnless (decide (parent.slot < header.signedBlockHeader.message.slot))
           "header is not from a higher slot than its parent").andThen fun _ =>
+        -- Reject it unless `finalizedBlock` is the root of the finalized checkpoint.
         (rejectUnless (finalizedBlock == store.finalizedCheckpoint.root)
           "finalized checkpoint is not an ancestor of header's block").andThen fun _ =>
+        -- Reject it unless its branch climbs from its commitments root to its body root.
         (rejectUnless (verifyPartialDataColumnHeaderInclusionProof preset header)
           "invalid header inclusion proof").andThen fun _ =>
+        -- Reject it unless its proposer index is `expected`.
         rejectUnless (header.signedBlockHeader.message.proposerIndex == expected)
           "header proposer_index does not match expected proposer") := by
   have chain := validateSidecarHeader_eq (noun := "header") (signedNoun := "header")
@@ -997,67 +1260,107 @@ theorem partialHeaderOutcome_eq
 
 /-- Once its inputs are computed, a partial header is valid exactly when every check passes. -/
 theorem partialHeaderOutcome_eq_accept
+    -- The hash tree root of the block header of `header` is `blockRoot`.
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       header.signedBlockHeader.message.slot header.signedBlockHeader.message proposer.pubkey
       header.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :
+    -- The header is valid exactly when all the facts below hold.
     partialHeaderOutcome config checks headers store root header currentTimeMs = .ok accept ↔
-      (∀ prior, headers.find? root = some prior → prior = header) ∧ blockRoot = root ∧
+      -- It equals the header recorded for `root`, if any.
+      (∀ prior, headers.find? root = some prior → prior = header) ∧
+        -- The block root `blockRoot` is `root`.
+        blockRoot = root ∧
+        -- It carries at least one commitment.
         header.kzgCommitments.data.size ≠ 0 ∧
+        -- It carries at most the blob limit of the epoch of its slot.
         header.kzgCommitments.data.size ≤ (config.getBlobParameters
         (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat ∧
-        future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧ valid = true ∧
+        -- Its slot is not a future slot.
+        future = false ∧
+        -- Its slot is after `finalizedSlot`.
+        finalizedSlot < header.signedBlockHeader.message.slot ∧
+        -- The signature check gave true.
+        valid = true ∧
+        -- Its slot is after the slot of `parent`.
         parent.slot < header.signedBlockHeader.message.slot ∧
+        -- The root of the finalized checkpoint is `finalizedBlock`.
         finalizedBlock = store.finalizedCheckpoint.root ∧
+        -- Its branch climbs from its commitments root to its body root.
         verifyPartialDataColumnHeaderInclusionProof preset header = true ∧
+        -- Its proposer index is `expected`.
         header.signedBlockHeader.message.proposerIndex = expected := by
   rw [partialHeaderOutcome_eq hash clock start known parentKnown head found signature checkpoint
     proposerOf]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   cases headers.find? root <;> simp <;> grind
 
-/-- Once its inputs are computed, a partial header is ignored exactly when the clock ignores it.
-
-The checks before the clock pass, and the header is early or not after the finalized slot. -/
+/-- Once its inputs are computed, a partial header is ignored exactly when the clock ignores it. -/
 theorem partialHeaderOutcome_ignored
+    -- The hash tree root of the block header of `header` is `blockRoot`.
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       header.signedBlockHeader.message.slot header.signedBlockHeader.message proposer.pubkey
       header.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :
+    -- The header is ignored, for some reason, exactly when the facts below hold.
     (∃ reason, partialHeaderOutcome config checks headers store root header currentTimeMs =
         .ok (.ignore reason)) ↔
-      (∀ prior, headers.find? root = some prior → prior = header) ∧ blockRoot = root ∧
+      -- It equals the header recorded for `root`, if any.
+      (∀ prior, headers.find? root = some prior → prior = header) ∧
+        -- The block root `blockRoot` is `root`.
+        blockRoot = root ∧
+        -- It carries at least one commitment.
         header.kzgCommitments.data.size ≠ 0 ∧
+        -- It carries at most the blob limit of the epoch of its slot.
         header.kzgCommitments.data.size ≤ (config.getBlobParameters
         (computeEpochAtSlot preset header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat ∧
+        -- Its slot is a future slot, or at most `finalizedSlot`.
         (future = true ∨ header.signedBlockHeader.message.slot ≤ finalizedSlot) := by
   rw [partialHeaderOutcome_eq hash clock start known parentKnown head found signature checkpoint
     proposerOf]
@@ -1065,39 +1368,62 @@ theorem partialHeaderOutcome_ignored
     ignoreUnless_eq_accept, rejectUnless_eq_accept]
   cases headers.find? root <;> simp [UInt64.not_lt] <;> grind
 
-/-- Once its inputs are computed, a partial header is rejected exactly when a check rejects it.
-
-A check before the clock fails, or the clock checks pass and a later check fails. -/
+/-- Once its inputs are computed, a partial header is rejected exactly when a check rejects it. -/
 theorem partialHeaderOutcome_rejected
+    -- The hash tree root of the block header of `header` is `blockRoot`.
     (hash : Serialization.Ssz.SszType.hashTreeRoot header.signedBlockHeader.message =
       .ok blockRoot)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The store holds the block `parent` for the parent root of the header.
     (known : store.blocks[header.signedBlockHeader.message.parentRoot]? = some parent)
+    -- The store holds the state `parentState` for that parent root.
     (parentKnown : store.blockStates[header.signedBlockHeader.message.parentRoot]? =
       some parentState)
+    -- The state of the head of the store is `state`.
     (head : store.headState config = .ok state)
+    -- The proposer index of the header names the validator `proposer` of `state`.
     (found : state.validators.data[header.signedBlockHeader.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the proposer signature on the header gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_BEACON_PROPOSER
       header.signedBlockHeader.message.slot header.signedBlockHeader.message proposer.pubkey
       header.signedBlockHeader.signature = .ok valid)
+    -- The checkpoint block of the finalized epoch in the chain of the parent is `finalizedBlock`.
     (checkpoint : store.getCheckpointBlock header.signedBlockHeader.message.parentRoot
       store.finalizedCheckpoint.epoch = .ok finalizedBlock)
+    -- The expected proposer of the slot of the header, from `parentState`, is `expected`.
     (proposerOf : expectedProposer config checks parentState
       header.signedBlockHeader.message.slot = .ok expected) :
+    -- The header is rejected, for some reason, exactly in one of the cases below.
     (∃ reason, partialHeaderOutcome config checks headers store root header currentTimeMs =
         .ok (.reject reason)) ↔
-      (∃ prior, headers.find? root = some prior ∧ prior ≠ header) ∨ blockRoot ≠ root ∨
+      -- Either a header other than it is recorded for `root`.
+      (∃ prior, headers.find? root = some prior ∧ prior ≠ header) ∨
+        -- Or the block root `blockRoot` is not `root`.
+        blockRoot ≠ root ∨
+        -- Or it carries no commitment.
         header.kzgCommitments.data.size = 0 ∨
+        -- Or it carries more commitments than the blob limit of the epoch of its slot.
         (config.getBlobParameters (computeEpochAtSlot preset
           header.signedBlockHeader.message.slot)).maxBlobsPerBlock.toNat <
           header.kzgCommitments.data.size ∨
-        (future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧
-          (valid = false ∨ header.signedBlockHeader.message.slot ≤ parent.slot ∨
+        -- Or its slot is not a future slot, and the two facts below hold.
+        (future = false ∧
+          -- Its slot is after `finalizedSlot`.
+          finalizedSlot < header.signedBlockHeader.message.slot ∧
+          -- And either the signature check gave false.
+          (valid = false ∨
+            -- Or its slot is at most the slot of `parent`.
+            header.signedBlockHeader.message.slot ≤ parent.slot ∨
+            -- Or the root of the finalized checkpoint is not `finalizedBlock`.
             finalizedBlock ≠ store.finalizedCheckpoint.root ∨
+            -- Or its branch fails to climb from its commitments root to its body root.
             verifyPartialDataColumnHeaderInclusionProof preset header = false ∨
+            -- Or its proposer index is not `expected`.
             header.signedBlockHeader.message.proposerIndex ≠ expected)) := by
   have accepted := partialHeaderOutcome_eq_accept (headers := headers) (root := root)
     hash clock start known parentKnown head found signature checkpoint proposerOf
@@ -1116,23 +1442,30 @@ theorem partialCellsOutcome_of_unknown (unknown : headers.find? root = none) :
       .ok (.ignore "valid corresponding header has not been seen") := by
   simp [partialCellsOutcome, unknown, pure, Except.pure]
 
-/-- The outcome of cells is their chain of checks, in order.
-
-This holds once their header is recorded and the fallible steps are computed. -/
+/-- The outcome of cells is their chain of checks, in order. -/
 theorem partialCellsOutcome_eq
+    -- The header recorded for the block root `root` is `header`.
     (recorded : headers.find? root = some header)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The KZG check of the cells against the commitments of `header` gives `kzgValid`.
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
       columnIndex = kzgValid) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     partialCellsOutcome config setup headers store root sidecar currentTimeMs columnIndex =
+      -- Ignore it when the slot of `header` is a future slot.
       .ok ((ignoreUnless (!future) "corresponding header is from a future slot").andThen fun _ =>
+        -- Ignore it unless the slot of `header` is after `finalizedSlot`.
         (ignoreUnless (decide (finalizedSlot < header.signedBlockHeader.message.slot))
           "corresponding header is not from a slot greater than the latest finalized slot").andThen
           fun _ =>
+        -- Reject it unless its bitmap has one bit per commitment of `header`.
         (rejectUnless (sidecar.cellsPresentBitmap.bits.size == header.kzgCommitments.data.size)
           "bitmap length does not match commitments length").andThen fun _ =>
+        -- Reject it unless the KZG check gave true.
         rejectUnless kzgValid "invalid sidecar kzg proofs") := by
   unfold partialCellsOutcome
   simp only [recorded, clock, start, kzg, bind, Except.bind, pure, Except.pure, Except.mapError,
@@ -1141,54 +1474,78 @@ theorem partialCellsOutcome_eq
 
 /-- Once their inputs are computed, cells are valid exactly when every check passes. -/
 theorem partialCellsOutcome_eq_accept
+    -- The header recorded for the block root `root` is `header`.
     (recorded : headers.find? root = some header)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The KZG check of the cells against the commitments of `header` gives `kzgValid`.
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
       columnIndex = kzgValid) :
+    -- The cells are valid exactly when all the facts below hold.
     partialCellsOutcome config setup headers store root sidecar currentTimeMs columnIndex =
         .ok accept ↔
-      future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧
+      -- The slot of `header` is not a future slot.
+      future = false ∧
+        -- The slot of `header` is after `finalizedSlot`.
+        finalizedSlot < header.signedBlockHeader.message.slot ∧
+        -- The bitmap has one bit per commitment of `header`.
         sidecar.cellsPresentBitmap.bits.size = header.kzgCommitments.data.size ∧
+        -- The KZG check gave true.
         kzgValid = true := by
   rw [partialCellsOutcome_eq recorded clock start kzg]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   grind
 
-/-- Once their inputs are computed, cells are ignored exactly when the clock ignores them.
-
-Their header is then early or not after the finalized slot. -/
+/-- Once their inputs are computed, cells are ignored exactly when the clock ignores them. -/
 theorem partialCellsOutcome_ignored
+    -- The header recorded for the block root `root` is `header`.
     (recorded : headers.find? root = some header)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The KZG check of the cells against the commitments of `header` gives `kzgValid`.
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
       columnIndex = kzgValid) :
+    -- The cells are ignored, for some reason, exactly in one of two cases.
     (∃ reason, partialCellsOutcome config setup headers store root sidecar currentTimeMs
         columnIndex = .ok (.ignore reason)) ↔
-      future = true ∨ header.signedBlockHeader.message.slot ≤ finalizedSlot := by
+      -- Either the slot of `header` is a future slot.
+      future = true ∨
+        -- Or the slot of `header` is at most `finalizedSlot`.
+        header.signedBlockHeader.message.slot ≤ finalizedSlot := by
   rw [partialCellsOutcome_eq recorded clock start kzg]
   simp only [Except.ok.injEq, andThen_eq_ignore, ignoreUnless_eq_ignore, rejectUnless_ne_ignore,
     ignoreUnless_eq_accept, rejectUnless_eq_accept]
   simp [UInt64.not_lt]
   grind
 
-/-- Once their inputs are computed, cells are rejected exactly when a later check rejects them.
-
-The clock checks pass, and the bitmap length or the KZG check fails. -/
+/-- Once their inputs are computed, cells are rejected exactly when a later check rejects them. -/
 theorem partialCellsOutcome_rejected
+    -- The header recorded for the block root `root` is `header`.
     (recorded : headers.find? root = some header)
+    -- The clock check gives `future`, whether the slot of `header` is a future slot.
     (clock : store.isFutureSlot config header.signedBlockHeader.message.slot currentTimeMs =
       .ok future)
+    -- The finalized epoch starts at slot `finalizedSlot`.
     (start : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The KZG check of the cells against the commitments of `header` gives `kzgValid`.
     (kzg : verifyPartialDataColumnSidecarKzgProofs setup sidecar header.kzgCommitments
       columnIndex = kzgValid) :
+    -- The cells are rejected, for some reason, exactly when the facts below hold.
     (∃ reason, partialCellsOutcome config setup headers store root sidecar currentTimeMs
         columnIndex = .ok (.reject reason)) ↔
-      future = false ∧ finalizedSlot < header.signedBlockHeader.message.slot ∧
+      -- The slot of `header` is not a future slot.
+      future = false ∧
+        -- The slot of `header` is after `finalizedSlot`.
+        finalizedSlot < header.signedBlockHeader.message.slot ∧
+        -- And either the bitmap does not have one bit per commitment of `header`.
         (sidecar.cellsPresentBitmap.bits.size ≠ header.kzgCommitments.data.size ∨
+          -- Or the KZG check gave false.
           kzgValid = false) := by
   have accepted := partialCellsOutcome_eq_accept (setup := setup) (sidecar := sidecar)
     recorded clock start kzg
@@ -1215,32 +1572,39 @@ theorem validatePartialDataColumnSidecar_of_counts
   generalize partialCountsOutcome sidecar = first at counts ⊢
   cases first <;> simp_all [pure, Except.pure]
 
-/-- A sidecar with a header that its checks do not accept gets their outcome.
-
-The headers stay as they were, and the cells are not checked. -/
+/-- A sidecar with a header that its checks do not accept gets their outcome. -/
 theorem validatePartialDataColumnSidecar_of_header_not_accept
+    -- The counts of the sidecar pass.
     (counts : partialCountsOutcome sidecar = .accept)
+    -- The first header of the sidecar is `header`.
     (present : sidecar.headers[0]? = some header)
+    -- The checks of `header` for the block root of the group give `outcome`.
     (checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot header
       currentTimeMs = .ok outcome)
+    -- That outcome is not accept.
     (notAccepted : outcome ≠ .accept) :
+    -- The rule gives, with no error, `outcome` and the headers as they were, whatever the cells.
     validatePartialDataColumnSidecar config checks setup headers store fulu sidecar currentTimeMs
         group columnIndex =
       .ok (outcome, headers) := by
   unfold validatePartialDataColumnSidecar
   cases outcome <;> simp_all [bind, Except.bind, pure, Except.pure]
 
-/-- A sidecar with a header that its checks accept records that header before its cells.
-
-The outcome is then the outcome of the cells against the new headers, if any bit is set. -/
+/-- A sidecar with a header that its checks accept records that header before its cells. -/
 theorem validatePartialDataColumnSidecar_of_header_accept
+    -- The counts of the sidecar pass.
     (counts : partialCountsOutcome sidecar = .accept)
+    -- The first header of the sidecar is `header`.
     (present : sidecar.headers[0]? = some header)
+    -- The checks of `header` for the block root of the group accept it.
     (checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot header
       currentTimeMs = .ok .accept) :
+    -- The rule gives the outcome below, with the headers after recording `header`.
     validatePartialDataColumnSidecar config checks setup headers store fulu sidecar currentTimeMs
         group columnIndex =
+      -- With no set bit, the sidecar is valid.
       (if sidecar.cellsPresentBitmap.bits.count true = 0 then .ok .accept else
+        -- Otherwise the outcome is that of the cells, against the headers after recording.
         partialCellsOutcome config setup (headers.record group.beaconBlockRoot header) store
           group.beaconBlockRoot sidecar currentTimeMs columnIndex).map
         (·, headers.record group.beaconBlockRoot header) := by
@@ -1253,11 +1617,16 @@ theorem validatePartialDataColumnSidecar_of_header_accept
 
 /-- A sidecar with no header is the outcome of its cells, and the headers stay as they were. -/
 theorem validatePartialDataColumnSidecar_of_no_header
+    -- The counts of the sidecar pass.
     (counts : partialCountsOutcome sidecar = .accept)
+    -- The sidecar carries no header.
     (absent : sidecar.headers[0]? = none) :
+    -- The rule gives the outcome below, and the headers stay as they were.
     validatePartialDataColumnSidecar config checks setup headers store fulu sidecar currentTimeMs
         group columnIndex =
+      -- With no set bit, the sidecar is valid.
       (if sidecar.cellsPresentBitmap.bits.count true = 0 then .ok .accept else
+        -- Otherwise the outcome is that of the cells, against the headers as they were.
         partialCellsOutcome config setup headers store group.beaconBlockRoot sidecar
           currentTimeMs columnIndex).map (·, headers) := by
   unfold validatePartialDataColumnSidecar
@@ -1267,16 +1636,19 @@ theorem validatePartialDataColumnSidecar_of_no_header
   · cases partialCellsOutcome config setup headers store group.beaconBlockRoot sidecar
       currentTimeMs columnIndex <;> rfl
 
-/-- A header that its checks accept stays recorded whatever its cells give.
-
-So a valid header followed by cells that fail is still the header of its block. -/
+/-- A header that its checks accept stays recorded whatever its cells give. -/
 theorem validatePartialDataColumnSidecar_records_header {after : PartialHeaders preset fork}
+    -- The counts of the sidecar pass.
     (counts : partialCountsOutcome sidecar = .accept)
+    -- The first header of the sidecar is `header`.
     (present : sidecar.headers[0]? = some header)
+    -- The checks of `header` for the block root of the group accept it.
     (checked : partialHeaderOutcome config checks headers store group.beaconBlockRoot header
       currentTimeMs = .ok .accept)
+    -- The rule gives the outcome `outcome` and the headers `after`.
     (run : validatePartialDataColumnSidecar config checks setup headers store fulu sidecar
       currentTimeMs group columnIndex = .ok (outcome, after)) :
+    -- The headers after are those with `header` recorded, even if the cells fail.
     after = headers.record group.beaconBlockRoot header := by
   rw [validatePartialDataColumnSidecar_of_header_accept counts present checked] at run
   split at run
@@ -1301,21 +1673,27 @@ variable {gloas : .glamsterdam ≤ fork} {sidecar : PartialDataColumnSidecar pre
   {block : BeaconBlock preset fork} {state : BeaconState preset fork} {valid : Bool}
   {reason : String}
 
-/-- From Gloas the outcome of a partial sidecar is its chain of checks, in order.
-
-It holds once the block of the group, its state and the KZG check are computed. -/
+/-- From Gloas the outcome of a partial sidecar is its chain of checks, in order. -/
 theorem validateGloasPartialDataColumnSidecar_eq
+    -- The store holds the block `block` for the block root of the group.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
+    -- The store holds the state `state` for that block root.
     (held : store.blockStates[group.beaconBlockRoot]? = some state)
+    -- The KZG check of the cells against the bid commitments of `block` gives `valid`.
     (proofs : verifyPartialDataColumnSidecarKzgProofs setup sidecar (block.bidCommitments gloas)
       columnIndex = valid) :
+    -- The rule gives, with no error, the chain of checks below, in order.
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
+      -- The counts of the sidecar come first.
       .ok ((partialCountsOutcome sidecar).andThen fun _ =>
+        -- Reject it unless the slot of the group is the slot of `block`.
         (rejectUnless (group.slot gloas == block.slot)
           "group id's slot does not match the block's slot").andThen fun _ =>
+        -- Reject it unless its bitmap has one bit per bid commitment of `block`.
         (rejectUnless (sidecar.cellsPresentBitmap.bits.size ==
             (block.bidCommitments gloas).data.size)
           "bitmap length does not match commitments length").andThen fun _ =>
+        -- Reject it unless the KZG check gave true.
         rejectUnless valid "invalid sidecar kzg proofs") := by
   unfold validateGloasPartialDataColumnSidecar
   by_cases counts : partialCountsOutcome sidecar = .accept
@@ -1325,17 +1703,25 @@ theorem validateGloasPartialDataColumnSidecar_eq
   · simp only [ValidationResult.andThenM_of_ne_accept counts, ValidationResult.andThen_of_ne_accept
       counts, pure, Except.pure]
 
-/-- From Gloas a partial sidecar is valid exactly when every check passes, once its inputs are set.
--/
+/-- From Gloas a partial sidecar is valid exactly when every check passes. -/
 theorem validateGloasPartialDataColumnSidecar_eq_accept
+    -- The store holds the block `block` for the block root of the group.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
+    -- The store holds the state `state` for that block root.
     (held : store.blockStates[group.beaconBlockRoot]? = some state)
+    -- The KZG check of the cells against the bid commitments of `block` gives `valid`.
     (proofs : verifyPartialDataColumnSidecarKzgProofs setup sidecar (block.bidCommitments gloas)
       columnIndex = valid) :
+    -- The sidecar is valid exactly when all the facts below hold.
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
         .ok accept ↔
-      partialCountsOutcome sidecar = .accept ∧ group.slot gloas = block.slot ∧
+      -- Its counts pass.
+      partialCountsOutcome sidecar = .accept ∧
+        -- The slot of the group is the slot of `block`.
+        group.slot gloas = block.slot ∧
+        -- Its bitmap has one bit per bid commitment of `block`.
         sidecar.cellsPresentBitmap.bits.size = (block.bidCommitments gloas).data.size ∧
+        -- The KZG check gave true.
         valid = true := by
   rw [validateGloasPartialDataColumnSidecar_eq (gloas := gloas) known held proofs]
   simp only [Except.ok.injEq, ValidationResult.andThen_eq_accept, rejectUnless_eq_accept]

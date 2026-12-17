@@ -51,45 +51,61 @@ theorem validateVoluntaryExit_recordVoluntaryExit :
       .ok (.ignore "already seen voluntary exit for this validator") :=
   validateVoluntaryExit_of_seen (by simp [Seen.recordVoluntaryExit])
 
-/-- An exit whose index names no validator of the head state is rejected.
-
-That check comes after the checks of the seen keys and of the clock. -/
+/-- After the seen keys and the clock, an exit naming no validator of the head state is rejected. -/
 theorem validateVoluntaryExit_of_missing
+    -- The clock gives `future`: whether the epoch of the exit is in the future.
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the exit names no validator of `state`.
     (missing : state.validators.data[signed.message.validatorIndex.toNat]? = none) :
+    -- The outcome is the chain of checks below, in order.
     validateVoluntaryExit config checks seen store signed currentTimeMs =
+      -- Ignore the exit if a valid exit of its validator was already seen.
       .ok ((ignoreUnless (!seen.voluntaryExitIndices.contains signed.message.validatorIndex)
           "already seen voluntary exit for this validator").andThen fun _ =>
+        -- Ignore it if its epoch is in the future.
         (ignoreUnless (!future) "voluntary exit epoch is in the future").andThen fun _ =>
+        -- Otherwise reject it, since its validator index is out of range.
         .reject "validator index out of range") := by
   unfold validateVoluntaryExit
   simp only [clock, head, missing, bind, Except.bind, pure, Except.pure,
     ignoreUnless_andThenM, ignoreUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- The outcome of an exit is its chain of checks, in order.
-
-It holds once the clock, head state, eligible epoch, pending balance and signature are computed.
--/
+/-- Once its inputs are computed, the outcome of an exit is its chain of checks, in order. -/
 theorem validateVoluntaryExit_eq
+    -- The clock gives `future`: whether the epoch of the exit is in the future.
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the exit names `validator` in `state`.
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
+    -- Its activation epoch plus the shard committee period is `eligible`, with no overflow.
     (sum : addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD = .ok eligible)
+    -- The balance that the validator has queued to withdraw is `pending`.
     (owed : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok pending)
+    -- The check of the exit signature against the public key of `validator` gives `valid`.
     (signature : isValidVoluntaryExitSignature config checks state validator.pubkey signed =
       .ok valid) :
+    -- The outcome is the chain of checks below, in order.
     validateVoluntaryExit config checks seen store signed currentTimeMs =
+      -- Ignore the exit if a valid exit of its validator was already seen.
       .ok ((ignoreUnless (!seen.voluntaryExitIndices.contains signed.message.validatorIndex)
           "already seen voluntary exit for this validator").andThen fun _ =>
+        -- Ignore it if its epoch is in the future.
         (ignoreUnless (!future) "voluntary exit epoch is in the future").andThen fun _ =>
+        -- Ignore it unless the exit epoch of the validator is the far future epoch.
         (ignoreUnless (validator.exitEpoch == FAR_FUTURE_EPOCH)
           "validator has already initiated exit").andThen fun _ =>
+        -- Reject it unless the validator is active at the current epoch of `state`.
         (rejectUnless (isActiveValidator validator (getCurrentEpoch state))
           "validator is not active").andThen fun _ =>
+        -- Reject it unless `eligible` is at most that current epoch.
         (rejectUnless (decide (eligible ≤ getCurrentEpoch state))
           "validator has not been active long enough").andThen fun _ =>
+        -- Ignore it unless `pending` is 0.
         (ignoreUnless (pending == 0) "validator has pending partial withdrawals").andThen fun _ =>
+        -- Reject it unless the signature is valid.
         rejectUnless valid "invalid voluntary exit signature") := by
   unfold validateVoluntaryExit
   simp only [clock, head, found, sum, owed, signature, bind, Except.bind, pure, Except.pure,
@@ -97,26 +113,36 @@ theorem validateVoluntaryExit_eq
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- Once its inputs are computed, an exit is ignored exactly in four cases.
-
-Its validator has a valid exit already, its epoch is in the future, or its validator exits.
-
-Or its validator is active and has been active long enough, but has a pending partial withdrawal.
--/
+/-- Once its inputs are computed, an exit is ignored exactly in four cases. -/
 theorem validateVoluntaryExit_ignored
+    -- The clock gives `future`: whether the epoch of the exit is in the future.
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the exit names `validator` in `state`.
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
+    -- Its activation epoch plus the shard committee period is `eligible`, with no overflow.
     (sum : addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD = .ok eligible)
+    -- The balance that the validator has queued to withdraw is `pending`.
     (owed : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok pending)
+    -- The check of the exit signature against the public key of `validator` gives `valid`.
     (signature : isValidVoluntaryExitSignature config checks state validator.pubkey signed =
       .ok valid) :
+    -- The exit is ignored for some reason exactly when one of the cases below holds.
     (∃ reason, validateVoluntaryExit config checks seen store signed currentTimeMs =
         .ok (.ignore reason)) ↔
+      -- A valid exit of its validator was already seen.
       signed.message.validatorIndex ∈ seen.voluntaryExitIndices ∨
-        future = true ∨ validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∨
+        -- Or its epoch is in the future.
+        future = true ∨
+        -- Or the exit epoch of the validator is not the far future epoch.
+        validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∨
+        -- Or the validator is active at the current epoch of `state`, and two more facts hold.
         (isActiveValidator validator (getCurrentEpoch state) = true ∧
-          eligible ≤ getCurrentEpoch state ∧ pending ≠ 0) := by
+          -- The first is that `eligible` is at most that current epoch.
+          eligible ≤ getCurrentEpoch state ∧
+          -- The second is that `pending` is not 0.
+          pending ≠ 0) := by
   rw [validateVoluntaryExit_eq clock head found sum owed signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
   repeat' split
@@ -125,18 +151,35 @@ theorem validateVoluntaryExit_ignored
 
 /-- Once its inputs are computed, an exit is valid exactly when every check passes. -/
 theorem validateVoluntaryExit_eq_accept
+    -- The clock gives `future`: whether the epoch of the exit is in the future.
     (clock : store.isFutureEpoch config signed.message.epoch currentTimeMs = .ok future)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the exit names `validator` in `state`.
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
+    -- Its activation epoch plus the shard committee period is `eligible`, with no overflow.
     (sum : addChecked validator.activationEpoch config.SHARD_COMMITTEE_PERIOD = .ok eligible)
+    -- The balance that the validator has queued to withdraw is `pending`.
     (owed : pendingBalanceToWithdraw state signed.message.validatorIndex = .ok pending)
+    -- The check of the exit signature against the public key of `validator` gives `valid`.
     (signature : isValidVoluntaryExitSignature config checks state validator.pubkey signed =
       .ok valid) :
+    -- The exit is accepted exactly when all the facts below hold.
     validateVoluntaryExit config checks seen store signed currentTimeMs = .ok accept ↔
+      -- No valid exit of its validator was seen yet.
       signed.message.validatorIndex ∉ seen.voluntaryExitIndices ∧
-        future = false ∧ validator.exitEpoch = FAR_FUTURE_EPOCH ∧
+        -- Its epoch is not in the future.
+        future = false ∧
+        -- The exit epoch of the validator is the far future epoch.
+        validator.exitEpoch = FAR_FUTURE_EPOCH ∧
+        -- The validator is active at the current epoch of `state`.
         isActiveValidator validator (getCurrentEpoch state) = true ∧
-        eligible ≤ getCurrentEpoch state ∧ pending = 0 ∧ valid = true := by
+        -- The epoch `eligible` is at most that current epoch.
+        eligible ≤ getCurrentEpoch state ∧
+        -- The value `pending` is 0.
+        pending = 0 ∧
+        -- The signature is valid.
+        valid = true := by
   rw [validateVoluntaryExit_eq clock head found sum owed signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
   repeat' split
@@ -164,30 +207,41 @@ theorem validateProposerSlashing_recordProposerSlashing :
       .ok (.ignore "already seen proposer slashing for this proposer") :=
   validateProposerSlashing_of_seen (by simp [Seen.recordProposerSlashing])
 
-/-- The outcome of a proposer slashing is its chain of checks, in order.
-
-This holds once the head state and both signatures are computed. -/
-theorem validateProposerSlashing_eq (head : store.headState config = .ok state)
+/-- Once its inputs are computed, the outcome of a proposer slashing is its chain of checks. -/
+theorem validateProposerSlashing_eq
+    -- The state after the head is `state`.
+    (head : store.headState config = .ok state)
+    -- The proposer index of the first header names `proposer` in `state`.
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the first header signature against the key of `proposer` gives `valid1`.
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader1 = .ok valid1)
+    -- The check of the second header signature against that key gives `valid2`.
     (signature2 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader2 = .ok valid2) :
+    -- The outcome is the chain of checks below, in order.
     validateProposerSlashing config checks seen store slashing =
+      -- Ignore the slashing if a valid slashing of its proposer was already seen.
       .ok ((ignoreUnless (!seen.proposerSlashingIndices.contains
           slashing.signedHeader1.message.proposerIndex)
           "already seen proposer slashing for this proposer").andThen fun _ =>
+        -- Reject it unless the two headers have the same slot.
         (rejectUnless (slashing.signedHeader1.message.slot == slashing.signedHeader2.message.slot)
           "header slots do not match").andThen fun _ =>
+        -- Reject it unless the two headers have the same proposer index.
         (rejectUnless (slashing.signedHeader1.message.proposerIndex ==
           slashing.signedHeader2.message.proposerIndex)
           "header proposer indices do not match").andThen fun _ =>
+        -- Reject it unless the two headers differ.
         (rejectUnless (slashing.signedHeader1.message != slashing.signedHeader2.message)
           "headers are not different").andThen fun _ =>
+        -- Reject it unless the proposer is slashable at the current epoch of `state`.
         (rejectUnless (isSlashableValidator proposer (getCurrentEpoch state))
           "proposer is not slashable").andThen fun _ =>
+        -- Reject it unless the first signature is valid.
         (rejectUnless valid1 "invalid proposer slashing signature").andThen fun _ =>
+        -- Reject it unless the second signature is valid.
         rejectUnless valid2 "invalid proposer slashing signature") := by
   unfold validateProposerSlashing
   simp only [head, found, signature1, signature2, bind, Except.bind, pure, Except.pure,
@@ -195,38 +249,57 @@ theorem validateProposerSlashing_eq (head : store.headState config = .ok state)
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- Once its inputs are computed, a proposer slashing is valid exactly when every check passes. -/
-theorem validateProposerSlashing_eq_accept (head : store.headState config = .ok state)
+theorem validateProposerSlashing_eq_accept
+    -- The state after the head is `state`.
+    (head : store.headState config = .ok state)
+    -- The proposer index of the first header names `proposer` in `state`.
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the first header signature against the key of `proposer` gives `valid1`.
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader1 = .ok valid1)
+    -- The check of the second header signature against that key gives `valid2`.
     (signature2 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader2 = .ok valid2) :
+    -- The slashing is accepted exactly when all the facts below hold.
     validateProposerSlashing config checks seen store slashing = .ok accept ↔
+      -- No valid slashing of its proposer was seen yet.
       slashing.signedHeader1.message.proposerIndex ∉ seen.proposerSlashingIndices ∧
+        -- The two headers have the same slot.
         slashing.signedHeader1.message.slot = slashing.signedHeader2.message.slot ∧
+        -- The two headers have the same proposer index.
         slashing.signedHeader1.message.proposerIndex =
           slashing.signedHeader2.message.proposerIndex ∧
+        -- The two headers differ.
         slashing.signedHeader1.message ≠ slashing.signedHeader2.message ∧
+        -- The proposer is slashable at the current epoch of `state`.
         isSlashableValidator proposer (getCurrentEpoch state) = true ∧
-        valid1 = true ∧ valid2 = true := by
+        -- The first signature is valid.
+        valid1 = true ∧
+        -- The second signature is valid.
+        valid2 = true := by
   rw [validateProposerSlashing_eq head found signature1 signature2]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
   repeat' split
   all_goals simp_all [seenKeys_contains_eq_false]
 
-/-- A proposer slashing is ignored only as a duplicate.
-
-Once its inputs are computed, it is ignored exactly when its proposer has a valid slashing. -/
-theorem validateProposerSlashing_ignored (head : store.headState config = .ok state)
+/-- Once its inputs are computed, a proposer slashing is ignored only as a duplicate. -/
+theorem validateProposerSlashing_ignored
+    -- The state after the head is `state`.
+    (head : store.headState config = .ok state)
+    -- The proposer index of the first header names `proposer` in `state`.
     (found : state.validators.data[slashing.signedHeader1.message.proposerIndex.toNat]? =
       some proposer)
+    -- The check of the first header signature against the key of `proposer` gives `valid1`.
     (signature1 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader1 = .ok valid1)
+    -- The check of the second header signature against that key gives `valid2`.
     (signature2 : isValidHeaderSignature config checks state proposer.pubkey
       slashing.signedHeader2 = .ok valid2) :
+    -- The slashing is ignored for some reason exactly when the fact below holds.
     (∃ reason, validateProposerSlashing config checks seen store slashing =
         .ok (.ignore reason)) ↔
+      -- A valid slashing of its proposer was already seen.
       slashing.signedHeader1.message.proposerIndex ∈ seen.proposerSlashingIndices := by
   rw [validateProposerSlashing_eq head found signature1 signature2]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
@@ -264,26 +337,36 @@ theorem validateAttesterSlashing_recordAttesterSlashing :
   validateAttesterSlashing_of_seen fun index mem => by
     simp [Seen.recordAttesterSlashing, mem]
 
-/-- The outcome of an attester slashing is its chain of checks, in order.
-
-This holds once the head state and the validity of both attestations are computed. -/
-theorem validateAttesterSlashing_eq (head : store.headState config = .ok state)
+/-- Once its inputs are computed, the outcome of an attester slashing is its chain of checks. -/
+theorem validateAttesterSlashing_eq
+    -- The state after the head is `state`.
+    (head : store.headState config = .ok state)
+    -- The validity of the first attestation in `state`, its signature included, is `valid1`.
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
+    -- The validity of the second attestation in `state`, its signature included, is `valid2`.
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
+    -- The outcome is the chain of checks below, in order.
     validateAttesterSlashing config checks seen store slashing =
+      -- Ignore the slashing unless a validator that both attestations name is not yet seen.
       .ok ((ignoreUnless ((slashableIndices slashing).any
           (!seen.attesterSlashingIndices.contains ·))
           "all attester slashing indices already seen").andThen fun _ =>
+        -- Reject it unless the two data are slashable together: a double or a surround vote.
         (rejectUnless (isSlashableAttestationData slashing.attestation1.data
           slashing.attestation2.data) "attestation data is not slashable").andThen fun _ =>
+        -- Reject it unless every index of the first attestation names a validator of `state`.
         (rejectUnless (indicesInRange state slashing.attestation1)
           "validator index out of range in indexed attestation 1").andThen fun _ =>
+        -- Reject it unless the first attestation is valid.
         (rejectUnless valid1 "invalid indexed attestation 1").andThen fun _ =>
+        -- Reject it unless every index of the second attestation names a validator of `state`.
         (rejectUnless (indicesInRange state slashing.attestation2)
           "validator index out of range in indexed attestation 2").andThen fun _ =>
+        -- Reject it unless the second attestation is valid.
         (rejectUnless valid2 "invalid indexed attestation 2").andThen fun _ =>
+        -- Reject it unless a validator that both name is slashable at the current epoch.
         rejectUnless ((slashableIndices slashing).any (isSlashableIndex state))
           "no slashable validators in intersection") := by
   unfold validateAttesterSlashing
@@ -292,16 +375,20 @@ theorem validateAttesterSlashing_eq (head : store.headState config = .ok state)
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- An attester slashing is ignored only when it names no new validator.
-
-Once its inputs are computed, it is ignored exactly when each validator that both name is seen. -/
-theorem validateAttesterSlashing_ignored (head : store.headState config = .ok state)
+/-- An attester slashing, its inputs computed, is ignored only when it names no new validator. -/
+theorem validateAttesterSlashing_ignored
+    -- The state after the head is `state`.
+    (head : store.headState config = .ok state)
+    -- The validity of the first attestation in `state`, its signature included, is `valid1`.
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
+    -- The validity of the second attestation in `state`, its signature included, is `valid2`.
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
+    -- The slashing is ignored for some reason exactly when the fact below holds.
     (∃ reason, validateAttesterSlashing config checks seen store slashing =
         .ok (.ignore reason)) ↔
+      -- Every validator that both attestations name is already seen.
       ∀ index ∈ slashableIndices slashing, index ∈ seen.attesterSlashingIndices := by
   rw [validateAttesterSlashing_eq head attestation1 attestation2]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
@@ -309,17 +396,31 @@ theorem validateAttesterSlashing_ignored (head : store.headState config = .ok st
   all_goals simp_all [seenKeys_contains_eq_false]
 
 /-- Once its inputs are computed, an attester slashing is valid exactly when each check passes. -/
-theorem validateAttesterSlashing_eq_accept (head : store.headState config = .ok state)
+theorem validateAttesterSlashing_eq_accept
+    -- The state after the head is `state`.
+    (head : store.headState config = .ok state)
+    -- The validity of the first attestation in `state`, its signature included, is `valid1`.
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =
       .ok valid1)
+    -- The validity of the second attestation in `state`, its signature included, is `valid2`.
     (attestation2 : isValidIndexedAttestation config checks state slashing.attestation2 =
       .ok valid2) :
+    -- The slashing is accepted exactly when all the facts below hold.
     validateAttesterSlashing config checks seen store slashing = .ok accept ↔
+      -- A validator that both attestations name is not yet seen.
       (∃ index ∈ slashableIndices slashing,
           index ∉ seen.attesterSlashingIndices) ∧
+        -- The two data are slashable together: a double or a surround vote.
         isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true ∧
-        indicesInRange state slashing.attestation1 = true ∧ valid1 = true ∧
-        indicesInRange state slashing.attestation2 = true ∧ valid2 = true ∧
+        -- Every index of the first attestation names a validator of `state`.
+        indicesInRange state slashing.attestation1 = true ∧
+        -- The first attestation is valid.
+        valid1 = true ∧
+        -- Every index of the second attestation names a validator of `state`.
+        indicesInRange state slashing.attestation2 = true ∧
+        -- The second attestation is valid.
+        valid2 = true ∧
+        -- A validator that both name is slashable at the current epoch of `state`.
         ∃ index ∈ slashableIndices slashing, isSlashableIndex state index = true := by
   rw [validateAttesterSlashing_eq head attestation1 attestation2]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
@@ -349,41 +450,54 @@ theorem validateBlsToExecutionChange_recordBlsToExecutionChange :
       .ok (.ignore "already seen BLS to execution change for this validator") :=
   validateBlsToExecutionChange_of_seen (by simp [Seen.recordBlsToExecutionChange])
 
-/-- The outcome of a change of BLS credentials is its chain of checks, in order.
-
-This holds once the clock, the head state and the signature are computed. -/
+/-- Once its inputs are computed, the outcome of a change of credentials is its chain of checks. -/
 theorem validateBlsToExecutionChange_eq
+    -- The clock gives `early`: whether the Capella fork epoch is in the future.
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the change names `validator` in `state`.
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
+    -- The check of the change signature against the BLS key of the change gives `valid`.
     (signature : isValidBlsToExecutionChangeSignature config checks state signed = .ok valid) :
+    -- The outcome is the chain of checks below, in order.
     validateBlsToExecutionChange config checks seen store signed currentTimeMs =
+      -- Ignore the change if a valid change for its validator was already seen.
       .ok ((ignoreUnless (!seen.blsToExecutionChangeIndices.contains
           signed.message.validatorIndex)
           "already seen BLS to execution change for this validator").andThen fun _ =>
+        -- Ignore it if the Capella fork epoch is in the future.
         (ignoreUnless (!early) "current epoch is pre-capella").andThen fun _ =>
+        -- Reject it unless the withdrawal credentials of the validator have the BLS prefix.
         (rejectUnless (blsCredentialsPrefixed validator.withdrawalCredentials)
           "validator does not have BLS withdrawal credentials").andThen fun _ =>
+        -- Reject it unless their last 31 bytes match the SHA-256 hash of the BLS key of the change.
         (rejectUnless (blsCredentialsMatch validator.withdrawalCredentials
           signed.message.fromBlsPubkey)
           "pubkey does not match validator withdrawal credentials").andThen fun _ =>
+        -- Reject it unless the signature is valid.
         rejectUnless valid "invalid BLS to execution change signature") := by
   unfold validateBlsToExecutionChange
   simp only [clock, head, found, signature, bind, Except.bind, pure, Except.pure,
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- Once its inputs are computed, a change of BLS credentials is ignored exactly in two cases.
-
-Its validator has a valid change already, or the clock is before Capella. -/
+/-- Once its inputs are computed, a change of BLS credentials is ignored exactly in two cases. -/
 theorem validateBlsToExecutionChange_ignored
+    -- The clock gives `early`: whether the Capella fork epoch is in the future.
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the change names `validator` in `state`.
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
+    -- The check of the change signature against the BLS key of the change gives `valid`.
     (signature : isValidBlsToExecutionChangeSignature config checks state signed = .ok valid) :
+    -- The change is ignored for some reason exactly when one of the cases below holds.
     (∃ reason, validateBlsToExecutionChange config checks seen store signed currentTimeMs =
         .ok (.ignore reason)) ↔
+      -- A valid change for its validator was already seen.
       signed.message.validatorIndex ∈ seen.blsToExecutionChangeIndices ∨
+        -- Or the Capella fork epoch is in the future.
         early = true := by
   rw [validateBlsToExecutionChange_eq clock head found signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
@@ -392,15 +506,26 @@ theorem validateBlsToExecutionChange_ignored
 
 /-- Once its inputs are computed, a change of credentials is valid exactly when all checks pass. -/
 theorem validateBlsToExecutionChange_eq_accept
+    -- The clock gives `early`: whether the Capella fork epoch is in the future.
     (clock : store.isFutureEpoch config config.CAPELLA_FORK_EPOCH currentTimeMs = .ok early)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the change names `validator` in `state`.
     (found : state.validators.data[signed.message.validatorIndex.toNat]? = some validator)
+    -- The check of the change signature against the BLS key of the change gives `valid`.
     (signature : isValidBlsToExecutionChangeSignature config checks state signed = .ok valid) :
+    -- The change is accepted exactly when all the facts below hold.
     validateBlsToExecutionChange config checks seen store signed currentTimeMs = .ok accept ↔
+      -- No valid change for its validator was seen yet.
       signed.message.validatorIndex ∉ seen.blsToExecutionChangeIndices ∧
-        early = false ∧ blsCredentialsPrefixed validator.withdrawalCredentials = true ∧
+        -- The Capella fork epoch is not in the future.
+        early = false ∧
+        -- The withdrawal credentials of the validator have the BLS prefix.
+        blsCredentialsPrefixed validator.withdrawalCredentials = true ∧
+        -- Their last 31 bytes match the SHA-256 hash of the BLS key of the change.
         blsCredentialsMatch validator.withdrawalCredentials signed.message.fromBlsPubkey =
           true ∧
+        -- The signature is valid.
         valid = true := by
   rw [validateBlsToExecutionChange_eq clock head found signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]

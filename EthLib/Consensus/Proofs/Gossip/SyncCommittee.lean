@@ -191,77 +191,102 @@ theorem validateSyncCommitteeMessage_recordSyncCommitteeMessage :
       .ok (.ignore "already seen message from this validator for this slot and subnet") :=
   validateSyncCommitteeMessage_of_seen (by simp [Seen.recordSyncCommitteeMessage])
 
-/-- A message whose index names no validator of the head state is rejected.
-
-That check comes after the checks of the seen keys and of the slot. -/
+/-- After the seen keys and the clock, a message naming no head-state validator is rejected. -/
 theorem validateSyncCommitteeMessage_of_missing
+    -- The clock gives `current`: whether it is in the slot of the message.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the message names no validator of `state`.
     (missing : state.validators.data[message.validatorIndex.toNat]? = none) :
+    -- The outcome is the chain of checks below, in order.
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
+      -- Ignore the message if a valid one of its validator, slot and subnet was already seen.
       .ok ((ignoreUnless
           (!seen.syncMessageKeys.contains (message.slot, message.validatorIndex, subnetId))
           "already seen message from this validator for this slot and subnet").andThen fun _ =>
+        -- Ignore it unless the clock is in its slot.
         (ignoreUnless current "message is not for the current slot").andThen fun _ =>
+        -- Otherwise reject it, since its validator index is out of range.
         .reject "validator index out of range") := by
   unfold validateSyncCommitteeMessage
   simp only [clock, head, missing, bind, Except.bind, pure, Except.pure,
     ignoreUnless_andThenM, ignoreUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- A message whose committee the head state does not hold is ignored.
-
-That check comes after the checks of the seen keys, of the slot and of the validator index. -/
+/-- After the seen keys, the clock and the index, a message with no known committee is ignored. -/
 theorem validateSyncCommitteeMessage_of_unknown_committee
+    -- The clock gives `current`: whether it is in the slot of the message.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the message names `validator` in `state`.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
+    -- The state `state` does not hold the sync committee that signs in the slot of the message.
     (unknown : syncCommitteeAtSlot state altair message.slot = none) :
+    -- The outcome is the chain of checks below, in order.
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
+      -- Ignore the message if a valid one of its validator, slot and subnet was already seen.
       .ok ((ignoreUnless
           (!seen.syncMessageKeys.contains (message.slot, message.validatorIndex, subnetId))
           "already seen message from this validator for this slot and subnet").andThen fun _ =>
+        -- Ignore it unless the clock is in its slot.
         (ignoreUnless current "message is not for the current slot").andThen fun _ =>
+        -- Otherwise ignore it, since the sync committee of its slot is not known.
         .ignore "sync committee of the message slot is not known") := by
   unfold validateSyncCommitteeMessage
   simp only [clock, head, found, unknown, bind, Except.bind, pure, Except.pure,
     ignoreUnless_andThenM, ignoreUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- The outcome of a sync committee message is its chain of checks, in order.
-
-This holds once the slot check, the head state, the committee and the signature are computed. -/
+/-- Once its inputs are computed, the outcome of a sync committee message is its chain of checks. -/
 theorem validateSyncCommitteeMessage_eq
+    -- The clock gives `current`: whether it is in the slot of the message.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the message names `validator` in `state`.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
+    -- The sync committee that signs in the slot of the message, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
+    -- The check of the signature of the block root by `validator`, at the slot, gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot validator.pubkey message.signature = .ok valid) :
+    -- The outcome is the chain of checks below, in order.
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
+      -- Ignore the message if a valid one of its validator, slot and subnet was already seen.
       .ok ((ignoreUnless
           (!seen.syncMessageKeys.contains (message.slot, message.validatorIndex, subnetId))
           "already seen message from this validator for this slot and subnet").andThen fun _ =>
+        -- Ignore it unless the clock is in its slot.
         (ignoreUnless current "message is not for the current slot").andThen fun _ =>
+        -- Reject it unless a seat of the public key of `validator` in `committee` is on the subnet.
         (rejectUnless ((syncSubnetsOfPubkey committee validator.pubkey).contains subnetId)
           "subnet_id is not valid for the validator").andThen fun _ =>
+        -- Reject it unless the signature is valid.
         rejectUnless valid "invalid sync committee message signature") := by
   unfold validateSyncCommitteeMessage
   simp only [clock, head, found, seats, signature, bind, Except.bind, pure, Except.pure,
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- Once its inputs are computed, a message is ignored exactly in two cases.
-
-A valid message had its slot, validator and subnet already, or its slot is not the current one. -/
+/-- Once its inputs are computed, a message is ignored exactly in two cases. -/
 theorem validateSyncCommitteeMessage_ignored
+    -- The clock gives `current`: whether it is in the slot of the message.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the message names `validator` in `state`.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
+    -- The sync committee that signs in the slot of the message, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
+    -- The check of the signature of the block root by `validator`, at the slot, gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot validator.pubkey message.signature = .ok valid) :
+    -- The message is ignored for some reason exactly when one of the cases below holds.
     (∃ reason, validateSyncCommitteeMessage config checks seen store altair message currentTimeMs
         subnetId = .ok (.ignore reason)) ↔
+      -- A valid message of its validator, slot and subnet was already seen.
       (message.slot, message.validatorIndex, subnetId) ∈ seen.syncMessageKeys ∨
+        -- Or the clock is not in its slot.
         current = false := by
   rw [validateSyncCommitteeMessage_eq clock head found seats signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
@@ -270,16 +295,27 @@ theorem validateSyncCommitteeMessage_ignored
 
 /-- Once its inputs are computed, a message is valid exactly when every check passes. -/
 theorem validateSyncCommitteeMessage_eq_accept
+    -- The clock gives `current`: whether it is in the slot of the message.
     (clock : store.isCurrentSlot config message.slot currentTimeMs = .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The validator index of the message names `validator` in `state`.
     (found : state.validators.data[message.validatorIndex.toNat]? = some validator)
+    -- The sync committee that signs in the slot of the message, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
+    -- The check of the signature of the block root by `validator`, at the slot, gives `valid`.
     (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot validator.pubkey message.signature = .ok valid) :
+    -- The message is accepted exactly when all the facts below hold.
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
         .ok accept ↔
+      -- No valid message of its validator, slot and subnet was seen yet.
       (message.slot, message.validatorIndex, subnetId) ∉ seen.syncMessageKeys ∧
-        current = true ∧ subnetId ∈ syncSubnetsOfPubkey committee validator.pubkey ∧
+        -- The clock is in its slot.
+        current = true ∧
+        -- A seat of the public key of `validator` in `committee` is on the subnet.
+        subnetId ∈ syncSubnetsOfPubkey committee validator.pubkey ∧
+        -- The signature is valid.
         valid = true := by
   rw [validateSyncCommitteeMessage_eq clock head found seats signature]
   simp only [Except.ok.injEq, ignoreUnless_andThen, rejectUnless_andThen]
@@ -333,48 +369,65 @@ theorem validateContributionAndProof_recordContributionAndProof :
   validateContributionAndProof_of_covered (isNonStrictSuperset_of_mem
     (by simp [Seen.recordContributionAndProof, Seen.contributionBits]))
 
-/-- The outcome of a contribution is its chain of checks, in order.
-
-This holds once the slot check, the head state, the subcommittee and the signatures are computed. -/
+/-- Once its inputs are computed, the outcome of a contribution is its chain of checks, in order. -/
 theorem validateContributionAndProof_eq
+    -- The clock gives `current`: whether it is in the slot of the contribution.
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The aggregator index names `aggregator` in `state`.
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
+    -- The sync committee that signs in the contribution slot, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
+    -- The public keys of the subcommittee of the contribution are `pubkeys`, in committee order.
     (members : getSyncSubcommitteePubkeys committee
       signed.message.contribution.subcommitteeIndex = .ok pubkeys)
+    -- The check of the selection proof of `aggregator` for the subcommittee gives `selected`.
     (selection : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
       signed.message.contribution.slot
       (SyncAggregatorSelectionData.mk signed.message.contribution.slot
         signed.message.contribution.subcommitteeIndex)
       aggregator.pubkey signed.message.selectionProof = .ok selected)
+    -- The check of the signature of the message by `aggregator` gives `signedByAggregator`.
     (bySigner : isValidSignatureAtSlot config checks state DOMAIN_CONTRIBUTION_AND_PROOF
       signed.message.contribution.slot signed.message aggregator.pubkey signed.signature =
         .ok signedByAggregator)
+    -- The check of the aggregate signature of the members whose bit is set gives `aggregate`.
     (participants : isValidContributionSignature config checks state pubkeys
       signed.message.contribution = .ok aggregate) :
+    -- The outcome is the chain of checks below, in order.
     validateContributionAndProof config checks seen store altair signed currentTimeMs =
+      -- Ignore it if a valid contribution of its slot, root and subcommittee covers its bits.
       .ok ((ignoreUnless (!isNonStrictSuperset (seen.contributionBits
           (signed.message.contribution.slot, signed.message.contribution.beaconBlockRoot,
             signed.message.contribution.subcommitteeIndex))
           signed.message.contribution.aggregationBits.bits.toList)
           "already seen contribution for this data").andThen fun _ =>
+        -- Ignore it if a valid one of its aggregator, slot and subcommittee was already seen.
         (ignoreUnless (!seen.syncContributionAggregatorKeys.contains
           (signed.message.contribution.slot, signed.message.aggregatorIndex,
             signed.message.contribution.subcommitteeIndex))
           "already seen contribution from this aggregator").andThen fun _ =>
+        -- Ignore it unless the clock is in its slot.
         (ignoreUnless current "contribution is not for the current slot").andThen fun _ =>
+        -- Reject it unless its subcommittee index is less than the count of sync subnets.
         (rejectUnless (signed.message.contribution.subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
           "subcommittee index out of range").andThen fun _ =>
+        -- Reject it unless one of its bits at least is set.
         (rejectUnless (signed.message.contribution.aggregationBits.bits.toList.any id)
           "contribution has no participants").andThen fun _ =>
+        -- Reject it unless its selection proof selects an aggregator.
         (rejectUnless (isSyncCommitteeAggregator preset signed.message.selectionProof)
           "validator is not selected as aggregator").andThen fun _ =>
+        -- Reject it unless the public key of `aggregator` is in `pubkeys`.
         (rejectUnless (pubkeys.contains aggregator.pubkey)
           "aggregator is not a member of the committee").andThen fun _ =>
+        -- Reject it unless the selection proof signature is valid.
         (rejectUnless selected "invalid selection proof signature").andThen fun _ =>
+        -- Reject it unless the signature of the aggregator is valid.
         (rejectUnless signedByAggregator "invalid aggregator signature").andThen fun _ =>
+        -- Reject it unless the aggregate signature is valid.
         rejectUnless aggregate "invalid aggregate signature") := by
   unfold validateContributionAndProof
   simp only [clock, head, found, seats, members, selection, bySigner, participants, bind,
@@ -383,39 +436,45 @@ theorem validateContributionAndProof_eq
     ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
     apply_ite (Except.ok (ε := ForkChoiceError))]
 
-/-- Once its inputs are computed, a contribution is ignored exactly in three cases.
-
-Valid contributions for its slot, root and subcommittee cover its bits.
-
-Or its aggregator has a valid contribution for its slot and subcommittee already.
-
-Or its slot is not the current one. -/
+/-- Once its inputs are computed, a contribution is ignored exactly in three cases. -/
 theorem validateContributionAndProof_ignored
+    -- The clock gives `current`: whether it is in the slot of the contribution.
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The aggregator index names `aggregator` in `state`.
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
+    -- The sync committee that signs in the contribution slot, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
+    -- The public keys of the subcommittee of the contribution are `pubkeys`, in committee order.
     (members : getSyncSubcommitteePubkeys committee
       signed.message.contribution.subcommitteeIndex = .ok pubkeys)
+    -- The check of the selection proof of `aggregator` for the subcommittee gives `selected`.
     (selection : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
       signed.message.contribution.slot
       (SyncAggregatorSelectionData.mk signed.message.contribution.slot
         signed.message.contribution.subcommitteeIndex)
       aggregator.pubkey signed.message.selectionProof = .ok selected)
+    -- The check of the signature of the message by `aggregator` gives `signedByAggregator`.
     (bySigner : isValidSignatureAtSlot config checks state DOMAIN_CONTRIBUTION_AND_PROOF
       signed.message.contribution.slot signed.message aggregator.pubkey signed.signature =
         .ok signedByAggregator)
+    -- The check of the aggregate signature of the members whose bit is set gives `aggregate`.
     (participants : isValidContributionSignature config checks state pubkeys
       signed.message.contribution = .ok aggregate) :
+    -- The contribution is ignored for some reason exactly when one of the cases below holds.
     (∃ reason, validateContributionAndProof config checks seen store altair signed currentTimeMs =
         .ok (.ignore reason)) ↔
+      -- A valid contribution of its slot, root and subcommittee covers its bits.
       isNonStrictSuperset (seen.contributionBits
           (signed.message.contribution.slot, signed.message.contribution.beaconBlockRoot,
             signed.message.contribution.subcommitteeIndex))
           signed.message.contribution.aggregationBits.bits.toList = true ∨
+        -- Or a valid contribution of its aggregator, slot and subcommittee was already seen.
         (signed.message.contribution.slot, signed.message.aggregatorIndex,
           signed.message.contribution.subcommitteeIndex) ∈ seen.syncContributionAggregatorKeys ∨
+        -- Or the clock is not in its slot.
         current = false := by
   rw [validateContributionAndProof_eq clock head found seats members selection
     bySigner participants]
@@ -425,36 +484,57 @@ theorem validateContributionAndProof_ignored
 
 /-- Once its inputs are computed, a contribution is valid exactly when every check passes. -/
 theorem validateContributionAndProof_eq_accept
+    -- The clock gives `current`: whether it is in the slot of the contribution.
     (clock : store.isCurrentSlot config signed.message.contribution.slot currentTimeMs =
       .ok current)
+    -- The state after the head is `state`.
     (head : store.headState config = .ok state)
+    -- The aggregator index names `aggregator` in `state`.
     (found : state.validators.data[signed.message.aggregatorIndex.toNat]? = some aggregator)
+    -- The sync committee that signs in the contribution slot, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
+    -- The public keys of the subcommittee of the contribution are `pubkeys`, in committee order.
     (members : getSyncSubcommitteePubkeys committee
       signed.message.contribution.subcommitteeIndex = .ok pubkeys)
+    -- The check of the selection proof of `aggregator` for the subcommittee gives `selected`.
     (selection : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
       signed.message.contribution.slot
       (SyncAggregatorSelectionData.mk signed.message.contribution.slot
         signed.message.contribution.subcommitteeIndex)
       aggregator.pubkey signed.message.selectionProof = .ok selected)
+    -- The check of the signature of the message by `aggregator` gives `signedByAggregator`.
     (bySigner : isValidSignatureAtSlot config checks state DOMAIN_CONTRIBUTION_AND_PROOF
       signed.message.contribution.slot signed.message aggregator.pubkey signed.signature =
         .ok signedByAggregator)
+    -- The check of the aggregate signature of the members whose bit is set gives `aggregate`.
     (participants : isValidContributionSignature config checks state pubkeys
       signed.message.contribution = .ok aggregate) :
+    -- The contribution is accepted exactly when all the facts below hold.
     validateContributionAndProof config checks seen store altair signed currentTimeMs =
         .ok accept ↔
+      -- No valid contribution of its slot, root and subcommittee covers its bits.
       isNonStrictSuperset (seen.contributionBits
           (signed.message.contribution.slot, signed.message.contribution.beaconBlockRoot,
             signed.message.contribution.subcommitteeIndex))
           signed.message.contribution.aggregationBits.bits.toList = false ∧
+        -- No valid contribution of its aggregator, slot and subcommittee was seen yet.
         (signed.message.contribution.slot, signed.message.aggregatorIndex,
           signed.message.contribution.subcommitteeIndex) ∉ seen.syncContributionAggregatorKeys ∧
+        -- The clock is in its slot.
         current = true ∧
+        -- Its subcommittee index is less than the count of sync subnets.
         signed.message.contribution.subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT ∧
+        -- One of its bits at least is set.
         signed.message.contribution.aggregationBits.bits.toList.any id = true ∧
+        -- Its selection proof selects an aggregator.
         isSyncCommitteeAggregator preset signed.message.selectionProof = true ∧
-        aggregator.pubkey ∈ pubkeys ∧ selected = true ∧ signedByAggregator = true ∧
+        -- The public key of `aggregator` is in `pubkeys`.
+        aggregator.pubkey ∈ pubkeys ∧
+        -- The selection proof signature is valid.
+        selected = true ∧
+        -- The signature of the aggregator is valid.
+        signedByAggregator = true ∧
+        -- The aggregate signature is valid.
         aggregate = true := by
   rw [validateContributionAndProof_eq clock head found seats members selection
     bySigner participants]
