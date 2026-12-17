@@ -155,6 +155,16 @@ theorem epoch_le_of_slot_le (a b : Slot) (le : a.toNat ≤ b.toNat) :
   simp only [computeEpochAtSlot, UInt64.toNat_div]
   exact Nat.div_le_div_right le
 
+/-- A slot between two slots of one epoch is in that epoch. -/
+theorem epoch_eq_of_between {low middle high : Slot} (lower : low ≤ middle)
+    (upper : middle ≤ high)
+    (same : computeEpochAtSlot preset high = computeEpochAtSlot preset low) :
+    computeEpochAtSlot preset middle = computeEpochAtSlot preset low := by
+  have first := epoch_le_of_slot_le (preset := preset) _ _ (UInt64.le_iff_toNat_le.mp lower)
+  have second := epoch_le_of_slot_le (preset := preset) _ _ (UInt64.le_iff_toNat_le.mp upper)
+  rw [same] at second
+  exact UInt64.toNat_inj.mp (by omega)
+
 /-- The first slot of an epoch no later than a slot's epoch is no later than the slot. -/
 theorem computeStartSlotAtEpoch_le_of_epoch_le {epoch : Epoch} {boundary slot : Slot}
     (startOk : computeStartSlotAtEpoch preset epoch = .ok boundary)

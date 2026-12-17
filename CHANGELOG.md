@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest vote of an anchored epoch has the anchored block as its target and keeps its justified source (Part 1 of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  `link_of_anchored_duty` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root at the first slot of the epoch, after the anchor block, that covers every up-to-date honest head over a stretch, and no premise on the target of the vote.
+  `HonestVoteData.target_read_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/VoteDelivery.lean`) and `Store.Reachable.lookahead_history_ancestor_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) read the target from a head that is not the anchor block, with no held-root premise.
+  In `HonestVoteData.target_read_of_ne_anchor`, an anchor state no later than the first slot of the target epoch replaces the anchor at an epoch boundary.
+  `Store.Reachable.currentJustified_of_isAncestor` and `processSlots_currentJustified` (new, same file) keep the current justified checkpoint within an epoch.
+  `Store.Reachable.anchorSlot_le_of_blockState` and `Store.Reachable.anchorSlot_le` move from `BlockRuns.lean` to `BlockStates.lean`.
+  `epoch_eq_of_between` (new, `Consensus/Proofs/Time.lean`): a slot between two slots of one epoch is in that epoch.
+  No existing statement changes.
+
 - In Lean, Casper FFG accountable safety on the beacon chain stated for a fork, under caller assumptions: two validated runs from a shared state `x`, at Electra or later, that finalize conflicting checkpoints ([#6526](https://github.com/ethereum/EthLib/pull/6526)).
   `accountable_safety_slack_of_forked_runs` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) gives each branch its own weights and active sets, with no assumed run to each weight state; its caller bounds per branch are `RunWindowBounds` (new).
   The agreement of the branches on the active sets of the checkpoints that both weigh late, the order on blocks under which the finalized blocks conflict, the stake bound of each step, the churn caps, the charges, the rise, and the bounds on the slashed terms and the inherited exits stay caller assumptions; no fork discharges the conflict premise or the agreement yet.

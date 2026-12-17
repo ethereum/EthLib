@@ -30,37 +30,6 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- In a reachable store, each block state is at or after the anchor state. -/
-theorem Store.Reachable.anchorSlot_le_of_blockState
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {state : BeaconState preset fork} (found : store.blockStates[root]? = some state) :
-    anchorState.slot ≤ state.slot :=
-  reachable.blockState_induction reachable.blockStatesFromParents
-    (fun _ state => anchorState.slot ≤ state.slot) (fun _ _ => UInt64.le_refl _)
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ transition previous => by
-      obtain ⟨lower, atBlock⟩ := stateTransition_slot transition
-      exact UInt64.le_trans previous (UInt64.le_of_lt (atBlock ▸ lower)))
-    found
-
-/-- In a reachable store, each known block is at or after the anchor block.
-
-The anchor block must not be after the anchor state. -/
-theorem Store.Reachable.anchorSlot_le
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
-    anchorBlock.slot ≤ block.slot := by
-  obtain ⟨_, -, -, notAnchor⟩ := reachable.blockStatesFromParents found
-  by_cases same : block = anchorBlock
-  · rw [same]
-    exact UInt64.le_refl _
-  · obtain ⟨parentState, checks, engine, signed, -, message, parentFound, transition⟩ :=
-      notAnchor same
-    obtain ⟨lower, -⟩ := stateTransition_slot transition
-    rw [message] at lower
-    exact UInt64.le_trans anchorSlot (UInt64.le_trans
-      (reachable.anchorSlot_le_of_blockState parentFound) (UInt64.le_of_lt lower))
-
 /-- The ancestor traversal composes a relation along the block transitions of the store.
 
 The relation needs to hold only for the transitions run with an allowed setting of the checks. -/

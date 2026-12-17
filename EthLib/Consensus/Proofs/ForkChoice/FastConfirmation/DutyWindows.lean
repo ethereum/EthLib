@@ -106,6 +106,108 @@ public theorem signerHead_of_duty {anchor : Store preset fork}
   rw [Store.isAncestor_getHead_root signerHeadOk] at supports
   exact ⟨signerHead.root, supports, targetRead⟩
 
+/-- An honest duty in a stretch covered by a block at the first slot of its epoch votes its link. -/
+public theorem link_of_anchored_duty {anchor : Store preset fork}
+    -- The anchor store is the store of the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
+    {time : ℕ} (roots : HeldBlockStateRootsNonzero (e := e) time)
+    -- The root is covered over a stretch: it is an ancestor of every up-to-date honest head.
+    {root : Root} {first T : ℕ} (covers : HonestHeadsCover (e := e) root first T)
+    -- An honest validator signs a vote as its duty allows, inside the stretch and by `time`.
+    {v : ValidatorIndex} (honest : v ∈ J) {k : ℕ} {data : AttestationData}
+    (duty : MaySign config checks sources anchorState anchorBlock assignment genesisTimeMs v
+      (e.world k).time ((e.world k).view v) ((e.world k).state v) data)
+    (low : first ≤ (e.world k).time) (lt : (e.world k).time < T)
+    (bound : (e.world k).time ≤ time)
+    -- The slot of the vote lies in the epoch `epoch`.
+    {epoch : Epoch} {boundary : Slot} (inEpoch : computeEpochAtSlot preset data.slot = epoch)
+    -- The first slot of that epoch is `boundary`.
+    (boundaryOk : computeStartSlotAtEpoch preset epoch = .ok boundary)
+    -- That first slot is after the anchor block.
+    (afterAnchor : anchorBlock.slot < boundary)
+    -- The block that the voter's store holds at the root is at that first slot.
+    (atBoundary : ∀ block : BeaconBlock preset fork,
+      ((e.world k).state v).blocks[root]? = some block → block.slot = boundary) :
+    -- The target of the vote is the root at the epoch.
+    data.target = ⟨epoch, root⟩ ∧
+      -- Its source is the current justified checkpoint of the state of the root in that store.
+      ∃ rootState, ((e.world k).state v).blockStates[root]? = some rootState ∧
+        data.source = rootState.currentJustifiedCheckpoint := by
+  obtain ⟨_, -, -, -, current, honestData, -⟩ := duty
+  have reachable := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k v
+    honest
+  obtain ⟨head, block, headState, state, headOk, found, stored, advanced, dataOk⟩ := honestData
+  have stored' := Store.blockState_ok_iff.mp stored
+  obtain ⟨-, -, dataSlot, -, source, targetEpoch⟩ := getAttestationData_eq_ok_iff.mp dataOk
+  -- The voter's head is above the root, which sits at the first slot of the epoch.
+  have supports := covers (e.world k).time low lt v honest k head rfl current headOk
+  rw [Store.isAncestor_getHead_root headOk] at supports
+  obtain ⟨rootBlock, rootFound⟩ := Store.held_of_isAncestor supports
+  have rootSlot := atBoundary rootBlock rootFound
+  obtain ⟨headBlock, headFound, rootLe⟩ := Store.slot_le_of_isAncestor rootFound supports
+  rw [found, Option.some.injEq] at headFound
+  subst headBlock
+  -- So the head block is not the anchor block, and its state is at its slot.
+  have notAnchor : block ≠ anchorBlock := by
+    rintro rfl
+    exact UInt64.lt_irrefl _ (UInt64.lt_of_lt_of_le afterAnchor (rootSlot ▸ rootLe))
+  have headSlot := reachable.blockState_slot_eq anchorSlot found stored'
+  -- The vote is at the slot of the advanced state, at or after the head state.
+  have headLe : headState.slot ≤ state.slot := by
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
+    · have bounds := processSlots_slot slotsOk
+      exact UInt64.le_of_lt (bounds.2 ▸ bounds.1)
+    · exact UInt64.le_refl _
+  -- The first slot of the epoch is in the epoch, and so is every slot up to the vote.
+  have boundaryEpoch : computeEpochAtSlot preset boundary = epoch := by
+    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with zero | positive
+    · have empty : preset.SLOTS_PER_EPOCH = 0 := UInt64.toNat_inj.mp zero
+      simp [← inEpoch, computeEpochAtSlot, empty]
+    · exact computeEpochAtSlot_computeStartSlotAtEpoch (UInt64.lt_iff_toNat_lt.mpr positive)
+        boundaryOk
+  have headEpoch := (epoch_eq_of_between (headSlot ▸ rootSlot ▸ rootLe)
+    (dataSlot ▸ headLe) (by rw [inEpoch, boundaryEpoch])).trans boundaryEpoch
+  -- The vote targets the epoch, and the head reads the root as its checkpoint block there.
+  have epochEq : data.target.epoch = epoch := by
+    rw [targetEpoch, ← inEpoch, dataSlot]
+    rfl
+  obtain ⟨head', headOk', read⟩ := HonestVoteData.target_read_of_ne_anchor reachable anchorSlot
+    (roots v honest k bound)
+    ⟨head, block, headState, state, headOk, found, stored, advanced, dataOk⟩
+    -- The first slot of the target epoch is after the anchor.
+    (fun first firstOk => by
+      rw [epochEq, boundaryOk, Except.ok.injEq] at firstOk
+      exact firstOk ▸ anchorSlot ▸ UInt64.le_of_lt afterAnchor)
+    fun head'' block' headOk'' found' => by
+      rw [headOk, Except.ok.injEq] at headOk''
+      subst head''
+      rw [found, Option.some.injEq] at found'
+      exact found' ▸ notAnchor
+  rw [headOk, Except.ok.injEq] at headOk'
+  subst head'
+  have selfRead : ((e.world k).state v).getCheckpointBlock root epoch = .ok root := by
+    simp [Store.getCheckpointBlock, boundaryOk, Store.getAncestor_of_le rootFound
+      (UInt64.le_of_eq rootSlot), Except.mapError, bind, Except.bind, pure, Except.pure]
+  have headRead := Store.getCheckpointBlock_of_isAncestor rootFound supports boundaryOk
+    (UInt64.le_of_eq rootSlot.symm) selfRead
+  rw [epochEq, headRead, Except.ok.injEq] at read
+  refine ⟨by rw [← epochEq, read], ?_⟩
+  -- The source is kept from the root state to the head state, and on to the vote's slot.
+  obtain ⟨rootState, rootStored, -⟩ := reachable.blockStatesFromParents rootFound
+  refine ⟨rootState, rootStored, ?_⟩
+  have kept : state.currentJustifiedCheckpoint = headState.currentJustifiedCheckpoint := by
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
+    · exact processSlots_currentJustified slotsOk (by rw [inEpoch, headEpoch])
+    · rfl
+  rw [source, kept, reachable.currentJustified_of_isAncestor (UInt64.le_of_eq anchorSlot)
+    rootFound found rootStored stored' supports
+    (by rw [← headSlot, headEpoch, rootSlot, boundaryEpoch])]
+
 /-- A store's justified checkpoint descends from a root, given an honest duty vote for it.
 
 Otherwise two honest stores collide on a block. -/
