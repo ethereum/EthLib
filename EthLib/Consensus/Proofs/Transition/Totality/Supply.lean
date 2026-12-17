@@ -112,18 +112,15 @@ private theorem balanceSum_eq_sum_range (state : BeaconState preset fork) :
   · intro i first second
     simp [Array.getElem?_eq_getElem (by simpa using first)]
 
-/-- After the update of the effective balances, their sum is at most a multiple of the balances.
-
-The multiple is the hysteresis quotient over that quotient less the downward multiplier.
-
-It says something only when the downward multiplier is below the quotient.
-
-The balances and the registry must have the same size. -/
-theorem processEffectiveBalanceUpdates_effectiveBalanceSum_le (matched : BalancesMatch state)
-    -- Each effective balance before the update must be a whole number of increments.
+/-- After the update of the effective balances, their sum is at most a multiple of the balances. -/
+theorem processEffectiveBalanceUpdates_effectiveBalanceSum_le
+    -- The balances and the registry have the same size.
+    (matched : BalancesMatch state)
+    -- Each effective balance before the update is a whole number of increments.
     (aligned : EffectiveBalancesAligned state)
+    -- The update of the effective balances takes `state` to `after`.
     (computed : processEffectiveBalanceUpdates state = .ok after) :
-    -- On mainnet the multiple is 4/3.
+    -- The multiple is the quotient over the quotient less the downward multiplier, 4/3 on mainnet.
     effectiveBalanceSum after *
         (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
       balanceSum after * preset.HYSTERESIS_QUOTIENT.toNat := by
@@ -206,21 +203,23 @@ private theorem getBaseRewardPerIncrement_eq
       divChecked, nonzero, ite_false, Except.mapError]
   exact ⟨_, computed, toNat_getBaseRewardPerIncrement computed⟩
 
-/-- Two states with the same registry, slot and flags have the same reads of the rewards.
-
-These are the total active balance, the total balance of indices and the participating indices.
-
-The previous epoch is the same too.
-
-From Altair, they read the flags of both recent epochs. -/
-theorem rewardReads_congr {other : BeaconState preset fork}
+/-- Two states with the same registry, slot and flags have the same reads of the rewards. -/
+theorem rewardReads_congr
+    -- Another state of the fork.
+    {other : BeaconState preset fork}
+    -- It has the registry and the slot of `state`.
     (validators : other.validators = state.validators) (slot : other.slot = state.slot)
+    -- It has the flags of both recent epochs of `state`, which the reads use from Altair.
     (previous : other.previousEpochParticipation = state.previousEpochParticipation)
     (current : other.currentEpochParticipation = state.currentEpochParticipation) :
+    -- The total active balance is the same.
     getTotalActiveBalance other = getTotalActiveBalance state ∧
+      -- The total balance of any indices is the same.
       (∀ indices, getTotalBalance other indices = getTotalBalance state indices) ∧
+      -- The unslashed participating indices of any flag and epoch are the same.
       (∀ altair flagIndex epoch, getUnslashedParticipatingIndices other altair flagIndex epoch =
         getUnslashedParticipatingIndices state altair flagIndex epoch) ∧
+      -- The previous epoch is the same.
       getPreviousEpoch other = getPreviousEpoch state := by
   refine ⟨?_, fun indices => ?_, fun altair flagIndex epoch => ?_, ?_⟩
   · simp only [getTotalActiveBalance, getActiveValidatorIndicesChecked, getTotalBalance,
@@ -360,35 +359,37 @@ theorem deltasRaise_supply :
     simp only [same]
     omega
 
-/-- From Altair, the first three steps of the epoch raise a measure by at most the issuance bound.
-
-The measure reads only the registry, the balances and the queue.
-
-The deltas raise it by at most their rewards.
-
-They are justification and finalization, the update of the inactivity scores, and the rewards.
-
-The bound reads the active balance of the state before the epoch. -/
-theorem measure_le_of_head {config : Config} {checks : SignatureChecks}
-    {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+/-- From Altair, the first three epoch steps raise a measure by at most the issuance bound. -/
+theorem measure_le_of_head
+    -- A configuration, the signature checks, and a measure of states.
+    {config : Config} {checks : SignatureChecks}
+    {measure : BeaconState preset fork → Nat}
+    -- The deltas raise the measure by at most their rewards.
+    (raise : DeltasRaise measure)
+    -- The measure reads only the registry, the balances and the queue.
     (reads : ReadsSupply measure)
-    -- The registry must be within its limit.
+    -- The fork is Altair or later, and the registry is within its limit.
     (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
-    -- The increment must be positive.
+    -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-    -- The base reward must fit.
+    -- The base reward of one increment fits.
     (perIncrement :
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The total active balance of the state before the epoch succeeds with `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The balance that set each flag in the previous epoch.
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- For each flag, the unslashed participating indices and their total balance succeed.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
-    -- No flag of the previous epoch may have been set by more balance than is active.
+    -- No flag of the previous epoch was set by more balance than is active.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    -- Justification and finalization, the update of the scores and the rewards reach `after`.
     (trace : EpochTrace (action config checks) [.justification, .inactivity, .rewards]
       state after) :
+    -- The measure rises by at most the issuance bound at the total active balance.
     measure after ≤ measure state + preset.epochIssuance total.toNat := by
   obtain _ | ⟨justifiedOk, trace⟩ := trace
   obtain _ | ⟨scoredOk, trace⟩ := trace
@@ -445,29 +446,32 @@ theorem measure_le_of_head {config : Config} {checks : SignatureChecks}
       ((field _ fun _ => rfl).trans kept1.2)
   omega
 
-/-- From Altair, the first three steps of the epoch raise the supply by at most the issuance bound.
-
-They are justification and finalization, the update of the inactivity scores, and the rewards.
-
-The bound reads the active balance of the state before the epoch. -/
-theorem supply_le_of_head {config : Config} {checks : SignatureChecks}
-    -- The registry must be within its limit.
+/-- From Altair, the first three epoch steps raise the supply by at most the issuance bound. -/
+theorem supply_le_of_head
+    -- A configuration and the signature checks.
+    {config : Config} {checks : SignatureChecks}
+    -- The fork is Altair or later, and the registry is within its limit.
     (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
-    -- The increment must be positive.
+    -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-    -- The base reward must fit.
+    -- The base reward of one increment fits.
     (perIncrement :
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The total active balance of the state before the epoch succeeds with `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The balance that set each flag in the previous epoch.
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- For each flag, the unslashed participating indices and their total balance succeed.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
-    -- No flag of the previous epoch may have been set by more balance than is active.
+    -- No flag of the previous epoch was set by more balance than is active.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    -- Justification and finalization, the update of the scores and the rewards reach `after`.
     (trace : EpochTrace (action config checks) [.justification, .inactivity, .rewards]
       state after) :
+    -- The balances plus the pending deposits rise by at most the issuance bound at that total.
     balanceSum after + pendingDepositSum after ≤
       balanceSum state + pendingDepositSum state + preset.epochIssuance total.toNat :=
   measure_le_of_head deltasRaise_supply readsSupply_supply altair within increment perIncrement
@@ -537,28 +541,31 @@ theorem processPendingConsolidations_effectiveSupply_eq {electra : .pectra ≤ f
   exact ⟨by unfold effectiveBalanceSum; rw [validators],
     pendingDepositSum_eq_of_pendingDeposits pending⟩
 
-/-- From Altair, the epoch transition raises the supply by at most the issuance bound.
-
-The supply is the sum of the balances and of the amounts of the pending deposits.
-
-The bound reads the active balance of the state before the epoch. -/
-theorem processEpoch_supply_le {config : Config} {checks : SignatureChecks}
-    -- The registry must be within its limit.
+/-- From Altair, the epoch transition raises the supply by at most the issuance bound. -/
+theorem processEpoch_supply_le
+    -- A configuration and the signature checks.
+    {config : Config} {checks : SignatureChecks}
+    -- The fork is Altair or later, and the registry is within its limit.
     (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
-    -- The increment must be positive.
+    -- The increment is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-    -- The base reward must fit.
+    -- The base reward of one increment fits.
     (perIncrement :
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The total active balance of the state before the epoch succeeds with `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The balance that set each flag in the previous epoch.
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- For each flag, the unslashed participating indices and their total balance succeed.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
-    -- No flag of the previous epoch may have been set by more balance than is active.
+    -- No flag of the previous epoch was set by more balance than is active.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    -- The epoch transition takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- The supply, the balances plus the pending deposits, rises by at most the issuance bound.
     balanceSum after + pendingDepositSum after ≤
       balanceSum state + pendingDepositSum state + preset.epochIssuance total.toNat := by
   obtain ⟨scored, middle, head, rewardedOk, tail⟩ := processEpoch_cut .rewards computed
@@ -571,18 +578,24 @@ theorem processEpoch_supply_le {config : Config} {checks : SignatureChecks}
   have lowered := supply_le_of_tail altair tail
   omega
 
-/-- From Altair, when no flag is set, no flag has more participating balance than is active.
-
-A run of slots without blocks sets no flag, so these hypotheses hold from its third epoch on. -/
-theorem participatingBalance_le_of_unset (altair : .altair ≤ fork) {flagIndex : UInt64}
-    -- Both lists of flags are read, since in the first epoch the previous epoch is the current one.
+/-- From Altair, when no flag is set, no flag has more participating balance than is active. -/
+theorem participatingBalance_le_of_unset
+    -- The fork is Altair or later, and a flag index.
+    (altair : .altair ≤ fork) {flagIndex : UInt64}
+    -- No flag of the previous epoch is set.
     (previousUnset : ∀ flags ∈ (state.previousEpochParticipation altair).data, flags = 0)
+    -- No flag of the current epoch is set, as in the first epoch the previous one is the current.
     (currentUnset : ∀ flags ∈ (state.currentEpochParticipation altair).data, flags = 0)
+    -- The participating indices, their balance and the total active balance.
     {indices : List ValidatorIndex} {participatingBalance total : Gwei}
+    -- The unslashed participating indices of the flag in the previous epoch are `indices`.
     (listed : getUnslashedParticipatingIndices state altair flagIndex (getPreviousEpoch state) =
       .ok indices)
+    -- Their total balance is `participatingBalance`.
     (weighed : getTotalBalance state indices = .ok participatingBalance)
+    -- The total active balance is `total`.
     (active : getTotalActiveBalance state = .ok total) :
+    -- The participating balance is at most the total active balance.
     participatingBalance ≤ total := by
   -- Without a flag set, no validator participates.
   have empty : indices = [] := by

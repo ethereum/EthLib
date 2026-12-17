@@ -89,24 +89,36 @@ structure UpgradeFrame (config : Config) {fork post : Fork} (pre : BeaconState p
   -- When each position of the registry fits a 64-bit index before it, each does after it.
   registryIndexable : pre.RegistryIndexable → after.RegistryIndexable
 
-/-- An upgrade that carries the registry and both lists of flags as the same sequences.
-
-It also keeps the number of balances.
-
-The starts of both sweeps and the queue of partial withdrawals must stay inside their registries.
--/
-theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset fork}
-    {after : BeaconState preset post} (forward : fork ≤ post) (slot : after.slot = pre.slot)
+/-- An upgrade that carries the registry and both lists of flags as the same sequences. -/
+theorem UpgradeFrame.of_carried
+    -- The forks before and after, and the states before and after the upgrade.
+    {fork post : Fork} {pre : BeaconState preset fork}
+    {after : BeaconState preset post}
+    -- The fork after is no earlier than the fork before.
+    (forward : fork ≤ post)
+    -- The slot stays.
+    (slot : after.slot = pre.slot)
+    -- The finalized checkpoint stays.
     (finalized : after.finalizedCheckpoint = pre.finalizedCheckpoint)
+    -- The previous justified checkpoint stays.
     (previousJustified : after.previousJustifiedCheckpoint = pre.previousJustifiedCheckpoint)
+    -- The current justified checkpoint stays.
     (currentJustified : after.currentJustifiedCheckpoint = pre.currentJustifiedCheckpoint)
+    -- The justification bits stay.
     (justificationBits : after.justificationBits = pre.justificationBits)
+    -- The roots of the recent blocks stay.
     (blockRoots : after.blockRoots = pre.blockRoots)
+    -- The root of the genesis validators stays.
     (genesisValidatorsRoot : after.genesisValidatorsRoot = pre.genesisValidatorsRoot)
+    -- The new previous version is the current version before.
     (previousVersion : after.forkVersions.previousVersion = pre.forkVersions.currentVersion)
+    -- The new current version is that of the fork after.
     (currentVersion : after.forkVersions.currentVersion = config.forkVersion post)
+    -- The registry stays as the same sequence.
     (validators : after.validators.data = pre.validators.data)
+    -- The number of balances stays.
     (balances : after.balances.data.size = pre.balances.data.size)
+    -- From Altair, both lists of flags stay as the same sequences.
     (participation : ∀ (altair : .altair ≤ fork) (current : Bool),
       (recentParticipation after (Nat.le_trans altair forward) current).data =
         (recentParticipation pre altair current).data)
@@ -122,6 +134,7 @@ theorem UpgradeFrame.of_carried {fork post : Fork} {pre : BeaconState preset for
     (partialWithdrawals : ∀ electra : .pectra ≤ post,
       (after.pendingPartialWithdrawals electra).data =
         if early : .pectra ≤ fork then (pre.pendingPartialWithdrawals early).data else #[]) :
+    -- The step from `pre` to `after` keeps the frame of an upgrade.
     UpgradeFrame config pre after where
   forward := forward
   slot := slot
@@ -229,30 +242,44 @@ theorem UpgradeFrame.invariant {fork post : Fork} {pre : BeaconState preset fork
 
 /-! ## The upgrades -/
 
-/-- An upgrade before Gloas carries the registry, the balances, the slot and the checkpoints.
-
-The fork version moves to that of the later fork at the current epoch. -/
-theorem carryFields_spec {fork post : Fork} (pre : BeaconState preset fork)
+/-- An upgrade before Gloas carries the registry, the balances, the slot and the checkpoints. -/
+theorem carryFields_spec
+    -- The forks before and after, and the state before.
+    {fork post : Fork} (pre : BeaconState preset fork)
+    -- The fork after is later, and before Gloas.
     (upgrade : fork < post) (before : post < .glamsterdam) :
+    -- The registry stays.
     (carryFields config post pre upgrade before).validators.data = pre.validators.data ∧
+      -- The balances stay.
       (carryFields config post pre upgrade before).balances.data = pre.balances.data ∧
+      -- The slot stays.
       (carryFields config post pre upgrade before).slot = pre.slot ∧
+      -- The finalized checkpoint stays.
       (carryFields config post pre upgrade before).finalizedCheckpoint =
         pre.finalizedCheckpoint ∧
+      -- The current justified checkpoint stays.
       (carryFields config post pre upgrade before).currentJustifiedCheckpoint =
         pre.currentJustifiedCheckpoint ∧
+      -- The fork version moves to that of the later fork at the current epoch.
       (carryFields config post pre upgrade before).forkVersions =
         ⟨pre.forkVersions.currentVersion, config.forkVersion post, getCurrentEpoch pre⟩ :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- An upgrade from Phase 0 gives each validator zero flags and a zero inactivity score. -/
-theorem carryFields_of_lt_altair {fork post : Fork} (pre : BeaconState preset fork)
-    (upgrade : fork < post) (before : post < .glamsterdam) (phase0 : fork < .altair)
-    (altair : .altair ≤ post) :
+theorem carryFields_of_lt_altair
+    -- The forks before and after, and the state before.
+    {fork post : Fork} (pre : BeaconState preset fork)
+    -- The fork after is later, and before Gloas.
+    (upgrade : fork < post) (before : post < .glamsterdam)
+    -- The fork before is Phase 0, and the fork after is Altair or later.
+    (phase0 : fork < .altair) (altair : .altair ≤ post) :
+    -- Each validator has zero flags in the previous epoch.
     ((carryFields config post pre upgrade before).previousEpochParticipation altair).data =
         Array.replicate pre.validators.data.size 0 ∧
+      -- Each validator has zero flags in the current epoch.
       ((carryFields config post pre upgrade before).currentEpochParticipation altair).data =
         Array.replicate pre.validators.data.size 0 ∧
+      -- Each validator has a zero inactivity score.
       ((carryFields config post pre upgrade before).inactivityScores altair).data =
         Array.replicate pre.validators.data.size 0 := by
   have early : ¬Fork.altair ≤ fork := Nat.not_le_of_lt phase0
@@ -312,14 +339,25 @@ theorem upgradeToAltair_ok {pre : BeaconState preset .phase0}
   rw [← Array.foldlM_toList] at folded
   exact ⟨middle, folded, _, rfl⟩
 
-private theorem upgradeToAltair_frame_spec {pre : BeaconState preset .phase0}
-    {after : BeaconState preset .altair} (computed : upgradeToAltair config pre = .ok after) :
+private theorem upgradeToAltair_frame_spec
+    -- The Phase 0 state before and the Altair state after.
+    {pre : BeaconState preset .phase0} {after : BeaconState preset .altair}
+    -- The upgrade to Altair takes `pre` to `after`.
+    (computed : upgradeToAltair config pre = .ok after) :
+    -- The upgrade keeps the frame of an upgrade.
     UpgradeFrame config pre after ∧
-    after.validators.data = pre.validators.data ∧ after.balances.data = pre.balances.data ∧
+      -- The registry stays.
+      after.validators.data = pre.validators.data ∧
+      -- The balances stay.
+      after.balances.data = pre.balances.data ∧
+      -- Each list of flags has one entry for each validator.
       (after.previousEpochParticipation (by decide)).data.size = pre.validators.data.size ∧
       (after.currentEpochParticipation (by decide)).data.size = pre.validators.data.size ∧
+      -- The inactivity scores have one entry for each validator.
       (after.inactivityScores (by decide)).data.size = pre.validators.data.size ∧
+      -- Both sync committees are the same committee.
       after.currentSyncCommittee (by decide) = after.nextSyncCommittee (by decide) ∧
+      -- The fork version moves to Altair at the current epoch.
       after.forkVersions =
         ⟨pre.forkVersions.currentVersion, config.ALTAIR_FORK_VERSION, getCurrentEpoch pre⟩ := by
   obtain ⟨_, folded, _, rfl⟩ := upgradeToAltair_ok computed
@@ -337,18 +375,24 @@ private theorem upgradeToAltair_frame_spec {pre : BeaconState preset .phase0}
   · show (_ : InactivityScores preset .altair).data.size = _
     rw [scores, Array.size_replicate]
 
-/-- The upgrade to Altair keeps the registry and the balances.
-
-Each list of flags and of inactivity scores has one entry for each validator.
-
-Both sync committees are the same committee, and the fork version moves to Altair. -/
-theorem upgradeToAltair_spec {pre : BeaconState preset .phase0}
-    {after : BeaconState preset .altair} (computed : upgradeToAltair config pre = .ok after) :
-    after.validators.data = pre.validators.data ∧ after.balances.data = pre.balances.data ∧
+/-- The upgrade to Altair keeps the registry and the balances. -/
+theorem upgradeToAltair_spec
+    -- The Phase 0 state before and the Altair state after.
+    {pre : BeaconState preset .phase0} {after : BeaconState preset .altair}
+    -- The upgrade to Altair takes `pre` to `after`.
+    (computed : upgradeToAltair config pre = .ok after) :
+    -- The registry stays.
+    after.validators.data = pre.validators.data ∧
+      -- The balances stay.
+      after.balances.data = pre.balances.data ∧
+      -- Each list of flags has one entry for each validator.
       (after.previousEpochParticipation (by decide)).data.size = pre.validators.data.size ∧
       (after.currentEpochParticipation (by decide)).data.size = pre.validators.data.size ∧
+      -- The inactivity scores have one entry for each validator.
       (after.inactivityScores (by decide)).data.size = pre.validators.data.size ∧
+      -- Both sync committees are the same committee.
       after.currentSyncCommittee (by decide) = after.nextSyncCommittee (by decide) ∧
+      -- The fork version moves to Altair at the current epoch.
       after.forkVersions =
         ⟨pre.forkVersions.currentVersion, config.ALTAIR_FORK_VERSION, getCurrentEpoch pre⟩ :=
   (upgradeToAltair_frame_spec computed).2
@@ -387,14 +431,20 @@ theorem electraKept_queuePreActivation {fork : Fork} {state after : BeaconState 
   exact ⟨sizes₁.trans (sizes₂.trans ⟨rfl, rfl⟩), rfl, rfl, flags⟩
 
 /-- A successful queueing of a compounding excess takes one of two paths. -/
-theorem queueCompoundingExcess_cases {fork : Fork} {state after : BeaconState preset fork}
+theorem queueCompoundingExcess_cases
+    -- A fork, and the states before and after.
+    {fork : Fork} {state after : BeaconState preset fork}
+    -- From Electra, a position of the registry.
     {electra : .pectra ≤ fork} {index : Nat}
+    -- Queueing the compounding excess at `index` takes `state` to `after`.
     (computed : queueCompoundingExcess state electra index = .ok after) :
     -- The state is kept.
     after = state ∨
-      -- The index names a validator with compounding credentials, and its excess is queued.
+      -- Or the index names a validator.
       ∃ validator, state.validators.data[index]? = some validator ∧
+        -- That validator has compounding credentials.
         hasCompoundingWithdrawalCredential validator = true ∧
+        -- And its excess balance is queued.
         queueExcessActiveBalance state electra index.toUInt64 = .ok after := by
   unfold queueCompoundingExcess at computed
   split at computed
@@ -464,12 +514,20 @@ theorem frame_queueCompoundingExcess {fork : Fork} {state after : BeaconState pr
     BlockFrame state after :=
   blockEpochFrameLaws.queueCompoundingExcess (fun frame _ => frame) computed
 
-private theorem upgradeToElectra_frame_spec {pre : BeaconState preset .dencun}
-    {after : BeaconState preset .pectra} (computed : upgradeToElectra config pre = .ok after) :
+private theorem upgradeToElectra_frame_spec
+    -- The Deneb state before and the Electra state after.
+    {pre : BeaconState preset .dencun} {after : BeaconState preset .pectra}
+    -- The upgrade to Electra takes `pre` to `after`.
+    (computed : upgradeToElectra config pre = .ok after) :
+    -- The upgrade keeps the frame of an upgrade.
     UpgradeFrame config pre after ∧
-    after.validators.data.size = pre.validators.data.size ∧
+      -- The number of validators stays.
+      after.validators.data.size = pre.validators.data.size ∧
+      -- The number of balances stays.
       after.balances.data.size = pre.balances.data.size ∧
+      -- The start index of the deposit requests is unset.
       after.depositRequestsStartIndex (by decide) = UNSET_DEPOSIT_REQUESTS_START_INDEX ∧
+      -- The fork version moves to Electra at the current epoch.
       after.forkVersions =
         ⟨pre.forkVersions.currentVersion, config.ELECTRA_FORK_VERSION, getCurrentEpoch pre⟩ := by
   simp only [upgradeToElectra, bind_ok_iff] at computed
@@ -530,49 +588,65 @@ theorem upgradeToFulu_spec {pre : BeaconState preset .pectra}
   (upgradeToFulu_frame_spec computed).2
 
 /-- The upgrade carries the registry, the balances and the queues as the same sequences. -/
-theorem upgradeGloasFields_lists (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+theorem upgradeGloasFields_lists
+    -- The Fulu state before, and the root of the execution requests.
+    (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+    -- The registry stays.
     (upgradeGloasFields config pre requestsRoot).validators.data = pre.validators.data ∧
+      -- The balances stay.
       (upgradeGloasFields config pre requestsRoot).balances.data = pre.balances.data ∧
+      -- The queue of pending deposits stays.
       ((upgradeGloasFields config pre requestsRoot).pendingDeposits (by decide)).data =
         (pre.pendingDeposits (by decide)).data ∧
+      -- The queue of pending partial withdrawals stays.
       ((upgradeGloasFields config pre requestsRoot).pendingPartialWithdrawals (by decide)).data =
         (pre.pendingPartialWithdrawals (by decide)).data ∧
+      -- The queue of pending consolidations stays.
       ((upgradeGloasFields config pre requestsRoot).pendingConsolidations (by decide)).data =
         (pre.pendingConsolidations (by decide)).data ∧
+      -- The lookahead of proposers stays.
       (upgradeGloasFields config pre requestsRoot).proposerLookahead (by decide) =
         pre.proposerLookahead (by decide) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The latest block hash and the latest bid's block hash are the latest payload's hash.
-
-The fork version moves to Gloas at the current epoch, and the Fulu version becomes the previous one.
--/
-theorem upgradeGloasFields_payload (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+/-- The latest block hash and the latest bid's block hash are the latest payload's hash. -/
+theorem upgradeGloasFields_payload
+    -- The Fulu state before, and the root of the execution requests.
+    (pre : BeaconState preset .fusaka) (requestsRoot : Root) :
+    -- The latest block hash is that of the latest payload.
     (upgradeGloasFields config pre requestsRoot).latestBlockHash (by decide) =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
+      -- The block hash of the latest bid is that of the latest payload.
       ((upgradeGloasFields config pre requestsRoot).latestExecutionPayloadBid
         (by decide)).blockHash =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
+      -- The version moves to Gloas at the current epoch, and the Fulu version becomes previous.
       (upgradeGloasFields config pre requestsRoot).forkVersions =
         ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ :=
   ⟨rfl, rfl, rfl⟩
 
-/-- One pending deposit stays in the queue, funds a builder with its amount, or is dropped.
-
-It is dropped only when it has builder credentials and an invalid signature.
-
-Every field of the state but the builders stays. -/
-theorem onboardDeposit_cases {validatorKeys : List BLSPubkey}
+/-- One pending deposit stays in the queue, funds a builder with its amount, or is dropped. -/
+theorem onboardDeposit_cases
+    -- The keys of the validators.
+    {validatorKeys : List BLSPubkey}
+    -- The Gloas states before and after, the deposits kept before and after, and a deposit.
     {state after : BeaconState preset .glamsterdam} {kept kept' : Array PendingDeposit}
     {deposit : PendingDeposit}
+    -- The onboarding of the deposit takes `(state, kept)` to `(after, kept')`.
     (computed : onboardDeposit config checks validatorKeys (state, kept) deposit =
       .ok (after, kept')) :
+    -- The state stays, and the deposit stays in the queue.
     (after = state ∧ kept' = kept.push deposit) ∨
+      -- Or the deposit leaves the queue, and the builder balances rise by its amount.
       (kept' = kept ∧ builderBalanceSum after (by decide) =
         builderBalanceSum state (by decide) + deposit.amount.toNat ∧
+        -- Every field of the state but the builders stays.
         ∃ builders, after = { state with builders := builders }) ∨
+      -- Or the state stays and the deposit is dropped.
       (after = state ∧ kept' = kept ∧
+        -- It is dropped only when it has builder credentials.
         isBuilderWithdrawalCredential deposit.withdrawalCredentials = true ∧
+        -- And an invalid signature.
         isValidDepositSignature config checks deposit.pubkey deposit.withdrawalCredentials
           deposit.amount deposit.signature = .ok false) := by
   dsimp only [onboardDeposit] at computed
@@ -628,15 +702,19 @@ theorem onboardDeposit_of_not_builder_credential {validatorKeys : List BLSPubkey
       .ok (state, kept.push deposit) := by
   simp [onboardDeposit, plain, pure, Except.pure]
 
-/-- A fold of the onboarding over some pending deposits changes only the builders of the state.
-
-The builder balances and the queue then hold at most their value plus the deposits folded. -/
-theorem foldlM_onboardDeposit {validatorKeys : List BLSPubkey} :
+/-- A fold of the onboarding over some pending deposits changes only the builders of the state. -/
+theorem foldlM_onboardDeposit
+    -- The keys of the validators.
+    {validatorKeys : List BLSPubkey} :
+    -- For some deposits, the Gloas states before and after, and the deposits kept.
     ∀ {deposits : List PendingDeposit} {state after : BeaconState preset .glamsterdam}
       {kept kept' : Array PendingDeposit},
+      -- The onboarding of the deposits takes `(state, kept)` to `(after, kept')`.
       deposits.foldlM (onboardDeposit config checks validatorKeys) (state, kept) =
           .ok (after, kept') →
+      -- Every field of the state but the builders stays.
       (∃ builders, after = { state with builders := builders }) ∧
+        -- The builder balances and the kept deposits rise by at most the deposits folded.
         builderBalanceSum after (by decide) + pendingAmount kept'.toList ≤
           builderBalanceSum state (by decide) + pendingAmount kept.toList +
             pendingAmount deposits := by
@@ -764,13 +842,16 @@ theorem onboardBuildersFromPendingDeposits_sublist {state after : BeaconState pr
   obtain ⟨stayed, eq, sub⟩ := foldlM_onboardDeposit_sublist foldedOk
   simpa [eq] using sub
 
-/-- The onboarding changes only the builders and the queue of pending deposits.
-
-The builder balances and the queue together hold at most the value they held before. -/
-theorem onboardBuildersFromPendingDeposits_spec {state after : BeaconState preset .glamsterdam}
+/-- The onboarding changes only the builders and the queue of pending deposits. -/
+theorem onboardBuildersFromPendingDeposits_spec
+    -- The Gloas states before and after.
+    {state after : BeaconState preset .glamsterdam}
+    -- The onboarding of the builders takes `state` to `after`.
     (computed : onboardBuildersFromPendingDeposits config checks state = .ok after) :
+    -- Every field but the builders and the queue of pending deposits stays.
     (∃ builders pendingDeposits,
         after = { state with builders := builders, pendingDeposits := pendingDeposits }) ∧
+      -- The builder balances and the queue together hold at most what they held before.
       builderBalanceSum after (by decide) +
           pendingAmount ((after.pendingDeposits (by decide)).data.toList) ≤
         builderBalanceSum state (by decide) +
@@ -784,15 +865,25 @@ theorem onboardBuildersFromPendingDeposits_spec {state after : BeaconState prese
   simp only [builderBalanceSum, pendingAmount] at bound ⊢
   simpa using bound
 
-private theorem upgradeToGloas_frame_spec {pre : BeaconState preset .fusaka}
+private theorem upgradeToGloas_frame_spec
+    -- The Fulu state before and the Gloas state after.
+    {pre : BeaconState preset .fusaka}
     {after : BeaconState preset .glamsterdam}
+    -- The upgrade to Gloas takes `pre` to `after`.
     (computed : upgradeToGloas config checks pre = .ok after) :
+    -- The upgrade keeps the frame of an upgrade.
     UpgradeFrame config pre after ∧
-    after.validators.data = pre.validators.data ∧ after.balances.data = pre.balances.data ∧
+      -- The registry stays.
+      after.validators.data = pre.validators.data ∧
+      -- The balances stay.
+      after.balances.data = pre.balances.data ∧
+      -- The latest block hash is the hash of the latest payload.
       after.latestBlockHash (by decide) =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
+      -- The block hash of the latest bid is the hash of the latest payload.
       (after.latestExecutionPayloadBid (by decide)).blockHash =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
+      -- The fork version moves to Gloas at the current epoch.
       after.forkVersions =
         ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ := by
   unfold upgradeToGloas at computed
@@ -803,18 +894,24 @@ private theorem upgradeToGloas_frame_spec {pre : BeaconState preset .fusaka}
   exact UpgradeFrame.of_carried (by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ current => by cases current <;> rfl) (fun _ => rfl) (fun _ => .inl rfl) fun _ => rfl
 
-/-- The upgrade of a Fulu state keeps its registry and balances, and the hash of its payload.
-
-The latest block hash and the latest bid's block hash are both the hash of the latest payload.
--/
-theorem upgradeToGloas_spec {pre : BeaconState preset .fusaka}
+/-- The upgrade of a Fulu state keeps its registry and balances, and the hash of its payload. -/
+theorem upgradeToGloas_spec
+    -- The Fulu state before and the Gloas state after.
+    {pre : BeaconState preset .fusaka}
     {after : BeaconState preset .glamsterdam}
+    -- The upgrade to Gloas takes `pre` to `after`.
     (computed : upgradeToGloas config checks pre = .ok after) :
-    after.validators.data = pre.validators.data ∧ after.balances.data = pre.balances.data ∧
+    -- The registry stays.
+    after.validators.data = pre.validators.data ∧
+      -- The balances stay.
+      after.balances.data = pre.balances.data ∧
+      -- The latest block hash is the hash of the latest payload.
       after.latestBlockHash (by decide) =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
+      -- The block hash of the latest bid is the hash of the latest payload.
       (after.latestExecutionPayloadBid (by decide)).blockHash =
         (pre.latestExecutionPayloadHeader (by decide)).blockHash ∧
+      -- The fork version moves to Gloas at the current epoch.
       after.forkVersions =
         ⟨pre.forkVersions.currentVersion, config.GLOAS_FORK_VERSION, getCurrentEpoch pre⟩ :=
   (upgradeToGloas_frame_spec computed).2
@@ -921,18 +1018,27 @@ theorem upgradeToGloas_executionPayloadAvailability {pre : BeaconState preset .f
   simp [upgradeGloasFields]
 
 /-- The upgraded bid keeps every field of the Gloas bid. -/
-theorem upgradeBidToHeze_spec (bid : ExecutionPayloadBid preset .glamsterdam) :
+theorem upgradeBidToHeze_spec
+    -- A Gloas bid.
+    (bid : ExecutionPayloadBid preset .glamsterdam) :
+    -- The hash and the root of the parent block stay.
     (upgradeBidToHeze bid).parentBlockHash = bid.parentBlockHash ∧
       (upgradeBidToHeze bid).parentBlockRoot = bid.parentBlockRoot ∧
+      -- The block hash stays.
       (upgradeBidToHeze bid).blockHash = bid.blockHash ∧
+      -- The RANDAO mix, the fee recipient and the gas limit stay.
       (upgradeBidToHeze bid).prevRandao = bid.prevRandao ∧
       (upgradeBidToHeze bid).feeRecipient = bid.feeRecipient ∧
       (upgradeBidToHeze bid).gasLimit = bid.gasLimit ∧
+      -- The builder and the slot stay.
       (upgradeBidToHeze bid).builderIndex = bid.builderIndex ∧
       (upgradeBidToHeze bid).slot = bid.slot ∧
+      -- The value and the execution payment stay.
       (upgradeBidToHeze bid).value = bid.value ∧
       (upgradeBidToHeze bid).executionPayment = bid.executionPayment ∧
+      -- The blob commitments stay as the same sequence.
       (upgradeBidToHeze bid).blobKzgCommitments.data = bid.blobKzgCommitments.data ∧
+      -- The root of the execution requests stays.
       (upgradeBidToHeze bid).executionRequestsRoot = bid.executionRequestsRoot :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -945,68 +1051,97 @@ theorem upgradeBidToHeze_injective :
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
   rfl
 
-/-- The upgrade to Heze carries the registry, the balances, the scores and the queues.
-
-Each list keeps its elements, in order. -/
-theorem upgradeHezeFields_lists (pre : BeaconState preset .glamsterdam) :
+/-- The upgrade to Heze carries the registry, the balances, the scores and the queues. -/
+theorem upgradeHezeFields_lists
+    -- The Gloas state before.
+    (pre : BeaconState preset .glamsterdam) :
+    -- Each list keeps its elements, in order: first the registry.
     (upgradeHezeFields config pre).validators.data = pre.validators.data ∧
+      -- The balances.
       (upgradeHezeFields config pre).balances.data = pre.balances.data ∧
+      -- Both lists of flags.
       ((upgradeHezeFields config pre).previousEpochParticipation (by decide)).data =
         (pre.previousEpochParticipation (by decide)).data ∧
       ((upgradeHezeFields config pre).currentEpochParticipation (by decide)).data =
         (pre.currentEpochParticipation (by decide)).data ∧
+      -- The inactivity scores.
       ((upgradeHezeFields config pre).inactivityScores (by decide)).data =
         (pre.inactivityScores (by decide)).data ∧
+      -- The queue of pending deposits.
       ((upgradeHezeFields config pre).pendingDeposits (by decide)).data =
         (pre.pendingDeposits (by decide)).data ∧
+      -- The queue of pending partial withdrawals.
       ((upgradeHezeFields config pre).pendingPartialWithdrawals (by decide)).data =
         (pre.pendingPartialWithdrawals (by decide)).data ∧
+      -- The queue of pending consolidations.
       ((upgradeHezeFields config pre).pendingConsolidations (by decide)).data =
         (pre.pendingConsolidations (by decide)).data ∧
+      -- The withdrawals that the payload of the latest block must apply.
       ((upgradeHezeFields config pre).payloadExpectedWithdrawals (by decide)).data =
         (pre.payloadExpectedWithdrawals (by decide)).data :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The upgrade to Heze keeps every field of a Gloas state whose type does not change.
-
-The fork version moves to Heze at the current epoch.
-
-The Gloas version becomes the previous one. -/
-theorem upgradeHezeFields_kept (pre : BeaconState preset .glamsterdam) :
+/-- The upgrade to Heze keeps every field of a Gloas state whose type does not change. -/
+theorem upgradeHezeFields_kept
+    -- The Gloas state before.
+    (pre : BeaconState preset .glamsterdam) :
+    -- The state `post` after the upgrade.
     let post := upgradeHezeFields config pre
+    -- The genesis time and the root of the genesis validators stay.
     post.genesisTime = pre.genesisTime ∧
-      post.genesisValidatorsRoot = pre.genesisValidatorsRoot ∧ post.slot = pre.slot ∧
+      post.genesisValidatorsRoot = pre.genesisValidatorsRoot ∧
+      -- The slot stays.
+      post.slot = pre.slot ∧
+      -- The fork version moves to Heze at the current epoch, and Gloas becomes the previous one.
       post.forkVersions =
         ⟨pre.forkVersions.currentVersion, config.HEZE_FORK_VERSION, getCurrentEpoch pre⟩ ∧
-      post.latestBlockHeader = pre.latestBlockHeader ∧ post.blockRoots = pre.blockRoots ∧
-      post.stateRoots = pre.stateRoots ∧ post.historicalRoots = pre.historicalRoots ∧
-      post.randaoMixes = pre.randaoMixes ∧ post.slashings = pre.slashings ∧
+      -- The latest block header, and the roots of the recent blocks and states, stay.
+      post.latestBlockHeader = pre.latestBlockHeader ∧
+      post.blockRoots = pre.blockRoots ∧
+      post.stateRoots = pre.stateRoots ∧
+      -- The historical roots, the mixes and the slashings stay.
+      post.historicalRoots = pre.historicalRoots ∧
+      post.randaoMixes = pre.randaoMixes ∧
+      post.slashings = pre.slashings ∧
+      -- The justification bits and the three checkpoints stay.
       post.justificationBits = pre.justificationBits ∧
       post.previousJustifiedCheckpoint = pre.previousJustifiedCheckpoint ∧
       post.currentJustifiedCheckpoint = pre.currentJustifiedCheckpoint ∧
       post.finalizedCheckpoint = pre.finalizedCheckpoint ∧
+      -- Both sync committees stay.
       post.currentSyncCommittee (by decide) = pre.currentSyncCommittee (by decide) ∧
       post.nextSyncCommittee (by decide) = pre.nextSyncCommittee (by decide) ∧
+      -- The latest block hash stays.
       post.latestBlockHash (by decide) = pre.latestBlockHash (by decide) ∧
+      -- The next withdrawal index and the start of the sweep of validators stay.
       post.nextWithdrawalIndex (by decide) = pre.nextWithdrawalIndex (by decide) ∧
       post.nextWithdrawalValidatorIndex (by decide) =
         pre.nextWithdrawalValidatorIndex (by decide) ∧
+      -- The historical summaries stay.
       post.historicalSummaries (by decide) = pre.historicalSummaries (by decide) ∧
+      -- The balances left to consume by deposits and exits, and the earliest exit epoch, stay.
       post.depositBalanceToConsume (by decide) = pre.depositBalanceToConsume (by decide) ∧
       post.exitBalanceToConsume (by decide) = pre.exitBalanceToConsume (by decide) ∧
       post.earliestExitEpoch (by decide) = pre.earliestExitEpoch (by decide) ∧
+      -- The balance left to consume by consolidations, and their earliest epoch, stay.
       post.consolidationBalanceToConsume (by decide) =
         pre.consolidationBalanceToConsume (by decide) ∧
       post.earliestConsolidationEpoch (by decide) = pre.earliestConsolidationEpoch (by decide) ∧
+      -- The lookahead of proposers stays.
       post.proposerLookahead (by decide) = pre.proposerLookahead (by decide) ∧
+      -- The builders and the start of their sweep stay.
       post.builders (by decide) = pre.builders (by decide) ∧
       post.nextWithdrawalBuilderIndex (by decide) = pre.nextWithdrawalBuilderIndex (by decide) ∧
+      -- The availability of the payloads stays.
       post.executionPayloadAvailability (by decide) =
         pre.executionPayloadAvailability (by decide) ∧
+      -- The pending payments and withdrawals of builders stay.
       post.builderPendingPayments (by decide) = pre.builderPendingPayments (by decide) ∧
       post.builderPendingWithdrawals (by decide) = pre.builderPendingWithdrawals (by decide) ∧
+      -- The latest bid is the upgraded Gloas bid.
       post.latestExecutionPayloadBid (by decide) =
         upgradeBidToHeze (pre.latestExecutionPayloadBid (by decide)) ∧
+      -- The window of payload timeliness committees stays.
       post.ptcWindow (by decide) = pre.ptcWindow (by decide) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -1195,19 +1330,22 @@ private theorem queuePreActivation_bands {state after : BeaconState preset .pect
     · simp only [Array.getElem?_set, same, ↓reduceIte] at seen read
       exact holds.2 position written current seen read
 
-/-- Queueing the excess balance of a validator keeps the validators.
-
-It changes at most the balance at the index, which falls from above the activation balance to it.
-
-Afterwards the balance at the index is at most the activation balance. -/
-private theorem queueExcessActiveBalance_balances {state after : BeaconState preset .pectra}
+/-- Queueing the excess balance of a validator keeps the validators. -/
+private theorem queueExcessActiveBalance_balances
+    -- The Electra states before and after, and the index of a validator.
+    {state after : BeaconState preset .pectra}
     {electra : .pectra ≤ Fork.pectra} {index : ValidatorIndex}
+    -- Queueing the excess balance at `index` takes `state` to `after`.
     (computed : queueExcessActiveBalance state electra index = .ok after) :
+    -- The registry stays.
     after.validators.data = state.validators.data ∧
+      -- Each balance after is the balance before at its position.
       (∀ (position : Nat) (balance : Gwei), after.balances.data[position]? = some balance →
         state.balances.data[position]? = some balance ∨
+          -- Or it fell from above the activation balance to it.
           (balance = preset.MIN_ACTIVATION_BALANCE ∧ ∃ old : Gwei,
             state.balances.data[position]? = some old ∧ preset.MIN_ACTIVATION_BALANCE < old)) ∧
+      -- Afterwards the balance at the index is at most the activation balance.
       ∀ balance : Gwei, after.balances.data[index.toNat]? = some balance →
         balance ≤ preset.MIN_ACTIVATION_BALANCE := by
   obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
@@ -1412,27 +1550,23 @@ private theorem banded_processUpgrades {forked after : ForkedBeaconState preset}
     cases computed
     exact holds
 
-/-- The upgrades due at a slot keep the effective balances within the bands of hysteresis.
-
-The bands hold before them with the largest effective balances of the fork before.
-
-The largest effective balance before Electra must be the activation balance.
-
-The activation balance must be at most the largest effective balance of Electra.
-
-Each effective balance must be at most its largest value before the upgrades. -/
-theorem Hysteresis.upgrade {forked after : ForkedBeaconState preset}
+/-- The upgrades due at a slot keep the effective balances within the bands of hysteresis. -/
+theorem Hysteresis.upgrade
+    -- The states before and after the upgrades.
+    {forked after : ForkedBeaconState preset}
+    -- The bands hold before, with the largest effective balances of the fork before.
     (holds : Hysteresis forked.state)
-    -- The upgrade to Electra lowers a compounding balance above the activation balance to it.
-    --
-    -- So the largest effective balance before Electra must be the activation balance.
+    -- The cap before Electra is the activation balance, to which Electra lowers compounding ones.
     (electraFloor : preset.MAX_EFFECTIVE_BALANCE = preset.MIN_ACTIVATION_BALANCE)
     -- The activation balance must be at most the largest Electra effective balance.
     (electraCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- Each effective balance must be at most its largest value before the upgrades.
     (capped : ∀ validator ∈ forked.state.validators.data,
       validator.effectiveBalance ≤ maxEffectiveBalanceAtFork preset forked.fork validator)
-    (computed : processUpgrades config checks forked = .ok after) : Hysteresis after.state :=
+    -- The upgrades due take `forked` to `after`.
+    (computed : processUpgrades config checks forked = .ok after) :
+    -- The bands hold after.
+    Hysteresis after.state :=
   -- The upgrades other than the one to Electra keep the validators and the balances.
   (banded_processUpgrades electraFloor electraCap ⟨holds, capped⟩ computed).1
 
