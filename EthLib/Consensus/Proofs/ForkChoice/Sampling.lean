@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 # Fork choice with the sampling columns of a node
 
 Adding the sampling columns succeeds exactly when their search does, and keeps every other request.
+
 The node then requests each sampling column for every root.
 
 A handler that then accepts data with blobs has a valid sidecar for each of those columns.
