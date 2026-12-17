@@ -310,11 +310,15 @@ private theorem simpleSwu_cases
     (P : Fp2 F × Fp2 F × Fp2 F → Prop)
     -- The property holds on the output built from the values of the named steps.
     (h : ∀ tv1 tv2 tv3 tv4 gx1 tv6 : Fp2 F,
-      -- Steps 1 to 4: `tv1 = Z u^2` and `tv2 = tv1^2 + tv1`.
-      tv1 = Z * FieldOps.square u → tv2 = FieldOps.square tv1 + tv1 →
-      -- Steps 5 to 8: `tv3 = B' (tv2 + 1)`, and `tv4` is `A' Z` if `tv2 = 0`, else `-A' tv2`.
-      tv3 = Bprime * (tv2 + Fp2.one) → tv4 = Aprime * (if tv2.isZero then Z else -tv2) →
-      -- The value `gx1 = tv3^3 + A' tv3 tv4^2 + B' tv4^3`, which is `g(x1) tv4^3`.
+      -- Steps 1 and 2: `tv1 = Z u^2`.
+      tv1 = Z * FieldOps.square u →
+      -- Steps 3 and 4: `tv2 = tv1^2 + tv1`.
+      tv2 = FieldOps.square tv1 + tv1 →
+      -- Steps 5 and 6: `tv3 = B' (tv2 + 1)`.
+      tv3 = Bprime * (tv2 + Fp2.one) →
+      -- Steps 7 and 8: `tv4` is `A' Z` if `tv2 = 0`, else `-A' tv2`.
+      tv4 = Aprime * (if tv2.isZero then Z else -tv2) →
+      -- Steps 9 to 13, 15 and 16: `gx1 = tv3^3 + A' tv3 tv4^2 + B' tv4^3 = g(x1) tv4^3`.
       gx1 = (FieldOps.square tv3 + Aprime * FieldOps.square tv4) * tv3 +
         Bprime * (FieldOps.square tv4 * tv4) →
       -- Step 14: `tv6 = tv4^3`.
@@ -477,7 +481,7 @@ private theorem affine_eq_parts
     (h3 : tv3 = Bprime * (tv2 + 1))
     -- Steps 7 and 8: `tv4` is `A' Z` if `tv2 = 0`, else `-A' tv2`.
     (h4 : tv4 = Aprime * (if tv2.isZero then Z else -tv2))
-    -- The value `gx1 = tv3^3 + A' tv3 tv4^2 + B' tv4^3`, which is `g(x1) tv4^3`.
+    -- Steps 9 to 13, 15 and 16: `gx1 = tv3^3 + A' tv3 tv4^2 + B' tv4^3 = g(x1) tv4^3`.
     (hg : gx1 = (tv3 * tv3 + Aprime * (tv4 * tv4)) * tv3 + Bprime * (tv4 * tv4 * tv4))
     -- Step 14: `tv6 = tv4^3`.
     (h6 : tv6 = tv4 * tv4 * tv4) :

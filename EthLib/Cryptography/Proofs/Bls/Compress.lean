@@ -389,7 +389,7 @@ private theorem sign_recovery' {ya yPos : Fp} {P : Prop} [Decidable P]
   exact sign_recovery hsq
 
 set_option linter.auxLemma false in
-/-- Uncompress recovers `⟨xa, ya, 1⟩` from compressed bytes `cb` that meet the flag facts. -/
+/-- Decompression recovers `(xa, ya, 1)` from bytes `cb` that meet the flag and coordinate facts. -/
 private theorem uncompress_of_facts
     -- The affine coordinates `xa` and `ya`, a root `yPos`, and the 48 input bytes `cb`.
     {xa ya yPos : Fp} {cb : Vector UInt8 48}

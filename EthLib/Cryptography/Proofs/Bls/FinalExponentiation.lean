@@ -189,7 +189,7 @@ private theorem coordinate_relations
     -- A field, a scalar `d`, the value `u` of `w^6`, and the coordinates `ai` at `w^i`.
     {K : Type} [Field K]
     (d u a0 a1 a2 a3 a4 a5 : K)
-    -- The scalar `d` is a root of `x^2 - x + 1`, as the coefficient of the `p^2`-th power is.
+    -- `d` is a root of `x^2 - x + 1`, like the factor that the `p^2`-th power puts on `w`.
     (hd : d ^ 2 - d + 1 = 0)
     -- The relation at `w^0`, with `d` for that coefficient: the expanded product is `a0`.
     (h0 : ((-a2 * d + a4 * (d - 1)) * (a2 + a4) - -a2 * d * a2 - a4 * (d - 1) * a4) * u + a0 * a0 +
@@ -343,7 +343,7 @@ private theorem frobenius2Form_comp (d : Fp2) (hd : d ^ 2 - d + 1 = 0) (a : Fp12
 private theorem relations_of_coordinate_relation
     -- A scalar `d` of `Fp2`.
     (d : Fp2)
-    -- The scalar `d` is a root of `x^2 - x + 1`, as the coefficient of the `p^2`-th power is.
+    -- `d` is a root of `x^2 - x + 1`, like the factor that the `p^2`-th power puts on `w`.
     (hd : d ^ 2 - d + 1 = 0)
     -- The six coordinates of an element of `Fp12`, `ai` at `w^i`.
     {a0 a1 a2 a3 a4 a5 : Fp2}

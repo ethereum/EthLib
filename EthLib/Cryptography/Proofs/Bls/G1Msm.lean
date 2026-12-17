@@ -157,7 +157,7 @@ private theorem msmBuckets_eq_foldl {n nW : Nat} (pts : Vector G1 n)
     msmBuckets pts digits k
       = (List.finRange n).foldl (bucketStep pts digits k) (Vector.replicate 256 zero) := rfl
 
-/-- The bucket fold over any list of indices: validity, and what each nonzero bucket gains. -/
+/-- The bucket fold over any list of indices: validity, and what each bucket other than 0 gains. -/
 private theorem bucketFold_spec
     -- The `n` points, their base-256 digits over `nW` windows, and a window `k`.
     {n nW : Nat} (pts : Vector G1 n)
@@ -170,7 +170,7 @@ private theorem bucketFold_spec
     ∀ bs : Vector G1 256, (∀ v (hv : v < 256), Valid bs[v]) →
       -- Each bucket after the fold over `l` is valid.
       (∀ v (hv : v < 256), Valid (l.foldl (bucketStep pts digits k) bs)[v]) ∧
-      -- Each nonzero bucket `v` gains the points of `l` whose digit at window `k` is `v`.
+      -- Each bucket `v` other than 0 gains the points of `l` whose digit at window `k` is `v`.
       ∀ v (hv : v < 256), v ≠ 0 →
         toPoint (l.foldl (bucketStep pts digits k) bs)[v]
           = toPoint bs[v] + (l.map fun j =>

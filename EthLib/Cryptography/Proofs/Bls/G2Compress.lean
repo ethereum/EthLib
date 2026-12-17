@@ -247,7 +247,7 @@ private theorem uncompress_ok_cases
     {b : Vector UInt8 96} {q : G2}
     -- Decompression of `b` returns `q`.
     (h : uncompress b = .ok q) :
-    -- The compression flag of the header byte is set.
+    -- The compression flag of the first byte is set.
     (b[0] &&& 0x80) ≠ 0 ∧
       -- Either the bytes are the canonical infinity encoding and `q` is the identity.
       ((b[0] = 0xc0 ∧ tailAllZero (bytesOfVector b) 1 = true ∧ q = G2.zero) ∨
@@ -515,7 +515,7 @@ private theorem sign_recovery_fp2' {ya yPos : Fp2} {P : Prop} [Decidable P]
 
 -- The decoder's matchers are named on purpose: their equations select branches without evaluation.
 set_option linter.auxLemma false in
-/-- Uncompress recovers `⟨xa, ya, 1⟩` from compressed bytes `cb` that meet the flag facts. -/
+/-- Decompression recovers `(xa, ya, 1)` from bytes `cb` that meet the flag and coordinate facts. -/
 private theorem uncompress_of_facts
     -- The affine coordinates `xa` and `ya`, a root `yPos`, and the 96 input bytes `cb`.
     {xa ya yPos : Fp2} {cb : Vector UInt8 96}
