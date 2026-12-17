@@ -274,19 +274,26 @@ theorem exitEpochAndUpdateChurnAtFork_eq {config : Config} {state after : Beacon
     obtain ⟨_, _, rfl, _⟩ := computed
     exact ⟨_, _, rfl⟩
 
-/-- The steps of an exit.
-
-A validator that has started to exit stays the same.
-
-Otherwise the exit queue gives its exit epoch, and its withdrawable epoch follows a delay later. -/
+/-- The steps of an exit. -/
 theorem initiateValidatorExit_ok {config : Config} {state after : BeaconState preset fork}
+    -- The exit of the validator at `index` takes `state` to `after`.
     {index : ValidatorIndex} (computed : initiateValidatorExit config state index = .ok after) :
+    -- The registry holds a validator at the index.
     ∃ validator, getValidator state index = .ok validator ∧
-      ((validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ after = state) ∨
-        (validator.exitEpoch = FAR_FUTURE_EPOCH ∧ ∃ queued exitEpoch withdrawableEpoch,
+      -- Either the validator has started to exit.
+      ((validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
+        -- The state then stays the same.
+        after = state) ∨
+        -- Or the validator has not started to exit.
+        (validator.exitEpoch = FAR_FUTURE_EPOCH ∧
+          -- The exit then gives a state `queued` and two epochs.
+          ∃ queued exitEpoch withdrawableEpoch,
+          -- The exit queue gives the exit epoch, with the churn updated in `queued`.
           exitEpochAndUpdateChurnAtFork config state validator.effectiveBalance = .ok
             (queued, exitEpoch) ∧
+          -- The withdrawable epoch is the exit epoch plus the delay, with no overflow.
           addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok withdrawableEpoch ∧
+          -- The validator gets both epochs in `queued`, which gives `after`.
           queued.setValidator index { validator with exitEpoch, withdrawableEpoch } =
             .ok after)) := by
   simp only [initiateValidatorExit, bind_ok_iff] at computed
@@ -584,18 +591,21 @@ So results that hold at each position of the registry read the flag here. -/
 def slashedFlagAt (state : BeaconState preset fork) (position : Nat) : Option Bool :=
   (state.validators.data[position]?).map (·.slashed)
 
-/-- A fold changes no slashed flag at a position that none of its inputs names.
-
-Each step may change slashed flags only at the positions of the indices that its input names.
-
-The fold may thread more than a state, as the steps of an attester slashing do. -/
-theorem slashedFlagAt_foldlM {β α ε : Type} (toState : β → BeaconState preset fork)
+/-- A fold changes no slashed flag at a position that none of its inputs names. -/
+theorem slashedFlagAt_foldlM {β α ε : Type}
+    -- Each value that the fold threads holds a state, which this map reads.
+    (toState : β → BeaconState preset fork)
+    -- The step of the fold, and the indices that each input names.
     {step : β → α → Except ε β} (named : α → List ValidatorIndex)
+    -- Each step may change slashed flags only at the positions of the indices its input names.
     (kept : ∀ b x b', step b x = .ok b' → ∀ position,
       (∀ index ∈ named x, index.toNat ≠ position) →
         slashedFlagAt (toState b') position = slashedFlagAt (toState b) position)
+    -- The fold over `items` takes `start` to `done`.
     {items : List α} {start done : β} (computed : items.foldlM step start = .ok done)
+    -- No input names the position.
     (position : Nat) (outside : ∀ x ∈ items, ∀ index ∈ named x, index.toNat ≠ position) :
+    -- The slashed flag at the position stays.
     slashedFlagAt (toState done) position = slashedFlagAt (toState start) position :=
   foldlM_ok_invariant_of_mem
     (fun b => slashedFlagAt (toState b) position = slashedFlagAt (toState start) position)
@@ -634,15 +644,18 @@ theorem getValidator_setValidator_of_ne {state after : BeaconState preset fork}
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   exact getValidator_putValidator_of_ne inside distinct validator
 
-/-- A validator that starts to exit may withdraw a fixed delay after its exit epoch.
-
-The sum does not wrap, since an exit whose sum reaches `2^64` fails. -/
+/-- A validator that starts to exit may withdraw a fixed delay after its exit epoch. -/
 theorem initiateValidatorExit_withdrawableEpoch {config : Config}
     {state after : BeaconState preset fork} {index : ValidatorIndex} {validator : Validator}
+    -- The registry holds `validator` at the index.
     (found : getValidator state index = .ok validator)
+    -- The validator has not started to exit.
     (notExiting : validator.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The exit of the validator takes `state` to `after`.
     (computed : initiateValidatorExit config state index = .ok after) :
+    -- The registry of `after` holds a validator `exited` at the index.
     ∃ exited, getValidator after index = .ok exited ∧
+      -- Its withdrawable epoch is its exit epoch plus the delay, with no wrap at `2^64`.
       exited.withdrawableEpoch.toNat =
         exited.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
   obtain ⟨read, readOk, ⟨started, _⟩ | ⟨_, queued, exitEpoch, withdrawableEpoch, queue, summed,
@@ -1206,19 +1219,20 @@ theorem QueueExcessActiveBalanceRun.getElem?_balances_result {state : BeaconStat
     · simp [same, read]
     · simp [same]
 
-/-- The balance above the activation balance moves to the end of the pending deposits.
-
-The balance keeps at most the activation balance.
-
-The new balance and the amounts added to the queue add up to the old balance. -/
+/-- The balance above the activation balance moves to the end of the pending deposits. -/
 theorem queueExcessActiveBalance_balance {state after : BeaconState preset fork}
     {electra : .pectra ≤ fork} {index : ValidatorIndex} {balance : Gwei}
+    -- The balance at the index is `balance`.
     (found : getBalance state index = .ok balance)
+    -- Queueing the excess balance of the index takes `state` to `after`.
     (computed : queueExcessActiveBalance state electra index = .ok after) :
+    -- The balance keeps at most the activation balance.
     getBalance after index = .ok (min balance preset.MIN_ACTIVATION_BALANCE) ∧
+      -- Some deposits `added` go to the end of the pending deposits.
       ∃ added : List PendingDeposit,
         (after.pendingDeposits electra).data.toList =
           (state.pendingDeposits electra).data.toList ++ added ∧
+        -- The amounts added and the new balance add up to the old balance.
         (added.map (·.amount.toNat)).sum + (min balance preset.MIN_ACTIVATION_BALANCE).toNat =
           balance.toNat := by
   obtain ⟨run, rfl⟩ := queueExcessActiveBalance_steps computed
@@ -1391,15 +1405,20 @@ theorem slashings_initiateValidatorExit {config : Config} {state after : BeaconS
     obtain ⟨_, rfl⟩ := setValidator_ok set
     rfl
 
-/-- Starting an exit keeps the balances, the slot and the proposer lookahead.
-
-It keeps the effective balance of the validator that exits. -/
+/-- Starting an exit keeps the balances, the slot and the proposer lookahead. -/
 theorem effectiveBalance_initiateValidatorExit {config : Config}
     {state after : BeaconState preset fork} {index : ValidatorIndex} {validator : Validator}
+    -- The registry holds `validator` at the index.
     (found : getValidator state index = .ok validator)
+    -- The exit of the validator takes `state` to `after`.
     (computed : initiateValidatorExit config state index = .ok after) :
-    after.balances = state.balances ∧ after.slot = state.slot ∧
+    -- The balances stay.
+    after.balances = state.balances ∧
+      -- The slot stays.
+      after.slot = state.slot ∧
+      -- The proposer lookahead stays.
       after.proposerLookahead = state.proposerLookahead ∧
+      -- The validator that exits keeps its effective balance.
       ∃ exited, getValidator after index = .ok exited ∧
         exited.effectiveBalance = validator.effectiveBalance := by
   obtain ⟨read, readOk, ⟨_, rfl⟩ | ⟨_, queued, exitEpoch, withdrawableEpoch, queue, _, set⟩⟩ :=

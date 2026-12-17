@@ -74,22 +74,24 @@ theorem proposerDrawAccepts_of_pectra {fork' : Base.Fork} (electra : .pectra ≤
   simp only
     [proposerDrawAccepts, drawAccepts, drawHash, drawsPerHash, electra, electra', ↓reduceIte]
 
-/-- A selection of one candidate that succeeds draws the proposer that the proposer search draws.
-
-The two walk the candidates in the same order, and draw on the same random bytes.
-
-Each candidate must name a validator, whose effective balance the selection reads. -/
+/-- A selection of one candidate that succeeds draws the proposer that the proposer search draws. -/
 theorem proposerSearch_of_balanceWeightedSearch
     {validators : Array Validator} {indices : Array ValidatorIndex} {balances : Array Gwei}
+    -- The candidates are not empty.
     {order : Nat → Nat} {seed : Bytes32} (nonempty : 0 < indices.size)
+    -- The order maps each place below the count of candidates to a candidate position.
     (positions : ∀ place < indices.size, order place < indices.size)
+    -- Each candidate names a validator, whose effective balance the selection reads.
     (weights : ∀ k (lt : k < indices.size), ∃ validator,
       validators[indices[k].toNat]? = some validator ∧
         balances.getD k 0 = validator.effectiveBalance) :
+    -- Take a search for one validator that starts from no validator, at draw `i`.
     ∀ {bound : (#[] : Array ValidatorIndex).size ≤ 1} {i : Nat}
       {random : { random // random = drawHash fork seed i }} {result : Vector ValidatorIndex 1},
+      -- The selection returns `result`.
       balanceWeightedSearch preset fork indices balances order seed 1 #[] bound i random =
           .ok result →
+        -- The proposer search, in the same order from draw `i`, draws that candidate.
         proposerSearch preset fork validators indices order seed i = .ok result[0] := by
   intro bound i random result found
   obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
@@ -210,20 +212,21 @@ theorem getBeaconProposerIndices_active {epoch : Epoch}
   exact (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp (List.mem_toArray.mp
     (mem_of_mem_proposerCandidates (mem_of_computeProposerIndices drawn proposer member)))
 
-/-- The initial lookahead lists the draws of this epoch and the next epochs of the seed lookahead.
-
-The draws come in the order of their epochs.
-
-Each epoch must fit in 64 bits and its draw must succeed. -/
+/-- The initial lookahead lists the draws of this epoch and the next ones of the seed lookahead. -/
 theorem initializeProposerLookahead_eq_ok_iff
     {lookahead : Vector ValidatorIndex
       ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)} :
+    -- The initial lookahead is `lookahead`.
     initializeProposerLookahead state = .ok lookahead ↔
+      -- Some draws, one per epoch from the current one to the end of the seed lookahead.
       ∃ epochs : Vector (Vector ValidatorIndex preset.SLOTS_PER_EPOCH.toNat)
           (preset.MIN_SEED_LOOKAHEAD.toNat + 1),
+        -- The epoch at each offset from the current one fits in 64 bits.
         (∀ offset (inside : offset < preset.MIN_SEED_LOOKAHEAD.toNat + 1),
           ∃ epoch : Epoch, epoch.toNat = (getCurrentEpoch state).toNat + offset ∧
+            -- The draw of that epoch succeeds and gives the draw at the offset.
             getBeaconProposerIndices state epoch = .ok epochs[offset]) ∧
+        -- The lookahead is the draws in the order of their epochs.
         epochs.flatten = lookahead := by
   -- Read the vector of draws one epoch at a time.
   simp only [initializeProposerLookahead, bind_ok_iff, pure, Except.pure,
@@ -239,17 +242,18 @@ theorem initializeProposerLookahead_eq_ok_iff
   rw [Uint64.addChecked_ok_iff, Uint64.toNat_toUInt64 small]
   exact ⟨And.right, fun eq => ⟨eq ▸ epoch.toNat_lt, eq⟩⟩
 
-/-- The initial lookahead holds each epoch's proposers in the order of their draw.
-
-The epoch is `offset` epochs after the current one, at most the seed lookahead.
-
-Entry `position` of its draw sits at `offset * SLOTS_PER_EPOCH + position`. -/
+/-- The initial lookahead holds each epoch's proposers in the order of their draw. -/
 theorem initializeProposerLookahead_getElem? {lookahead : Vector ValidatorIndex
       ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)}
+    -- The initial lookahead is `lookahead`.
     (computed : initializeProposerLookahead state = .ok lookahead) {offset : Nat}
+    -- The offset is at most the seed lookahead.
     (covered : offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat) :
+    -- The epoch `offset` epochs after the current one fits in 64 bits.
     ∃ epoch proposers, epoch.toNat = (getCurrentEpoch state).toNat + offset ∧
+      -- The draw of that epoch gives `proposers`.
       getBeaconProposerIndices state epoch = .ok proposers ∧
+      -- Entry `position` of the draw sits at `offset * SLOTS_PER_EPOCH + position`.
       ∀ (position : Nat) (inside : position < preset.SLOTS_PER_EPOCH.toNat),
         lookahead[offset * preset.SLOTS_PER_EPOCH.toNat + position]? =
           some proposers[position] := by
@@ -284,19 +288,22 @@ theorem initializeProposerLookahead_drawn {lookahead : Vector ValidatorIndex
   refine ⟨epoch, _, counted, drawn, ?_⟩
   simp [Vector.getElem_flatten]
 
-/-- Moving the lookahead shifts every proposer back by one epoch.
-
-The last epoch holds the proposers of the epoch after the seed lookahead. -/
+/-- Moving the lookahead shifts every proposer back by one epoch. -/
 theorem processProposerLookahead_spec {fulu : .fusaka ≤ fork}
+    -- Moving the lookahead takes `state` to `after`.
     {after : BeaconState preset fork} (computed : processProposerLookahead state fulu = .ok after) :
+    -- The epoch after the seed lookahead fits in 64 bits.
     ∃ epoch last, epoch.toNat =
         (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 ∧
+      -- The draw of that epoch gives the proposers `last`.
       getBeaconProposerIndices state epoch = .ok last ∧
+      -- Each position holds the old proposer one epoch later, while the old lookahead reaches it.
       ∀ (position : Nat) (inside : position < _),
         (after.proposerLookahead fulu)[position]'inside =
           if kept : position + preset.SLOTS_PER_EPOCH.toNat <
               (state.proposerLookahead fulu).size then
             (state.proposerLookahead fulu)[position + preset.SLOTS_PER_EPOCH.toNat]
+          -- The last epoch holds the proposers `last`.
           else last[position + preset.SLOTS_PER_EPOCH.toNat -
             (state.proposerLookahead fulu).size]'(by simp only [Vector.size] at kept ⊢; omega) := by
   unfold processProposerLookahead at computed
