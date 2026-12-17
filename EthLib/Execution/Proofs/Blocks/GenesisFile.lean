@@ -62,7 +62,7 @@ theorem readAlloc_accounts {accounts : Std.TreeMap.Raw String Json} {state : Sta
     (hmem : (key, account) ∈ accounts.toList) :
     -- The account under the key reads to an entry.
     ∃ entry, readAccount key account = .ok entry ∧
-      -- The state holds an account at the address of the entry, with its nonce, balance and code.
+      -- The state holds an account at the address of the entry: its nonce, balance and code hash.
       state.accounts[entry.address]? = some ⟨entry.nonce, entry.balance, keccak256 entry.code⟩ ∧
       -- The state holds the storage of the entry at its address.
       state.storage[entry.address]? = some (.ofList entry.storage) ∧

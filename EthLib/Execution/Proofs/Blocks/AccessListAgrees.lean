@@ -92,14 +92,13 @@ private theorem checkInclusion_of_sender {fork : Fork} {chainId : UInt64}
     codeOk := by rw [hAccount', hCode']; exact run.codeOk
     eoaOk := hAccount' ▸ run.eoaOk }
 
-/-- From Glamsterdam, each transaction of a block that passes depends only on what its list names.
--/
+/-- From Glamsterdam, each transaction of a passing block depends only on what its list names. -/
 theorem stateTransition_transaction_agrees {fork : Fork} {chain : BlockChain}
     -- The block, whether its proof of work is checked, and the state after it.
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, which fails from Hegotá since its rules are not specified.
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition goes through the steps below.
     ∃ hashes env output body,
@@ -154,7 +153,7 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The block passes the transition, which fails from Hegotá since its rules are not specified.
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition goes through the steps below.
     ∃ hashes env output body txOutput withdrawn,

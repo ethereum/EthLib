@@ -32,7 +32,7 @@ variable {node : Node}
 theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
     {hash : Hash32} {state : Execution.State.State}
-    -- The node `start` knows only the block `anchor`, valid with the state `post`, as its head.
+    -- The node `start` knows only the block `anchor`, with no transaction, valid with `post`.
     (hStart : Node.ofAnchor config transition anchor post total = some start)
     -- The steps reach `node` from `start`.
     (hr : Reachable start node)

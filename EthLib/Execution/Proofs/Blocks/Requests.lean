@@ -58,7 +58,7 @@ theorem eq_or_collision_of_requestsHash_eq {xs ys : List ByteArray}
           Cryptography.Hash.Sha256.hash32
             ((ys.filter (·.size > 1)).foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r)
               .empty)) ∨
-      -- Case 3: a list with data on each side.
+      -- Case 3: the first side holds a list `a` with data, and the second a list `b` with data.
       ∃ a ∈ xs.filter (·.size > 1), ∃ b ∈ ys.filter (·.size > 1),
         -- The two lists differ and have one SHA-256 digest, so they collide.
         a ≠ b ∧ Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b := by
@@ -133,9 +133,7 @@ theorem depositRequestOfEvent_eq_ok_iff (data request : ByteArray) :
     depositRequestOfEvent data = .ok request ↔
       -- The log has the length of a deposit event, 576 bytes.
       data.size = DEPOSIT_EVENT_LENGTH ∧
-      -- The parser checks ten words of the layout: five offsets in the head and five sizes.
-      --
-      -- The head gives each field its offset, and each field starts with its size.
+      -- Each of the five head words gives a field its offset, and the field starts with its size.
       (∀ p ∈ DEPOSIT_EVENT_FIELDS.zipIdx,
         wordAt data.data.toList (32 * p.2) = p.1.1 ∧ wordAt data.data.toList p.1.1 = p.1.2) ∧
       -- The request is then the five fields, one after the other.

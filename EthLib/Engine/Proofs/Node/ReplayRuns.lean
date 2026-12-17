@@ -189,7 +189,7 @@ private theorem Runs.record {root hash : Hash32} {b : KnownBlock} (hR : node.Run
 /-- A run of the block of its request, on a valid parent, over a new or accepted hash, keeps it. -/
 private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Lean.Json}
     {checked : CheckedBlock version} {post : Execution.State.State}
-    -- Each valid block of the node runs on the chain of its parent, or has no transaction.
+    -- Each valid block runs on its valid parent's chain, or sits on the root with no transaction.
     (hR : node.Runs root)
     -- Each valid block of the node sits on a known valid parent, or on the root hash.
     (hv : node.ValidParents root)
@@ -202,7 +202,7 @@ private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Le
     -- Suppose the node after the run knows no block under the root hash.
     (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.blocks[root]? =
       none →
-      -- Then each valid block of that node runs on the chain of its parent, or has no transaction.
+      -- Then each valid block of that node runs on its parent's chain, or sits empty on the root.
       (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.Runs root := by
   simp only [Node.executeOn]
   cases hN : newPayloadOnChain node.transition

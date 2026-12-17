@@ -373,7 +373,7 @@ theorem readRequests_of_empty_after {body : BodyState} {pre post : List (UInt8 �
     {contract : UInt8 × Address} {mid : BodyState × List ByteArray}
     -- The block calls the contracts `pre`, then the contract, then the contracts `post`.
     (hsplit : requestContracts fork = pre ++ contract :: post)
-    -- The calls to the contracts `pre`, from the body with no request, succeed and give `mid`.
+    -- The calls to `pre` from the body with no request give `mid`, as an earlier failure would win.
     (hpre : pre.foldlM (readRequest env) (body, []) = .ok mid)
     -- The contract has no code in the block after those calls.
     (hcode : codeAt mid.1.block contract.2 = .ok .empty) :
@@ -388,8 +388,9 @@ theorem readRequests_requests {body : BodyState} {result : BodyState × List Byt
     (h : readRequests env body = .ok result) :
     -- Each list holds its type byte and at least one byte of data.
     (∀ r ∈ result.2, 1 < r.size) ∧
-      -- The type bytes keep the contract order 1, 2, then from Glamsterdam 3, 4, each at most once.
+      -- The type bytes keep the contract order: withdrawals 1, consolidations 2, each at most once.
       (result.2.map (·.data[0]?)).Sublist (((requestContracts fork).map Prod.fst).map some) := by
+  -- From Glamsterdam only, by EIP-8282, builder deposits (type 3) then exits (type 4) follow.
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at h
     obtain ⟨added, hAdded, hSize, hSub⟩ := foldlM_requests h

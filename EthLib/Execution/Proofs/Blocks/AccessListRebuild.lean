@@ -184,7 +184,7 @@ private theorem applyTransactions_tracks
       P before.body.block →
       -- The position of the builder of `before` is at most `m`.
       before.body.builder.index.toNat ≤ m →
-      -- The last index `m + l.length` is less than 2^32.
+      -- The index `m + l.length`, one past the last, is less than 2^32.
       m + l.length < 2 ^ 32 →
       -- The transactions run in order from `before`, at the indices from `m`, and give `out`.
       (l.zipIdx m).foldlM (fun before (tx, index) => applyTransaction env index before tx)
@@ -347,18 +347,12 @@ theorem stateTransition_rebuild
     {P : BlockState → Prop} {W : Address → Prop}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
-    -- The calls of the body keep a property of block states.
-    --
-    -- The builder follows each call whose wipes `W` allows.
-    --
-    -- A creation wipes the storage at its address.
-    --
-    -- So does SELFDESTRUCT, which deletes the account before Glamsterdam and clears it from then.
+    -- The calls of the body keep `P`, and the builder follows each call whose wipes `W` allows.
     (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
       KeepsFollowable (blockEnvironment chain.config hashes block.header) P W)
     -- The state before the block has that property.
     (hstart : P ⟨chain.state, ∅, ∅, ∅, ∅⟩)
-    -- `W` holds at each address whose storage the body wipes.
+    -- `W` holds at each address whose storage the body wipes, by a creation or a SELFDESTRUCT.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
@@ -367,7 +361,7 @@ theorem stateTransition_rebuild
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
@@ -375,21 +369,13 @@ theorem stateTransition_rebuild
       -- The hash in the header is the hash of the list that the builder built after the body.
       BlockAccessList.hash output.body.builder.build =
         .ok (block.header.blockAccessListHash hFork) ∧
-      -- Each field ends at its last change in that list, or else at its value before the block.
-      --
-      -- An account missing from a state reads as the empty account.
-      --
-      -- So an empty account counts as none.
+      -- Take an address; an account missing from a state reads as the empty account.
       ∀ address,
         -- The balance after the block is its last change in the list, or else its balance before.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
           output.body.builder.build.balanceAfter address
             ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
-        -- The nonce is in 64 bits, as the list holds it, which loses nothing below 2^64.
-        --
-        -- A state whose nonces are at most 2^64 - 1 keeps that bound through the block.
-        --
-        -- A corollary shows that there, the 64-bit nonces equal the nonces after the block.
+        -- The 64-bit nonce after is its last change in the list, or else its 64-bit nonce before.
         UInt64.ofNat ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
           output.body.builder.build.nonceAfter address
             (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
@@ -412,9 +398,11 @@ theorem stateTransition_rebuild
   -- Name the output of the body, as the rest of the proof reads it.
   generalize run.body.output = output at hOutput hHash ⊢
   cases hValue
+  -- SELFDESTRUCT deletes the account before Glamsterdam, and clears it from then.
   have hT := applyBody_tracks (Nat.le_trans (by decide) hFork) (hkeep hashes hHashes) hstart
     hlength hOutput (hwipes hashes output hHashes hOutput)
   refine ⟨hashes, output, hHashes, hOutput, hHash, fun address => ?_⟩
+  -- So an empty account counts as none, as a missing account reads as the empty one.
   have hacc : (output.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT =
       (TransactionState.ofBlock output.block).getAccount address := by
     rw [BlockState.getAccountOptional_applyChanges]
@@ -422,6 +410,7 @@ theorem stateTransition_rebuild
   refine ⟨?_, ?_, ?_, fun key => ?_⟩
   · rw [hacc]
     exact hT.balance_build address
+  -- A corollary drops the 64-bit cast where nonces stay at most 2^64 - 1, a bound the block keeps.
   · rw [hacc]
     exact hT.nonce_build address
   · rw [hacc]

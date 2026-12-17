@@ -62,7 +62,7 @@ theorem excessBlobGas_le_of_checkHeaderWithoutSeal {forks : Nat → Fork} {k : N
     -- Each parent uses at most the blob gas of the maximum of its child's blob schedule.
     (used : ∀ i < k, ((headers i).blobGasUsed (dencun i)).toNat ≤
       GAS_PER_BLOB * (blobSchedules (i + 1) (dencun (i + 1))).max.toNat) :
-    -- The excess of header `k` is at most that of header 0 plus the bound over `k` headers.
+    -- The excess of header `k` is at most that of header 0 plus the bounds of headers 1 to `k`.
     ((headers k).excessBlobGas (dencun k)).toNat ≤
       ((headers 0).excessBlobGas (dencun 0)).toNat +
         excessBlobGasGrowth dencun blobSchedules k := by
@@ -190,7 +190,7 @@ theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork}
         (blocks i).header.timestamp.toNat (dencun i)).max ≤
       (chainBlobSchedule (chains 0).config (forks (i + 1)) (blocks (i + 1)).header.number
         (blocks (i + 1)).header.timestamp.toNat (dencun (i + 1))).max) :
-    -- The excess of block `k` is at most that of block 0 plus the bound over `k` blocks.
+    -- The excess of block `k` is at most that of block 0 plus the bounds of blocks 1 to `k`.
     ((blocks k).header.excessBlobGas (dencun k)).toNat ≤
       ((blocks 0).header.excessBlobGas (dencun 0)).toNat +
         -- The bound of block `i + 1` is that of the blob schedule that the chain gives it.

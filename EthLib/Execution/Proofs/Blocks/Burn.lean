@@ -135,7 +135,7 @@ theorem supply_withdrawals
       (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn)
     -- Before Shapella, `withdrawn` is the body after the transactions, at the next position.
     (hNot : ¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) :
-    -- The supply after the withdrawals is the supply after the transactions.
+    -- The supply after the withdrawals is the supply after the transactions, plus the term below.
     (TransactionState.ofBlock withdrawn.block).supply =
       (TransactionState.ofBlock txs.block).supply +
         -- Add the wei of the withdrawals from Shapella, and 0 before it.
@@ -601,9 +601,7 @@ theorem BodyBurns.total_eq_zero_of_glamsterdam {config : ChainConfig} {env : Blo
   simp only [BlockLosses.total, hsystem.total_eq_zero_of_glamsterdam hfork,
     htxs.total_eq_zero_of_glamsterdam hfork, hrequests.total_eq_zero_of_glamsterdam hfork]
 
-/-- A block that the transition accepts changes the supply exactly as its run gives.
-
-The fees come from the gas counts of the body, so the form also holds from Glamsterdam. -/
+/-- A block that the transition accepts changes the supply exactly as its run gives. -/
 theorem stateTransition_supply_eq
     -- The chain, the block, the seal flag and the post state.
     {chain : BlockChain} {block : Block fork Transaction}
@@ -612,21 +610,20 @@ theorem stateTransition_supply_eq
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads `hashes`, the body gives `output`, and the losses are `losses`.
     ∃ hashes output losses,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      -- The losses are the surviving burns of every system call and every transaction.
-      --
-      -- They also count the balances that each transaction deletes.
+      -- The losses are the surviving burns of the calls and transactions, and the deleted balances.
       BodyBurns chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ output losses ∧
       -- The supply after plus the burned fees and losses is the supply before plus the created wei.
-      --
-      -- The created wei counts withdrawals from Shapella, and block and ommer rewards before Paris.
       post.supply + burnedWei (blockEnvironment chain.config hashes block.header)
-          output.toBodyOutput + losses.total = chain.state.supply + createdWei block := by
+          output.toBodyOutput + losses.total =
+        -- The created wei counts withdrawals from Shapella, and the rewards before Paris.
+        chain.state.supply + createdWei block := by
+  -- The fees come from the gas counts of the body, so the form also holds from Glamsterdam.
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨hashes, hhashes, houtput, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨losses, certificate⟩ := applyBody_bodyBurns houtput

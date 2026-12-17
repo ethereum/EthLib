@@ -116,9 +116,7 @@ theorem ChainRun.header_hash_eq_parentHash {chain : BlockChain}
       simp only [List.getElem?_cons_succ] at hAt hNext
       exact ih hAt hNext
 
-/-- A block of a run that passes its transition has a header hash under size bounds.
-
-The bounds add something only for the last block of the run. -/
+/-- A block of a run that passes its transition has a header hash under size bounds. -/
 theorem ChainRun.header_hash_exists_ok
     -- The chain and the blocks of the run.
     {chain : BlockChain}
@@ -127,7 +125,7 @@ theorem ChainRun.header_hash_exists_ok
     (run : ChainRun chain blocks)
     -- An index, and the fork and the block there.
     {i : Nat} {fork : Fork} {block : Block fork Transaction}
-    -- From London, the base fee that the chain gives the first block of the run is below `2^256`.
+    -- When the block is from London, the chain gives the first block a base fee below `2^256`.
     (first : .london ≤ fork → ∀ last, chain.recent.getLast? = some last →
       expectedBaseFeeAcross last.header < 2 ^ 256)
     -- The block at index `i` of the run is `block`, at `fork`.
@@ -140,6 +138,7 @@ theorem ChainRun.header_hash_exists_ok
     (difficulty : fork < .paris → block.header.difficulty < 2 ^ 256) :
     -- The header of the block has a hash `digest`.
     ∃ digest, block.header.hash = .ok digest := by
+  -- The bounds add something only for the last block of the run.
   obtain ⟨_, _, _, transition⟩ := run.exists_stateTransition hAt
   obtain ⟨steps, -⟩ := stateTransition_steps transition
   obtain ⟨_, _, _, header⟩ := checkBlock_checkHeaderWithoutSeal steps.checksOk

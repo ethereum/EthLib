@@ -314,8 +314,7 @@ theorem messageInstruction_eq_some {op : Op}
 
 A creation sends a message with less gas than it has, so it lowers the measure of the frame. -/
 
-/-- A message with less gas than the frame paid, and a resume that adds the child's gas, decrease.
--/
+/-- A message with less gas than the frame paid, and a resume adding the child's gas, decrease. -/
 theorem child_decreases [LawfulGasMeter Meter] {before caller : Evm fork Meter}
     -- The message, the resume of the caller, and the price that the frame paid.
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -441,8 +440,7 @@ theorem popSalt_pays {create2 : Bool} {evm after : Evm fork Meter} {salt : Optio
   · cases h
     exact .of_eq rfl rfl
 
-/-- A successful step of CREATE or CREATE2 pops its operands, charges and runs the paid creation.
--/
+/-- A successful step of CREATE or CREATE2 pops its operands, charges and runs the paid creation. -/
 theorem createStepUsing_steps {α : Type}
     -- The handler of the result, whether the instruction is CREATE2, the frame and the result.
     {finish : StepResult fork Meter → Option (Address × Nat) → α} {create2 : Bool}

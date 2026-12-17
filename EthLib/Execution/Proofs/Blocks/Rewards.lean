@@ -227,8 +227,9 @@ theorem payRewards_isOk_iff {fork : Fork}
     (∃ tx', payRewards fork tx coinbase number ommers = .ok tx') ↔
       -- At each address, the balance plus all the rewards of the address is less than `2^256`.
       ∀ address, (tx.getAccount address).balance.toNat +
+        -- The miner's reward counts if the address is the miner.
         (if coinbase = address then minerReward fork ommers.length else 0) +
-        -- The rewards are the miner's reward if the address is the miner, and its ommers' rewards.
+        -- The rewards also count the reward of each ommer whose beneficiary is the address.
         ((ommers.filter (·.1 = address)).map fun o => ommerReward fork (number - o.2)).sum <
           2 ^ 256 := by
   have hnot : ¬ .paris ≤ fork := fun hle => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hle)

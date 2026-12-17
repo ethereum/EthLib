@@ -415,9 +415,7 @@ theorem errorsMeet_stateTransition_of_plain {chain : BlockChain} {block : Block 
     {checkSeal : Bool} {P : BlockError → Prop}
     -- The property must hold for every error that is no abort, no state error and no failed call.
     (plain : ∀ e, (∀ x, e ≠ .aborted x) → (∀ x, e ≠ .state x) →
-      -- It need not hold for a failed system call or a transaction kept out of the block.
-      --
-      -- The checks never give one, so only the body must meet it there.
+      -- A failed system call or an excluded transaction is exempt: only the body gives one.
       (∀ a x, e ≠ .systemCallFailed a x) → (∀ i x, e ≠ .invalidTransaction i x) → P e)
     -- It must hold for the abort from Hegotá on, for a fork whose rules are not yet specified.
     (hegota : .hegota ≤ fork → P (.aborted (.forkNotYetSpecified fork)))

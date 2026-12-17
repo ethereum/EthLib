@@ -358,7 +358,7 @@ theorem Reachable.chainAt_eq {config : ChainConfig} {transition : TransitionConf
     (hRoot : later.blocks[anchor.header.parentHash]? = none)
     -- The node `node` knows the block `hash` as valid, with the state `state` after it.
     (hValid : node.validPostState hash = some state)
-    -- Any state after the block.
+    -- The state `after` is any state after the block.
     (after : Execution.State.State) :
     -- The chain that ends at the block, with that state, is the same in both nodes.
     later.chainAt hash after = node.chainAt hash after := by

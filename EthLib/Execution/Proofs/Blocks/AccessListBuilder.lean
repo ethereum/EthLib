@@ -145,8 +145,7 @@ theorem acceptsToken_build (b : AccessListBuilder) (gasLimit : Nat) :
 
 namespace AccessListBuilder
 
-/-- A field change at the current position sets or drops its value there, and keeps the others.
--/
+/-- A field change at the current position sets or drops its value there, and keeps the others. -/
 theorem setField_at {α : Type} (b : AccessListBuilder) (address : Address) (changed : Bool)
     -- The value, the field of a record that holds the changes, and the way to replace that field.
     (value : α) (field : AccountRecord → Std.ExtTreeMap UInt32 α)

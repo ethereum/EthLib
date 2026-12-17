@@ -273,10 +273,6 @@ theorem hash_binding {h₁ h₂ : Header fork} {digest : Hash32}
     (hh₁ : h₁.hash = .ok digest)
     -- The second header hashes to the same digest.
     (hh₂ : h₂.hash = .ok digest) :
-    -- Keccak-256 has collisions: the theorem names one, by the search, instead of ruling it out.
-    --
-    -- It gives no bound on the cost of finding one.
-    --
     -- Case 1: the headers are equal.
     h₁ = h₂ ∨
       -- Case 2: the search returns a pair, and the first header encodes to its first part.
@@ -294,6 +290,7 @@ theorem hash_binding {h₁ h₂ : Header fork} {digest : Hash32}
     exact .inl (Codec.encode_injective hb₁ hb₂)
   -- Two encodings with one hash: a collision, which the search finds.
   · have hk : keccak256 b₁ = keccak256 b₂ := hk₁.trans hk₂.symm
+    -- Keccak-256 has collisions: the search names one, with no bound on the cost of finding it.
     refine .inr ⟨(b₁, b₂), ?_, hb₁, hb₂, hne, hk⟩
     simp [findCollision, hb₁, hb₂, hne, hk]
 

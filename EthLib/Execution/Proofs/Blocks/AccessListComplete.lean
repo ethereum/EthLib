@@ -409,7 +409,7 @@ theorem stateTransition_accessList
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
@@ -422,6 +422,7 @@ theorem stateTransition_accessList
   obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
   rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
   cases hValue
+  -- With the coverage of the body, that list holds what each call touched.
   exact ⟨hashes, run.body.output, hHashes, hOutput, hHash⟩
 
 /-- From Glamsterdam, a block that passes the transition commits to a list that covers its body. -/
@@ -435,7 +436,7 @@ theorem stateTransition_accessList_covers
     (h : stateTransition chain block checkSeal = .ok post) :
     -- There are recent hashes, an environment, an output and the bodies of each stage.
     ∃ hashes env output body txOutput withdrawn,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The environment `env` comes from the configuration, the hashes and the header.
       env = blockEnvironment chain.config hashes block.header ∧
@@ -514,15 +515,16 @@ theorem stateTransition_accessList_covers
     exact ⟨mid, out, hMid, hCall, hCoversCall.build⟩
 
 /-- From Glamsterdam, a block that passes the transition commits to a list naming each recipient. -/
-theorem stateTransition_accessList_namesAccount_withdrawals {chain : BlockChain}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+theorem stateTransition_accessList_namesAccount_withdrawals
+    -- The chain, the block, the seal flag and the post state.
+    {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
     (hFork : .glamsterdam ≤ fork)
     -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
@@ -545,7 +547,7 @@ theorem stateTransition_accessList_namesAccount_systemContracts {chain : BlockCh
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
@@ -568,7 +570,7 @@ theorem stateTransition_accessList_namesAccount_senders {chain : BlockChain}
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
@@ -596,7 +598,7 @@ theorem stateTransition_accessList_namesAccount_coinbase {chain : BlockChain}
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block

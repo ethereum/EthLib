@@ -77,12 +77,6 @@ theorem stateTransition_rebuild_of_wipeAllowed
     -- No account with nonce 0 there has the code hash of a delegation indicator.
     (hdelegations : DelegationsHaveNonce (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩))
     -- Each account whose storage the body wipes had a nonce or code, or no storage, before it.
-    --
-    -- A creation wipes the storage at its address.
-    --
-    -- So no creation lands on an account with nonce 0, no code and storage.
-    --
-    -- That is an assumption on the run: on mainnet only a creation at one of 28 accounts breaks it.
     (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
         ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output →
@@ -91,7 +85,7 @@ theorem stateTransition_rebuild_of_wipeAllowed
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block
@@ -117,8 +111,10 @@ theorem stateTransition_rebuild_of_wipeAllowed
         ∀ key, post.getStorage address key =
           output.body.builder.build.storageAfter address key
             (chain.state.getStorage address key) :=
+  -- A creation wipes its address, so none lands on a nonce 0 account with no code and storage.
   stateTransition_rebuild hFork
     (fun _ _ => keepsFollowable_rebuildReady (Nat.le_trans (by decide) hFork) chain.state _)
+    -- That assumption on the run fails on mainnet only for a creation at one of 28 accounts.
     (RebuildReady.start hcode hdelegations) hwipes h
 
 /-- From Glamsterdam, the list that the header commits to gives each nonce after the block. -/
@@ -145,7 +141,7 @@ theorem stateTransition_rebuild_nonce_of_wipeAllowed
     (h : stateTransition chain block checkSeal = .ok post) :
     -- The transition reads the recent hashes `hashes`, and the body gives `output`.
     ∃ hashes output,
-      -- The recent hashes of the chain.
+      -- The hashes `hashes` come from the recent blocks of the chain.
       recentHashes chain.recent = .ok hashes ∧
       -- The body runs on the state of the chain, in the environment of the header.
       applyBody chain.config (blockEnvironment chain.config hashes block.header) block

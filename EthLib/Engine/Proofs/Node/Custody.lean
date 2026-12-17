@@ -255,8 +255,7 @@ theorem forkchoiceUpdatedCustodyStep_custody_of_some {node : Node} {builder : Bu
     (node.forkchoiceUpdatedCustodyStep builder version params).2.custody = some columns := by
   rw [forkchoiceUpdatedCustodyStep_custody, h, Option.some_or]
 
-/-- From version 4, a decoded update leaves the node with the custody columns of its third value.
--/
+/-- From version 4, a decoded update leaves the node with the custody columns of its third value. -/
 theorem forkchoiceUpdatedCustodyStep_custody_of_decoded {node : Node} {builder : Builder}
     {version : Nat}
     -- The version is at least 4.

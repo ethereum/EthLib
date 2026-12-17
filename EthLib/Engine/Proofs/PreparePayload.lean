@@ -249,9 +249,9 @@ theorem prepareExecutionPayload_eq_ok_some {state : BeaconState preset fork}
       getRandaoMix state (getCurrentEpoch state) = .ok attributes.prevRandao ∧
       -- The fee recipient is the one given.
       attributes.suggestedFeeRecipient = feeRecipient ∧
-      -- From Capella, the state expects some withdrawals.
+      -- From Capella, the following holds for some withdrawals `expected`.
       (∀ capella : .shapella ≤ fork, ∃ expected,
-        -- They are the withdrawals `expected`.
+        -- The state expects the withdrawals `expected`.
         getExpectedWithdrawals state capella = .ok expected ∧
         -- The withdrawals of the attributes are those, as the execution layer reads them.
         attributes.withdrawals capella = expected.withdrawals.toList.map executionWithdrawal) ∧
@@ -479,7 +479,7 @@ theorem processWithdrawals_eq_error_of_prepareExecutionPayload
     {block : BeaconBlock preset fork}
     -- The fork is Capella or later.
     {capella : .shapella ≤ fork}
-    -- The payload, which the block carries before Gloas, and the error.
+    -- The payload, present only before Gloas, and the error.
     {payload : Until .glamsterdam fork (Consensus.ExecutionPayload preset fork)}
     {error : TransitionError}
     -- The proposer asks for the update `update`, with the attributes `attributes`.
@@ -744,7 +744,7 @@ private theorem processParentExecutionPayload_of_payloadParentGloas
         body.parentExecutionRequests gloas = envelope.executionRequests)
     -- The parent step on the state of the proposer gives `after`.
     (parent : processParentExecutionPayload config checks state gloas body = .ok after) :
-    -- That state is the state that the attributes read.
+    -- That state is the state `base` on which the proposer builds.
     after = base := by
   obtain ⟨_, rfl, envelope, found, applied, _⟩ | ⟨_, rfl, rfl, _⟩ :=
     payloadParentGloas_eq_ok parented
@@ -759,8 +759,7 @@ private theorem processParentExecutionPayload_of_payloadParentGloas
     obtain ⟨_, _, rfl⟩ := parent
     rfl
 
-/-- After the parent, header and withdrawal steps of such a block, the state matches the update.
--/
+/-- After the parent, header and withdrawal steps of such a block, the state matches the update. -/
 private theorem withdrawals_of_prepareExecutionPayloadGloas
     -- The withdrawals and the head hash of the parent.
     {withdrawals : Array Consensus.Withdrawal} {headBlockHash : Hash32}
@@ -979,7 +978,7 @@ theorem envelopePayloadForSlot_of_prepareExecutionPayloadGloas
       executionWithdrawal = attributes.withdrawals (Nat.le_trans (by decide) gloas))
     -- Assumed: the count of the expected withdrawals fits the word mixed into their root.
     (sized : Serialization.Ssz.SszType.Sized (post.payloadExpectedWithdrawals gloas)) :
-    -- The payload has the time, slot number and withdrawals that the state after the block asks.
+    -- The payload has the time, slot and withdrawals that `post` asks, sized for their root.
     EnvelopePayloadForSlot config post gloas envelope := by
   obtain ⟨parented, header, withdrawn, payload, parent, headed, withdrawnOk, slotKept, timeKept,
     recordKept⟩ := payloadExpectedWithdrawals_processBlock gloas processed

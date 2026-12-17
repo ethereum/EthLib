@@ -399,10 +399,10 @@ theorem payCall_eq (kind : CallKind) (call : CallOperands) (memoryCost extraGas 
         return (gas.subCall, evm)
       -- Otherwise the call pays in one charge.
       else
-        -- The message gas counts the growth of memory and the extra price.
+        -- The grant is capped by the gas left after memory and the extra price; the cost adds it.
         let gas := messageCallGas fork call.value call.gas.toNat (GasMeter.gasLeft evm.gas)
           memoryCost extraGas
-        -- The frame pays the price of the message gas and the growth of memory at once.
+        -- The frame pays the extra price, the message gas and the growth of memory at once.
         let evm ← chargeGas evm (gas.cost + memoryCost)
         -- The callee gets the gas of the message, with any stipend.
         return (gas.subCall, evm)) := by
@@ -430,10 +430,10 @@ theorem payCall_steps {kind : CallKind} {call : CallOperands}
         subCall = gas.subCall) ∨
       -- In the second branch, the fork is before Glamsterdam or the call is not CALL.
       ¬(fork ≥ .glamsterdam ∧ kind = .call) ∧
-        -- The message gas counts the growth of memory and the extra price.
+        -- The grant is capped by the gas left after memory and the extra price; the cost adds it.
         let gas := messageCallGas fork call.value call.gas.toNat
           (GasMeter.gasLeft evm.gas) memoryCost extraGas
-        -- One charge pays the price of the message gas and the growth of memory, giving `after`.
+        -- One charge of the extra price, the message gas and the memory growth gives `after`.
         chargeGas evm (gas.cost + memoryCost) = .ok after ∧
         -- The callee gets the gas of the message, with any stipend.
         subCall = gas.subCall := by

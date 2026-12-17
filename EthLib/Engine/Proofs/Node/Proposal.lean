@@ -278,7 +278,7 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
       next.forkchoice.headBlockHash = state.headBlockHash ∧
       -- That head is a known valid block, with the state `post` after it.
       next.blocks[state.headBlockHash]? = some b ∧ b.validity = .valid post ∧
-      -- The build on the head with the decoded attributes and the builder gives the stored build.
+      -- Building on the chain of `next` at that head, with attributes and builder, gives `stored`.
       buildPayloadOnChain (next.chainAt state.headBlockHash post) version decoded
         (builder decoded).1 (builder decoded).2 = .ok ⟨stored.fork, stored.built⟩ := by
   obtain ⟨state, j, decoded, post, b, hp, hd, hb, hv, -, hbuild⟩ :=
