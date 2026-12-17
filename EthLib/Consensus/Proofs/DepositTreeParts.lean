@@ -38,11 +38,11 @@ Its sparse tree must also take the leaf.
 The tree then has that sparse tree and one more deposit, and keeps its finalized block. -/
 theorem DepositTree.pushLeaf_eq_ok_iff {tree pushed : DepositTree} {leaf : Root} :
     tree.pushLeaf leaf = .ok pushed ↔
-      tree.mixInLength < 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 ∧
+      tree.mixInLength < MAX_DEPOSIT_COUNT ∧
         ∃ sparse, tree.tree.pushLeaf leaf = some sparse ∧
           pushed = { tree with tree := sparse, mixInLength := tree.mixInLength + 1 } := by
   unfold DepositTree.pushLeaf
-  by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 ≤ tree.mixInLength
+  by_cases full : MAX_DEPOSIT_COUNT ≤ tree.mixInLength
   · simp only [full, ↓reduceIte]
     exact ⟨nofun, fun ⟨below, _⟩ => absurd full (Nat.not_le_of_lt below)⟩
   · simp only [full, ↓reduceIte]
