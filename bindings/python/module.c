@@ -1212,6 +1212,7 @@ static PyMethodDef methods[] = {
   {"block_make_receipts", py_block_make_receipts, METH_VARARGS, DOC_block_make_receipts},
   {"tx_type", py_tx_type, METH_VARARGS, DOC_tx_type},
   {"tx_hash", py_tx_hash, METH_VARARGS, DOC_tx_hash},
+  {"personal_digest", py_personal_digest, METH_VARARGS, DOC_personal_digest},
   {"tx_recover_sender", py_tx_recover_sender, METH_VARARGS, DOC_tx_recover_sender},
   {"tx_intrinsic_gas", py_tx_intrinsic_gas, METH_VARARGS, DOC_tx_intrinsic_gas},
   {"tx_check", py_tx_check, METH_VARARGS, DOC_tx_check},

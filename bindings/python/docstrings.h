@@ -1562,6 +1562,9 @@
 #define DOC_tx_hash \
   "The hash of a transaction: the Keccak-256 hash of its bytes."
 
+#define DOC_personal_digest \
+  "The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`."
+
 #define DOC_tx_recover_sender \
   "The sender of a transaction at `fork`: the address of the key that its signature recovers."
 

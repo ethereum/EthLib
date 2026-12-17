@@ -2137,6 +2137,10 @@ def tx_hash(fork: str, tx: bytes, /) -> bytes:
     """The hash of a transaction: the Keccak-256 hash of its bytes."""
     ...
 
+def personal_digest(message: bytes, /) -> bytes:
+    """The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`."""
+    ...
+
 def tx_recover_sender(fork: str, tx: bytes, /) -> bytes:
     """The sender of a transaction at `fork`: the address of the key that its signature recovers."""
     ...

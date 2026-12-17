@@ -16758,6 +16758,16 @@
    "error_class": "TransactionError",
    "docstring": "The hash of a transaction: the Keccak-256 hash of its bytes."},
   {"summary":
+   "The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`.",
+   "signature": "(message: bytes) -> bytes",
+   "sequence_reader": null,
+   "operation": "EthLib.Execution.Transactions.personalDigest",
+   "method": "personal_digest",
+   "errors": [],
+   "error_class": null,
+   "docstring":
+   "The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`.\n\n`eth_sign` returns a signature of this digest by the key of the address it names."},
+  {"summary":
    "The sender of a transaction at `fork`: the address of the key that its signature recovers.",
    "signature": "(fork: str, tx: bytes) -> bytes",
    "sequence_reader": null,

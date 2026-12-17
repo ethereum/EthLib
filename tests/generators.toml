@@ -713,6 +713,11 @@ checked = "tools/chain/bal/block-00057.json through block-00060.json at executio
 cases = ["error-groups/*.yaml"]
 generator = "execution-apis error groups"
 
+[[directories."bindings/python/tests/rpc/fixtures"]]
+cases = ["eth/sign.yaml"]
+generator = "not established"
+checked = "src/eth/sign.yaml at execution-apis 074c220c names no tool for the signature of its example"
+
 [[directories."bindings/python/tests/consensus/deposit_tree"]]
 cases = ["**"]
 generator = "not established"

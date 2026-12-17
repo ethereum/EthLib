@@ -5,6 +5,9 @@ These directories keep the layout of the source, one directory for each method.
 
 The directory `error-groups` holds the groups of error codes of the API, from `src/error-groups/` of the source.
 
+The file `eth/sign.yaml` is `src/eth/sign.yaml` of the source, which defines `eth_sign`.
+Its example signs the message `0xdeadbeaf` for one address, and the tests recover that address from its signature and the personal digest of ERC-191.
+
 - Source: [`ethereum/execution-apis`](https://github.com/ethereum/execution-apis) at commit `074c220c6a19b89f5c75642c23a44e036c35a60c`.
 - Authors: the contributors of `ethereum/execution-apis`.
 - Licence: CC0 1.0 Universal.
