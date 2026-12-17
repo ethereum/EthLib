@@ -95,25 +95,22 @@ theorem VoteAt.data_head {anchor : Store preset fork}
   exact ⟨dataSlot.trans atSlot, by simpa [getCurrentEpoch, atSlot] using epoch,
     head, block, headOk, known, dataRoot, blocks head.root block known⟩
 
-/-- An honest vote names the checkpoint obtained by walking its voter's head. -/
-theorem HonestVoteData.target_read {store other : Store preset fork}
+/-- An honest vote names its voter's head checkpoint, given history reads that agree with walks. -/
+private theorem HonestVoteData.target_read_of_history {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The anchor starts at an epoch boundary.
     (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    -- Nonzero state roots prevent repeated header filling.
-    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
-      block.stateRoot ≠ Vector.replicate 32 0)
     {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
     (made : HonestVoteData config checks store slot committeeIndex data)
-    -- Some store reachable from the same anchor must hold the target block.
-    --
-    -- The anchor store does not tie the anchor state's latest header to the anchor block.
-    --
-    -- So a target read from lookahead at the anchor names the anchor only when that block is held.
-    (holder : Store.Reachable config anchorState anchorBlock other)
-    {targetBlock : BeaconBlock preset fork}
-    (known : other.blocks[data.target.root]? = some targetBlock) :
+    -- A target read in lookahead from the head state after the anchor slot agrees with the walk.
+    (history : ∀ {head : ForkChoiceNode} {block : BeaconBlock preset fork}
+      {headState state : BeaconState preset fork} {first : Slot},
+      store.getHead config = .ok head → store.blocks[head.root]? = some block →
+      store.blockStates[head.root]? = some headState →
+      lookaheadState config checks headState slot = .ok state →
+      getBlockRootAtSlot state first = .ok data.target.root → anchorState.slot ≤ first →
+      (·.root) <$> store.getAncestor ⟨head.root, .pending⟩ first = .ok data.target.root) :
     ∃ head, store.getHead config = .ok head ∧
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root := by
   obtain ⟨head, block, headState, state, headOk, found, stored, advanced, dataOk⟩ := made
@@ -155,8 +152,54 @@ theorem HonestVoteData.target_read {store other : Store preset fork}
       le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch
         (by rw [← anchorSlot]; exact anchorAtBoundary) anchorLe
         (computeStartSlotAtEpoch_computeEpochAtSlot state.slot)
-    exact reachable.lookahead_history_ancestor_of_held (UInt64.le_of_eq anchorSlot) nonzero
-      holder stored' known advanced read' firstAfter .pending
+    exact history headOk found stored' advanced read' firstAfter
+
+/-- An honest vote whose head is not the anchor block names the checkpoint of its voter's head. -/
+theorem HonestVoteData.target_read_of_ne_anchor {store : Store preset fork}
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor starts at an epoch boundary.
+    (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- Nonzero state roots prevent repeated header filling.
+    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+      block.stateRoot ≠ Vector.replicate 32 0)
+    {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
+    (made : HonestVoteData config checks store slot committeeIndex data)
+    -- The block of the head is not the anchor block.
+    (notAnchor : ∀ head block, store.getHead config = .ok head →
+      store.blocks[head.root]? = some block → block ≠ anchorBlock) :
+    ∃ head, store.getHead config = .ok head ∧
+      store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root :=
+  made.target_read_of_history reachable anchorSlot anchorAtBoundary
+    fun headOk _ stored advanced read later =>
+      reachable.lookahead_history_ancestor_of_ne_anchor (UInt64.le_of_eq anchorSlot) nonzero
+        stored (fun block known => notAnchor _ block headOk known) advanced read later .pending
+
+/-- An honest vote names the checkpoint obtained by walking its voter's head. -/
+theorem HonestVoteData.target_read {store other : Store preset fork}
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor starts at an epoch boundary.
+    (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- Nonzero state roots prevent repeated header filling.
+    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+      block.stateRoot ≠ Vector.replicate 32 0)
+    {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
+    (made : HonestVoteData config checks store slot committeeIndex data)
+    -- Some store reachable from the same anchor must hold the target block.
+    --
+    -- The anchor store does not tie the anchor state's latest header to the anchor block.
+    --
+    -- So a target read from lookahead at the anchor names the anchor only when that block is held.
+    (holder : Store.Reachable config anchorState anchorBlock other)
+    {targetBlock : BeaconBlock preset fork}
+    (known : other.blocks[data.target.root]? = some targetBlock) :
+    ∃ head, store.getHead config = .ok head ∧
+      store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root :=
+  made.target_read_of_history reachable anchorSlot anchorAtBoundary
+    fun _ _ stored advanced read later =>
+      reachable.lookahead_history_ancestor_of_held (UInt64.le_of_eq anchorSlot) nonzero holder
+        stored known advanced read later .pending
 
 /-- An honest duty vote names the checkpoint obtained by walking its voted head.
 

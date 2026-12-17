@@ -5390,6 +5390,15 @@ Its effective balance at the end is then at least the lesser of two values at th
 They are its effective balance, and its balance capped at its largest effective balance and rounded down to a whole increment.
 `twoThirds_of_leakRun_start` uses that bound to state the two-thirds result with the stake of each voter read at the start of the run.
 
+Finality under synchrony starts from the votes of an anchored epoch ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
+`link_of_anchored_duty` (`Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root `C` that covers a stretch (`HonestHeadsCover`): it is an ancestor of every up-to-date honest head there.
+An honest vote cast as its duty allows inside that stretch, at a slot of an epoch whose first slot is after the anchor block, then has the target `(e, C)` when its voter's store holds `C` only at that first slot.
+Its source is the current justified checkpoint of the state of `C` in the voter's store.
+The target needs no premise on the target root: the voter's head descends from `C`, so it is not the anchor block, and `HonestVoteData.target_read_of_ne_anchor` (`Consensus/Proofs/ForkChoice/VoteDelivery.lean`) reads its history with no held-root premise.
+The source holds since no epoch step runs from `C` to the vote: `Store.Reachable.currentJustified_of_isAncestor` and `processSlots_currentJustified` (`Consensus/Proofs/ForkChoice/BlockStates.lean`).
+The cover is the one assumption; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987)).
+No theorem yet shows that these votes justify the epoch, or that finality resumes.
+
 ### Fast confirmation rule
 
 `Consensus/ForkChoice/FastConfirmation.lean` holds the fast confirmation rule of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4).
