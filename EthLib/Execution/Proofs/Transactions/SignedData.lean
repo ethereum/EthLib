@@ -68,15 +68,23 @@ theorem hashItems_eq_keccak256_signedData_collision {items : List Item} {hash : 
   obtain ⟨bytes, hb, rfl⟩ := hashItems_eq_ok_iff.mp h
   exact ⟨bytes, hb, ne_signedData_of_decode_eq_ok hb version versionData data, hd.symm⟩
 
-/-- A typed hash equal to the Keccak-256 hash of signed data names a Keccak-256 collision.
-
-The inputs differ in their first byte: the type, which is not `0x19`. -/
-theorem hashTypedItems_eq_keccak256_signedData_collision {type : UInt8} (ht : type ≠ 0x19)
-    {items : List Item} {hash : Hash32} (h : hashTypedItems type items = .ok hash)
+/-- A typed hash equal to the Keccak-256 hash of signed data names a Keccak-256 collision. -/
+theorem hashTypedItems_eq_keccak256_signedData_collision {type : UInt8}
+    -- The type is not `0x19`.
+    (ht : type ≠ 0x19)
+    -- Take the items of the list and a hash.
+    {items : List Item} {hash : Hash32}
+    -- The type, then the encoding of the list, hashes to `hash`.
+    (h : hashTypedItems type items = .ok hash)
+    -- Take the version, its data and the data of the signed message.
     (version : UInt8) (versionData data : ByteArray)
+    -- The signed data hashes to the same `hash`.
     (hd : keccak256 (signedData version versionData data) = hash) :
+    -- Some `payload` decodes as the list of the items.
     ∃ payload, decode payload = .ok (.list items) ∧
+      -- The type, then `payload`, differs from the signed data in its first byte.
       ByteArray.mk #[type] ++ payload ≠ signedData version versionData data ∧
+      -- The two inputs have the same Keccak-256 hash.
       keccak256 (ByteArray.mk #[type] ++ payload) =
         keccak256 (signedData version versionData data) := by
   obtain ⟨payload, hp, rfl⟩ := hashTypedItems_eq_ok_iff.mp h
@@ -96,17 +104,25 @@ private theorem signingInput_legacy_hashItems {fork : Fork} {tx : LegacyTransact
     | none => exact ⟨_, signingInput_legacy_no_chain h hc⟩
     | some c => exact ⟨_, signingInput_legacy_chain h hc⟩
 
-/-- A signing hash of a transaction equal to the hash of signed data names a Keccak-256 collision.
-
-The other input is an RLP list, or the type of the transaction and a list, that hashes to it. -/
+/-- A signing hash equal to the Keccak-256 hash of signed data names a Keccak-256 collision. -/
 theorem signingInput_eq_keccak256_signedData_collision {fork : Fork} {tx : Transaction}
-    {hash : Hash32} {id : Fin 2} (h : signingInput fork tx = .ok (hash, id))
+    -- Take the signing hash and the recovery id.
+    {hash : Hash32} {id : Fin 2}
+    -- The transaction signs `hash` with the recovery id `id`.
+    (h : signingInput fork tx = .ok (hash, id))
+    -- Take the version, its data and the data of the signed message.
     (version : UInt8) (versionData data : ByteArray)
+    -- The signed data hashes to the same `hash`.
     (hd : keccak256 (signedData version versionData data) = hash) :
+    -- Some `bytes` differ from the signed data.
     ∃ bytes, bytes ≠ signedData version versionData data ∧
+      -- The two inputs have the same Keccak-256 hash.
       keccak256 bytes = keccak256 (signedData version versionData data) ∧
+      -- Either the transaction is legacy, its items hash to `hash`, and `bytes` decodes to them.
       ∃ items, (tx.type = 0 ∧ hashItems items = .ok hash ∧ decode bytes = .ok (.list items)) ∨
+        -- Or the type, then the encoding of the list, hashes to `hash`.
         (hashTypedItems tx.type items = .ok hash ∧ ∃ payload,
+          -- Then `bytes` is the type, then a `payload` that decodes as the list.
           decode payload = .ok (.list items) ∧ bytes = ByteArray.mk #[tx.type] ++ payload) := by
   cases tx with
   | legacy tx =>

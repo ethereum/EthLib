@@ -123,16 +123,19 @@ private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 /-! ## The message and the run of a transaction -/
 
-/-- A transaction message from a state whose nonces fit fails only with an error of the state.
-
-The numbers that its environment pushes as words must fit them. -/
+/-- A transaction message from a state whose nonces fit fails only with an error of the state. -/
 theorem processMessageCall_eq_error {chainId : Nat} {message : Message fork}
+    -- Take the states, the authorizations, the paid first writes and an error.
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Base.Address} {e : EvmError}
     -- Every nonce of the state is at most `2^64 - 1`.
-    {paid : Std.ExtTreeSet Base.Address} {e : EvmError} (hfit : state.NoncesFit)
+    (hfit : state.NoncesFit)
+    -- The numbers that the environment of the message pushes as words fit them.
     (hwords : WordsFit message.blockEnv message.txEnv)
+    -- The message call fails with `e`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .error e) :
+    -- The error is an error of the state.
     ∃ error, e = .state error := by
   rw [processMessageCall_unfold] at h
   rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
