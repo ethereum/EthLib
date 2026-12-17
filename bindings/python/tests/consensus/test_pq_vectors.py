@@ -24,6 +24,7 @@ from . import (
 )
 from .test_data_column import replacements
 from .test_gossip_validation import gossip_meta
+from .test_ssz_static import check_past_limit, is_past_limit
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "pq"
 
@@ -169,6 +170,9 @@ SSZ_STATIC_SUITES = {
     "mainnet": ("ssz_random",),
 }
 SSZ_STATIC_CONTAINERS = 62
+
+# The number of container fields whose cases of the suite `ssz_limit` the vectors keep, by preset.
+SSZ_LIMIT_LISTS = {"minimal": 25, "mainnet": 0}
 
 # The file of the operation of a handler, when it is not named after the handler.
 OPERATION_FILES = {"parent_execution_payload": "block", "randao": "body", "block_header": "block"}
@@ -442,9 +446,21 @@ def test_case_counts() -> None:
     cases = [case for case in _case_dirs("*") if _parts(case)[2] != "ssz_static"]
     found = Counter((_preset(case), _parts(case)[2], _handler(case)) for case in cases)
     assert dict(found) == COUNTS
-    # Each static SSZ suite of each container holds one case.
+    # Each static SSZ suite of each container holds one case, except the suite of limits.
     for preset, suites in SSZ_STATIC_SUITES.items():
         cases = [case for case in _case_dirs("ssz_static") if _preset(case) == preset]
+        # The suite of limits holds one case at the limit and one past it for each list it fills.
+        limits = [case for case in cases if _parts(case)[4] == "ssz_limit"]
+        ends = ("_at_limit", "_over_limit")
+        lists = {
+            (_handler(case), case.name.removesuffix(ends[0]).removesuffix(ends[1]))
+            for case in limits
+        }
+        assert len(lists) == SSZ_LIMIT_LISTS[preset], preset
+        assert sorted((_handler(case), case.name) for case in limits) == sorted(
+            (handler, field + end) for handler, field in lists for end in ends
+        ), preset
+        cases = [case for case in cases if _parts(case)[4] != "ssz_limit"]
         containers = {_handler(case) for case in cases}
         assert len(containers) == SSZ_STATIC_CONTAINERS, preset
         pairs = Counter((_handler(case), _parts(case)[4]) for case in cases)
@@ -590,7 +606,9 @@ def test_rewards(case: Path) -> None:
     assert got == [_read(case / f"{kind}.ssz_snappy") for kind in DELTAS]
 
 
-@pytest.mark.parametrize("case", _params("ssz_static"))
+@pytest.mark.parametrize(
+    "case", [_param(case) for case in _case_dirs("ssz_static") if not is_past_limit(case)]
+)
 def test_ssz_static(case: Path) -> None:
     # The container decodes, has the root of the case, and encodes back to the same bytes.
     data = _read(case / "serialized.ssz_snappy")
@@ -598,6 +616,13 @@ def test_ssz_static(case: Path) -> None:
     got_root, encoded = consensus.ssz_static(_preset(case), "pq", _handler(case), data)
     assert "0x" + got_root.hex() == root
     assert encoded == data
+
+
+@pytest.mark.parametrize(
+    "case", [_param(case) for case in _case_dirs("ssz_static") if is_past_limit(case)]
+)
+def test_ssz_list_past_its_limit_does_not_decode(case: Path) -> None:
+    check_past_limit(_preset(case), "pq", _handler(case), case)
 
 
 # The containers of Heze that PQ drops, as the containers of the source at PQ show.
