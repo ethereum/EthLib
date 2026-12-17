@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a payload attestation that gossip accepts comes from a member of the payload timeliness committee of its slot, and names a block at that slot ([#6494](https://github.com/ethereum/EthLib/pull/6494)).
+  The committee is read in the state after the voted block.
+  `exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (new, `Consensus/Proofs/Gossip/Payload.lean`) states it, as its sync committee sibling does.
+  No existing statement changes.
+
 - In Lean, with the one-counter gas meter, the program logic has rules for a frame that halts on a stack overflow, or on too little gas ([#6491](https://github.com/ethereum/EthLib/pull/6491)).
   Too little gas is less than the constant price of the opcode.
   The rules hold at every fork for the opcodes of six tables: stack, control flow, memory, return, transient storage and logs.
