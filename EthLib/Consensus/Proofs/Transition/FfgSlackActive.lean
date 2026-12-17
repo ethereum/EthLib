@@ -88,23 +88,31 @@ def justifyingBalances (config : Config) (checks : SignatureChecks) (block : Roo
       weights = fun index => balanceAt forked.state index.toNat}
 
 omit [Preorder β] in
-/-- Each weight of a checkpoint is the effective balances of a state on the chain.
-
-A slot step of the chain follows that state toward the last one.
-
-Its slot is the last of an epoch.
-
-The epoch of the checkpoint is the current or the previous epoch of that state. -/
+/-- Each weight of a checkpoint is the effective balances of a state on the chain. -/
 theorem exists_state_of_mem_justifyingBalances {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
+    -- The map `weights` is a justifying balance of `c` on runs from `first` to `last`.
     (member : weights ∈ justifyingBalances config checks block first last c) :
+    -- Steps of the chain take `first` to some state `forked`.
     ∃ forked after, Relation.ReflTransGen (ChainStep config checks) first forked ∧
-      ChainStep config checks forked after ∧ after.state.slot ≠ forked.state.slot ∧
+      -- One step of the chain takes `forked` to `after`.
+      ChainStep config checks forked after ∧
+      -- That step changes the slot.
+      after.state.slot ≠ forked.state.slot ∧
+      -- Steps of the chain take `after` to `last`.
       Relation.ReflTransGen (ChainStep config checks) after last ∧
+      -- The slot of `forked` is the last of an epoch.
       (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 ∧
-      weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
-        (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
+      -- The weights are the effective balances of `forked`.
+      weights = (fun i => balanceAt forked.state i.toNat) ∧
+      -- Some epoch `epoch` witnesses the epoch of the checkpoint.
+      ∃ epoch : Epoch,
+        -- That epoch is the current epoch of `forked`.
+        (epoch = getCurrentEpoch forked.state ∨
+          -- Or that epoch is the previous epoch of `forked`.
+          epoch = getPreviousEpoch forked.state) ∧
+        -- The checkpoint has that epoch.
         c.epoch = epoch.toNat := by
   obtain ⟨forked, after, toForked, step, moves, ends, toLast, current, root, -, rfl, rfl⟩ :=
     member
@@ -134,19 +142,21 @@ def runVotes (config : Config) (checks : SignatureChecks)
     -- So the voters of a link are validators whose attestations a block of some run applied.
     vote ∈ blockStepVotes config checks forked after}
 
-/-- The active sets, the balances and the votes of a run meet the hypotheses of one of its steps.
-
-The step lies on a run from the first state to the last one.
-
-It must meet the bounds on the stake and the blocks. -/
+/-- The active sets, balances and votes of a run meet the hypotheses of one of its steps. -/
 theorem SlackStepHypotheses.of_activeSetAt
     {first forked after last : ForkedBeaconState preset}
+    -- Steps of the chain take `first` to `forked`.
     (reach : Relation.ReflTransGen (ChainStep config checks) first forked)
+    -- One step of the chain takes `forked` to `after`.
     (step : ChainStep config checks forked after)
+    -- Steps of the chain take `after` to `last`.
     (rest : Relation.ReflTransGen (ChainStep config checks) after last)
+    -- The step meets the bounds on the stake and the blocks.
     (bounds : SlackStepBounds block forked after) :
+    -- The step meets the hypotheses with the active sets that `last` reads.
     SlackStepHypotheses config checks (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- The weights are the justifying balances, and the votes are those of the run.
       (justifyingBalances config checks block first last) (runVotes config checks first last)
       block forked after := by
   -- The active set of an epoch is fixed from the step that justifies a checkpoint of it on.
@@ -195,42 +205,54 @@ theorem SlackStepHypotheses.of_activeSetAt
     kept.getActiveValidatorIndices_eq (UInt64.le_refl _)]
   exact Finset.inter_subset_right
 
-/-- The active sets, the balances and the votes of a run meet the hypotheses of each of its steps.
-
-Each step on any run from the first state to the last one must meet the bounds of a step. -/
+/-- The active sets, balances and votes of a run meet the hypotheses of each of its steps. -/
 theorem SlackStepHypotheses.of_activeSetAt_of_chainSteps {first last : ForkedBeaconState preset}
+    -- Each step on a run from `first` to `last` meets the bounds of a step.
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) first forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
       SlackStepBounds block forked after)
+    -- Two states `forked` and `after`.
     (forked after : ForkedBeaconState preset)
+    -- Steps of the chain take `first` to `forked`.
     (reach : Relation.ReflTransGen (ChainStep config checks) first forked)
+    -- One step of the chain takes `forked` to `after`.
     (step : ChainStep config checks forked after)
+    -- Steps of the chain take `after` to `last`.
     (rest : Relation.ReflTransGen (ChainStep config checks) after last) :
+    -- The step meets the hypotheses with the active sets that `last` reads.
     SlackStepHypotheses config checks (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- The weights are the justifying balances, and the votes are those of the run.
       (justifyingBalances config checks block first last) (runVotes config checks first last)
       block forked after :=
   .of_activeSetAt reach step rest (meets forked after reach step rest)
 
-/-- The roots ordered by the links of reached states meet the bounds of each step of a run.
-
-Each step on any run from the first state to the last one must meet the bound on the stake. -/
+/-- The roots ordered by the links of reached states meet the bounds of each step of a run. -/
 theorem SlackStepBounds.of_toChainRoot {first last : ForkedBeaconState preset}
+    -- Take a step from `forked` to `after` on a run from `first` to `last`.
     (large : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) first forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
+      -- Suppose the step changes the slot.
       after.state.slot ≠ forked.state.slot →
+      -- Suppose the slot of `forked` is the last of an epoch.
       (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 →
+      -- Then three increments are less than twice the current active stake of `forked`.
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt forked.state index.toNat)
           (getActiveValidatorIndices forked.state (getCurrentEpoch forked.state)).toFinset)
+    -- Two states `forked` and `after`.
     (forked after : ForkedBeaconState preset)
+    -- Steps of the chain take `first` to `forked`.
     (reach : Relation.ReflTransGen (ChainStep config checks) first forked)
+    -- One step of the chain takes `forked` to `after`.
     (step : ChainStep config checks forked after)
+    -- Steps of the chain take `after` to `last`.
     (rest : Relation.ReflTransGen (ChainStep config checks) after last) :
+    -- The step meets the bounds, with the roots of the chains from `first` as blocks.
     SlackStepBounds (toChainRoot config checks first) forked after :=
   ⟨large forked after reach step rest,
     fun _ member => Relation.ReflTransGen.single ⟨after, reach.tail step, member⟩⟩

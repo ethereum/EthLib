@@ -36,11 +36,17 @@ theorem verifyAndNotify_hasEmptyTransaction
 theorem verifyAndNotify_ok_true_iff {isValidBlockHash notifyNewPayload : PayloadCheck preset fork}
     {isValidVersionedHashes : NewPayloadRequest preset fork → Bool}
     {request : NewPayloadRequest preset fork} :
+    -- The execution layer accepts the request exactly when its checks pass.
     verifyAndNotify isValidBlockHash isValidVersionedHashes notifyNewPayload request = .ok true ↔
+      -- The list of execution requests of the request reads as `requests`.
       ∃ requests, request.requestsList = .ok requests ∧
+        -- The payload holds no empty transaction.
         request.executionPayload.hasEmptyTransaction = false ∧
+        -- The block hash of the payload is valid.
         isValidBlockHash request.executionPayload request.parentBeaconBlockRoot requests ∧
+        -- From Deneb, the versioned hashes are valid.
         (.dencun ≤ fork → isValidVersionedHashes request) ∧
+        -- The notification of the new payload succeeds.
         notifyNewPayload request.executionPayload request.parentBeaconBlockRoot requests := by
   unfold verifyAndNotify
   cases h : request.requestsList with

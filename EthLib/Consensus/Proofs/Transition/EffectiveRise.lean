@@ -47,12 +47,18 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 open ConsolidationQueueRise in
 /-- Inside one epoch from Altair, the queue keeps its property. -/
 private theorem run_queueFrom {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- The run ends at Altair or later.
     (altair : .altair ≤ y.fork)
+    -- The run stays in the epoch of `x`.
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state)
+    -- The withdrawability delay is at least 1.
     (delay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- Every state that a run from `x` reaches meets the invariant of pending consolidations.
     (holds : ∀ {w : ForkedBeaconState preset}, Run config checks x w →
       PendingConsolidationInvariant config w.state) :
+    -- Take a list `L` kept by the queue of `x`, with each other source exiting after its epoch.
     ∀ L, QueueFrom L (getCurrentEpoch x.state) x.state →
+      -- The queue of `y` keeps `L` in the same way.
       QueueFrom L (getCurrentEpoch x.state) y.state := by
   revert altair
   refine Run.induction_of_same_epoch
@@ -94,14 +100,22 @@ private theorem pendingDeposits_validators {f : Fork} {s t : BeaconState preset 
 
 /-- From Electra, the pending deposits run one pass with the churn available. -/
 private theorem pendingDeposits_pass {f : Fork} {s t : BeaconState preset f}
+    -- From Electra, the pending deposits take `s` to `t`.
     {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t) :
+    -- Some `churn`, `available`, `stop`, `pass`, `read`, `applied` and `moved` witness the step.
     ∃ (churn available : Gwei) (stop : PendingDeposit → Bool)
       (pass : PendingDepositsPass preset f) (read applied moved : List PendingDeposit),
+      -- The deposit churn limit of `s` is `churn`.
       depositChurnLimitAtFork config s = .ok churn ∧
+      -- The available churn is the balance left to consume in `s` plus `churn`.
       available.toNat = (s.depositBalanceToConsume electra).toNat + churn.toNat ∧
+      -- One pass over the queue of `s`, for the next epoch, reads, applies and moves those lists.
       PassPendingDepositsFacts config checks stop (getCurrentEpoch s + 1) available s 0 0 #[]
         (s.pendingDeposits electra).data.toList pass read applied moved ∧
-      pass.processed ≤ available ∧ t.balances = pass.state.balances := by
+      -- The pass uses at most the available churn.
+      pass.processed ≤ available ∧
+      -- The balances of `t` are those that the pass leaves.
+      t.balances = pass.state.balances := by
   obtain ⟨_, _, _, _, _, added, churned, avail, -, passed, -, balances, -⟩ :=
     processPendingDeposits_pass ok
   rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added avail
@@ -139,10 +153,15 @@ private theorem depositTargetStatus_of_found {f : Fork} {s : BeaconState preset 
 
 /-- Applied deposits credit an old position only with deposits whose key first sits there. -/
 private theorem appliedDeposits_balances {f : Fork} {s : BeaconState preset f} :
+    -- Deposits `A`, and two states `u` and `w` whose balances match the registry in `u`.
     ∀ (A : List PendingDeposit) (u w : BeaconState preset f), BalancesMatch u →
+      -- The registry of `u` is at least as long as that of `s`.
       s.validators.data.size ≤ u.validators.data.size →
+      -- It holds the validators of `s` at their positions.
       (∀ j < s.validators.data.size, u.validators.data[j]? = s.validators.data[j]?) →
+      -- Applying the deposits `A` in order takes `u` to `w`.
       A.foldlM (applyPendingDeposit config checks) u = .ok w →
+      -- Each old position gains at most the deposits whose key first sits there in `s`.
       ∀ i < s.validators.data.size, actualBalanceAt ⟨f, w⟩ i ≤ actualBalanceAt ⟨f, u⟩ i +
         pendingAmount (A.filter fun d =>
           s.validators.data.findIdx? (·.pubkey == d.pubkey) == some i)
@@ -211,19 +230,27 @@ private theorem pendingAmount_filter_le (l : List PendingDeposit) {p q : Pending
   rw [kept]
   exact Base.sum_map_filter_le
 
-/-- From Electra, the pending deposits credit at most the limit of validators per epoch.
-
-They credit the validators that do not withdraw at most the churn available. -/
+/-- From Electra, the pending deposits credit at most the limit of validators per epoch. -/
 private theorem rise_pendingDeposits {f : Fork} {s t : BeaconState preset f}
+    -- From Electra, the pending deposits take `s` to `t`.
     {electra : .pectra ≤ f} (ok : processPendingDeposits config checks s electra = .ok t)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s) :
+    -- Some credit for each position, and a set of credited positions.
     ∃ (credit : ℕ → ℕ) (keys : Finset ℕ),
-      keys.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧ (∀ i ∉ keys, credit i = 0) ∧
+      -- At most the limit of pending deposits per epoch are credited.
+      keys.card ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
+      -- The other positions get no credit.
+      (∀ i ∉ keys, credit i = 0) ∧
+      -- Each position of `s` gains at most its credit.
       (∀ i < s.validators.data.size,
         actualBalanceAt ⟨f, t⟩ i ≤ actualBalanceAt ⟨f, s⟩ i + credit i) ∧
+      -- Take a set `U` of positions, and the deposit churn limit `churn` of `s`.
       ∀ (U : Finset ℕ) (churn : Gwei), depositChurnLimitAtFork config s = .ok churn →
+        -- Each validator of `U` has a withdrawable epoch at or after the next epoch.
         (∀ i ∈ U, ∃ v, s.validators.data[i]? = some v ∧
           ¬ v.withdrawableEpoch < getCurrentEpoch s + 1) →
+        -- The credits of `U` are at most the balance left to consume plus `churn`.
         ∑ i ∈ U, credit i ≤ (s.depositBalanceToConsume electra).toNat + churn.toNat := by
   obtain ⟨churn, available, stop, pass, read, applied, moved, churned, avail, facts, within,
     balances⟩ := pendingDeposits_pass ok
@@ -400,17 +427,23 @@ private theorem slashings_lower {f : Fork} {s t : BeaconState preset f}
 
 /-! ### The end of an epoch -/
 
-/-- The update of one effective balance changes only the validator at its position.
-
-It keeps the other fields of that validator and every balance. -/
+/-- The update of one effective balance changes only the validator at its position. -/
 private theorem updateEffectiveBalance_read {f : Fork} {s t : BeaconState preset f} {j : ℕ}
+    -- The update of the effective balance at position `j` takes `s` to `t`.
     (ok : updateEffectiveBalance s j = .ok t) :
+    -- It keeps every balance.
     t.balances = s.balances ∧ ∃ validator balance next,
-      s.validators.data[j]? = some validator ∧ s.balances.data[j]? = some balance ∧
+      -- The registry holds `validator` at `j`.
+      s.validators.data[j]? = some validator ∧
+      -- The balance at `j` is `balance`.
+      s.balances.data[j]? = some balance ∧
+      -- The new effective balance from that balance, its cap and the old value is `next`.
       updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset f validator) balance
         validator.effectiveBalance = .ok next ∧
+      -- The registry of `t` holds `validator` with `next` at `j`, keeping its other fields.
       ∀ i, t.validators.data[i]? =
         if i = j then some { validator with effectiveBalance := next }
+        -- It holds the validators of `s` at the other positions.
         else s.validators.data[i]? := by
   simp only [updateEffectiveBalance, bind_ok_iff, liftAccessor_ok] at ok
   obtain ⟨validator, found, balance, read, next, updated, set⟩ := ok
@@ -796,25 +829,35 @@ private theorem rise_edge {z z' : ForkedBeaconState preset}
 
 /-! ### The rise of one validator, in natural numbers -/
 
-/-- The rise of one effective balance over the end of an epoch, from bounds on its balance.
-
-Off the debited validators it is at most its crossing, plus the band and transfers if any.
-
-On them it is at most the upward band, its credit and its transfers. -/
+/-- The rise of one effective balance over the end of an epoch, from bounds on its balance. -/
 private theorem rise_one {EB effY band bal aZ aR aP flag extra blocksSync slotsSync pc dep
       slashBack nSync capR capZ capP minAct : ℕ}
+    -- Either `effY <= EB`, or `bal` passed the band and `effY` is at most both `bal` and `capZ`.
     (update : effY ≤ EB ∨ (EB + band < bal ∧ effY ≤ bal ∧ effY ≤ capZ))
+    -- The balance read is at most `aZ + flag + extra`.
     (balance : bal ≤ aZ + flag + extra)
-    (branch : aZ ≤ aR + blocksSync + pc + dep) (blocks : blocksSync ≤ slotsSync)
+    -- The balance `aZ` is at most `aR + blocksSync + pc + dep`.
+    (branch : aZ ≤ aR + blocksSync + pc + dep)
+    -- The sync term of the blocks is at most that of the slots.
+    (blocks : blocksSync ≤ slotsSync)
+    -- When the cap changes from `capR` to `capZ`, `aZ` is at most `minAct + blocksSync + pc + dep`.
     (converted : capZ ≠ capR → aZ ≤ minAct + blocksSync + pc + dep)
+    -- When the cap changes and `capR` is at most `EB`, the activation balance is at most `EB`.
     (activation : capR ≤ EB → capZ ≠ capR → minAct ≤ EB) :
+    -- First case: suppose `aR <= aP + slashBack + nSync` and `capR = capP`.
     ((aR ≤ aP + slashBack + nSync → capR = capP →
+      -- Then the rise is at most a crossing term, a band term and `pc + extra + dep`.
       effY - EB ≤ (if EB < capP then
+          -- Below the cap, the crossing term is the excess of the bound over `EB`, past the band.
           (if EB + band < aP + slashBack + nSync + (flag + slotsSync) then
             aP + slashBack + nSync + (flag + slotsSync) - EB else 0)
+        -- At or above the cap, it is `flag + slotsSync` when that is above the band, and else 0.
         else (if band < flag + slotsSync then flag + slotsSync else 0)) +
+        -- The band term is the band unless `pc + extra + dep = 0`.
         (if pc + extra + dep = 0 then 0 else band) + (pc + extra) + dep) ∧
+    -- Second case: suppose `aR <= EB + band` whenever `EB < capR`.
     ((EB < capR → aR ≤ EB + band) →
+      -- Then the rise is at most `band + (flag + slotsSync) + (pc + extra) + dep`.
       effY - EB ≤ band + (flag + slotsSync) + (pc + extra) + dep)) := by
   constructor
   · intro nondebited caps

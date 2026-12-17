@@ -164,17 +164,18 @@ private theorem foldlM_deltas_bounds {j : Nat} :
       simp only [List.map_cons, List.sum_cons, toNat_saturatingSub] at up down ⊢
       omega
 
-/-- The balance of a set of validators active in the previous epoch, in whole increments.
-
-It is at most the effective balance of all validators active then, in whole increments, and one.
-
-A balance below one increment is read as one increment. -/
+/-- The balance of a set of validators active in the previous epoch, in whole increments. -/
 theorem getTotalBalance_increments_le {fork : Fork} {state : BeaconState preset fork}
+    -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
     {indices : List ValidatorIndex} {balance : Gwei}
+    -- The total balance of `indices` is `balance`, read as one increment when below one.
     (weighed : getTotalBalance state indices = .ok balance)
+    -- Each validator of `indices` is active in the previous epoch.
     (active : ∀ index ∈ indices, index ∈ getActiveValidatorIndices state (getPreviousEpoch state)) :
+    -- In whole increments, `balance` is at most the larger of one and a bound.
     balance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
+      -- The bound is the effective balance of all validators active then, in whole increments.
       max 1 ((∑ i ∈ (Finset.range state.validators.data.size).filter
           (fun i => isActiveAt state (getPreviousEpoch state) i = true),
         ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0) /

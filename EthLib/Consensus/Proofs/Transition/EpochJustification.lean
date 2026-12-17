@@ -427,23 +427,29 @@ theorem targetIndices_ok {epoch : Epoch} {indices : List ValidatorIndex}
     obtain ⟨pending, matching, indicesOk⟩ := computed
     exact .inr ⟨_, pending, matching, indicesOk⟩
 
-/-- What a successful justification and finalization read, and what it did.
-
-In the first two epochs it changed nothing.
-
-Later it read the target indices of the previous and the current epoch and their balances.
-
-It also read the total active balance, then weighed the three balances. -/
+/-- What a successful justification and finalization read, and what it did. -/
 theorem processJustificationAndFinalization_reads
+    -- Justification and finalization take `state` to `after`.
     (computed : processJustificationAndFinalization state = .ok after) :
-    (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
+    -- The epoch of `state` is one of the first two epochs.
+    (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧
+      -- In that case the state does not change.
+      after = state) ∨
+      -- Or the epoch of `state` is later than the first two.
       GENESIS_EPOCH + 1 < getCurrentEpoch state ∧
+      -- In that case some target indices and balances were read.
       ∃ (previous current : List ValidatorIndex) (total previousBalance currentBalance : Gwei),
+        -- The target indices of the previous epoch are `previous`.
         targetIndices state (getPreviousEpoch state) = .ok previous ∧
+        -- The target indices of the current epoch are `current`.
         targetIndices state (getCurrentEpoch state) = .ok current ∧
+        -- The total active balance is `total`.
         getTotalActiveBalance state = .ok total ∧
+        -- The total balance of `previous` is `previousBalance`.
         getTotalBalance state previous = .ok previousBalance ∧
+        -- The total balance of `current` is `currentBalance`.
         getTotalBalance state current = .ok currentBalance ∧
+        -- Weighing the three balances takes `state` to `after`.
         weighJustificationAndFinalization state total previousBalance currentBalance =
           .ok after := by
   unfold processJustificationAndFinalization at computed

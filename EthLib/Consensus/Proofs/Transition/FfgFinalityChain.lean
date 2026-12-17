@@ -106,17 +106,21 @@ theorem SlackFinalityInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPO
     · rw [frame.finalized]
       exact holds.finalized
 
-/-- The genesis state has the properties of the states of a chain, with finality.
-
-The genesis block of the model is the block of the zero root, the root of its checkpoints. -/
+/-- The genesis state has the properties of the states of a chain, with finality. -/
 theorem initializeBeaconStateFromEth1_slackFinalityInvariant {fork : Fork}
+    -- A state `state`, the eth1 block hash and its timestamp.
     {state : BeaconState preset fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
+    -- The deposits of genesis.
     {deposits : Array Deposit}
+    -- The fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from those inputs gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state) :
+    -- The invariant holds with the block of the zero root as the genesis block.
     SlackFinalityInvariant V U W (block (Vector.replicate 32 0)) attested block
+      -- It holds for the state `state`.
       ⟨fork, state⟩ := by
   obtain ⟨bitsEq, finalizedEq⟩ := initializeBeaconStateFromEth1_finality computed
   refine ⟨initializeBeaconStateFromEth1_slackChainInvariant computed, fun link member => ?_,

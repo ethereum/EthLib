@@ -126,13 +126,20 @@ theorem single_of_choice {validator : ValidatorIndex} {epochs : Set Epoch}
 
 /-- Votes chosen by target epoch have sources in order, when the choice does on those epochs. -/
 theorem ordered_of_choice {validator : ValidatorIndex} {epochs : Set Epoch}
+    -- The vote chosen for each epoch has that epoch as its target.
     {vote : Epoch → AttestationData} (targets : ∀ epoch, (vote epoch).target.epoch = epoch)
+    -- On `epochs`, the votes of earlier epochs have sources at most those of later ones.
     (sources : ∀ epoch1 ∈ epochs, ∀ epoch2 ∈ epochs, epoch1 < epoch2 →
       (vote epoch1).source.epoch ≤ (vote epoch2).source.epoch)
+    -- Two attestation data.
     (data1 data2 : AttestationData)
+    -- The validator casts `data1` as the vote of one of `epochs`.
     (member1 : (validator, data1) ∈ (fun epoch => (validator, vote epoch)) '' epochs)
+    -- The validator casts `data2` as the vote of one of `epochs`.
     (member2 : (validator, data2) ∈ (fun epoch => (validator, vote epoch)) '' epochs)
+    -- The target of `data1` is before that of `data2`.
     (before : data1.target.epoch < data2.target.epoch) :
+    -- The source of `data1` is at most that of `data2`.
     data1.source.epoch ≤ data2.source.epoch := by
   obtain ⟨epoch1, chosen1, equal1⟩ := member1
   obtain ⟨epoch2, chosen2, equal2⟩ := member2
@@ -141,23 +148,30 @@ theorem ordered_of_choice {validator : ValidatorIndex} {epochs : Set Epoch}
   rw [targets, targets] at before
   exact sources epoch1 chosen1 epoch2 chosen2 before
 
-/-- The hypotheses on fresh votes hold together, with one old vote and new votes for two epochs.
-
-The old vote has source epoch 8 and target epoch 9.
-
-The new votes have source epoch 9 and target epoch 10, and source epoch 10 and target epoch 11.
-
-The bounds are 9 for the source and 10 for the target. -/
+/-- The hypotheses on fresh votes hold together, with one old vote and new votes for two epochs. -/
 theorem exists_fresh_votes (validator : ValidatorIndex) (root : Root) :
+    -- Some sets `old` and `new` of attestation data exist.
     ∃ old new : Set (ValidatorIndex × AttestationData),
+      -- The old vote, with source epoch 8 and target epoch 9, is in `old`.
       (validator, ⟨0, 0, root, ⟨8, root⟩, ⟨9, root⟩⟩) ∈ old ∧
+      -- A new vote with source epoch 9 and target epoch 10 is in `new`.
       (validator, ⟨0, 0, root, ⟨9, root⟩, ⟨10, root⟩⟩) ∈ new ∧
+      -- A new vote with source epoch 10 and target epoch 11 is in `new`.
       (validator, ⟨0, 0, root, ⟨10, root⟩, ⟨11, root⟩⟩) ∈ new ∧
+      -- The validator is not slashable in `old`.
       ¬SlashableIn old validator ∧
-      (∀ data, (validator, data) ∈ old → data.source.epoch ≤ 9 ∧ data.target.epoch < 10) ∧
-      (∀ data, (validator, data) ∈ new → 9 ≤ data.source.epoch ∧ 10 ≤ data.target.epoch) ∧
+      -- Each old vote has a source epoch of at most 9.
+      (∀ data, (validator, data) ∈ old → data.source.epoch ≤ 9 ∧
+        -- Each old vote has a target epoch below 10.
+        data.target.epoch < 10) ∧
+      -- Each new vote has a source epoch of at least 9.
+      (∀ data, (validator, data) ∈ new → 9 ≤ data.source.epoch ∧
+        -- Each new vote has a target epoch of at least 10.
+        10 ≤ data.target.epoch) ∧
+      -- Two new votes with the same target epoch are equal.
       (∀ data1 data2, (validator, data1) ∈ new → (validator, data2) ∈ new →
         data1.target.epoch = data2.target.epoch → data1 = data2) ∧
+      -- Of two new votes, the one with the earlier target has a source at most that of the other.
       (∀ data1 data2, (validator, data1) ∈ new → (validator, data2) ∈ new →
         data1.target.epoch < data2.target.epoch → data1.source.epoch ≤ data2.source.epoch) := by
   -- The new vote of an epoch has the epoch before it as source.

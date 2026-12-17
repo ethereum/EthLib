@@ -208,21 +208,22 @@ theorem slotsPerEpoch_pos_of_mod {slot next : Slot} (sum : next.toNat = slot.toN
   simp only [UInt64.toNat_zero] at mod
   omega
 
-/-- One slot that changes the current justified checkpoint makes it that of a recent epoch.
-
-A recent epoch is the previous or the current epoch of the state before.
-
-The root of the new checkpoint is the root that the state before records for the epoch.
-
-The buffer of roots must cover two epochs. -/
+/-- One slot that changes the current justified checkpoint makes it that of a recent epoch. -/
 theorem advanceSlot_getBlockRoot_currentJustified_of_ne
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- One slot takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after)
+    -- The slot changes the current justified checkpoint.
     (changed : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint) :
+    -- The new checkpoint has the previous epoch of `state`.
     (after.currentJustifiedCheckpoint.epoch = getPreviousEpoch state ∨
+        -- Or it has the current epoch of `state`.
         after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state) ∧
+      -- Its root is the block root that `state` records for its epoch.
       getBlockRoot state after.currentJustifiedCheckpoint.epoch =
         .ok after.currentJustifiedCheckpoint.root ∧
+      -- The slot of `state` is the last of an epoch.
       (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk

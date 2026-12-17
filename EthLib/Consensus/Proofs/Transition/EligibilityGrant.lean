@@ -98,16 +98,19 @@ theorem EligibilityGranted.refl (ready : BeaconState preset fork) :
   obtain rfl := Option.some.inj (found.symm.trans entry)
   exact ⟨rfl, fun far set => absurd far set⟩
 
-/-- A write of one key keeps the grant, if it keeps the effective balance of the key.
-
-It must make the key eligible only with `MIN_ACTIVATION_BALANCE`. -/
+/-- A write of one validator that keeps its effective balance keeps the grant. -/
 theorem EligibilityGranted.setValidatorAt {ready a b : BeaconState preset fork} {index : Nat}
+    -- From `ready` to `a`, effective balances stay, and eligibility needs the activation balance.
     {old new : Validator} (held : EligibilityGranted ready a)
+    -- The registry of `a` holds `old` at `index`, and the write of `new` there gives `b`.
     (found : getValidatorAt a index = .ok old) (set : a.setValidatorAt index new = .ok b)
+    -- The write keeps the effective balance.
     (effective : new.effectiveBalance = old.effectiveBalance)
+    -- If only `new` is eligible, the effective balance of `old` is at least the activation balance.
     (granted : old.activationEligibilityEpoch = FAR_FUTURE_EPOCH →
       new.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH →
       preset.MIN_ACTIVATION_BALANCE ≤ old.effectiveBalance) :
+    -- From `ready` to `b`, the same holds.
     EligibilityGranted ready b := by
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   have read := getValidatorAt_eq_ok_iff.mp found

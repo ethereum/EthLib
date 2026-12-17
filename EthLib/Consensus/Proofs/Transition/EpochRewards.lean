@@ -156,11 +156,17 @@ theorem getAttestationComponentDeltas_absent {attestations : Array (PendingAttes
 /-- A fold of steps that keep one entry of the deltas, from zeros, leaves that entry zero. -/
 private theorem foldlM_getD_zero {step : Array Gwei × Array Gwei → ValidatorIndex →
       Except TransitionError (Array Gwei × Array Gwei)}
+    -- A choice `pick` of the rewards or the penalties, and a position `j`.
     (pick : Array Gwei × Array Gwei → Array Gwei) {j : Nat}
+    -- Each step keeps the entry at `j` of the chosen deltas.
     (keeps : ∀ deltas index next, step deltas index = .ok next →
       (pick next).getD j 0 = (pick deltas).getD j 0)
     {indices : List ValidatorIndex} {start result : Array Gwei × Array Gwei}
-    (zero : (pick start).getD j 0 = 0) (computed : indices.foldlM step start = .ok result) :
+    -- The entry at `j` starts at zero.
+    (zero : (pick start).getD j 0 = 0)
+    -- The fold of the steps over `indices` takes `start` to `result`.
+    (computed : indices.foldlM step start = .ok result) :
+    -- The entry at `j` of `result` is zero.
     (pick result).getD j 0 = 0 :=
   foldlM_ok_invariant (fun deltas => (pick deltas).getD j 0 = 0)
     (fun deltas index next before done => (keeps deltas index next done).trans before) zero computed
@@ -207,16 +213,18 @@ theorem addFlagDelta_reward {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
       obtain ⟨_, _, _, _, rfl⟩ := computed
       rfl
 
-/-- One step of the flag deltas keeps the penalty of a validator that set the flag.
-
-It keeps every penalty for the head flag. -/
+/-- One step of the flag deltas keeps the penalty of a validator that set the flag. -/
 theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements : Gwei}
     {deltas next : Array Gwei × Array Gwei} {index : ValidatorIndex}
+    -- One step of the flag deltas at `index` takes `deltas` to `next`.
     (computed : addFlagDelta state flagIndex participated total participatingIncrements
       activeIncrements deltas index = .ok next)
+    -- The validator at position `j` set the flag.
     {j : Nat} (exempt : participated.getD j false = true ∨
+      -- Or the flag is the head flag.
       flagIndex.val.toUInt64 = TIMELY_HEAD_FLAG_INDEX) :
+    -- The penalty at `j` stays.
     next.2.getD j 0 = deltas.2.getD j 0 := by
   obtain ⟨rewards, penalties⟩ := deltas
   simp only [addFlagDelta, bind_ok_iff] at computed
@@ -245,16 +253,18 @@ theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
         exact unset set
       · exact notHead head
 
-/-- From Altair, a validator that did not set a flag in the previous epoch earns no reward for it.
-
-This holds in a leak and outside one. -/
+/-- From Altair, a validator without a flag in the previous epoch earns no reward for it. -/
 theorem getFlagIndexDeltas_absent {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- The deltas of the flag are `rewards` and `penalties`, in a leak or outside one.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
+    -- The unslashed validators that set the flag in the previous epoch are `participating`.
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
       (getPreviousEpoch state) = .ok participating)
+    -- No validator of `participating` is at position `index`.
     {index : Nat} (absent : ∀ participant ∈ participating, participant.toNat ≠ index) :
+    -- The reward at `index` is zero.
     rewards.getD index 0 = 0 := by
   simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
   obtain ⟨_, found, _, _, _, _, _, _, folded⟩ := computed
@@ -271,12 +281,17 @@ theorem getFlagIndexDeltas_absent {altair : .altair ≤ fork}
 /-- From Altair, a validator that set a flag in the previous epoch pays no penalty for it. -/
 theorem getFlagIndexDeltas_present {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- The deltas of the flag are `rewards` and `penalties`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
+    -- The unslashed validators that set the flag in the previous epoch are `participating`.
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
       (getPreviousEpoch state) = .ok participating)
+    -- The validator `index` is one of them.
     {index : ValidatorIndex} (present : index ∈ participating)
+    -- It is a position of the registry.
     (inside : index.toNat < state.validators.data.size) :
+    -- The penalty at `index` is zero.
     penalties.getD index.toNat 0 = 0 := by
   simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
   obtain ⟨_, found, _, _, _, _, _, _, folded⟩ := computed
@@ -326,20 +341,22 @@ theorem addFlagDelta_leak {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
   obtain ⟨leak, leaked, -⟩ := computed
   exact ⟨leak, leaked⟩
 
-/-- One step of the flag deltas at a validator that set the flag adds what it earns to its reward.
-
-It earns nothing in a leak.
-
-Otherwise it earns the weight of the flag in its base reward, scaled by the share that set it. -/
+/-- A flag-delta step at a validator that set the flag adds what it earns to its reward. -/
 theorem addFlagDelta_reward_of_set {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements base : Gwei}
     {deltas next : Array Gwei × Array Gwei} {index : ValidatorIndex} {leak : Bool}
+    -- One step of the flag deltas at `index` takes `deltas` to `next`.
     (computed : addFlagDelta state flagIndex participated total participatingIncrements
       activeIncrements deltas index = .ok next)
+    -- The validator `index` set the flag.
     (set : participated.getD index.toNat false = true)
+    -- Its base reward is `base`.
     (based : getBaseReward state total index = .ok base)
+    -- The leak test reads `leak`.
     (leaking : isInInactivityLeak state = .ok leak) :
+    -- The reward at `index` grows by nothing in a leak.
     (next.1.getD index.toNat 0).toNat = (deltas.1.getD index.toNat 0).toNat + if leak then 0 else
+      -- Outside a leak it grows by `base * weight * participating / (active * denominator)`.
       base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * participatingIncrements.toNat /
         (activeIncrements.toNat * WEIGHT_DENOMINATOR.toNat) := by
   obtain ⟨rewards, penalties⟩ := deltas
@@ -646,17 +663,20 @@ theorem addInactivityScorePenalty_matched {config : Config} {altair : .altair �
       exact addDelta_getD_of_ne ok fun same => unmatched (same ▸ matched)
     · cases computed
 
-/-- From Altair, a validator with a timely target in the previous epoch pays no inactivity penalty.
-
-This holds in a leak and outside one. -/
+/-- From Altair, a validator with a timely previous target pays no inactivity penalty. -/
 theorem getInactivityPenaltyDeltas_target {config : Config} (altair : .altair ≤ fork)
     {rewards penalties : Array Gwei}
+    -- The inactivity deltas are `rewards` and `penalties`, in a leak or outside one.
     (computed : getInactivityPenaltyDeltas config state = .ok (rewards, penalties))
     {matching : List ValidatorIndex}
+    -- The unslashed validators with a timely target in the previous epoch are `matching`.
     (timely : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
       (getPreviousEpoch state) = .ok matching)
+    -- The validator `index` is one of them.
     {index : ValidatorIndex} (present : index ∈ matching)
+    -- It is a position of the registry.
     (inside : index.toNat < state.validators.data.size) :
+    -- The penalty at `index` is zero.
     penalties.getD index.toNat 0 = 0 := by
   unfold getInactivityPenaltyDeltas at computed
   dsimp only at computed
@@ -1490,29 +1510,32 @@ private theorem sum_flag_weights :
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat).sum = 54 := by
   decide
 
-/-- From Altair, take a step where no flag was set by more balance than is active.
-
-The flags are those of the previous epoch, and the active balance is that of the current one.
-
-Then the step raises such a measure by at most 54/64 of the base reward per increment.
-
-It counts once for each active increment.
-
-That needs each position of the registry to fit 64 bits, and an increment above zero. -/
+/-- From Altair, the rewards pass raises a measure by at most 54/64 of the base rewards. -/
 theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Config}
+    -- The deltas at one position raise `measure` by at most the reward there.
     {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
+    -- The fork is Altair or later, and each position of the registry fits 64 bits.
     (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The total active balance of the current epoch is `total`.
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- For each flag, the unslashed validators that set it in the previous epoch are `indices`.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
+        -- Their total balance is the participating balance of the flag.
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
+    -- No flag has a participating balance above `total`.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    -- The measure rises by at most `increments * perIncrement * 54 / 64`.
     measure after ≤ measure state +
+      -- Here `increments` is the number of whole increments in `total`.
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 := by
   have bound :=
     processRewardsAndPenalties_measure_le raise altair indexable computed active per weighed
@@ -1552,28 +1575,30 @@ theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Conf
   have cancelled := Nat.le_of_mul_le_mul_right combined positive
   omega
 
-/-- From Altair, take a step where no flag was set by more balance than is active.
-
-The flags are those of the previous epoch, and the active balance is that of the current one.
-
-Then the step raises the sum of the balances by at most 54/64 of the base reward per increment.
-
-It counts once for each active increment.
-
-That needs each position of the registry to fit 64 bits, and an increment above zero. -/
+/-- From Altair, the rewards pass raises the balance sum by at most 54/64 of the base rewards. -/
 theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : Config}
+    -- The fork is Altair or later, and each position of the registry fits 64 bits.
     (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The total active balance of the current epoch is `total`.
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- For each flag, the unslashed validators that set it in the previous epoch are `indices`.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
+        -- Their total balance is the participating balance of the flag.
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
+    -- No flag has a participating balance above `total`.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    -- The sum of the balances rises by at most `increments * perIncrement * 54 / 64`.
     balanceSum after ≤ balanceSum state +
+      -- Here `increments` is the number of whole increments in `total`.
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 :=
   processRewardsAndPenalties_measure_le_of_participating_le deltasRaise_balanceSum altair
     indexable computed active per weighed kept increment
