@@ -5,7 +5,7 @@ public import EthLib.Serialization.Proofs.Ssz.Merkle.Branch
 public import EthLib.Serialization.Proofs.Ssz.Type.PathSteps
 public import EthLib.Serialization.Proofs.Ssz.Merkle.MultiproofPositions
 import EthLib.Base.Proofs.CodeInjective
-import EthLib.Base.Proofs.Except
+import EthLib.Base.Except
 
 /-!
 # Proofs: the header proofs of history files
@@ -198,8 +198,8 @@ theorem verifyProofObject_historicalRoots_binding {roots : HistoryRoots}
   have two := second
   simp only [verifyProofObject, decoded, otherDecoded, Except.mapError, bind, Except.bind]
     at one two
-  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_iff.mp one
-  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_iff.mp two
+  obtain ⟨trusted, hroot, one⟩ := bind_ok_iff.mp one
+  obtain ⟨trusted', hroot', two⟩ := bind_ok_iff.mp two
   rw [← sameSlot] at hroot' two
   rw [hroot] at hroot'
   cases hroot'
@@ -220,8 +220,8 @@ theorem verifySummariesProof_binding {roots : HistoryRoots} {gindex : Nat}
         (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
         proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
         otherProof.beaconBlockProof.toList := by
-  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_iff.mp first
-  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_iff.mp second
+  obtain ⟨trusted, hroot, one⟩ := bind_ok_iff.mp first
+  obtain ⟨trusted', hroot', two⟩ := bind_ok_iff.mp second
   rw [← sameSlot] at hroot' two
   rw [hroot] at hroot'
   cases hroot'
@@ -263,7 +263,7 @@ private theorem verifyE2hsSummaries_ok {roots : HistoryRoots} {gindex : Nat} {bl
         HISTORICAL_SUMMARIES_PROOF_DEPTH trusted = .ok () := by
   simp only [verifyE2hsSummaries, decoded, Except.mapError, bind, Except.bind] at h
   split at h
-  · exact bind_eq_ok_iff.mp h
+  · exact bind_ok_iff.mp h
   · simp at h
 
 /-- Two e2hs summaries proofs of one node that pass for one slot open one block hash.
@@ -403,7 +403,7 @@ theorem verifyEreProof_typed {config : ChainConfig} {roots : HistoryRoots} {head
       verifyHeaderProof config roots header proofType object := by
   rfl
 
-/-- The unread proof record of block 0 passes exactly when its header is before the Merge.
+/-- The unread record of block 0 passes exactly when its fork asks for the accumulator proof.
 
 The record must also hold a typed proof, which passes for the header. -/
 theorem verifyEreProof_genesis_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
