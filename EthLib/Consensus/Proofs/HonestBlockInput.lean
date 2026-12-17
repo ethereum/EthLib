@@ -269,20 +269,24 @@ private theorem settleParentPayment_weight_le {state after : BeaconState preset 
       rw [none] at same
       cases same
 
-/-- From Gloas the parent payload of an honest block passes, and keeps what later steps read.
-
-No pending payment gains weight.
-
-Its latest block hash is then the parent hash of the bid of the block. -/
-private theorem processParentExecutionPayload_honest (gloas : .glamsterdam ≤ fork)
+/-- From Gloas the parent payload of an honest block passes, and keeps what later steps read. -/
+private theorem processParentExecutionPayload_honest
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {state : BeaconState preset fork} {key : Signatures.SecretKey}
+    -- The block is one that an honest proposer may build at the slot of the state.
     {block : BeaconBlock preset fork} (honest : HonestBlock config state key block) :
+    -- The parent payload passes, with a state `parented`.
     ∃ parented, processParentExecutionPayload config .bls state gloas block.body = .ok parented ∧
+      -- The fields that the header and the execution part keep stay.
       keptOf parented = keptOf state ∧
+      -- With the old latest block hash, `parented` agrees on what a payload and a bid read.
       PayloadInputs state { parented with latestBlockHash := state.latestBlockHash } ∧
+      -- No pending payment gains weight.
       (∀ (index : Nat) (inRange : index < 2 * preset.SLOTS_PER_EPOCH.toNat),
         (parented.builderPendingPayments gloas)[index].weight.toNat ≤
           (state.builderPendingPayments gloas)[index].weight.toNat) ∧
+      -- Its latest block hash is the parent hash of the bid of the block.
       parented.latestBlockHash gloas =
         (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
   by_cases empty : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
@@ -333,17 +337,25 @@ private theorem processParentExecutionPayload_honest (gloas : .glamsterdam ≤ f
       settledInputs.proposerLookahead⟩
 
 
-/-- The header of a block passes, when it is at the slot and names the proposer and the parent.
-
-The proposer must not be slashed, and the body must be sized. -/
-private theorem processBlockHeader_honest [LawfulSszType (BeaconBlockBody preset fork)]
+/-- The header of a block passes, when it is at the slot and names the proposer and the parent. -/
+private theorem processBlockHeader_honest
+    -- The encoding of a block body is lawful.
+    [LawfulSszType (BeaconBlockBody preset fork)]
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block is at the slot of the state.
     (slot : block.slot = state.slot)
+    -- The block names the proposer of the state.
     (proposer : getBeaconProposerIndex state = .ok block.proposerIndex)
+    -- The block names the root of the latest block header as its parent.
     (parent : hashTreeRoot state.latestBlockHeader = .ok block.parentRoot)
+    -- The proposer is a validator of the registry, and is not slashed.
     {validator : Validator} (found : getValidator state block.proposerIndex = .ok validator)
     (notSlashed : validator.slashed = false)
-    (fresh : state.latestBlockHeader.slot < state.slot) (sized : SszType.Sized block.body) :
+    -- The state holds no block at its slot yet.
+    (fresh : state.latestBlockHeader.slot < state.slot)
+    -- The body is sized.
+    (sized : SszType.Sized block.body) :
+    -- The header passes.
     ∃ headed, processBlockHeader state block = .ok headed := by
   obtain ⟨bodyRoot, rooted⟩ := hashTreeRoot_total sized
   simp only [processBlockHeader, ensure, slot, fresh, proposer, parent,
@@ -351,19 +363,23 @@ private theorem processBlockHeader_honest [LawfulSszType (BeaconBlockBody preset
     Except.pure, ↓reduceIte]
   exact ⟨_, rfl⟩
 
-/-- From Gloas the bid of an honest block passes, on a state that keeps what the bid reads.
-
-Its latest block hash must be the parent hash of the bid.
-
-The state must hold no block at its slot yet. -/
-private theorem processExecutionPayloadBid_honest (gloas : .glamsterdam ≤ fork)
+/-- From Gloas the bid of an honest block passes, on a state that keeps what the bid reads. -/
+private theorem processExecutionPayloadBid_honest
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     {state current : BeaconState preset fork} {key : Signatures.SecretKey}
+    -- The block is one that an honest proposer may build at the slot of `state`.
     {block : BeaconBlock preset fork} (honest : HonestBlock config state key block)
-    (fresh : state.latestBlockHeader.slot < state.slot) (slot : current.slot = state.slot)
+    -- The state `state` holds no block at its slot yet.
+    (fresh : state.latestBlockHeader.slot < state.slot)
+    -- The state `current` keeps the slot, the block roots and the mixes of `state`.
+    (slot : current.slot = state.slot)
     (roots : current.blockRoots = state.blockRoots)
     (mixes : current.randaoMixes = state.randaoMixes)
+    -- The latest block hash of `current` is the parent hash of the bid.
     (hash : current.latestBlockHash gloas =
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) :
+    -- The bid passes on `current`.
     ∃ bidded, processExecutionPayloadBid config .bls current gloas
       (block.body.signedExecutionPayloadBid gloas) = .ok bidded := by
   obtain ⟨builder, value, signature⟩ := honest.selfBuilt gloas
@@ -393,18 +409,22 @@ private theorem processExecutionPayloadBid_honest (gloas : .glamsterdam ≤ fork
     Except.bind, pure, Except.pure]
   exact ⟨_, rfl⟩
 
-/-- The RANDAO reveal of the proposer passes, when the ring of mixes is not empty.
-
-The block must be for a slot of the current epoch, and the proposer must have the public key. -/
+/-- The RANDAO reveal of the proposer passes, when the ring of mixes is not empty. -/
 private theorem processRandao_honest {state : BeaconState preset fork}
     {block : BeaconBlock preset fork} {key : Signatures.SecretKey}
     {proposerIndex : ValidatorIndex} {proposer : Validator}
+    -- The ring of mixes is not empty.
     (nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0)
+    -- The proposer of the state is a validator of the registry.
     (proposes : getBeaconProposerIndex state = .ok proposerIndex)
     (registered : getValidator state proposerIndex = .ok proposer)
+    -- The proposer has the public key of the secret key.
     (owned : proposer.pubkey = Signatures.skToPk key)
+    -- The block is for a slot of the current epoch.
     (current : computeEpochAtSlot preset block.slot = getCurrentEpoch state)
+    -- The reveal is the signature of the epoch with the secret key.
     (signedBy : getEpochSignature config state block key = .ok block.body.randaoReveal) :
+    -- The reveal passes.
     ∃ after, processRandao config .bls state block.body = .ok after := by
   unfold getEpochSignature at signedBy
   simp only [current] at signedBy
@@ -462,21 +482,25 @@ private theorem stakeSum_le {state after : BeaconState preset fork}
   rw [found]
   exact le
 
-/-- A step that keeps the registry and raises no balance keeps every budget.
-
-It must also keep the sizes of the balances, the pending deposits and the slashings.
-
-It must keep the inactivity scores and the balances left to consume. -/
+/-- A step that keeps the registry and raises no balance keeps every budget. -/
 private theorem withinBudget_kept {state input : BeaconState preset fork} {budget scoreBound : Nat}
+    -- The step keeps the registry.
     (validators : input.validators = state.validators)
+    -- The step keeps one balance for each validator.
     (matching : BalancesMatch state → BalancesMatch input)
+    -- The step keeps a balance at each position, and raises none.
     (down : ∀ index, BalanceDown index state input)
+    -- The step keeps the pending deposits, the slashings and the inactivity scores.
     (pendingI : input.pendingDeposits = state.pendingDeposits)
     (slashingsI : input.slashings = state.slashings)
     (scoresI : input.inactivityScores = state.inactivityScores)
+    -- The step keeps the deposit and the exit balances left to consume.
     (depositI : input.depositBalanceToConsume = state.depositBalanceToConsume)
     (exitI : input.exitBalanceToConsume = state.exitBalanceToConsume)
-    (holds : WithinBudget budget scoreBound state) : WithinBudget budget scoreBound input := by
+    -- The budget bounds the state before the step.
+    (holds : WithinBudget budget scoreBound state) :
+    -- The budget bounds the state after the step.
+    WithinBudget budget scoreBound input := by
   have matched := matching holds.matched
   have sizes : input.balances.data.size = state.balances.data.size := by
     have before := holds.matched
@@ -503,54 +527,52 @@ private theorem withinBudget_kept {state input : BeaconState preset fork} {budge
   · rw [depositI, exitI]
     exact holds.carried
 
-/-- The steps of an honest block before its operations pass, and keep deposit reads.
-
-They need these facts:
-
-- The proposer must hold the public key of the secret key, and must not be slashed.
-- The state must hold no block at its slot yet.
-- Before Heze the votes on the deposit contract must leave room for one more in the period.
-- Before Gloas the execution part of the block must pass after its header, an assumption.
-- From Gloas the body must be sized, so that it has a root.
-- From Gloas the parent payload carries no request, a restriction of the model.
-- From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
-- The mixes must span more than the seed lookahead plus two epochs.
-- The encoding of a block body must be lawful, so that the body has a root.
-
-The state they reach then has these properties:
-
-- It names the proposer, and agrees with the first on what attestations read.
-- It keeps the next deposit index and the pending deposits.
-- Before Heze the vote repeats the deposit contract data of the state, so that data stays too.
-- It keeps the inactivity scores.
--/
-theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBody preset fork)]
+/-- The steps of an honest block before its operations pass, and keep the deposit reads. -/
+theorem stateBeforeOperations_honestBlock_deposits
+    -- The encoding of a block body is lawful.
+    [LawfulSszType (BeaconBlockBody preset fork)]
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {state : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
+    -- An honest proposer may build the block, which from Gloas carries no parent payload request.
     (honest : HonestBlock config state key block)
+    -- The proposer holds the public key of the secret key, and is not slashed.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
+    -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
+    -- Before Heze, the votes on the deposit contract leave room for one more in the period.
     (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- From Gloas, the body is sized.
     (sized : .glamsterdam ≤ fork → SszType.Sized block.body)
+    -- Before Gloas, the execution part of the block passes after its header, an assumption.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
+    -- From Gloas, the withdrawals pass after the parent payload and the header, an assumption.
     (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
       processParentExecutionPayload config .bls state gloas block.body = .ok parented →
       processBlockHeader parented block = .ok headed → ∃ withdrawn,
         processWithdrawals headed (Nat.le_trans (by decide) gloas)
           (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn) :
+    -- The steps before the operations pass, with a state `input`.
     ∃ input, stateBeforeOperations config .bls engine state block = .ok input ∧
+      -- The state `input` names the proposer of the block.
       getBeaconProposerIndex input = .ok block.proposerIndex ∧
+      -- From Altair, `input` agrees with the state on what the attestations read.
       AttestationReadsKept state input ∧
+      -- The state `input` keeps the next deposit index.
       input.eth1DepositIndex = state.eth1DepositIndex ∧
+      -- Before Heze, `input` keeps the deposit contract data.
       (∀ before : fork < .hegota, input.eth1Data before = state.eth1Data before) ∧
+      -- The state `input` keeps the pending deposits.
       input.pendingDeposits = state.pendingDeposits ∧
+      -- The state `input` keeps the inactivity scores.
       input.inactivityScores = state.inactivityScores := by
   obtain ⟨validator, found, pubkey, notSlashed⟩ := owned
   have nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0 := by
@@ -773,54 +795,44 @@ theorem stateBeforeOperations_honestBlock_deposits [LawfulSszType (BeaconBlockBo
     rw [paymentsI, revealedPayments, executedPayments gloas, headedPayments]
     exact parentedWeights gloas position inside
 
-/-- The steps of an honest block before its operations pass.
-
-They need these facts:
-
-- The proposer must hold the public key of the secret key, and must not be slashed.
-- The state must hold no block at its slot yet.
-- Before Heze the votes on the deposit contract must leave room for one more in the period.
-  That holds on every state reached from genesis, since the votes restart with each period.
-- Before Gloas the execution part of the block must pass after its header, an assumption.
-  It checks the withdrawals and the payload against the state, and asks the execution layer.
-  It is an assumption because the execution layer builds the payload.
-- From Gloas the body must be sized, so that it has a root.
-  Some of its lists have no limit in their type, so the size is not automatic.
-- From Gloas the parent payload carries no request, a restriction of the model.
-- From Gloas the withdrawals must pass after the parent payload and the header, an assumption.
-  A parent with no payload skips them, so the assumption holds then.
-  Conditions on the state before the block give it, by a proved lemma; some are assumptions.
-- The mixes must span more than the seed lookahead plus two epochs.
-- The encoding of a block body must be lawful, so that the body has a root.
-  It is lawful for every preset whose sizes of lists and vectors are not zero.
-
-The state that the steps reach names the proposer of the block.
-
-From Altair it agrees with the state before the block on what the attestations read.
--/
-theorem stateBeforeOperations_honestBlock [LawfulSszType (BeaconBlockBody preset fork)]
+/-- The steps of an honest block before its operations pass. -/
+theorem stateBeforeOperations_honestBlock
+    -- The encoding of a block body is lawful.
+    [LawfulSszType (BeaconBlockBody preset fork)]
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {state : BeaconState preset fork} {key : Signatures.SecretKey}
     {block : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
+    -- An honest proposer may build the block, which from Gloas carries no parent payload request.
     (honest : HonestBlock config state key block)
+    -- The proposer holds the public key of the secret key, and is not slashed.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
+    -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
+    -- Before Heze, the votes on the deposit contract leave room for one more in the period.
     (votesRoom : ∀ before : fork < .hegota, (state.eth1DataVotes before).data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- From Gloas, the body is sized.
     (sized : .glamsterdam ≤ fork → SszType.Sized block.body)
+    -- Before Gloas, the execution part passes after the header, with the execution layer's payload.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed block.body bellatrix = .ok executed)
+    -- From Gloas, the withdrawals pass after the parent payload and the header, an assumption.
     (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
       processParentExecutionPayload config .bls state gloas block.body = .ok parented →
       processBlockHeader parented block = .ok headed → ∃ withdrawn,
         processWithdrawals headed (Nat.le_trans (by decide) gloas)
           (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn) :
+    -- The steps before the operations pass, with a state `input`.
     ∃ input, stateBeforeOperations config .bls engine state block = .ok input ∧
+      -- The state `input` names the proposer of the block.
       getBeaconProposerIndex input = .ok block.proposerIndex ∧
+      -- From Altair, `input` agrees with the state on what the attestations read.
       AttestationReadsKept state input := by
   obtain ⟨input, computed, proposer, kept, -⟩ := stateBeforeOperations_honestBlock_deposits
     apart honest owned fresh votesRoom periodFits sized executes withdraws
