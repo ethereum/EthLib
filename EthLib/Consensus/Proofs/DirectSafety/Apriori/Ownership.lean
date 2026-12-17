@@ -791,12 +791,18 @@ theorem reservedFrame_cache {fork : Fork} {s t : BeaconState preset fork}
   exact ⟨.cons (.cache ok) .nil, UInt64.le_refl _, identity, assignment, assignment,
     erasure, sameQueue ▸ erasure, reserve, reserveCut_cache ok reserve⟩
 private theorem reservedFrame_advanceSlot_nonlast {fork : Fork} {s t : BeaconState preset fork}
+    -- Processing one slot takes the state `s` to the state `t`.
     (ok : advanceSlot config checks s = .ok t)
+    -- The next slot starts no epoch, so no epoch processing runs.
     (nonlast : ∀ next, addChecked s.slot 1 = .ok next →
       next % preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The reserve cut of `owned` holds at `s`, from the epoch `epoch`, for the tagged queue.
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
+    -- Each fresh tag of the queue bounds the original of its source by its amount and rounding.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue is the queue of pending consolidations of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
+    -- The slot is a reserved frame that keeps `owned` and the epoch `epoch`.
     ReservedFrame (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ ⟨fork, t⟩ epoch epoch queue owned owned := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
@@ -813,12 +819,18 @@ private theorem reservedFrame_advanceSlot_nonlast {fork : Fork} {s t : BeaconSta
   rw [AdvanceSlotRun.result, ← epochedEq]
   exact first.trans last
 theorem reservedFrame_advanceSlot_inside {fork : Fork} {s t : BeaconState preset fork}
+    -- Processing one slot takes the state `s` to the state `t`.
     (ok : advanceSlot config checks s = .ok t)
+    -- The next slot starts no epoch, so no epoch processing runs.
     (nonlast : ∀ next, addChecked s.slot 1 = .ok next →
       next % preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The reserve cut of `owned` holds at `s`, from its current epoch, for the tagged queue.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
+    -- Each fresh tag of the queue bounds the original of its source by its amount and rounding.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue is the queue of pending consolidations of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
+    -- The slot is a reserved frame from the epoch of `s` to the epoch of `t` that keeps `owned`.
     ReservedFrame (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ ⟨fork, t⟩ (getCurrentEpoch s) (getCurrentEpoch t) queue owned owned := by
   have sameEpoch : getCurrentEpoch t = getCurrentEpoch s := by
@@ -939,12 +951,18 @@ theorem ReservedReplay.paired_rounds
   | nil => exact .nil
   | cons _ _ event _ ih => exact List.rel_append event.paired_rounds ih
 theorem ReservedPayments.paired_releases
+    -- The paid entries, each with its tag and its payment.
     {tagged : List (TaggedEntry × Payment preset)}
+    -- `history` is a reserved pass of the pending consolidations that pays `tagged`.
     (history : ReservedPayments x high rounding next position s queue t
       suffix tagged allocations before after) :
+    -- Each paid entry and its allocation, in order, satisfy the facts below.
     List.Forall₂ (fun pair allocation => (match pair.1.tag with
+      -- A source already in the queue at the start releases no baseline.
       | .initial _ => allocation.baseline = 0
+      -- A fresh source releases a baseline of at most its charged amount plus its rounding.
       | .fresh _ => allocation.baseline ≤ pair.1.amount + allocation.sourceRound) ∧
+        -- The payment is the moved external units plus the released baseline.
         pair.2.amount = allocation.external + allocation.baseline)
       tagged allocations := by
   induction history with
@@ -955,12 +973,18 @@ theorem ReservedPayments.paired_releases
     refine .cons ⟨?_, moved.2.2.choose_spec.choose_spec.2.2.2.2.2.1⟩ ih
     split <;> simp_all
 theorem ReservedEvent.paired_releases
+    -- The paid entries, each with its tag and its payment.
     {tagged : List (TaggedEntry × Payment preset)}
+    -- `event` is a reserved balance event that pays `tagged` with `allocations`.
     (event : ReservedEvent x high eventPosition paymentPosition rounding e
       queue suffix tagged allocations before after) :
+    -- Each paid entry and its allocation, in order, satisfy the facts below.
     List.Forall₂ (fun pair allocation => (match pair.1.tag with
+      -- A source already in the queue at the start releases no baseline.
       | .initial _ => allocation.baseline = 0
+      -- A fresh source releases a baseline of at most its charged amount plus its rounding.
       | .fresh _ => allocation.baseline ≤ pair.1.amount + allocation.sourceRound) ∧
+        -- The payment is the moved external units plus the released baseline.
         pair.2.amount = allocation.external + allocation.baseline)
       tagged allocations := by
   by_cases consolidation : e.source = .consolidations
@@ -974,36 +998,54 @@ theorem ReservedEvent.paired_releases
     rw [empty.1, empty.2.1]
     exact .nil
 theorem ReservedReplay.paired_releases
+    -- The paid entries, each with its tag and its payment.
     {tagged : List (TaggedEntry × Payment preset)}
+    -- `history` is a reserved replay of the events that pays `tagged` with `allocations`.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
       events queue final tagged allocations calls before after) :
+    -- Each paid entry and its allocation, in order, satisfy the facts below.
     List.Forall₂ (fun pair allocation => (match pair.1.tag with
+      -- A source already in the queue at the start releases no baseline.
       | .initial _ => allocation.baseline = 0
+      -- A fresh source releases a baseline of at most its charged amount plus its rounding.
       | .fresh _ => allocation.baseline ≤ pair.1.amount + allocation.sourceRound) ∧
+        -- The payment is the moved external units plus the released baseline.
         pair.2.amount = allocation.external + allocation.baseline)
       tagged allocations := by
   induction history with
   | nil => exact .nil
   | cons _ _ event _ ih => exact List.rel_append event.paired_releases ih
 theorem ReservedReplay.paired_baselines
+    -- The paid entries, each with its tag and its payment.
     {tagged : List (TaggedEntry × Payment preset)}
+    -- `history` is a reserved replay of the events that pays `tagged` with `allocations`.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
       events queue final tagged allocations calls before after) :
+    -- Each paid entry and its allocation, in order, satisfy the fact below.
     List.Forall₂ (fun pair allocation => match pair.1.tag with
+      -- A source already in the queue at the start releases no baseline.
       | .initial _ => allocation.baseline = 0
+      -- A fresh source releases a baseline of at most its charged amount plus its rounding.
       | .fresh _ => allocation.baseline ≤ pair.1.amount + allocation.sourceRound)
       tagged allocations :=
   history.paired_releases.imp fun _ _ both => both.1
 private theorem ReservedReplay.source_once
+    -- The paid entries, each with its tag and its payment.
     {tagged : List (TaggedEntry × Payment preset)}
+    -- `history` is a reserved replay of the events that pays `tagged` with `allocations`.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
       events queue final tagged allocations calls before after) :
+    -- No source is paid twice.
     (tagged.map (fun pair => pair.2.source)).Nodup ∧
+      -- Every key retired before the replay stays retired after it.
       before.retired ⊆ after.retired ∧
-      ∀ pair ∈ tagged, pair.2.source ∉ before.retired ∧ pair.2.source ∈ after.retired := by
+      -- Each paid source is not retired before the replay.
+      ∀ pair ∈ tagged, pair.2.source ∉ before.retired ∧
+        -- Each paid source is retired after the replay.
+        pair.2.source ∈ after.retired := by
   induction history with
   | nil frame =>
     have retired := frame.2.2.1.2.2.2.2.2.1
@@ -1040,14 +1082,20 @@ private theorem source_round_sum_le (sources : List Nat) (carrier : Finset Nat) 
   rw [List.toFinset_card_of_nodup (unique.filter _)] at count
   exact Nat.mul_le_mul_left increment count
 private theorem ReservedReplay.selected_allocation_round_sum_le
+    -- The paid entries, each with its tag and its payment.
     {tagged : List (TaggedEntry × Payment preset)}
+    -- `history` is a reserved replay of the events that pays `tagged` with `allocations`.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
       events queue final tagged allocations calls before after)
+    -- `select` picks some of the paid entries with their allocations.
     (select : (TaggedEntry × Payment preset) × OwnedRelease → Bool)
+    -- The sources that may round, and the amount each of them rounds by.
     (carrier : Finset Nat) (increment : Nat)
+    -- Each selected allocation rounds by `increment` if its source is in `carrier`, else by 0.
     (rounds : ∀ pair ∈ (tagged.zip allocations).filter select,
       pair.2.sourceRound = if pair.1.2.source ∈ carrier then increment else 0) :
+    -- The selected rounds sum to at most `increment` times the size of `carrier`.
     (((tagged.zip allocations).filter select).map fun pair => pair.2.sourceRound).sum ≤
       increment * carrier.card := by
   -- The first items of the zip are a prefix of the tagged entries.
@@ -1061,14 +1109,20 @@ private theorem ReservedReplay.selected_allocation_round_sum_le
   rw [same]
   exact count
 theorem ReservedReplay.selected_round_sum_le
+    -- The paid entries, each with its tag and its payment.
     {tagged : List (TaggedEntry × Payment preset)}
+    -- The sources that round, and the amount each of them rounds by.
     (carrier : Finset Nat) (increment : Nat)
+    -- `history` is a reserved replay whose rounding is `increment` in `carrier` and 0 elsewhere.
     (history : ReservedReplay (config := config) (checks := checks) x high
       (fun i => if i ∈ carrier then increment else 0)
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
       events queue final tagged allocations calls before after)
+    -- `select` picks some of the paid entries with their allocations.
     (select : (TaggedEntry × Payment preset) × OwnedRelease → Bool) :
+    -- Each paid entry has one allocation.
     tagged.length = allocations.length ∧
+      -- The selected rounds sum to at most `increment` times the size of `carrier`.
       (((tagged.zip allocations).filter select).map fun pair => pair.2.sourceRound).sum ≤
         increment * carrier.card := by
   refine ⟨history.paired_rounds.length_eq,
@@ -1150,15 +1204,27 @@ def TerminalAllocation (x y : ForkedBeaconState preset) (o : Ownership)
       (∑ k ∈ (recentKeys y.state \ previousOnly x) \ unslashedKeys x.state,
         (tokens k).card) ≤ o.issued.card
 theorem new_reference_loss_boundary_le
+    -- A set `U` and three more sets of indices, and the amounts `e`, `w`, `a` and `d` per index.
     (U supported boundary departed : Finset Nat) (e w a d : Nat → Nat)
-    (boundary_supported : boundary ⊆ supported) (boundary_U : boundary ⊆ U)
+    -- Every boundary index is supported.
+    (boundary_supported : boundary ⊆ supported)
+    -- Every boundary index lies in `U`.
+    (boundary_U : boundary ⊆ U)
+    -- Every departed index lies in `U`.
     (departed_U : departed ⊆ U)
+    -- Inside `U`, the departed indices are exactly those that are not supported.
     (departed_iff : ∀ i ∈ U, i ∈ departed ↔ i ∉ supported)
+    -- At a boundary or departed index, `e` is at most `a` plus `d`.
     (stopped : ∀ i ∈ boundary ∪ departed, e i ≤ a i + d i)
+    -- At a supported index of `U` off the boundary, `e` is at most `w` plus `d`.
     (retained : ∀ i ∈ U, i ∈ supported → i ∉ boundary → e i ≤ w i + d i) :
+    -- The left side adds the excess of `e` over `w` on `U`, with `w` as 0 where unsupported.
     (∑ i ∈ U, (e i - (if i ∈ supported then w i else 0))) +
+      -- It adds `w` on the boundary, and it is at most the right side.
       (∑ i ∈ boundary, w i) ≤
+    -- The right side adds `a` on the boundary and departed indices, and `d` on all of `U`.
     (∑ i ∈ boundary ∪ departed, a i) + (∑ i ∈ U, d i) +
+      -- It also adds the excess of `w` over `e` on the boundary.
       (∑ i ∈ boundary, (w i - e i)) := by
   have subset : boundary ∪ departed ⊆ U := Finset.union_subset boundary_U departed_U
   have pointwise : ∀ i ∈ U,

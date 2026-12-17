@@ -390,27 +390,40 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
 
 /-- The Electra ceiling supplies the actual-total callback of the shared segment proof. -/
 private theorem segment_penalties_le {g x m n : ForkedBeaconState preset}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset are in order, and each largest one is a whole number of increments.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The guard holds at `x`, with the Gloas flag `gloas`, for the window through `high + 1`.
     (high : Nat) (gloas : Bool) (guard : aprioriGuardAtWith config gloas x high)
+    -- The ceiling `T_plus` of the first epoch is at least one increment.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- The run `toM` leads from `x` to `m`, and the segment `mid` from `m` to `n`.
     (toM : Run config checks x m) (mid : Run config checks m n)
+    -- With the flag off, the segment ends before Gloas.
     (flag : gloas = false → n.fork < .glamsterdam)
+    -- The segment ends by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    -- Each step of the segment starts at the epoch of `m`.
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state)
+    -- The floor `T_minus` bounds the total active balance at the states before the epoch of `n`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u n →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch n.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
+    -- The cohort's eligible stake is at most `T_plus + Y` at the states of `mid` before that epoch.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks m z)
       (post : Run config checks z n), mid = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x)
+    -- The segment replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : mid.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits over them fit `lambda_t` for the epoch of `m`.
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAtWith config gloas x high (ix x m) + slashedUnwithdrawnStake x)
@@ -447,18 +460,24 @@ private theorem penalties_succ (gloas : Bool) (x : ForkedBeaconState preset) (hi
         (stakeFloorAtWith config gloas x high t) t := by
   simp [windowPenaltiesWith, List.range_succ, List.map_append, List.sum_append]
 
-/-- A cost that adds across consecutive runs fits a bound summed over the first `t` epochs.
-
-It holds at every fork; the cost need add only on runs that reach the end of the branch. -/
+/-- At every fork, a cost that adds across runs fits a bound summed over the first `t` epochs. -/
 theorem run_cuts_of_additive_any_fork {x y : ForkedBeaconState preset}
+    -- The branch `tail` runs from `x` to `y`.
     (tail : Run config checks x y)
+    -- `P` is a property of states.
     (P : ForkedBeaconState preset → Prop)
+    -- `F` is a cost of runs, and `bound` gives a bound for each epoch index.
     (F : ∀ {a b : ForkedBeaconState preset}, Run config checks a b → Nat) (bound : Nat → Nat)
+    -- The cost adds across two consecutive runs; it need add only on runs that reach `y`.
     (add : ∀ {a m n : ForkedBeaconState preset} (pre : Run config checks a m)
       (post : Run config checks m n), Run config checks n y → F (pre.append post) = F pre + F post)
+    -- `P` holds at each state of the branch before the epoch of `y`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat → P z)
+    -- A segment stays in the epoch of its start `m`, and `P` holds before its end.
+    --
+    -- Then its cost is at most the bound at `m`.
     (segment : ∀ {m n : ForkedBeaconState preset} (_toM : Run config checks x m)
       (mid : Run config checks m n) (_ : Run config checks n y),
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), mid.Contains step →
@@ -467,8 +486,10 @@ theorem run_cuts_of_additive_any_fork {x y : ForkedBeaconState preset}
         (post : Run config checks z n), mid = pre.append post →
         (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat → P z) →
       F mid ≤ bound (ix x m))
+    -- Every step of the branch starts before the epoch `epoch x + t`.
     (t : Nat) (bounded : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t) :
+    -- The cost of the branch is at most the bound summed over its first `t` epochs.
     F tail ≤ ((List.range t).map bound).sum := by
   let start := (getCurrentEpoch x.state).toNat
   -- A run without a step adds nothing: it is `.nil`, and `.nil.append .nil` is `.nil`.
@@ -563,14 +584,22 @@ theorem run_cuts_of_additive_any_fork {x y : ForkedBeaconState preset}
 
 /-- A cost that adds across consecutive runs fits a bound summed over the first `t` epochs. -/
 theorem run_cuts_of_additive {x y : ForkedBeaconState preset}
+    -- The branch `tail` runs from `x` to `y`, which is before Gloas.
     (tail : Run config checks x y) (early : y.fork < .glamsterdam)
+    -- `P` is a property of states.
     (P : ForkedBeaconState preset → Prop)
+    -- `F` is a cost of runs, and `bound` gives a bound for each epoch index.
     (F : ∀ {a b : ForkedBeaconState preset}, Run config checks a b → Nat) (bound : Nat → Nat)
+    -- The cost adds across two consecutive runs that end before Gloas.
     (add : ∀ {a m n : ForkedBeaconState preset} (pre : Run config checks a m)
       (post : Run config checks m n), n.fork < .glamsterdam → F (pre.append post) = F pre + F post)
+    -- `P` holds at each state of the branch before the epoch of `y`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat → P z)
+    -- A segment stays in the epoch of its start `m`, and `P` holds before its end.
+    --
+    -- Then its cost is at most the bound at `m`.
     (segment : ∀ {m n : ForkedBeaconState preset} (_toM : Run config checks x m)
       (mid : Run config checks m n) (_ : Run config checks n y),
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), mid.Contains step →
@@ -579,24 +608,29 @@ theorem run_cuts_of_additive {x y : ForkedBeaconState preset}
         (post : Run config checks z n), mid = pre.append post →
         (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat → P z) →
       F mid ≤ bound (ix x m))
+    -- Every step of the branch starts before the epoch `epoch x + t`.
     (t : Nat) (bounded : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t) :
+    -- The cost of the branch is at most the bound summed over its first `t` epochs.
     F tail ≤ ((List.range t).map bound).sum :=
   run_cuts_of_additive_any_fork tail P F bound
     (fun pre post reach => add pre post
       (Nat.lt_of_le_of_lt (fork_le_of_chainSteps reach.chainSteps) early))
     eligible segment t bounded
 
-/-- The costs of a branch's replayed events fit a bound summed over its first `t` epochs.
-
-It holds at every fork. -/
+/-- At every fork, the costs of a branch's events fit a bound summed over its first `t` epochs. -/
 theorem run_cuts_le_any_fork {x y : ForkedBeaconState preset}
+    -- The replay records the steps that start by the epoch `high + 1`.
     (high : Nat)
+    -- The branch `tail` runs from `x` to `y`.
     (tail : Run config checks x y)
+    -- `P` is a property of states, `cost` a cost of events, and `bound` a bound per epoch index.
     (P : ForkedBeaconState preset → Prop) (cost : BalanceEvent preset → Nat) (bound : Nat → Nat)
+    -- `P` holds at each state of the branch before the epoch of `y`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat → P z)
+    -- Events of a segment in the epoch of its start `m`, with `P`, cost at most the bound at `m`.
     (segment : ∀ {m n : ForkedBeaconState preset} (_toM : Run config checks x m)
       (mid : Run config checks m n) (_ : Run config checks n y),
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), mid.Contains step →
@@ -606,9 +640,12 @@ theorem run_cuts_le_any_fork {x y : ForkedBeaconState preset}
         (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat → P z) →
       ∀ {found : List (BalanceEvent preset)}, mid.balanceEvents high = .ok found →
       (found.map cost).sum ≤ bound (ix x m))
+    -- Every step of the branch starts before the epoch `epoch x + t`.
     (t : Nat) (bounded : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Their cost is at most the bound summed over the first `t` epochs.
     (events.map cost).sum ≤ ((List.range t).map bound).sum := by
   have total := run_cuts_of_additive_any_fork tail P
     (fun r => (((r.balanceEvents high).toOption.getD []).map cost).sum) bound
@@ -625,12 +662,17 @@ theorem run_cuts_le_any_fork {x y : ForkedBeaconState preset}
 
 /-- The costs of a branch's replayed events fit a bound summed over its first `t` epochs. -/
 theorem run_cuts_le {x y : ForkedBeaconState preset}
+    -- The replay records the steps that start by the epoch `high + 1`.
     (high : Nat)
+    -- The branch `tail` runs from `x` to `y`, which is before Gloas.
     (tail : Run config checks x y) (_early : y.fork < .glamsterdam)
+    -- `P` is a property of states, `cost` a cost of events, and `bound` a bound per epoch index.
     (P : ForkedBeaconState preset → Prop) (cost : BalanceEvent preset → Nat) (bound : Nat → Nat)
+    -- `P` holds at each state of the branch before the epoch of `y`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat → P z)
+    -- Events of a segment in the epoch of its start `m`, with `P`, cost at most the bound at `m`.
     (segment : ∀ {m n : ForkedBeaconState preset} (_toM : Run config checks x m)
       (mid : Run config checks m n) (_ : Run config checks n y),
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), mid.Contains step →
@@ -640,23 +682,28 @@ theorem run_cuts_le {x y : ForkedBeaconState preset}
         (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat → P z) →
       ∀ {found : List (BalanceEvent preset)}, mid.balanceEvents high = .ok found →
       (found.map cost).sum ≤ bound (ix x m))
+    -- Every step of the branch starts before the epoch `epoch x + t`.
     (t : Nat) (bounded : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Their cost is at most the bound summed over the first `t` epochs.
     (events.map cost).sum ≤ ((List.range t).map bound).sum :=
   run_cuts_le_any_fork high tail P cost bound eligible segment t bounded replayed
 
-/-- The penalty and sync debits of the cohort over a branch fit the penalties of `t` epochs.
-
-At each epoch cut the cohort must have eligible stake. -/
+/-- The penalty and sync debits of the cohort over a branch fit the penalties of `t` epochs. -/
 private theorem run_penalties_core {x y : ForkedBeaconState preset}
+    -- The window runs through the epoch `high + 1`, and `gloas` is the Gloas flag.
     (high : Nat) (gloas : Bool)
+    -- The branch `tail` runs from `x` to `y`.
     (tail : Run config checks x y)
+    -- At each state before the epoch of `y`, the cohort's eligible stake is at most `T_plus + Y`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x)
+    -- The debits of a segment within one epoch, with that eligible stake, fit its `lambda_t`.
     (segment : ∀ {m n : ForkedBeaconState preset} (_toM : Run config checks x m)
       (mid : Run config checks m n) (_ : Run config checks n y),
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), mid.Contains step →
@@ -671,9 +718,12 @@ private theorem run_penalties_core {x y : ForkedBeaconState preset}
         epochPenalty preset config (startInactivityScore config x)
           (stakeCeilingAtWith config gloas x high (ix x m) + slashedUnwithdrawnStake x)
           (stakeFloorAtWith config gloas x high (ix x m)) (ix x m))
+    -- Every step of the branch starts before the epoch `epoch x + t`.
     (t : Nat) (bounded : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits over them fit the penalties of the first `t` epochs.
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenaltiesWith (config := config) gloas x high t :=
   run_cuts_le_any_fork high tail (fun z => ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
@@ -685,26 +735,38 @@ private theorem run_penalties_core {x y : ForkedBeaconState preset}
 
 /-- The Electra segment bound supplies the shared cut induction. -/
 private theorem run_penalties_upto {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset are in order, and each largest one is a whole number of increments.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The guard holds at `x`, with the Gloas flag `gloas`, for the window through `high + 1`.
     (high : Nat) (gloas : Bool) (guard : aprioriGuardAtWith config gloas x high)
+    -- The ceiling `T_plus` of the first epoch is at least one increment.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- The branch `tail` runs from `x` to `y`, and with the flag off `y` is before Gloas.
     (tail : Run config checks x y) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The branch ends by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The floor `T_minus` bounds the total active balance at the states before the epoch of `y`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
+    -- The cohort's eligible stake is at most `T_plus + Y` at the states before the epoch of `y`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x)
+    -- Every step of the branch starts before the epoch `epoch x + t`.
     (t : Nat) (bounded : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits over them fit the penalties of the first `t` epochs.
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenaltiesWith (config := config) gloas x high t := by
   apply run_penalties_core high gloas tail eligible ?_ t bounded replayed
@@ -725,34 +787,43 @@ theorem steps_before_end {x y : ForkedBeaconState preset} (tail : Run config che
   simp only [ix]
   omega
 
-/-- The penalty and sync debits of the cohort over a branch fit the penalties of its epochs.
-
-The branch from `x` to `y` splits after its last step starting at each epoch `epoch x + t`.
-
-The steps between two such cuts start at one epoch, and so form one segment.
-
-The floor and the eligible stake are read at the states before the epoch of `y`. -/
+/-- The penalty and sync debits of the cohort over a branch fit the penalties of its epochs. -/
 private theorem run_penalties_le {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset are in order, and each largest one is a whole number of increments.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The guard holds at `x`, with the Gloas flag `gloas`, for the window through `high + 1`.
     (high : Nat) (gloas : Bool) (guard : aprioriGuardAtWith config gloas x high)
+    -- The ceiling `T_plus` of the first epoch is at least one increment.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- The branch `tail` runs from `x` to `y`, and with the flag off `y` is before Gloas.
     (tail : Run config checks x y) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The branch ends by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The floor `T_minus` bounds the total active balance at the states before the epoch of `y`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
+    -- The cohort's eligible stake is at most `T_plus + Y` at the states before the epoch of `y`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits fit the penalties of the epochs from `x` through `y`.
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1) := by
+  -- The branch from `x` to `y` splits after its last step starting at each epoch `epoch x + t`.
+  --
+  -- The steps between two such cuts start at one epoch, and so form one segment.
+  --
   -- Every step of the branch starts by the epoch of `y`.
   exact run_penalties_upto shared genesis caps aligned electra twoSlots high gloas guard unit
     tail flag endEpoch floor eligible (ix x y + 1) (steps_before_end tail) replayed
@@ -792,23 +863,27 @@ private theorem penaltyProducer_of_floor {g x y : ForkedBeaconState preset}
   exact run_penalties_le shared genesis caps aligned electra twoSlots high gloas guard unit
     tail flag endEpoch floor eligible replayed
 
-/-- From Electra, the cuts of a supported branch extend to a round ledger of its flag.
-
-The floor and the eligible stake are read only at states that lead to the end of the branch. -/
+/-- From Electra, the cuts of a supported branch extend to a round ledger of its flag. -/
 private theorem LedgerCuts.roundLedger_of_floor (gloas : Bool)
+    -- The cuts `ledger` split the branch `tail` once per key, at its stop or at the end `y`.
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
+    -- The run `shared` leads to `x`, and the branch is supported with the Gloas flag `gloas`.
     (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The floor `T_minus` bounds the total at the states that lead to `y`, before its epoch.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
+    -- The cohort's eligible stake is at most `T_plus + Y` at the earlier states of the branch.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks x z)
       (post : Run config checks z y), tail = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x) :
+    -- Some round ledger of the branch, with the budgets of the flag, has exactly these cuts.
     ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger := by
   obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -⟩ := id supported
   have unit := ceiling_unit_of_guardWith shared genesis aligned electra guard
@@ -859,19 +934,18 @@ private theorem retainedSources_any {fork : Fork} (x : ForkedBeaconState preset)
       ⟨List.mem_range.mpr inside, retained⟩, rfl⟩,
       by simp [toNat_toUInt64_of_indexable indexable inside]⟩
 
-/-- Take a step that keeps the old registry and only appends new keys.
-
-After it, the retained potential equals a funded potential.
-
-This funded potential has the virtual sources of the old state queued.
-
-The appended keys are not keys of `x`, so they are never retained. -/
+/-- After a step that only appends keys, the retained potential equals a funded potential. -/
 private theorem retained_eq_funding_after {fork : Fork} (x : ForkedBeaconState preset)
+    -- The step goes from `s` to `t`, with the queue `queue` and the cutoff `cutoff`.
     (s t : BeaconState preset fork) (queue : List PendingConsolidation) (cutoff : Epoch)
+    -- Each position of the registry at `s` fits a 64-bit index.
     (indexable : s.RegistryIndexable)
+    -- The step keeps the old registry.
     (kept : ∀ i, i < s.validators.data.size → t.validators.data[i]? = s.validators.data[i]?)
+    -- The keys it appends are not keys of `x`, so they are never retained.
     (fresh : ∀ i, s.validators.data.size ≤ i → i < t.validators.data.size →
       x.state.validators.data[i]? = none) :
+    -- The retained potential at `t` is the funded potential with the virtual sources of `s` queued.
     retainedFundingPotential x t queue cutoff =
       fundingPotential t (queue ++ retainedSources x s cutoff) := by
   unfold retainedFundingPotential fundingPotential
@@ -956,29 +1030,35 @@ private theorem retained_pending_registry {fork : Fork} {s t : BeaconState prese
   rw [Array.getElem?_eq_getElem inside]
   exact processPendingDeposits_getElem? ok i _ (Array.getElem?_eq_getElem inside)
 
-/-- The pending deposits raise the retained potential at cutoff `next` by a bounded amount.
-
-The bound is one epoch of churn plus the credit to withdrawn sources of the queue.
-
-The churn is at most the deposit cap, whose flag must be set from Gloas on.
-
-A retained key cannot withdraw at the current epoch, so its deposits are applied within the churn.
-
-The keys the deposits add are not keys of `x`, so they are never retained. -/
+/-- The pending deposits raise the retained potential at cutoff `next` by a bounded amount. -/
 private theorem retained_pending_funded {fork : Fork} {s t : BeaconState preset fork}
     (x : ForkedBeaconState preset) {next : Epoch}
+    -- The cutoff `next` is the epoch after that of `s`.
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
-    (electra : .pectra ≤ fork) (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The flag `gloas` of the deposit cap, which bounds the churn, is set from Gloas on.
+    (gloas : Bool) (flag : gloas = false → fork < .glamsterdam)
+    -- Each position of the registry at `s` fits a 64-bit index.
     (indexable : s.RegistryIndexable)
+    -- At `s`, the balances match the registry, and each key withdraws no earlier than it exits.
     (matched : BalancesMatch s) (ordered : ExitsOrdered s)
+    -- At `s`, each key activates no later than it exits.
     (activation : ∀ v ∈ s.validators.data, v.activationEpoch ≤ v.exitEpoch)
+    -- The registry at `s` is at least as long as that of `x`.
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
+    -- The pending deposits take `s` to `t`.
     (ok : processPendingDeposits config checks s electra = .ok t) :
+    -- The retained potential at `t`, with the deposit balance still to consume, is bounded.
     retainedFundingPotential x t (fundingSources t) next +
         (t.depositBalanceToConsume electra).toNat ≤
+      -- The bound is that sum at `s`, one epoch of churn and the credit to withdrawn sources.
       retainedFundingPotential x s (fundingSources s) next +
         (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas +
         withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ := by
+  -- The keys the deposits add are not keys of `x`, so they are never retained.
+  --
+  -- A retained key cannot withdraw at the current epoch, so the churn applies its deposits.
   rw [retained_eq_funding_after x s t _ next indexable (retained_pending_registry ok)
       (fun i low _ => Array.getElem?_eq_none (by omega)),
     retained_eq_funding x s _ next indexable]
@@ -1095,12 +1175,19 @@ private theorem retained_rewards {fork : Fork} {s t : BeaconState preset fork}
   exact bound.trans (Nat.add_le_add_left (funding_rewards_balance replayed) _)
 
 private theorem retained_consolidations {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (x : ForkedBeaconState preset) (electra : .pectra ≤ fork)
+    -- Each position of the registry at `s` fits a 64-bit index.
     (indexable : s.RegistryIndexable)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The pending sources of `s` are distinct, have activated and keep their exit and delay.
     (holds : PendingConsolidationInvariant config s) {next : Epoch}
+    -- The cutoff `next` is the epoch after that of `s`.
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
+    -- The pass of pending consolidations takes `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t) :
+    -- It does not raise the retained potential at `next`, with the pending queue as sources.
     retainedFundingPotential x t (fundingSources t) next ≤
       retainedFundingPotential x s (fundingSources s) next := by
   obtain ⟨fits, passed, read, left, pass, queue, rfl⟩ := processPendingConsolidations_eq ok
@@ -1131,18 +1218,30 @@ private theorem retained_stage {fork : Fork} {k : EpochStage} {s t : BeaconState
   rfl
 
 private theorem retained_pending_balances {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later, and `gloas` is the flag of the deposit cap.
     (x : ForkedBeaconState preset) (electra : .pectra ≤ fork) (gloas : Bool)
+    -- With the flag off the fork is before Gloas, and each position of `s` fits a 64-bit index.
     (flag : gloas = false → fork < .glamsterdam) (indexable : s.RegistryIndexable)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- At `s`, balances match the registry, and each key activates, exits and withdraws in order.
     (matched : BalancesMatch s) (ordered : ExitsOrdered s) (activation : ActivationExitOrder s)
+    -- The pending sources of `s` are distinct, have activated and keep their exit and delay.
     (pending : PendingConsolidationInvariant config s)
+    -- The registry at `s` is at least as long as that of `x`.
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size) {next : Epoch}
+    -- The cutoff `next` is the epoch after that of `s`.
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
+    -- The pass of pending balances takes `s` to `t`.
     (ok : processPendingBalances config checks s = .ok t) :
+    -- The pending deposits take `s` to a state `deposited`.
     ∃ deposited, processPendingDeposits config checks s electra = .ok deposited ∧
+      -- The pending consolidations take `deposited` to `t`.
       processPendingConsolidations deposited electra = .ok t ∧
+      -- The retained potential at `t`, with the deposit balance still to consume, is bounded.
       retainedFundingPotential x t (fundingSources t) next +
           (t.depositBalanceToConsume electra).toNat ≤
+        -- The bound is that sum at `s`, one epoch of churn and the credit to withdrawn sources.
         retainedFundingPotential x s (fundingSources s) next +
           (s.depositBalanceToConsume electra).toNat + Apriori.depositCapFor config gloas +
           withdrawnConsolidationCredit ⟨.deposits, ⟨fork, s⟩, ⟨fork, deposited⟩, 0, 0⟩ := by
@@ -1160,24 +1259,34 @@ private theorem retained_pending_balances {fork : Fork} {s t : BeaconState prese
   rw [carry]
   omega
 
-/-- The stages before the payments raise the retained potential by one epoch of churn at most.
-
-The other increase is the recorded credits.
-
-The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
+/-- The stages before the payments raise the retained potential by one epoch of churn at most. -/
 private theorem retained_before {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
     (x : ForkedBeaconState preset) (electra : .pectra ≤ fork) (gloas : Bool)
-    (flag : gloas = false → fork < .glamsterdam) (indexable : s.RegistryIndexable)
+    -- The flag `gloas` of the deposit cap, which bounds the churn, is set from Gloas on.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- Each position of the registry at `s` fits a 64-bit index.
+    (indexable : s.RegistryIndexable)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- At `s`, balances match the registry, and each key activates, exits and withdraws in order.
     (matched : BalancesMatch s) (ordered : ExitsOrdered s) (activation : ActivationExitOrder s)
+    -- The pending sources of `s` are distinct, have activated and keep their exit and delay.
     (pending : PendingConsolidationInvariant config s)
+    -- The registry at `s` is at least as long as that of `x`.
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
+    -- The epoch of `s` is before the far future epoch.
     (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) {next : Epoch}
+    -- The cutoff `next` is the epoch after that of `s`.
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
+    -- The stages before the payments take `s` to `t`.
     (ok : epochBeforePayments config checks s = .ok t)
     (events : List (BalanceEvent preset))
+    -- Their replay also ends at `t`, and records the events `events`.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (t, events)) :
+    -- The retained potential at `t`, with the deposit balance still to consume, is bounded.
     retainedFundingPotential x t (fundingSources t) next + fundingCarry ⟨fork, t⟩ ≤
+      -- The bound is that sum at `s`, one epoch of churn, and the recorded credits.
       retainedFundingPotential x s (fundingSources s) next + fundingCarry ⟨fork, s⟩ +
         Apriori.depositCapFor config gloas + (events.map fundingCredit).sum := by
   apply funding_before_of (fun a => retainedFundingPotential x a (fundingSources a) next)
@@ -1203,24 +1312,34 @@ private theorem retained_before {fork : Fork} {s t : BeaconState preset fork}
       activation pending (oldSize.trans size) (by simpa only [getCurrentEpoch, slot] using nextEq)
       ok
 
-/-- The epoch passes raise the retained potential by one epoch of churn at most.
-
-The other increase is the recorded credits.
-
-The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
+/-- The epoch passes raise the retained potential by one epoch of churn at most. -/
 private theorem retained_epoch {fork : Fork} {s t middle : BeaconState preset fork}
+    -- The fork is Electra or later.
     (x : ForkedBeaconState preset) (electra : .pectra ≤ fork) (gloas : Bool)
-    (flag : gloas = false → fork < .glamsterdam) (indexable : s.RegistryIndexable)
+    -- The flag `gloas` of the deposit cap, which bounds the churn, is set from Gloas on.
+    (flag : gloas = false → fork < .glamsterdam)
+    -- Each position of the registry at `s` fits a 64-bit index.
+    (indexable : s.RegistryIndexable)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- At `s`, balances match the registry, and each key activates, exits and withdraws in order.
     (matched : BalancesMatch s) (ordered : ExitsOrdered s) (activation : ActivationExitOrder s)
+    -- The pending sources of `s` are distinct, have activated and keep their exit and delay.
     (pending : PendingConsolidationInvariant config s)
+    -- The registry at `s` is at least as long as that of `x`.
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
+    -- The epoch of `s` is before the far future epoch.
     (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) {next : Epoch}
+    -- The cutoff `next` is the epoch after that of `s`.
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
+    -- The epoch transition takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t)
     (events : List (BalanceEvent preset))
+    -- The replay of its balance passes records the events `events`.
     (replayed : epochBalanceReplay (config := config) (checks := checks) s = .ok (middle, events)) :
+    -- The retained potential at `t`, with the deposit balance still to consume, is bounded.
     retainedFundingPotential x t (fundingSources t) next + fundingCarry ⟨fork, t⟩ ≤
+      -- The bound is that sum at `s`, one epoch of churn, and the recorded credits.
       retainedFundingPotential x s (fundingSources s) next + fundingCarry ⟨fork, s⟩ +
         Apriori.depositCapFor config gloas + (events.map fundingCredit).sum := by
   apply funding_epoch_of (fun a => retainedFundingPotential x a (fundingSources a) next)
@@ -1255,14 +1374,23 @@ private theorem finite_of_earlier {z y : ForkedBeaconState preset}
   omega
 
 private theorem retained_credits_le_allowance {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`, and the caps of the preset are in order.
     (tail : Run config checks x y) (caps : CapOrder preset)
+    -- Each largest cap is a whole number of increments, and `x` is at Electra or later.
     (aligned : MaxEffectiveBalancesAligned preset) (electra : .pectra ≤ x.fork)
+    -- With the Gloas flag `gloas` off, the end `y` is before Gloas.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch ends by the epoch `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard holds at `x`, with the flag `gloas`, for the window through `high + 1`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Their funding credits fit their reward and sync credits and the whistleblower allowance.
     (events.map fundingCredit).sum ≤ sourceCredits .rewards events + sourceCredits .sync events +
       whistleblowerAllowanceWith preset config gloas (referenceCount x) (scheduledActivationCount x)
         (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
@@ -1284,23 +1412,33 @@ private theorem retained_upgrades {s t : ForkedBeaconState preset}
     processUpgrades_slot ok]
   rfl
 
-/-- A slot raises the retained potential by the churn of each epoch it enters, and its credits.
-
-The churn is at most the deposit cap, whose flag must be set from Gloas on. -/
+/-- A slot raises the retained potential by the churn of each epoch it enters, and its credits. -/
 private theorem retained_slot {a b : ForkedBeaconState preset}
+    -- The slot starts at Electra or later.
     (x : ForkedBeaconState preset) (electra : .pectra ≤ a.fork)
+    -- The flag `gloas` of the deposit cap, which bounds the churn, is set from Gloas on.
     (gloas : Bool) (flag : gloas = false → b.fork < .glamsterdam)
+    -- Each position of the registry at `a` fits a 64-bit index.
     (indexable : a.state.RegistryIndexable)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- At `a`, the balances match the registry, and each key withdraws no earlier than it exits.
     (matched : BalancesMatch a.state) (ordered : ExitsOrdered a.state)
+    -- At `a`, each key activates no later than it exits.
     (activation : ActivationExitOrder a.state)
+    -- The pending sources of `a` are distinct, have activated and keep their exit and delay.
     (pending : PendingConsolidationInvariant config a.state)
+    -- The registry at `a` is at least as long as that of `x`.
     (oldSize : x.state.validators.data.size ≤ a.state.validators.data.size)
+    -- The slot takes `a` to `b`.
     (ok : advanceSlotAcross config checks a = .ok b)
     (events : List (BalanceEvent preset))
+    -- The slot records the events `events`.
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    -- The retained potential at `b`, cut off at its epoch, with the balance to consume, is bounded.
     retainedFundingPotential x b.state (fundingSources b.state) (getCurrentEpoch b.state) +
         fundingCarry b ≤
+      -- The bound is that sum at `a`, a deposit cap for each epoch entered, and the credits.
       retainedFundingPotential x a.state (fundingSources a.state) (getCurrentEpoch a.state) +
         fundingCarry a +
         ((getCurrentEpoch b.state).toNat - (getCurrentEpoch a.state).toNat) *
@@ -1342,24 +1480,25 @@ private theorem retained_slot {a b : ForkedBeaconState preset}
     (Step.slot ok).chainStep.currentEpoch_le
   omega
 
-/-- A key retained after a block was retained before it, at a cutoff by the block's epoch.
-
-The key is a key of `x`, so it was already in the registry before the block.
-
-A slashed key is past the cutoff by `slashedBound`.
-
-An unslashed key that could withdraw by the cutoff had exited by then, so the block keeps it. -/
+/-- A key retained after a block was retained before it, at a cutoff by the block's epoch. -/
 private theorem retained_block_sources {fork : Fork} {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (x : ForkedBeaconState preset) (cutoff : Epoch)
+    -- The least balance to activate is at most the cap of a compounding key.
     (order : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
+    -- At `s`, each key withdraws no earlier than it exits.
     (ordered : ExitsOrdered s)
+    -- A key of `x` was already in the registry before the block.
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
+    -- The cutoff is by the epoch of `s`.
     (cutoffLe : cutoff ≤ getCurrentEpoch s)
+    -- A cohort key slashed at `s` becomes withdrawable only after the cutoff.
     (slashedBound : ∀ (i : Nat) (v : Validator), (x.state.validators.data[i]?).any (fun old =>
         isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) = true →
       s.validators.data[i]? = some v → v.slashed = true → cutoff < v.withdrawableEpoch) :
+    -- Every virtual source at `t` is one at `s`.
     ∀ c ∈ retainedSources x t cutoff, c ∈ retainedSources x s cutoff := by
   intro c member
   obtain ⟨i, chosen, rfl⟩ := List.mem_map.mp member
@@ -1377,7 +1516,7 @@ private theorem retained_block_sources {fork : Fork} {s t : BeaconState preset f
   have before : cutoff < s.validators.data[i].withdrawableEpoch := by
     by_cases slashed : s.validators.data[i].slashed = true
     · exact slashedBound i _ cohort found slashed
-    · -- Otherwise the block keeps a key that could already withdraw by the cutoff.
+    · -- Otherwise a key withdrawable by the cutoff had exited by then, so the block keeps it.
       apply UInt64.not_le.mp
       intro withdrawn
       have reached := UInt64.le_trans withdrawn cutoffLe
@@ -1389,31 +1528,37 @@ private theorem retained_block_sources {fork : Fork} {s t : BeaconState preset f
   refine List.mem_map.mpr ⟨i, List.mem_filter.mpr ⟨List.mem_range.mpr inside, ?_⟩, rfl⟩
   simp only [cohort, found, Option.any_some, before, Bool.and_self, decide_true]
 
-/-- A block raises the retained potential, at a cutoff by its epoch, by at most its funding credits.
-
-Both potentials are the funded potential with the virtual sources of the start queued.
-
-The block must keep that funded potential up to its credits.
-
-Every virtual source after the block was one before it, and the block keeps fixed supports. -/
+/-- A block raises the retained potential, at a cutoff by its epoch, by at most its credits. -/
 private theorem retained_block {fork : Fork} {s t : BeaconState preset fork}
+    -- Each position of the registry at `s` fits a 64-bit index.
     (x : ForkedBeaconState preset) (cutoff : Epoch) (indexable : s.RegistryIndexable)
+    -- The least balance to activate is at most the cap of a compounding key.
     (order : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
     (events : List (BalanceEvent preset))
+    -- The block keeps the funded potential with the virtual sources queued, up to its credits.
     (funded : fundingPotential t (fundingSources t ++ retainedSources x s cutoff) +
         fundingCarry ⟨fork, t⟩ ≤
       fundingPotential s (fundingSources s ++ retainedSources x s cutoff) +
         fundingCarry ⟨fork, s⟩ + (events.map fundingCredit).sum)
+    -- At `s`, each key withdraws no earlier than it exits.
     (ordered : ExitsOrdered s)
+    -- The registry at `s` is at least as long as that of `x`.
     (oldSize : x.state.validators.data.size ≤ s.validators.data.size)
+    -- The cutoff is by the epoch of `s`.
     (cutoffLe : cutoff ≤ getCurrentEpoch s)
+    -- A cohort key slashed at `s` becomes withdrawable only after the cutoff.
     (slashedBound : ∀ (i : Nat) (v : Validator), (x.state.validators.data[i]?).any (fun old =>
         isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) = true →
       s.validators.data[i]? = some v → v.slashed = true → cutoff < v.withdrawableEpoch) :
+    -- The retained potential at `t` is at most that at `s` and the funding credits of the block.
     retainedFundingPotential x t (fundingSources t) cutoff ≤
       retainedFundingPotential x s (fundingSources s) cutoff + (events.map fundingCredit).sum := by
+  -- Both potentials are the funded potential with the virtual sources of the start queued.
+  --
+  -- Every virtual source after the block was one before it, and the block keeps fixed supports.
   have tIndexable : t.RegistryIndexable := (frame_processBlock ok).registryIndexable indexable
   have sources := retained_block_sources x cutoff order ok ordered oldSize cutoffLe slashedBound
   have carry := depositCarry_processBlock ok
@@ -1454,25 +1599,29 @@ private theorem retained_slashed_bound {x s : ForkedBeaconState preset} {high : 
     unfold driftHorizon at short
     omega
 
-/-- Take a block of a branch from `x` within its window, and a cutoff by the block's epoch.
-
-The block raises the retained potential at that cutoff by at most its funding credits.
-
-The block must keep the funded potential with the virtual sources queued, up to those credits. -/
+/-- A block of a branch within its window raises the retained potential by at most its credits. -/
 private theorem retained_block_reachable {g x : ForkedBeaconState preset} {high : Nat}
     {fork : Fork} {s t : BeaconState preset fork}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The run `pre` leads from `x` to the state `s` before the block; the caps are in order.
     (pre : Run config checks x ⟨fork, s⟩) (caps : CapOrder preset) {gloas : Bool}
+    -- The guard holds at `x`, with the Gloas flag `gloas`, for the window through `high + 1`.
     (guard : aprioriGuardAtWith config gloas x high)
     (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    -- The block takes `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
     (events : List (BalanceEvent preset)) (cutoff : Epoch)
+    -- The block keeps the funded potential with the virtual sources queued, up to its credits.
     (funded : fundingPotential t (fundingSources t ++ retainedSources x s cutoff) +
         fundingCarry ⟨fork, t⟩ ≤
       fundingPotential s (fundingSources s ++ retainedSources x s cutoff) +
         fundingCarry ⟨fork, s⟩ + (events.map fundingCredit).sum)
+    -- The cutoff is by the epoch of the block.
     (cutoffLe : cutoff ≤ getCurrentEpoch s)
+    -- The block is within the window, by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch s).toNat ≤ high + 1) :
+    -- It raises the retained potential at the cutoff by at most its funding credits.
     retainedFundingPotential x t (fundingSources t) cutoff ≤
       retainedFundingPotential x s (fundingSources s) cutoff + (events.map fundingCredit).sum := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
@@ -1484,14 +1633,22 @@ private theorem retained_block_reachable {g x : ForkedBeaconState preset} {high 
 end
 
 private theorem retained_run_bound {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch `tail` runs from `x` to `y`, and the caps of the preset are in order.
     (tail : Run config checks x y) (caps : CapOrder preset)
+    -- The start `x` is at Electra or later, and with the flag off `y` is before Gloas.
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The branch ends by the epoch `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard holds at `x`, with the Gloas flag `gloas`, for the window through `high + 1`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The retained potential at `y`, cut off at its epoch, with the balance to consume, is bounded.
     retainedFundingPotential x y.state (fundingSources y.state) (getCurrentEpoch y.state) +
         fundingCarry y ≤
+      -- The bound is the funded stake and that balance at `x`, a cap per epoch, and the credits.
       fundedStake x + fundingCarry x +
         ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
           Apriori.depositCapFor config gloas +
@@ -1543,17 +1700,27 @@ private theorem retained_run_bound {g x y : ForkedBeaconState preset}
   exact bound
 
 private theorem retained_anchor_le_ceiling {g x r : ForkedBeaconState preset}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The run `pre` leads from `x` to `r`, and the caps of the preset are in order.
     (pre : Run config checks x r) (caps : CapOrder preset)
+    -- Each largest cap of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The start `x` is at Electra or later, and with the flag off `r` is before Gloas.
     (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → r.fork < .glamsterdam)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `r` is within the window, by the epoch `high + 1`.
     (high : Nat) (endEpoch : (getCurrentEpoch r.state).toNat ≤ high + 1)
+    -- The guard holds at `x`, with the Gloas flag `gloas`, for the window through `high + 1`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The run `pre` replays to the events `before`.
     {before : List (BalanceEvent preset)} (beforeOk : pre.balanceEvents high = .ok before)
+    -- Their reward and sync credits fit twice the issuance envelope of each ceiling before `r`.
     (issued : sourceCredits .rewards before + sourceCredits .sync before ≤
       ∑ s ∈ Finset.range (ix x r), 2 *
           preset.epochIssuanceBeforeAltair (stakeCeilingAtWith config gloas x high s)) :
+    -- The retained potential at `r`, cut off at its epoch, is at most the ceiling `T_plus` there.
     retainedFundingPotential x r.state (fundingSources r.state) (getCurrentEpoch r.state) ≤
       stakeCeilingAtWith config gloas x high (ix x r) := by
   have conserved := retained_run_bound shared genesis pre caps electra gloas flag high endEpoch
@@ -1582,18 +1749,23 @@ section
 
 open Cryptography.Bls Uint64
 
-/-- Let `r` be a state earlier than a state `z`, in the same epoch.
-
-Then the eligible stake of the cohort at `z` is at most the retained potential at `r`.
-
-The retained potential uses the cutoff at that epoch. -/
+/-- The cohort's eligible stake is at most the retained potential earlier in the same epoch. -/
 private theorem eligible_le_retained_anchor {g x r z y : ForkedBeaconState preset} {high : Nat}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset are in order, and the guard holds at `x` with the Gloas flag `gloas`.
     (caps : CapOrder preset) {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
-    (_electra : .pectra ≤ x.fork) (pre : Run config checks x r) (inner : Run config checks r z)
+    -- The start `x` is at Electra or later.
+    (_electra : .pectra ≤ x.fork)
+    -- The run `pre` leads from `x` to `r`, and the run `inner` from `r` to `z`.
+    (pre : Run config checks x r) (inner : Run config checks r z)
+    -- The states `z` and `r` are in the same epoch.
     (same : getCurrentEpoch z.state = getCurrentEpoch r.state)
+    -- That epoch is before the epoch of a state `y`.
     (before : (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat)
+    -- The state `y` is within the window, by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1) :
+    -- The cohort's eligible stake at `z` is at most the retained potential at `r`, cut off there.
     (∑ i ∈ penaltyCohort x, eligibleWeight z.state i) ≤
       retainedFundingPotential x r.state (fundingSources r.state) (getCurrentEpoch r.state) := by
   -- Within one epoch the effective balances of old keys stay fixed, so each weight is read at `r`.
@@ -2028,49 +2200,57 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
         windowPenaltiesWith (config := config) gloas x high (ix x r) ≤ _
   omega
 
-/-- Let `r` be the first state of an epoch.
-
-From Electra, the key budgets that the floor at `r` reads hold for any stops of a branch to `r`.
-
-The charges and partial withdrawals fit the departure budget and the due partials.
-
-The penalty debits fit the penalties of the epochs before `r`.
-
-That holds since every step to `r` starts before its epoch. -/
+/-- From Electra, the key budgets the floor at `r` reads hold for any stops of a branch to `r`. -/
 private theorem electra_anchor_budgets {g x r : ForkedBeaconState preset} {high : Nat}
+    -- The run `shared` leads to the start `x`, and the run `pre` from `x` to `r`.
     (shared : Run config checks g x) (pre : Run config checks x r)
+    -- The run `pre` is supported with the Gloas flag `gloas`.
     (gloas : Bool) (supported : SupportedWith gloas shared pre high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
+    -- The ceiling `T_plus` of the first epoch is at least one increment.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- On each run from `x` in the window, the other credits fit the whistleblower allowance.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       (gloas = false → u.fork < .glamsterdam) → (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
             (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
             (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    -- The floor `T_minus` bounds the total active balance at the states before the epoch of `r`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u r →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch r.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
+    -- The cohort's eligible stake is at most `T_plus + Y` at the states before the epoch of `r`.
     (eligible : ∀ {z : ForkedBeaconState preset} (head : Run config checks x z)
       (post : Run config checks z r), pre = head.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch r.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x)
+    -- Every step to `r` starts before its epoch, so `r` is the first state of that epoch.
     (starts : ∀ {a b : ForkedBeaconState preset} (step : Step config checks a b),
       pre.Contains step → (getCurrentEpoch a.state).toNat < (getCurrentEpoch r.state).toNat)
+    -- `stops` gives each key its stop on the run `pre`.
     (stops : (i : Nat) → Stop pre i)
+    -- The run `pre` replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : pre.balanceEvents high = .ok events) :
+    -- Take keys of the cohort, a carrier of charges, and a list of events for each key.
     (∀ (keys carrier : Finset Nat) (charge : Nat → Nat)
         (parts : Nat → List (BalanceEvent preset)), keys ⊆ penaltyCohort x →
+      -- Each charge of the carrier comes from the stop of its key, at an epoch by `high + 1`.
       (∀ i ∈ carrier, ∃ c, (stops i).charge = some c ∧ charge i = c.amount ∧ c.epoch ≤ high + 1) →
+      -- The events of each key are a prefix of the events of the run.
       (∀ i ∈ keys, parts i <+: events) →
+      -- The charges and partial withdrawals fit the departure budget and the due partials.
       (∑ i ∈ carrier, charge i) +
         (∑ i ∈ keys, ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
           departureBudgetAtWith (config := config) gloas x high +
               duePartialWithdrawals x (driftHorizon x high)) ∧
+    -- The penalty debits fit the penalties of the epochs before `r`.
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x r) := by
   obtain ⟨genesis, -, caps, aligned, flag, endEpoch, guard, -⟩ := supported
@@ -2084,21 +2264,22 @@ private theorem electra_anchor_budgets {g x r : ForkedBeaconState preset} {high 
     (stopped_partial_occurrences_any_fork shared genesis pre endEpoch replayed keys parts
       (fun i member => penaltyCohort_inside (inside member)) prefixes)
 
-/-- From Electra, the slashing penalty base of a key is the larger of two values.
-
-These are its effective balance and its balance.
-
-The cohort's bases fit the first ceiling, and so the last. -/
+/-- From Electra, the slashing penalties of the cohort fit the last ceiling over the quotient. -/
 private theorem electra_slashing {x : ForkedBeaconState preset} {high : Nat}
+    -- Each position of the registry at `x` fits a 64-bit index, and `x` is at Electra or later.
     (indexable : x.state.RegistryIndexable) (electra : .pectra ≤ x.fork) (gloas : Bool) :
+    -- Take keys of the cohort, and a flag on each key.
     ∀ (keys : Finset Nat) (flag : Nat → Bool), keys ⊆ penaltyCohort x →
+      -- The bases of the flagged keys over the least quotient fit the last ceiling over it.
       (∑ i ∈ keys,
             if flag i then base x i / minSlashingPenaltyQuotient preset
           (preElectraEpochs config x high)
         else 0) ≤ stakeCeilingAtWith config gloas x high (driftHorizon x high + 1) /
           minSlashingPenaltyQuotient preset (preElectraEpochs config x high) := by
   intro keys flag inside
+  -- From Electra, the penalty base of a key is the larger of its effective balance and balance.
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
+  -- The cohort's bases fit the first ceiling, and so the last.
   have funded : (∑ i ∈ keys, base x i) ≤
       stakeCeilingAtWith config gloas x high (driftHorizon x high + 1) := by
     refine Nat.le_trans ?_ ((funded_le_ceiling_initialWith electra gloas).trans
@@ -2177,38 +2358,43 @@ private theorem endpoint_floor_core {g x u : ForkedBeaconState preset} {high : N
   exact anchor_floor_core shared pre gloas support twoSlots producer stops replayed read.1 read.2
     slashing (transport pre inner same computed)
 
-/-- Let `u` be the end of a branch from `x`.
-
-From Electra, the total active balance at `u` is at least the floor at its epoch.
-
-The branch splits at the first state `r` of that epoch, where the total is the same.
-
-The floor and the eligible stake are read only at states of earlier epochs. -/
+/-- From Electra, the total active balance at the end of a branch is at least the floor there. -/
 private theorem endpoint_floor_le_total {g x u : ForkedBeaconState preset} {high : Nat}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to its end `u`.
     (shared : Run config checks g x) (tail : Run config checks x u)
+    -- The branch is supported with the Gloas flag `gloas`, and `x` is at Electra or later.
     (gloas : Bool) (supported : SupportedWith gloas shared tail high) (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The ceiling `T_plus` of the first epoch is at least one increment.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- On each run from `x` in the window, the other credits fit the whistleblower allowance.
     (others : ∀ {v : ForkedBeaconState preset} (head : Run config checks x v),
       (gloas = false → v.fork < .glamsterdam) → (getCurrentEpoch v.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
             (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
             (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    -- The floor `T_minus` bounds the total active balance only at states of earlier epochs.
     (floor : ∀ {v : ForkedBeaconState preset}, Run config checks x v → Run config checks v u →
       (gloas = false → v.fork < .glamsterdam) →
       (getCurrentEpoch v.state).toNat < (getCurrentEpoch u.state).toNat → ∀ total,
         getTotalActiveBalance v.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x v) ≤ total.toNat)
+    -- The cohort's eligible stake is at most `T_plus + Y` only at states of earlier epochs.
     (eligible : ∀ {z : ForkedBeaconState preset} (head : Run config checks x z)
       (post : Run config checks z u), tail = head.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch u.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x)
+    -- The balance floor of each key holds over every supported branch from `x`.
     (producer : ∀ {y : ForkedBeaconState preset},
       FloorProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y) gloas)
+    -- The total active balance at `u` is `total`.
     {total : Gwei} (computed : getTotalActiveBalance u.state = .ok total) :
+    -- It is at least the floor `T_minus` at the epoch of `u`.
     stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat := by
+  -- The branch splits at the first state `r` of the epoch of `u`, where the total is the same.
   have genesis := supported.1
   refine endpoint_floor_core shared tail gloas supported twoSlots producer
     (fun pre inner same => total_same_epoch inner
@@ -2426,31 +2612,47 @@ theorem floorProducer_proved {g x y : ForkedBeaconState preset} :
   (floorProducer_provedWith false).toFloorProducer
 
 private theorem prefix_witness_issuance_actual {v r y : ForkedBeaconState preset}
+    -- The branch `tail` runs from `v` to `y`, and the run `pre` from `v` to `r`.
     (tail : Run config checks v y) (pre : Run config checks v r)
+    -- The run `inner` goes from `r` to `y`, and the branch is `pre` followed by `inner`.
     (inner : Run config checks r y) (split : tail = pre.append inner)
+    -- The state `r` is at Electra or later.
     (electra : .pectra ≤ r.fork)
+    -- The states `y` and `r` are in the same epoch.
     (same : getCurrentEpoch y.state = getCurrentEpoch r.state)
+    -- Every effective balance at `r` is a whole number of increments.
     (aligned : EffectiveBalancesAligned r.state)
+    -- The increment is positive.
     (inc : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The function `ceiling` gives a stake for each number of epochs from `v`.
     (ceiling : Nat → Nat)
+    -- The ceiling at the epoch of `r` is at least one increment.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ ceiling
       ((getCurrentEpoch r.state).toNat - (getCurrentEpoch v.state).toNat))
+    -- The active stake of the previous epoch at `r` is at most that ceiling.
     (previousLe : ∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
       effectiveAt r i.toNat ≤ ceiling
         ((getCurrentEpoch r.state).toNat - (getCurrentEpoch v.state).toNat))
+    -- The active stake of the current epoch at `r` is at most that ceiling.
     (currentLe : ∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
       effectiveAt r i.toNat ≤ ceiling
         ((getCurrentEpoch r.state).toNat - (getCurrentEpoch v.state).toNat))
+    -- Twice that ceiling is at most three times the total active balance at `r`.
     (ratio : ∀ total, getTotalActiveBalance r.state = .ok total →
       2 * ceiling ((getCurrentEpoch r.state).toNat -
         (getCurrentEpoch v.state).toNat) ≤ 3 * total.toNat)
     (high : Nat) {events before during : List (BalanceEvent preset)}
+    -- The branch replays to the events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The run `pre` replays to the events `before`.
     (beforeOk : pre.balanceEvents high = .ok before)
+    -- The run `inner` replays to the events `during`.
     (duringOk : inner.balanceEvents high = .ok during)
+    -- The reward and sync credits of `pre` fit twice the issuance envelope of each earlier ceiling.
     (issued : sourceCredits .rewards before + sourceCredits .sync before ≤
       ∑ s ∈ Finset.range ((getCurrentEpoch r.state).toNat - (getCurrentEpoch v.state).toNat),
         2 * preset.epochIssuanceBeforeAltair (ceiling s)) :
+    -- Those of the branch fit twice the issuance envelope of each ceiling through the epoch of `y`.
     sourceCredits .rewards events + sourceCredits .sync events ≤
       ∑ s ∈ Finset.range ((getCurrentEpoch y.state).toNat -
         (getCurrentEpoch v.state).toNat + 1), 2 * preset.epochIssuanceBeforeAltair (ceiling s) := by
@@ -2463,15 +2665,21 @@ private theorem prefix_witness_issuance_actual {v r y : ForkedBeaconState preset
   omega
 
 private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) (gloas : Bool)
+    -- The branch is supported with the Gloas flag `gloas`, and an epoch has at least two slots.
     (supported : SupportedWith gloas shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
+    -- The floor `T_minus` bounds the total active balance at the states through the epoch of `y`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Their reward and sync credits fit the issuance envelope of the window.
     sourceCredits .rewards events + sourceCredits .sync events ≤
         windowIssuanceWith (config := config) gloas x high := by
   obtain ⟨genesis, _, caps, aligned, flag, endEpoch, guard, _⟩ := supported
@@ -2515,20 +2723,31 @@ private theorem issuance_of_endpoint_floor {g x y : ForkedBeaconState preset}
     ← List.sum_toFinset _ List.nodup_range, List.toFinset_range] using sumLe
 
 private theorem eligible_le_ceiling_of_floor {g x z y : ForkedBeaconState preset}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The caps of the preset are in order, and each largest one is a whole number of increments.
     (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The run `toZ` leads from `x` to `z`, and the run `post` from `z` to `y`.
     (toZ : Run config checks x z) (post : Run config checks z y)
+    -- With the Gloas flag `gloas` off, the end `y` is before Gloas.
     (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam) (high : Nat)
+    -- The end `y` is by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The epoch of `z` is before that of `y`.
     (before : (getCurrentEpoch z.state).toNat < (getCurrentEpoch y.state).toNat)
+    -- The guard holds at `x`, with the flag `gloas`, for the window through `high + 1`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The ceiling `T_plus` of the first epoch is at least one increment.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- The floor `T_minus` bounds the total active balance at the states before the epoch of `y`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat) :
+    -- The cohort's eligible stake at `z` is at most the ceiling `T_plus` at its epoch.
     (∑ i ∈ penaltyCohort x, eligibleWeight z.state i) ≤
       stakeCeilingAtWith config gloas x high (ix x z) := by
   have zFlag : gloas = false → z.fork < .glamsterdam := fun unset =>
@@ -2551,15 +2770,21 @@ private theorem eligible_le_ceiling_of_floor {g x z y : ForkedBeaconState preset
   exact retained.trans bound
 
 private theorem penaltyProducer_of_prior_floor {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) (gloas : Bool)
+    -- The branch is supported with the Gloas flag `gloas`, and an epoch has at least two slots.
     (supported : SupportedWith gloas shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
+    -- The floor `T_minus` bounds the total active balance at the states before the epoch of `y`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
+    -- The branch replays to the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits fit the penalties of the epochs from `x` through `y`.
     (events.map fun e => ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
       fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
@@ -2571,11 +2796,11 @@ private theorem penaltyProducer_of_prior_floor {g x y : ForkedBeaconState preset
   exact (eligible_le_ceiling_of_floor shared genesis caps aligned electra twoSlots pre post gloas
     flag high endEpoch before guard unit floor).trans (Nat.le_add_right _ _)
 
-/-- A floor step that reads only strictly earlier epochs gives the floor throughout the window.
-
-It holds for the states that meet a condition `admit`, with or without Gloas. -/
+/-- A floor step that reads only strictly earlier epochs gives the floor throughout the window. -/
 theorem floor_by_epoch_inductionWith {x : ForkedBeaconState preset} {high : Nat}
+    -- `gloas` is the Gloas flag, and the states meet a condition `admit`.
     (gloas : Bool) (admit : ForkedBeaconState preset → Prop)
+    -- The floor holds at an admitted state in the window if it holds at those of earlier epochs.
     (step : ∀ {u : ForkedBeaconState preset}, Run config checks x u → admit u →
       (getCurrentEpoch u.state).toNat ≤ high + 1 →
       (∀ {v : ForkedBeaconState preset}, Run config checks x v → admit v →
@@ -2584,8 +2809,10 @@ theorem floor_by_epoch_inductionWith {x : ForkedBeaconState preset} {high : Nat}
         stakeFloorAtWith config gloas x high (ix x v) ≤ total.toNat) → ∀ total,
       getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat) :
+    -- Take an admitted state `u` reached from `x`, by the epoch `high + 1`.
     ∀ {u : ForkedBeaconState preset}, Run config checks x u → admit u →
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
+      -- The total active balance at `u` is at least the floor `T_minus` at its epoch.
       getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat := by
   suffices all : ∀ n, ∀ {u : ForkedBeaconState preset}, Run config checks x u →
@@ -2603,7 +2830,9 @@ theorem floor_by_epoch_inductionWith {x : ForkedBeaconState preset} {high : Nat}
 
 /-- A floor step that reads only strictly earlier epochs gives the floor throughout the window. -/
 theorem floor_by_epoch_induction {x : ForkedBeaconState preset} {high : Nat}
+    -- The states are those before the fork `bound`, and the floor is the one without Gloas.
     (bound : Fork)
+    -- The floor holds at such a state in the window if it holds at those of earlier epochs.
     (step : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < bound →
       (getCurrentEpoch u.state).toNat ≤ high + 1 →
       (∀ {v : ForkedBeaconState preset}, Run config checks x v → v.fork < bound →
@@ -2612,29 +2841,38 @@ theorem floor_by_epoch_induction {x : ForkedBeaconState preset} {high : Nat}
         stakeFloorAt config x high (ix x v) ≤ total.toNat) → ∀ total,
       getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high (ix x u) ≤ total.toNat) :
+    -- Take a state `u` reached from `x`, before the fork `bound`, by the epoch `high + 1`.
     ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < bound →
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
+      -- The total active balance at `u` is at least the floor `T_minus` at its epoch.
       getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high (ix x u) ≤ total.toNat :=
   floor_by_epoch_inductionWith false (fun u => u.fork < bound) step
 
-/-- From Electra, take a branch from `x` within its window, and a state of it.
-
-With the flag off the state is before Gloas; from Gloas its registry has room for builder indices.
-
-The total active balance at that state is at least the floor at its epoch. -/
+/-- From Electra, the total active balance at a state in the window is at least the floor. -/
 private theorem floor_all_runs {g x : ForkedBeaconState preset} {high : Nat}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameter conditions, and its caps are in order.
     (parameters : Parameters preset) (caps : CapOrder preset)
+    -- Each largest cap is a whole number of increments, and `gloas` is the Gloas flag.
     (aligned : MaxEffectiveBalancesAligned preset) (gloas : Bool)
+    -- The guard holds at `x`, with the flag `gloas`, for the window through `high + 1`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The balance floor of each key holds over every supported branch from `x`.
     (producer : ∀ {y : ForkedBeaconState preset},
       FloorProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y) gloas) :
+    -- Take a state `u` of a branch from `x`.
     ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+      -- With the flag off, the state is before Gloas.
       (gloas = false → u.fork < .glamsterdam) →
+      -- From Gloas, its registry has room for builder indices.
       (.glamsterdam ≤ u.fork → u.state.validators.data.size ≤ 2 ^ 40) →
+      -- The state is within the window, by the epoch `high + 1`.
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
+        -- The total active balance at that state is at least the floor at its epoch.
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat := by
   -- The proof is a strong induction on the epoch of the state.
@@ -2670,20 +2908,25 @@ private theorem floor_all_runs {g x : ForkedBeaconState preset} {high : Nat}
       electra twoSlots pre post gloas admitted.1 high within before guard unit floorOn).trans
       (Nat.le_add_right _ _)) producer computed
 
-/-- From Electra, the reward and sync credits of a branch fit the issuance envelope.
-
-The floor at every epoch through the end of the branch comes from an induction on the epoch. -/
+/-- From Electra, the reward and sync credits of a branch fit the issuance envelope. -/
 private theorem issuance_of_floor_all_runs {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) (gloas : Bool)
+    -- The branch is supported with the Gloas flag `gloas`, and an epoch has at least two slots.
     (supported : SupportedWith gloas shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
+    -- The balance floor of each key holds over every supported branch from `x`.
     (producer : ∀ {y : ForkedBeaconState preset},
       FloorProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y) gloas)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Their reward and sync credits fit the issuance envelope of the window.
     sourceCredits .rewards events + sourceCredits .sync events ≤
       windowIssuanceWith (config := config) gloas x high := by
   have support := supported
   obtain ⟨genesis, parameters, caps, aligned, _, endEpoch, guard, small⟩ := supported
+  -- The floor at every epoch through the end of the branch comes from an induction on the epoch.
   exact issuance_of_endpoint_floor shared tail high gloas support twoSlots electra
     (fun head reach headFlag within total read => floor_all_runs shared genesis parameters caps
       aligned gloas guard electra twoSlots producer head headFlag
@@ -2692,57 +2935,62 @@ private theorem issuance_of_floor_all_runs {g x y : ForkedBeaconState preset}
       (within.trans endEpoch) total read)
     replayed
 
-/-- From Electra, take a branch from `x` within its window, and a state of it.
-
-The flag is set if the state is from Gloas.
-
-From Gloas, its registry is assumed to have at most `2^40` keys, the flag of a builder index.
-
-The total active balance at that state is at least the floor at its epoch.
-
-This statement has the balance floor of each key proved. -/
+/-- With each key's floor proved, the total active balance in the window is at least the floor. -/
 theorem floor_all_runs_electraWith {g x : ForkedBeaconState preset} {high : Nat}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameter conditions, and its caps are in order.
     (parameters : Parameters preset) (caps : CapOrder preset)
+    -- Each largest cap is a whole number of increments, and `gloas` is the Gloas flag.
     (aligned : MaxEffectiveBalancesAligned preset) (gloas : Bool)
+    -- The guard holds at `x`, with the flag `gloas`, for the window through `high + 1`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- Take a state `u` of a branch from `x`.
     ∀ {u : ForkedBeaconState preset}, Run config checks x u →
+      -- The flag is set if the state is from Gloas.
       (gloas = false → u.fork < .glamsterdam) →
+      -- From Gloas, its registry has at most `2^40` keys, the flag of a builder index.
       (.glamsterdam ≤ u.fork → u.state.validators.data.size ≤ 2 ^ 40) →
+      -- The state is within the window, by the epoch `high + 1`.
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
+        -- The total active balance at that state is at least the floor at its epoch.
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat :=
   floor_all_runs shared genesis parameters caps aligned gloas guard electra twoSlots
     (floorProducer_electra electra gloas)
 
-/-- From Electra, take a branch from `x` within its window, and a pre-Glamsterdam state of it.
-
-The total active balance at that state is at least the floor at its epoch.
-
-This statement has the balance floor of each key proved. -/
+/-- With each key's floor proved, the total active balance in the window is at least the floor. -/
 theorem floor_all_runs_electra {g x : ForkedBeaconState preset} {high : Nat}
+    -- The run `shared` leads from a genesis `g` to the start `x`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameter conditions, and its caps are in order.
     (parameters : Parameters preset) (caps : CapOrder preset)
+    -- Each largest cap is a whole number of increments, and the guard holds at `x` without Gloas.
     (aligned : MaxEffectiveBalancesAligned preset) (guard : aprioriGuardAt config x high)
+    -- The start `x` is at Electra or later, and an epoch has at least two slots.
     (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- Take a state `u` of a branch from `x`, before Gloas and by the epoch `high + 1`.
     ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
+        -- The total active balance at that state is at least the floor at its epoch.
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high (ix x u) ≤ total.toNat :=
   fun head early => floor_all_runs_electraWith shared genesis parameters caps aligned false guard
     electra twoSlots head (fun _ => early) (registry_small_of_early early)
 
-/-- From Electra, this is the penalty bound of a branch with every floor proved.
-
-The cohort's penalty and sync debits over a branch fit the penalties of its epochs.
-
-It holds with or without Gloas. -/
+/-- From Electra, this is the penalty bound of a branch with every floor proved. -/
 theorem penaltyProducer_electraWith {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) (gloas : Bool)
+    -- The branch is supported with or without Gloas, and an epoch has at least two slots.
     (supported : SupportedWith gloas shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
+    -- The branch replays to the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits over the branch fit the penalties of its epochs.
     (events.map fun e => ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
       fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
@@ -2756,14 +3004,17 @@ theorem penaltyProducer_electraWith {g x y : ForkedBeaconState preset}
         (small (Nat.le_trans later (fork_le_of_chainSteps reach.chainSteps))))
       (by omega) total read) events replayed
 
-/-- From Electra, this is the penalty bound of a branch with every floor proved.
-
-The cohort's penalty and sync debits over a branch fit the penalties of its epochs. -/
+/-- From Electra, this is the penalty bound of a branch with every floor proved. -/
 theorem penaltyProducer_electra {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported without Gloas, and an epoch has at least two slots.
     (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork)
+    -- The branch replays to the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits over the branch fit the penalties of its epochs.
     (events.map fun e => ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
       fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
@@ -2796,17 +3047,21 @@ theorem issuance_electra {g x y : ForkedBeaconState preset}
       windowIssuance (config := config) x high :=
   issuance_electraWith shared tail high false supported.toWith twoSlots electra replayed
 
-/-- From Electra, a branch end has its active stake below the ceiling and its total above the floor.
-
-It holds with or without Gloas. -/
+/-- From Electra, a branch end has active stake at most the ceiling and total at least the floor. -/
 theorem ceilingFloor_electraWith {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) (gloas : Bool)
+    -- The branch is supported with or without Gloas, and an epoch has at least two slots.
     (supported : SupportedWith gloas shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork) :
+    -- The active stake of the current epoch at `y` is at most the ceiling `T_plus` at its epoch.
     (∑ i ∈ (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset,
       effectiveAt y i.toNat) ≤ stakeCeilingAtWith config gloas x high (ix x y) ∧
+    -- So is the active stake of the previous epoch.
     (∑ i ∈ (getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset,
       effectiveAt y i.toNat) ≤ stakeCeilingAtWith config gloas x high (ix x y) ∧
+    -- The total active balance at `y` is at least the floor `T_minus` at its epoch.
     ∀ total, getTotalActiveBalance y.state = .ok total →
       stakeFloorAtWith config gloas x high (ix x y) ≤ total.toNat := by
   obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small⟩ := id supported
@@ -2825,13 +3080,19 @@ theorem ceilingFloor_electraWith {g x y : ForkedBeaconState preset}
       tail flag small endEpoch⟩
 
 theorem ceilingFloor_electra {g x y : ForkedBeaconState preset}
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported without Gloas, and an epoch has at least two slots.
     (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The start `x` is at Electra or later.
     (electra : .pectra ≤ x.fork) :
+    -- The active stake of the current epoch at `y` is at most the ceiling `T_plus` at its epoch.
     (∑ i ∈ (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset,
       effectiveAt y i.toNat) ≤ stakeCeilingAt config x high (ix x y) ∧
+    -- So is the active stake of the previous epoch.
     (∑ i ∈ (getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset,
       effectiveAt y i.toNat) ≤ stakeCeilingAt config x high (ix x y) ∧
+    -- The total active balance at `y` is at least the floor `T_minus` at its epoch.
     ∀ total, getTotalActiveBalance y.state = .ok total →
       stakeFloorAt config x high (ix x y) ≤ total.toNat :=
   ceilingFloor_electraWith shared tail high false supported.toWith twoSlots electra
@@ -3004,10 +3265,17 @@ private theorem pre_eligible_cohort_cap (shared : Run config checks g x)
   · exact Nat.zero_le _
 
 /-- The capped pre-Electra slash charge fits the last ceiling, for every retained subset. -/
-private theorem pre_slashing_envelope (shared : Run config checks g x)
-    (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
-    (early : y.fork < .pectra) (R : Finset Nat) (subset : R ⊆ penaltyCohort x)
+private theorem pre_slashing_envelope
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported without Gloas, by the epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- The end `y` is before Electra.
+    (early : y.fork < .pectra)
+    -- The set `R` holds keys of the cohort, and `flag` marks some keys.
+    (R : Finset Nat) (subset : R ⊆ penaltyCohort x)
     (flag : Nat → Bool) :
+    -- The flagged keys' capped bases over the least quotient fit the last ceiling over it.
     (∑ i ∈ R, if flag i then
       min (max (effectiveAt x i) (actualBalanceAt x i)) preset.MAX_EFFECTIVE_BALANCE.toNat /
         minSlashingPenaltyQuotient preset (preElectraEpochs config x high) else 0) ≤
@@ -3079,17 +3347,26 @@ theorem pre_partial_zero (shared : Run config checks g x)
   simp [floorPartialDebit, before]
 
 /-- Selected stopped charges and partials share the same pre-Electra replay budget. -/
-theorem pre_stopped_joint_budget (shared : Run config checks g x)
-    (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
+theorem pre_stopped_joint_budget
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported without Gloas, by the epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- The end `y` is before Electra.
     (early : y.fork < .pectra) {events : List (BalanceEvent preset)}
+    -- The branch replays to the events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The function `stops` gives each key its stop, and `charge` a charge to each key of `carrier`.
     (stops : (i : Nat) → Stop tail i) (carrier : Finset Nat) (charge : Nat → Nat)
+    -- Each charge of the carrier comes from the stop of its key, at an epoch by `high + 1`.
     (selected : ∀ i ∈ carrier, ∃ c, (stops i).charge = some c ∧
       charge i = c.amount ∧ c.epoch ≤ high + 1)
     (partialTotal : Nat)
+    -- The total `partialTotal` is at most the partial withdrawal debits of the events.
     (partialBudget : partialTotal ≤ (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum) :
+    -- The charges and that total fit the departure budget and the due partials.
     (∑ i ∈ carrier, charge i) + partialTotal ≤ departureBudgetAt (config := config) x high +
         duePartialWithdrawals x (driftHorizon x high) := by
   have charges := (stopped_charges_le_run tail stops carrier charge (high + 1) selected).trans
@@ -3153,21 +3430,30 @@ section
 variable {g x m n : ForkedBeaconState preset}
 
 /-- A pre-Electra segment uses the count ceiling and the shared actual-replay proof. -/
-private theorem pre_segment_penalties_le (shared : Run config checks g x)
+private theorem pre_segment_penalties_le
+    -- The run `shared` leads to the start `x`.
+    (shared : Run config checks g x)
+    -- The run `toM` leads from `x` to `m`, and the segment `mid` from `m` to `n`.
     (toM : Run config checks x m) (mid : Run config checks m n) (high : Nat)
+    -- The branch to `n` is supported without Gloas, and the segment ends before Electra.
     (supported : Supported shared (toM.append mid) high) (early : n.fork < .pectra)
+    -- Each step of the segment starts at the epoch of `m`.
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state)
+    -- The floor `T_minus` bounds the total at states from `x` before Gloas and the epoch of `n`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch n.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high (ix x u) ≤ total.toNat)
+    -- The cohort's eligible stake is at most `T_plus + Y` at the states of `mid` before that epoch.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks m z)
       (post : Run config checks z n), mid = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat →
       ∑ j ∈ penaltyCohort x, eligibleWeight z.state j ≤
         stakeCeilingAt config x high (ix x z) + slashedUnwithdrawnStake x)
+    -- The segment replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : mid.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits over them fit `lambda_t` for the epoch of `m`.
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAt config x high (ix x m) + slashedUnwithdrawnStake x)
@@ -3195,16 +3481,24 @@ section
 variable {g x y : ForkedBeaconState preset}
 
 /-- A wholly pre-Electra window supplies the segments of the shared cut induction. -/
-theorem pre_run_penalties_upto (shared : Run config checks g x)
-    (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
+theorem pre_run_penalties_upto
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported without Gloas, by the epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- The end `y` is before Electra.
     (early : y.fork < .pectra)
+    -- The floor `T_minus` bounds the total at states from `x` before Gloas and the epoch of `y`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high (ix x u) ≤ total.toNat)
+    -- Every step of the branch starts before the epoch `epoch x + t`.
     (t : Nat) (bounded : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → (getCurrentEpoch u.state).toNat < (getCurrentEpoch x.state).toNat + t)
+    -- The branch replays to the events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- The cohort's penalty and sync debits over them fit the penalties of the first `t` epochs.
     (events.map fun e => ∑ j ∈ penaltyCohort x, floorPenaltyDebit j e).sum ≤
       windowPenalties (config := config) x high t := by
   apply run_penalties_core high false tail ?_ ?_ t bounded replayed
@@ -3224,15 +3518,22 @@ section
 variable {g x y : ForkedBeaconState preset}
 
 /-- The pre-Electra floor reads only floors at strictly earlier epochs. -/
-private theorem pre_endpoint_floor (shared : Run config checks g x)
-    (tail : Run config checks x y) (high : Nat) (supported : Supported shared tail high)
+private theorem pre_endpoint_floor
+    -- The run `shared` leads to the start `x`, and the branch `tail` from `x` to `y`.
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported without Gloas, by the epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- The end `y` is before Electra, and an epoch has at least two slots.
     (early : y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The floor `T_minus` bounds the total at states from `x` before Gloas and the epoch of `y`.
     (floor : ∀ {v : ForkedBeaconState preset}, Run config checks x v →
       v.fork < .glamsterdam → (getCurrentEpoch v.state).toNat <
         (getCurrentEpoch y.state).toNat → ∀ total,
       getTotalActiveBalance v.state = .ok total →
         stakeFloorAt config x high (ix x v) ≤ total.toNat)
+    -- The total active balance at `y` is `total`.
     {total : Gwei} (computed : getTotalActiveBalance y.state = .ok total) :
+    -- It is at least the floor `T_minus` at the epoch of `y`.
     stakeFloorAt config x high (ix x y) ≤ total.toNat := by
   have xEarly := Nat.lt_of_le_of_lt (fork_le_of_chainSteps tail.chainSteps) early
   refine endpoint_floor_core shared tail false supported.toWith twoSlots
@@ -3260,13 +3561,20 @@ private theorem pre_endpoint_floor (shared : Run config checks g x)
     exact pre_slashing_envelope shared tail high supported early keys inside flag
 
 /-- Every wholly pre-Electra endpoint has the floor, by strict-prior epoch induction. -/
-theorem pre_floor_all_runs (shared : Run config checks g x)
+theorem pre_floor_all_runs
+    -- The run `shared` leads from a genesis `g` to the start `x`.
+    (shared : Run config checks g x)
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the parameter conditions, and its caps are in order.
     (parameters : Parameters preset) (caps : CapOrder preset)
+    -- Each largest cap is a whole number of increments, and the guard holds at `x` without Gloas.
     (aligned : MaxEffectiveBalancesAligned preset) (guard : aprioriGuardAt config x high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- Take a state `u` of a branch from `x`, before Electra and by the epoch `high + 1`.
     ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .pectra →
       (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ total,
+      -- The total active balance at `u` is at least the floor `T_minus` at its epoch.
       getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high (ix x u) ≤ total.toNat := by
   apply floor_by_epoch_induction .pectra

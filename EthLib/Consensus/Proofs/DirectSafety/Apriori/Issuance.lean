@@ -427,20 +427,28 @@ private theorem replayDeltas_debits {fork : Fork} (source : BalanceSource)
       (pre.2.map (penaltyDebit j)).sum + (deltas.2.getD j 0).toNat :=
   (replayDeltas_flows source deltas ok j).1
 
-/-- From Altair and after the first epoch, the replay of the rewards runs four passes of deltas.
-
-They are the passes of the source, target and head flags, and then the inactivity pass. -/
-theorem replayRewards_passes (altair : .altair ≤ fork)
-    (later : getCurrentEpoch state ≠ GENESIS_EPOCH) {post : BalanceReplay preset fork}
+/-- From Altair and after the first epoch, the replay of the rewards runs four passes of deltas. -/
+theorem replayRewards_passes
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The current epoch of the state is not the genesis epoch.
+    (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The replay of the rewards, from the state and no events, ends at `post`.
+    {post : BalanceReplay preset fork}
     (replayed : replayRewards (config := config) (state, []) = .ok post) :
+    -- The deltas of the source, target and head flags read, and so do the inactivity deltas.
     ∃ source target head inactivity first second third,
       getFlagIndexDeltas state altair ⟨0, by decide⟩ = .ok source ∧
       getFlagIndexDeltas state altair ⟨1, by decide⟩ = .ok target ∧
       getFlagIndexDeltas state altair ⟨2, by decide⟩ = .ok head ∧
       getInactivityPenaltyDeltas config state = .ok inactivity ∧
+      -- The pass of the source flag runs first, from the state and no events.
       replayDeltas .penalties source (state, []) = .ok first ∧
+      -- The pass of the target flag follows.
       replayDeltas .penalties target first = .ok second ∧
+      -- The pass of the head flag follows.
       replayDeltas .penalties head second = .ok third ∧
+      -- The inactivity pass ends the replay, its debits marked as inactivity.
       replayDeltas .inactivity inactivity third = .ok post := by
   unfold replayRewards at replayed
   split at replayed
@@ -467,14 +475,21 @@ theorem replayRewards_passes (altair : .altair ≤ fork)
     inactivityOk, firstOk, secondOk, thirdOk, last⟩
 
 /-- A rewards replay pays nothing at genesis, otherwise the sum of its three flag rewards. -/
-theorem replayRewards_credit_sum (altair : .altair ≤ fork)
+theorem replayRewards_credit_sum
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The replay of the rewards, from the state and no events, ends at `after` with `events`.
     {events : List (BalanceEvent preset)}
     (replayed : replayRewards (config := config) (state, []) = .ok (after, events)) :
-    (getCurrentEpoch state = GENESIS_EPOCH ∧ (events.map (·.creditLimit)).sum = 0) ∨
+    -- Either the current epoch is the genesis epoch and the events credit nothing.
+    (getCurrentEpoch state = GENESIS_EPOCH ∧
+        (events.map (·.creditLimit)).sum = 0) ∨
+      -- Or the deltas of the source, target and head flags read.
       ∃ source target head : Array Gwei × Array Gwei,
         getFlagIndexDeltas state altair ⟨0, by decide⟩ = .ok source ∧
         getFlagIndexDeltas state altair ⟨1, by decide⟩ = .ok target ∧
         getFlagIndexDeltas state altair ⟨2, by decide⟩ = .ok head ∧
+        -- The events then credit the sum of the rewards of the three flags over the registry.
         (events.map (·.creditLimit)).sum =
           ((List.range state.validators.data.size).map fun i => (source.1.getD i 0).toNat).sum +
           ((List.range state.validators.data.size).map fun i => (target.1.getD i 0).toNat).sum +
@@ -497,30 +512,39 @@ theorem replayRewards_credit_sum (altair : .altair ≤ fork)
   rw [lastSum, noReward, thirdSum, secondSum, firstSum, secondSize, firstSize]
   simp only [List.map_nil, List.sum_nil, Nat.zero_add, Nat.add_zero]
 
-/-- The credits of the rewards pass, from Altair, are its three flag rewards.
-
-Each flag pays at most `w * perInc * p^2 / (n * 64)`.
-
-There `w` is its weight, `p` its increments and `n` the active increments.
-
-The weights sum to `54`, and `P` bounds the balance that sets each flag. -/
-theorem replayRewards_credits_le (altair : .altair ≤ fork)
-    (indexable : state.RegistryIndexable) {events : List (BalanceEvent preset)}
+/-- The credits of the rewards pass, from Altair, are its three flag rewards, each bounded. -/
+theorem replayRewards_credits_le
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
+    -- The replay of the rewards, from the state and no events, ends at `after` with `events`.
+    {events : List (BalanceEvent preset)}
     (replayed : replayRewards (config := config) (state, []) = .ok (after, events))
-    (active : getTotalActiveBalance state = .ok total) {perIncrement : Gwei}
-    (per : getBaseRewardPerIncrement preset total = .ok perIncrement) (P : Nat)
+    -- The total active balance of the state reads `total`.
+    (active : getTotalActiveBalance state = .ok total)
+    -- The base reward of one increment of effective balance reads `perIncrement`.
+    {perIncrement : Gwei}
+    (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    -- A bound on the balance that sets each flag.
+    (P : Nat)
+    -- For each flag, the unslashed keys that set it in the previous epoch hold at most `P`.
     (participating : ∀ flag participating (balance : Gwei),
       getUnslashedParticipatingIndices state altair flag (getPreviousEpoch state) =
         .ok participating →
       getTotalBalance state participating = .ok balance → balance.toNat ≤ P) :
+    -- The credits, counted `64` times for each increment of the total, are at most the bound below.
     (events.map (·.creditLimit)).sum *
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * 64) ≤
+      -- The bound is `54` base rewards per increment, times the square of the increments of `P`.
       54 * perIncrement.toNat * (P / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2 := by
   rcases replayRewards_credit_sum altair replayed with ⟨_, zero⟩ |
     ⟨source, target, head, sourceOk, targetOk, headOk, creditSum⟩
   · rw [zero, Nat.zero_mul]
     exact Nat.zero_le _
-  -- Each flag pays at most its weight times the square of its increments.
+  -- Each flag pays at most `w * perIncrement * p ^ 2 / (n * 64)`, with `w` its weight.
+  --
+  -- There `p` counts the increments of `P`, and `n` the increments of the total.
   have flag {index : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : Array Gwei × Array Gwei}
       (computed : getFlagIndexDeltas state altair index = .ok deltas) :
       ((List.range state.validators.data.size).map fun i => (deltas.1.getD i 0).toNat).sum *
@@ -538,6 +562,7 @@ theorem replayRewards_credits_le (altair : .altair ≤ fork)
   have one := flag sourceOk
   have two := flag targetOk
   have three := flag headOk
+  -- The weights sum to `54`, so the three flags pay at most that bound with `w = 54`.
   have weights : PARTICIPATION_FLAG_WEIGHTS[(⟨0, by decide⟩ : Fin 3)].toNat +
       PARTICIPATION_FLAG_WEIGHTS[(⟨1, by decide⟩ : Fin 3)].toNat +
       PARTICIPATION_FLAG_WEIGHTS[(⟨2, by decide⟩ : Fin 3)].toNat = 54 := rfl
@@ -552,16 +577,24 @@ theorem sum_div_le {ι : Type} (s : Finset ι) (f : ι → Nat) (d : Nat) :
   simpa only [Finset.sum_map_toList] using sum_map_div_le f d s.toList
 
 /-- A rewards pass has zero genesis debits, otherwise its debits are bounded by four entries. -/
-private theorem replayRewards_penalty_entries (altair : .altair ≤ fork)
+private theorem replayRewards_penalty_entries
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The replay of the rewards, from the state and no events, ends at `rewarded`.
     {rewarded : BalanceReplay preset fork}
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded) :
+    -- Either the penalty events of the pass debit no position, as at genesis.
     (∀ j, (rewarded.2.map (penaltyDebit j)).sum = 0) ∨
+      -- Or the total active balance reads.
       ∃ (total : Gwei) (source target head inactivity : Array Gwei × Array Gwei),
         getTotalActiveBalance state = .ok total ∧
+        -- The deltas of the source, target and head flags read.
         getFlagIndexDeltas state altair ⟨0, by decide⟩ = .ok source ∧
         getFlagIndexDeltas state altair ⟨1, by decide⟩ = .ok target ∧
         getFlagIndexDeltas state altair ⟨2, by decide⟩ = .ok head ∧
+        -- The inactivity deltas read.
         getInactivityPenaltyDeltas config state = .ok inactivity ∧
+        -- Each position is debited at most its four penalty entries.
         ∀ j, (rewarded.2.map (penaltyDebit j)).sum ≤
           (source.2.getD j 0).toNat + (target.2.getD j 0).toNat +
           (head.2.getD j 0).toNat + (inactivity.2.getD j 0).toNat := by
