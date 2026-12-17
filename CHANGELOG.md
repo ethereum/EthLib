@@ -25,6 +25,7 @@ Not yet released.
   `SlackLink.congr_sets`, `SlackJustified.congr_sets` and `SlackFinalized.congr_sets` (new, `Consensus/Proofs/Models/Ffg/Monotonicity.lean`) move a derivation to sets that agree wherever a checkpoint has a weight, and `SlackJustified.genesis_or_weighed` (new, same file) shows that a justified checkpoint is the genesis checkpoint or has a weight.
   `Run.contains_append_right_of_le_epoch` (new, `Consensus/Proofs/Transition/Trace.lean`) shows that a step of a run through `x` that leaves an epoch at or after that of `x` lies on the part after `x`.
   `Run.consolidationSites_append` (`Consensus/Proofs/Transition/DepartureQueue/Sites.lean`) is now public.
+  No existing statement changes.
 
 - In Lean, the step of an honest proposer in builder reveal safety of EIP-7732: it builds on the full node of a block of the previous slot whose payload its payload committee saw on time and available, when the head of its store goes through that block (Part 3 of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `ProposalAt.extendsPayload_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) gives the parent root and the parent block hash of the bid of the proposal.
