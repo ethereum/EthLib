@@ -145,19 +145,22 @@ theorem mem_array_foldl_insert {committee : Array ValidatorIndex}
     v ∈ committee.foldl (·.insert ·) participants ↔ v ∈ participants ∨ v ∈ committee := by
   rw [← Array.foldl_toList, mem_list_foldl_insert, Array.mem_toList_iff]
 
-/-- The members of a fold that adds what it reads: those it starts with, and those it reads.
-
-Adding a read value must give the members of the set and of the value. -/
+/-- The members of a fold that adds what it reads: those it starts with, and those it reads. -/
 private theorem mem_foldlM_add_iff {α β : Type} [Membership ValidatorIndex β]
+    -- A read of each item, a way to add a read value to a set, and a validator index `v`.
     {read : α → Except ForkChoiceError β}
     {add : Std.TreeSet ValidatorIndex → β → Std.TreeSet ValidatorIndex} {v : ValidatorIndex}
+    -- Adding a read value gives the members of the set and of the value.
     (adds : ∀ participants committee,
       v ∈ add participants committee ↔ v ∈ participants ∨ v ∈ committee) :
+    -- Take any items, a start set and a result set.
     ∀ {items : List α} {start out : Std.TreeSet ValidatorIndex},
+      -- Assume the fold that reads each item and adds it to the set gives `out` from `start`.
       items.foldlM (fun (participants : Std.TreeSet ValidatorIndex) item => do
           let committee ← read item
           return add participants committee) start =
         (.ok out : Except ForkChoiceError _) →
+      -- Then `v` is in `out` exactly when it is in `start` or in the read value of some item.
       (v ∈ out ↔
         v ∈ start ∨ ∃ item ∈ items, ∃ committee, read item = .ok committee ∧ v ∈ committee)
   | [], start, out, folded => by
@@ -186,12 +189,16 @@ private theorem mem_foldlM_add_iff {α β : Type} [Membership ValidatorIndex β]
 /-- The members of a fold of committees: those it starts with, and those of a committee it reads.
 -/
 theorem mem_foldlM_committees_iff {α : Type}
+    -- A read of a committee for each item, and a validator index `v`.
     {read : α → Except ForkChoiceError (Std.TreeSet ValidatorIndex)} {v : ValidatorIndex} :
+    -- Take any items, a start set and a result set.
     ∀ {items : List α} {start out : Std.TreeSet ValidatorIndex},
+      -- Assume the fold that reads each committee and inserts its members gives `out` from `start`.
       items.foldlM (fun (participants : Std.TreeSet ValidatorIndex) item => do
           let committee ← read item
           return committee.foldl (·.insert ·) participants) start =
         (.ok out : Except ForkChoiceError _) →
+      -- Then `v` is in `out` exactly when it is in `start` or in the committee of some item.
       (v ∈ out ↔
         v ∈ start ∨ ∃ item ∈ items, ∃ committee, read item = .ok committee ∧ v ∈ committee) :=
   mem_foldlM_add_iff fun _ _ => mem_foldl_insert
@@ -504,17 +511,22 @@ theorem mem_getCommitteesBetweenSlots_of_le {head : Root} {startSlot shortEnd en
   omega
 
 /-- A member of a committee of a slot, in the state of the head, is one that the rule reads for it.
-
-The index of the committee must be below the count of committees per slot of the epoch of the slot.
 -/
 theorem mem_getSlotCommittee {head : Root} {slot : Slot} {headState : BeaconState preset fork}
+    -- A head, a slot, a committee index, a committee, a set of members and a validator index.
     {index : CommitteeIndex} {committee : Array ValidatorIndex}
     {members : Std.TreeSet ValidatorIndex} {validator : ValidatorIndex}
+    -- The rule reads the members of the committees of the slot from the head.
     (computed : store.getSlotCommittee head slot = .ok members)
+    -- The store holds the state of the head.
     (stateOk : store.blockState head = .ok headState)
+    -- The index is below the count of committees per slot of the epoch of the slot.
     (below : index < getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot))
+    -- The state of the head gives the committee at that slot and index.
     (committeeOk : getBeaconCommittee headState slot index = .ok committee)
+    -- The validator is in that committee.
     (member : validator ∈ committee) :
+    -- The validator is among the members that the rule reads.
     validator ∈ members := by
   simp only [getSlotCommittee, stateOk, bind, Except.bind] at computed
   have back : index.toNat.toUInt64 = index := UInt64.ofNat_toNat
@@ -525,16 +537,25 @@ theorem mem_getSlotCommittee {head : Root} {slot : Slot} {headState : BeaconStat
     rfl
 
 /-- A member that the rule reads for a slot is in a committee of the slot in the state of the head.
-
-The index of that committee is below the count of committees per slot of the epoch of the slot. -/
+-/
 theorem exists_mem_getBeaconCommittee_of_mem_getSlotCommittee {head : Root} {slot : Slot}
+    -- A head, a slot, the state of the head, a set of members and a validator index.
     {headState : BeaconState preset fork} {members : Std.TreeSet ValidatorIndex}
     {validator : ValidatorIndex}
+    -- The rule reads the members of the committees of the slot from the head.
     (computed : store.getSlotCommittee head slot = .ok members)
-    (stateOk : store.blockState head = .ok headState) (member : validator ∈ members) :
+    -- The store holds the state of the head.
+    (stateOk : store.blockState head = .ok headState)
+    -- The validator is among those members.
+    (member : validator ∈ members) :
+    -- Some committee index and committee have the three properties below.
     ∃ index committee,
+      -- The index is below the count of committees per slot of the epoch of the slot.
       index < getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot) ∧
-      getBeaconCommittee headState slot index = .ok committee ∧ validator ∈ committee := by
+      -- The state of the head gives the committee at that slot and index.
+      getBeaconCommittee headState slot index = .ok committee ∧
+      -- The validator is in that committee.
+      validator ∈ committee := by
   simp only [getSlotCommittee, stateOk, bind, Except.bind] at computed
   rcases (mem_foldlM_add_iff (fun _ _ => mem_array_foldl_insert) computed).mp member with
     empty | ⟨item, inside, committee, committeeOk, inCommittee⟩
@@ -576,15 +597,25 @@ theorem getCommitteesBetweenSlots_ok_of_slots {head : Root} {first last after : 
 
 /-- The committees of a slot read from a held head state whose registry and seed fit. -/
 private theorem getSlotCommittee_exists {head : Root} {headState : BeaconState preset fork}
-    {slot : Slot} (stateOk : store.blockState head = .ok headState)
+    -- A head, its state and a slot.
+    {slot : Slot}
+    -- The store holds the state of the head.
+    (stateOk : store.blockState head = .ok headState)
+    -- The epoch of the slot plus the length of the buffer of mixes is below `2 ^ 64`.
     (seedRoom : (computeEpochAtSlot preset slot).toNat +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is below that length.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The registry of the state holds at most `2 ^ 40` validators.
     (few : headState.validators.data.size ≤ 2 ^ 40)
+    -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
+    -- The registry size, times the most committees per slot plus one, times the epoch length fits.
     (committeeRoom : headState.validators.data.size *
       (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) :
+    -- The rule reads the members of the committees of the slot from the head.
     ∃ committee, store.getSlotCommittee head slot = .ok committee := by
   simp only [getSlotCommittee, stateOk, bind, Except.bind]
   apply foldlM_exists_ok_of_invariant (P := fun _ => True)
@@ -665,18 +696,26 @@ theorem mem_getCommitteesBetweenSlots_iff {head : Root} {first last : Slot}
     exact .inr ⟨offset, inside, committee, same.symm ▸ committeeOk, member⟩
 
 /-- A member of a committee of a slot of a range, in the state of the head, is one the rule reads.
-
-The index of the committee must be below the count of committees per slot of the epoch of the slot.
 -/
 theorem mem_getCommitteesBetweenSlots {head : Root} {startSlot endSlot slot : Slot}
+    -- A head, a range, a slot, the state of the head, a committee and a validator index.
     {participants : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
     {index : CommitteeIndex} {committee : Array ValidatorIndex} {validator : ValidatorIndex}
+    -- The rule reads the members of the committees of the range from the head.
     (computed : store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants)
-    (low : startSlot ≤ slot) (high : slot ≤ endSlot)
+    -- The slot is at or after the start of the range.
+    (low : startSlot ≤ slot)
+    -- The slot is at or before the end of the range.
+    (high : slot ≤ endSlot)
+    -- The store holds the state of the head.
     (stateOk : store.blockState head = .ok headState)
+    -- The index is below the count of committees per slot of the epoch of the slot.
     (below : index < getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot))
+    -- The state of the head gives the committee at that slot and index.
     (committeeOk : getBeaconCommittee headState slot index = .ok committee)
+    -- The validator is in that committee.
     (member : validator ∈ committee) :
+    -- The validator is among the members that the rule reads for the range.
     validator ∈ participants := by
   obtain ⟨members, membersOk⟩ := getSlotCommittee_ok_of_getCommitteesBetweenSlots computed low high
   exact (mem_getCommitteesBetweenSlots_iff computed validator).mpr
@@ -729,22 +768,24 @@ theorem not_mem_getCommitteesBetweenSlots_of_mem {head : Root} {first last next 
   exact absurd (UInt64.lt_of_le_of_lt high (UInt64.lt_of_lt_of_le after laterLow))
     (UInt64.lt_irrefl _)
 
-/-- A range that holds every slot of an epoch holds each validator active in that epoch.
-
-The committees are read in the state of the head.
-
-Every committee of the last slot of the epoch has a value.
-
-So the checked products of the epoch fit, and its committees hold all its active validators. -/
+/-- A range that holds every slot of an epoch holds each validator active in that epoch. -/
 theorem mem_getCommitteesBetweenSlots_of_active {head : Root} {startSlot endSlot : Slot}
+    -- A head, a range, the state of the head, an epoch and a validator index.
     {participants : Std.TreeSet ValidatorIndex} {headState : BeaconState preset fork}
     {epoch : Epoch} {validator : ValidatorIndex}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The rule reads the members of the committees of the range from the head.
     (computed : store.getCommitteesBetweenSlots head startSlot endSlot = .ok participants)
+    -- The store holds the state of the head.
     (stateOk : store.blockState head = .ok headState)
+    -- The range starts at or before the first slot of the epoch.
     (low : startSlot.toNat ≤ epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The range ends at or after the last slot of the epoch.
     (high : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ endSlot.toNat + 1)
+    -- The validator is active in the epoch, in the state of the head.
     (active : validator ∈ getActiveValidatorIndices headState epoch) :
+    -- The validator is among the members that the rule reads for the range.
     validator ∈ participants := by
   have endLt := endSlot.toNat_lt
   -- A slot of the range is in the epoch exactly when its number divided by the length is it.
@@ -897,28 +938,39 @@ theorem mem_getCommitteesBetweenSlots_of_not_mem {head : Root}
 
 /-- Two head states with the same committees of a slot's epoch read the same members for it. -/
 theorem getSlotCommittee_congr {store other : Store preset fork} {head otherHead : Root}
+    -- Two stores, a head in each, their two states and a slot.
     {headState otherState : BeaconState preset fork} {slot : Slot}
+    -- The first store holds the state of its head.
     (stateOk : store.blockState head = .ok headState)
+    -- The other store holds the state of its head.
     (otherOk : other.blockState otherHead = .ok otherState)
+    -- The two states give the same beacon committees at each slot of the epoch of the slot.
     (kept : CommitteesKept (computeEpochAtSlot preset slot) headState otherState)
+    -- The two states give the same count of committees per slot for that epoch.
     (count : getCommitteeCountPerSlot otherState (computeEpochAtSlot preset slot) =
       getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot)) :
+    -- The rule reads the same result for the slot from both heads.
     other.getSlotCommittee otherHead slot = store.getSlotCommittee head slot := by
   simp only [Store.getSlotCommittee, stateOk, otherOk, bind, Except.bind, count]
   exact foldlM_congr_mem _ _ fun index _ acc => by rw [kept slot index.toUInt64 rfl]
 
-/-- Two head states with the same committees on the epochs of a range read the same members.
-
-The range runs from its first to its last slot, both included. -/
+/-- Two head states with the same committees on the epochs of a range read the same members. -/
 theorem getCommitteesBetweenSlots_congr {store other : Store preset fork}
+    -- Two stores, a head in each, their two states, and a range from `first` to `last`.
     {head otherHead : Root} {headState otherState : BeaconState preset fork}
     {first last : Slot}
+    -- The first store holds the state of its head.
     (stateOk : store.blockState head = .ok headState)
+    -- The other store holds the state of its head.
     (otherOk : other.blockState otherHead = .ok otherState)
+    -- The two states agree at each slot from `first` to `last`, both included.
     (agree : ∀ slot, first ≤ slot → slot ≤ last →
+      -- They give the same beacon committees at each slot of its epoch.
       CommitteesKept (computeEpochAtSlot preset slot) headState otherState ∧
+      -- They give the same count of committees per slot for that epoch.
       getCommitteeCountPerSlot otherState (computeEpochAtSlot preset slot) =
         getCommitteeCountPerSlot headState (computeEpochAtSlot preset slot)) :
+    -- The rule reads the same result for the range from both heads.
     other.getCommitteesBetweenSlots otherHead first last =
       store.getCommitteesBetweenSlots head first last := by
   unfold getCommitteesBetweenSlots
@@ -1002,32 +1054,39 @@ theorem updateFastConfirmationVariables_confirmedRoot {fcr after : FastConfirmat
     obtain ⟨_, -, updated⟩ := updated <;> split at updated <;>
     (simp only [pure, Except.pure, Except.ok.injEq] at updated; subst updated; rfl)
 
-/-- The update of the tracked variables sets the checkpoints by the epoch boundaries.
-
-At the last slot of an epoch, the greatest unrealized checkpoint is taken from the store.
-
-At the first slot of an epoch, the observed justified checkpoints move on by one epoch.
-
-At any other slot, they stay as they were. -/
+/-- The update of the tracked variables sets the checkpoints by the epoch boundaries. -/
 theorem updateFastConfirmationVariables_checkpoints
+    -- The tracked variables before and after, and a head.
     {fcr after : FastConfirmationStore} {head : Root}
+    -- The update with that head succeeds.
     (updated : store.updateFastConfirmationVariables config fcr head = .ok after) :
+    -- The store reads a current slot `slot`, with the four facts below.
     ∃ slot, store.getCurrentSlot config = .ok slot ∧
+      -- Suppose that `slot` is the last slot of an epoch, so its successor starts an epoch.
       (∀ next, Uint64.addChecked slot 1 = .ok next →
         isStartSlotAtEpoch preset next = .ok true →
+        -- Then the greatest unrealized checkpoint is the store's unrealized justified checkpoint.
         after.previousEpochGreatestUnrealizedCheckpoint = store.unrealizedJustifiedCheckpoint) ∧
+      -- Suppose instead that the successor of `slot` starts no epoch.
       (∀ next, Uint64.addChecked slot 1 = .ok next →
         isStartSlotAtEpoch preset next = .ok false →
+        -- Then the greatest unrealized checkpoint stays.
         after.previousEpochGreatestUnrealizedCheckpoint =
           fcr.previousEpochGreatestUnrealizedCheckpoint) ∧
+      -- Suppose that `slot` is the first slot of an epoch.
       (isStartSlotAtEpoch preset slot = .ok true →
+        -- Then the current observed justified checkpoint takes the new greatest unrealized one.
         after.currentEpochObservedJustifiedCheckpoint =
           after.previousEpochGreatestUnrealizedCheckpoint ∧
+        -- The previous observed justified checkpoint takes the old current one.
         after.previousEpochObservedJustifiedCheckpoint =
           fcr.currentEpochObservedJustifiedCheckpoint) ∧
+      -- Suppose that `slot` starts no epoch.
       (isStartSlotAtEpoch preset slot = .ok false →
+        -- Then the current observed justified checkpoint stays.
         after.currentEpochObservedJustifiedCheckpoint =
           fcr.currentEpochObservedJustifiedCheckpoint ∧
+        -- The previous observed justified checkpoint stays too.
         after.previousEpochObservedJustifiedCheckpoint =
           fcr.previousEpochObservedJustifiedCheckpoint) := by
   unfold updateFastConfirmationVariables at updated
@@ -1065,21 +1124,26 @@ theorem getRestartResilientConfirmedRoot_eq_or {fcr : FastConfirmationStore}
       · simp only [pure, Except.pure, Except.ok.injEq] at restarted
         exact Or.inr restarted.symm
 
-/-- Whether a block is due for finality, once the block and the current slot are known.
-
-The next checkpoint is at the first epoch that starts at or after the slot of the block.
-
-The block is due from the first slot two epochs after that one.
-
-It fails when its slot plus the length of an epoch, or that first slot, is `2^64` or more. -/
+/-- Whether a block is due for finality, once the block and the current slot are known. -/
 theorem blockShouldBeFinalized_eq_ok_iff {root : Root} {block : BeaconBlock preset fork}
-    {currentSlot : Slot} {due : Bool} (positive : 0 < preset.SLOTS_PER_EPOCH)
+    -- A block, the current slot and a verdict.
+    {currentSlot : Slot} {due : Bool}
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH)
+    -- The store holds the block at the root.
     (stored : store.blocks[root]? = some block)
+    -- The store reads the current slot `currentSlot`.
     (now : store.getCurrentSlot config = .ok currentSlot) :
+    -- The test gives the verdict exactly when the facts below hold.
     store.blockShouldBeFinalized config root = .ok due ↔
+      -- The slot of the block plus the length of an epoch is below `2^64`.
       block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
+        -- The next checkpoint is at the first epoch that starts at or after the slot of the block.
+        --
+        -- The first slot two epochs after that epoch is below `2^64`.
         ((block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat - 1) / preset.SLOTS_PER_EPOCH.toNat +
           2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
+        -- The block is due exactly when that slot is at most the current slot.
         (due = true ↔
           ((block.slot.toNat + preset.SLOTS_PER_EPOCH.toNat - 1) / preset.SLOTS_PER_EPOCH.toNat +
             2) * preset.SLOTS_PER_EPOCH.toNat ≤ currentSlot.toNat) := by
@@ -1198,27 +1262,37 @@ theorem onFastConfirmation_heads {fcr after : FastConfirmationStore}
   subst confirmed
   exact ⟨head, found, updateFastConfirmationVariables_heads (after := updated) update⟩
 
-/-- The fast confirmation of a slot sets the checkpoints by the epoch boundaries.
-
-It sets them as the update of the tracked variables does, at the current slot. -/
+/-- A fast confirmation sets the checkpoints as the update of the tracked variables does. -/
 theorem onFastConfirmation_checkpoints {fcr after : FastConfirmationStore}
+    -- The fast confirmation of the slot succeeds.
     (confirmed : store.onFastConfirmation config optimistic fcr = .ok after) :
+    -- The store reads a current slot `slot`, with the four facts below.
     ∃ slot, store.getCurrentSlot config = .ok slot ∧
+      -- Suppose that `slot` is the last slot of an epoch, so its successor starts an epoch.
       (∀ next, Uint64.addChecked slot 1 = .ok next →
         isStartSlotAtEpoch preset next = .ok true →
+        -- Then the greatest unrealized checkpoint is the store's unrealized justified checkpoint.
         after.previousEpochGreatestUnrealizedCheckpoint = store.unrealizedJustifiedCheckpoint) ∧
+      -- Suppose instead that the successor of `slot` starts no epoch.
       (∀ next, Uint64.addChecked slot 1 = .ok next →
         isStartSlotAtEpoch preset next = .ok false →
+        -- Then the greatest unrealized checkpoint stays.
         after.previousEpochGreatestUnrealizedCheckpoint =
           fcr.previousEpochGreatestUnrealizedCheckpoint) ∧
+      -- Suppose that `slot` is the first slot of an epoch.
       (isStartSlotAtEpoch preset slot = .ok true →
+        -- Then the current observed justified checkpoint takes the new greatest unrealized one.
         after.currentEpochObservedJustifiedCheckpoint =
           after.previousEpochGreatestUnrealizedCheckpoint ∧
+        -- The previous observed justified checkpoint takes the old current one.
         after.previousEpochObservedJustifiedCheckpoint =
           fcr.currentEpochObservedJustifiedCheckpoint) ∧
+      -- Suppose that `slot` starts no epoch.
       (isStartSlotAtEpoch preset slot = .ok false →
+        -- Then the current observed justified checkpoint stays.
         after.currentEpochObservedJustifiedCheckpoint =
           fcr.currentEpochObservedJustifiedCheckpoint ∧
+        -- The previous observed justified checkpoint stays too.
         after.previousEpochObservedJustifiedCheckpoint =
           fcr.previousEpochObservedJustifiedCheckpoint) := by
   unfold onFastConfirmation at confirmed

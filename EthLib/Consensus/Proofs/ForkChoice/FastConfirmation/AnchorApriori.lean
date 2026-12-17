@@ -102,14 +102,28 @@ def AnchorAprioriEvidence {g : ForkedBeaconState preset}
       AnchorAprioriBound pre left right horizon.toNat
 
 /-- The epoch of a state that an honest store holds by `last` is within the horizon. -/
-theorem Execution.heldState_epoch_le_horizon {anchor : Store preset fork}
+theorem Execution.heldState_epoch_le_horizon
+    -- The store built at the anchor.
+    {anchor : Store preset fork}
+    -- The store `anchor` is the one built from the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (anchored : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (slots : 0 < config.SLOT_DURATION_MS) {horizon : Epoch} {last : Nat}
+    -- Each honest validator starts with that store.
+    (anchored : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block has the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- A slot lasts a positive number of milliseconds.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    {horizon : Epoch} {last : Nat}
+    -- Up to time `last`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
-    {w : ValidatorIndex} (member : w ∈ J) {k : Nat} (time : (e.world k).time ≤ last)
+    -- An honest validator `w`.
+    {w : ValidatorIndex} (member : w ∈ J)
+    -- An event `k` at time `last` or before.
+    {k : Nat} (time : (e.world k).time ≤ last)
     {root : Root} {state : BeaconState preset fork}
+    -- At that event, the store of `w` holds `state` as a block state.
     (held : ((e.world k).state w).blockStates[root]? = some state) :
+    -- The epoch of that state is at most the horizon.
     getCurrentEpoch state ≤ horizon := by
   have forward := e.forwardReachableWith
     (fun a ha => (anchored a ha) ▸ Store.ForwardReachableWith.anchor anchorStore) k w member
@@ -147,15 +161,30 @@ theorem Execution.anchor_epoch_le_horizon {anchor : Store preset fork}
   exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp slotLe)
 
 /-- The justified epoch of a state that an honest store holds by `last` is within the horizon. -/
-theorem Execution.heldJustified_epoch_le_horizon {anchor : Store preset fork}
+theorem Execution.heldJustified_epoch_le_horizon
+    -- The store built at the anchor.
+    {anchor : Store preset fork}
+    -- The store `anchor` is the one built from the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest validator starts with that store.
     (anchored : ∀ w ∈ J, e.start w = anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (slots : 0 < config.SLOT_DURATION_MS) {horizon : Epoch} {last : Nat}
+    -- The anchor state satisfies the invariant of valid blocks.
+    (sound : Invariant anchorState)
+    -- The anchor block has the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- A slot lasts a positive number of milliseconds.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    {horizon : Epoch} {last : Nat}
+    -- Up to time `last`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
-    {w : ValidatorIndex} (member : w ∈ J) {k : Nat} (time : (e.world k).time ≤ last)
+    -- An honest validator `w`.
+    {w : ValidatorIndex} (member : w ∈ J)
+    -- An event `k` at time `last` or before.
+    {k : Nat} (time : (e.world k).time ≤ last)
     {root : Root} {state : BeaconState preset fork}
+    -- At that event, the store of `w` holds `state` as a block state.
     (held : ((e.world k).state w).blockStates[root]? = some state) :
+    -- The current justified epoch of that state is at most the horizon.
     state.currentJustifiedCheckpoint.epoch ≤ horizon := by
   have forward := e.forwardReachableWith
     (fun a ha => (anchored a ha) ▸ Store.ForwardReachableWith.anchor anchorStore) k w member

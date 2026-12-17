@@ -50,30 +50,52 @@ private theorem getCurrentEpoch_eq_of_start {slot start : Slot} {state : BeaconS
   · rw [computeEpochAtSlot, UInt64.toNat_div, zero, Nat.div_zero, Nat.div_zero]
   · exact Nat.mul_div_cancel _ positive
 
-/-- A known block's state runs to the head state and to the state of a vote's target block.
-
-When the block is after the start of the target epoch, the target state runs to the head state. -/
+/-- A known block's state runs to the head state and to the state of a vote's target block. -/
 private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : SignatureChecks}
+    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is built from the anchor with one setting `checks` of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- A known block, the head, a voted node, a vote, and the states read below.
     {root head : Root} {block : BeaconBlock preset fork} {voted : ForkChoiceNode}
     {validator : ValidatorIndex} {attestation : Attestation preset fork}
     {targetState headState base : BeaconState preset fork} {start : Slot}
+    -- The store holds `block` at `root`.
     (found : store.blocks[root]? = some block)
+    -- The head descends from the block at `root`.
     (headDescends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    -- The attestation cast a latest vote of `validator`, with the facts behind it.
     (origin : store.VoteOrigin config validator attestation)
+    -- The node `voted` has the root of the block that the attestation votes for.
     (votedRoot : voted.root = attestation.data.beaconBlockRoot)
+    -- The node `voted` descends from the block at `root`.
     (voteDescends : store.isAncestor voted ⟨root, .pending⟩ = .ok true)
+    -- The store caches `targetState` as the state of the target of the attestation.
     (targetFound : store.checkpointStates[attestation.data.target]? = some targetState)
+    -- The store holds `headState` at `head`.
     (headFound : store.blockStates[head]? = some headState)
+    -- The store holds the state `base` at the target root.
     (baseFound : store.blockStates[attestation.data.target.root]? = some base)
+    -- The start slot of the target epoch is `start`.
     (startOk : computeStartSlotAtEpoch preset attestation.data.target.epoch = .ok start) :
+    -- The block is at or before the start of the target epoch, with the facts below.
     (block.slot ≤ start ∧ ∃ common targetBlock,
+        -- The store holds the state `common` at `root`.
         store.blockStates[root]? = some common ∧
+        -- The store holds the target block `targetBlock` at the target root.
         store.blocks[attestation.data.target.root]? = some targetBlock ∧
-        targetBlock.slot ≤ start ∧ RunKept common base ∧ RunKept common headState ∧
+        -- The target block is at or before the start of the target epoch.
+        targetBlock.slot ≤ start ∧
+        -- The state `base` can follow `common` by slots and blocks.
+        RunKept common base ∧
+        -- The head state can follow `common` by slots and blocks.
+        RunKept common headState ∧
+        -- When the target block is the anchor block, the head state can follow `base`.
         (targetBlock = anchorBlock → RunKept base headState)) ∨
-      (start < block.slot ∧ RunKept targetState headState) := by
+      -- Or the block is after the start of the target epoch.
+      (start < block.slot ∧
+        -- The head state can then follow the target state by slots and blocks.
+        RunKept targetState headState) := by
   have reachable := reached.reachable
   -- The target is the ancestor of the voted block at the start of the epoch of the vote.
   have targetWalk := origin.targetRoot

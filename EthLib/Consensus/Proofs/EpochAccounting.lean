@@ -91,23 +91,23 @@ theorem flagBit_toNat {flagIndex : UInt64} (small : flagIndex < 8) :
   revert index
   decide
 
-/-- One flag of one attester, set when the attestation earns it and the attester lacks it.
-
-A newly set flag adds the base reward of the attester times the weight of the flag.
-
-That sum must stay below `2^64`.
-
-Otherwise the flags and the numerator stay as they are. -/
+/-- One flag of one attester, set when the attestation earns it and the attester lacks it. -/
 theorem addFlagReward_eq_ok_iff {state : BeaconState preset fork} {total : Gwei}
     {earned : List UInt64} {index : ValidatorIndex} {flags : ParticipationFlags}
     {numerator : Gwei} {flag : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {result : ParticipationFlags × Gwei} :
+    -- The step on one flag succeeds with `result` exactly when the cases below hold.
     addFlagReward state total earned index (flags, numerator) flag = .ok result ↔
+      -- The attestation earns the flag and the attester does not hold it yet.
       if flag.val.toUInt64 ∈ earned ∧ hasFlag flags flag.val.toUInt64 = false then
+        -- The base reward of the attester is computed.
         ∃ reward, getBaseReward state total index = .ok reward ∧
+          -- The numerator plus the reward times the weight of the flag stays below `2^64`.
           numerator.toNat + reward.toNat * PARTICIPATION_FLAG_WEIGHTS[flag].toNat < 2 ^ 64 ∧
+          -- The flag is set, and the weighted reward is added to the numerator.
           result = (addFlag flags flag.val.toUInt64,
             numerator + reward * PARTICIPATION_FLAG_WEIGHTS[flag])
+      -- Otherwise the flags and the numerator stay as they are.
       else result = (flags, numerator) := by
   unfold addFlagReward
   dsimp only
@@ -152,25 +152,29 @@ theorem shiftJustificationBits_toList (bits : Bitvector JUSTIFICATION_BITS_LENGT
   match l, size with
   | [_, _, _, _], _ => rfl
 
-/-- From Altair, justification and finalization succeed exactly when:
-
-- in the first two epochs, the state stays as it is;
-- later, the unslashed validators with the timely target flag in the last two epochs are computed;
-- their balances and the total active balance are computed;
-- and those three balances are weighed into the result. -/
+/-- From Altair, the exact condition for justification and finalization to succeed. -/
 theorem processJustificationAndFinalizationAltair_eq_ok_iff (altair : .altair ≤ fork)
     {state after : BeaconState preset fork} :
+    -- Justification and finalization succeed with `after` exactly when one case below holds.
     processJustificationAndFinalizationAltair state altair = .ok after ↔
+      -- In the first two epochs, the state stays as it is.
       (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
+      -- Or the current epoch comes after the first two epochs.
       GENESIS_EPOCH + 1 < getCurrentEpoch state ∧
       ∃ (previous current : List ValidatorIndex) (total previousBalance currentBalance : Gwei),
+        -- The unslashed validators with the timely target flag in the previous epoch are computed.
         getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
           (getPreviousEpoch state) = .ok previous ∧
+        -- The unslashed validators with the timely target flag in the current epoch are computed.
         getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
           (getCurrentEpoch state) = .ok current ∧
+        -- The total active balance is computed.
         getTotalActiveBalance state = .ok total ∧
+        -- The total balance of the previous target validators is computed.
         getTotalBalance state previous = .ok previousBalance ∧
+        -- The total balance of the current target validators is computed.
         getTotalBalance state current = .ok currentBalance ∧
+        -- Those three balances are weighed into the result.
         weighJustificationAndFinalization state total previousBalance currentBalance =
           .ok after := by
   unfold processJustificationAndFinalizationAltair
@@ -192,22 +196,26 @@ theorem processJustificationAndFinalizationAltair_eq_ok_iff (altair : .altair �
       · exact absurd early late
       · exact ⟨p, pOk, c, cOk, t, tOk, pb, pbOk, cb, cbOk, weighed⟩
 
-/-- Justification and finalization succeed exactly when:
-
-- in the first two epochs, the state stays as it is;
-- later, the target indices of the previous and the current epochs are computed;
-- their balances and the total active balance are computed;
-- and those three balances are weighed into the result. -/
+/-- The exact condition for justification and finalization to succeed, at every fork. -/
 theorem processJustificationAndFinalization_eq_ok_iff {state after : BeaconState preset fork} :
+    -- Justification and finalization succeed with `after` exactly when one case below holds.
     processJustificationAndFinalization state = .ok after ↔
+      -- In the first two epochs, the state stays as it is.
       (getCurrentEpoch state ≤ GENESIS_EPOCH + 1 ∧ after = state) ∨
+      -- Or the current epoch comes after the first two epochs.
       GENESIS_EPOCH + 1 < getCurrentEpoch state ∧
       ∃ (previous current : List ValidatorIndex) (total previousBalance currentBalance : Gwei),
+        -- The target indices of the previous epoch are computed.
         targetIndices state (getPreviousEpoch state) = .ok previous ∧
+        -- The target indices of the current epoch are computed.
         targetIndices state (getCurrentEpoch state) = .ok current ∧
+        -- The total active balance is computed.
         getTotalActiveBalance state = .ok total ∧
+        -- The total balance of the previous target validators is computed.
         getTotalBalance state previous = .ok previousBalance ∧
+        -- The total balance of the current target validators is computed.
         getTotalBalance state current = .ok currentBalance ∧
+        -- Those three balances are weighed into the result.
         weighJustificationAndFinalization state total previousBalance currentBalance =
           .ok after := by
   refine ⟨processJustificationAndFinalization_reads, ?_⟩
