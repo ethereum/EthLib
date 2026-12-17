@@ -274,6 +274,10 @@ class Libp2pIdentityError(EthLibError, ValueError):
     """A secp256k1 key, peer ID or secret of a libp2p identity was rejected."""
 
 
+class MultiaddrError(EthLibError, ValueError):
+    """A multiaddr in binary or text form was rejected."""
+
+
 class GossipError(EthLibError, ValueError):
     """A gossip message or RPC was rejected, or its fork has no name; code 0 is a bad argument."""
 
@@ -448,6 +452,7 @@ __all__ = [
     "MplexError",
     "YamuxError",
     "Libp2pIdentityError",
+    "MultiaddrError",
     "TlsCertificateError",
     "GossipError",
     "Discv5Error",

@@ -79,6 +79,7 @@ PyObject* MULTISTREAM_ERROR;
 PyObject* MPLEX_ERROR;
 PyObject* YAMUX_ERROR;
 PyObject* LIBP2P_IDENTITY_ERROR;
+PyObject* MULTIADDR_ERROR;
 PyObject* TLS_CERTIFICATE_ERROR;
 PyObject* GOSSIP_ERROR;
 PyObject* DISCV5_ERROR;
@@ -599,6 +600,7 @@ static PyMethodDef methods[] = {
   {"enr_consensus_entries", py_enr_consensus_entries, METH_VARARGS, DOC_enr_consensus_entries},
   {"enr_eth_fork_id", py_enr_eth_fork_id, METH_VARARGS, DOC_enr_eth_fork_id},
   {"enr_endpoints", py_enr_endpoints, METH_VARARGS, DOC_enr_endpoints},
+  {"enr_multiaddrs", py_enr_multiaddrs, METH_VARARGS, DOC_enr_multiaddrs},
   {"discv5_log_distance", py_discv5_log_distance, METH_VARARGS, DOC_discv5_log_distance},
   {"discv5_ecdh", py_discv5_ecdh, METH_VARARGS, DOC_discv5_ecdh},
   {"discv5_derive_keys", py_discv5_derive_keys, METH_VARARGS, DOC_discv5_derive_keys},
@@ -1207,6 +1209,8 @@ static PyMethodDef methods[] = {
   {"libp2p_peer_id_cid_text", py_libp2p_peer_id_cid_text, METH_VARARGS, DOC_libp2p_peer_id_cid_text},
   {"libp2p_multihash_of_peer_id_text", py_libp2p_multihash_of_peer_id_text, METH_VARARGS, DOC_libp2p_multihash_of_peer_id_text},
   {"libp2p_decode_peer_id_text", py_libp2p_decode_peer_id_text, METH_VARARGS, DOC_libp2p_decode_peer_id_text},
+  {"libp2p_multiaddr_from_text", py_libp2p_multiaddr_from_text, METH_VARARGS, DOC_libp2p_multiaddr_from_text},
+  {"libp2p_multiaddr_to_text", py_libp2p_multiaddr_to_text, METH_VARARGS, DOC_libp2p_multiaddr_to_text},
   {"gossip_message_id", py_gossip_message_id, METH_VARARGS, DOC_gossip_message_id},
   {"gossip_decode_payload", py_gossip_decode_payload, METH_VARARGS, DOC_gossip_decode_payload},
   {"gossip_rpc_decode", py_gossip_rpc_decode, METH_VARARGS, DOC_gossip_rpc_decode},
@@ -1384,6 +1388,7 @@ PyInit__native(void) {
     YAMUX_ERROR = PyObject_GetAttrString(errors, "YamuxError");
     TLS_CERTIFICATE_ERROR = PyObject_GetAttrString(errors, "TlsCertificateError");
     LIBP2P_IDENTITY_ERROR = PyObject_GetAttrString(errors, "Libp2pIdentityError");
+    MULTIADDR_ERROR = PyObject_GetAttrString(errors, "MultiaddrError");
     GOSSIP_ERROR = PyObject_GetAttrString(errors, "GossipError");
     DISCV5_ERROR = PyObject_GetAttrString(errors, "Discv5Error");
     RLPX_ERROR = PyObject_GetAttrString(errors, "RlpxError");

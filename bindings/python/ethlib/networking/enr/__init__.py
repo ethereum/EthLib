@@ -116,6 +116,22 @@ def endpoints(record: bytes) -> tuple[Endpoint | None, Endpoint | None]:
     )
 
 
+class RecordMultiaddrs(NamedTuple):
+    """The binary multiaddrs of a record, each ended with the peer ID of its secp256k1 key."""
+
+    # The addresses that libp2p serves: each QUIC address, then each TCP address.
+    # The consensus p2p interface says to prefer QUIC, so it comes first.
+    libp2p: list[bytes]
+    # The addresses where discv5 listens: the UDP port of each address.
+    discovery: list[bytes]
+
+
+def multiaddrs(record: bytes) -> RecordMultiaddrs:
+    """The libp2p and discovery multiaddrs of a record, without checking its signature."""
+    # A caller verifies the record first, since only an authenticated record vouches for them.
+    return RecordMultiaddrs(*_native.enr_multiaddrs(record))
+
+
 __all__ = [
     "MAX_RECORD_SIZE",
     "from_text",
@@ -130,5 +146,7 @@ __all__ = [
     "eth_fork_id",
     "Endpoint",
     "endpoints",
+    "RecordMultiaddrs",
+    "multiaddrs",
     "EnrError",
 ]

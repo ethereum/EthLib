@@ -26,6 +26,31 @@ The prefix reader is also a test of the prefix, then a drop of its length.
 
 namespace EthLib.Base
 
+/-- An element of lists joined by a separator is in the separator or in one of the lists. -/
+theorem mem_intercalate {α : Type} {c : α} {sep : List α} {ls : List (List α)}
+    (h : c ∈ sep.intercalate ls) : c ∈ sep ∨ ∃ l ∈ ls, c ∈ l := by
+  match ls, h with
+  | [], h => simp at h
+  | [l], h => exact .inr ⟨l, by simp, by simpa using h⟩
+  | l :: l' :: ls, h =>
+    rw [List.intercalate_cons_cons] at h
+    simp only [List.mem_append] at h
+    rcases h with (h | h) | h
+    · exact .inr ⟨l, by simp, h⟩
+    · exact .inl h
+    · rcases mem_intercalate h with h | ⟨m, hm, h⟩
+      · exact .inl h
+      · exact .inr ⟨m, List.mem_cons_of_mem _ hm, h⟩
+
+/-- Lists joined by one separator are the first list, then the separator before each other one. -/
+theorem intercalate_singleton_cons {α : Type} (sep : α) :
+    ∀ (l : List α) (ls : List (List α)), [sep].intercalate (l :: ls) = l ++ ls.flatMap (sep :: ·) :=
+  fun
+  | l, [] => by simp
+  | l, l' :: ls => by
+    rw [List.intercalate_cons_cons, intercalate_singleton_cons sep l' ls]
+    simp
+
 /-- A list that starts with a prefix leaves what follows the prefix. -/
 theorem isPrefixOf?_append {α : Type} [BEq α] [ReflBEq α] :
     (pre rest : List α) → pre.isPrefixOf? (pre ++ rest) = some rest

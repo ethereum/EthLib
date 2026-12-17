@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1482 | 88 |
-| altair | 1501 | 89 |
-| bellatrix | 1510 | 89 |
-| shapella | 1520 | 89 |
-| dencun | 1533 | 89 |
-| pectra | 1558 | 89 |
-| fusaka | 1565 | 89 |
-| glamsterdam | 1682 | 94 |
-| hegota | 1666 | 93 |
+| phase0 | 1471 | 88 |
+| altair | 1490 | 89 |
+| bellatrix | 1499 | 89 |
+| shapella | 1509 | 89 |
+| dencun | 1522 | 89 |
+| pectra | 1547 | 89 |
+| fusaka | 1554 | 89 |
+| glamsterdam | 1671 | 94 |
+| hegota | 1655 | 93 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -3987,6 +3987,59 @@ A CID text is not canonical, so several texts name one peer ID.
 They are one legacy text, one base58btc text after `z`, and the base16, base32 and base36 texts after `f` or `F`, `b` or `B`, and `k` or `K`.
 By `Multibase.encode_of_decode`, two texts of one base and one peer ID differ only in the case of their letters, and after `z` there is one text.
 By `Multibase.decode_of_map_toLower`, the decoder reads each such text in any mix of cases, and the Python tests check texts whose prefix and data differ in case.
+
+### libp2p multiaddrs
+
+`fromText` and `decode` (`Networking/Libp2p/Multiaddr.lean`) read a [multiaddr](https://github.com/multiformats/multiaddr/blob/7a0710a4a2a425f9280a148561a3ff5af80aa2f5/README.md#specification) in text and in binary, and `toText` and `encode` write it.
+EthLib reads six protocols of the [protocol table](https://github.com/multiformats/multiaddr/blob/7a0710a4a2a425f9280a148561a3ff5af80aa2f5/protocols.csv): `ip4` (4), `tcp` (6), `udp` (273), `ip6` (41), `p2p` (421) and `quic-v1` (461).
+These cover the TCP, QUIC and discovery addresses of a consensus node.
+Any other code or name, such as `dns`, `ws`, the draft-29 `quic` (460) or the old name `ipfs`, is refused.
+Both grammars end in `+`, so the empty input is refused.
+A trailing `/` leaves an empty name, which is refused; the multiaddr specification does not say whether to accept it.
+
+The table fixes the binary form, but not every text form.
+An `ip4` value is written in dotted decimal and read only in that form: four numbers from 0 to 255 without a leading zero.
+An `ip6` value is written in the form of [RFC 5952, section 4](https://www.rfc-editor.org/rfc/rfc5952#section-4), lowercase with the first longest run of zero groups as `::`.
+`zeroRun_longest` (`Networking/Proofs/Encoding/IpAddress.lean`) proves that the run written as `::` is the longest run of zero groups, and the first among runs of equal length, as section 4.2.3 requires.
+A single zero group is never written as `::`, as section 4.2.2 requires.
+An `ip6` value is read in the forms of [RFC 4291, section 2.2](https://www.rfc-editor.org/rfc/rfc4291#section-2.2), with an IPv4 tail in dotted decimal.
+No theorem states that the reader accepts every such form.
+The Python tests check one example of each.
+[RFC 5952, section 5](https://www.rfc-editor.org/rfc/rfc5952#section-5) recommends the mixed notation when a well-known prefix marks an embedded IPv4 address.
+The multiaddr writer uses it for exactly one prefix: the IPv4-mapped prefix `::ffff:0:0/96` of RFC 4291, section 2.5.5.2, written `::ffff:` and then dotted decimal.
+Every other address is written in hexadecimal groups only.
+These include the deprecated IPv4-compatible prefix `::/96`, which would turn `::1` into `::0.0.0.1`, and the IPv4-translated prefix `::ffff:0:0:0/96` of RFC 2765.
+The builder API keeps hexadecimal groups for every address, since its [validator document](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#default-auth-data) says to use "hexadecimal groups only and never the mixed IPv4 notation".
+One writer, `compressIpv6` (`Networking/Encoding/IpAddress.lean`), serves both, with a flag for the dotted tail.
+`parseIpv6_compressIpv6` proves that its text reads back under either setting, so `compressIpv6_injective` holds for both.
+A port is read in decimal of at most five digits, without a leading zero or a sign, and below 2^16.
+The decimal reader, `parseCanonicalDecimal` (`Base/Decimal.lean`), is the one of a subnet ID in a gossip topic name.
+A `p2p` value is written as the legacy text of the peer ID, and read in either text form of the peer ID.
+In both forms the peer ID reader, `peerIdOfMultihash`, must then accept it: an identity multihash of at most 42 bytes, or a SHA-256 multihash of 32 bytes.
+In binary, a refusal carries the error of that reader.
+The addressing document of libp2p shows `/ip4/198.51.100` with three numbers; EthLib refuses it.
+
+`PeerIdsValid` says that the peer ID reader accepts each peer ID of a multiaddr as itself.
+`decode_eq_ok_iff` (`Networking/Proofs/Libp2p/Multiaddr.lean`) proves that the binary reader accepts exactly the binary form of a non-empty multiaddr with `PeerIdsValid`.
+So the reader accepts only the binary form of each such multiaddr, and refuses a varint with a superfluous zero group.
+`fromText_toText` proves that the text of such a multiaddr reads back.
+`ne_nil_of_fromText_eq_ok` and `peerIdsValid_of_fromText_eq_ok` prove that every multiaddr that the text reader accepts is such a multiaddr.
+So a text that reads also has a binary form that reads back.
+The text reader is not injective: an IPv6 address or a peer ID has several texts, and the writer gives one of them.
+
+`Enr.multiaddrs` (`Networking/Enr/Multiaddr.lean`) gives the multiaddrs of a node record, each ended with the peer ID of its secp256k1 key.
+It returns two lists, as the [beacon API](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/p2p.yaml#L9-L19) keeps `p2p_addresses` apart from `discovery_addresses`.
+By the [ENR structure](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#enr-structure), `quic` and `tcp` are libp2p ports and `udp` is the port of discv5.
+So the libp2p list holds each QUIC port as `/udp/<port>/quic-v1` and each TCP port as `/tcp/<port>`, and the discovery list each UDP port as `/udp/<port>`.
+The [Transport section](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#transport) says that clients should prioritise a peer's QUIC addresses, so every QUIC address comes before every TCP address.
+Within each kind, the IPv4 address comes before the IPv6 one.
+The endpoints are those of `Enr.endpoints`, as [ENR addresses and ports](#enr-addresses-and-ports) describes.
+No source excludes port 0, so a port of 0 gives a multiaddr like any other.
+`Enr.multiaddrs` does not check the signature, and it refuses a record without a valid secp256k1 key.
+The p2p interface says that multiaddrs [can be derived securely from the fields of an authenticated ENR](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#what-is-the-difference-between-an-enr-and-a-multiaddr-and-why-are-we-using-enrs), so a caller verifies the record first.
+`multiaddrs_eq_ok_iff` (`Networking/Proofs/Enr/Multiaddr.lean`) states both lists exactly, and `mem_endpointPorts` says which endpoint and port each entry comes from.
+`ne_nil_of_mem_multiaddrs` and `peerIdsValid_of_mem_multiaddrs` prove that each multiaddr is non-empty with `PeerIdsValid`.
+`fromText_toText_of_mem_multiaddrs` and `decode_encode_of_mem_multiaddrs` prove that it reads back from its text and from its binary form.
 
 ### The size of a gossip RPC
 
@@ -11762,7 +11815,7 @@ EthLib refuses them, so that a proposer and a builder never sign different bytes
 For a zone identifier in brackets, `urlsplit` gives the host, but the source does not say how to compress it, and EthLib refuses it.
 In the other direction, recent versions of `urlsplit` raise an error on brackets in the userinfo, or on userinfo whose NFKC form holds `/`, `?`, `#`, `@` or `:`, while EthLib drops that userinfo and signs the host.
 The default data has no bound of its own, but a request carries at most 4096 bytes of data, so a longer host can never authenticate.
-`parseIpv6_compressIpv6` (`Consensus/Proofs/BuilderApi/AuthData.lean`) shows that the compressed text of an address reads back as that address.
+`parseIpv6_compressIpv6` (`Networking/Proofs/Encoding/IpAddress.lean`) shows that the compressed text of an address reads back as that address.
 `parseDecOctet_eq_some_iff` shows that each number of the IPv4 tail of an IPv6 address reads exactly when it is the decimal form of a number up to 255 (RFC 3986 §3.2.2).
 So a letter, a sign, a space or a leading zero is refused, and each number has one spelling.
 `afterScheme_eq_some_iff` shows that a URL reads past its scheme exactly when it starts with an ASCII letter, then ASCII letters, digits, `+`, `-` or `.`, then `://` (RFC 3986 §3.1 for the scheme).
@@ -13409,12 +13462,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 606 operations and 27 size constants.
-The Python extension calls 606 of the operations and 27 of the constants.
+Lean exports 609 operations and 27 size constants.
+The Python extension calls 609 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12572 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (174), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (223), `module.c` (1515), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (912), `x25519.c` (21).
+12612 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (174), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1520), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (916), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Hex
 public import EthLib.Base.Proofs.List
+public import EthLib.Base.Proofs.Decimal
 public import EthLib.Base.Proofs.Digits
 public import EthLib.Networking.Gossip.Topic
 import EthLib.Base.Proofs.CodeInjective
@@ -173,18 +174,15 @@ theorem slash_not_mem_of_parseTopic {topic name : String} {digest : Vector UInt8
 /-- The decimal digits of a subnet ID read back as that ID. -/
 theorem parseSubnetId_toDigits (subnetId : SubnetID) :
     parseSubnetId (Nat.toDigits 10 subnetId.toNat) = some subnetId := by
-  simpa [parseSubnetId, Base.foldl_toDigits] using subnetId.toNat_lt
+  simp [parseSubnetId, Base.parseCanonicalDecimal_toDigits subnetId.toNat_lt]
 
 /-- Characters that read as a subnet ID are the decimal digits of that ID. -/
 theorem toDigits_of_parseSubnetId {digits : List Char} {subnetId : SubnetID}
     (h : parseSubnetId digits = some subnetId) : Nat.toDigits 10 subnetId.toNat = digits := by
-  simp only [parseSubnetId] at h
-  split at h
-  · rename_i hv
-    cases h
-    simp only [Char.reduceToNat] at hv
-    simp [Nat.mod_eq_of_lt hv.1, hv.2]
-  · cases h
+  simp only [parseSubnetId, Option.map_eq_some_iff] at h
+  obtain ⟨value, hv, rfl⟩ := h
+  obtain ⟨hlt, rfl⟩ := Base.parseCanonicalDecimal_eq_some_iff.mp hv
+  simp [Nat.mod_eq_of_lt hlt]
 
 /-- The name of a subnet topic parses back to its subnet ID. -/
 theorem parseSubnetTopicName_subnetTopicName (base : String) (subnetId : SubnetID) :

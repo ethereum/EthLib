@@ -207,6 +207,9 @@ commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
 [repositories."multiformats/multibase"]
 commit = "d7406cdea189b82a0b3937f5737b440f5fa92f92"
 
+[repositories."multiformats/multiaddr"]
+commit = "7a0710a4a2a425f9280a148561a3ff5af80aa2f5"
+
 [repositories."libp2p/specs"]
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"
 

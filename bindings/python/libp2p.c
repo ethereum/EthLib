@@ -21,6 +21,8 @@ extern lean_object* eth_libp2p_peer_id_text(lean_object* args);
 extern lean_object* eth_libp2p_peer_id_cid_text(lean_object* args);
 extern lean_object* eth_libp2p_multihash_of_peer_id_text(lean_object* args);
 extern lean_object* eth_libp2p_decode_peer_id_text(lean_object* args);
+extern lean_object* eth_libp2p_multiaddr_from_text(lean_object* args);
+extern lean_object* eth_libp2p_multiaddr_to_text(lean_object* args);
 
 PyObject*
 py_uvarint_encode(
@@ -180,6 +182,22 @@ py_libp2p_decode_peer_id_text(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_libp2p_decode_peer_id_text, args, 1, LIBP2P_IDENTITY_ERROR);
+}
+
+PyObject*
+py_libp2p_multiaddr_from_text(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_libp2p_multiaddr_from_text, args, 1, MULTIADDR_ERROR);
+}
+
+PyObject*
+py_libp2p_multiaddr_to_text(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_libp2p_multiaddr_to_text, args, 1, MULTIADDR_ERROR);
 }
 
 extern lean_object* eth_tls_certificate_read(lean_object* args);

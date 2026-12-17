@@ -15,6 +15,7 @@ from ethlib.errors import (
     GossipError,
     Libp2pIdentityError,
     MplexError,
+    MultiaddrError,
     MultistreamError,
     NoiseError,
     QuicError,
@@ -48,7 +49,7 @@ from ethlib.networking import (
     varint,
 )
 from ethlib.networking.gossip import rpc
-from ethlib.networking.libp2p import identity, mplex, multistream, tls, yamux
+from ethlib.networking.libp2p import identity, mplex, multiaddr, multistream, tls, yamux
 from ethlib.networking.quic import handshake, tls as quic_tls
 from ethlib.serialization import rlp
 from raising import raises
@@ -411,6 +412,23 @@ GENERATOR_XY = bytes.fromhex(
             lambda: identity.decode_peer_id_text(""),
             id="libp2p-peer-id-text",
         ),
+        # A multiaddr holds at least one component.
+        pytest.param(
+            MultiaddrError,
+            1,
+            "libp2p multiaddr rejected: EthLib.Networking.Libp2p.Multiaddr.MultiaddrError.empty",
+            lambda: multiaddr.from_text(""),
+            id="libp2p-multiaddr-from-text",
+        ),
+        # The code 6 of tcp needs a 2-byte port.
+        pytest.param(
+            MultiaddrError,
+            4,
+            "libp2p multiaddr rejected: "
+            "EthLib.Networking.Libp2p.Multiaddr.MultiaddrError.truncated 0",
+            lambda: multiaddr.to_text(b"\x06"),
+            id="libp2p-multiaddr-to-text",
+        ),
         # No fork has the name nofork.
         pytest.param(
             GossipError,
@@ -513,6 +531,14 @@ GENERATOR_XY = bytes.fromhex(
             "the 0x6970 entry is not an address of its size",
             lambda: enr.endpoints(enr.make_record_v4(SECRET, 1, rlp.encode([b"ip", b"\x01"]))),
             id="enr-endpoints",
+        ),
+        # A record without a secp256k1 key has no peer ID.
+        pytest.param(
+            EnrError,
+            15,
+            "secp256k1 value is not a valid compressed public key",
+            lambda: enr.multiaddrs(rlp.encode([bytes(64), b"\x01", b"id", b"v4"])),
+            id="enr-multiaddrs",
         ),
         # Two bytes that are not one RLP item.
         pytest.param(

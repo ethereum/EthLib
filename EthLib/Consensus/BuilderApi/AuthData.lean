@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Bytes
 public import EthLib.Base.Hex
+public import EthLib.Networking.Encoding.IpAddress
 
 /-!
 # `Consensus.BuilderApi.AuthData`
@@ -24,6 +25,8 @@ The URL is read by a part of the grammar of [RFC 3986] section 3, which SOUNDNES
 @[expose] public section
 
 namespace EthLib.Consensus.BuilderApi
+
+open EthLib.Networking.Encoding.IpAddress
 
 /-- Why a URL gives no default data. -/
 inductive AuthDataError where
@@ -49,114 +52,6 @@ def AuthDataError.code : AuthDataError → UInt32
   | .badIpv6 => 4
   | .nonAscii => 5
   | .badName => 6
-
-/-! ## IPv6 text -/
-
-/-- A group of one to four hexadecimal digits, by RFC 4291 section 2.2. -/
-def parseHexGroup (cs : List Char) : Option UInt16 :=
-  -- Each x is one to four hexadecimal digits of a 16-bit piece.
-  if cs = [] ∨ 4 < cs.length then none
-  else (cs.foldlM (fun acc c => (acc * 16 + ·.toNat) <$> Base.hexValue? c) 0).map Nat.toUInt16
-
-/-- A decimal number from 0 to 255 without a leading zero, by RFC 3986 section 3.2.2. -/
-def parseDecOctet (cs : List Char) : Option Nat :=
-  -- dec-octet = DIGIT / %x31-39 DIGIT / "1" 2DIGIT / "2" %x30-34 DIGIT / "25" %x30-35.
-  --
-  -- EthLib reads the same set as one to three digits without a leading zero, at most 255.
-  if cs = [] ∨ 3 < cs.length ∨ (1 < cs.length ∧ cs.head? = some '0') then none
-  else if cs.all Char.isDigit then
-    let value := cs.foldl (fun acc c => acc * 10 + (c.toNat - '0'.toNat)) 0
-    if value ≤ 255 then some value else none
-  else none
-
-/-- An IPv4 address in dotted decimal, as the two groups that it fills. -/
-def parseIpv4Groups (cs : List Char) : Option (List UInt16) :=
-  -- IPv4address = dec-octet "." dec-octet "." dec-octet "." dec-octet.
-  match cs.splitOn '.' with
-  | [a, b, c, d] => do
-    let a ← parseDecOctet a
-    let b ← parseDecOctet b
-    let c ← parseDecOctet c
-    let d ← parseDecOctet d
-    -- RFC 4291 section 2.2, form 3: the four 8-bit pieces fill the two low-order 16-bit pieces.
-    return [(a * 256 + b).toUInt16, (c * 256 + d).toUInt16]
-  | _ => none
-
-/-- A field between colons, which may be an IPv4 address when it ends the address. -/
-def parseField (last : Bool) (cs : List Char) : Option (List UInt16) :=
-  -- Only the last field may be d.d.d.d, in the form x:x:x:x:x:x:d.d.d.d of RFC 4291.
-  if last ∧ '.' ∈ cs then parseIpv4Groups cs else (fun group => [group]) <$> parseHexGroup cs
-
-/-- The groups of fields between colons, the last of which may be an IPv4 address. -/
-def parseFields (ipv4Tail : Bool) : List (List Char) → Option (List UInt16)
-  | [] => some []
-  | [field] => parseField ipv4Tail field
-  | field :: fields => do
-    let group ← parseHexGroup field
-    return group :: (← parseFields ipv4Tail fields)
-
-/-- The groups of a text of fields between colons; the empty text has none. -/
-def parseGroups (ipv4Tail : Bool) (cs : List Char) : Option (List UInt16) :=
-  if cs = [] then some [] else parseFields ipv4Tail (cs.splitOn ':')
-
-/-- The text before and after the first double colon, if any. -/
-def splitDoubleColon : List Char → Option (List Char × List Char)
-  | ':' :: ':' :: rest => some ([], rest)
-  | c :: rest => (fun (left, right) => (c :: left, right)) <$> splitDoubleColon rest
-  | [] => none
-
-/-- The eight groups of an IPv6 address, from text without brackets.
-
-The text follows RFC 4291 section 2.2: hexadecimal groups and at most one double colon.
-
-The last two groups may be written as an IPv4 address. -/
-def parseIpv6 (text : String) : Except AuthDataError (Vector UInt16 8) :=
-  let groups : Option (List UInt16) :=
-    match splitDoubleColon text.toList with
-    -- The `::` stands for one or more groups of 16 bits of zeros, and appears at most once.
-    | some (left, right) => do
-      -- An IPv4 address can only end the address, so only the right part may hold one.
-      let left ← parseGroups false left
-      let right ← parseGroups true right
-      -- At most seven groups around the `::`, since it stands for at least one.
-      if left.length + right.length ≤ 7 then
-        return left ++ List.replicate (8 - (left.length + right.length)) 0 ++ right
-      else none
-    -- Without `::`, the text writes every group.
-    | none => parseGroups true text.toList
-  match groups with
-  -- Exactly eight groups of 16 bits, so 128 bits.
-  | some groups => Base.exactArray 8 groups.toArray fun _ => .badIpv6
-  | none => .error .badIpv6
-
-/-- A group in lowercase hexadecimal, without leading zeros, by RFC 5952 sections 4.1 and 4.3. -/
-def hexGroup (group : UInt16) : List Char := Nat.toDigits 16 group.toNat
-
-/-- Groups in hexadecimal, separated by colons. -/
-def joinGroups (groups : List UInt16) : List Char := [':'].intercalate (groups.map hexGroup)
-
-/-- The start and the length of the first longest run of two or more zero groups, if any. -/
-def zeroRun (groups : List UInt16) : Option (Nat × Nat) :=
-  (List.range groups.length).foldl (fun best start =>
-    let length := ((groups.drop start).takeWhile (· = 0)).length
-    -- RFC 5952 section 4.2.2: a single zero group is no run.
-    --
-    -- Section 4.2.3: the longest run, and the first of runs of equal length.
-    if 2 ≤ length ∧ best.all (·.2 < length) then some (start, length) else best) none
-
-/-- The compressed text of an IPv6 address, by RFC 5952 section 4.
-
-An IPv4 tail is written as two groups, as the validator document requires.
-
-So the form departs from RFC 5952 section 5, which writes such a tail in dotted decimal. -/
-def compressIpv6 (address : Vector UInt16 8) : String :=
-  let groups := address.toList
-  String.ofList <| match zeroRun groups with
-    -- RFC 5952 section 4.2.2: without a run of two or more zero groups, no `::`.
-    | none => joinGroups groups
-    -- Sections 4.2.1 and 4.2.3: the whole of the first longest run becomes `::`.
-    | some (start, length) =>
-      joinGroups (groups.take start) ++ [':', ':'] ++ joinGroups (groups.drop (start + length))
 
 /-! ## The host of a URL -/
 
@@ -216,7 +111,8 @@ def urlHost (url : String) : Except AuthDataError UrlHost := do
     match bracketed.span (· ≠ ']') with
     | (inside, ']' :: port) =>
       unless isPort port do throw .badPort
-      return .ipv6 (← parseIpv6 (String.ofList inside))
+      let some address := parseIpv6 (String.ofList inside) | throw .badIpv6
+      return .ipv6 address
     | _ => throw .badIpv6
   -- A registered name or an IPv4 address, up to the colon of the port.
   | _ =>
@@ -241,8 +137,10 @@ def defaultAuthData (url : String) : Except AuthDataError ByteArray := do
   let text := match ← urlHost url with
     -- A name or an IPv4 address, as it is written.
     | .name text => text.toList
-    -- An IPv6 literal in its compressed form, inside brackets.
-    | .ipv6 address => '[' :: (compressIpv6 address).toList ++ [']']
+    -- The validator document: compressed by RFC 5952, inside brackets.
+    --
+    -- It uses hexadecimal groups only and never the mixed IPv4 notation, so no dotted tail.
+    | .ipv6 address => '[' :: (compressIpv6 false address).toList ++ [']']
   -- The host is ASCII, so an internationalized name must be given in punycode.
   unless text.all (·.toNat < 128) do throw .nonAscii
   -- The ASCII encoding of the host.
