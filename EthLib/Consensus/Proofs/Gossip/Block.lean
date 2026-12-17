@@ -404,7 +404,7 @@ theorem validateGloasBeaconBlock_eq
         -- REJECT unless the proposer of the block is `expected`.
         (rejectUnless (signed.message.proposerIndex == expected)
           "block proposer_index does not match expected proposer").andThen fun _ =>
-        -- If the parent is not full, REJECT unless the bid builds on the latest hash of `advanced`.
+        -- If the parent is not full, REJECT unless the bid builds on the latest block hash.
         rejectUnless (Store.parentPayloadStatus signed.message parent == .full ||
             bid.parentBlockHash == advanced.latestBlockHash gloas)
           "bid does not build on the parent's execution head") := by

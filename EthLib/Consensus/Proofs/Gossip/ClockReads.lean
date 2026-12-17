@@ -89,9 +89,9 @@ namespace Store
 
 variable {config : Config} {store : Store preset fork}
 
-/-- The check of a range of slots returns an answer exactly when each of its steps succeeds. -/
+/-- The answer of the range check: false for a future slot, else a comparison with the clock. -/
 theorem isWithinSlotRange_eq_ok_iff {slot : Slot} {slotRange currentTimeMs : UInt64}
-    -- The answer of the check.
+    -- The check answers `within`.
     {within : Bool} :
     -- The range check returns `within` exactly in one of two cases.
     store.isWithinSlotRange config slot slotRange currentTimeMs = .ok within ↔

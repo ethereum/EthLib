@@ -88,7 +88,7 @@ theorem indicesInRange_eq_true {attestation : IndexedAttestation preset fork} :
 
 /-- The outcome in the cheapest order is its chain of checks, in order. -/
 theorem validateAttesterSlashingCheapFirst_eq {valid1 valid2 : Bool}
-    -- The state after the head is computed, and it is `state`.
+    -- The state after the head of the fork choice is `state`.
     (head : store.headState config = .ok state)
     -- The validity of the first attestation in `state` is computed, and it is `valid1`.
     (attestation1 : isValidIndexedAttestation config checks state slashing.attestation1 =

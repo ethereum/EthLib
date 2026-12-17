@@ -99,9 +99,9 @@ theorem voteTimeOutcome_ne_reject {slot : Slot} {futureReason epochReason reason
 
 /-- The last checks of a vote reject a wrong target and ignore a block off the finalized chain. -/
 theorem voteAncestryOutcome_eq {root targetBlock finalizedBlock : Root} {target : Checkpoint}
-    -- The ancestor of the block `root` at the target epoch is computed, and it is `targetBlock`.
+    -- The ancestor of the block `root` at the start of the target epoch is `targetBlock`.
     (targetOf : store.getCheckpointBlock root target.epoch = .ok targetBlock)
-    -- Its ancestor at the finalized epoch is computed, and it is `finalizedBlock`.
+    -- Its ancestor at the start of the finalized epoch is `finalizedBlock`.
     (finalizedOf : store.getCheckpointBlock root store.finalizedCheckpoint.epoch =
       .ok finalizedBlock) :
     -- The last checks raise no error, and their outcome is the chain below.
@@ -286,7 +286,7 @@ theorem validateSingleAttestation_eq
     (subnetOf : computeSubnetForAttestation preset config
       (getCommitteeCountPerSlot current attestation.data.target.epoch) attestation.data.slot
       attestation.committeeIndex = .ok subnet)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -356,7 +356,7 @@ theorem validateSingleAttestation_eq_accept
     (subnetOf : computeSubnetForAttestation preset config
       (getCommitteeCountPerSlot current attestation.data.target.epoch) attestation.data.slot
       attestation.committeeIndex = .ok subnet)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -420,7 +420,7 @@ theorem validateSingleAttestation_ignored
     (subnetOf : computeSubnetForAttestation preset config
       (getCommitteeCountPerSlot current attestation.data.target.epoch) attestation.data.slot
       attestation.committeeIndex = .ok subnet)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -470,7 +470,7 @@ theorem validateSingleAttestation_ignored
             attestation.attesterIndex ∈ committee ∧
             -- The signature is valid.
             valid = true ∧
-            -- Case 4: the checks of the ancestors, then from Gloas of the payload, ignore it.
+            -- Case 4: the checks of the ancestors or, from Gloas, of the payload ignore it.
             ∃ reason, ancestry = .ignore reason)) := by
   rw [validateSingleAttestation_eq atHead subnetOf head clock committeeOf found signature
     ancestryOf]
@@ -566,7 +566,7 @@ theorem validateBeaconAttestation_eq
     (subnetOf : computeSubnetForAttestation preset config
       (getCommitteeCountPerSlot current attestation.data.target.epoch) attestation.data.slot
       attestation.data.index = .ok subnet)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -635,7 +635,7 @@ theorem validateBeaconAttestation_eq_accept
     (subnetOf : computeSubnetForAttestation preset config
       (getCommitteeCountPerSlot current attestation.data.target.epoch) attestation.data.slot
       attestation.data.index = .ok subnet)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -696,7 +696,7 @@ theorem validateBeaconAttestation_ignored
     (subnetOf : computeSubnetForAttestation preset config
       (getCommitteeCountPerSlot current attestation.data.target.epoch) attestation.data.slot
       attestation.data.index = .ok subnet)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -762,7 +762,7 @@ theorem validateBeaconAttestation_recordAttestation
     (subnetOf : computeSubnetForAttestation preset config
       (getCommitteeCountPerSlot current attestation.data.target.epoch) attestation.data.slot
       attestation.data.index = .ok subnet)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -918,7 +918,7 @@ theorem validateAggregateInCommittee_eq_accessors :
         let root ← (Serialization.Ssz.SszType.hashTreeRoot data).mapError .ssz
         -- Collect the bits of the valid aggregates seen for that root and the committee.
         let seenBits := seen.aggregateBitsFor (aggregateKey fork root index)
-        -- IGNORE when some of those bits set every bit that the aggregate sets.
+        -- IGNORE when one earlier bit list of the same length sets every bit the aggregate sets.
         (ignoreUnless (!isNonStrictSuperset seenBits bits.toList)
           "already seen aggregate for this data").andThenM fun _ =>
         -- IGNORE when a valid aggregate of the aggregator for the target epoch was seen.
@@ -936,7 +936,7 @@ theorem validateAggregateInCommittee_eq_accessors :
         -- REJECT unless the target epoch is the epoch of the slot.
         (rejectUnless (data.target.epoch == computeEpochAtSlot preset data.slot)
           "attestation epoch does not match target epoch").andThenM fun _ => do
-        -- Read the voted block's state, advanced to the target epoch when earlier.
+        -- Read the voted block's state, advanced to the start of the target epoch when earlier.
         let state ← store.blockStateAtEpoch config checks data.beaconBlockRoot data.target.epoch
         -- REJECT unless `index` is below the count of that state at the target epoch.
         (rejectUnless (index < getCommitteeCountPerSlot state data.target.epoch)
@@ -1043,7 +1043,7 @@ theorem validateAggregateInCommittee_eq
     (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     -- The state after the head is `current`.
     (atHead : store.headState config = .ok current)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -1073,7 +1073,7 @@ theorem validateAggregateInCommittee_eq
     (ancestryOf : voteOutcome store statuses signed.message.aggregate.data = .ok ancestry) :
     -- The checks raise no error, and their outcome is the chain below.
     validateAggregateInCommittee config checks seen store statuses signed index currentTimeMs =
-      -- IGNORE when a valid aggregate of the same data and committee sets every bit it sets.
+      -- IGNORE when a valid aggregate of the same data and committee sets each bit this one sets.
       .ok ((ignoreUnless
           (!isNonStrictSuperset (seen.aggregateBitsFor (aggregateKey fork root index))
             signed.message.aggregate.aggregationBits.bits.toList)
@@ -1133,7 +1133,7 @@ theorem validateAggregateInCommittee_eq_accept
     (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     -- The state after the head is `current`.
     (atHead : store.headState config = .ok current)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -1325,7 +1325,7 @@ theorem validateAggregateInCommittee_ignored
     (rootOf : Serialization.Ssz.SszType.hashTreeRoot signed.message.aggregate.data = .ok root)
     -- The state after the head is `current`.
     (atHead : store.headState config = .ok current)
-    -- The voted block's state, advanced to the target epoch when earlier, is `state`.
+    -- The voted block's state, advanced to the start of the target epoch when earlier, is `state`.
     (head : store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
       signed.message.aggregate.data.target.epoch = .ok state)
     -- The checks of the clock on the slot of the vote give `time`.
@@ -1391,7 +1391,7 @@ theorem validateAggregateInCommittee_ignored
           byAggregator = true ∧
           -- The aggregate signature is valid.
           valid = true ∧
-          -- Case 5: the checks of the ancestors, then from Gloas of the payload, ignore it.
+          -- Case 5: the checks of the ancestors or, from Gloas, of the payload ignore it.
           ∃ reason, ancestry = .ignore reason) := by
   rw [validateAggregateInCommittee_eq rootOf atHead head clock committeeOf participantsOf
     found selectedOf signedOf indexedOf signature ancestryOf]

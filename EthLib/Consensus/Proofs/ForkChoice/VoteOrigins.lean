@@ -209,7 +209,7 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
           stored.checkpointState attestation.data.target = .ok targetState ∧
           -- In that state the attestation has that indexed form.
           getIndexedAttestation targetState attestation = .ok indexed ∧
-          -- In that state the indexed attestation is valid, with the checks of its signature.
+          -- In that state the indexed attestation is valid, under the given signature checks.
           isValidIndexedAttestation config checks targetState indexed = .ok true ∧
           -- The validator is one of its attesting indices.
           validator ∈ indexed.attestingIndices.data.toList) := by

@@ -166,7 +166,7 @@ theorem groupVotes_eq
       (∀ node, (store.groupVotes votes nodes sums).2.1.getD node 0 = sums.getD node 0 +
         ((before.filter fun vote => decide (supported vote = some node)).map
           fun vote => vote.2.toNat).sum) ∧
-      -- The failure of the grouping is the error of the failing vote, if any.
+      -- The failure of the grouping is the error of the first failing vote, if any.
       (store.groupVotes votes nodes sums).2.2 = votes.findSome? failure := by
   intro outcome failure before supported
   refine groupVotes_eq_of_step (outcome := outcome) (fun _ => rfl) (fun _ => rfl) ?_

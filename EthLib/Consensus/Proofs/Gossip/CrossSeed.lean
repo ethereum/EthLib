@@ -61,7 +61,7 @@ theorem containsDataColumnSidecar_importBuilt {subscribed : List SubnetID} {seen
     -- The import of the built sidecars succeeds, and the seen keys become `seen'`.
     (computed : importBuiltDataColumnSidecars config subscribed seen sidecars =
       .ok (published, seen'))
-    -- Any column sidecar.
+    -- The sidecar `sidecar` is any column sidecar.
     (sidecar : DataColumnSidecar preset fork) :
     -- After the import the key of `sidecar` is seen exactly when one of two cases holds.
     seen'.containsDataColumnSidecar sidecar = true ↔
@@ -306,7 +306,7 @@ theorem validateDataColumnSidecar_importBuilt {subscribed : List SubnetID} {seen
     {currentTimeMs subnetId : UInt64}
     -- The node built `built`.
     (member : built ∈ sidecars)
-    -- Both have the same slot, proposer and column, so `sidecar` may equivocate.
+    -- `sidecar` has the slot, proposer and column of `built`, even when it equivocates.
     (same : sameDataColumnSidecarKey built sidecar = true) :
     -- The gossip check with the seen keys after the import ignores `sidecar` as already seen.
     validateDataColumnSidecar config checks setup seen' store columns sidecar currentTimeMs
@@ -336,7 +336,7 @@ theorem validateGloasDataColumnSidecar_importBuilt {subscribed : List SubnetID}
     {currentTimeMs subnetId : UInt64}
     -- The node built `built`.
     (member : built ∈ sidecars)
-    -- Both are sidecars of the same block root and column, though they may differ otherwise.
+    -- `sidecar` has the block root and column of `built`, though it may differ otherwise.
     (same : sameDataColumnSidecarKey built sidecar = true) :
     -- The gossip check with the seen keys after the import ignores `sidecar` as already seen.
     validateGloasDataColumnSidecar config setup seen' store gloas sidecar currentTimeMs subnetId =

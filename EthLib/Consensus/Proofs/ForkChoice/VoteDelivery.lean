@@ -134,8 +134,9 @@ private theorem HonestVoteData.target_read_of_history {store : Store preset fork
       lookaheadState config checks headState slot = .ok state →
       getBlockRootAtSlot state first = .ok data.target.root → anchorState.slot ≤ first →
       (·.root) <$> store.getAncestor ⟨head.root, .pending⟩ first = .ok data.target.root) :
-    -- The head's checkpoint block of the target epoch is the target root.
+    -- The store computes a head `head`.
     ∃ head, store.getHead config = .ok head ∧
+      -- The checkpoint block of `head` at the target epoch is the target root.
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root := by
   obtain ⟨head, block, headState, state, headOk, found, stored, advanced, dataOk⟩ := made
   refine ⟨head, headOk, ?_⟩
@@ -198,8 +199,9 @@ theorem HonestVoteData.target_read_of_ne_anchor {store : Store preset fork}
     -- The block of the head is not the anchor block.
     (notAnchor : ∀ head block, store.getHead config = .ok head →
       store.blocks[head.root]? = some block → block ≠ anchorBlock) :
-    -- The head's checkpoint block of the target epoch is the target root.
+    -- The store computes a head `head`.
     ∃ head, store.getHead config = .ok head ∧
+      -- The checkpoint block of `head` at the target epoch is the target root.
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root :=
   made.target_read_of_history reachable anchorSlot (.inr after)
     fun headOk _ stored advanced read later =>
@@ -220,20 +222,18 @@ theorem HonestVoteData.target_read {store other : Store preset fork}
     {slot : Slot} {committeeIndex : CommitteeIndex} {data : AttestationData}
     -- The store makes the vote as an honest validator.
     (made : HonestVoteData config checks store slot committeeIndex data)
-    -- Some store reachable from the same anchor must hold the target block.
-    --
-    -- The anchor store does not tie the anchor state's latest header to the anchor block.
-    --
-    -- So a target read from lookahead at the anchor names the anchor only when that block is held.
+    -- Some store `other` reachable from the same anchor must hold the target block.
     (holder : Store.Reachable config anchorState anchorBlock other)
     {targetBlock : BeaconBlock preset fork}
     -- The store `other` holds a block at the target root.
     (known : other.blocks[data.target.root]? = some targetBlock) :
-    -- The head's checkpoint block of the target epoch is the target root.
+    -- The store computes a head `head`.
     ∃ head, store.getHead config = .ok head ∧
+      -- The checkpoint block of `head` at the target epoch is the target root.
       store.getCheckpointBlock head.root data.target.epoch = .ok data.target.root :=
   made.target_read_of_history reachable anchorSlot (.inl anchorAtBoundary)
     fun _ _ stored advanced read later =>
+      -- The anchor store does not tie the latest header to the anchor block, so a holder is needed.
       reachable.lookahead_history_ancestor_of_held (UInt64.le_of_eq anchorSlot) nonzero holder
         stored known advanced read later .pending
 
@@ -522,7 +522,7 @@ theorem Execution.getCurrentSlot_of_slot_start
 /-- A duty inside a complete slot interval has a valid committee vote before the delivery cutoff. -/
 theorem Execution.exists_voteAt_of_duty_interval {Δ : ℕ} {first time : ℕ}
     {begin last slot : Slot}
-    -- Assigned honest validators vote in the slots `[begin, last)`, and pass the committee check.
+    -- Assigned honest validators vote in `[begin, last)`, with votes that pass the committee check.
     (votes : VotesInSlots e begin last)
     -- The delay `Δ` fits between each attestation deadline and the start of the next slot.
     (fits : DelayFits fork config genesisTimeMs Δ)
@@ -663,7 +663,7 @@ theorem VoteAt.recorded {Δ : ℕ}
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
     {after : Store preset fork}
-    -- Synchrony alone does not establish handler success, so acceptance is a hypothesis.
+    -- The receiver's store accepts the attestation, which synchrony alone does not establish.
     (accepted : ((e.world k).state u).onAttestation config checks attestation false = .ok after)
     -- The receiver's store reads the attestation as `indexed`, with a valid signature.
     (reads : ReadsAttestation config checks ((e.world k).state u) attestation indexed)
@@ -850,7 +850,7 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
     ((∃ after, ((e.world k).state w).onAttestation config checks attestation false = .ok after) ∧
       -- That store reads the attestation as `indexed`, with a valid signature.
       ReadsAttestation config checks ((e.world k).state w) attestation indexed) ∨
-    -- Otherwise the stores of two honest validators, at events `n` and `m`, collide.
+    -- Otherwise the stores of two honest validators, at some events `n` and `m`, collide.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m,
       -- The time of event `n` is at most `last`.
       (e.world n).time ≤ last ∧
@@ -892,7 +892,7 @@ theorem VoteAt.accepted_of_target_known {anchor : Store preset fork}
   simp [EthLib.Consensus.Store.onAttestation, valid, stored, read, committees, indexedOk, signed,
     bind, Except.bind, Except.mapError, pure, Except.pure]
 
-/-- At every fork, a receiver whose slot is in the recency window accepts a held duty vote. -/
+/-- At every fork, a receiver in the recency window accepts a held duty vote, or stores collide. -/
 theorem VoteAt.accepted_at_slot_of_payloadVote {anchor : Store preset fork}
     -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -1017,7 +1017,7 @@ theorem VoteAt.accepted_at_next_slot_of_payloadVote {anchor : Store preset fork}
       epoch_recent_at_next_slot (dataSlot ▸ nextOk))
     past arrivalBound nBound votedKnown (dataSlot ▸ notFuture) payload checkpoint
 
-/-- From Gloas, a receiver passes the payload check of an honest duty vote for a block it holds. -/
+/-- From Gloas, a receiver passes the payload check of a held honest vote, or stores collide. -/
 theorem VoteAt.validatePayloadVote_or_collision {Δ : ℕ}
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
@@ -1136,7 +1136,7 @@ theorem VoteAt.accepted_at_next_slot
         .ok after) ∧
       -- That store reads the attestation as `indexed`, with a valid signature.
       ReadsAttestation config checks ((e.world arrival).state w) attestation indexed) ∨
-    -- Otherwise the stores of two honest validators, at events `n` and `m`, collide.
+    -- Otherwise the stores of two honest validators, at some events `n` and `m`, collide.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m,
       -- The time of event `n` is at most `last`.
       (e.world n).time ≤ last ∧
@@ -1149,7 +1149,7 @@ theorem VoteAt.accepted_at_next_slot
     dataSlot nextOk currentOk arrivalBound nBound votedKnown notFuture
     (fun gloas => False.elim (Nat.not_le_of_lt preGloas gloas)) checkpoint
 
-/-- A delivered duty is recorded and retained at a receiver whose slot is in the recency window. -/
+/-- A delivered duty is recorded and retained in the recency window, or honest stores collide. -/
 theorem VoteAt.recorded_at_slot {Δ : ℕ}
     -- The execution is synchronous with delay `Δ`.
     (sync : e.Synchronous Δ)
@@ -1204,7 +1204,7 @@ theorem VoteAt.recorded_at_slot {Δ : ℕ}
     (∃ message, ((e.world endpoint).state w).latestMessages[v]? = some message ∧
       -- Its rank is at least the rank of the duty vote.
       (LatestMessage.ofAttestation attestation).rank ≤ message.rank) ∨
-    -- Otherwise the stores of two honest validators, at events `n` and `m`, collide.
+    -- Otherwise the stores of two honest validators, at some events `n` and `m`, collide.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m,
       -- The time of event `n` is at most `last`.
       (e.world n).time ≤ last ∧
@@ -1290,7 +1290,7 @@ theorem VoteAt.recorded_at_next_slot {Δ : ℕ}
     (∃ message, ((e.world endpoint).state w).latestMessages[v]? = some message ∧
       -- Its rank is at least the rank of the duty vote.
       (LatestMessage.ofAttestation attestation).rank ≤ message.rank) ∨
-    -- Otherwise the stores of two honest validators, at events `n` and `m`, collide.
+    -- Otherwise the stores of two honest validators, at some events `n` and `m`, collide.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m,
       -- The time of event `n` is at most `last`.
       (e.world n).time ≤ last ∧
@@ -1499,7 +1499,7 @@ include sync slots admitted anchored anchorSlot anchorBoundary start hv hw nextO
   positive window
 
 omit nextOk in
-/-- Later, a receiver's latest message for a duty's validator is a vote from the duty slot or later.
+/-- Later, a receiver's latest vote of the duty's voter is from the duty slot on, or stores collide.
 
 It assumes delayed block admission, the anchor invariant and two epochs of block-root history. -/
 theorem VoteAt.latest_signed_at_slot {n j : ℕ} {a : Attestation preset fork}
@@ -1527,9 +1527,7 @@ theorem VoteAt.latest_signed_at_slot {n j : ℕ} {a : Attestation preset fork}
     (late : d + Δ ≤ T j)
     -- Event `k` is at or after event `j`.
     (later : j ≤ k)
-    -- The voter's store reads the receiver's held finalized checkpoint at the vote's block root.
-    --
-    -- That is, the root's ancestor at the first slot of that epoch is the finalized root.
+    -- The voter's store reads the receiver's finalized checkpoint as the vote root's checkpoint.
     (compat : FitsFinal n v a j w) :
     -- At event `k`, the receiver's latest vote of `v` is one it saw `v` sign, from slot `s` on.
     Held k w v s ∨
@@ -1583,7 +1581,7 @@ theorem VoteAt.latest_signed_at_slot {n j : ℕ} {a : Attestation preset fork}
   exact .inl ⟨origin, m, seen, originSigned, latestOk, vote.slot_le_of_latest_rank slots anchored
     start hv hw dataSlot dataEpoch latestOk rank seen originSigned rfl⟩
 
-/-- Later, a receiver's latest message for a duty's validator is a vote from the duty slot or later.
+/-- Later, a receiver's latest vote of the duty's voter is from the duty slot on, or stores collide.
 
 It assumes delayed block admission, the anchor invariant and two epochs of block-root history. -/
 theorem VoteAt.latest_signed_at_next_slot {n j : ℕ} {a : Attestation preset fork}
@@ -1626,7 +1624,7 @@ It assumes delayed block admission up to `T k`.
 
 It also assumes the anchor invariant and two epochs of block-root history. -/
 theorem Execution.latest_signed_of_duty
-    -- Assigned honest validators vote in the slots `[s, next)`, and pass the committee check.
+    -- Assigned honest validators vote in `[s, next)`, with votes that pass the committee check.
     (votes : VotesInSlots e s next)
     -- The voter `v` sits in the committee `c` of slot `s`.
     (duty : assignment.committee v s = some c)
@@ -1667,11 +1665,11 @@ theorem Execution.latest_signed_of_duty
 
 /-- From any up-to-date event in the two-epoch window, a receiver's latest message holds the vote.
 
-So the attestation handler still takes the vote, unlike one first processed later.
+In that window the attestation handler still takes the vote, unlike one first processed later.
 
 The receiver need not be up to date at the next slot boundary, which closes the window case. -/
 theorem Execution.latest_signed_in_window
-    -- Assigned honest validators vote in the slots `[s, next)`, and pass the committee check.
+    -- Assigned honest validators vote in `[s, next)`, with votes that pass the committee check.
     (votes : VotesInSlots e s next)
     -- The voter `v` sits in the committee `c` of slot `s`.
     (duty : assignment.committee v s = some c)
@@ -1717,9 +1715,9 @@ theorem Execution.latest_signed_in_window
 
 /-- Under prompt processing, a later receiver's latest message is a vote from the duty slot on.
 
-It assumes the premises of the boundary form, with the finalized read at each boundary event. -/
+It assumes delayed block admission up to `T k`, the anchor invariant and two epochs of history. -/
 theorem Execution.latest_signed_of_prompt
-    -- Assigned honest validators vote in the slots `[s, next)`, and pass the committee check.
+    -- Assigned honest validators vote in `[s, next)`, with votes that pass the committee check.
     (votes : VotesInSlots e s next)
     -- The voter `v` sits in the committee `c` of slot `s`.
     (duty : assignment.committee v s = some c)

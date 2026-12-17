@@ -199,7 +199,7 @@ theorem bidParentHash_of_onBlock
     (gloas : .glamsterdam ≤ fork)
     -- A store after the block handler.
     {after : Store preset fork}
-    -- Each kept state has its block; from Gloas it keeps that block's bid or builds on its own bid.
+    -- Each kept state has its block; from Gloas it keeps its bid or builds on its own bid's hash.
     (bids : store.StatesKeepBids)
     -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
@@ -275,7 +275,7 @@ theorem Store.exists_blockStates_of_headState {state : BeaconState preset fork}
   obtain ⟨_, -, found⟩ := bind_ok_iff.mp head
   exact ⟨_, Store.blockState_ok_iff.mp found⟩
 
-/-- Before Gloas, the payload checks reject a block that the handler accepts only at Bellatrix. -/
+/-- Before Gloas, only at Bellatrix can the payload checks reject a block the handler accepts. -/
 theorem payloadOutcome_reject_of_onBlock
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
@@ -317,7 +317,7 @@ theorem payloadOutcome_reject_of_onBlock
   exact payloadOutcome_ne_reject_of_capella capella
     (payloadTimestamp_of_onBlock capella before oneTime root new added keptFound) rejected
 
-/-- Before Gloas, the topic rejects a new block that the handler accepts for three reasons only. -/
+/-- Before Gloas, only for three reasons can the topic reject a new block the handler accepts. -/
 theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
@@ -327,7 +327,7 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas
     {seen : Seen} {statuses : PayloadStatuses} {currentTimeMs : UInt64} {reason : String}
     -- A store after the block handler.
     {after : Store preset fork}
-    -- The store is linked under the orphan parent `orphanParent`, as the handlers keep it.
+    -- Kept states are at or after their blocks, parents are earlier, orphans share `orphanParent`.
     (linked : store.Linked orphanParent)
     -- All the states that the store keeps have one genesis time.
     (oneTime : store.OneGenesisTime)
@@ -400,7 +400,7 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas
     exact .inr (.inr ⟨bellatrix, notCapella, rejected.symm⟩)
   · exact .inr (.inl rejected.symm)
 
-/-- From Gloas, the topic rejects a new block that the handler accepts for two reasons only. -/
+/-- From Gloas, only for two reasons can the topic reject a new block the handler accepts. -/
 theorem validateGloasBeaconBlock_reject_of_onBlock
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -408,9 +408,9 @@ theorem validateGloasBeaconBlock_reject_of_onBlock
     {orphanParent : Root}
     -- The seen keys, the clock, a reason and a store after the block handler.
     {seen : Seen} {currentTimeMs : UInt64} {reason : String} {after : Store preset fork}
-    -- The store is linked under the orphan parent `orphanParent`, as the handlers keep it.
+    -- Kept states are at or after their blocks, parents are earlier, orphans share `orphanParent`.
     (linked : store.Linked orphanParent)
-    -- Each kept state has its block; from Gloas it keeps that block's bid or builds on its own bid.
+    -- Each kept state has its block; from Gloas it keeps its bid or builds on its own bid's hash.
     (bids : store.StatesKeepBids)
     -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
@@ -460,17 +460,17 @@ theorem validateGloasBeaconBlock_reject_of_onBlock
     ValidationResult.andThenM, pure, Except.pure] at rejected
   all_goals subst rejected; first | exact .inl rfl | exact .inr rfl
 
-/-- At any fork, the topic rejects a new block that the handler accepts for three reasons only. -/
+/-- At any fork, only for three reasons can the topic reject a new block the handler accepts. -/
 theorem validateBeaconBlock_reject_of_onBlock {orphanParent : Root} {seen : Seen}
     -- The payload statuses, the clock and a reason.
     {statuses : PayloadStatuses} {currentTimeMs : UInt64} {reason : String}
     -- A store after the block handler.
     {after : Store preset fork}
-    -- Kept states are at or after their blocks, parents are earlier, orphans have `orphanParent`.
+    -- Kept states are at or after their blocks, parents are earlier, orphans share `orphanParent`.
     (linked : store.Linked orphanParent)
     -- All the states that the store keeps have one genesis time.
     (oneTime : store.OneGenesisTime)
-    -- Each kept state has its block; from Gloas it keeps that block's bid or builds on its own bid.
+    -- Each kept state has its block; from Gloas it keeps its bid or builds on its own bid's hash.
     (bids : store.StatesKeepBids)
     -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
@@ -489,17 +489,13 @@ theorem validateBeaconBlock_reject_of_onBlock {orphanParent : Root} {seen : Seen
       (.bellatrix ≤ fork ∧ fork < .shapella ∧
         -- And the reason is the time of the payload.
         reason = "incorrect execution payload timestamp") := by
-  -- The topic reads the slot of the parent from the parent block.
-  --
-  -- It reads the genesis time for the time of the payload from the head state.
-  --
-  -- From Gloas it reads the parent hash from the bid of the parent block.
-  --
-  -- The handler reads all three from the state that the store keeps for the parent.
+  -- The handler reads the parent slot, genesis time and parent hash from the parent's kept state.
   by_cases gloas : .glamsterdam ≤ fork
+  -- From Gloas the topic reads the parent hash from the parent block's bid.
   · rw [validateBeaconBlock_of_gloas gloas] at rejected
     exact (validateGloasBeaconBlock_reject_of_onBlock gloas linked bids root new added
       rejected).imp_right .inl
+  -- The topic reads the parent slot from its block, and the genesis time from the head state.
   · exact validateBeaconBlock_reject_of_onBlock_of_lt_gloas (Nat.lt_of_not_le gloas) linked
       oneTime root new added rejected
 
@@ -517,7 +513,7 @@ theorem Store.Reachable.validateBeaconBlock_reject
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The parent of the anchor block is not a block of the store.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    -- From Gloas the anchor state keeps the bid of the anchor block, or builds on its own bid.
+    -- From Gloas the anchor state keeps the anchor block's bid, or builds on its own bid's hash.
     (anchorBid : ∀ gloas : .glamsterdam ≤ fork,
       (anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨

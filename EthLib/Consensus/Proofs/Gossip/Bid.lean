@@ -285,7 +285,7 @@ theorem builderMayExit_eq_ok_iff {state : BeaconState preset fork}
     {bid : ExecutionPayloadBid preset fork} {builder : Builder} {exiting : Bool} :
     -- The check answers `exiting` exactly when the following holds.
     builderMayExit store gloas state bid builder = .ok exiting ↔
-      -- Take a bid on the latest payload: on the block hash of the latest bid of the state.
+      -- If the bid builds on the block hash of the latest bid of the state, the following holds.
       if bid.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash then
         -- The store keeps an envelope for the parent block of the bid.
         ∃ envelope, (store.payloads gloas)[bid.parentBlockRoot]? = some envelope ∧
@@ -535,10 +535,10 @@ theorem validateExecutionPayloadBid_eq
     -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    -- A valid envelope's payload has the parent block hash and the gas limit `parentGasLimit`.
+    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
     (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
       some parentGasLimit)
-    -- The test whether the gas limit moves from `parentGasLimit` toward the target is `compatible`.
+    -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
     -- The check of the head branch gives `onHead`.
@@ -563,7 +563,7 @@ theorem validateExecutionPayloadBid_eq
       .ok valid) :
     -- The topic gives the outcome of the checks below, in order.
     validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
-      -- IGNORE unless the value of the bid beats the best value seen for its slot and parents.
+      -- IGNORE unless the value of the bid beats any best value seen for its slot and parents.
       .ok ((ignoreUnless ((seen.bestExecutionPayloadBidFor (signed.message.slot,
             signed.message.parentBlockHash, signed.message.parentBlockRoot)).all
             (· < signed.message.value))
@@ -643,10 +643,10 @@ theorem validateExecutionPayloadBid_eq_accept
     -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    -- A valid envelope's payload has the parent block hash and the gas limit `parentGasLimit`.
+    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
     (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
       some parentGasLimit)
-    -- The test whether the gas limit moves from `parentGasLimit` toward the target is `compatible`.
+    -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
     -- The check of the head branch gives `onHead`.
@@ -734,10 +734,10 @@ theorem validateExecutionPayloadBid_ignored {reason : String}
     -- The node holds the proposer preferences `preferences` for the slot and that root.
     (preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) =
       some preferences)
-    -- A valid envelope's payload has the parent block hash and the gas limit `parentGasLimit`.
+    -- A valid envelope's payload with the parent block hash has the gas limit `parentGasLimit`.
     (payload : seen.executionPayloadGasLimitFor signed.message.parentBlockHash =
       some parentGasLimit)
-    -- The test whether the gas limit moves from `parentGasLimit` toward the target is `compatible`.
+    -- The test whether the gas limit moves from `parentGasLimit` to the target gives `compatible`.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       preferences.targetGasLimit = .ok compatible)
     -- The check of the head branch gives `onHead`.
