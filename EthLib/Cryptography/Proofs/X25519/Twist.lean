@@ -73,18 +73,21 @@ theorem exists_twistUCoord_eq_of_not_isSquare {u : ZMod modulus}
       ((twist_equation_iff zmod_two_ne_zero _ _).mpr half)),
     by simp [twistUCoord, zmod_two_ne_zero]⟩
 
-/-- X25519 of every input encodes the u-coordinate of a multiple of a point of either curve.
-
-The point is on the curve when the right side of its equation is a square there, else on the twist.
-
-The point has the decoded input as its u-coordinate, and the multiple is by the clamped scalar. -/
+/-- X25519 of every input encodes the u-coordinate of a multiple of a point of either curve. -/
 theorem x25519_eq_curve_or_twist (key u : Key) :
+    -- The decoded input `r`, as an element of the field.
     let r := toZMod (decodeUCoordinate u)
+    -- Either the right side of the curve's equation at `r` is a square.
     (IsSquare (r * r * r + 486662 * r * r + r) ∧
+        -- Then some point `P` of Curve25519 has the u-coordinate `r`.
         ∃ P : curve25519.Point, uCoord P = r ∧
+          -- X25519 encodes the u-coordinate of `P` times the clamped scalar.
           x25519 key u = encodeUCoordinate (toZMod.symm (uCoord (decodeScalar key • P)))) ∨
+      -- Or that right side is not a square.
       (¬IsSquare (r * r * r + 486662 * r * r + r) ∧
+        -- Then some point `Q` of the twist by `2` has the u-coordinate `r`.
         ∃ Q : curve25519Twist.Point, twistUCoord 2 Q = r ∧
+          -- X25519 encodes the u-coordinate of `Q` times the clamped scalar.
           x25519 key u =
             encodeUCoordinate (toZMod.symm (twistUCoord 2 (decodeScalar key • Q)))) := by
   intro r

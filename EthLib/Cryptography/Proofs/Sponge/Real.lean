@@ -67,15 +67,20 @@ section Walk
 
 variable [XorOp Dg] [XorOp E] [DecidableEq C] [FinEnum (SpongeState Dg E C)]
 
-/-- **The walk of the full view is the sponge over independent answers.**
-
-Along a path whose prefixes that nobody used are asked by nobody, the two end alike in law. -/
-theorem allWalk_evalDistEq (used : List (Dg × E) → Bool) (pre : List (Dg × E))
+/-- **The walk of the full view is the sponge over independent answers.** -/
+theorem allWalk_evalDistEq
+    -- The used paths, and the path `pre` already walked.
+    (used : List (Dg × E) → Bool) (pre : List (Dg × E))
+    -- The state `s`, the pairs `A` of the full view, and the blocks `bs` still to absorb.
     (s : SpongeState Dg E C) (A : PermCache (SpongeState Dg E C)) (bs : List (Dg × E))
+    -- The cache of the random oracles, and the flag of the independent answers.
     (c : ACache Msg Dg E C) (f : Bool)
+    -- No answer that the value of a prefix along `bs` reads is cached, unless that prefix was used.
     (hfresh : ∀ i < bs.length, used (pre ++ bs.take (i + 1)) = false →
       FreshVal P c (pre ++ bs.take (i + 1))) :
+    -- The end state and pairs of the walk have the same law as these.
     Prod.fst <$> (simulateQ (ASpec Msg Dg E C).romImpl (allWalk P used pre s A bs)).run c =ᵈ
+      -- They are the end state and pairs of the sponge over independent answers, without the flag.
       Prod.map id Prod.fst <$> (absorbAll (fun x => indepPermOracle
         (A := SpongeState Dg E C) (.inl x)) s bs).run (A, f) := by
   induction bs generalizing pre s A c f with

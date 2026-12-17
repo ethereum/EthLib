@@ -107,35 +107,49 @@ variable [DecidableEq M]
 
 It is the bound of the game, with each hypothesis on the scheme proved for P-256.
 
-The forger asks for `Π` or its inverse at most `q_Π` times, and for signatures at most `q_S` times.
-
-The test of the inverse solver must agree with the search over the nonzero multiples of `g`.
-
-That search is itself such a test, but not an efficient one.
+The search over the nonzero multiples of `g` is a test of the image, but not an efficient one.
 
 It reaches EthLib's verification only if the identity behaves as a bijective random oracle.
 
 The source notes in §1 that this heuristic fails at the bit level. -/
 theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256)]
-    {inImage : Bits256 → Bool} (hImage : ∀ α, inImage α = encodesPoint (ecdsaScheme H) α) (fuel : ℕ)
+    -- The test of the inverse solver agrees with the search over the nonzero multiples of `g`.
+    {inImage : Bits256 → Bool} (hImage : ∀ α, inImage α = encodesPoint (ecdsaScheme H) α)
+    -- The bound on the nonces that one signing query tries.
+    (fuel : ℕ)
+    -- The forger, and its two query bounds.
     (adversary : Adversary (ZMod Fn.modulus) curve.Point Bits256 M) {qPerm qSign : ℕ}
+    -- On every key, the forger asks for `Π` or its inverse at most `qPerm` times.
     (hPerm : ∀ X, IsQueryBoundP (adversary.main X) (isPermQuery · = true) qPerm)
+    -- On every key, the forger asks for signatures at most `qSign` times.
     (hSign : ∀ X, IsQueryBoundP (adversary.main X) (isSignQuery · = true) qSign) :
+    -- The scheme is P-256 ECDSA with the hash `H`.
     let scheme := ecdsaScheme H
+    -- The key-only forger is built from the chosen-message forger.
     let forger := keylessForger scheme fuel adversary
+    -- The advantage of the chosen-message forger is at most the sum of the terms below.
     forgeAdvantage scheme fuel adversary ≤
+      -- The first term is `C(qPerm + 1, 2) / 2^256`.
       ((qPerm + 1).choose 2 : ℝ≥0∞) / FinEnum.card Bits256 +
+        -- Add the chance that the inverse solver finds the discrete logarithm.
         Pr{let b ← DiffieHellman.dlogExperiment scheme.g
             (inverseSolver scheme inImage forger)}[b = true] +
+        -- Add `(qPerm + 1) / 2^256`.
         (qPerm + 1 : ℝ≥0∞) / FinEnum.card Bits256 +
+        -- Add the square root of the product of `qPerm + 1` and the sum of two terms.
         ((qPerm + 1 : ℝ≥0∞) *
+          -- The first term is the chance that the forward solver finds the discrete logarithm.
           (Pr{let b ← DiffieHellman.dlogExperiment scheme.g (forwardSolver scheme forger qPerm)}[
               b = true] +
+            -- The second term is `qPerm + 1` times the advantage of the reduction to division.
             (qPerm + 1) * divisionAdvantage scheme (divisionReduction scheme forger qPerm))) ^
           (2⁻¹ : ℝ) +
+        -- Add the chance that the keyless solver finds the discrete logarithm.
         Pr{let b ← DiffieHellman.dlogExperiment scheme.g (keylessSolver scheme fuel adversary)}[
           b = true] +
+        -- Add the advantage of the finder of hash collisions.
         collisionAdvantage scheme (collisionFinder scheme fuel adversary) +
+        -- Add the bound on a conflict with a programmed value of `Π`.
         conflictBound (ZMod Fn.modulus) Bits256 fuel qPerm qSign :=
   forgeAdvantage_curveScheme_le laws (by decide) id (ecdsaScheme_normalizeSign H) _ (by decide)
     toPoint_surjective hImage fuel adversary hPerm hSign

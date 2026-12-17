@@ -46,21 +46,24 @@ variable {Dg E C Msg : Type} [XorOp Dg] [XorOp E]
 variable [Zero Dg] [Zero E] [LawfulXor Dg] [LawfulXor E] [Fintype C] [FinEnum (SpongeState Dg E C)]
 
 omit [Fintype C] in
-/-- **An event is at most `C(N, 2) / |S| + δ` more likely in the real world than in the ideal one.**
-
-The game costs at most `N`, and gets a differing answer on the ideal side with chance at most `δ`.
-
-The real world draws a uniform permutation. -/
+/-- **An event is at most `C(N, 2) / |S| + δ` more likely in the real world than the ideal one.** -/
 theorem prEvent_real_le_ideal_of_diff_le {α : Type}
+    -- The game `oa`, and a bound `N` on its cost.
     {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
+    -- The calls of the game cost at most `N` in total, on every run.
     (hN : WithinCost (fun m => (P.pad m).length) oa N) {δ : ℝ≥0∞}
+    -- The ideal side of the combined game gets a differing answer with chance at most `δ`.
     (hδ : Pr{let z ← (simulateQ (foldIdeal P iv) oa).run
               ((CState.init iv : CState Dg E C Msg), ∅)}[z.2.1.diff = true] ≤ δ)
+    -- The event `p` on the output of the game.
     (p : α → Prop) :
+    -- The chance of `p` in the real world, which draws a uniform permutation, is at most this.
     Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
        let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] ≤
+      -- The chance of `p` in the ideal world, which runs the simulator from `iv`.
       Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
         ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] +
+        -- Add `C(N, 2) / |S| + δ`, where `S` is the set of sponge states.
         ((N.choose 2 : ℝ≥0∞) / (Fintype.card (SpongeState Dg E C) : ℕ) + δ) := by
   -- The two sides of the combined game are identical until an answer differs.
   have hRI := (agreeUntilBad_foldReal_foldIdeal P iv).prEvent_simulateQ_run_le_add_bad_right
@@ -75,21 +78,24 @@ theorem prEvent_real_le_ideal_of_diff_le {α : Type}
       exact add_le_add le_rfl ((add_comm _ _).le.trans (add_le_add le_rfl hδ))
 
 omit [Fintype C] in
-/-- **An event is at most `C(N, 2) / |S| + δ` more likely in the ideal world than in the real one.**
-
-The game costs at most `N`, and gets a differing answer on the ideal side with chance at most `δ`.
-
-The ideal world runs the simulator from `iv`. -/
+/-- **An event is at most `C(N, 2) / |S| + δ` more likely in the ideal world than the real one.** -/
 theorem prEvent_ideal_le_real_of_diff_le {α : Type}
+    -- The game `oa`, and a bound `N` on its cost.
     {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
+    -- The calls of the game cost at most `N` in total, on every run.
     (hN : WithinCost (fun m => (P.pad m).length) oa N) {δ : ℝ≥0∞}
+    -- The ideal side of the combined game gets a differing answer with chance at most `δ`.
     (hδ : Pr{let z ← (simulateQ (foldIdeal P iv) oa).run
               ((CState.init iv : CState Dg E C Msg), ∅)}[z.2.1.diff = true] ≤ δ)
+    -- The event `p` on the output of the game.
     (p : α → Prop) :
+    -- The chance of `p` in the ideal world, which runs the simulator from `iv`, is at most this.
     Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
         ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] ≤
+      -- The chance of `p` in the real world, which draws a uniform permutation.
       Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
          let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] +
+        -- Add `C(N, 2) / |S| + δ`, where `S` is the set of sponge states.
         ((N.choose 2 : ℝ≥0∞) / (Fintype.card (SpongeState Dg E C) : ℕ) + δ) := by
   have hagree := agreeUntilBad_foldReal_foldIdeal P iv
   have hIR := hagree.symm.prEvent_simulateQ_run_le_add_bad_right
@@ -119,29 +125,39 @@ theorem indifferentiable_spongeHash_of_diff_le (δ : ℕ → ℝ≥0∞)
     ⟨prEvent_real_le_ideal_of_diff_le P iv hN (hδ hN) _,
       prEvent_ideal_le_real_of_diff_le P iv hN (hδ hN) _⟩⟩
 
-/-- **An event is at most the bound more likely in the real world than in the ideal world.**
-
-The game costs at most `N`, and the real world draws a uniform permutation. -/
+/-- **An event is at most the bound more likely in the real world than in the ideal world.** -/
 theorem prEvent_real_le_ideal {α : Type}
+    -- The game `oa`, and a bound `N` on its cost.
     {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
-    (hN : WithinCost (fun m => (P.pad m).length) oa N) (p : α → Prop) :
+    -- The calls of the game cost at most `N` in total, on every run.
+    (hN : WithinCost (fun m => (P.pad m).length) oa N)
+    -- The event `p` on the output of the game.
+    (p : α → Prop) :
+    -- The chance of `p` in the real world, which draws a uniform permutation, is at most this.
     Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
        let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] ≤
+      -- The chance of `p` in the ideal world, which runs the simulator from `iv`.
       Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
         ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] +
+        -- Add the advantage bound for the cost `N`.
         spongeIndiffBound (Fintype.card (SpongeState Dg E C)) (Fintype.card C) N :=
   prEvent_real_le_ideal_of_diff_le P iv hN (prEvent_foldIdeal_diff_le P iv hN) p
 
-/-- **An event is at most the bound more likely in the ideal world than in the real world.**
-
-The game costs at most `N`, and the ideal world runs the simulator from `iv`. -/
+/-- **An event is at most the bound more likely in the ideal world than in the real world.** -/
 theorem prEvent_ideal_le_real {α : Type}
+    -- The game `oa`, and a bound `N` on its cost.
     {oa : OracleComp (GameSpec (SpongeState Dg E C) Msg Dg) α} {N : ℕ}
-    (hN : WithinCost (fun m => (P.pad m).length) oa N) (p : α → Prop) :
+    -- The calls of the game cost at most `N` in total, on every run.
+    (hN : WithinCost (fun m => (P.pad m).length) oa N)
+    -- The event `p` on the output of the game.
+    (p : α → Prop) :
+    -- The chance of `p` in the ideal world, which runs the simulator from `iv`, is at most this.
     Pr{let a ← (simulateQ (Msg →ₒ Dg).romImpl
         ((simulateQ (idealImpl (simulator P)) oa).run' (SimState.init iv))).run' ∅}[p a] ≤
+      -- The chance of `p` in the real world, which draws a uniform permutation.
       Pr{let π ← $ᵗ (Equiv.Perm (SpongeState Dg E C))
          let a ← simulateQ (realImpl (spongeHash P iv) π) oa}[p a] +
+        -- Add the advantage bound for the cost `N`.
         spongeIndiffBound (Fintype.card (SpongeState Dg E C)) (Fintype.card C) N :=
   prEvent_ideal_le_real_of_diff_le P iv hN (prEvent_foldIdeal_diff_le P iv hN) p
 

@@ -109,20 +109,31 @@ theorem pathValue_run_fresh_none {β : List (Dg × E)} (hm : P.unpad β = none)
 
 variable [DecidableEq C] [XorOp Dg] [XorOp E]
 
-/-- **The walk step.** The walk caches the values of its paths and keeps the cache elsewhere.
-
-Its outcome is the walk over any function that agrees with the cached values. -/
-theorem allWalk_support (used : List (Dg × E) → Bool) (pre : List (Dg × E))
+/-- **The walk step**: the cache that the walk of the full view leaves, and its outcome. -/
+theorem allWalk_support
+    -- The used paths, and the path `pre` already walked.
+    (used : List (Dg × E) → Bool) (pre : List (Dg × E))
+    -- The state `s`, the pairs `A` of the full view, and the blocks `bs` still to absorb.
     (s : SpongeState Dg E C) (A : PermCache (SpongeState Dg E C)) (bs : List (Dg × E))
+    -- The cache of the random oracles before the walk.
     (c : ACache Msg Dg E C)
+    -- An outcome `z` of the walk, with its cache.
     {z : (SpongeState Dg E C × PermCache (SpongeState Dg E C)) × ACache Msg Dg E C}
+    -- The walk from the cache `c` can end in `z`.
     (hz : z ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
       (allWalk P used pre s A bs)).run c)) :
-    c ≤ z.2 ∧ (∀ i < bs.length, cachedPathValue P z.2 (pre ++ bs.take (i + 1)) ≠ none) ∧
+    -- The cache after the walk extends `c`.
+    c ≤ z.2 ∧
+      -- The value of each prefix along `bs` is cached.
+      (∀ i < bs.length, cachedPathValue P z.2 (pre ++ bs.take (i + 1)) ≠ none) ∧
+      -- The cache is unchanged at each point that the value of no such prefix reads.
       (∀ t, (∀ i < bs.length, ¬ ValPt (C := C) P (pre ++ bs.take (i + 1)) t) → z.2 t = c t) ∧
+      -- For some uniform draws `us`, take any path values `vf`.
       ∃ us, ∀ vf : List (Dg × E) → SpongeState Dg E C,
+        -- Assume `vf` agrees with the cached value of each prefix along `bs`.
         (∀ i < bs.length, cachedPathValue P z.2 (pre ++ bs.take (i + 1)) =
           some (vf (pre ++ bs.take (i + 1)))) →
+        -- Then the outcome is the walk as a function of `vf` and `us`.
         z.1 = detWalk used vf pre s A bs us := by
   induction bs generalizing pre s A c with
   | nil =>
@@ -179,21 +190,26 @@ theorem allWalk_support (used : List (Dg × E) → Bool) (pre : List (Dg × E))
       rw [← hvB]
       exact hdet vf hvf
 
-/-- **The forward step of the simulator over path values** has three cases.
-
-- The query `x` is recorded.
-- The query is a new rooted state, and the step asks the value of its path.
-- The query is a new state that is not rooted, and the step answers `u`. -/
-theorem visFwd_support (x u : SpongeState Dg E C) (σ : SimState Dg E C) (c : ACache Msg Dg E C)
+/-- **The forward step of the simulator over path values** has three cases. -/
+theorem visFwd_support
+    -- The query `x`, the uniform draw `u`, the simulator state `σ`, and the cache `c`.
+    (x u : SpongeState Dg E C) (σ : SimState Dg E C) (c : ACache Msg Dg E C)
+    -- An outcome `z` of the step, with its cache.
     {z : (SpongeState Dg E C × SimState Dg E C × Option (List (Dg × E) × SpongeState Dg E C)) ×
       ACache Msg Dg E C}
+    -- The step from `σ` and the cache `c` can end in `z`.
     (hz : z ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl (visFwd P x u σ)).run c)) :
+    -- The query `x` is recorded with the answer `y`, and the step changes nothing.
     (∃ y, σ.edges.lookup x = some y ∧ z = ((y, σ, none), c)) ∨
+    -- Or `x` is new, and `s` with the path `β` is the first rooted state of its capacity.
     (∃ s β, σ.edges.lookup x = none ∧ chainOf σ.chains x = some (s, β) ∧
+      -- The answer and the cache are a value of the path `β` then the block from `s` to `x`.
       (z.1.1, z.2) ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
         (pathValue P (β ++ [blockTo s x]))).run c) ∧
+      -- The step records the answer as rooted, with that path.
       z.1 = (z.1.1, σ.recordRooted x z.1.1 (β ++ [blockTo s x]),
         some (β ++ [blockTo s x], z.1.1))) ∨
+    -- Or `x` is new and not rooted, and the step records and answers `u` with the cache kept.
     (σ.edges.lookup x = none ∧ chainOf σ.chains x = none ∧
       z = ((u, σ.record x u, none), c)) := by
   unfold visFwd at hz
@@ -242,13 +258,20 @@ theorem combInverse_support (y : SpongeState Dg E C) (cs : CState Dg E C Msg)
   exact ⟨u, rfl⟩
 
 /-- Each outcome of the combined hash step is a walk of the full view, then a hash query. -/
-theorem combHash_support (m : Msg) (cs : CState Dg E C Msg) (c : ACache Msg Dg E C)
+theorem combHash_support
+    -- The message `m`, the combined state `cs`, and the cache `c`.
+    (m : Msg) (cs : CState Dg E C Msg) (c : ACache Msg Dg E C)
+    -- An outcome `z` of the step, with its cache.
     {z : ((Dg × Dg) × CState Dg E C Msg) × ACache Msg Dg E C}
+    -- The combined hash step at `m` from `cs` and the cache `c` can end in `z`.
     (hz : z ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
       ((combHash P iv m).run cs)).run c)) :
+    -- Some end `w` and cache `c₁` of the walk of the full view along the padding of `m` occur.
     ∃ w c₁ d, (w, c₁) ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
       (allWalk P (usedPath P cs.sim.chains cs.hashed) [] iv cs.all (P.pad m))).run c) ∧
+      -- The hash query at `m` from the cache `c₁` can give `d` and the cache of `z`.
       (d, z.2) ∈ support (((ASpec Msg Dg E C).randomOracle (.inl m)).run c₁) ∧
+      -- The outcome is the hash step at `m` from `w` and `d`.
       z.1 = hashOut cs m w d := by
   simp only [combHash, StateT.run_mk, simulateQ_bind, StateT.run_bind, run_queryRight,
     simulateQ_pure, StateT.run_pure, mem_support_bind_iff, support_pure,
