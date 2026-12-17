@@ -356,7 +356,8 @@ theorem processEpoch_total_of_lt_altair {config : Config} {checks : SignatureChe
   -- The effective balances move toward the balances, which stay below 2^63.
   --
   -- The update of the effective balances needs the ceiling of the balances below 2^63.
-  obtain ⟨updated, updatedOk⟩ := processEffectiveBalanceUpdates_total bands
+  obtain ⟨updated, updatedOk⟩ := processEffectiveBalanceUpdates_total positive.increment
+    positive.hysteresis bands
     (by unfold BalancesMatch at matched4 ⊢; rw [balances5, validators5, matched4,
       ← congrArg BeaconState.validators frame4])
     (fun balance member => by

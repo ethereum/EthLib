@@ -484,9 +484,7 @@ private theorem effective_atCap (before : fork < .pectra)
   have notElectra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt before
   obtain ⟨effectiveBalance, updated, scalar⟩ :=
     processEffectiveBalanceUpdates_effectiveBalance_eq computed found held
-  simp only [maxEffectiveBalanceAtFork, notElectra, ↓reduceIte, updatedEffectiveBalance,
-    bind_ok_iff, pure, Except.pure, Except.ok.injEq] at scalar
-  obtain ⟨_, _, _, _, leaves, _, rfl⟩ := scalar
+  simp only [maxEffectiveBalanceAtFork, notElectra, ↓reduceIte] at scalar
   rw [updated]
   -- A balance at least the cap rounds down to at least the cap, since the cap is aligned.
   have whole :
@@ -498,15 +496,14 @@ private theorem effective_atCap (before : fork < .pectra)
     rw [UInt64.le_iff_toNat_le, Base.Uint64.toNat_sub_mod]
     simpa only [whole, Nat.sub_zero] using
       Base.rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat high
-  have same : (if leaves = true then
-      (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) ⊓ preset.MAX_EFFECTIVE_BALANCE
-      else validator.effectiveBalance) = validator.effectiveBalance := by
-    split
+  -- So the update keeps the effective balance, or gives the cap, which is the effective balance.
+  have same : effectiveBalance = validator.effectiveBalance := by
+    rcases updatedEffectiveBalance_cases scalar with kept | rfl
+    · exact kept
     · rw [capped]
       apply UInt64.toNat_inj.mp
       rw [UInt64.toNat_min]
       exact Nat.min_eq_right (UInt64.le_iff_toNat_le.mp rounded)
-    · rfl
   rw [same]
 
 /-- From Altair before Electra, a validator at the cap keeps its record before the sync update.

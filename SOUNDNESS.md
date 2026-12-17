@@ -11851,6 +11851,15 @@ Block processing divides by further constants, such as the quotients of the slas
 A theorem that a step succeeds takes a predicate only where its proof needs a positive divisor.
 For a preset or configuration with a zero divisor, any theorem about a step that divides by it describes EthLib's transition, not the specification's.
 
+The update of the effective balances checks its two divisors and fails where the specification does.
+It divides the increment of effective balances by the hysteresis quotient, and takes a remainder by the increment when a balance leaves its band.
+The theorems below assume one balance for each validator.
+With a zero quotient, the update fails with a division by zero unless the registry is empty (`processEffectiveBalanceUpdates_eq_of_hysteresisQuotient_eq_zero`, `Consensus/Proofs/Transition/EpochUpdates.lean`).
+With a positive quotient and a zero increment, both bands of hysteresis are zero, so each balance other than the effective one leaves them.
+The update then fails with a division by zero if some balance differs from its effective balance, and otherwise keeps the state (`processEffectiveBalanceUpdates_eq_of_increment_eq_zero`, same file).
+On mainnet and minimal, both divisors are positive.
+With positive divisors, the update succeeds when each balance, each effective balance and both bands are below 2^63 Gwei (`processEffectiveBalanceUpdates_total`, `Consensus/Proofs/Transition/Totality/EffectiveBalances.lean`).
+
 The accessor that lists the active validators keeps a result where the specification fails.
 The specification lists the active validators of an epoch by their indices, and builds each index as a `ValidatorIndex`, a 64-bit integer.
 That construction rejects a value of `2^64` or more, so the specification fails when a validator at a registry position of `2^64` or more is active.

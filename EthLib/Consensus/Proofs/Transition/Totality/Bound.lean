@@ -48,6 +48,8 @@ structure Preset.DivisorsPositive (preset : Preset) : Prop where
   -- The run computes epochs from slots.
   slotsPerEpoch : preset.SLOTS_PER_EPOCH ≠ 0
   -- It also counts balances in increments, as the slashings do at every fork.
+  --
+  -- The update of a balance outside its band takes a remainder by it.
   increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0
   -- The update of an effective balance divides the increment by the hysteresis quotient.
   hysteresis : preset.HYSTERESIS_QUOTIENT ≠ 0

@@ -271,7 +271,8 @@ theorem processEpoch_total_of_altair_of_lt_electra {config : Config} {checks : S
   have validators6 : reset.validators = registered.validators := by rw [frame6, frame5]
   have matched6 : BalancesMatch reset := by rw [frame6]; exact matched5
   -- The effective balances move toward the balances, which stay below 2^63.
-  obtain ⟨updated, updatedOk⟩ := processEffectiveBalanceUpdates_total bands matched6
+  obtain ⟨updated, updatedOk⟩ := processEffectiveBalanceUpdates_total positive.increment
+    positive.hysteresis bands matched6
     (fun balance member => by
       rw [frame6] at member
       have := lowered5 balance member
