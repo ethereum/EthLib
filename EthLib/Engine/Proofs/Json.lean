@@ -83,21 +83,26 @@ theorem excessBlobGas_isSome_iff_of_anyPayload {j : Lean.Json} {p : AnyPayload}
     (h : anyPayload j = .ok p) : p.excessBlobGas.isSome ↔ 3 ≤ p.version :=
   (shape_of_anyPayload h).2.2.2
 
-/-- A payload of version 4 decodes exactly when it has the fields of version 4 and each decodes.
-
-Fields whose value is null count as absent.
-
-The object without the access list and the slot must decode as a payload of version 1, 2 or 3.
-
-The access list must decode as a byte string, and the slot as a 64-bit number. -/
+/-- A payload of version 4 decodes exactly when it has the fields of version 4 and each decodes. -/
 theorem payloadV4_eq_ok_iff {j : Lean.Json} {p : AnyPayload} {blockAccessList : ByteArray}
+    -- A slot number.
     {slotNumber : UInt64} :
+    -- The value decodes as `p`, the access list and the slot exactly when the parts below hold.
     payloadV4 j = .ok (p, blockAccessList, slotNumber) ↔
-      ∃ fs, fields "payload" j = .ok fs ∧ hasExactly fs payloadFieldsV4 = true ∧
+      -- The value is an object, and `fs` are its fields whose value is not `null`.
+      ∃ fs, fields "payload" j = .ok fs ∧
+        -- These fields are exactly those of version 4.
+        hasExactly fs payloadFieldsV4 = true ∧
+        -- Without the access list and the slot, they decode as a payload `p` of version 1, 2 or 3.
         anyPayload (Lean.Json.mkObj
           (fs.filter fun (name, _) => !amsterdamFields.contains name)) = .ok p ∧
-        ∃ list slot, fs.lookup "blockAccessList" = some list ∧ fs.lookup "slotNumber" = some slot ∧
+        -- The field of the access list holds a value `list`.
+        ∃ list slot, fs.lookup "blockAccessList" = some list ∧
+          -- The field of the slot holds a value `slot`.
+          fs.lookup "slotNumber" = some slot ∧
+          -- The value `list` decodes as a byte string, the access list.
           bytes "blockAccessList" list = .ok blockAccessList ∧
+          -- The value `slot` decodes as a 64-bit number, the slot.
           uint64 "slotNumber" slot = .ok slotNumber := by
   unfold payloadV4
   simp only [bind_ok_iff, liftM_eq_ok_iff]
@@ -326,19 +331,24 @@ theorem anyPayload_executionPayloadJson {fork : Fork} (p : ExecutionPayload fork
   exact anyPayload_of_perm p extra hfs hp
 
 /-- The object of a payload of version 4 from Dencun on, and that object without its two new fields.
-
-The first holds the pairs of the payload, then the access list and the slot.
-
-The second holds the pairs of the payload alone. -/
+-/
 private theorem fields_executionPayloadV4Json {fork : Fork} (p : ExecutionPayload fork)
-    (blockAccessList : ByteArray) (slotNumber : UInt64) (dencun : .dencun ≤ fork) :
+    -- An access list and a slot number.
+    (blockAccessList : ByteArray) (slotNumber : UInt64)
+    -- The fork is Dencun or later.
+    (dencun : .dencun ≤ fork) :
+    -- The JSON of version 4 is an object, and `fs` are its fields whose value is not `null`.
     ∃ fs, fields "payload" (executionPayloadV4Json p blockAccessList slotNumber) = .ok fs ∧
+      -- In some order, they are the pairs of the payload, then the access list and the slot.
       fs.Perm (executionPayloadFields p ++ [("blockAccessList",
         dataJson blockAccessList.data.toList), ("slotNumber", quantityJson slotNumber.toNat)]) ∧
+      -- The names of these pairs are distinct.
       (executionPayloadFields p ++ [("blockAccessList", dataJson blockAccessList.data.toList),
         ("slotNumber", quantityJson slotNumber.toNat)]).Pairwise (fun a b => a.1 ≠ b.1) ∧
+      -- That object without the access list and the slot is an object with the fields `fs'`.
       ∃ fs', fields "payload" (Lean.Json.mkObj
           (fs.filter fun (name, _) => !amsterdamFields.contains name)) = .ok fs' ∧
+        -- In some order, they are the pairs of the payload alone.
         fs'.Perm (executionPayloadFields p) := by
   have h1 : Fork.shapella ≤ fork := Std.le_trans (by decide) dencun
   have hn : (executionPayloadFields p).map Prod.fst = payloadFieldsV3 := by

@@ -317,18 +317,21 @@ theorem params_of_checkNewPayload_ok {config : ChainConfig} {version : Nat} {par
 
 /-! ## A payload that fails the checks -/
 
-/-- A payload that fails the checks has an invalid block hash for a wrong block hash at version 1.
-
-Otherwise it is invalid.
-
-Its latest valid hash is null. -/
+/-- The status of a payload that fails the checks, by its version and its reason. -/
 private theorem status_cases_of_checkNewPayload {config : ChainConfig} {version : Nat}
+    -- The parameters, the status and the reason of the failure.
     {params : Lean.Json} {status : PayloadStatus} {reason : PayloadError}
+    -- The payload fails the checks before execution with that status and that reason.
     (h : checkNewPayload config version params = .ok (.error (status, reason))) :
+    -- The latest valid hash is null.
     status.latestValidHash = none ∧
+      -- Either the status is an invalid block hash.
       (status.status = .invalidBlockHash ∧
+          -- In that case the version is 1 and the reason is a wrong block hash.
           (version = 1 ∧ ∃ expected computed, reason = .wrongBlockHash expected computed) ∨
+        -- Or the status is invalid.
         status.status = .invalid ∧
+          -- In that case the version is not 1, or the reason is not a wrong block hash.
           ¬(version = 1 ∧ ∃ expected computed, reason = .wrongBlockHash expected computed)) := by
   unfold checkNewPayload at h
   -- The decoded parameters stay free; each later check is walked step by step.
@@ -408,17 +411,23 @@ theorem status_of_newPayloadWithoutState {config : ChainConfig} {version : Nat}
 
 /-! ## The status on a chain that holds the parent -/
 
-/-- A payload that gives back a block and a state is valid.
-
-It passed the checks before execution, and its block passed the transition to that state. -/
+/-- A payload that gives back a block and a state is valid. -/
 theorem of_newPayloadOnChain_some {transition : TransitionConfiguration}
+    -- The parent's total difficulty, the chain, the version and the parameters.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
+    -- The status, the reason, the block and the state that the method gives back.
     {status : PayloadStatus} {reason : Option PayloadError} {block : RecentBlock}
     {post : Execution.State.State}
+    -- On the chain, the method gives back a block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
       .ok (status, reason, some (block, post))) :
-    status.status = .valid ∧ ∃ checked, checkNewPayload chain.config version params =
-      .ok (.ok checked) ∧ stateTransition chain checked.block false = .ok post ∧
+    -- The status is valid.
+    status.status = .valid ∧
+      -- The payload passed the checks before execution, as a checked block.
+      ∃ checked, checkNewPayload chain.config version params = .ok (.ok checked) ∧
+        -- The block passed the transition, without the proof of work check, to that state.
+        stateTransition chain checked.block false = .ok post ∧
+        -- The block given back has the fork and the header of the checked block, with no ommers.
         block = ⟨checked.fork, checked.block.header, []⟩ := by
   unfold newPayloadOnChain at h
   cases hC : checkNewPayload chain.config version params with
@@ -443,16 +452,19 @@ theorem of_newPayloadOnChain_some {transition : TransitionConfiguration}
         · simp [pure, Except.pure] at h
       · simp [pure, Except.pure] at h
 
-/-- A payload that gives back a block and a state has a parent that passes the terminal check.
-
-So a valid answer never follows a block of proof of work that is not terminal. -/
+/-- A payload that gives back a block and a state has a parent that passes the terminal check. -/
 theorem passesTerminalCheck_of_newPayloadOnChain_some {transition : TransitionConfiguration}
+    -- The parent's total difficulty, the chain, the version and the parameters.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
+    -- The status, the reason, the block and the state that the method gives back.
     {status : PayloadStatus} {reason : Option PayloadError} {block : RecentBlock}
     {post : Execution.State.State}
+    -- On the chain, the method gives back a block and the state after it.
     (h : newPayloadOnChain transition totalDifficulty chain version params =
       .ok (status, reason, some (block, post))) :
+    -- The chain has a last recent block, the parent.
     ∃ parent, chain.recent.getLast? = some parent ∧
+      -- The parent passes the terminal check: it is no proof of work block that is not terminal.
       passesTerminalCheck transition totalDifficulty parent = true := by
   unfold newPayloadOnChain at h
   cases hC : checkNewPayload chain.config version params with
@@ -504,15 +516,18 @@ theorem valid_iff_of_newPayloadOnChain {transition : TransitionConfiguration}
   · rintro ⟨block, post, rfl⟩
     exact (of_newPayloadOnChain_some h).1
 
-/-- A payload that passes the checks before execution is syncing without its parent.
-
-The chain lacks the parent when its last block is another block, or when it has no block. -/
+/-- A payload that passes the checks before execution is syncing without its parent. -/
 theorem newPayloadOnChain_of_not_parent {transition : TransitionConfiguration}
+    -- The parent's total difficulty, the chain, the version and the parameters.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
+    -- The block that the checks give.
     {checked : CheckedBlock version}
+    -- The payload passes the checks before execution, with that block.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The chain has no last block, or its last block is not the parent the payload names.
     (hParent : ∀ parent, chain.recent.getLast? = some parent →
       parent.header.hash ≠ .ok checked.block.header.parentHash) :
+    -- The status is syncing, with no latest valid hash, no reason, and no block or state.
     newPayloadOnChain transition totalDifficulty chain version params =
       .ok (⟨.syncing, none⟩, none, none) := by
   cases hLast : chain.recent.getLast? with
@@ -548,37 +563,48 @@ theorem checkNewPayload_eq_error_of_not_acceptsNewPayloadFork {config : ChainCon
 
 /-- On a chain, a payload at a fork this version does not take fails as an unsupported fork. -/
 theorem newPayloadOnChain_eq_error_of_not_acceptsNewPayloadFork
+    -- The transition configuration, the parent's total difficulty and the chain.
     {transition : TransitionConfiguration} {totalDifficulty : Nat} {chain : BlockChain}
+    -- The version and the parameters.
     {version : Nat} {params : Lean.Json}
+    -- The decoded payload, its access list and slot, hashes, root and requests, and a fork.
     {any : Json.AnyPayload} {amsterdam hashes beacon requests} {fork : Fork}
+    -- The parameters decode to those values.
     (hDecode : newPayloadParams version params = .ok (any, amsterdam, hashes, beacon, requests))
+    -- The request lists, when given, pass their check of size and order.
     (hValid : ∀ rs, requests = some rs → validRequests rs = true)
+    -- The fork is the active fork at the number and the timestamp of the payload.
     (hFork : chain.config.activeFork any.common.blockNumber.toNat any.common.timestamp.toNat =
       some fork)
+    -- The version does not take payloads of that fork.
     (hNot : acceptsNewPayloadFork version fork = false) :
+    -- The method fails with an unsupported fork error that names the fork.
     newPayloadOnChain transition totalDifficulty chain version params =
       .error (.unsupportedFork (some fork)) := by
   unfold newPayloadOnChain
   rw [checkNewPayload_eq_error_of_not_acceptsNewPayloadFork hDecode hValid hFork hNot]
   rfl
 
-/-- A payload that passes the checks before execution is invalid on a parent that is not terminal.
-
-The parent is a block of proof of work.
-
-It fails the conditions of a terminal block, or has a total difficulty below its difficulty.
-
-The latest valid hash is zero, as step 2 of payload validation requires. -/
+/-- A payload that passes the checks is invalid on a parent that is not terminal. -/
 theorem newPayloadOnChain_of_not_terminal {transition : TransitionConfiguration}
+    -- The parent's total difficulty, the chain, the version and the parameters.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat} {params : Lean.Json}
+    -- The block that the checks give, and the parent.
     {checked : CheckedBlock version} {parent : RecentBlock}
+    -- The payload passes the checks before execution, with that block.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The parent is the last recent block of the chain.
     (hParent : chain.recent.getLast? = some parent)
+    -- The hash of the parent is the parent hash of the block.
     (hHash : parent.header.hash = .ok checked.block.header.parentHash)
+    -- The parent is from before Paris, a block of proof of work.
     (hPow : parent.fork < .paris)
+    -- The total difficulty is less than the parent's difficulty, or the parent is not terminal.
     (hTerminal : parent.header.difficulty ≤ totalDifficulty → isTerminalPowBlock transition
       totalDifficulty (totalDifficulty - parent.header.difficulty) = false) :
+    -- The status is invalid with the zero latest valid hash, as payload validation step 2 asks.
     newPayloadOnChain transition totalDifficulty chain version params =
+      -- The reason is an invalid terminal block at the parent hash, and no block or state comes.
       .ok (⟨.invalid, some 0⟩, some (.invalidTerminalBlock checked.block.header.parentHash),
         none) := by
   have hFail : passesTerminalCheck transition totalDifficulty parent = false := by
@@ -590,45 +616,56 @@ theorem newPayloadOnChain_of_not_terminal {transition : TransitionConfiguration}
   simp [newPayloadOnChain, hCheck, hParent, hHash, hFail, bind, Except.bind, pure, Except.pure,
     Except.toOption]
 
-/-- A payload that passes the checks on its parent, and whose block passes the transition, is valid.
-
-Its parent passes the terminal block check.
-
-Its latest valid hash is its own block hash. -/
+/-- A payload that passes the checks is valid on its parent when its block passes the transition. -/
 theorem newPayloadOnChain_of_stateTransition_ok {transition : TransitionConfiguration}
+    -- The parent's total difficulty, the chain and the version.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat}
+    -- The parameters, the block that the checks give, and the parent.
     {params : Lean.Json} {checked : CheckedBlock version} {parent : RecentBlock}
+    -- The state after the block.
     {post : Execution.State.State}
+    -- The payload passes the checks before execution, with that block.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The parent is the last recent block of the chain.
     (hParent : chain.recent.getLast? = some parent)
+    -- The hash of the parent is the parent hash of the block.
     (hHash : parent.header.hash = .ok checked.block.header.parentHash)
+    -- The parent passes the terminal block check.
     (hTerminal : passesTerminalCheck transition totalDifficulty parent = true)
+    -- The block passes the transition, without the proof of work check, to the state `post`.
     (hRun : stateTransition chain checked.block false = .ok post) :
+    -- The status is valid, with the block hash of the payload as its latest valid hash.
     newPayloadOnChain transition totalDifficulty chain version params =
       .ok (⟨.valid, checked.block.header.hash.toOption⟩, none,
+        -- No reason comes, and the method gives back the block, with no ommers, and `post`.
         some (⟨checked.fork, checked.block.header, []⟩, post)) := by
   simp [newPayloadOnChain, hCheck, hParent, hHash, hTerminal, hRun, bind, Except.bind, pure,
     Except.pure, Except.toOption]
 
-/-- A payload that passes the checks on its parent is invalid when its block fails the transition.
-
-Its parent passes the terminal block check.
-
-The failure is not an abort, and the reason of the status carries its error.
-
-Its latest valid hash is its parent's hash, or zero for a parent before Paris. -/
+/-- A payload that passes the checks is invalid on its parent if its block fails the transition. -/
 theorem newPayloadOnChain_of_stateTransition_error {transition : TransitionConfiguration}
+    -- The parent's total difficulty, the chain and the version.
     {totalDifficulty : Nat} {chain : BlockChain} {version : Nat}
+    -- The parameters, the block that the checks give, and the parent.
     {params : Lean.Json} {checked : CheckedBlock version} {parent : RecentBlock}
+    -- The error of the transition.
     {e : Execution.Blocks.BlockError}
+    -- The payload passes the checks before execution, with that block.
     (hCheck : checkNewPayload chain.config version params = .ok (.ok checked))
+    -- The parent is the last recent block of the chain.
     (hParent : chain.recent.getLast? = some parent)
+    -- The hash of the parent is the parent hash of the block.
     (hHash : parent.header.hash = .ok checked.block.header.parentHash)
+    -- The parent passes the terminal block check.
     (hTerminal : passesTerminalCheck transition totalDifficulty parent = true)
+    -- The block fails the transition, without the proof of work check, with the error `e`.
     (hRun : stateTransition chain checked.block false = .error e)
+    -- The error is not an abort.
     (hAbort : ∀ cause, e ≠ .aborted cause) :
+    -- The status is invalid, with the parent hash, or zero for a parent before Paris.
     newPayloadOnChain transition totalDifficulty chain version params =
       .ok (⟨.invalid, some (if parent.fork < .paris then 0 else checked.block.header.parentHash)⟩,
+        -- The reason carries the error `e`, and no block or state comes.
         some (.invalidBlock e), none) := by
   cases e with
   | aborted cause => exact absurd rfl (hAbort cause)
@@ -659,16 +696,29 @@ open EthLib.Serialization.JsonRpc (listJson dataJson array fixedBytes bytes arra
   fixedBytes_dataJson bytes_hexString) in
 /-- The decoder reads back an array of a decodable payload, then the values of the version. -/
 private theorem newPayloadParams_arr {version : Nat} {pj : Lean.Json} {any : Json.AnyPayload}
-    {amsterdam : Option (ByteArray × UInt64)} (hv : 1 ≤ version ∧ version ≤ 5)
-    (hnull : pj.isNull = false) (hp : payloadParam version pj = .ok (any, amsterdam))
+    -- The access list and the slot of the payload, if any.
+    {amsterdam : Option (ByteArray × UInt64)}
+    -- The version is one of 1 to 5.
+    (hv : 1 ≤ version ∧ version ≤ 5)
+    -- The JSON of the payload is not null.
+    (hnull : pj.isNull = false)
+    -- That JSON decodes as the payload `any` with the access list and the slot.
+    (hp : payloadParam version pj = .ok (any, amsterdam))
+    -- The versioned hashes, the parent beacon block root and the request lists.
     (hashes : List VersionedHash) (beaconRoot : Hash32) (requests : List ByteArray) :
+    -- The decoder reads an array that starts with the JSON of the payload.
     newPayloadParams version (.arr ([pj] ++
+      -- From version 3, the JSON of the hashes and of the root follow.
       (if 3 ≤ version then
           [listJson Execution.Rpc.versionedHashJson hashes, dataJson beaconRoot.toList]
         else []) ++
+      -- From version 4, the JSON of the requests follows.
       (if 4 ≤ version then [listJson (dataJson ·.data.toList) requests] else [])).toArray) =
+      -- It gives the payload, its access list and slot, and the hashes from version 3.
       .ok (any, amsterdam, if 3 ≤ version then some hashes else none,
+        -- It gives the root from version 3.
         if 3 ≤ version then some beaconRoot else none,
+        -- It gives the requests from version 4.
         if 4 ≤ version then some requests else none) := by
   -- Each value after the payload reads back, and none of them is null.
   obtain ⟨hh, hb, hr⟩ := params_read_back hashes beaconRoot requests
@@ -703,35 +753,33 @@ private theorem version_of_atFork {fork : Fork} {j : Lean.Json} {any : Json.AnyP
   rcases hver with h | h | h <;> rw [h] at hw'' hb'' ⊢ <;> cases fork <;>
     revert hw'' hb'' <;> decide
 
-/-- The decoder of the parameters reads back their JSON when the version takes the structure.
-
-The version must be one of 1 to 5.
-
-Below version 5 it must take the structure version of the fork of the payload.
-
-From version 5 that fork must be from Dencun on.
-
-The extra data of the payload must hold at most 32 bytes.
-
-The access list and the slot are given exactly from version 5.
-
-The hashes and the root read back from version 3, and the requests from version 4.
-
-The payload reads back as one whose form at its fork is the given payload. -/
+/-- The decoder of the parameters reads back their JSON when the version takes the structure. -/
 theorem newPayloadParams_json_of_structure {fork : Fork} {version : Nat}
+    -- The payload at its fork, with its access list and its slot, if any.
     (payload : ExecutionPayload fork) (amsterdam : Option (ByteArray × UInt64))
+    -- The versioned hashes, the parent beacon block root and the request lists.
     (hashes : List VersionedHash) (beaconRoot : Hash32) (requests : List ByteArray)
+    -- The version is one of 1 to 5.
     (hv : 1 ≤ version ∧ version ≤ 5)
+    -- Below version 5, the version takes the structure version of the fork of the payload.
     (layout : version < 5 → acceptsNewPayloadStructure version
       (if .dencun ≤ fork then 3 else if .shapella ≤ fork then 2 else 1) = true)
+    -- From version 5, the fork of the payload is from Dencun on.
     (dencun : 5 ≤ version → .dencun ≤ fork)
+    -- The extra data of the payload holds at most 32 bytes.
     (extra : payload.extraData.size ≤ MAX_EXTRA_DATA_BYTES)
+    -- The access list and the slot are given exactly from version 5.
     (five : amsterdam.isSome ↔ 5 ≤ version) :
+    -- The decoder reads the JSON of the parameters back as some payload `any`.
     ∃ any, newPayloadParams version
         (newPayloadParamsJson version payload amsterdam hashes beaconRoot requests) =
+        -- It gives `any`, the access list and the slot, and the hashes from version 3.
         .ok (any, amsterdam, if 3 ≤ version then some hashes else none,
+          -- It gives the root from version 3.
           if 3 ≤ version then some beaconRoot else none,
+          -- It gives the requests from version 4.
           if 4 ≤ version then some requests else none) ∧
+      -- The form of `any` at the fork is the given payload.
       any.atFork fork = .ok payload := by
   unfold newPayloadParamsJson
   cases amsterdam with
@@ -760,25 +808,28 @@ theorem newPayloadParams_json_of_structure {fork : Fork} {version : Nat}
       newPayloadParams_arr hv (Base.Toolchain.Json.isNull_mkObj _) hp hashes beaconRoot requests,
       hat⟩
 
-/-- The decoder of the parameters reads back the JSON of the parameters of a version.
-
-The version must take the fork of the payload, whose extra data holds at most 32 bytes.
-
-The access list and the slot are given exactly from version 5.
-
-The hashes and the root read back from version 3, and the requests from version 4.
-
-The payload reads back as one whose form at its fork is the given payload. -/
+/-- The decoder of the parameters reads back the JSON of the parameters of a version. -/
 theorem newPayloadParams_json {fork : Fork} {version : Nat} (payload : ExecutionPayload fork)
+    -- The access list and the slot, if any, the versioned hashes and the parent beacon block root.
     (amsterdam : Option (ByteArray × UInt64)) (hashes : List VersionedHash) (beaconRoot : Hash32)
-    (requests : List ByteArray) (accepts : acceptsNewPayloadFork version fork = true)
+    -- The request lists.
+    (requests : List ByteArray)
+    -- The version takes payloads of the fork of the payload.
+    (accepts : acceptsNewPayloadFork version fork = true)
+    -- The extra data of the payload holds at most 32 bytes.
     (extra : payload.extraData.size ≤ MAX_EXTRA_DATA_BYTES)
+    -- The access list and the slot are given exactly from version 5.
     (five : amsterdam.isSome ↔ 5 ≤ version) :
+    -- The decoder reads the JSON of the parameters back as some payload `any`.
     ∃ any, newPayloadParams version
         (newPayloadParamsJson version payload amsterdam hashes beaconRoot requests) =
+        -- It gives `any`, the access list and the slot, and the hashes from version 3.
         .ok (any, amsterdam, if 3 ≤ version then some hashes else none,
+          -- It gives the root from version 3.
           if 3 ≤ version then some beaconRoot else none,
+          -- It gives the requests from version 4.
           if 4 ≤ version then some requests else none) ∧
+      -- The form of `any` at the fork is the given payload.
       any.atFork fork = .ok payload := by
   -- A version that takes a fork is one of 1 to 5.
   have hv : 1 ≤ version ∧ version ≤ 5 := by
@@ -812,17 +863,23 @@ private theorem payloadParam_of_newPayloadParams {version : Nat} {pj : Lean.Json
     | split at h)
   all_goals exact ⟨_, ‹payloadParam _ _ = _›⟩
 
-/-- Decoded parameters written from a payload hold its extra data within 32 bytes.
-
-The structure of version 4 must come exactly from version 5, and only from Dencun on. -/
+/-- Decoded parameters written from a payload hold its extra data within 32 bytes. -/
 theorem extraData_le_of_newPayloadParams_json {fork : Fork} {version : Nat}
+    -- The payload at its fork, with its access list and its slot, if any.
     {payload : ExecutionPayload fork} {amsterdam : Option (ByteArray × UInt64)}
+    -- The versioned hashes, the parent beacon block root and the request lists.
     {hashes : List VersionedHash} {beaconRoot : Hash32} {requests : List ByteArray}
-    (five : amsterdam.isSome ↔ 5 ≤ version) (dencun : amsterdam.isSome → .dencun ≤ fork)
+    -- The access list and the slot, which make the structure of version 4, come exactly from 5.
+    (five : amsterdam.isSome ↔ 5 ≤ version)
+    -- When they are given, the fork of the payload is from Dencun on.
+    (dencun : amsterdam.isSome → .dencun ≤ fork)
+    -- The decoded parameters.
     {x : Json.AnyPayload × Option (ByteArray × UInt64) × Option (List VersionedHash) ×
       Option Hash32 × Option (List ByteArray)}
+    -- The decoder reads the JSON of those parameters as `x`.
     (h : newPayloadParams version
       (newPayloadParamsJson version payload amsterdam hashes beaconRoot requests) = .ok x) :
+    -- The extra data of the payload holds at most 32 bytes.
     payload.extraData.size ≤ MAX_EXTRA_DATA_BYTES := by
   unfold newPayloadParamsJson at h
   obtain ⟨a, ha⟩ := payloadParam_of_newPayloadParams h
@@ -849,33 +906,46 @@ theorem Json.AnyPayload.atFork_common {any : Json.AnyPayload} {f : Fork}
   cases result
   exact ⟨rfl, rfl, rfl⟩
 
-/-- Decoded parameters whose payload has a block at the active fork pass the checks.
-
-The request lists must pass their check, and the version must take the fork.
-
-The block comes from the payload at that fork, with the decoded root, requests, list and slot.
-
-Its blob transactions must carry the decoded versioned hashes, when they are given. -/
+/-- Decoded parameters whose payload has a block at the active fork pass the checks. -/
 theorem checkNewPayload_eq_ok {config : ChainConfig} {version : Nat}
+    -- The parameters, the decoded payload, and its access list and slot, if any.
     {params : Lean.Json} {any : Json.AnyPayload} {amsterdam : Option (ByteArray × UInt64)}
+    -- The decoded versioned hashes, parent beacon block root and request lists, if any.
     {hashes : Option (List VersionedHash)} {beaconRoot : Option Hash32}
     {requests : Option (List ByteArray)}
+    -- The parameters decode to those values.
     (hDecode : newPayloadParams version params =
       .ok (any, amsterdam, hashes, beaconRoot, requests))
-    (hValid : ∀ rs, requests = some rs → validRequests rs = true) {f : Fork}
+    -- The request lists, when given, pass their check of size and order.
+    (hValid : ∀ rs, requests = some rs → validRequests rs = true)
+    -- A fork.
+    {f : Fork}
+    -- The fork is the active fork at the number and the timestamp of the payload.
     (hActive : config.activeFork any.common.blockNumber.toNat any.common.timestamp.toNat = some f)
-    (hAccepted : acceptsNewPayloadFork version f = true) {payload : ExecutionPayload f}
+    -- The version takes payloads of that fork.
+    (hAccepted : acceptsNewPayloadFork version f = true)
+    -- The payload at the fork, with the root, the requests, the access list and the slot.
+    {payload : ExecutionPayload f}
     {beacon : Since .dencun f Hash32} {lists : Since .pectra f (List ByteArray)}
     {accessList : Since .glamsterdam f ByteArray} {slot : Since .glamsterdam f UInt64}
+    -- The decoded payload has that form at the fork.
     (hPayload : any.atFork f = .ok payload)
+    -- The decoded root is given exactly from Dencun, as `beacon`.
     (hBeacon : Json.sinceOfOption "parentBeaconBlockRoot" beaconRoot = .ok beacon)
+    -- The decoded requests are given exactly from Pectra, as `lists`.
     (hLists : Json.sinceOfOption "executionRequests" requests = .ok lists)
+    -- The decoded access list is given exactly from Glamsterdam, as `accessList`.
     (hAccess : Json.sinceOfOption "blockAccessList" (amsterdam.map (·.1)) = .ok accessList)
+    -- The decoded slot is given exactly from Glamsterdam, as `slot`.
     (hSlot : Json.sinceOfOption "slotNumber" (amsterdam.map (·.2)) = .ok slot)
+    -- A block at the fork.
     {b : Execution.Blocks.Block f Execution.Transactions.Transaction}
+    -- The payload, with the root, the requests, the access list and the slot, gives the block `b`.
     (hBlock : payload.toBlock beacon lists accessList slot = .ok b)
+    -- The blob transactions of `b` carry the decoded versioned hashes, when they are given.
     (hHashes : ∀ hs, hashes = some hs →
       b.blobVersionedHashes = hs) :
+    -- The payload passes the checks with the fork and the block `b`.
     checkNewPayload config version params = .ok (.ok ⟨f, hAccepted, b⟩) := by
   unfold checkNewPayload
   rw [hDecode]
@@ -884,34 +954,43 @@ theorem checkNewPayload_eq_ok {config : ChainConfig} {version : Nat}
     simp [hValid, hActive, hAccepted, hPayload, hBeacon, hLists, hAccess, hSlot, hBlock,
       hHashes, bind, Except.bind, pure, Except.pure]
 
-/-- A payload that passes the checks has its block at the active fork of its decoded structure.
-
-Its requests pass the check of size and order, when given.
-
-The block comes from the payload at that fork, with the decoded root, requests, list and slot.
-
-Its blob transactions carry the decoded versioned hashes, when they are given. -/
+/-- A payload that passes the checks has its block at the active fork of its decoded structure. -/
 theorem of_checkNewPayload_ok {config : ChainConfig} {version : Nat}
+    -- The parameters, the decoded payload, and its access list and slot, if any.
     {params : Lean.Json} {any : Json.AnyPayload} {amsterdam : Option (ByteArray × UInt64)}
+    -- The decoded versioned hashes, parent beacon block root and request lists, if any.
     {hashes : Option (List Cryptography.Kzg.VersionedHash)} {beaconRoot : Option Hash32}
     {requests : Option (List ByteArray)}
+    -- The parameters decode to those values.
     (hDecode : newPayloadParams version params =
       .ok (any, amsterdam, hashes, beaconRoot, requests))
+    -- The block that the checks give.
     {checked : CheckedBlock version}
+    -- The payload passes the checks before execution, with that block.
     (h : checkNewPayload config version params = .ok (.ok checked)) :
+    -- The fork of the block is the active fork at the number and the timestamp of the payload.
     config.activeFork any.common.blockNumber.toNat any.common.timestamp.toNat =
         some checked.fork ∧
+      -- The request lists, when given, pass their check of size and order.
       (∀ rs, requests = some rs → validRequests rs = true) ∧
+      -- Some payload at the fork, root, requests, access list and slot exist.
       ∃ (payload : ExecutionPayload checked.fork) (beacon : Since .dencun checked.fork Hash32)
         (lists : Since .pectra checked.fork (List ByteArray))
         (accessList : Since .glamsterdam checked.fork ByteArray)
         (slot : Since .glamsterdam checked.fork UInt64),
+        -- The decoded payload has that form at the fork.
         any.atFork checked.fork = .ok payload ∧
+        -- The decoded root is given exactly from Dencun, as `beacon`.
         Json.sinceOfOption "parentBeaconBlockRoot" beaconRoot = .ok beacon ∧
+        -- The decoded requests are given exactly from Pectra, as `lists`.
         Json.sinceOfOption "executionRequests" requests = .ok lists ∧
+        -- The decoded access list is given exactly from Glamsterdam, as `accessList`.
         Json.sinceOfOption "blockAccessList" (amsterdam.map (·.1)) = .ok accessList ∧
+        -- The decoded slot is given exactly from Glamsterdam, as `slot`.
         Json.sinceOfOption "slotNumber" (amsterdam.map (·.2)) = .ok slot ∧
+        -- The payload, with the root, the requests, the access list and the slot, gives the block.
         payload.toBlock beacon lists accessList slot = .ok checked.block ∧
+        -- The blob transactions of the block carry the decoded versioned hashes, when given.
         ∀ hs, hashes = some hs →
           checked.block.blobVersionedHashes = hs := by
   unfold checkNewPayload at h

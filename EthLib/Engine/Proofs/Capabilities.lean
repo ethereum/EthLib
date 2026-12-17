@@ -296,26 +296,23 @@ theorem clientVersionOfJson_json (v : ClientVersion) (h : IsClientCode v.code) :
   simp only [hfs, hex, r1, r2, r3, r4, hc, string, fixedBytes_dataJson, Json.liftM_ok, bind,
     Except.bind, pure, Except.pure, ite_true]
 
-/-- A JSON value reads as a version object exactly when it is an object of the form below.
-
-A member whose value is `null` counts as absent.
-
-Its other members are `code`, `name`, `version` and `commit`.
-
-Each of the four occurs once, and no other member occurs.
-
-The code is a string of two ASCII letters, in either case.
-
-The name and the version are strings.
-
-The commit is `0x` and 8 lowercase hex digits, two for each of its 4 bytes. -/
+/-- A JSON value reads as a version object exactly when it is an object of the form below. -/
 theorem clientVersionOfJson_eq_ok_iff {j : Lean.Json} {v : ClientVersion} :
+    -- The value `j` reads as the version object `v`.
     clientVersionOfJson j = .ok v ↔
+      -- It is an object, and `fs` are its members, where a member whose value is `null` is absent.
       ∃ fs, fields "clientVersion" j = .ok fs ∧
+        -- Each of `code`, `name`, `version` and `commit` occurs once, and no other member occurs.
         hasExactly fs ["code", "name", "version", "commit"] = true ∧
+        -- The code of `v` is two ASCII letters, in either case.
         IsClientCode v.code ∧
-        fs.lookup "code" = some (.str v.code) ∧ fs.lookup "name" = some (.str v.name) ∧
+        -- The member `code` is the code of `v` as a string.
+        fs.lookup "code" = some (.str v.code) ∧
+        -- The member `name` is the name of `v` as a string.
+        fs.lookup "name" = some (.str v.name) ∧
+        -- The member `version` is the version of `v` as a string.
         fs.lookup "version" = some (.str v.version) ∧
+        -- The member `commit` is `0x` and 8 lowercase hex digits, two for each of its 4 bytes.
         fs.lookup "commit" = some (.str (hexString v.commit.toList)) := by
   unfold clientVersionOfJson clientVersionFields
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]

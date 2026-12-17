@@ -585,21 +585,19 @@ theorem getBlobsV4_congr {pool pool' : BlobPool} {hashes hashes' : List Versione
 
 /-! ## The parameters as JSON -/
 
-/-- A JSON value reads as the parameters of a version exactly when it is the array below.
-
-Its first item is the array of the versioned hashes in order, each `0x` and 64 lowercase hex digits.
-
-Before version 4 it has no other item.
-
-From version 4 its second and last item is the bitarray, `0x` and 32 lowercase hex digits.
-
-The bitarray is returned exactly from version 4. -/
+/-- A JSON value reads as the parameters of a version exactly when it is the array below. -/
 theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : List VersionedHash}
+    -- A bitarray of cell indices, or none.
     {bits : Option CellBitarray} :
+    -- The value reads as `hashes` and `bits` exactly when the parts below hold.
     getBlobsParams version params = .ok (hashes, bits) ↔
+      -- The version is less than 4, and no bitarray is returned.
       version < 4 ∧ bits = none ∧
+          -- The value holds one item: the hashes in order, each `0x` and 64 lowercase hex digits.
           params = .arr #[.arr (hashes.map fun h => .str (hexString h.bytes.toList)).toArray] ∨
+        -- Or the version is at least 4, and a bitarray `b` is returned.
         4 ≤ version ∧ ∃ b, bits = some b ∧
+          -- The value holds that array of hashes, then `b` as `0x` and 32 lowercase hex digits.
           params = .arr #[.arr (hashes.map fun h => .str (hexString h.bytes.toList)).toArray,
             .str (hexString b.toList)] := by
   have count : decide (getBlobsParamCount version = 2) = decide (4 ≤ version) := by
