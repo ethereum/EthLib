@@ -15018,6 +15018,31 @@
    "docstring":
    "The checks that EIP-7975 asks of the receipts of a block that arrive in parts.\n\n`gasLimits` holds the gas limit of each transaction of the block, in order.\n\n`sizes` holds the size in bytes of each receipt delivered so far, from the first one.\n\n- No more receipts than transactions; the list is complete when there are as many.\n\nThe EIP asks that the count of receipts \"matches\" the count of transactions.\n\nA list still in parts has fewer, so EthLib reads the rule as \"at most\" until the list is complete.\n\n- Each receipt is at most the gas limit of its transaction divided by 8.\n- All the receipts together are at most the gas limit of the block divided by 8.\n\nThe EIP says only \"allowed by the block gas limit\" for the total.\n\nSo EthLib applies the bound of one transaction to the whole block.\n\nThe Rationale of the EIP derives that bound from the gas.\n\nThe source is the specification of [EIP-7975][eip-7975].\n\n[eip-7975]: https://eips.ethereum.org/EIPS/eip-7975#specification"},
   {"summary":
+   "Whether the groups of cells of a Cells response open the commitments of their transactions.",
+   "signature":
+   "(mask: bytes, groups: list[list[bytes]] | tuple[list[bytes] | tuple[bytes, ...], ...], transactions: list[tuple[list[bytes], list[bytes]]] | tuple[tuple[list[bytes] | tuple[bytes, ...], list[bytes] | tuple[bytes, ...]], ...]) -> bool",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.Network.Exports.verifyCellsExport",
+   "method": "eth_verify_cells",
+   "errors":
+   [{"type": "EthLib.Execution.Network.CellProofError",
+     "codes":
+     [{"constructor": "shape", "code": null},
+      {"constructor": "proofCount", "code": 408},
+      {"constructor": "kzg", "code": 409}]},
+    {"type": "EthLib.Execution.Network.CellsError",
+     "codes":
+     [{"constructor": "maskNotSubset", "code": 401},
+      {"constructor": "notRequested", "code": 402},
+      {"constructor": "groupCount", "code": 403},
+      {"constructor": "blobCount", "code": 407},
+      {"constructor": "cellCount", "code": 404},
+      {"constructor": "cellSize", "code": 405},
+      {"constructor": "notAnswer", "code": 406}]}],
+   "error_class": "EthWireError",
+   "docstring":
+   "Whether the groups of cells of a Cells response open the commitments of their transactions.\n\nA bitmap, a commitment or a proof of the wrong size has code 0, as has a setup that does not load.\n\nAny other fault has its code: 403 to 405 for the shape, and 408 for the proof count.\n\nCode 409 marks a rejected KZG input, which may be a fault of the peer.\n\nThe index in its message is a place in the batch of the group, or that of a value in its cell."},
+  {"summary":
    "The canonical data of the message with the ID `id` and the data `data`, on a version.",
    "signature": "(version: int, id: int, data: bytes) -> bytes",
    "sequence_reader": null,

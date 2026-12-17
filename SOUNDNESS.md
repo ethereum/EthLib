@@ -4714,12 +4714,48 @@ That check follows "Cells (0x15)" in [`execution/eth.md`](https://github.com/eth
 The caller gives the number of blobs of each transaction, and the check trusts it.
 
 `CellMask.has_eq_true_iff` states which index a bitmap marks: index `i` exactly when `i < 128` and bit `i % 8` of byte `i / 8` is set, counting from the least significant bit.
-"Cells (0x15)" fixes no bit order ([devp2p#293](https://github.com/ethereum/devp2p/pull/293) proposes one), and the check reads the bitmaps only through the subset rule and the count.
+"Cells (0x15)" fixes no bit order, and EIP-8070 calls the bitmap a 128-bit number without its byte order.
+EthLib assumes the order of the SSZ form of a `Bitvector[128]`, which is also the little-endian order of that number.
+This is EthLib's reading, the same as its reading of the bitarray of `engine_getBlobsV4`, and no source fixes it yet.
+The open proposal [devp2p#293](https://github.com/ethereum/devp2p/pull/293) takes the same order; until it is merged, the order may change.
+The shape check reads the bitmaps only through the subset rule and the count, but the cell check reads bit `i` as cell index `i`, so it depends on this order.
 `CellMask.subset_eq_true_iff` states the subset rule in those marks: one bitmap is a subset of another exactly when the other marks each index that it marks.
 `CellMask.count_eq_sum` states that the count of a bitmap, the `popcount` of "Cells (0x15)", is the number of set bits of its 16 bytes.
 `CellMask.count_le_count_of_subset` states that a subset counts no more indices than the bitmap that holds it.
 Together, `checkCells_eq_ok_iff` and `CellMask.count_le_count_of_subset` give that a response that passes has no more cells for each blob than the request asks for.
-No export calls the cells check, so no test of the bindings runs it.
+No export calls the shape check, so no test of the bindings runs it.
+
+`verifyCells` (`Execution/Network/CellProofs.lean`) checks that the cells of a response open the commitments of their transactions, with the cell proofs of those transactions.
+Its bitmap is that of the response, not that of the request.
+The caller gives the commitments and the cell proofs of each transaction in the order of the response, from an elided network form that passed `validateElided`.
+The check trusts that they belong to the transaction.
+It does not repeat the shape check against the request, which takes the blob counts of the caller, so the caller runs both.
+The cell of blob `b` at the `i`-th marked index sits at place `popcount * b + i` of its group, as "Cells (0x15)" fixes.
+Its proof is proof `128 b + j` of the transaction, for its cell index `j`, as the network form of [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594) orders the cell proofs.
+`getElem?_cellOpenings` (`Execution/Proofs/Network/CellProofs.lean`) states that layout, and `verifyCellGroup_eq_ok_iff` that a group passes exactly when its counts hold, each cell is 2048 bytes, and the batch check of EIP-7594 passes on the layout.
+`verifyCells_eq_ok_true_iff` states that a response passes exactly when each group passes.
+`verifyCells_ne_proofCount_of_validateElided` states that the check reports no proof count on elided network forms that passed `validateElided`, so code 408 marks a fault of the caller, not of the peer.
+Code 409 may mark a fault of the peer.
+The batch check rejects a cell with a value of `p` or more, and a cell proof that is no point, and the peer sends both: `validateElided` does not decode the cell proofs.
+It also rejects a commitment that is no point.
+The index in its message is a place in the batch of the group, not the index of a commitment; for a cell value, it is the place of the value in its cell.
+`verifyBlobBundle_eq_of_count_eq` and `verifyBlobBundle_eq_of_full` show that with every index marked, the cell check and the check of whole blobs from Fusaka build the same commitments, cell indices and cell proofs for the batch check.
+They share that layout of the openings; the check of whole blobs computes its cells from the blobs, while the cell check takes them from the response.
+`map_val_selectedCells` (`Engine/Proofs/GetBlobs.lean`) shows that EthLib reads the bitarray of `engine_getBlobsV4` with the same bit order.
+
+`verifyCells_valid_or_root` takes the verdict to the algebra of the cells.
+Assume a well-formed setup of a secret `τ`, and scalars `c` and `w` that the points of the commitments and of the cell proofs of a transaction represent.
+Take a response that passes.
+Then each cell opens its commitment at its index with its proof.
+Otherwise some cell of that group does not open, and the challenge of the group is a root of its non-zero error polynomial.
+That polynomial and its challenge are those of `verifyCellKzgProofBatch_valid_or_root` (`Cryptography/Proofs/Kzg/CellVerifier.lean`).
+The same file bounds the probability of the root case when the hash is a random oracle, and no theorem composes that bound with a response.
+The source says that a peer that sends an invalid cell must be disconnected; EthLib gives the verdict and leaves the disconnect to the caller.
+The Python suite runs it on the pinned KZG vectors of two blobs.
+It checks cells and proofs out of place, one blob twice, an empty bitmap, no transactions and a big-endian bitmap.
+It also checks the code of each fault that the check reports.
+Codes 403, 404 and 405 mark the shape, 408 the proof count, and 0 a bitmap of 15 bytes.
+Code 409 marks a commitment that is no point, a cell proof that is no point and a cell whose first value is `2^256 - 1`.
 
 ### The slot at a time in milliseconds
 
@@ -13137,12 +13173,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 594 operations and 27 size constants.
-The Python extension calls 594 of the operations and 27 of the constants.
+Lean exports 595 operations and 27 size constants.
+The Python extension calls 595 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12430 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (248), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1502), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (123), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (900), `x25519.c` (21).
+12442 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (187), `module.c` (1503), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (123), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (901), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

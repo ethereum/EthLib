@@ -67,6 +67,24 @@ def check_pooled(version: int, request: bytes, response: bytes) -> None:
     _native.eth_check_pooled(version, request, response)
 
 
+def verify_cells(
+    mask: bytes,
+    groups: Sequence[Sequence[bytes]],
+    transactions: Sequence[tuple[Sequence[bytes], Sequence[bytes]]],
+) -> bool:
+    """Whether every group of cells of a Cells response opens the commitments of its transaction."""
+    # The mask is the bitmap of the response, and the transactions follow the order of the response.
+    # Each transaction gives its commitments and its cell proofs, 128 for each commitment.
+    # A cell that does not open returns False; any other fault raises EthWireError.
+    # Code 409 is a commitment or proof that is no point, or a cell value of p or more.
+    # The peer sends the cells and the proofs, so code 409 may be its fault.
+    return _native.eth_verify_cells(
+        mask,
+        [list(group) for group in groups],
+        [(list(commitments), list(proofs)) for commitments, proofs in transactions],
+    )
+
+
 def wire_hash(tx: bytes) -> bytes:
     """The hash of the RLP item `tx` of a transaction, as it crosses the wire."""
     return _native.eth_wire_hash(tx)
@@ -119,5 +137,6 @@ __all__ = [
     "receipts_match",
     "session",
     "snap",
+    "verify_cells",
     "wire_hash",
 ]

@@ -44,14 +44,24 @@ abbrev CellMask := Vector UInt8 16
 
 /-- Whether bit `i` of a bitmap is set: bit `i % 8` of byte `i / 8`. -/
 def CellMask.has (mask : CellMask) (i : Nat) : Bool :=
-  -- EthLib's own bit order: neither eth.md nor EIP-8070 fixes one, and the checks need none.
+  -- EIP-8070 types the bitmap as a 128-bit number.
   --
-  -- They compare two bitmaps bit by bit and count their bits, so no check depends on this order.
+  -- Neither eth.md nor EIP-8070 fixes a bit order.
+  --
+  -- EthLib assumes that of an SSZ `Bitvector[128]`, as it reads the bitarray of engine_getBlobsV4.
+  --
+  -- The open proposal devp2p#293 takes the same order; until it is merged, the order may change.
+  --
+  -- The shape check needs no order, but the cell check reads bit `i` as cell index `i`.
   if h : i / 8 < 16 then (mask[i / 8] >>> (i % 8).toUInt8) &&& 1 == 1 else false
+
+/-- The cell indices that a bitmap marks, in increasing order. -/
+def CellMask.indices (mask : CellMask) : List Nat :=
+  (List.range CELL_INDICES).filter mask.has
 
 /-- The number of cell indices that a bitmap marks. -/
 def CellMask.count (mask : CellMask) : Nat :=
-  ((List.range CELL_INDICES).filter mask.has).length
+  mask.indices.length
 
 /-- Whether every index that `a` marks, `b` marks too. -/
 def CellMask.subset (a b : CellMask) : Bool :=
@@ -77,9 +87,11 @@ inductive CellsError where
 
 /-- The stable code of an error, one per constructor, for the C exports. -/
 def CellsError.code : CellsError → UInt32
-  -- The codes start at 401, above every code of the other eth errors.
+  -- The codes start at 401, above every code of the other eth errors within `EthWireError`.
   --
   -- A new constructor takes a new code, so that each code keeps its meaning.
+  --
+  -- Codes 408 and 409 belong to the errors of the cell proofs.
   | .maskNotSubset => 401
   | .notRequested => 402
   | .groupCount .. => 403

@@ -2236,6 +2236,11 @@ def bindings : List Binding := [
   ⟨"eth_check_partial_receipts", `EthLib.Execution.Network.checkPartialReceipts,
     "(gas_limits: bytes, block_gas_limit: int, receipts: bytes) -> bool",
     [`EthLib.Execution.Network.PartialReceiptsError], some "EthWireError"⟩,
+  ⟨"eth_verify_cells", `EthLib.Execution.Network.Exports.verifyCellsExport,
+    "(mask: bytes, groups: list[list[bytes]], " ++
+      "transactions: list[tuple[list[bytes], list[bytes]]]) -> bool",
+    [`EthLib.Execution.Network.CellProofError, `EthLib.Execution.Network.CellsError],
+    some "EthWireError"⟩,
   ⟨"snap_message_decode", `EthLib.Execution.Network.Snap.Exports.decodeExport,
     "(version: int, id: int, data: bytes) -> bytes",
     [`EthLib.Execution.Network.SnapError], some "SnapError"⟩,
