@@ -18,6 +18,7 @@ Not yet released.
   `spec_dequeue` takes at most 64 requests and resets the count.
   `record_afterAdd` shows that the record of a request is its input, with the amount little-endian.
   `systemCall_dequeue` gives the system call of a block from Glamsterdam, for an input below `2^256` bytes.
+
 - In Lean and Python, a node with subscriptions answers `eth_subscribe` and `eth_unsubscribe` of execution-apis, and sends the notifications between two chain views and two lists of pool arrivals ([#6567](https://github.com/ethereum/EthLib/pull/6567)).
   `SubscriptionKind.notifications` (new, `Execution/Rpc/Subscribe.lean`) gives the data of the notifications of `newHeads`, `logs`, `newPendingTransactions` and `transactionReceipts`, from the blocks that left and entered the chain and the transactions that arrived in the pool.
   A pool arrival is a pool transaction of the txpool methods, with its sender and hash, and a full notification writes it as the object `PendingTransactionInfo` of `txpool.yaml`.
