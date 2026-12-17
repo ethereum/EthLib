@@ -12,6 +12,8 @@ A check of proofs accepts only signed statements, and a check of signatures only
 A prover proves the signatures that it is given, and it merges proofs into a proof of their claims.
 
 Each assumption has content: some checks fail it.
+
+The message of a root is the root, then four zero bytes, so two roots never share one.
 -/
 
 @[expose] public section
@@ -19,6 +21,26 @@ Each assumption has content: some checks fail it.
 namespace EthLib.Cryptography.Xmss
 
 open Base
+
+/-! ## The message of a root -/
+
+/-- The first 32 bytes of the message of a root are the root. -/
+theorem getElem_padToMessage_of_lt (root : Bytes32) {i : Nat} (lt : i < 32) :
+    (padToMessage root)[i] = root[i] := by
+  rw [padToMessage, Vector.getElem_append]
+  simp [lt]
+
+/-- The last four bytes of the message of a root are zero. -/
+theorem getElem_padToMessage_of_le (root : Bytes32) {i : Nat} (le : 32 ≤ i) (lt : i < 36) :
+    (padToMessage root)[i] = 0 := by
+  rw [padToMessage, Vector.getElem_append]
+  simp [Nat.not_lt.mpr le]
+
+/-- Two roots with one message are equal, so a signature on a message signs one root. -/
+theorem padToMessage_injective : Function.Injective padToMessage := by
+  intro root other same
+  ext i lt
+  rw [← getElem_padToMessage_of_lt root lt, ← getElem_padToMessage_of_lt other lt, same]
 
 /-! ## The assumption on the check of proofs -/
 
