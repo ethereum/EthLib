@@ -28,18 +28,21 @@ open OracleComp OracleSpec ENNReal
 def signingValues (pair : (Value × Domain) × (Value × Domain)) : Value × Value :=
   (signingValue pair.1.1 pair.1.2, signingValue pair.2.1 pair.2.2)
 
-/-- A win on the signing data of two objects is a collision of its root.
-
-The two objects with their domains differ, and both objects fit one well-formed type.
-
-Every variable-size count in them fits its 256-bit word, and the two roots agree. -/
+/-- A win on the signing data of two objects is a collision of its root. -/
 theorem wins_signingValue_iff {shape : Desc} {first second : Value}
     {firstDomain secondDomain : Domain} {firstRoot secondRoot : Except Err Bytes} :
+    -- The pair of signing data, each object with its domain, and two roots win.
     Wins (signingShape shape)
         ⟨signingValue first firstDomain, signingValue second secondDomain, firstRoot, secondRoot⟩ ↔
-      shape.wellFormed = .ok () ∧ Fits shape first ∧ Fits shape second ∧
+      -- The type is well formed.
+      shape.wellFormed = .ok () ∧
+        -- Both objects fit the type.
+        Fits shape first ∧ Fits shape second ∧
+        -- Every variable-size count in both objects fits its 256-bit word.
         CommitmentSized shape first ∧ CommitmentSized shape second ∧
+        -- The two objects with their domains differ.
         (first, firstDomain) ≠ (second, secondDomain) ∧
+        -- The two roots are computed and agree.
         ∃ root, firstRoot = .ok root ∧ secondRoot = .ok root := by
   simp only [Wins, wellFormed_signingShape_iff, fits_signingValue_iff,
     commitmentSized_signingValue_iff, ne_eq, signingValue_inj, Prod.mk.injEq]
@@ -69,13 +72,7 @@ theorem prEvent_signingRoot_le_two_pow (shape : Desc)
       Wins (signingShape shape) z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) :=
   prEvent_wins_le_two_pow _ _ budget
 
-/-- Two messages with one signing root give a win on their signing values.
-
-The roots of the outcome are computed with SHA-256, not with the oracle.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem.
-
-It needs the type of the messages to be lawful. -/
+/-- Two messages of a lawful type with one signing root give a win on their signing values. -/
 theorem wins_of_computeSigningRoot_eq {α : Type} [SszType α] [LawfulSszType α]
     {first second : α} {firstDomain secondDomain : Domain} {root : Root}
     -- Every variable-size count in both messages must fit its 256-bit word.
@@ -83,10 +80,15 @@ theorem wins_of_computeSigningRoot_eq {α : Type} [SszType α] [LawfulSszType α
     (secondSized : CommitmentSized (desc α) (toValue second))
     -- The two pairs must differ.
     (differ : (first, firstDomain) ≠ (second, secondDomain))
+    -- The signing root of the first message in its domain is `root`.
     (firstSigned : computeSigningRoot first firstDomain = .ok root)
+    -- The signing root of the second message in its domain is `root` too.
     (secondSigned : computeSigningRoot second secondDomain = .ok root) :
+    -- The signing values of the two messages, each with its domain.
     let values := signingValues ((toValue first, firstDomain), (toValue second, secondDomain))
+    -- They win, with roots computed with SHA-256, not with the oracle.
     Wins (signingShape (desc α)) ⟨values.1, values.2,
+      -- The step from SHA-256 to the oracle is the idealisation of the model, not a theorem.
       Serialization.Ssz.hashTreeRoot (signingShape (desc α)) values.1,
       Serialization.Ssz.hashTreeRoot (signingShape (desc α)) values.2⟩ := by
   -- The bound reads each pair of the adversary as its signing value.

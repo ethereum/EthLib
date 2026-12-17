@@ -651,21 +651,26 @@ theorem toNat_millisecondsToSeconds (milliseconds : UInt64) :
     (millisecondsToSeconds milliseconds).toNat = milliseconds.toNat / 1000 := by
   simp [millisecondsToSeconds, UInt64.toNat_div]
 
-/-- From Gloas, the attestation, the payload and the payload attestation fall due in that order.
-
-All three fall due within the slot.
-
-The configuration orders their basis points, and leaves room after the last for rounding. -/
+/-- From Gloas, the attestation, the payload and the payload attestation fall due in that order. -/
 theorem gloas_deadlines_ordered {fork : Fork} {attestation payload payloadAttestation : UInt64}
+    -- The fork is Gloas or later.
     (gloas : fork ≥ .glamsterdam)
+    -- The configuration puts the attestation no later than the payload, in basis points.
     (first : config.ATTESTATION_DUE_BPS_GLOAS ≤ config.PAYLOAD_DUE_BPS)
+    -- The configuration puts the payload no later than the payload attestation.
     (second : config.PAYLOAD_DUE_BPS ≤ config.PAYLOAD_ATTESTATION_DUE_BPS)
+    -- The slot leaves more than half a millisecond after the last deadline, for rounding.
     (room : 5000 <
       (10000 - config.PAYLOAD_ATTESTATION_DUE_BPS.toNat) * config.SLOT_DURATION_MS.toNat)
+    -- The three deadlines, in milliseconds, are computed.
     (attestationOk : getAttestationDueMs config fork = .ok attestation)
     (payloadOk : getPayloadDueMs config = .ok payload)
     (payloadAttestationOk : getPayloadAttestationDueMs config = .ok payloadAttestation) :
-    attestation ≤ payload ∧ payload ≤ payloadAttestation ∧
+    -- The attestation falls due no later than the payload.
+    attestation ≤ payload ∧
+      -- The payload falls due no later than the payload attestation.
+      payload ≤ payloadAttestation ∧
+      -- The payload attestation falls due within the slot.
       payloadAttestation < config.SLOT_DURATION_MS := by
   simp only [getAttestationDueMs, gloas, ↓reduceIte] at attestationOk
   exact ⟨getSlotComponentDurationMs_mono first attestationOk payloadOk,
@@ -683,16 +688,22 @@ theorem getSlotComponentDurationMs_ok_of_le {small large : UInt64} (le : small �
   refine getSlotComponentDurationMs_ok_iff.mpr ⟨fits', ?_⟩
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) fits')]
 
-/-- On mainnet and on the minimal configuration, from Gloas, three messages fall due in order.
-
-The order is the attestation, the payload, then the payload attestation, within the slot. -/
+/-- On mainnet and on the minimal configuration, from Gloas, three messages fall due in order. -/
 theorem gloas_deadlines_ordered_of_named {fork : Fork} (gloas : fork ≥ .glamsterdam)
+    -- The configuration is mainnet or minimal.
     (named : config = .mainnet ∨ config = .minimal) :
     ∃ attestation payload payloadAttestation,
+      -- The attestation deadline is computed.
       getAttestationDueMs config fork = .ok attestation ∧
+      -- The payload deadline is computed.
       getPayloadDueMs config = .ok payload ∧
+      -- The payload attestation deadline is computed.
       getPayloadAttestationDueMs config = .ok payloadAttestation ∧
-      attestation ≤ payload ∧ payload ≤ payloadAttestation ∧
+      -- The attestation falls due no later than the payload.
+      attestation ≤ payload ∧
+      -- The payload falls due no later than the payload attestation.
+      payload ≤ payloadAttestation ∧
+      -- The payload attestation falls due within the slot.
       payloadAttestation < config.SLOT_DURATION_MS := by
   have values : config.ATTESTATION_DUE_BPS_GLOAS ≤ config.PAYLOAD_DUE_BPS ∧
       config.PAYLOAD_DUE_BPS ≤ config.PAYLOAD_ATTESTATION_DUE_BPS ∧

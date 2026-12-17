@@ -315,17 +315,25 @@ structure Later (old w : Validator) : Prop where
 private theorem Later.refl (v : Validator) : Later v v :=
   ⟨rfl, fun _ => ⟨UInt64.le_refl _, .inr rfl⟩⟩
 
-/-- The withdrawable epoch of one validator over two steps.
-
-The first step keeps the exit, and the second keeps the slash. -/
+/-- The withdrawable epoch of one validator over two steps. -/
 private theorem withdrawable_trans {a b c : Validator}
+    -- If `a` has an assigned exit, the first step does not lower the withdrawable epoch.
     (one : a.exitEpoch ≠ FAR_FUTURE_EPOCH → a.withdrawableEpoch ≤ b.withdrawableEpoch ∧
+      -- Then also `b` is slashed, or the first step keeps the withdrawable epoch.
       (b.slashed = true ∨ b.withdrawableEpoch = a.withdrawableEpoch))
+    -- If `b` has an assigned exit, the second step does not lower the withdrawable epoch.
     (two : b.exitEpoch ≠ FAR_FUTURE_EPOCH → b.withdrawableEpoch ≤ c.withdrawableEpoch ∧
+      -- Then also `c` is slashed, or the second step keeps the withdrawable epoch.
       (c.slashed = true ∨ c.withdrawableEpoch = b.withdrawableEpoch))
+    -- The first step keeps an assigned exit.
     (exit : a.exitEpoch ≠ FAR_FUTURE_EPOCH → b.exitEpoch = a.exitEpoch)
-    (slashed : b.slashed = true → c.slashed = true) (far : a.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The second step keeps a set slashed flag.
+    (slashed : b.slashed = true → c.slashed = true)
+    -- The validator `a` has an assigned exit.
+    (far : a.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- Over both steps, the withdrawable epoch does not fall.
     a.withdrawableEpoch ≤ c.withdrawableEpoch ∧
+      -- And `c` is slashed, or both steps keep the withdrawable epoch.
       (c.slashed = true ∨ c.withdrawableEpoch = a.withdrawableEpoch) := by
   obtain ⟨le, moved⟩ := one far
   obtain ⟨le', moved'⟩ := two (by rw [exit far]; exact far)
@@ -572,17 +580,20 @@ private theorem lives_processConsolidationRequest {electra : .pectra ≤ fork}
   · exact lives_switchToCompoundingValidator switched
   · exact lives_queueConsolidation accepted.sourceAt accepted.sourceStays queued
 
-/-- Deposit, withdrawal and consolidation requests, in turn, keep each old validator later.
-
-They activate no new validator. -/
+/-- Deposit, withdrawal and consolidation requests, in turn, keep each old validator later. -/
 private theorem lives_requests {electra : .pectra ≤ fork} {deposits : List DepositRequest}
     {withdrawals : List WithdrawalRequest} {consolidations : List ConsolidationRequest}
     {deposited withdrawn : BeaconState preset fork}
+    -- The deposit requests take `s` to `deposited`.
     (depositsOk : deposits.foldlM (processDepositRequest · electra ·) s = .ok deposited)
+    -- The withdrawal requests take `deposited` to `withdrawn`.
     (withdrawalsOk :
       withdrawals.foldlM (processWithdrawalRequest config · electra ·) deposited = .ok withdrawn)
+    -- The consolidation requests take `withdrawn` to `t`.
     (consolidationsOk : consolidations.foldlM (processConsolidationRequest config · electra ·)
-      withdrawn = .ok t) : Lives s t := by
+      withdrawn = .ok t) :
+    -- Each old validator is kept later, and no new validator is activated.
+    Lives s t := by
   -- The deposit requests only queue, so they keep the registry.
   have deposits := foldlM_ok_rel (fun a b : BeaconState preset fork => b.validators = a.validators)
     (fun _ => rfl) (fun one two => two.trans one)
@@ -921,18 +932,27 @@ private theorem credentials_slashValidator {u w : BeaconState preset fork}
   rw [registry]
   exact getValidator_eq_ok_iff.mp laterRead
 
-/-- A slashing with the proposer as whistleblower debits the slashed validator its initial penalty.
-
-It credits the whistleblower reward to the proposer that an earlier kept state reads. -/
+/-- A slashing with the proposer as whistleblower debits the slashed validator its penalty. -/
 private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index : ValidatorIndex}
     {validator : Validator}
-    (keeps : StepKeeps r u) (inputs : PayloadInputs r u) (effective : EffectiveKept r u)
+    -- The step from `r` to `u` keeps the slot and activity, and does not shrink the registry.
+    (keeps : StepKeeps r u)
+    -- The state `u` keeps what the checks of a payload and a bid read of `r`.
+    (inputs : PayloadInputs r u)
+    -- Each validator of `r` keeps its effective balance in `u`.
+    (effective : EffectiveKept r u)
+    -- The validator at `index` in `u` is `validator`.
     (found : u.validators.data[index.toNat]? = some validator)
+    -- Slashing it with no whistleblower takes `u` to `w`.
     (computed : slashValidator config u index none = .ok w) :
+    -- The proposer that `r` reads is `proposer`.
     ∃ proposer, getBeaconProposerIndex r = .ok proposer ∧
+      -- The balances move by a credit to that proposer and a penalty of the slashed validator.
       Ledger u w ∅ ∅ 0
+        -- The proposer gains the whistleblower reward.
         (fun v => if v = proposer then validator.effectiveBalance.toNat /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0)
+        -- The slashed validator pays its initial penalty.
         (fun v => if v = index then validator.effectiveBalance.toNat /
           (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0) := by
   obtain ⟨run, final⟩ := slashValidator_ok computed
@@ -1016,22 +1036,28 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
     fresh := fun v member => absurd member (Finset.notMem_empty v)
     switched := fun v member => absurd member (Finset.notMem_empty v) }
 
-/-- A proposer slashing debits the slashed validator its initial penalty.
-
-The penalty is read at the effective balance of that validator.
-
-The slashing credits the whistleblower reward to the proposer of the slot. -/
+/-- A proposer slashing debits the slashed validator and credits the proposer of the slot. -/
 theorem ledger_processProposerSlashing {slashing : ProposerSlashing}
+    -- The proposer slashing takes `s` to `t`.
     (computed : processProposerSlashing config checks s slashing = .ok t) :
     ∃ (proposer slashed : ValidatorIndex) (validator : Validator),
+      -- The proposer of the slot is read.
       getBeaconProposerIndex s = .ok proposer ∧
-      s.validators.data[slashed.toNat]? = some validator ∧ validator.slashed = false ∧
+      -- The slashed validator is `validator` at `s`.
+      s.validators.data[slashed.toNat]? = some validator ∧
+      -- It is not slashed at `s`.
+      validator.slashed = false ∧
+      -- It is slashed at `t`.
       (∃ later, t.validators.data[slashed.toNat]? = some later ∧ later.slashed = true) ∧
+      -- The balances move by a credit to the proposer and a penalty of the slashed validator.
       Ledger s t ∅ ∅ 0
+        -- The proposer gains the whistleblower reward.
         (fun v => if v = proposer then validator.effectiveBalance.toNat /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0)
+        -- The slashed validator pays its initial penalty, read at its effective balance.
         (fun v => if v = slashed then validator.effectiveBalance.toNat /
           (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0) ∧
+      -- The slashed validator was eligible for slashing in the current epoch.
       Eligible (getCurrentEpoch s) validator := by
   obtain ⟨run, -⟩ := processProposerSlashing_steps computed
   have slashed := slashValidator_of_processProposerSlashing computed
@@ -1050,28 +1076,39 @@ theorem ledger_processProposerSlashing {slashing : ProposerSlashing}
       simp only [slashedFlag, getValidator, later, Except.map, Except.ok.injEq] at flag
       exact ⟨entry, rfl, flag⟩
 
-/-- Take a state that keeps what the proposer of an earlier state reads.
-
-From it, slashing each slashable index of a list in turn debits each slashed validator.
-
-It also credits the proposer of the earlier state. -/
+/-- Slashing each slashable index in turn debits the slashed and credits an earlier proposer. -/
 private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
+    -- The proposer that `r` reads, if any, is `chosen`.
     (chosen : ValidatorIndex)
     (choice : ∀ p, getBeaconProposerIndex r = .ok p → p = chosen) :
     ∀ (indices : List ValidatorIndex) {u w : BeaconState preset fork} {flag flag' : Bool},
-      StepKeeps r u → PayloadInputs r u → EffectiveKept r u →
+      -- The step from `r` to `u` keeps the slot and activity, and does not shrink the registry.
+      StepKeeps r u →
+      -- The state `u` keeps what the checks of a payload and a bid read of `r`.
+      PayloadInputs r u →
+      -- Each validator of `r` keeps its effective balance in `u`.
+      EffectiveKept r u →
+      -- The registries of `u` and `r` have one size.
       u.validators.data.size = r.validators.data.size →
+      -- Slashing each slashable index of the list in turn takes `u` to `w`.
       indices.foldlM (slashIfSlashable config) (u, flag) = .ok (w, flag') →
+      -- The validators slashed are `slashed`.
       ∃ slashed : Finset ValidatorIndex,
+        -- If any is slashed, `r` reads the proposer `chosen`.
         (slashed.Nonempty → getBeaconProposerIndex r = .ok chosen) ∧
+        -- Each of them is unslashed at `u` and slashed at `w`.
         (∀ v ∈ slashed, ∃ validator later, u.validators.data[v.toNat]? = some validator ∧
           validator.slashed = false ∧ w.validators.data[v.toNat]? = some later ∧
           later.slashed = true) ∧
+        -- Each of them is, at `u`, eligible for slashing in the current epoch of `r`.
         (∀ v ∈ slashed, ∃ validator, u.validators.data[v.toNat]? = some validator ∧
           Eligible (getCurrentEpoch r) validator) ∧
+        -- The balances move by these credits to `chosen` and these penalties of the slashed.
         Ledger u w ∅ ∅ 0
+          -- The proposer `chosen` gains the whistleblower rewards of the slashed validators.
           (fun v => if v = chosen then ∑ x ∈ slashed, effectiveAt ⟨fork, r⟩ x.toNat /
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0)
+          -- Each slashed validator pays its initial penalty, read at its effective balance in `r`.
           (fun v => if v ∈ slashed then effectiveAt ⟨fork, r⟩ v.toNat /
             (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0)
   | [], u, w, flag, flag', _, _, _, _, ok => by
@@ -1149,21 +1186,27 @@ private theorem ledger_foldSlashIfSlashable {r : BeaconState preset fork}
           · simp [equal]
     · exact ledger_foldSlashIfSlashable chosen choice rest keeps inputs effective size tail
 
-/-- An attester slashing slashes some validators, each not slashed before.
-
-It debits each its initial penalty and credits the whistleblower rewards to the proposer. -/
+/-- An attester slashing slashes some validators, each not slashed before. -/
 theorem ledger_processAttesterSlashing {slashing : AttesterSlashing preset fork}
+    -- The attester slashing takes `s` to `t`.
     (computed : processAttesterSlashing config checks s slashing = .ok t) :
+    -- The validators slashed are `slashed`.
     ∃ (proposer : ValidatorIndex) (slashed : Finset ValidatorIndex),
+      -- If any is slashed, the proposer of the slot is read.
       (slashed.Nonempty → getBeaconProposerIndex s = .ok proposer) ∧
+      -- Each of them is unslashed at `s` and slashed at `t`.
       (∀ v ∈ slashed, ∃ validator later, s.validators.data[v.toNat]? = some validator ∧
         validator.slashed = false ∧ t.validators.data[v.toNat]? = some later ∧
         later.slashed = true) ∧
+      -- Each of them was eligible for slashing in the current epoch.
       (∀ v ∈ slashed, ∃ validator, s.validators.data[v.toNat]? = some validator ∧
         Eligible (getCurrentEpoch s) validator) ∧
+      -- The balances move by a credit to the proposer and the penalties of the slashed.
       Ledger s t ∅ ∅ 0
+        -- The proposer gains the whistleblower rewards of the slashed validators.
         (fun v => if v = proposer then ∑ x ∈ slashed, effectiveAt ⟨fork, s⟩ x.toNat /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0)
+        -- Each slashed validator pays its initial penalty.
         (fun v => if v ∈ slashed then effectiveAt ⟨fork, s⟩ v.toNat /
           (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0) := by
   have folded := foldlM_slashIfSlashable_of_processAttesterSlashing computed
@@ -1192,15 +1235,17 @@ theorem Ledger.of_rise {other : ValidatorIndex → ℕ}
   fresh v member := absurd member (Finset.notMem_empty v)
   switched v member := absurd member (Finset.notMem_empty v)
 
-/-- Take a step that keeps the registry or appends one validator.
-
-If it moves each balance by at most a credit, it gives a ledger with only that credit. -/
+/-- A step that keeps the registry or appends one validator, and credits only, gives a ledger. -/
 private theorem Ledger.of_append {credit : ValidatorIndex → ℕ}
+    -- The step keeps the registry, or appends one validator to it.
     (validators : t.validators.data = s.validators.data ∨
       ∃ added, t.validators.data = s.validators.data.push added)
+    -- Each balance rises by at most its credit.
     (balances : ∀ v : ValidatorIndex,
       actualBalanceAt ⟨fork, t⟩ v.toNat ≤ actualBalanceAt ⟨fork, s⟩ v.toNat + credit v ∧
+      -- Each balance does not fall.
       actualBalanceAt ⟨fork, s⟩ v.toNat ≤ actualBalanceAt ⟨fork, t⟩ v.toNat) :
+    -- The balances move by that credit only.
     Ledger s t ∅ ∅ 0 credit 0 where
   up v := by have := (balances v).1; simp only [Pi.zero_apply]; omega
   down v _ _ := by have := (balances v).2; simp only [Pi.zero_apply]; omega
@@ -1493,18 +1538,21 @@ theorem ledger_depositWithdrawalRequests {electra : .pectra ≤ fork}
       exact Ledger.of_eq (congrArg (·.data) kept.2.1) (congrArg (·.data) kept.1)
   simpa only [Finset.empty_union, add_zero] using one.trans two
 
-/-- Deposit, withdrawal and consolidation requests, run in turn, move no balance but conversions.
-
-Each consolidation request converts at most one validator. -/
+/-- Deposit, withdrawal and consolidation requests, run in turn, move no balance but conversions. -/
 private theorem ledger_requests {electra : .pectra ≤ fork} {deposits : List DepositRequest}
     {withdrawals : List WithdrawalRequest} {consolidations : List ConsolidationRequest}
     {deposited withdrawn : BeaconState preset fork}
+    -- The deposit requests take `s` to `deposited`.
     (depositsOk : deposits.foldlM (processDepositRequest · electra ·) s = .ok deposited)
+    -- The withdrawal requests take `deposited` to `withdrawn`.
     (withdrawalsOk :
       withdrawals.foldlM (processWithdrawalRequest config · electra ·) deposited = .ok withdrawn)
+    -- The consolidation requests take `withdrawn` to `t`.
     (consolidationsOk : consolidations.foldlM (processConsolidationRequest config · electra ·)
       withdrawn = .ok t) :
+    -- The balances move only by the conversion of the validators `conv`.
     ∃ conv : Finset ValidatorIndex, Ledger s t ∅ conv 0 0 0 ∧
+      -- Each consolidation request converts at most one validator.
       conv.card ≤ consolidations.length := by
   have first := ledger_depositWithdrawalRequests depositsOk withdrawalsOk
   -- Each consolidation request converts at most one validator.
@@ -1637,19 +1685,20 @@ private theorem countP_validatorIndexOfPubkey_le (v : ValidatorIndex) :
         Nat.add_zero, List.filter_cons]
       split <;> (try simp only [List.length_cons]) <;> omega
 
-/-- In the fold of the sync rewards, a balance moves by at most the reward for each seat.
-
-These seats are the seats of its validator.
-
-When that validator is the proposer, the bound adds the proposer share for each signed seat. -/
+/-- In the fold of the sync rewards, a balance moves by at most the reward for each seat. -/
 private theorem foldl_syncReward_bounds (r p : ℕ) (chosen : ValidatorIndex) (j : ℕ) :
+    -- The members, each with its bit, and a starting balance `b` at position `j`.
     ∀ (members : List (ValidatorIndex × Bool)) (b : ℕ),
+      -- The balance after the fold is bounded above.
       members.foldl (fun balance member =>
           if member.2 then balance + (if member.1.toNat = j then r else 0) +
             (if chosen.toNat = j then p else 0)
           else if member.1.toNat = j then balance - r else balance) b ≤
+        -- The bound adds `r` for each seat of the validator at `j`.
         b + r * members.countP (fun m => m.1.toNat = j) +
+          -- If that validator is the proposer, it also adds `p` for each signed seat.
           (if chosen.toNat = j then p * members.countP (·.2) else 0) ∧
+      -- The balance after the fold, plus `r` for each seat of the validator, is at least `b`.
       b ≤ members.foldl (fun balance member =>
           if member.2 then balance + (if member.1.toNat = j then r else 0) +
             (if chosen.toNat = j then p else 0)
@@ -1667,22 +1716,23 @@ private theorem foldl_syncReward_bounds (r p : ℕ) (chosen : ValidatorIndex) (j
         Nat.mul_add, Nat.mul_one, Nat.add_zero] at up down ⊢ <;>
       omega
 
-/-- The sync aggregate pays each member the participant reward for each seat it signed.
-
-It charges each member for each seat it did not sign.
-
-The proposer of the slot earns its share for each signed seat, which no participant amount counts.
--/
+/-- The sync aggregate pays each member for each seat it signed, and charges it for the others. -/
 theorem ledger_processSyncAggregate {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset}
+    -- The sync aggregate takes `s` to `t`.
     (computed : processSyncAggregate config checks s altair aggregate = .ok t) :
     ∃ (proposer : ValidatorIndex) (reward : Gwei) (share : ℕ) (sync : ValidatorIndex → ℕ),
+      -- The participant reward of a seat is `reward`.
       syncParticipantReward s = .ok reward ∧
+      -- If the proposer share `share` is positive, the proposer of the slot is read.
       (0 < share → getBeaconProposerIndex s = .ok proposer) ∧
+      -- The share is at most the proposer reward of a signed seat, for each seat of the committee.
       share ≤ preset.SYNC_COMMITTEE_SIZE.toNat *
         (reward.toNat * PROPOSER_WEIGHT.toNat /
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat)) ∧
+      -- The participant amount of each validator is at most `reward` for each of its seats.
       (∀ v, sync v ≤ syncSeats t altair v.toNat * reward.toNat) ∧
+      -- Each balance moves by its participant amount, and the proposer also gains the share.
       Ledger s t ∅ ∅ sync (fun v => if v = proposer then share else 0) 0 := by
   obtain ⟨reward, proposerReward, members, chosen, rewardOk, proposerValue, membersOk, signed,
     balances⟩ := processSyncAggregate_balance computed

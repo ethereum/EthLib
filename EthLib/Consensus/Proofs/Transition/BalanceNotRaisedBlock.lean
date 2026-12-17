@@ -275,16 +275,22 @@ def BlockFixed (state after : BeaconState preset fork) : Prop :=
     after.currentSyncCommittee = state.currentSyncCommittee ∧
     after.randaoMixes = state.randaoMixes ∧ BlockScored state after
 
-/-- A step keeps the fields when it keeps each of them and the scores.
-
-It also needs the registry not to shrink. -/
-private theorem BlockFixed.of_eq (slot : after.slot = state.slot := by rfl)
+/-- A step keeps the fields if it keeps each, keeps the scores and does not shrink the registry. -/
+private theorem BlockFixed.of_eq
+    -- The slot stays.
+    (slot : after.slot = state.slot := by rfl)
+    -- The proposer lookahead stays.
     (proposerLookahead : after.proposerLookahead = state.proposerLookahead := by rfl)
+    -- The current sync committee stays.
     (currentSyncCommittee : after.currentSyncCommittee = state.currentSyncCommittee := by rfl)
+    -- The RANDAO mixes stay.
     (randaoMixes : after.randaoMixes = state.randaoMixes := by rfl)
+    -- The registry does not shrink.
     (grows : state.validators.data.size ≤ after.validators.data.size := by
       exact Nat.le_refl _)
+    -- The inactivity scores stay.
     (scores : after.inactivityScores = state.inactivityScores := by rfl) :
+    -- The step keeps the fields, and each earlier position keeps its score.
     BlockFixed state after :=
   ⟨slot, proposerLookahead, currentSyncCommittee, randaoMixes, grows,
     fun i _ => ScoreKept.of_scores scores i⟩
@@ -331,13 +337,21 @@ private def FixedZ (state after : BeaconState preset fork) : Prop :=
   BlockFixed state after ∧ ScoreZero state after
 
 /-- A step keeps the fields when it keeps each of them and the scores. -/
-private theorem FixedZ.of_eq (slot : after.slot = state.slot := by rfl)
+private theorem FixedZ.of_eq
+    -- The slot stays.
+    (slot : after.slot = state.slot := by rfl)
+    -- The proposer lookahead stays.
     (proposerLookahead : after.proposerLookahead = state.proposerLookahead := by rfl)
+    -- The current sync committee stays.
     (currentSyncCommittee : after.currentSyncCommittee = state.currentSyncCommittee := by rfl)
+    -- The RANDAO mixes stay.
     (randaoMixes : after.randaoMixes = state.randaoMixes := by rfl)
+    -- The registry does not shrink.
     (grows : state.validators.data.size ≤ after.validators.data.size := by
       exact Nat.le_refl _)
+    -- The inactivity scores stay.
     (scores : after.inactivityScores = state.inactivityScores := by rfl) :
+    -- The step keeps the fields, and writes a score only as a zero.
     FixedZ state after :=
   ⟨BlockFixed.of_eq slot proposerLookahead currentSyncCommittee randaoMixes grows scores,
     ScoreZero.of_scores scores⟩
@@ -894,12 +908,18 @@ private theorem kept_processExecutionRequests {body : BeaconBlockBody preset for
 /-- The operations keep a balance other than the proposer's, whose key no deposit carries. -/
 private theorem kept_processOperations {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     {proposer : ValidatorIndex} {index : Nat} {validator : Validator}
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The operations take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after)
+    -- The proposer is read, and is not at `index`.
     (read : getBeaconProposerIndex state = .ok proposer) (other : proposer.toNat ≠ index)
+    -- The validator at `index` is `validator`.
     (found : state.validators.data[index]? = some validator)
+    -- Before Heze, no deposit of the block carries the key of the validator.
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
+    -- The balance at `index` does not rise, and what the proposer reads and the keys stay.
     Kept index state after := by
   -- Each state the operations pass through has the proposer and the key of the state before.
   have reads {u : BeaconState preset fork} (held : Kept index state u) :
@@ -1114,13 +1134,18 @@ private theorem kept_processEth1Data {before : fork < .hegota} {body : BeaconBlo
 
 /-- Sync rewards: no rise without a signer or paid proposer there, no fall without a non-signer. -/
 theorem syncRewards_bounds {reward proposerReward index : Nat} {chosen : ValidatorIndex} :
+    -- The members, each with its bit, and a starting balance.
     ∀ (members : List (ValidatorIndex × Bool)) (balance : Nat),
+      -- Assume no signer is at `index`, nor the chosen proposer while any member signs.
       ((∀ member ∈ members, member.2 = true → member.1.toNat ≠ index ∧ chosen.toNat ≠ index) →
+        -- Then the balance after the rewards and penalties of the members does not rise.
         members.foldl (fun balance member =>
           if member.2 then balance + (if member.1.toNat = index then reward else 0) +
             (if chosen.toNat = index then proposerReward else 0)
           else if member.1.toNat = index then balance - reward else balance) balance ≤ balance) ∧
+      -- Assume no member without its bit is at `index`.
       ((∀ member ∈ members, member.2 = false → member.1.toNat ≠ index) →
+        -- Then the balance after the rewards and penalties of the members does not fall.
         balance ≤ members.foldl (fun balance member =>
           if member.2 then balance + (if member.1.toNat = index then reward else 0) +
             (if chosen.toNat = index then proposerReward else 0)
@@ -1217,12 +1242,17 @@ theorem signers_elsewhere_of_unseated {n : Nat}
 private theorem down_processSyncAggregate {altair : .altair ≤ fork}
     {aggregate : SyncAggregate preset} {proposer : ValidatorIndex} {index : Nat}
     {validator : Validator}
+    -- The sync aggregate takes `state` to `after`.
     (computed : processSyncAggregate config checks state altair aggregate = .ok after)
+    -- The proposer is read, and is not at `index`.
     (read : getBeaconProposerIndex state = .ok proposer) (other : proposer.toNat ≠ index)
+    -- The validator at `index` is `validator`.
     (found : state.validators.data[index]? = some validator)
+    -- No member with a set bit has the key of the validator.
     (unsigned : ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
       aggregate.syncCommitteeBits.bits.toArray).toList,
       member.2 = true → member.1 ≠ validator.pubkey) :
+    -- The balance at `index` stays present and does not rise.
     BalanceDown index state after := by
   obtain ⟨_, _, members, chosen, -, -, membersOk, chosenOk, balances⟩ :=
     processSyncAggregate_balance computed
@@ -1245,26 +1275,32 @@ private theorem BalanceDown.balanceNotRaised {index : Nat} (down : BalanceDown i
   subst atFinal
   exact ⟨_, Array.getElem?_eq_getElem held, low⟩
 
-/-- A block keeps the balance of a validator that it does not credit, and does not raise it.
-
-The balance does not rise over each part of the block.
-
-The parts are the payload of the parent, the operations, and the rest of the block. -/
+/-- A block keeps and does not raise the balance of a validator it does not credit, in each part. -/
 theorem down_processBlock_parts
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) {index : Nat}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- The proposer of the block is not at `index`.
     (notProposer : block.proposerIndex.toNat ≠ index)
+    -- From Altair, no member with a set bit has the key of the validator.
     (unsigned : ∀ altair : .altair ≤ fork,
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
+    -- Before Heze, no deposit of the block carries the key of the validator.
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
+    -- The block runs in parts, and gives `after`.
     ∃ run : BlockRun config checks engine state block, after = run.result ∧
+      -- The balance stays present and does not rise over the payload of the parent.
       BalanceDown index state run.input.parented ∧
+      -- The balance stays present and does not rise over the operations.
       BalanceDown index run.input.parented run.operated ∧
+      -- The balance stays present and does not rise over the rest of the block.
       BalanceDown index run.operated after := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   refine ⟨run, rfl, ?_⟩
@@ -1314,17 +1350,24 @@ theorem down_processBlock_parts
 
 /-- A block keeps the balance of a validator that it does not credit, and does not raise it. -/
 private theorem down_processBlock
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) {index : Nat}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- The proposer of the block is not at `index`.
     (notProposer : block.proposerIndex.toNat ≠ index)
+    -- From Altair, no member with a set bit has the key of the validator.
     (unsigned : ∀ altair : .altair ≤ fork,
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
+    -- Before Heze, no deposit of the block carries the key of the validator.
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
+    -- The balance at `index` stays present and does not rise.
     BalanceDown index state after := by
   obtain ⟨_, rfl, paid, kept, synced⟩ :=
     down_processBlock_parts apart computed found notProposer unsigned undeposited
@@ -1377,22 +1420,28 @@ theorem balanceNotRaised_processBlock
   -- Every other step of a block lowers a balance or keeps it, at every fork.
   (down_processBlock apart computed found notProposer unsigned undeposited).balanceNotRaised held
 
-/-- A block keeps a balance at the position of a validator that it does not credit.
-
-The hypotheses are the ones under which the block raises no balance of that validator. -/
+/-- A block keeps a balance at the position of a validator that it does not credit. -/
 theorem balance_lt_size_processBlock
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) {index : Nat}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- The position holds a balance before the block.
     (held : index < state.balances.data.size)
+    -- The proposer of the block is not at `index`.
     (notProposer : block.proposerIndex.toNat ≠ index)
+    -- From Altair, no member with a set bit has the key of the validator.
     (unsigned : ∀ altair : .altair ≤ fork,
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
+    -- Before Heze, no deposit of the block carries the key of the validator.
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
+    -- The position holds a balance after the block.
     index < after.balances.data.size := by
   obtain ⟨later, atLater, -⟩ :=
     down_processBlock apart computed found notProposer unsigned undeposited _
@@ -1656,20 +1705,24 @@ theorem slashValidator_slot_proposer {slashedIndex : ValidatorIndex}
   have steady := steady_slashValidator computed
   ⟨steady.1.1, Steady.proposer apart steady⟩
 
-/-- A slashing with no whistleblower pays the proposer of the slot the whole whistleblower reward.
-
-The slashed validator must be another one.
-
-The mixes must span more than the seed lookahead plus two epochs. -/
+/-- A slashing with no whistleblower pays the proposer the whole whistleblower reward. -/
 theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
     {validator : Validator} {balance : Gwei}
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Slashing the validator at `slashedIndex`, with no whistleblower, takes `state` to `after`.
     (computed : slashValidator config state slashedIndex none = .ok after)
+    -- The proposer of the slot is read.
     (read : getBeaconProposerIndex state = .ok proposer)
+    -- The slashed validator is `validator`.
     (found : getValidator state slashedIndex = .ok validator)
+    -- The slashed validator is not the proposer.
     (other : slashedIndex.toNat ≠ proposer.toNat)
+    -- The balance of the proposer before is `balance`.
     (held : state.balances.data[proposer.toNat]? = some balance) :
+    -- The balance of the proposer after is `paid`.
     ∃ paid, after.balances.data[proposer.toNat]? = some paid ∧
+      -- It is the balance before plus the whole whistleblower reward.
       paid.toNat = balance.toNat + (whistleblowerReward preset fork validator).toNat := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The slashing reads the proposer of the slot, since the steps after that read keep it.

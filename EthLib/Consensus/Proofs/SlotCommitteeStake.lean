@@ -26,17 +26,16 @@ open Base Models DirectSafety DirectSafety.Apriori
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- The committees of a slot hold at most the active count over the slots of an epoch, plus one.
-
-The count is that of the active validators in the epoch of the slot.
-
-The committees are read in turn, one for each index below the count of the slot. -/
+/-- The committees of a slot hold at most the active count over the slots of an epoch, plus one. -/
 theorem sum_size_le_of_mapM_getBeaconCommittee {fork : Base.Fork}
     {state : BeaconState preset fork} {slot : Slot} {committees : List (Array ValidatorIndex)}
+    -- The committees are read in turn, one for each index below the count of the slot.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee state slot position.toUInt64) = .ok committees) :
+    -- Their sizes add up to at most a bound.
     (committees.map Array.size).sum ≤
+      -- The bound is the active count in the epoch of the slot, over the slots of an epoch, plus 1.
       (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 := by
   set active := (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length
@@ -95,8 +94,13 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     (shared : Run config checks g x) (tail : Run config checks x w)
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset meets the parameters of the a priori drift.
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- With the Gloas flag off, `w` is before Gloas.
     (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
     -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
@@ -165,56 +169,54 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     (fun i member => activeBefore i (Finset.mem_sdiff.mp member).1) noSlashing
     (margin _ inside counted)
 
-/-- Honest validators outside the committees of one slot keep two thirds at a later state.
-
-A run from a genesis state `g` reaches `x`, and a branch continues it to `w`, before Gloas.
-
-The preset meets the parameters of the a priori drift, and its guard holds at `x` and `high`.
-
-The epoch of `w` is at most `high + 1`.
-
-Each honest validator is active at `x`, and active and unslashed at `w`.
-
-Every validator active and slashed at `w` was slashed at `x`.
-
-The epoch of the slot is at most the largest seed lookahead after the current epoch of `x`.
-
-The committees of the slot are read at `w`.
-
-Take any set of validators active at `x` in the epoch of the slot.
-
-The set may hold at most their count over the slots of an epoch, plus one.
-
-At `x`, three times the honest stake outside it covers twice the active stake and the margin.
-
-Then at `w`, without the members of those committees, three times the honest stake is enough. -/
+/-- Honest validators outside the committees of one slot keep two thirds at a later state. -/
 theorem quorum_without_slot_of_stakeMargin {g x w : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
     (genesis : Genesis (config := config) (checks := checks) g)
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset meets the parameters of the a priori drift.
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `w` is before Gloas.
     (early : w.fork < .glamsterdam) {high : ℕ}
+    -- The epoch of `w` is at most `high + 1`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
+    -- The guard of the drift holds at `x` and `high`.
     (guard : aprioriGuardAt config x high) {honest : Finset ValidatorIndex}
+    -- Each honest validator is active at `w`.
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
+    -- Each honest validator is unslashed at `w`.
     (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- Each honest validator is active at `x`.
     (activeBefore : ∀ i ∈ honest, i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state))
+    -- Every validator active and slashed at `w` was slashed at `x`.
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
       (w.state.validators.data[i.toNat]?).map (·.slashed) = some true →
         (x.state.validators.data[i.toNat]?).map (·.slashed) = some true)
+    -- The epoch of the slot is at most the largest seed lookahead after the current epoch of `x`.
     {slot : Slot} (fixed : computeEpochAtSlot preset slot ≤ activityFixedEpoch x.state)
     {committees : List (Array ValidatorIndex)}
+    -- The committees of the slot are read at `w`, one for each index below the count of the slot.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot w.state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee w.state slot position.toUInt64) = .ok committees)
+    -- Take any set of validators active at `x` in the epoch of the slot.
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
+      -- The set holds at most their count over the slots of an epoch, plus one.
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 →
+      -- At `x`, three times the honest stake outside it covers twice the active stake and margin.
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         stakeMargin config x high ≤
       3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded)) :
+    -- At `w`, twice the active stake is at most three times honest stake outside the committees.
     2 * stake (fun i => balanceAt w.state i.toNat)
         (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
       3 * stake (fun i => balanceAt w.state i.toNat)
@@ -231,8 +233,13 @@ theorem quorum_without_slot_of_forkStakeMargin {g x w : ForkedBeaconState preset
     (shared : Run config checks g x) (tail : Run config checks x w)
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset meets the parameters of the a priori drift.
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
     --
     -- Then no index carries the flag of a builder index.
