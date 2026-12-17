@@ -353,9 +353,15 @@ private theorem balanceSum_eq_of_data {fork post : Fork} {state : BeaconState pr
 variable {start : RunStart} {budget elapsed : Nat}
 
 /-- A state with no more effective balance than another keeps the bound on them. -/
-private theorem RunBounded.effective_of_le {fork post : Fork} {state : BeaconState preset fork}
-    {after : BeaconState preset post} (holds : RunBounded config start budget elapsed state)
+private theorem RunBounded.effective_of_le
+    -- Two states, at two forks.
+    {fork post : Fork} {state : BeaconState preset fork}
+    {after : BeaconState preset post}
+    -- The first state keeps the bounds of the run.
+    (holds : RunBounded config start budget elapsed state)
+    -- The second has no more effective balance than the first.
     (le : effectiveBalanceSum after ≤ effectiveBalanceSum state) :
+    -- The effective balances of the second stay within their start or the hysteresis ratio.
     effectiveBalanceSum after ≤ start.effective ∨
       effectiveBalanceSum after *
           (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
@@ -363,22 +369,33 @@ private theorem RunBounded.effective_of_le {fork post : Fork} {state : BeaconSta
           preset.HYSTERESIS_QUOTIENT.toNat :=
   holds.effective.imp le.trans (Nat.le_trans (Nat.mul_le_mul_right _ le))
 
-/-- An upgrade before Electra keeps the bounds when it carries what they read.
-
-The inactivity scores and historical summaries it starts must be within their bounds. -/
-private theorem RunBounded.of_early {fork post : Fork} {state : BeaconState preset fork}
-    {after : BeaconState preset post} (holds : RunBounded config start budget elapsed state)
+/-- An upgrade before Electra keeps the bounds when it carries what they read. -/
+private theorem RunBounded.of_early
+    -- The state before the upgrade and the state after it, at two forks.
+    {fork post : Fork} {state : BeaconState preset fork}
+    {after : BeaconState preset post}
+    -- The state before keeps the bounds of the run.
+    (holds : RunBounded config start budget elapsed state)
+    -- The fork after is before Electra and not before the fork before.
     (early : post < .pectra) (forward : fork ≤ post)
+    -- The effective balances do not grow.
     (effective : effectiveBalanceSum after ≤ effectiveBalanceSum state)
+    -- The registry load after, counted twice before Electra, is within the bound at the start.
     (load : registryLoadFactor post * registryLoad after ≤ start.load)
+    -- The registry and the balances stay.
     (validators : after.validators.data = state.validators.data)
     (balances : after.balances.data = state.balances.data)
+    -- From Altair, the inactivity scores after are within their bound.
     (scores : ∀ altair : .altair ≤ post, ∀ score ∈ (after.inactivityScores altair).data,
       score.toNat ≤ start.scores + config.INACTIVITY_SCORE_BIAS.toNat * elapsed)
+    -- The historical roots stay.
     (roots : after.historicalRoots = state.historicalRoots)
+    -- From Capella, the historical summaries after are within their bound.
     (summaries : ∀ capella : .shapella ≤ post,
       (after.historicalSummaries capella).data.size ≤ start.history + elapsed)
+    -- The slashed balances stay.
     (slashings : after.slashings = state.slashings) :
+    -- The state after keeps the bounds of the run.
     RunBounded config start budget elapsed after := by
   have notElectra : ¬ Fork.pectra ≤ post := Nat.not_le_of_lt early
   refine ⟨?_, holds.effective_of_le effective, load, scores, ?_,
@@ -393,31 +410,47 @@ private theorem RunBounded.of_early {fork post : Fork} {state : BeaconState pres
   · rw [validators]
     exact holds.exits
 
-/-- An upgrade from Electra keeps the bounds when it carries what they read.
-
-It may lower the supply. -/
-private theorem RunBounded.of_carried {fork post : Fork} {state : BeaconState preset fork}
-    {after : BeaconState preset post} (holds : RunBounded config start budget elapsed state)
+/-- An upgrade from Electra keeps the bounds when it carries what they read. -/
+private theorem RunBounded.of_carried
+    -- The state before the upgrade and the state after it, at two forks.
+    {fork post : Fork} {state : BeaconState preset fork}
+    {after : BeaconState preset post}
+    -- The state before keeps the bounds of the run.
+    (holds : RunBounded config start budget elapsed state)
+    -- The fork before is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The balances plus the pending deposits do not grow, so the upgrade may lower the supply.
     (supply : balanceSum after + pendingDepositSum after ≤
       balanceSum state + pendingDepositSum state)
+    -- The effective balances do not grow.
     (effective : effectiveBalanceSum after ≤ effectiveBalanceSum state)
+    -- The registry load after, counted twice before Electra, is within the bound at the start.
     (load : registryLoadFactor post * registryLoad after ≤ start.load)
+    -- The registry stays.
     (validators : after.validators.data = state.validators.data)
+    -- The inactivity scores stay.
     (scores : ∀ (later : .altair ≤ post) (earlier : .altair ≤ fork),
       (after.inactivityScores later).data = (state.inactivityScores earlier).data)
+    -- The historical roots stay.
     (roots : after.historicalRoots = state.historicalRoots)
+    -- The historical summaries stay.
     (summaries : ∀ (later : .shapella ≤ post) (earlier : .shapella ≤ fork),
       (after.historicalSummaries later).data = (state.historicalSummaries earlier).data)
+    -- The deposit churn carried to the next epoch stays.
     (depositChurn : ∀ (later : .pectra ≤ post) (earlier : .pectra ≤ fork),
       after.depositBalanceToConsume later = state.depositBalanceToConsume earlier)
+    -- The exit churn carried to the next epoch stays.
     (exitChurn : ∀ (later : .pectra ≤ post) (earlier : .pectra ≤ fork),
       after.exitBalanceToConsume later = state.exitBalanceToConsume earlier)
+    -- The end of the exit queue stays.
     (queue : ∀ (later : .pectra ≤ post) (earlier : .pectra ≤ fork),
       after.earliestExitEpoch later = state.earliestExitEpoch earlier)
+    -- The end of the consolidation queue stays.
     (consolidations : ∀ (later : .pectra ≤ post) (earlier : .pectra ≤ fork),
       after.earliestConsolidationEpoch later = state.earliestConsolidationEpoch earlier)
+    -- The slashed balances stay.
     (slashings : after.slashings = state.slashings) :
+    -- The state after keeps the bounds of the run.
     RunBounded config start budget elapsed after := by
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) electra
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) electra
@@ -476,14 +509,24 @@ private theorem RunBounded.of_carryFields {fork post : Fork} {pre : BeaconState 
       exact Nat.zero_le _
 
 /-- The upgrade to Electra keeps the bounds, under the conditions of one upgrade. -/
-private theorem RunBounded.of_upgradeToElectra {pre : BeaconState preset .dencun}
-    {after : BeaconState preset .pectra} (holds : RunBounded config start budget elapsed pre)
+private theorem RunBounded.of_upgradeToElectra
+    -- A Deneb state and an Electra state.
+    {pre : BeaconState preset .dencun}
+    {after : BeaconState preset .pectra}
+    -- The Deneb state keeps the bounds of the run.
+    (holds : RunBounded config start budget elapsed pre)
+    -- The budget covers the sum of the effective balances.
     (budgeted : effectiveBalanceSum pre ≤ budget)
+    -- The current epoch plus one plus the longest seed lookahead is at most the exit ceiling.
     (first : (getCurrentEpoch pre).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)
+    -- The effective balances do not grow.
     (effective : effectiveBalanceSum after ≤ effectiveBalanceSum pre)
+    -- The registry load after is within the bound at the start.
     (load : registryLoadFactor .pectra * registryLoad after ≤ start.load)
+    -- The upgrade to Electra takes `pre` to `after`.
     (computed : upgradeToElectra config pre = .ok after) :
+    -- The Electra state keeps the bounds of the run.
     RunBounded config start budget elapsed after := by
   obtain ⟨supply, exits, scores, roots, summaries, depositChurn, exitChurn, queue, consolidations,
     slashings⟩ := upgradeToElectra_bounds computed
@@ -540,22 +583,25 @@ private theorem RunBounded.of_upgradeToGloas {pre : BeaconState preset .fusaka}
     (fun _ _ => rfl) rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
     (fun _ _ => rfl) rfl
 
-/-- An upgrade keeps the bounds of a run, with the same number of epochs.
-
-The budget must cover the sum of the effective balances.
-
-The current epoch plus one plus the seed lookahead must be at most the exit ceiling.
-
-The upgrade to Electra needs both, to bound the exit churn and the end of the exit queue. -/
-theorem RunBounded.of_upgradeNext {start : RunStart} {budget elapsed : Nat}
+/-- An upgrade keeps the bounds of a run, with the same number of epochs. -/
+theorem RunBounded.of_upgradeNext
+    -- The bounds at the start, a budget and the epochs passed.
+    {start : RunStart} {budget elapsed : Nat}
+    -- The state before the upgrade, and the state after it, at a later fork.
     {pre : ForkedBeaconState preset}
     {next : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    -- The state before keeps the bounds of the run.
     (holds : RunBounded config start budget elapsed pre.state)
+    -- The budget covers the sum of the effective balances.
     (budgeted : effectiveBalanceSum pre.state ≤ budget)
+    -- The current epoch plus one plus the longest seed lookahead is at most the exit ceiling.
     (first : (getCurrentEpoch pre.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)
+    -- The upgrade takes `pre` to `next`.
     (computed : upgradeNext config checks pre = .ok next) :
+    -- The state after keeps the bounds of the run.
     RunBounded config start budget elapsed next.val.state := by
+  -- The upgrade to Electra needs the last two, to bound the exit churn and the exit queue.
   have effective := upgradeNext_effectiveBalanceSum_le computed
   have load := (upgradeNext_weightedRegistryLoad_le computed).trans holds.load
   obtain ⟨fork, state⟩ := pre
@@ -600,16 +646,22 @@ theorem RunBounded.of_upgradeNext {start : RunStart} {budget elapsed : Nat}
       (fun _ _ => rfl) rfl
   all_goals simp only [upgradeNext] at computed; cases computed
 
-/-- The upgrades due at a slot keep the bounds of a run, with the same number of epochs.
-
-The conditions are those of one upgrade, on the state before the upgrades. -/
-theorem RunBounded.of_processUpgrades {start : RunStart} {budget elapsed : Nat}
+/-- The upgrades due at a slot keep the bounds of a run, with the same number of epochs. -/
+theorem RunBounded.of_processUpgrades
+    -- The bounds at the start, a budget and the epochs passed.
+    {start : RunStart} {budget elapsed : Nat}
+    -- The state before the upgrades and the state after them.
     {forked after : ForkedBeaconState preset}
+    -- The state before keeps the bounds of the run.
     (holds : RunBounded config start budget elapsed forked.state)
+    -- The conditions of one upgrade on the state before: the budget covers its effective balances.
     (budgeted : effectiveBalanceSum forked.state ≤ budget)
+    -- The current epoch plus one plus the longest seed lookahead is at most the exit ceiling.
     (first : (getCurrentEpoch forked.state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤
       start.ceilingAt preset budget elapsed)
+    -- The upgrades due at the slot take `forked` to `after`.
     (computed : processUpgrades config checks forked = .ok after) :
+    -- The state after keeps the bounds of the run.
     RunBounded config start budget elapsed after.state := by
   -- Each upgrade keeps the slot and lowers the effective balances, so the conditions carry.
   refine (processUpgrades_induction

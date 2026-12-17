@@ -320,19 +320,22 @@ theorem Run.contains_append_right_of_le_epoch {g x y u v : ForkedBeaconState pre
 
 namespace DirectSafety.Apriori.Internal
 
-/-- A segment of a run that starts in an epoch either stays in it or ends it with one slot.
-
-Every step of the segment `mid` starts at the epoch of its start `m`.
-
-If the segment leaves the epoch, its last step is the slot that ends it, after an inner run. -/
-theorem segment_slot_cases {m n : ForkedBeaconState preset} (mid : Run config checks m n)
+/-- A segment of a run that starts in an epoch either stays in it or ends it with one slot. -/
+theorem segment_slot_cases
+    -- The segment `mid`, a run from `m` to `n`.
+    {m n : ForkedBeaconState preset} (mid : Run config checks m n)
+    -- Every step of the segment starts at the epoch of `m`.
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state) :
+    -- Either the segment ends in the epoch of `m`.
     getCurrentEpoch n.state = getCurrentEpoch m.state ∨
+      -- Or it is an inner run to some `u`, then the slot step from `u` to `n`.
       ∃ (u : ForkedBeaconState preset) (inner : Run config checks m u)
         (boundary : advanceSlotAcross config checks u = .ok n),
         mid = inner.snoc (.slot boundary) ∧
+        -- That slot starts in the epoch of `m`.
         getCurrentEpoch u.state = getCurrentEpoch m.state ∧
+        -- And it ends in a later epoch.
         getCurrentEpoch u.state < getCurrentEpoch n.state := by
   by_cases same : getCurrentEpoch n.state = getCurrentEpoch m.state
   · exact .inl same
@@ -430,10 +433,10 @@ theorem Run.exists_of_mem_stepList {γ : Type}
       exact ⟨x, y, earlierStep, .earlier contained step, inStep⟩
     · exact ⟨_, _, step, .last pre step, last⟩
 
-/-- Each value of a run's list has a property, when `f` gives no value at a slot.
-
-This holds when each value that `f` gives at a block has it. -/
-theorem Run.of_mem_stepList {γ : Type}
+/-- Each value of a run's list has a property, when `f` gives no value at a slot. -/
+theorem Run.of_mem_stepList
+    -- A type of values, a list `f` of values for each step, and a property `P` of values.
+    {γ : Type}
     (f : ∀ {x y : ForkedBeaconState preset}, Step config checks x y → List γ) {P : γ → Prop}
     -- Assume that `f` gives no value at a slot.
     (slot : ∀ {x y : ForkedBeaconState preset} (ok : advanceSlotAcross config checks x = .ok y),
@@ -444,8 +447,12 @@ theorem Run.of_mem_stepList {γ : Type}
       (due : upgradeDue config ⟨fork, before⟩ = false)
       (ok : applySignedBlock config checks engine before signed true = .ok after),
       ∀ value ∈ f (.block engine signed due ok), P value)
+    -- A run and a value.
     {first last : ForkedBeaconState preset} {run : Run config checks first last} {value : γ}
-    (member : value ∈ run.stepList f) : P value := by
+    -- The value is in the list of the run.
+    (member : value ∈ run.stepList f) :
+    -- The value has the property.
+    P value := by
   obtain ⟨_, _, step, -, inStep⟩ := Run.exists_of_mem_stepList f member
   cases step with
   | slot ok => simp [slot ok] at inStep
@@ -476,19 +483,23 @@ theorem Run.length_stepList_le {γ : Type}
       simp only [Run.stepList, Run.blockCount, List.length_append, Nat.add_mul, Nat.one_mul]
       omega
 
-/-- A run of empty slots, when the last of them stays before the next fork.
-
-The run has no block step.
-
-It contains the slot step from each state on the way, so an epoch call can name it. -/
-private theorem run_of_advanceSlots {fork : Fork} (count : Nat)
+/-- A run of empty slots, when the last of them stays before the next fork. -/
+private theorem run_of_advanceSlots
+    -- A fork and a count of slots.
+    {fork : Fork} (count : Nat)
+    -- The states before and after the slots.
     {state after : BeaconState preset fork}
+    -- The empty slots take `state` to `after`.
     (advanced : advanceSlots config checks count state = .ok after)
+    -- The slot of `after` is before the first slot of the next fork, if any.
     (before : ∀ next ∈ config.nextConsensusFork fork,
       after.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    -- There is a run from `state` to `after`, and it has no block step.
     ∃ run : Run config checks ⟨fork, state⟩ ⟨fork, after⟩, run.blockCount = 0 ∧
+      -- For each state `mid` that the first `k < count` slots reach.
       ∀ k < count, ∀ {mid : BeaconState preset fork},
         advanceSlots config checks k state = .ok mid →
+        -- The run contains the slot step from `mid`, so an epoch call can name it.
         ∃ (stepped : ForkedBeaconState preset)
           (across : advanceSlotAcross config checks ⟨fork, mid⟩ = .ok stepped),
           run.Contains (.slot across) := by
@@ -543,22 +554,30 @@ theorem run_of_advanceSlotsAcross :
     (fun _ => ⟨.nil⟩) (fun ⟨head⟩ ⟨tail⟩ => ⟨head.append tail⟩)
     (fun ok => ⟨Run.nil.snoc (.slot ok)⟩)
 
-/-- The slots up to a block and the block, when its slot is before the next fork.
-
-The slots form a run with no block step, to the state that the block applies to.
-
-No upgrade is due at that state, so the block is one step of a run after them. -/
-theorem run_of_stateTransition {fork : Fork} {state after : BeaconState preset fork}
+/-- The slots up to a block and the block, when its slot is before the next fork. -/
+theorem run_of_stateTransition
+    -- A fork, and the states before and after the transition.
+    {fork : Fork} {state after : BeaconState preset fork}
+    -- An execution engine and a signed block.
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- The transition with the block takes `state` to `after`.
     (transitioned : stateTransition config checks engine state signed true = .ok after)
+    -- The slot of the block is before the first slot of the next fork, if any.
     (before : ∀ next ∈ config.nextConsensusFork fork,
       signed.message.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    ∃ (advanced : BeaconState preset fork) (slots : Run config checks ⟨fork, state⟩
-      ⟨fork, advanced⟩) (_ : upgradeDue config ⟨fork, advanced⟩ = false)
+    -- The slots form a run to the state `advanced` that the block applies to.
+    ∃ (advanced : BeaconState preset fork)
+      (slots : Run config checks ⟨fork, state⟩ ⟨fork, advanced⟩)
+      -- No upgrade is due there, so the block is one step of a run after them.
+      (_ : upgradeDue config ⟨fork, advanced⟩ = false)
+      -- The signed block takes `advanced` to `after`.
       (_ : applySignedBlock config checks engine advanced signed true = .ok after),
+      -- The run of the slots has no block step.
       slots.blockCount = 0 ∧
+      -- For each state `mid` that the first `k` slots reach, with `k` below the slot gap.
       ∀ k < signed.message.slot.toNat - state.slot.toNat, ∀ {mid : BeaconState preset fork},
         advanceSlots config checks k state = .ok mid →
+        -- The run contains the slot step from `mid`.
         ∃ (stepped : ForkedBeaconState preset)
           (across : advanceSlotAcross config checks ⟨fork, mid⟩ = .ok stepped),
           slots.Contains (.slot across) := by
@@ -653,22 +672,32 @@ private theorem epoch_same_or_not_start {period earlier later : Nat} (le : earli
   · exact .inr start
 
 /-- Induct over a run inside one period of epochs, with the run so far. -/
-theorem Run.induction_of_same_period {x : ForkedBeaconState preset} (period : Epoch)
+theorem Run.induction_of_same_period
+    -- The start `x` of the runs, and the length of a period in epochs.
+    {x : ForkedBeaconState preset} (period : Epoch)
+    -- The property of a run from `x` to its end.
     (motive : (z : ForkedBeaconState preset) → Run config checks x z → Prop)
+    -- It holds of the empty run.
     (start : motive x .nil)
+    -- It goes from a run to that run followed by a block.
     (blockStep : ∀ {f : Fork} {s t : BeaconState preset f} (engine : ExecutionEngine preset f)
       (signed : SignedBeaconBlock preset f) (due : upgradeDue config ⟨f, s⟩ = false)
       (ok : applySignedBlock config checks engine s signed true = .ok t)
       (pre : Run config checks x ⟨f, s⟩), motive ⟨f, s⟩ pre →
         motive ⟨f, t⟩ (pre.snoc (.block engine signed due ok)))
+    -- It goes from a run to that run followed by a slot.
     (slotStep : ∀ {middle last : ForkedBeaconState preset} (pre : Run config checks x middle)
       (ok : advanceSlotAcross config checks middle = .ok last),
+      -- The slot stays in its epoch, or it reaches an epoch that does not start a period.
       (getCurrentEpoch last.state = getCurrentEpoch middle.state ∨
         getCurrentEpoch last.state % period ≠ 0) →
       motive middle pre → motive last (pre.snoc (.slot ok)))
+    -- A run `tail` from `x` to `y`.
     {y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- Its end is in the same period as its start, with a period of at least one epoch.
     (same : (getCurrentEpoch y.state).toNat / max 1 period.toNat =
       (getCurrentEpoch x.state).toNat / max 1 period.toNat) :
+    -- The property holds of `tail`.
     motive y tail := by
   induction tail with
   | nil => exact start

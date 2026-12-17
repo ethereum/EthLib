@@ -146,15 +146,20 @@ private theorem RunHolds.quiet_of_advanceSlotAcross {start : RunStart} {budget s
 
 /-- One slot of a bounded run succeeds, with the upgrades due at the slot it reaches. -/
 theorem RunHolds.advanceSlotAcross_exists_ok
+    -- The states have lawful SSZ types, and three buffers of the preset have a positive length.
     [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    -- The bounds at the start, a budget, a count of epochs, and two epochs.
     {start : RunStart} {budget epochs lastEpoch startEpoch : Nat}
+    -- The state before the slot, with its fork.
     {forked : ForkedBeaconState preset}
+    -- The conditions of the run hold for that many epochs, up to the last epoch.
     (conditions : RunConditions preset config start budget epochs lastEpoch)
     -- The run ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
+    -- The state keeps the facts of a run that starts at `startEpoch`.
     (holds : RunHolds config start budget startEpoch forked.state)
     -- From Gloas, the state is sized, so that the slot can take its root.
     (sized : .glamsterdam ≤ forked.fork → Serialization.Ssz.SszType.Sized forked.state)
@@ -174,28 +179,32 @@ theorem RunHolds.advanceSlotAcross_exists_ok
     -- Before Altair, the epoch is within the limit before Altair.
     (limit : forked.fork < .altair →
       (getCurrentEpoch forked.state).toNat ≤ preset.epochLimitBeforeAltair) :
+    -- The slot and its upgrades succeed.
     ∃ next, advanceSlotAcross config checks forked = .ok next := by
   exact ChainHolds.advanceSlotAcross_exists_ok conditions.toChain fits
     (holds.toChainHolds (holds.budgeted conditions within)) sized within
     (holds.signers signers) draws upgradeDraws limit
 
-/-- One slot of a bounded run keeps the facts of the run, with the upgrades on the way.
-
-The epoch of the next slot is at most the first epoch of the run plus the number of epochs.
-
-The run then ends by the last epoch of the conditions.
-
-In the first two epochs of the run, the signers hold at most the active balance. -/
-theorem RunHolds.of_advanceSlotAcross {start : RunStart}
+/-- One slot of a bounded run keeps the facts of the run, with the upgrades on the way. -/
+theorem RunHolds.of_advanceSlotAcross
+    -- The bounds at the start, a budget, a count of epochs, two epochs, and two states.
+    {start : RunStart}
     {budget epochs lastEpoch startEpoch : Nat} {forked next : ForkedBeaconState preset}
+    -- The conditions of the run hold for that many epochs, up to the last epoch.
     (conditions : RunConditions preset config start budget epochs lastEpoch)
+    -- The run ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
+    -- The state keeps the facts of a run that starts at `startEpoch`.
     (holds : RunHolds config start budget startEpoch forked.state)
+    -- The epoch of the next slot is at most the first epoch of the run plus the number of epochs.
     (within : (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
+    -- In the first two epochs of the run, the signers hold at most the active balance.
     (signers : (getCurrentEpoch forked.state).toNat < startEpoch + 2 →
       (forked.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
       ∀ cached, processSlot forked.state = .ok cached → SignersWithinActive cached)
+    -- The slot and its upgrades take `forked` to `next`.
     (computed : advanceSlotAcross config checks forked = .ok next) :
+    -- The next state keeps the facts of the run.
     RunHolds config start budget startEpoch next.state := by
   obtain ⟨quietCurrent, quiet⟩ := holds.quiet_of_advanceSlotAcross computed
   exact RunHolds.of_chainHolds (ChainHolds.of_advanceSlotAcross conditions.toChain fits
@@ -203,27 +212,31 @@ theorem RunHolds.of_advanceSlotAcross {start : RunStart}
     quietCurrent quiet
 
 /-- A run of slots succeeds and keeps a fact when each of its slot advances does. -/
-theorem advanceSlotsAcross_of_step {Holds Ahead : ForkedBeaconState preset → Prop}
+theorem advanceSlotsAcross_of_step
+    -- The fact that the run keeps, and a condition on each state before a slot.
+    {Holds Ahead : ForkedBeaconState preset → Prop}
+    -- The last epoch of the run.
     {lastEpoch : Nat}
-    -- Each advance reads that its next slot is within the last epoch, and a condition on its state.
-    --
-    -- It also reads the epoch limit before Altair.
+    -- A slot advance from a state with the fact succeeds and keeps it, under three conditions.
     (step : ∀ {forked : ForkedBeaconState preset}, Holds forked →
+      -- Its next slot is within the last epoch.
       (forked.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ lastEpoch →
+      -- Its state meets the condition.
       Ahead forked →
+      -- Before Altair, its epoch is within the epoch limit before Altair.
       (forked.fork < .altair →
         (getCurrentEpoch forked.state).toNat ≤ preset.epochLimitBeforeAltair) →
       ∃ next, advanceSlotAcross config checks forked = .ok next ∧ Holds next) :
-    -- The run starts from a state with the fact.
-    --
-    -- Its last slot is within the last epoch.
-    --
-    -- It meets the condition at each state it reaches before its end, and the epoch limit.
+    -- For a count of slots, the run starts from a state with the fact.
     ∀ (count : Nat) {forked : ForkedBeaconState preset}, Holds forked →
+      -- Its last slot is within the last epoch.
       (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat ≤ lastEpoch →
+      -- It meets the condition at each state it reaches before its end.
       (∀ steps < count, ∀ reached,
         advanceSlotsAcross config checks steps forked = .ok reached → Ahead reached) →
+      -- Before Altair, it ends within the epoch limit.
       EpochLimitBeforeAltair forked count →
+      -- The run succeeds, and its last state has the fact.
       ∃ after, advanceSlotsAcross config checks count forked = .ok after ∧ Holds after := by
   intro count
   induction count with
@@ -259,26 +272,34 @@ theorem advanceSlotsAcross_of_step {Holds Ahead : ForkedBeaconState preset → P
     exact ⟨after, by simp only [advanceSlotsAcross, nextOk, bind, Except.bind]; exact afterOk,
       afterHolds⟩
 
-/-- A run of slots from a state of a run succeeds and keeps the facts of the run.
-
-The hypotheses on the states it reaches read the first epoch of the run. -/
+/-- A run of slots from a state of a run succeeds and keeps the facts of the run. -/
 private theorem advanceSlotsAcross_run
+    -- The states have lawful SSZ types, and three buffers of the preset have a positive length.
     [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    -- The bounds at the start, a budget, a count of epochs, and two epochs.
     {start : RunStart} {budget epochs lastEpoch startEpoch : Nat}
+    -- The conditions of the run hold for that many epochs, up to the last epoch.
     (conditions : RunConditions preset config start budget epochs lastEpoch)
+    -- The run ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch) :
+    -- For a count of slots, the state keeps the facts of a run that starts at `startEpoch`.
     ∀ (count : Nat) {forked : ForkedBeaconState preset},
       RunHolds config start budget startEpoch forked.state →
+      -- The last slot is in an epoch at most `startEpoch + epochs`.
       (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs →
+      -- In the first two epochs of the run, the signers hold at most the active balance.
       (∀ steps < count, ∀ reached, advanceSlotsAcross config checks steps forked = .ok reached →
         (getCurrentEpoch reached.state).toNat < startEpoch + 2 →
         (reached.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
         ∀ cached, processSlot reached.state = .ok cached → SignersWithinActive cached) →
+      -- The draws end, and the states it reaches are sized.
       DrawsEnd config checks forked count → StatesSized config checks forked count →
+      -- Before Altair, the run ends within the epoch limit.
       EpochLimitBeforeAltair forked count →
+      -- The run succeeds, and its last state keeps the facts of the run.
       ∃ after, advanceSlotsAcross config checks count forked = .ok after ∧
         RunHolds config start budget startEpoch after.state :=
   fun count _ holds within signers draws sized limit =>
@@ -306,41 +327,47 @@ private theorem advanceSlotsAcross_run
 
 /-! ## The run -/
 
-/-- A run of slots from a bounded state succeeds and keeps the facts of the run.
-
-The run starts at the epoch of the state, and its last slot is at most that many epochs later.
-
-The run takes its four hypotheses on the states it reaches. -/
+/-- A run of slots from a bounded state succeeds and keeps the facts of the run. -/
 theorem advanceSlotsAcross_exists_ok_of_run
+    -- The states have lawful SSZ types, and three buffers of the preset have a positive length.
     [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    -- The bounds at the start, a budget, a count of epochs, an epoch and a count of slots.
     {start : RunStart} {budget epochs lastEpoch count : Nat}
+    -- The state the run starts from.
     {forked : ForkedBeaconState preset}
+    -- The conditions of the run hold for that many epochs, up to the last epoch.
     (conditions : RunConditions preset config start budget epochs lastEpoch)
+    -- The last epoch is at least that many epochs past the epoch of the state.
     (fits : (getCurrentEpoch forked.state).toNat + epochs ≤ lastEpoch)
+    -- The state keeps the facts of a run that starts at its own epoch.
     (holds : RunHolds config start budget (getCurrentEpoch forked.state).toNat forked.state)
+    -- The last slot of the run is at most that many epochs past the epoch of the state.
     (within : (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat ≤
       (getCurrentEpoch forked.state).toNat + epochs)
+    -- In its first two epochs, the signers hold at most the active balance.
     (signers : SignersEarly config checks forked count)
+    -- The draws end, and the states it reaches are sized.
     (draws : DrawsEnd config checks forked count) (sized : StatesSized config checks forked count)
+    -- Before Altair, the run ends within the epoch limit.
     (limit : EpochLimitBeforeAltair forked count) :
+    -- The run succeeds, and its last state keeps the facts of the run.
     ∃ after, advanceSlotsAcross config checks count forked = .ok after ∧
       RunHolds config start budget (getCurrentEpoch forked.state).toNat after.state :=
   advanceSlotsAcross_run conditions fits count holds within signers draws sized limit
 
-/-- Every slot advance within the horizon succeeds from a bounded state.
-
-The run takes four hypotheses on the states it reaches.
-
-The state that the advance returns keeps the facts of the run. -/
+/-- Every slot advance within the horizon succeeds from a bounded state. -/
 theorem processSlotsAcross_exists_ok_of_run
+    -- The states have lawful SSZ types, and three buffers of the preset have a positive length.
     [∀ fork, Serialization.Ssz.LawfulSszType (BeaconState preset fork)]
     [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
     [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    -- The bounds at the start, a budget, a count of epochs and an epoch.
     {start : RunStart} {budget epochs lastEpoch : Nat}
+    -- The state the advance starts from, and the target slot.
     {forked : ForkedBeaconState preset} {slot : Slot}
     -- The conditions hold for some number of epochs, which is within the horizon of the scores.
     (conditions : RunConditions preset config start budget epochs lastEpoch)
@@ -348,6 +375,7 @@ theorem processSlotsAcross_exists_ok_of_run
     (fits : (getCurrentEpoch forked.state).toNat + epochs ≤ lastEpoch)
     -- The state keeps the facts of a run that starts at its own epoch.
     (holds : RunHolds config start budget (getCurrentEpoch forked.state).toNat forked.state)
+    -- The target slot is after the slot of the state.
     (later : forked.state.slot < slot)
     -- The later slot is in an epoch at most that number of epochs past the epoch of the state.
     (within : slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤
@@ -360,6 +388,7 @@ theorem processSlotsAcross_exists_ok_of_run
     (sized : StatesSized config checks forked (slot.toNat - forked.state.slot.toNat))
     -- Before Altair, the run ends within the epoch limit.
     (limit : EpochLimitBeforeAltair forked (slot.toNat - forked.state.slot.toNat)) :
+    -- The advance succeeds, and the state it returns keeps the facts of the run.
     ∃ after, processSlotsAcross config checks forked slot = .ok after ∧
       RunHolds config start budget (getCurrentEpoch forked.state).toNat after.state := by
   have ahead := UInt64.lt_iff_toNat_lt.mp later
@@ -367,38 +396,35 @@ theorem processSlotsAcross_exists_ok_of_run
     holds (by rwa [Nat.add_sub_cancel' ahead.le]) signers draws sized limit
   exact ⟨after, processSlotsAcross_ok_iff.mpr ⟨later, afterOk⟩, afterHolds⟩
 
-/-- On mainnet, every slot advance within `2.25 * 10^6` epochs succeeds from a bounded state.
-
-The bounds alone hold for that many epochs, about 27 years.
-
-The run takes the four hypotheses on the states it reaches. -/
-theorem processSlotsAcross_exists_ok_mainnet {forked : ForkedBeaconState Preset.mainnet}
-    -- The epoch of the state is at most `2^40`.
+/-- On mainnet, every slot advance within `2.25 * 10^6` epochs succeeds from a bounded state. -/
+theorem processSlotsAcross_exists_ok_mainnet
+    -- The state the advance starts from.
+    {forked : ForkedBeaconState Preset.mainnet}
+    -- The epoch of the state is at most `2^40`, and a target slot.
     {slot : Slot} (early : (getCurrentEpoch forked.state).toNat ≤ 2 ^ 40)
-    -- The state keeps the facts of a run from its epoch, with the mainnet bounds at the start.
-    --
-    -- The budget of effective balances is `2^57` Gwei.
+    -- The state keeps the facts of a run from its epoch, with mainnet start bounds, budget `2^57`.
     (holds : RunHolds Config.mainnet (RunStart.mainnet (getCurrentEpoch forked.state).toNat)
       (2 ^ 57) (getCurrentEpoch forked.state).toNat forked.state)
+    -- The target slot is after the slot of the state.
     (later : forked.state.slot < slot)
+    -- The target slot is at most `2.25 * 10^6` epochs, about 27 years, past the state.
     (within : slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤
       (getCurrentEpoch forked.state).toNat + 2250000)
+    -- In the first two epochs, the signers hold at most the active balance.
     (signers : SignersEarly Config.mainnet checks forked (slot.toNat - forked.state.slot.toNat))
-    -- From Electra, a run of empty slots leaks.
-    --
-    -- Within about `7.7 * 10^5` epochs no validator stays at the cap of the draw.
-    --
-    -- The hypothesis on the draws asks only that each draw ends.
-    --
-    -- That needs no validator at the cap.
-    --
-    -- So a leak alone does not break it.
+    -- Each draw ends, which needs no validator at the cap, so a leak alone does not break it.
     (draws : DrawsEnd Config.mainnet checks forked (slot.toNat - forked.state.slot.toNat))
+    -- The states the advance reaches are sized.
     (sized : StatesSized Config.mainnet checks forked (slot.toNat - forked.state.slot.toNat))
+    -- Before Altair, the advance ends within the epoch limit.
     (limit : EpochLimitBeforeAltair forked (slot.toNat - forked.state.slot.toNat)) :
+    -- The advance succeeds, and the state it returns keeps the facts of the run.
     ∃ after, processSlotsAcross Config.mainnet checks forked slot = .ok after ∧
       RunHolds Config.mainnet (RunStart.mainnet (getCurrentEpoch forked.state).toNat) (2 ^ 57)
         (getCurrentEpoch forked.state).toNat after.state :=
+  -- The bounds alone hold for that many epochs.
+  --
+  -- From Electra, empty slots leak, and in about `7.7 * 10^5` epochs none stays at the draw cap.
   processSlotsAcross_exists_ok_of_run (runConditions_mainnet early) (Nat.le_refl _) holds later
     within signers draws sized limit
 

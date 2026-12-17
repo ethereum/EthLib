@@ -31,17 +31,19 @@ def Preset.capDrain (preset : Preset) (config : Config) (scoreStart : Nat) : Nat
   | epochs + 1 => preset.capDrain config scoreStart epochs +
       preset.capPenalty config (scoreStart + config.INACTIVITY_SCORE_BIAS.toNat * (epochs + 1))
 
-/-- The drain of a number of epochs is at most its terms summed before rounding down.
-
-The flags cost one base reward in each epoch.
-
-The scores sum to the epochs times the start, plus the bias times 1 + 2 + ... + the epochs. -/
-theorem Preset.capDrain_le (preset : Preset) (config : Config) (scoreStart epochs : Nat) :
+/-- The drain of a number of epochs is at most its terms summed before rounding down. -/
+theorem Preset.capDrain_le
+    -- A preset, a configuration, a bound on the scores at the start and a number of epochs.
+    (preset : Preset) (config : Config) (scoreStart epochs : Nat) :
+    -- The drain of the epochs is at most the sum of two terms.
     preset.capDrain config scoreStart epochs ≤
+      -- The flags cost one base reward of the cap, at a total of one increment, in each epoch.
       epochs * (preset.MAX_EFFECTIVE_BALANCE.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat /
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt)) +
+      -- The penalties cost the cap times the sum of the scores, over the bias times a quotient.
       preset.MAX_EFFECTIVE_BALANCE.toNat * (epochs * scoreStart +
+          -- The scores sum to `epochs * scoreStart` plus the bias times 1 + 2 + ... + `epochs`.
           config.INACTIVITY_SCORE_BIAS.toNat * (epochs * (epochs + 1) / 2)) /
         (config.INACTIVITY_SCORE_BIAS.toNat *
           min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
@@ -94,11 +96,17 @@ theorem Preset.capDrain_mono (preset : Preset) (config : Config) (scoreStart : N
     · exact Nat.le_refl _
 
 /-- A balance funded for more epochs pays the penalty of the next epoch above the cap. -/
-private theorem funded_next {scoreStart epochs total balance left : Nat}
+private theorem funded_next
+    -- A bound on the scores at the start, two numbers of epochs, a balance and what is left.
+    {scoreStart epochs total balance left : Nat}
+    -- At least one more epoch is funded.
     (more : epochs + 1 ≤ total)
+    -- The balance is at least the cap plus the drain of all the funded epochs.
     (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart total ≤
       balance)
+    -- The balance is at most what is left plus the drain of the epochs so far.
     (held : balance ≤ left + preset.capDrain config scoreStart epochs) :
+    -- What is left is at least the cap plus the penalty of the next epoch.
     preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capPenalty config
         (scoreStart + config.INACTIVITY_SCORE_BIAS.toNat * epochs +
           config.INACTIVITY_SCORE_BIAS.toNat) ≤ left := by
@@ -124,20 +132,27 @@ private theorem AtCap.mono {epoch later : Epoch} {validator : Validator}
     UInt64.le_iff_toNat_le.mpr (Nat.le_trans (UInt64.le_iff_toNat_le.mp atCap.active) le),
     atCap.staying, atCap.capped⟩
 
-/-- From Altair before Electra, an upgrade due before the Electra fork epoch carries the state.
-
-It keeps the slot, the registry, the balances and the inactivity scores. -/
-private theorem upgradeNext_early {pre : ForkedBeaconState preset}
+/-- From Altair before Electra, an upgrade due before the Electra fork epoch carries the state. -/
+private theorem upgradeNext_early
+    -- The state before the upgrade, and the state after it, at a later fork.
+    {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    -- The fork of `pre` is from Altair and before Electra.
     (altair : .altair ≤ pre.fork) (before : pre.fork < .pectra)
+    -- The epoch of the slot is before the Electra fork epoch.
     (early : pre.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat <
       config.ELECTRA_FORK_EPOCH.toNat)
+    -- The upgrade is due at the slot.
     (due : upgradeDue config pre = true)
+    -- The upgrade takes `pre` to `post`.
     (computed : upgradeNext config checks pre = .ok post) :
+    -- The fork of `post` is from Altair and before Electra.
     ∃ altair' : .altair ≤ post.val.fork, post.val.fork < .pectra ∧
+      -- The slot, the registry and the balances stay.
       post.val.state.slot = pre.state.slot ∧
       post.val.state.validators.data = pre.state.validators.data ∧
       post.val.state.balances.data = pre.state.balances.data ∧
+      -- The inactivity scores stay.
       (post.val.state.inactivityScores altair').data =
         (pre.state.inactivityScores altair).data := by
   obtain ⟨fork, state⟩ := pre
@@ -163,18 +178,24 @@ private theorem upgradeNext_early {pre : ForkedBeaconState preset}
     | exact absurd before (by decide)
     | (simp only [upgradeNext] at computed; cases computed)
 
-/-- From Altair before Electra, the upgrades due before the Electra fork epoch carry the state.
-
-They keep the slot, the registry, the balances and the inactivity scores. -/
-private theorem processUpgrades_early {forked after : ForkedBeaconState preset}
+/-- From Altair before Electra, the upgrades due before the Electra fork epoch carry the state. -/
+private theorem processUpgrades_early
+    -- The state before the upgrades and the state after them.
+    {forked after : ForkedBeaconState preset}
+    -- The fork of `forked` is from Altair and before Electra.
     (altair : .altair ≤ forked.fork) (before : forked.fork < .pectra)
+    -- The epoch of the slot is before the Electra fork epoch.
     (early : forked.state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat <
       config.ELECTRA_FORK_EPOCH.toNat)
+    -- The upgrades due at the slot take `forked` to `after`.
     (computed : processUpgrades config checks forked = .ok after) :
+    -- The fork of `after` is from Altair and before Electra.
     ∃ altair' : .altair ≤ after.fork, after.fork < .pectra ∧
+      -- The slot, the registry and the balances stay.
       after.state.slot = forked.state.slot ∧
       after.state.validators.data = forked.state.validators.data ∧
       after.state.balances.data = forked.state.balances.data ∧
+      -- The inactivity scores stay.
       (after.state.inactivityScores altair').data = (forked.state.inactivityScores altair).data :=
   processUpgrades_induction_due (property := fun reached =>
       ∃ altair' : .altair ≤ reached.fork, reached.fork < .pectra ∧
@@ -241,17 +262,28 @@ private structure Tracked (config : Config) (origin index : Nat) (validator : Va
       ((getCurrentEpoch reached.state).toNat - origin)
 
 /-- One slot keeps the tracked facts, within a run funded up to a last slot. -/
-private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconState preset fork}
+private theorem Tracked.of_advanceSlot
+    -- A state of a fork and the state one slot later.
+    {fork : Fork} {state advanced : BeaconState preset fork}
+    -- The origin, the tracked validator and its balance, a score bound and the last slot.
     {origin index : Nat} {validator : Validator} {balance : Gwei} {scoreStart limit : Nat}
+    -- The caps before and from Electra and the activation balance are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The cap is above the ejection balance.
     (ejection : config.EJECTION_BALANCE < preset.MAX_EFFECTIVE_BALANCE)
+    -- The inactivity penalty quotients of Altair and Bellatrix are positive.
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
+    -- The balance is at least the cap plus the drain of the epochs up to that of the last slot.
     (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
       (limit / preset.SLOTS_PER_EPOCH.toNat - origin) ≤ balance.toNat)
+    -- The next slot is at most the last slot.
     (within : state.slot.toNat + 1 ≤ limit)
+    -- The state keeps the tracked facts.
     (holds : Tracked config origin index validator balance scoreStart ⟨fork, state⟩)
+    -- The slot takes `state` to `advanced`.
     (computed : advanceSlot config checks state = .ok advanced) :
+    -- The state one slot later keeps the tracked facts.
     Tracked config origin index validator balance scoreStart ⟨fork, advanced⟩ := by
   have quiet := holds.quiet.of_advanceSlot computed
   have epochNow := getCurrentEpoch_toNat state
@@ -321,19 +353,32 @@ private theorem Tracked.of_advanceSlot {fork : Fork} {state advanced : BeaconSta
       exact scored score member
 
 /-- One slot across fork boundaries keeps the tracked facts, before the Electra fork epoch. -/
-private theorem Tracked.of_advanceSlotAcross {reached next : ForkedBeaconState preset}
+private theorem Tracked.of_advanceSlotAcross
+    -- A state and the state one slot later, with the upgrades on the way.
+    {reached next : ForkedBeaconState preset}
+    -- The origin, the tracked validator and its balance, a score bound and the last slot.
     {origin index : Nat} {validator : Validator} {balance : Gwei} {scoreStart limit : Nat}
+    -- The caps before and from Electra and the activation balance are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The cap is above the ejection balance.
     (ejection : config.EJECTION_BALANCE < preset.MAX_EFFECTIVE_BALANCE)
+    -- The inactivity penalty quotients of Altair and Bellatrix are positive.
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
+    -- The balance is at least the cap plus the drain of the epochs up to that of the last slot.
     (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
       (limit / preset.SLOTS_PER_EPOCH.toNat - origin) ≤ balance.toNat)
+    -- The epoch of the last slot is before the Electra fork epoch.
     (electra : limit / preset.SLOTS_PER_EPOCH.toNat < config.ELECTRA_FORK_EPOCH.toNat)
+    -- The next slot is at most the last slot.
     (within : reached.state.slot.toNat + 1 ≤ limit)
+    -- The state keeps the tracked facts.
     (holds : Tracked config origin index validator balance scoreStart reached)
+    -- The slot and its upgrades take `reached` to `next`.
     (computed : advanceSlotAcross config checks reached = .ok next) :
+    -- The next state keeps the tracked facts.
     Tracked config origin index validator balance scoreStart next ∧
+      -- Its slot is one more.
       next.state.slot.toNat = reached.state.slot.toNat + 1 := by
   obtain ⟨fork, state⟩ := reached
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
@@ -398,10 +443,11 @@ private theorem Tracked.of_advanceSlotsAcross {origin index : Nat} {validator : 
       quotients funded electra steps nextHolds (by omega) rest
     exact ⟨reachedHolds, by omega⟩
 
-/-- A run from Altair that ends before Electra meets its four hypotheses.
-
-It meets the draws in their form at the cap. -/
-theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count : Nat}
+/-- A run from Altair that ends before Electra meets its four hypotheses. -/
+theorem runHypotheses_of_quiet_altair
+    -- The state the run starts from, and its count of slots.
+    {forked : ForkedBeaconState preset} {count : Nat}
+    -- The fork of the state is from Altair and before Electra.
     (altair : .altair ≤ forked.fork) (before : forked.fork < .pectra)
     -- The caps before and from Electra and the activation balance are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
@@ -410,27 +456,36 @@ theorem runHypotheses_of_quiet_altair {forked : ForkedBeaconState preset} {count
     -- The inactivity penalty quotients of Altair and Bellatrix are positive.
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
-    -- The state is quiet.
-    --
-    -- Every key of its registry passes validation.
+    -- The state is quiet: no validator has signed.
     (quiet : Quiet forked.state)
+    -- Every key of its registry passes validation.
     (keys : ∀ validator ∈ forked.state.validators.data,
       ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point)
-    -- One validator is at the cap.
+    -- A position, its validator and its balance, and a bound on the scores.
     {index : Nat} {validator : Validator} {balance : Gwei} {scoreStart : Nat}
+    -- The position reads `validator` in the registry.
     (found : forked.state.validators.data[index]? = some validator)
+    -- That validator is at the cap from the current epoch.
     (atCap : AtCap preset (getCurrentEpoch forked.state) validator)
+    -- Its balance is `balance`.
     (held : forked.state.balances.data[index]? = some balance)
     -- Every inactivity score is at most a bound.
     (scored : ∀ score ∈ (forked.state.inactivityScores altair).data, score.toNat ≤ scoreStart)
+    -- The last slot of the run is in an epoch before the Electra fork epoch.
     (beforeElectra : (forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat <
       config.ELECTRA_FORK_EPOCH.toNat)
     -- Its balance is at least the cap plus the drain of the epochs that the run crosses.
     (funded : preset.MAX_EFFECTIVE_BALANCE.toNat + preset.capDrain config scoreStart
       ((forked.state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat -
         (getCurrentEpoch forked.state).toNat) ≤ balance.toNat) :
-    SignersEarly config checks forked count ∧ DrawsAtCap config checks forked count ∧
-      StatesSized config checks forked count ∧ EpochLimitBeforeAltair forked count := by
+    -- In the first two epochs, the signers hold at most the active balance.
+    SignersEarly config checks forked count ∧
+      -- The draws of the run stop at a validator at the cap.
+      DrawsAtCap config checks forked count ∧
+      -- The states the run reaches are sized.
+      StatesSized config checks forked count ∧
+      -- Before Altair, the run ends within the epoch limit.
+      EpochLimitBeforeAltair forked count := by
   -- The tracked facts hold at the start, with no epoch passed.
   have start : Tracked config (getCurrentEpoch forked.state).toNat index validator balance
       scoreStart forked :=

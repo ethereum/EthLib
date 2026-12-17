@@ -39,13 +39,21 @@ private theorem decreaseBalance_kept {current : BeaconState preset fork}
   exact ⟨kept.1, kept.2.1, by simp [SameSizes, BeaconState.putBalance, kept.2.2.1, kept.2.2.2]⟩
 
 /-- Both penalty steps read the index, the validator and its due epoch, and each read succeeds. -/
-private theorem penalty_reads (within : state.RegistryWithinLimit)
+private theorem penalty_reads
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
     (halfway : (getCurrentEpoch state).toNat +
       (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    -- The current state has the registry of `state`.
     {current : BeaconState preset fork} (validators : current.validators = state.validators)
+    -- It has the slot of `state`, and the index is a position of the registry.
     (slot : current.slot = state.slot) {index : Nat} (lt : index < state.validators.data.size) :
+    -- The index reads as a 64-bit validator index.
     liftAccessor (liftArith (ofNatChecked index)) = .ok index.toUInt64 ∧
+      -- The validator at the index reads as that of `state`.
       liftAccessor (getValidatorAt current index) = .ok state.validators.data[index] ∧
+      -- The due epoch is the current epoch plus half the length of the slashings vector.
       liftAccessor (liftArith (addChecked (getCurrentEpoch current)
         (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2))) =
         .ok (getCurrentEpoch state + preset.EPOCHS_PER_SLASHINGS_VECTOR / 2) := by
@@ -66,11 +74,14 @@ private theorem penalty_reads (within : state.RegistryWithinLimit)
     rw [epoch, addChecked_of_lt halfway]; rfl
   exact ⟨indexOk, read, due⟩
 
-/-- The penalty step from Electra succeeds at an index when its divisors and products fit.
-
-The current state and the result have the starting registry, slot and sizes. -/
-private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWithinLimit)
-    (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+/-- The penalty step from Electra succeeds at an index when its divisors and products fit. -/
+private theorem applySlashingPenaltyElectra_exists_ok
+    -- The registry is within its limit, with one balance for each validator.
+    (within : state.RegistryWithinLimit)
+    (matched : BalancesMatch state)
+    -- The increment of the effective balance is not zero.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The penalty per increment.
     (perIncrement : Gwei)
     -- The current epoch plus half the length of the slashings vector is below `2^64`.
     (halfway : (getCurrentEpoch state).toNat +
@@ -78,9 +89,13 @@ private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWi
     -- The penalty per increment, times each effective balance in increments, is below `2^64`.
     (fits : ∀ validator ∈ state.validators.data, perIncrement.toNat *
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat < 2 ^ 64)
+    -- The current state has the starting registry, slot and sizes.
     {current : BeaconState preset fork} (kept : Kept state current) {index : Nat}
+    -- The index is a position of the registry.
     (lt : index < state.validators.data.size) :
+    -- The penalty step succeeds.
     ∃ after, applySlashingPenaltyElectra current perIncrement index = .ok after ∧
+      -- The result has the starting registry, slot and sizes.
       Kept state after := by
   obtain ⟨indexOk, read, due⟩ := penalty_reads within halfway kept.1 kept.2.1 lt
   unfold applySlashingPenaltyElectra
@@ -112,11 +127,14 @@ private theorem applySlashingPenaltyElectra_exists_ok (within : state.RegistryWi
   · simp only [isSlashed]
     exact ⟨current, rfl, kept⟩
 
-/-- The penalty step before Electra succeeds at an index when its divisors and products fit.
-
-The current state and the result have the starting registry, slot and sizes. -/
-private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLimit)
-    (matched : BalancesMatch state) (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+/-- The penalty step before Electra succeeds at an index when its divisors and products fit. -/
+private theorem applySlashingPenalty_exists_ok
+    -- The registry is within its limit, with one balance for each validator.
+    (within : state.RegistryWithinLimit)
+    (matched : BalancesMatch state)
+    -- The increment of the effective balance is not zero.
+    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The total active balance, which is not zero, and the adjusted slashed sum.
     (total adjusted : Gwei) (positive : total ≠ 0)
     -- The current epoch plus half the length of the slashings vector is below `2^64`.
     (halfway : (getCurrentEpoch state).toNat +
@@ -129,9 +147,13 @@ private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLim
     (penaltyFits : ∀ validator ∈ state.validators.data,
       ((validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat * adjusted.toNat /
         total.toNat) * preset.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 ^ 64)
+    -- The current state has the starting registry, slot and sizes.
     {current : BeaconState preset fork} (kept : Kept state current) {index : Nat}
+    -- The index is a position of the registry.
     (lt : index < state.validators.data.size) :
+    -- The penalty step succeeds.
     ∃ after, applySlashingPenalty current total adjusted index = .ok after ∧
+      -- The result has the starting registry, slot and sizes.
       Kept state after := by
   obtain ⟨indexOk, read, due⟩ := penalty_reads within halfway kept.1 kept.2.1 lt
   unfold applySlashingPenalty
@@ -180,41 +202,38 @@ private theorem applySlashingPenalty_exists_ok (within : state.RegistryWithinLim
   · simp only [isSlashed]
     exact ⟨current, rfl, kept⟩
 
-/-- The slashing penalties of an epoch succeed when every sum and product fits in 64 bits.
-
-The divisors of the preset must be positive, as each step divides by the increment. -/
-theorem processSlashings_total (divisors : preset.DivisorsPositive)
-    -- The registry must hold one balance for each validator, and stay within its limit.
+/-- The slashing penalties of an epoch succeed when every sum and product fits in 64 bits. -/
+theorem processSlashings_total
+    -- The divisors of the preset are positive, as each step divides by the increment.
+    (divisors : preset.DivisorsPositive)
+    -- The registry holds one balance for each validator, and stays within its limit.
     (within : state.RegistryWithinLimit) (matched : BalancesMatch state)
-    -- The sum of the effective balances must be below 2^64 Gwei.
+    -- The sum of the effective balances is below 2^64 Gwei.
     (summed : effectiveBalanceSum state < 2 ^ 64)
-    -- Each effective balance must be below 2^63 Gwei.
-    --
-    -- The theorem asks for this bound at every fork, though only the step from Electra uses it.
+    -- Each effective balance is below 2^63 Gwei, at every fork.
     (effective : ∀ validator ∈ state.validators.data, validator.effectiveBalance.toNat < 2 ^ 63)
-    -- The sum of the slashed balances of the recent epochs must fit.
+    -- The sum of the slashed balances of the recent epochs fits.
     (fits : slashedBalanceSum state < 2 ^ 64)
-    -- So must its value scaled by the multiplier.
+    -- So does its value scaled by the multiplier.
     (slashed : slashedBalanceSum state *
       (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64)
-    -- Each slashed validator halfway to its withdrawal loses a share of the scaled sum.
-    --
-    -- The current epoch plus half the length of the slashings vector must be below 2^64.
+    -- The current epoch plus half the length of the slashings vector is below 2^64.
     (halfway : (getCurrentEpoch state).toNat + (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat <
       2 ^ 64)
-    -- Before Electra the step multiplies the effective balance in increments by a sum.
-    --
-    -- That sum is the capped slashed sum.
-    --
-    -- It is at most the total active balance.
-    --
-    -- The total is one increment, or at most the sum of the effective balances.
-    --
-    -- So the effective balance in increments times the sum of the effective balances must fit.
+    -- Before Electra, each effective balance in increments times their sum fits.
     (product : fork < .pectra → ∀ validator ∈ state.validators.data,
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
         effectiveBalanceSum state < 2 ^ 64) :
+    -- The slashing penalties succeed.
     ∃ after, processSlashings state = .ok after := by
+  -- Only the step from Electra uses the bound of 2^63 on each effective balance.
+  --
+  -- Each slashed validator halfway to its withdrawal loses a share of the scaled sum.
+  --
+  -- Before Electra the step multiplies the effective balance in increments by the capped sum.
+  --
+  -- That sum is at most the total active balance: one increment, or at most the effective sum.
+  --
   -- The step also sums the active effective balances.
   obtain ⟨total, totalOk, incLe, totalCases⟩ := getTotalActiveBalance_exists_ok within summed
   obtain ⟨sum, sumOk, sumVal⟩ := foldlM_addChecked_exists_ok state.slashings.elements.toList 0

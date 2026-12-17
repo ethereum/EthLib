@@ -1071,16 +1071,20 @@ private theorem flagSumOf_baseAt_of_le {first : BeaconState preset fork} {perInc
     · unfold flagSum
       rw [same]
 
-/-- Setting the flags of one attester raises its flag value by at least the numerator gained.
-
-The base reward of the attester must be at most the one given, whenever it is read. -/
-private theorem flagValue_foldlM_addFlagReward {s : BeaconState preset fork} {total : Gwei}
+/-- Setting the flags of one attester raises its flag value by at least the numerator gained. -/
+private theorem flagValue_foldlM_addFlagReward
+    -- A state, a total active balance, the earned flags, an attester and a bound `b`.
+    {s : BeaconState preset fork} {total : Gwei}
     {earned : List UInt64} {index : ValidatorIndex} {b : Nat}
+    -- The base reward of the attester is at most `b`, whenever it is read.
     (based : ∀ base, getBaseReward s total index = .ok base → base.toNat ≤ b)
+    -- A list of flags, the flags of the attester before, the numerator before, and the result.
     {flagList : List (Fin PARTICIPATION_FLAG_WEIGHTS.length)} {flags : ParticipationFlags}
     {numerator : Gwei} {result : ParticipationFlags × Gwei}
+    -- Setting the earned flags of the list, in order, gives `result`.
     (computed :
       flagList.foldlM (addFlagReward s total earned index) (flags, numerator) = .ok result) :
+    -- The new numerator plus the old flag value is at most the old numerator plus the new value.
     result.2.toNat + flagValue flags b ≤ numerator.toNat + flagValue result.1 b := by
   refine foldlM_ok_invariant (fun step : ParticipationFlags × Gwei =>
       step.2.toNat + flagValue flags b ≤ numerator.toNat + flagValue step.1 b)
@@ -1105,19 +1109,22 @@ private theorem flagValue_foldlM_addFlagReward {s : BeaconState preset fork} {to
     subst ok
     exact before
 
-/-- Setting the flags of the attesters raises the flag sum by at least the numerator gained.
-
-Each attester must be among the first `count` positions.
-
-Its base reward must be at most its weight, whenever it is read. -/
-theorem flagSumOf_foldlM_addAttesterFlags {s : BeaconState preset fork} {total : Gwei}
+/-- Setting the flags of the attesters raises the flag sum by at least the numerator gained. -/
+theorem flagSumOf_foldlM_addAttesterFlags
+    -- A state, a total active balance, the earned flags, a base reward per position and a count.
+    {s : BeaconState preset fork} {total : Gwei}
     {earned : List UInt64} {base : Nat → Nat} {count : Nat}
+    -- The attesters, the flags of the epoch before, the numerator before, and the result.
     {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
     {numerator : Gwei} {result : EpochParticipation preset fork × Gwei}
+    -- Each attester is among the first `count` positions.
     (based : ∀ a ∈ attesters, a.toNat < count ∧
+      -- Its base reward is at most the one of its position, whenever it is read.
       ∀ reward, getBaseReward s total a = .ok reward → reward.toNat ≤ base a.toNat)
+    -- Setting the flags of the attesters, in order, gives `result`.
     (computed : attesters.foldlM (addAttesterFlags s total earned) (participation, numerator) =
       .ok result) :
+    -- The new numerator plus the old flag sum is at most the old numerator plus the new sum.
     result.2.toNat + flagSumOf base count participation ≤
       numerator.toNat + flagSumOf base count result.1 := by
   refine foldlM_ok_invariant_of_mem (fun step : EpochParticipation preset fork × Gwei =>
@@ -1141,17 +1148,21 @@ theorem flagSumOf_foldlM_addAttesterFlags {s : BeaconState preset fork} {total :
     omega
   · cases ok
 
-/-- Setting the flags of the attesters raises the flag sum by at least the numerator gained.
-
-The base reward of each attester must be the one of its position, whenever it is read. -/
-private theorem flagSum_foldlM_addAttesterFlags {s first : BeaconState preset fork}
+/-- Setting the flags of the attesters raises the flag sum by at least the numerator gained. -/
+private theorem flagSum_foldlM_addAttesterFlags
+    -- A state, a state `first` with the fixed registry, a total, a reward per increment, flags.
+    {s first : BeaconState preset fork}
     {total : Gwei} {perIncrement : Nat} {earned : List UInt64}
+    -- The base reward of each index, whenever it is read, is the one of its position in `first`.
     (based : ∀ index base, getBaseReward s total index = .ok base →
       base.toNat = baseAt first perIncrement index.toNat)
+    -- The attesters, the flags of the epoch before, the numerator before, and the result.
     {attesters : List ValidatorIndex} {participation : EpochParticipation preset fork}
     {numerator : Gwei} {result : EpochParticipation preset fork × Gwei}
+    -- Setting the flags of the attesters, in order, gives `result`.
     (computed : attesters.foldlM (addAttesterFlags s total earned) (participation, numerator) =
       .ok result) :
+    -- The new numerator plus the old flag sum is at most the old numerator plus the new sum.
     result.2.toNat + flagSum first perIncrement participation ≤
       numerator.toNat + flagSum first perIncrement result.1 := by
   -- No premise ties the registry of `s` to `first`, so an attester may lie past `first`'s registry.
@@ -1195,16 +1206,26 @@ private theorem potential_eq (altair : .altair ≤ fork) (first : BeaconState pr
       flagSum first perIncrement (s.previousEpochParticipation altair) +
         flagSum first perIncrement (s.currentEpochParticipation altair) := rfl
 
-/-- From Altair, an attestation pays its proposer at most the rise of the flag sums over 448.
-
-The state must have the fixed registry, and the total active balance given. -/
-private theorem rise_attestation (altair : .altair ≤ fork) {first s t : BeaconState preset fork}
-    {total perIncrement : Gwei} (validators : s.validators = first.validators)
+/-- From Altair, an attestation pays its proposer at most the rise of the flag sums over 448. -/
+private theorem rise_attestation
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- A state `first` with the fixed registry, the states before and after, and two amounts.
+    {first s t : BeaconState preset fork}
+    {total perIncrement : Gwei}
+    -- The state before has the fixed registry.
+    (validators : s.validators = first.validators)
+    -- The total active balance of the state before is `total`.
     (totalOk : getTotalActiveBalance s = .ok total)
+    -- The base reward per increment at that total is `perIncrement`.
     (perIncrementOk : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    -- The slot of the parent and an attestation.
     {parentSlot : Slot} {attestation : Attestation preset fork}
+    -- The attestation takes `s` to `t`.
     (computed : processAttestation config checks s parentSlot attestation = .ok t) :
+    -- The flag sums of the two recent epochs do not fall.
     potential altair first perIncrement.toNat s ≤ potential altair first perIncrement.toNat t ∧
+      -- A rise of at most their rise over 448: the supply grows by that, beyond the slashing share.
       Rise ((potential altair first perIncrement.toNat t -
         potential altair first perIncrement.toNat s) / 448) s t := by
   rw [processAttestation_of_altair altair] at computed
@@ -1393,21 +1414,30 @@ private theorem rise_slashings {body : BeaconBlockBody preset fork}
   (Rise.foldlM_zero (fun _ _ _ ok => rise_proposerSlashing ok) proposersOk).trans
     (Rise.foldlM_zero (fun _ _ _ ok => rise_attesterSlashing ok) attestersOk)
 
-/-- The operations run the slashings, the attestations, then the steps that bring deposits.
-
-The slashings bring only their share of the new slashed balances. -/
-private theorem rise_operations {input last : BeaconState preset fork}
+/-- The operations run the slashings, the attestations, then the steps that bring deposits. -/
+private theorem rise_operations
+    -- The states before and after, a block body and the slot of the parent.
+    {input last : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    -- The operations of the body take `input` to `last`.
     (computed : processOperations config checks input body parentSlot = .ok last) :
+    -- There are states after the proposer slashings, the attester slashings and the attestations.
     ∃ proposersDone slashingsDone attested,
+      -- The proposer slashings take `input` to `proposersDone`.
       body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks) input =
         .ok proposersDone ∧
+      -- The attester slashings take `proposersDone` to `slashingsDone`.
       body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
         proposersDone = .ok slashingsDone ∧
+      -- The attestations take `slashingsDone` to `attested`.
       body.attestations.data.toList.foldlM (processAttestation config checks · parentSlot ·)
         slashingsDone = .ok attested ∧
-      Rise 0 input slashingsDone ∧ Rise (ownAmount body) attested last ∧
-        Tail attested last := by
+      -- The slashings bring only their share of the new slashed balances.
+      Rise 0 input slashingsDone ∧
+      -- The later steps raise the supply by at most the deposits of the body, beyond that share.
+      Rise (ownAmount body) attested last ∧
+      -- The later steps grow the registry, and keep its effective balances and the flags below it.
+      Tail attested last := by
   have exitTail {a b : BeaconState preset fork} {signed : SignedVoluntaryExit}
       (ok : processVoluntaryExit config checks a signed = .ok b) : Tail a b :=
     Tail.of_flags (frame_processVoluntaryExit ok).registryGrows (effectiveKept_voluntaryExit ok)
@@ -1505,21 +1535,28 @@ private theorem rise_attestations_of_lt (before : fork < .altair)
     obtain ⟨_, rest⟩ := kept
     refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rw [← rest]
 
-/-- From Altair, the attestations keep the registry and do not lower the flag sums.
-
-They raise the supply by at most the rise of the flag sums, over 448.
-
-The flag sums read the base reward at the total active balance where the attestations start. -/
-private theorem rise_attestations (altair : .altair ≤ fork)
+/-- From Altair, the attestations keep the registry and do not lower the flag sums. -/
+private theorem rise_attestations
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The states where the attestations start and end, and two amounts.
     {first attested : BeaconState preset fork}
-    {total perIncrement : Gwei} (totalOk : getTotalActiveBalance first = .ok total)
+    {total perIncrement : Gwei}
+    -- The total active balance where the attestations start is `total`.
+    (totalOk : getTotalActiveBalance first = .ok total)
+    -- The base reward per increment at that total is `perIncrement`.
     (perIncrementOk : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    -- The slot of the parent and a list of attestations.
     {parentSlot : Slot} {attestations : List (Attestation preset fork)}
+    -- The attestations, in order, take `first` to `attested`.
     (attestedOk :
       attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok attested) :
+    -- The registry stays.
     attested.validators = first.validators ∧
+      -- The flag sums of the two recent epochs, at that base reward, do not fall.
       potential altair first perIncrement.toNat first ≤
         potential altair first perIncrement.toNat attested ∧
+      -- A rise of at most their rise over 448: the supply grows by that, beyond the slashing share.
       Rise ((potential altair first perIncrement.toNat attested -
         potential altair first perIncrement.toNat first) / 448) first attested := by
   -- Along the attestations, the registry and the slot stay, and the flag sums only grow.
@@ -1553,11 +1590,17 @@ private def participantReward (preset : Preset) (total perIncrement : Gwei) : Na
       preset.SYNC_COMMITTEE_SIZE.toNat
 
 /-- The sync aggregate pays each seat at most the participant reward and the proposer share. -/
-private theorem rise_syncAggregate {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
+private theorem rise_syncAggregate
+    -- From Altair, a sync aggregate, and the states before and after.
+    {altair : .altair ≤ fork} {aggregate : SyncAggregate preset}
     {last after : BeaconState preset fork}
+    -- The sync aggregate takes `last` to `after`.
     (computed : processSyncAggregate config checks last altair aggregate = .ok after) :
+    -- The total active balance of `last` is some `total`.
     ∃ total perIncrement, getTotalActiveBalance last = .ok total ∧
+      -- The base reward per increment at that total is `perIncrement`.
       getBaseRewardPerIncrement preset total = .ok perIncrement ∧
+      -- A rise of at most one participant reward and proposer share for each committee seat.
       Rise (preset.SYNC_COMMITTEE_SIZE.toNat * (participantReward preset total perIncrement +
         participantReward preset total perIncrement * PROPOSER_WEIGHT.toNat /
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat))) last after := by
@@ -1613,18 +1656,24 @@ private theorem rise_syncAggregate {altair : .altair ≤ fork} {aggregate : Sync
   simp only [List.map_const', List.sum_replicate, shares]
   exact Nat.mul_le_mul_right _ seats
 
-/-- Where the attestations start, the registry is steady since the state before the block.
-
-The participation flags are those before the block too. -/
-private theorem attestationsStart_same {engine : ExecutionEngine preset fork}
+/-- Where the attestations start, the registry is steady since the state before the block. -/
+private theorem attestationsStart_same
+    -- An execution engine, the states along the block, and the block.
+    {engine : ExecutionEngine preset fork}
     {state input proposersDone first : BeaconState preset fork}
     {block : BeaconBlock preset fork}
+    -- The steps before the operations take `state` to `input`.
     (started : OperationsInput config checks engine state block input)
+    -- The proposer slashings take `input` to `proposersDone`.
     (proposers : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposersDone)
+    -- The attester slashings take `proposersDone` to `first`.
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first) :
-    Steady state first ∧ ParticipationKept state first := by
+    -- The slot, the activity, the effective balances and the size of the registry stay.
+    Steady state first ∧
+      -- The participation flags are those before the block.
+      ParticipationKept state first := by
   have paid {a b : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
       (ok : processParentExecutionPayload config checks a gloas block.body = .ok b) :
       Steady a b :=
@@ -1734,27 +1783,38 @@ theorem flagRewardWeight_le (perIncrement : Nat) (state : BeaconState preset for
     exact potential_le altair state perIncrement state
   · simp [flagRewardWeight, altair]
 
-/-- From Altair, the attestations keep the registry and raise the flag sums over it.
-
-The flag sums at their start are the weight before the block.
-
-The tail keeps them below the weight after it. -/
-private theorem attestation_weights (altair : .altair ≤ fork)
+/-- From Altair, the attestations keep the registry and raise the flag sums over it. -/
+private theorem attestation_weights
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The states before the block, at the attestations, after them and after the block.
     {state first attested after : BeaconState preset fork} {block : BeaconBlock preset fork}
     {total perIncrement : Gwei}
-    (steady : Steady state first) (flags : ParticipationKept state first)
+    -- From `state` to `first`, the slot, activity, effective balances and registry size stay.
+    (steady : Steady state first)
+    -- From `state` to `first`, the participation flags stay.
+    (flags : ParticipationKept state first)
+    -- The total active balance before the block is `total`.
     (totalState : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment at that total is `perIncrement`.
     (perIncrementOk : getBaseRewardPerIncrement preset total = .ok perIncrement)
+    -- The attestations of the block take `first` to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok attested)
+    -- The rest of the block grows the registry, and keeps its effective balances and flags.
     (tail : Tail attested after) :
+    -- The attestations keep the registry.
     attested.validators = first.validators ∧
+      -- The flag sums at their start are the weight of the flags before the block.
       flagRewardWeight preset perIncrement.toNat state =
         potential altair first perIncrement.toNat first ∧
+      -- The flag sums do not fall along the attestations.
       potential altair first perIncrement.toNat first ≤
         potential altair first perIncrement.toNat attested ∧
+      -- The flag sums at their end are at most the weight of the flags after the block.
       potential altair first perIncrement.toNat attested ≤
         flagRewardWeight preset perIncrement.toNat after ∧
+      -- A rise of at most their rise over 448: the supply grows by that, beyond the slashing share.
       Rise ((potential altair first perIncrement.toNat attested -
         potential altair first perIncrement.toNat first) / 448) first attested := by
   obtain ⟨validators, grown, votes⟩ := rise_attestations altair
@@ -1806,19 +1866,26 @@ private theorem attestations_slashings {s t : BeaconState preset fork} {parentSl
     (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ step => attestation_slashings step) ok
 
 /-- The attestations of a block raise the balances and the pending deposits by a bounded amount.
-
-The bound is the rise of the weight of the flags over the block, over 448. -/
-theorem attestations_supply_le {engine : ExecutionEngine preset fork}
+-/
+theorem attestations_supply_le
+    -- An execution engine, the states along the block, and the block.
+    {engine : ExecutionEngine preset fork}
     {state after input proposersDone first attested : BeaconState preset fork}
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The steps before the operations take `state` to `input`.
     (started : OperationsInput config checks engine state block input)
+    -- The proposer slashings take `input` to `proposersDone`.
     (proposersOk : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposersDone)
+    -- The attester slashings take `proposersDone` to `first`.
     (slashingsOk : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
+    -- The attestations take `first` to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok attested) :
+    -- They raise the supply by at most the rise of the flag weight over the block, over 448.
     balanceSum attested + pendingDepositSum attested ≤
       balanceSum first + pendingDepositSum first +
         (flagRewardWeight preset (blockPerIncrement preset state) after -
@@ -1864,17 +1931,22 @@ theorem attestations_supply_le {engine : ExecutionEngine preset fork}
     omega
 
 /-- A block raises the supply by its deposits, a share of the slashed balances and its rewards. -/
-private theorem processBlock_rise {engine : ExecutionEngine preset fork}
+private theorem processBlock_rise
+    -- An execution engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
-    -- The weight reads the base reward of one increment of the state before the block.
+    -- The weight of the flags before, at the base reward of `state`, is at most some `low`.
     ∃ low high, flagRewardWeight preset (blockPerIncrement preset state) state ≤ low ∧
-      -- The weight does not fall in the block.
-      low ≤ high ∧ high ≤ flagRewardWeight preset (blockPerIncrement preset state) after ∧
-      -- The rewards are below twice 54 base rewards per increment of the registry, over 448.
+      -- The weight does not fall from `low` to `high`.
+      low ≤ high ∧
+      -- The weight after the block is at least `high`.
+      high ≤ flagRewardWeight preset (blockPerIncrement preset state) after ∧
+      -- `high` is at most twice 54 base rewards per increment of the registry.
       high ≤ 2 * (effectiveBalanceSum state / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
         blockPerIncrement preset state * 54 ∧
-      -- The rewards of the attestations are below the rise of the weight of the flags over 448.
+      -- A rise of at most the deposits, `high - low` over 448 and the bound of the sync aggregate.
       Rise (blockDepositAmount block.body + (high - low) / 448 + syncRewardCap preset state)
         state after := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
@@ -1946,26 +2018,25 @@ theorem processBlock_slashedBalanceSum_mono {engine : ExecutionEngine preset for
   exact rise.1
 
 /-- A block raises the balances plus the pending deposits by a bounded amount. -/
-theorem processBlock_supply_le {engine : ExecutionEngine preset fork}
+theorem processBlock_supply_le
+    -- An execution engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The balances plus the pending deposits after the block are at most a sum of four terms.
     balanceSum after + pendingDepositSum after ≤
-      -- The bound is the Gwei of its deposits and deposit requests.
+      -- The supply before, and the Gwei of the deposits and deposit requests of the block.
       balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
-        -- It adds the rise of the slashed balances over the whistleblower quotient.
-        --
-        -- A slashing pays at most the whistleblower reward beyond the penalty it takes first.
-        --
-        -- The slashed balances count the effective balance of each validator slashed in the block.
+        -- The rise of the slashed balances, those slashed in the block, over the quotient.
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
-        -- From Altair, the attestations pay at most the rise of the weight of the flags, over 448.
-        --
-        -- That weight reads the base reward of one increment of the state before the block.
+        -- From Altair, the rise of the flag weight at the base reward of `state`, over 448.
         (flagRewardWeight preset (blockPerIncrement preset state) after -
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
-        -- The sync aggregate pays at most its own bound.
+        -- The bound on what the sync aggregate pays.
         syncRewardCap preset state := by
+  -- A slashing pays at most the whistleblower reward beyond the penalty it takes first.
   obtain ⟨low, high, lowLe, -, highLe, -, rise⟩ := processBlock_rise computed
   have share := Nat.div_le_div_right (c := 448) (show high - low ≤
     flagRewardWeight preset (blockPerIncrement preset state) after -
@@ -1974,18 +2045,21 @@ theorem processBlock_supply_le {engine : ExecutionEngine preset fork}
   unfold supply quotient at bound
   omega
 
-/-- A block raises the balances plus the pending deposits by at most a cap.
-
-The cap is the Gwei of its deposits and deposit requests, and a bound on its rewards.
-
-It adds the rise of the slashed balances over the whistleblower quotient. -/
-theorem processBlock_supply_le_cap {engine : ExecutionEngine preset fork}
+/-- A block raises the balances plus the pending deposits by at most a cap. -/
+theorem processBlock_supply_le_cap
+    -- An execution engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The balances plus the pending deposits after the block are at most a sum of four terms.
     balanceSum after + pendingDepositSum after ≤
+      -- The supply before, and the Gwei of the deposits and deposit requests of the block.
       balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
+        -- The rise of the slashed balances over the whistleblower quotient.
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
+        -- A bound on the rewards of the block.
         blockRewardCap preset state := by
   obtain ⟨low, high, -, -, -, highCap, rise⟩ := processBlock_rise computed
   have share := Nat.div_le_div_right (c := 448) (Nat.le_trans (Nat.sub_le high low) highCap)
@@ -1994,15 +2068,14 @@ theorem processBlock_supply_le_cap {engine : ExecutionEngine preset fork}
   unfold blockRewardCap
   omega
 
-/-- At the turn of an attester slashing of a block, the supply is bounded.
-
-The turn is the state that the steps before that attester slashing reach. -/
-theorem slashingTurn_supply_le {engine : ExecutionEngine preset fork}
+/-- At the turn of an attester slashing of a block, the supply is bounded. -/
+theorem slashingTurn_supply_le
+    -- An execution engine, the state before the block, the turn, the block and a position `j`.
+    {engine : ExecutionEngine preset fork}
     {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
+    -- The turn is the state that the steps before the attester slashing at position `j` reach.
     (turned : SlashingTurn config checks engine state block j turn) :
-    -- The supply is the balances plus the pending deposits.
-    --
-    -- It is at most one sum of three terms.
+    -- The balances plus the pending deposits at the turn are at most a sum of three terms.
     balanceSum turn + pendingDepositSum turn ≤
       -- They are the supply before the block, the Gwei of the deposits of the block, and a reward.
       balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
@@ -2042,20 +2115,24 @@ theorem processBlock_blockPerIncrement {engine : ExecutionEngine preset fork}
     blockPerIncrement preset after = blockPerIncrement preset state := by
   simp only [blockPerIncrement, processBlock_getTotalActiveBalance computed]
 
-/-- A block keeps the participation flags, except through its attestations.
-
-Up to the attestations, the size of the registry and both lists of flags stay.
-
-After them, the registry does not shrink, and the flags below its earlier size stay. -/
-theorem processBlock_participationKept {engine : ExecutionEngine preset fork}
+/-- A block keeps the participation flags, except through its attestations. -/
+theorem processBlock_participationKept
+    -- An execution engine, the states before and after, and a block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- Up to the attestations, at `first`, the size of the registry stays.
     ∃ first attested, first.validators.data.size = state.validators.data.size ∧
+      -- Up to the attestations, both lists of flags stay.
       ParticipationKept state first ∧
+      -- The attestations of the block take `first` to `attested`.
       block.body.attestations.data.toList.foldlM
         (processAttestation config checks · state.latestBlockHeader.slot ·) first =
           .ok attested ∧
+      -- After them, the registry does not shrink.
       attested.validators.data.size ≤ after.validators.data.size ∧
+      -- After them, the flags below the earlier size of the registry stay.
       ParticipationKeptBelow attested after := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   obtain ⟨_, first, attested, proposersOk, slashingsOk, attestedOk, -, -, tail⟩ :=
@@ -2099,12 +2176,18 @@ def RequestsStart (config : Config) (checks : SignatureChecks) (body : BeaconBlo
     processBlsToExecutionChanges config checks exited body = .ok changed
 
 /-- From Electra to Fulu, the operations of a block reach the start of its requests and run them. -/
-theorem processOperations_requestsStart {input last : BeaconState preset fork}
+theorem processOperations_requestsStart
+    -- The states before and after, a block body and the slot of the parent.
+    {input last : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    -- The fork is Electra or later, and before Gloas.
     (electra : .pectra ≤ fork) (gloas : ¬ .glamsterdam ≤ fork)
+    -- The operations of the body take `input` to `last`.
     (computed : processOperations config checks input body parentSlot = .ok last) :
+    -- The operations before the requests take `input` to some `changed`.
     ∃ changed, RequestsStart config checks body parentSlot
         (Nat.lt_trans (Nat.lt_of_not_le gloas) (by decide)) input changed ∧
+      -- The execution requests of the body take `changed` to `last`.
       processExecutionRequests config changed body ⟨electra, Nat.lt_of_not_le gloas⟩ =
         .ok last := by
   unfold processOperations at computed
@@ -2171,19 +2254,28 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
   exact Nat.le_refl _
 
 /-- Before Heze, the supply where the requests of a block start is within the cap of the block.
-
-It is the cap that bounds the supply after the whole block. -/
-theorem processBlock_supply_le_cap_of_requestsStart {engine : ExecutionEngine preset fork}
+-/
+theorem processBlock_supply_le_cap_of_requestsStart
+    -- An execution engine, the states along the block, and the block.
+    {engine : ExecutionEngine preset fork}
     {state after input changed : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The steps before the operations take `state` to `input`.
     (started : OperationsInput config checks engine state block input)
+    -- The fork is before Heze.
     {before : fork < .hegota}
+    -- The operations before the requests take `input` to `changed`.
     (reached : RequestsStart config checks block.body state.latestBlockHeader.slot before input
       changed) :
+    -- The supply at `changed` is at most the cap that bounds the supply after the whole block.
     balanceSum changed + pendingDepositSum changed ≤
+      -- The supply before, and the Gwei of the deposits and deposit requests of the block.
       balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
+        -- The rise of the slashed balances over the whole block, over the whistleblower quotient.
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
+        -- A bound on the rewards of the block.
         blockRewardCap preset state := by
   obtain ⟨run, processed⟩ := processBlock_ok computed
   cases OperationsInput.unique (.of_run run.input) started

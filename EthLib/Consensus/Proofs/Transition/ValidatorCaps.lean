@@ -21,13 +21,21 @@ open Base Internal
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- A validator with an assigned exit never gains compounding credentials along a run. -/
-theorem Run.compounding_of_exit_assigned {x y : ForkedBeaconState preset}
+theorem Run.compounding_of_exit_assigned
+    -- A run from `x` to `y`.
+    {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
+    -- A position `i` of the registry and a validator `v`.
     (i : Nat) (v : Validator)
+    -- The registry of `x` holds `v` at `i`.
     (found : x.state.validators.data[i]? = some v)
+    -- The exit epoch of `v` is assigned.
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The registry of `y` holds some `w` at `i`.
     ∃ w, y.state.validators.data[i]? = some w ∧
+      -- If `w` has compounding credentials, then `v` had them.
       (hasCompoundingWithdrawalCredential w = true →
         hasCompoundingWithdrawalCredential v = true) := by
   have kept := (CapStep.run run caps).1
@@ -50,23 +58,38 @@ theorem Run.effectiveBalance_capped {g x : ForkedBeaconState preset}
   (CapStep.run run caps).1.capped genesis.effectiveBalance_capped
 
 /-- An existing validator's cap cannot decrease along a run. -/
-theorem Run.validatorCap_mono {x y : ForkedBeaconState preset}
+theorem Run.validatorCap_mono
+    -- A run from `x` to `y`.
+    {x y : ForkedBeaconState preset}
     (run : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
+    -- A position `i` of the registry and a validator `v`.
     (i : Nat) (v : Validator)
+    -- The registry of `x` holds `v` at `i`.
     (found : x.state.validators.data[i]? = some v) :
+    -- The registry of `y` holds some `w` at `i`.
     ∃ w, y.state.validators.data[i]? = some w ∧
+      -- The cap of `v` at the fork of `x` is at most the cap of `w` at the fork of `y`.
       maxEffectiveBalanceAtFork preset x.fork v ≤
         maxEffectiveBalanceAtFork preset y.fork w :=
   (CapStep.run run caps).1.monotone i v found
 
 /-- The fork upgrades of a slot lower no cap of an existing validator. -/
-theorem processUpgrades_validatorCap_mono {s t : ForkedBeaconState preset}
+theorem processUpgrades_validatorCap_mono
+    -- The states before and after the upgrades.
+    {s t : ForkedBeaconState preset}
+    -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
+    -- The upgrades due take `s` to `t`.
     (ok : processUpgrades config checks s = .ok t)
+    -- A position `i` of the registry and a validator `u`.
     (i : Nat) (u : Validator)
+    -- The registry of `s` holds `u` at `i`.
     (found : s.state.validators.data[i]? = some u) :
+    -- The registry of `t` holds some `w` at `i`.
     ∃ w, t.state.validators.data[i]? = some w ∧
+      -- The cap of `u` at the fork of `s` is at most the cap of `w` at the fork of `t`.
       maxEffectiveBalanceAtFork preset s.fork u ≤
         maxEffectiveBalanceAtFork preset t.fork w :=
   processUpgrades_induction (property := fun r => ∃ w, r.state.validators.data[i]? = some w ∧
