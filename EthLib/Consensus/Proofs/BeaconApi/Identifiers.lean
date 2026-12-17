@@ -188,16 +188,21 @@ theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fo
     | exact after resolved
     | exact Exists.elim resolved fun _ found => after found.2
 
-/-- A block on the chain of a head, at or below the finalized block on that chain, is finalized.
-
-The finalized block must be the ancestor of the head at some slot at or above the block. -/
+/-- A block on the chain of a head, at or below the finalized block on that chain, is finalized. -/
 theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root}
     {final ancestor : ForkChoiceNode} {block : BeaconBlock preset fork} {finalSlot : Slot}
+    -- The ancestor of the head at the slot `finalSlot` is the node `final`.
     (finalOnChain : store.getAncestor ⟨head, .pending⟩ finalSlot = .ok final)
+    -- That node is the block of the finalized checkpoint.
     (finalRoot : final.root = store.finalizedCheckpoint.root)
-    (found : store.blocks[root]? = some block) (le : block.slot ≤ finalSlot)
+    -- The store holds the block of `root`.
+    (found : store.blocks[root]? = some block)
+    -- That block is at or below the slot `finalSlot`.
+    (le : block.slot ≤ finalSlot)
+    -- The ancestor of the head at the slot of the block is that block.
     (onChain : store.getAncestor ⟨head, .pending⟩ block.slot = .ok ancestor)
     (ancestorRoot : ancestor.root = root) :
+    -- The block is reported finalized.
     isFinalizedRoot store root = true := by
   have trans := Store.getAncestor_trans le finalOnChain
   rw [onChain] at trans

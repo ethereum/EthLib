@@ -31,18 +31,21 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A fork that the fork schedule gives at an epoch has started by that epoch.
-
-This holds for Capella, Deneb and Gloas, on a fork schedule in fork order. -/
+/-- A fork that the fork schedule gives at an epoch has started by that epoch. -/
 theorem consensusForkAtEpoch_started {config : Config} {epoch : Epoch}
+    -- The fork schedule gives the fork at the epoch.
     (scheduled : config.consensusForkAtEpoch epoch = fork)
+    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
+    -- From Gloas, the epoch is at or after the epoch of Gloas.
     (.glamsterdam ≤ fork → config.GLOAS_FORK_EPOCH ≤ epoch) ∧
+      -- From Deneb, the epoch is at or after the epoch of Deneb.
       (.dencun ≤ fork → config.DENEB_FORK_EPOCH ≤ epoch) ∧
+      -- From Capella, the epoch is at or after the epoch of Capella.
       (.shapella ≤ fork → config.CAPELLA_FORK_EPOCH ≤ epoch) := by
   unfold Config.consensusForkAtEpoch at scheduled
   have order : ∀ a b : Fork, (a ≤ b) = (a.ctorIdx ≤ b.ctorIdx) := fun _ _ => rfl
@@ -56,21 +59,27 @@ theorem hashTreeRoot_rooted {α : Type} [SszType α] (rooted : Rooted α) :
   simp only [SszType.hashTreeRoot]
   rw [show SszType.root rooted = SszType.root rooted.value from rooted.built]
 
-/-- The header of a block is valid for the fork of its slot, when the fork schedule gives it.
-
-The fork must be from Altair, and the fork schedule must put Capella to Heze in order. -/
-theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+/-- The header of a block is valid for the fork of its slot, when the fork schedule gives it. -/
+theorem blockToLightClientHeader_valid
+    -- The sizes of the preset that the block holds are nonzero.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     {config : Config} {block : SignedBeaconBlock preset fork}
-    {header : LightClientHeader preset fork} (altair : .altair ≤ fork)
+    {header : LightClientHeader preset fork}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The block gives the header.
     (made : blockToLightClientHeader config block = .ok header)
+    -- The fork schedule gives the fork of the block at the epoch of its slot.
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.message.slot) = fork)
+    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
+    -- The header passes the check of a light client header.
     isValidLightClientHeader config header = .ok true := by
   obtain ⟨gloasStarted, denebStarted, capellaStarted⟩ := consensusForkAtEpoch_started
     scheduled ordered

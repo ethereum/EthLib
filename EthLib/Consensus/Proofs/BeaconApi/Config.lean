@@ -187,39 +187,35 @@ theorem currentVersion_of_chainSteps {first last : ForkedBeaconState preset}
     (property := fun fork versions => versions.currentVersion = config.forkVersion fork)
     (fun computed _ _ => (upgradeFrame_upgradeNext computed).currentVersion) steps current
 
-/--
-Consider a chain from the genesis state that deposits build.
-
-Each state of the chain holds the version of its fork as its current version.
-
-That genesis state is at Phase 0.
--/
+/-- Each state of a chain from the genesis state holds the version of its fork as current. -/
 theorem currentVersion_of_genesis_chainSteps {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The genesis state is at Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis state is the one that the deposits build.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- The state `last` follows from the genesis state by steps of the chain, perhaps none.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
+    -- Its current version is the version of its fork.
     last.state.forkVersions.currentVersion = config.forkVersion last.fork :=
   currentVersion_of_chainSteps steps (initializeBeaconStateFromEth1_currentVersion initialized)
 
-/--
-Consider a chain from the genesis state that deposits build.
-
-The fork versions of each state of the chain are an entry of the fork schedule.
-
-That genesis state is at Phase 0.
--/
+/-- The fork versions of each state of a chain from the genesis state are in the fork schedule. -/
 theorem forkVersions_mem_forkSchedule_of_genesis_chainSteps {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The genesis state is at Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis state is the one that the deposits build.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- The state `last` follows from the genesis state by steps of the chain, perhaps none.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
+    -- Its fork versions are an entry of the fork schedule.
     last.state.forkVersions ∈ forkSchedule config :=
   (chainSteps_forkVersions
     (property := fun fork versions =>

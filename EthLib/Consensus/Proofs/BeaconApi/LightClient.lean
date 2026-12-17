@@ -350,14 +350,20 @@ private theorem ofFn_getElem_append {n : Nat} {data pre tail : ByteArray}
 private theorem decodeUpdateChunksFrom_chunk {config : Config} {genesisValidatorsRoot : Root}
     {fork : Fork} {update : LightClientUpdate preset fork} {chunk pre rest : ByteArray}
     {updates : List (AnyLightClientUpdate preset)}
+    -- The search on the digest of each epoch where it can change reads back the right fork.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The bytes that SSZ writes for any update decode back to that update.
     (roundtrip : ∀ {fork : Fork} {update : LightClientUpdate preset fork} {payload : ByteArray},
       SszType.serialize update = .ok payload →
         SszType.deserialize (LightClientUpdate preset fork) payload = .ok update)
+    -- The attested header of the update is not in the far future epoch.
     (scheduled : contextEpoch update ≠ FAR_FUTURE_EPOCH)
+    -- The encoder turns the update into the chunk.
     (encoded : encodeUpdateChunk config genesisValidatorsRoot update = .ok chunk)
+    -- After the chunk, the decoder reads the updates `updates`.
     (next : decodeUpdateChunksFrom preset config genesisValidatorsRoot (pre ++ chunk ++ rest)
       (pre.size + chunk.size) = .ok updates) :
+    -- From the start of the chunk, the decoder reads the update, then those updates.
     decodeUpdateChunksFrom preset config genesisValidatorsRoot (pre ++ chunk ++ rest) pre.size =
       .ok (⟨fork, update⟩ :: updates) := by
   obtain ⟨digest, payload, altair, same, digested, wrote, small, rfl⟩ :=
@@ -409,17 +415,24 @@ private theorem decodeUpdateChunksFrom_chunk {config : Config} {genesisValidator
 
 /-- The chunks that the encoder appends decode back to their updates, after any bytes. -/
 private theorem decodeUpdateChunksFrom_foldlM {config : Config} {genesisValidatorsRoot : Root}
+    -- The search on the digest of each epoch where it can change reads back the right fork.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The bytes that SSZ writes for any update decode back to that update.
     (roundtrip : ∀ {fork : Fork} {update : LightClientUpdate preset fork} {payload : ByteArray},
       SszType.serialize update = .ok payload →
         SszType.deserialize (LightClientUpdate preset fork) payload = .ok update)
     {updates : List (AnyLightClientUpdate preset)} {out data : ByteArray}
+    -- No update has its attested header in the far future epoch.
     (scheduled : ∀ update ∈ updates, contextEpoch update.2 ≠ FAR_FUTURE_EPOCH)
+    -- The encoder appends the chunks of the updates to the bytes `out`, giving `data`.
     (encoded : updates.foldlM (fun out ⟨_, update⟩ => do
       return out ++ (← encodeUpdateChunk config genesisValidatorsRoot update)) out = .ok data) :
-    ∃ rest, data = out ++ rest ∧ ∀ pre : ByteArray,
-      decodeUpdateChunksFrom preset config genesisValidatorsRoot (pre ++ rest) pre.size =
-        .ok updates := by
+    -- The data is `out` followed by the appended bytes `rest`.
+    ∃ rest, data = out ++ rest ∧
+      -- After any bytes `pre`, the decoder reads the updates back from the start of `rest`.
+      ∀ pre : ByteArray,
+        decodeUpdateChunksFrom preset config genesisValidatorsRoot (pre ++ rest) pre.size =
+          .ok updates := by
   induction updates generalizing out with
   | nil =>
     refine ⟨ByteArray.empty, ?_, fun pre => ?_⟩
@@ -464,19 +477,31 @@ private theorem encodeUpdateChunk_of_read [NeZero preset.BYTES_PER_LOGS_BLOOM.to
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {genesisValidatorsRoot : Root}
     {data : ByteArray} {start length : Nat} {epoch : Epoch}
     {update : LightClientUpdate preset (config.consensusForkAtEpoch epoch)}
+    -- The search on the digest of each epoch where it can change reads back the right fork.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The 8 bytes from `start` are inside the data.
     (bound8 : ∀ i : Fin 8, start + i < data.size)
+    -- Read as a little-endian number, they give the length of the rest of the chunk.
     (read_length :
       ByteOrder.ofLE (Vector.ofFn fun i : Fin 8 => data[start + i]'(bound8 i)) = length)
+    -- The 4 bytes after them are inside the data.
     (bound4 : ∀ i : Fin 4, start + 8 + i < data.size)
+    -- They are a fork digest, and `epoch` is the first epoch with that digest.
     (found : firstEpochOfDigest config genesisValidatorsRoot
       (Vector.ofFn fun i : Fin 4 => data[start + 8 + i]'(bound4 i)) = some epoch)
-    (altair : .altair ≤ config.consensusForkAtEpoch epoch) (long : 4 ≤ length)
+    -- The fork of that epoch is Altair or later.
+    (altair : .altair ≤ config.consensusForkAtEpoch epoch)
+    -- The rest of the chunk holds at least its digest.
+    (long : 4 ≤ length)
+    -- The chunk ends inside the data.
     (inside : start + 8 + length ≤ data.size)
+    -- The bytes after the digest, to the end of the chunk, decode as the update of that fork.
     (read : SszType.deserialize (LightClientUpdate preset (config.consensusForkAtEpoch epoch))
       (data.extract (start + 12) (start + 8 + length)) = .ok update)
+    -- The digest is that of the epoch of the attested header of the update.
     (digested : computeForkDigest config genesisValidatorsRoot (contextEpoch update) =
       .ok (Vector.ofFn fun i : Fin 4 => data[start + 8 + i]'(bound4 i))) :
+    -- The encoder turns the update into the bytes of the chunk, from `start` to its end.
     encodeUpdateChunk config genesisValidatorsRoot update =
       .ok (data.extract start (start + 8 + length)) := by
   have recovers := firstEpochOfDigest_recovers identify digested
@@ -504,11 +529,17 @@ private theorem encodeUpdateChunk_of_read [NeZero preset.BYTES_PER_LOGS_BLOOM.to
 /-- The updates that the decoder reads from a position encode back to the bytes from there. -/
 private theorem foldlM_of_decodeUpdateChunksFrom [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {config : Config} {genesisValidatorsRoot : Root}
-    {data : ByteArray} (identify : digestsIdentify config genesisValidatorsRoot = true)
+    {data : ByteArray}
+    -- The search on the digest of each epoch where it can change reads back the right fork.
+    (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- A bound on the bytes left, for the induction, and the bytes `out` already written.
     (bound : Nat) {start : Nat} {updates : List (AnyLightClientUpdate preset)} (out : ByteArray)
+    -- At most `bound` bytes are left from the position `start`.
     (budget : data.size - start ≤ bound)
+    -- The decoder reads the updates from the position `start` to the end of the bytes.
     (decoded : decodeUpdateChunksFrom preset config genesisValidatorsRoot data start =
       .ok updates) :
+    -- The encoder appends to `out` exactly the bytes from that position to the end.
     updates.foldlM (fun out ⟨_, update⟩ => do
       return out ++ (← encodeUpdateChunk config genesisValidatorsRoot update)) out =
         .ok (out ++ data.extract start data.size) := by
@@ -693,18 +724,19 @@ theorem optimisticUpdateResponse_eq_error_iff [NeZero preset.BYTES_PER_LOGS_BLOO
       fun (optimistic : LightClientOptimisticUpdate preset fork) _ => toApiJson_total optimistic]
     simp
 
-/-- No latest update event comes exactly when no new view of the latest update appears.
-
-That is, the node knows no latest update after the change, or one with no new view.
-
-A view is new unless the latest update before the change had it, at the same fork. -/
+/-- No latest update event comes exactly when no new view of the latest update appears. -/
 theorem latestUpdateEvent_eq_none_iff {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
+    -- The topic of the event, the view that an update gives, and the answer of its endpoint.
     {topic : EventTopic} {view : {fork : Fork} → LightClientUpdate preset fork → View fork}
     {answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
       Except ErrorMessage ApiEnvelope}
+    -- The latest update before and after the change.
     {before after : Option (AnyLightClientUpdate preset)} :
+    -- The change gives no event exactly when the fact below holds.
     latestUpdateEvent topic view answer before after = .ok none ↔
+      -- The node knows no latest update after the change, or one whose view is not new.
       ∀ latest ∈ after, ∃ earlier ∈ before,
+        -- A view is new unless the latest update before the change had it, at the same fork.
         (⟨earlier.1, view earlier.2⟩ : (fork : Fork) × View fork) = ⟨latest.1, view latest.2⟩ := by
   unfold latestUpdateEvent
   cases after with
@@ -725,13 +757,20 @@ theorem latestUpdateEvent_eq_none_iff {View : Fork → Type} [∀ fork, Decidabl
 
 /-- A latest update event carries the answer for the latest update after the change. -/
 theorem latestUpdateEvent_some {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
+    -- The topic of the event, the view that an update gives, and the answer of its endpoint.
     {topic : EventTopic} {view : {fork : Fork} → LightClientUpdate preset fork → View fork}
     {answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
       Except ErrorMessage ApiEnvelope}
+    -- The latest update before and after the change.
     {before after : Option (AnyLightClientUpdate preset)} {event : ApiEvent}
+    -- The change gives an event.
     (made : latestUpdateEvent topic view answer before after = .ok (some event)) :
-    event.topic = topic ∧ ∃ latest ∈ after, ∃ envelope,
-      answer (some latest.2) = .ok envelope ∧ event.data = envelope.toJson := by
+    -- The event has the topic.
+    event.topic = topic ∧
+      -- The node knows a latest update after the change, and its answer is an envelope.
+      ∃ latest ∈ after, ∃ envelope, answer (some latest.2) = .ok envelope ∧
+        -- The event carries the JSON object of that envelope.
+        event.data = envelope.toJson := by
   unfold latestUpdateEvent at made
   cases after with
   | none => simp [pure, Except.pure] at made
@@ -747,12 +786,16 @@ theorem latestUpdateEvent_some {View : Fork → Type} [∀ fork, DecidableEq (Vi
 
 /-- A latest update event never fails when the answer for a known update never fails. -/
 theorem latestUpdateEvent_ne_error {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
+    -- The topic of the event, the view that an update gives, and the answer of its endpoint.
     {topic : EventTopic} {view : {fork : Fork} → LightClientUpdate preset fork → View fork}
     {answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
       Except ErrorMessage ApiEnvelope}
+    -- The answer for any update that the node knows never fails.
     (answered : ∀ {fork : Fork} (update : LightClientUpdate preset fork) error,
       answer (some update) ≠ .error error)
+    -- The latest update before and after the change.
     {before after : Option (AnyLightClientUpdate preset)} {error : ErrorMessage} :
+    -- The event never fails.
     latestUpdateEvent topic view answer before after ≠ .error error := by
   unfold latestUpdateEvent
   cases after with
@@ -810,15 +853,17 @@ theorem finalityUpdateEvent_spec {before : Option (AnyLightClientUpdate preset)}
     simp only [wrote, reduceCtorEq, Except.ok.injEq] at answered
   exact ⟨document, rfl, by rw [data, ← answered]⟩
 
-/-- A finality update event has the version of the fork of the epoch of its attested header.
-
-It needs the update to pass the check of its fork. -/
+/-- A finality update event has the version of the fork of the epoch of its attested header. -/
 theorem finalityUpdateEvent_version {config : Config}
     {before : Option (AnyLightClientUpdate preset)}
     {fork : Fork} {update : LightClientUpdate preset fork} {event : ApiEvent}
+    -- The latest update after the change gives the event.
     (made : finalityUpdateEvent before (some ⟨fork, update⟩) = .ok (some event))
+    -- The update passes the check of its fork: from Altair, the fork of its attested header.
     (checked : checkUpdateFork config update = .ok ()) :
+    -- The finality update of the update has a JSON document.
     ∃ document, toApiJson (createLightClientFinalityUpdate update) = .ok document ∧
+      -- The event carries it, with the version of the fork of the epoch of the attested header.
       event.data =
         { version := Fork.consensusVersion? (config.consensusForkAtEpoch (contextEpoch update)),
           data := document : ApiEnvelope }.toJson := by
@@ -853,15 +898,17 @@ theorem optimisticUpdateEvent_spec {before : Option (AnyLightClientUpdate preset
     simp only [wrote, reduceCtorEq, Except.ok.injEq] at answered
   exact ⟨document, rfl, by rw [data, ← answered]⟩
 
-/-- An optimistic update event has the version of the fork of the epoch of its attested header.
-
-It needs the update to pass the check of its fork. -/
+/-- An optimistic update event has the version of the fork of the epoch of its attested header. -/
 theorem optimisticUpdateEvent_version {config : Config}
     {before : Option (AnyLightClientUpdate preset)}
     {fork : Fork} {update : LightClientUpdate preset fork} {event : ApiEvent}
+    -- The latest update after the change gives the event.
     (made : optimisticUpdateEvent before (some ⟨fork, update⟩) = .ok (some event))
+    -- The update passes the check of its fork: from Altair, the fork of its attested header.
     (checked : checkUpdateFork config update = .ok ()) :
+    -- The optimistic update of the update has a JSON document.
     ∃ document, toApiJson (createLightClientOptimisticUpdate update) = .ok document ∧
+      -- The event carries it, with the version of the fork of the epoch of the attested header.
       event.data =
         { version := Fork.consensusVersion? (config.consensusForkAtEpoch (contextEpoch update)),
           data := document : ApiEnvelope }.toJson := by

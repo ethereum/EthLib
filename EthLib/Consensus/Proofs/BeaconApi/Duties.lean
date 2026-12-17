@@ -24,11 +24,18 @@ variable {preset : Preset} {fork : Fork}
 /-- An attester duty comes from the committee assignment of its validator. -/
 private theorem attesterDuty_some {state : BeaconState preset fork} {epoch : Epoch}
     {index : ValidatorIndex} {duty : AttesterDuty}
+    -- The validator `index` has the attester duty `duty` in the epoch.
     (computed : attesterDuty state epoch index = .ok (some duty)) :
+    -- The validator is assigned to a committee at the index and the slot of the duty.
     ∃ committee, getCommitteeAssignment state epoch index =
         .ok (some (committee, duty.committeeIndex, duty.slot)) ∧
-      duty.validatorIndex = index ∧ duty.committeeLength = committee.size.toUInt64 ∧
+      -- The duty names the validator.
+      duty.validatorIndex = index ∧
+      -- The duty has the length of the committee.
+      duty.committeeLength = committee.size.toUInt64 ∧
+      -- The position of the duty is the first place of the validator in the committee.
       duty.validatorCommitteeIndex = (committee.idxOf index).toUInt64 ∧
+      -- The duty has the count of committees of a slot in the epoch.
       duty.committeesAtSlot = getCommitteeCountPerSlot state epoch := by
   unfold attesterDuty at computed
   obtain ⟨validator, -, computed⟩ := bind_ok_iff.mp computed
@@ -65,17 +72,21 @@ private theorem attesterDuties_mem {state : BeaconState preset fork} {epoch : Ep
   obtain ⟨_, member, rfl⟩ := List.mem_filterMap.mp mem
   exact mapM_ok_mem mapped _ member
 
-/-- Each attester duty names a committee of its slot that holds the validator.
-
-The committee has the length of the duty, and the validator at the position of the duty. -/
+/-- Each attester duty names a committee of its slot that holds the validator. -/
 theorem attesterDuties_committee {state : BeaconState preset fork} {epoch : Epoch}
     {indices : List ValidatorIndex} {duties : List AttesterDuty}
+    -- The attester duties of the requested validators in the epoch.
     (computed : attesterDuties state epoch indices = .ok duties) {duty : AttesterDuty}
+    -- The duty is one of them.
     (mem : duty ∈ duties) :
+    -- The committee at the slot and the index of the duty, and a position in it.
     ∃ (committee : Array ValidatorIndex) (position : Nat),
       getBeaconCommittee state duty.slot duty.committeeIndex = .ok committee ∧
+      -- The committee has the length of the duty.
       duty.committeeLength = committee.size.toUInt64 ∧
+      -- The duty gives that position.
       duty.validatorCommitteeIndex = position.toUInt64 ∧
+      -- The validator of the duty sits at that position.
       committee[position]? = some duty.validatorIndex := by
   obtain ⟨index, -, made⟩ := attesterDuties_mem computed mem
   obtain ⟨committee, assigned, named, length, position, -⟩ := attesterDuty_some made
@@ -86,16 +97,20 @@ theorem attesterDuties_committee {state : BeaconState preset fork} {epoch : Epoc
   simp only [List.idxOf_toArray, List.getElem?_toArray]
   exact List.getElem?_idxOf (List.mem_toArray.mp member)
 
-/-- A requested validator in a committee of the epoch has exactly one duty.
-
-The request must not repeat an index. -/
+/-- A requested validator in a committee of the epoch has exactly one duty. -/
 theorem attesterDuties_complete {state : BeaconState preset fork} {epoch : Epoch}
     {indices : List ValidatorIndex} {duties : List AttesterDuty}
-    (computed : attesterDuties state epoch indices = .ok duties) (distinct : indices.Nodup)
+    -- The attester duties of the requested validators in the epoch.
+    (computed : attesterDuties state epoch indices = .ok duties)
+    -- The request does not repeat an index.
+    (distinct : indices.Nodup)
+    -- The validator `index` is requested.
     {index : ValidatorIndex} (requested : index ∈ indices) {committee : Array ValidatorIndex}
     {committeeIndex : CommitteeIndex} {slot : Slot}
+    -- The validator sits in a committee of the epoch.
     (assigned :
       getCommitteeAssignment state epoch index = .ok (some (committee, committeeIndex, slot))) :
+    -- Exactly one duty names the validator.
     (duties.filter (·.validatorIndex = index)).length = 1 := by
   obtain ⟨-, found, mapped, rfl⟩ := attesterDuties_ok computed
   clear computed
@@ -253,12 +268,17 @@ theorem attesterDuties_epoch {state : BeaconState preset fork} {epoch : Epoch}
 
 /-- Each proposer duty names the proposer at its offset, at that offset from the first slot. -/
 private theorem proposerDuties_mem {state : BeaconState preset fork} {epoch : Epoch}
+    -- The proposer duties of the epoch.
     {duties : List ProposerDuty} (computed : proposerDuties state epoch = .ok duties)
+    -- The duty is one of them.
     {duty : ProposerDuty} (mem : duty ∈ duties) :
+    -- The proposers of the epoch, its first slot `start`, and an offset.
     ∃ (proposers : List ValidatorIndex) (start : Slot) (offset : Nat),
       epochProposers state epoch = .ok proposers ∧
       computeStartSlotAtEpoch preset epoch = .ok start ∧
+      -- The validator of the duty is the proposer at that offset.
       proposers[offset]? = some duty.validatorIndex ∧
+      -- The slot of the duty is `start` plus the offset, with no overflow.
       Uint64.addChecked start offset.toUInt64 = .ok duty.slot := by
   unfold proposerDuties at computed
   obtain ⟨proposers, proposersOk, computed⟩ := bind_ok_iff.mp computed
@@ -311,12 +331,18 @@ private theorem advanceSlots_kept {config : Config} {checks : SignatureChecks} :
 /-- A current proposer duty is in the epoch, and a state at its slot with that data names it. -/
 private theorem proposerDuties_current {state : BeaconState preset fork}
     {duties : List ProposerDuty}
+    -- The proposer duties of the current epoch of the state.
     (computed : proposerDuties state (getCurrentEpoch state) = .ok duties)
+    -- The duty is one of them.
     {duty : ProposerDuty} (mem : duty ∈ duties) :
+    -- The slot of the duty is in the current epoch.
     duty.slot.toNat / preset.SLOTS_PER_EPOCH.toNat = (getCurrentEpoch state).toNat ∧
+      -- Take another state at the slot of the duty, with the same registry and RANDAO mixes.
       ∀ other : BeaconState preset fork, other.slot = duty.slot →
         other.validators = state.validators → other.randaoMixes = state.randaoMixes →
+        -- It also has the same proposer lookahead.
         other.proposerLookahead = state.proposerLookahead →
+        -- That state names the validator of the duty as its proposer.
         getBeaconProposerIndex other = .ok duty.validatorIndex := by
   obtain ⟨proposers, start, offset, proposersOk, startOk, entry, slotOk⟩ :=
     proposerDuties_mem computed mem
@@ -437,16 +463,22 @@ theorem proposerDuties_current_slot {state : BeaconState preset fork}
     getBeaconProposerIndex state = .ok duty.validatorIndex :=
   (proposerDuties_current computed mem).2 state now.symm rfl rfl rfl
 
-/-- Each seat of a sync duty holds the key of the validator, in the committee of the period.
-
-A sync duty has at least one seat. -/
+/-- Each seat of a sync duty holds the key of the validator, in the committee of the period. -/
 theorem syncDuties_seats {state : BeaconState preset fork} {altair : .altair ≤ fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {duties : List SyncDuty}
+    -- The sync duties of the requested validators in the epoch.
     (computed : syncDuties state altair epoch indices = .ok duties) {duty : SyncDuty}
+    -- The duty is one of them.
     (mem : duty ∈ duties) :
+    -- The sync committee of the period of the epoch.
     ∃ committee validator, syncCommitteeOf state altair epoch = .ok committee ∧
+      -- The validator of the duty is in the registry.
       getValidator state duty.validatorIndex = .ok validator ∧
-      duty.pubkey = validator.pubkey ∧ duty.validatorSyncCommitteeIndices ≠ [] ∧
+      -- The duty carries its key.
+      duty.pubkey = validator.pubkey ∧
+      -- The duty has at least one seat.
+      duty.validatorSyncCommitteeIndices ≠ [] ∧
+      -- Each seat of the duty holds that key in the committee.
       ∀ seat ∈ duty.validatorSyncCommitteeIndices,
         committee.pubkeys.toList[seat.toNat]? = some validator.pubkey := by
   unfold syncDuties at computed
@@ -706,20 +738,23 @@ private theorem requestedValidator_unknown {state : BeaconState preset fork}
     requestedValidator state index = .error (invalidIndex index) := by
   simp [requestedValidator, getValidator, Array.getElem?_eq_none unknown, Except.mapError]
 
-/-- An attester index that names no validator gets the error of an invalid index, code 400.
-
-It needs the epoch to be at most the next one, with its seed still in the mixes of the state.
-
-It needs each earlier index to name a validator whose committee assignment succeeds. -/
+/-- An attester index that names no validator gets the error of an invalid index, code 400. -/
 theorem dutiesResponse_attester_unknown {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {before after : List ValidatorIndex} {index : ValidatorIndex}
-    {genesisRoot : Root} (near : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1)
+    {genesisRoot : Root}
+    -- The epoch is at most the next one.
+    (near : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1)
+    -- The seed of the epoch is still in the mixes of the state.
     (seeded : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Each earlier index names a validator.
     (known : ∀ member ∈ before, ∃ validator, getValidator state member = .ok validator)
+    -- The committee assignment of each earlier index succeeds.
     (assigned : ∀ member ∈ before, ∃ assignment,
       getCommitteeAssignment state epoch member = .ok assignment)
+    -- The index `index` is past the end of the registry.
     (unknown : state.validators.data.size ≤ index.toNat) :
+    -- The attester answer is the error of that invalid index.
     dutiesResponse config state .attester epoch (before ++ index :: after) genesisRoot =
       .error (invalidIndex index) := by
   obtain ⟨found, mapped⟩ := mapM_exists_ok (f := attesterDuty state epoch)
@@ -756,20 +791,22 @@ private theorem syncDuty_exists {state : BeaconState preset fork}
   simp only [syncDuty, requestedValidator, validatorOk, Except.mapError, bind, Except.bind]
   split <;> exact ⟨_, rfl⟩
 
-/-- A sync index that names no validator gets the error of an invalid index, code 400.
-
-It needs a fork from Altair, and an epoch in the current or the next period of the state.
-
-It needs each earlier index to name a validator. -/
+/-- A sync index that names no validator gets the error of an invalid index, code 400. -/
 theorem dutiesResponse_sync_unknown {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {before after : List ValidatorIndex} {index : ValidatorIndex}
-    {genesisRoot : Root} (altair : .altair ≤ fork)
+    {genesisRoot : Root}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The period of the epoch is the current period of the state or the next one.
     (period : (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat ≤
         (computeSyncCommitteePeriod preset epoch).toNat ∧
       (computeSyncCommitteePeriod preset epoch).toNat ≤
         (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1)
+    -- Each earlier index names a validator.
     (known : ∀ member ∈ before, ∃ validator, getValidator state member = .ok validator)
+    -- The index `index` is past the end of the registry.
     (unknown : state.validators.data.size ≤ index.toNat) :
+    -- The sync answer is the error of that invalid index.
     dutiesResponse config state .sync epoch (before ++ index :: after) genesisRoot =
       .error (invalidIndex index) := by
   obtain ⟨committee, committeeOk⟩ := syncCommitteeOf_exists altair period
@@ -779,18 +816,19 @@ theorem dutiesResponse_sync_unknown {config : Config} {state : BeaconState prese
     simp [syncDuty, requestedValidator_unknown unknown, bind, Except.bind]
   simp [dutiesResponse, altair, syncDuties, committeeOk, mapped, failed, bind, Except.bind]
 
-/-- A sync epoch outside the current and next periods of the state gets the error with code 400.
-
-The error says that the epoch is outside the sync committee period of the state.
-
-It needs a fork from Altair, and at least one index. -/
+/-- A sync epoch outside the current and next periods of the state gets the error with code 400. -/
 theorem dutiesResponse_sync_outside {config : Config} {state : BeaconState preset fork}
+    -- The request holds at least one index: `index`, then `rest`.
     {epoch : Epoch} {index : ValidatorIndex} {rest : List ValidatorIndex} {genesisRoot : Root}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The period of the epoch is before the current period of the state.
     (outside : (computeSyncCommitteePeriod preset epoch).toNat <
         (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat ∨
+      -- Or it is past the next period.
       (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 <
         (computeSyncCommitteePeriod preset epoch).toNat) :
+    -- The error says that the epoch is outside the sync committee period of the state.
     dutiesResponse config state .sync epoch (index :: rest) genesisRoot = .error
       { code := 400, message := "Epoch is outside the sync committee period of the state" } := by
   have other : computeSyncCommitteePeriod preset epoch ≠
@@ -948,44 +986,50 @@ theorem dutiesResponse_proposer_outside {config : Config} {state : BeaconState p
       omega
     exact dutiesResponse_proposer_not_current (.inr ⟨rfl, Nat.lt_of_not_le fulu⟩) other
 
-/-- Both proposer answers read the duties of the epoch, then the dependent root at a lag.
-
-It needs the first answer at the current epoch, or the second answer. -/
+/-- Both proposer answers read the duties of the epoch, then the dependent root at a lag. -/
 private theorem dutiesResponse_proposer_eq_exists {config : Config}
     {state : BeaconState preset fork} {kind : DutyKind} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot : Root}
+    -- The answer is the first one at the current epoch, or the second one at any epoch.
     (version : kind = .proposerV1 ∧ epoch = getCurrentEpoch state ∨ kind = .proposerV2) :
+    -- For some lag, the answer is the following.
     ∃ lag, dutiesResponse config state kind epoch indices genesisRoot =
       (do
+        -- The proposer duties of the epoch.
         let duties ← proposerDuties state epoch
+        -- The dependent root at that lag, and the duties as JSON.
         return { dependentRoot := some (← dependentRoot state lag epoch genesisRoot),
                  data := .arr (duties.map ProposerDuty.toJson).toArray }) := by
   rcases version with ⟨rfl, rfl⟩ | rfl
   · exact ⟨0, by simp [dutiesResponse]⟩
   · exact ⟨_, rfl⟩
 
-/-- Up to the Fulu fork epoch, the second proposer answer gives the root at slot start(epoch) - 1.
-
-The upgrade to Fulu draws the proposers of the fork epoch after the epoch before it. -/
+/-- Up to the Fulu fork epoch, the second proposer answer has the root at slot start(epoch) - 1. -/
 theorem dutiesResponse_proposerV2_of_le_fulu {config : Config}
     {state : BeaconState preset fork} {epoch : Epoch} {indices : List ValidatorIndex}
-    {genesisRoot : Root} (early : epoch ≤ config.FULU_FORK_EPOCH) :
+    {genesisRoot : Root}
+    -- The epoch is at most the Fulu fork epoch.
+    (early : epoch ≤ config.FULU_FORK_EPOCH) :
     dutiesResponse config state .proposerV2 epoch indices genesisRoot =
       (do
+        -- The proposer duties of the epoch.
         let duties ← proposerDuties state epoch
+        -- The root at lag 0: up to the fork epoch, the proposers are drawn after the epoch before.
         return { dependentRoot := some (← dependentRoot state 0 epoch genesisRoot),
                  data := .arr (duties.map ProposerDuty.toJson).toArray }) := by
   simp [dutiesResponse, early]
 
-/-- After the Fulu fork epoch, the second proposer root is the one at slot start(epoch - 1) - 1.
-
-The proposers of such an epoch are drawn at the end of the epoch two before it. -/
+/-- After the Fulu fork epoch, the second proposer root is the one at slot start(epoch - 1) - 1. -/
 theorem dutiesResponse_proposerV2_of_fulu_lt {config : Config}
     {state : BeaconState preset fork} {epoch : Epoch} {indices : List ValidatorIndex}
-    {genesisRoot : Root} (late : config.FULU_FORK_EPOCH < epoch) :
+    {genesisRoot : Root}
+    -- The epoch is after the Fulu fork epoch.
+    (late : config.FULU_FORK_EPOCH < epoch) :
     dutiesResponse config state .proposerV2 epoch indices genesisRoot =
       (do
+        -- The proposer duties of the epoch.
         let duties ← proposerDuties state epoch
+        -- The root at lag 1, since the proposers are drawn at the end of the epoch two before.
         return { dependentRoot := some (← dependentRoot state 1 epoch genesisRoot),
                  data := .arr (duties.map ProposerDuty.toJson).toArray }) := by
   simp [dutiesResponse, UInt64.not_le.mpr late]
@@ -1547,22 +1591,22 @@ private theorem attesterDuties_error {state : BeaconState preset fork} {epoch : 
   · exact .inr (.inr ⟨checked, exists_mem_of_mapM_error refused⟩)
   · cases failed
 
-/-- An attester answer gets code 500 exactly when a requested committee assignment fails.
-
-The epoch must also be at most the next one, with its seed still in the mixes of the state.
-
-It needs each requested index to name a validator of the state.
-
-It needs the slot of the state plus the length of the buffer of roots to be at most `2^64`. -/
+/-- An attester answer gets code 500 exactly when a requested committee assignment fails. -/
 theorem dutiesResponse_attester_internal_iff {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root}
+    -- Each requested index names a validator of the state.
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator)
+    -- The slot of the state plus the length of the buffer of roots is at most `2 ^ 64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64) :
+    -- The attester answer is an error with code 500.
     (∃ error, dutiesResponse config state .attester epoch indices genesisRoot = .error error ∧
         error.code = 500) ↔
+      -- Exactly when the epoch is at most the next one.
       epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 ∧
+        -- Its seed is still in the mixes of the state.
         (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
           epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat ∧
+        -- And the committee assignment of a requested index fails.
         ∃ index ∈ indices, ∃ fault, getCommitteeAssignment state epoch index = .error fault := by
   constructor
   · rintro ⟨error, failed, code⟩
@@ -1716,16 +1760,18 @@ private theorem ptcDuties_ok_fits {config : Config} {state : BeaconState preset 
     · cases computed
   · cases computed
 
-/-- The dependent root of a PTC answer that computed its duties fails only with code 400.
-
-It needs the slot of the state plus the length of the buffer of roots to be at most `2^64`. -/
+/-- The dependent root of a PTC answer that computed its duties fails only with code 400. -/
 private theorem dependentRoot_ptc_error {config : Config} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex}
     {duties : List PtcDuty} {genesisRoot : Root} {error : ErrorMessage}
+    -- The PTC duties of the requested validators in the epoch are computed.
     (computed : ptcDuties config state gloas epoch indices = .ok duties)
+    -- The slot of the state plus the length of the buffer of roots is at most `2 ^ 64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
+    -- The dependent root fails, at lag 0 at the Gloas fork epoch and at lag 1 at any other.
     (failed : dependentRoot state (if epoch = config.GLOAS_FORK_EPOCH then 0 else 1) epoch
       genesisRoot = .error error) :
+    -- The error is that of an invalid epoch.
     error = invalidEpoch epoch := by
   split at failed
   · exact dependentRoot_error (by simpa using ptcDuties_ok_fits computed) room failed
@@ -1747,19 +1793,26 @@ private theorem ptcDuty_error {config : Config} {state : BeaconState preset fork
     exact .inr ⟨fault, assigned, rfl⟩
   · rcases slot with _ | _ <;> cases failed
 
-/-- From Gloas, PTC duties fail at an empty request, at the epoch window or at a repeated index.
-
-In that window and with no repeat, they fail with the error of the duty of a requested index. -/
+/-- From Gloas, PTC duties fail at an empty request, at the epoch window or at a repeated index. -/
 private theorem ptcDuties_error {config : Config} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex}
+    -- The PTC duties of the requested validators in the epoch fail.
     {error : ErrorMessage} (failed : ptcDuties config state gloas epoch indices = .error error) :
+    -- The error is that of an empty request, or that of an invalid epoch.
     error = emptyIndicesError ∨ error = invalidEpoch epoch ∨
+      -- Or it is the error of a repeated index.
       error = { code := 400, message := "Repeated validator index" } ∨
+      -- Or the epoch is from the previous epoch to the next one.
       ((getCurrentEpoch state).toNat ≤ epoch.toNat + 1 ∧
         epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 ∧
+        -- It is not before the Gloas fork epoch.
         config.GLOAS_FORK_EPOCH.toNat ≤ epoch.toNat ∧
+        -- Its seed is still in the mixes of the state.
         (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
-          epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) ∧ indices.Nodup ∧
+          epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) ∧
+        -- No index repeats.
+        indices.Nodup ∧
+        -- And the error is that of the duty of a requested index.
         ∃ index ∈ indices, ptcDuty config state gloas epoch index = .error error := by
   rw [ptcDuties_eq] at failed
   split at failed

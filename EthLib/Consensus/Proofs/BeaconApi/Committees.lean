@@ -51,19 +51,22 @@ private theorem flatMap_range_rows (rows width : Nat) :
     rw [List.range_succ, List.flatMap_append, ih, List.flatMap_singleton, Nat.succ_mul,
       List.range_add]
 
-/-- A committee is in the answer exactly when it is a beacon committee of the epoch that matches.
-
-Its slot is in the epoch, its index is below the count of a slot, and it matches each filter.
-
-Its members are those of the beacon committee of its slot and index. -/
+/-- A committee is in the answer exactly when it is a beacon committee of the epoch that matches. -/
 theorem epochCommittees_mem {state : BeaconState preset fork} {epoch : Epoch}
     {index : Option CommitteeIndex} {slot : Option Slot} {committees : List Committee}
+    -- The committees of the epoch that match the index and slot filters.
     (computed : epochCommittees state epoch index slot = .ok committees)
     {committee : Committee} :
     committee ∈ committees ↔
+      -- Its slot is in the epoch.
       computeEpochAtSlot preset committee.slot = epoch ∧
+      -- Its index is below the count of committees of a slot.
       committee.index < getCommitteeCountPerSlot state epoch ∧
-      (∀ named ∈ index, named = committee.index) ∧ (∀ named ∈ slot, named = committee.slot) ∧
+      -- It matches the index filter, if any.
+      (∀ named ∈ index, named = committee.index) ∧
+      -- It matches the slot filter, if any.
+      (∀ named ∈ slot, named = committee.slot) ∧
+      -- Its members are those of the beacon committee of its slot and index.
       getBeaconCommittee state committee.slot committee.index = .ok committee.validators := by
   simp only [epochCommittees, bind_ok_iff, liftArith, mapError_ok_iff] at computed
   obtain ⟨slots, slotsOk, ⟨active, shuffled⟩, shuffleOk, mapped⟩ := computed
@@ -298,15 +301,17 @@ theorem committeesResponse_epoch_old {state : BeaconState preset fork} {epoch : 
 
 /-! ## Sync committees -/
 
-/-- Each seat of the answer holds the first validator whose key is the key of the seat.
-
-The keys are those of the sync committee of the period of the epoch. -/
+/-- Each seat of the answer holds the first validator whose key is the key of the seat. -/
 theorem epochSyncCommittees_validators {state : BeaconState preset fork}
     {altair : .altair ≤ fork} {epoch : Epoch} {answer : SyncCommitteeIndices}
     {committee : SyncCommittee preset}
+    -- The keys are those of the sync committee of the period of the epoch.
     (committeeOk : syncCommitteeOf state altair epoch = .ok committee)
+    -- The sync committees endpoint answers for that epoch.
     (computed : epochSyncCommittees state altair epoch = .ok answer) :
+    -- The answer has one validator for each seat of the committee.
     answer.validators.length = preset.SYNC_COMMITTEE_SIZE.toNat ∧
+      -- The validator at each seat is the first of the registry that holds the key of the seat.
       ∀ seat (seatLt : seat < preset.SYNC_COMMITTEE_SIZE.toNat),
         answer.validators[seat]? = resolveValidatorId state (.pubkey committee.pubkeys[seat]) := by
   simp only [epochSyncCommittees, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
@@ -398,19 +403,21 @@ theorem epochSyncCommittees_ok_of_keys {state : BeaconState preset fork}
     simp only [found, reduceCtorEq] at bad
   · exact ⟨_, rfl⟩
 
-/-- Every error of the sync committees answer has code 400 when validators hold the keys.
-
-From Altair, a validator of the registry must hold each key of the current and the next committee.
-
-The lookup names the first validator that holds a key, so a key may appear twice in the registry. -/
+/-- Every error of the sync committees answer has code 400 when validators hold the keys. -/
 theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fork}
+    -- From Altair, the registry holds each key of both committees; a lookup takes the first holder.
     (held : ∀ altair : .altair ≤ fork,
+      -- A validator of the registry holds each key of the current committee.
       (∀ key ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
         ∃ validator ∈ state.validators.data, validator.pubkey = key) ∧
+      -- A validator of the registry holds each key of the next committee.
       (∀ key ∈ (state.nextSyncCommittee altair).value.pubkeys.toList,
         ∃ validator ∈ state.validators.data, validator.pubkey = key))
+    -- The sync committees endpoint fails, for the requested epoch or that of the state.
     {epoch : Option Epoch} {error : ErrorMessage}
-    (failed : syncCommitteesResponse state epoch = .error error) : error.code = 400 := by
+    (failed : syncCommitteesResponse state epoch = .error error) :
+    -- The error has code 400.
+    error.code = 400 := by
   unfold syncCommitteesResponse at failed
   split at failed
   · rename_i altair
@@ -441,11 +448,16 @@ theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fo
 /-- The window has no position for a slot before the fork, too old, or past the lookahead. -/
 private theorem ptcWindowPosition_error_of {config : Config} {state : BeaconState preset fork}
     {slot : Slot}
+    -- The last epoch of the lookahead fits in 64 bits.
     (fits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- Either the epoch of the slot is before the Gloas fork epoch.
     (outside : computeEpochAtSlot preset slot < config.GLOAS_FORK_EPOCH ∨
+      -- Or it is two or more epochs before the current epoch.
       (computeEpochAtSlot preset slot).toNat + 1 < (getCurrentEpoch state).toNat ∨
+      -- Or it is past the last epoch of the lookahead.
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat <
         (computeEpochAtSlot preset slot).toNat) :
+    -- The window has no position for the slot.
     ∃ error, ptcWindowPosition config state slot = .error error := by
   by_cases forkLe : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot
   case neg =>

@@ -866,17 +866,26 @@ theorem foldlM_eq_ok_foldl {σ : Type} {g : σ → α → Except ε σ} {step : 
     simp only [bind, Except.bind]
     exact ih (fun acc y member => pureStep acc y (List.mem_cons_of_mem x member)) _
 
-/-- A fold over inputs with distinct keys, whose steps cannot fail, changes a view only at `k`.
-
-The conditions and the result are those of the fold whose steps can fail. -/
+/-- A fold over inputs with distinct keys, whose steps cannot fail, changes a view only at `k`. -/
 theorem foldl_pointwise {γ κ : Type} (g : β → α → β) (P : β → Prop) (view : β → γ)
     (key : α → κ) (k : κ) (H : α → γ → γ) {xs : List α}
+    -- No two inputs have the same key.
     (distinct : (xs.map key).Nodup)
+    -- Each step keeps the invariant `P`.
     (keeps : ∀ x ∈ xs, ∀ b, P b → P (g b x))
+    -- A step whose input has another key than `k` keeps the view.
     (other : ∀ x ∈ xs, ∀ b, P b → key x ≠ k → view (g b x) = view b)
+    -- A step whose input has the key `k` applies `H` of that input to the view.
     (self : ∀ x ∈ xs, ∀ b, P b → key x = k → view (g b x) = H x (view b)) {b : β}
+    -- The start holds the invariant.
     (holds : P b) :
-    P (xs.foldl g b) ∧ ((∀ x ∈ xs, key x ≠ k) → view (xs.foldl g b) = view b) ∧
+    -- The result is that of the fold whose steps can fail, with steps that never do.
+    --
+    -- The end keeps the invariant.
+    P (xs.foldl g b) ∧
+      -- With no input of key `k`, the end has the view of the start.
+      ((∀ x ∈ xs, key x ≠ k) → view (xs.foldl g b) = view b) ∧
+      -- With one, the end has the view that its step makes from the view of the start.
       (∀ x ∈ xs, key x = k → view (xs.foldl g b) = H x (view b)) :=
   foldlM_ok_pointwise (ε := Empty) (g := fun b x => .ok (g b x)) P view key k H distinct
     (fun x hx b _ hb h => by cases h; exact keeps x hx b hb)

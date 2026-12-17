@@ -227,12 +227,20 @@ theorem readRoot_eq_some_iff {j : Json} {root : Root} :
 
 /-- A document holds an envelope exactly when it is an object whose keys read as its parts. -/
 private theorem ApiEnvelope.ofJson_eq_ok_iff_readKey {document : Json} {envelope : ApiEnvelope} :
+    -- The document reads as the envelope exactly when the facts below hold.
     ApiEnvelope.ofJson document = .ok envelope ↔
-      (∃ fields, document = .obj fields) ∧ document.getObjVal? "data" = .ok envelope.data ∧
+      -- The document is a JSON object.
+      (∃ fields, document = .obj fields) ∧
+        -- Its `data` key holds the data of the envelope.
+        document.getObjVal? "data" = .ok envelope.data ∧
+        -- The `version` key, absent or read as a version name, gives the version.
         ApiEnvelope.readKey document "version" ApiEnvelope.readVersion = .ok envelope.version ∧
+        -- The `execution_optimistic` key, absent or read as a boolean, gives the first flag.
         ApiEnvelope.readKey document "execution_optimistic" ApiEnvelope.readBool =
           .ok envelope.executionOptimistic ∧
+        -- The `finalized` key, absent or read as a boolean, gives the second flag.
         ApiEnvelope.readKey document "finalized" ApiEnvelope.readBool = .ok envelope.finalized ∧
+        -- The `dependent_root` key, absent or read as a root of 32 bytes, gives the root.
         ApiEnvelope.readKey document "dependent_root" ApiEnvelope.readRoot =
           .ok envelope.dependentRoot := by
   obtain ⟨version, executionOptimistic, finalized, dependentRoot, data⟩ := envelope
@@ -254,25 +262,24 @@ theorem readKey_version_of_ofJson {document : Json} {envelope : ApiEnvelope}
     ApiEnvelope.readKey document "version" ApiEnvelope.readVersion = .ok envelope.version :=
   (ApiEnvelope.ofJson_eq_ok_iff_readKey.mp read).2.2.1
 
-/-- A document holds an envelope exactly when it is an object with that data under `data`.
-
-The version, the two flags and the root are absent exactly when the document lacks their keys.
-
-A version present is the string of its name under `version`.
-
-Each flag present is the JSON boolean of its value, under `execution_optimistic` or `finalized`.
-
-A root present is a string under `dependent_root`: its hex, with any digits after `0x` in uppercase.
-
-Every other key may hold any value. -/
+/-- A document holds an envelope exactly when it is an object with that data under `data`. -/
 theorem ApiEnvelope.ofJson_eq_ok_iff {document : Json} {envelope : ApiEnvelope} :
+    -- The document reads as the envelope exactly when the facts below hold.
     ApiEnvelope.ofJson document = .ok envelope ↔
-      (∃ fields, document = .obj fields) ∧ document.getObjVal? "data" = .ok envelope.data ∧
+      -- The document is a JSON object, and every key not named below may hold any value.
+      (∃ fields, document = .obj fields) ∧
+        -- Its `data` key holds the data of the envelope.
+        document.getObjVal? "data" = .ok envelope.data ∧
+        -- The version is absent without a `version` key, else that key holds its name.
         (document.getObjVal? "version").toOption = envelope.version.map (.str ·.name) ∧
+        -- The `execution_optimistic` flag is absent with no key, else that key holds its boolean.
         (document.getObjVal? "execution_optimistic").toOption =
           envelope.executionOptimistic.map .bool ∧
+        -- The `finalized` flag is absent with no key, else that key holds its boolean.
         (document.getObjVal? "finalized").toOption = envelope.finalized.map .bool ∧
+        -- The root is absent exactly when the document lacks the `dependent_root` key.
         ((document.getObjVal? "dependent_root").toOption = none ∧ envelope.dependentRoot = none ∨
+          -- Else that key holds the hex of the root, with the digits after `0x` in either case.
           ∃ root text, envelope.dependentRoot = some root ∧
             document.getObjVal? "dependent_root" = .ok (.str text) ∧
             HexCase (toHex ⟨root.toArray⟩) text) := by
@@ -302,25 +309,22 @@ private theorem readKey_ok_of {β : Type} {document : Json} {key : String}
     obtain ⟨b, hb⟩ := form value h
     exact ⟨some b, by simp [hb]⟩
 
-/-- A response reads under a version exactly when it is an object that names that version.
-
-Its `version` key holds the string of that name.
-
-Its `data` key holds JSON that the reader of the API reads as the value.
-
-Where present, `execution_optimistic` and `finalized` hold JSON booleans.
-
-Where present, `dependent_root` holds the hex of a root, with any digits after `0x` in uppercase.
-
-Every other key may hold any value. -/
+/-- A response reads under a version exactly when it is an object that names that version. -/
 theorem readVersioned_eq_ok_iff {α : Type} [SszType α] [ApiSpelling α]
     {version : ConsensusVersion} {document : Json} {x : α} :
+    -- The response reads as the value `x` under the version exactly when the facts below hold.
     readVersioned α version document = .ok x ↔
+      -- The document is a JSON object, and every key not named below may hold any value.
       (∃ fields, document = .obj fields) ∧
+        -- Its `version` key holds the string of the name of that version.
         document.getObjVal? "version" = .ok (.str version.name) ∧
+        -- Its `data` key holds JSON that the reader of the API reads as the value.
         (∃ data, document.getObjVal? "data" = .ok data ∧ ofApiJson α data = .ok x) ∧
+        -- Where present, `execution_optimistic` holds a JSON boolean.
         (∀ value, document.getObjVal? "execution_optimistic" = .ok value → ∃ b, value = .bool b) ∧
+        -- Where present, `finalized` holds a JSON boolean.
         (∀ value, document.getObjVal? "finalized" = .ok value → ∃ b, value = .bool b) ∧
+        -- Where present, `dependent_root` holds the hex of a root, its digits in either case.
         (∀ value, document.getObjVal? "dependent_root" = .ok value →
           ∃ (root : Root) (text : String), value = .str text ∧
             HexCase (toHex ⟨root.toArray⟩) text) := by
