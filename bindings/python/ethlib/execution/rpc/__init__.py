@@ -146,7 +146,7 @@ def serve(
 
 @dataclass(frozen=True, slots=True)
 class FilterStep:
-    """One step of a node that keeps filters: its chain, its pool arrivals, and its requests."""
+    """A step of a node that keeps filters: its chain, the pool arrivals in order, its requests."""
 
     blocks: Sequence[ChainBlock]
     forkchoice: tuple[bytes, bytes, bytes]
@@ -167,7 +167,6 @@ def serve_filters(
 
     The filters start empty, and each request sees those that the requests before it left.
     Each step builds its chain from config, state and its blocks, as serve does.
-    The arrivals are the hashes of the transactions that entered the pool, in order.
     The arrivals of a step must extend those of the step before it.
     """
     return _native.rpc_serve_filters(

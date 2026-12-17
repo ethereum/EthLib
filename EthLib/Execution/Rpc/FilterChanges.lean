@@ -87,6 +87,8 @@ def changes (f : Filter) (old new : ChainView) : Except RpcError (List LogChange
   -- The source says so of a subscription, and EthLib applies it to a poll too.
   --
   -- A block that entered and left between the two views is in neither list.
+  --
+  -- The blocks that left are read from the old view, which holds their receipts.
   let removed ← old.matchingLogs f ((old.leftBlocks new).filter (f.reads new))
   -- The logs of the blocks that entered come as logs of the chain.
   let added ← new.matchingLogs f ((old.enteredBlocks new).filter (f.reads new))
@@ -146,14 +148,14 @@ namespace FilterTable
 def find (s : FilterTable) (id : Nat) : Option InstalledFilter :=
   s.installed.lookup id
 
-/-- Installs a filter at the current view and arrivals, and returns its identifier. -/
+/-- The table after an install at the current view and arrivals, with the new identifier. -/
 def install (s : FilterTable) (kind : FilterKind) (v : ChainView) (arrivals : List Hash32) :
     Nat × FilterTable :=
-  -- Above every identifier that the node gave, from the empty table on.
+  -- The next identifier is above every installed one, when the table started empty.
   (s.next,
     { next := s.next + 1, installed := (s.next, ⟨kind, v, arrivals.length⟩) :: s.installed })
 
-/-- Removes a filter, and returns whether it was installed. -/
+/-- The table after an uninstall, with whether the filter was installed. -/
 def uninstall (s : FilterTable) (id : Nat) : Bool × FilterTable :=
   ((s.find id).isSome, { s with installed := s.installed.filter (·.1 != id) })
 
@@ -203,7 +205,7 @@ def dispatch (s : FilterTable) (v : ChainView) (arrivals : List Hash32) (method 
   match method with
   -- `filter.yaml`: install a log filter, and return its identifier.
   --
-  -- The install reads the JSON only: its range is checked when its logs are asked for.
+  -- The install reads the JSON only: only `eth_getFilterLogs` checks its range.
   | "eth_newFilter" => some (installing (do
       FilterKind.logs <$> ChainView.readParam filterOfJson (← ChainView.oneParam params pure)))
   -- `filter.yaml`: install a block filter, with no parameter.

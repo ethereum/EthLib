@@ -9209,21 +9209,25 @@ Each added log is one of a block that entered (`Filter.changes_added_sound`).
 Every such log is reported, whenever the poll answers (`Filter.changes_removed_complete`, `Filter.changes_added_complete`).
 Between a view and itself a poll reports nothing (`Filter.changes_self`).
 When each old canonical block at or above the new lowest block is still canonical, no log is removed (`ChainView.leftBlocks_eq_nil_iff`, `Filter.changes_not_removed`).
-A block that entered and left between two polls is in neither list, so a poll reports no log of it.
+A block that entered and left between two polls is in neither list, so a poll reports no log of it (`ChainView.mem_leftBlocks`).
 
 A pending-transaction filter reads the arrivals of the pool, an input: the hashes of the transactions that entered it, in order.
 A caller must only append to them.
 A poll returns the arrivals since the last one, even a transaction that left the pool before the poll.
-An install returns an identifier that names no filter (`FilterTable.install_fresh`, `FilterTable.find_install`).
-Every answer keeps the identifiers fresh from the empty table on (`FilterTable.fresh_empty`, `FilterTable.answer_fresh`, `FilterTable.dispatch_fresh`).
+An install returns an identifier that named no filter before, and names the new filter after (`FilterTable.find_install_eq_none`, `FilterTable.find_install`).
+Every answer keeps the identifiers fresh from the empty table on (`FilterTable.fresh_empty`, `FilterTable.install_fresh`, `FilterTable.dispatch_fresh`, `FilterTable.answer_fresh`).
+No answer lowers the next identifier, so an identifier, once given, is never given again (`FilterTable.poll_next`, `FilterTable.dispatch_next_le`, `FilterTable.answer_next_le`).
 A filter method that fails changes no filter (`FilterTable.dispatch_eq_of_error`).
 A second poll at the view and arrivals of the first reports nothing (`FilterTable.poll_poll`).
-An uninstalled identifier fails a poll (`FilterTable.find_uninstall`, `FilterTable.poll_uninstall`).
+An uninstalled identifier fails a poll (`FilterTable.find_uninstall`, `FilterTable.poll_uninstall`), and an uninstall leaves the other filters (`FilterTable.find_uninstall_of_ne`).
+A poll whose logs fail to read changes no filter, so the next poll reads the same blocks and fails again, until the filter is uninstalled.
 
 The source leaves open the order of removed logs, the blocks that a polled filter reads, the checks at install, expiry, and the error of an unknown identifier.
 EthLib reports removed logs in chain order.
-A polled range reads between its numeric bounds and `earliest`, which is the lowest block; other tags leave their side open, and a hash filter reads its own block.
+A polled range reads the blocks within its bounds that are numbers or `earliest`, the lowest block (`Filter.reads_range_iff`, `Filter.pollBound_tag`).
+Any other tag, or an omitted bound, leaves its side open, and a hash filter reads its own block.
 The install reads only the JSON, so the errors of a range come from `eth_getFilterLogs`, which answers as `eth_getLogs`.
+A poll checks no range: when both bounds are fixed and the first is above the last, the range reads no block, so its polls report nothing.
 A filter never expires, and an unknown identifier gets `-32001` "Resource not found".
 
 The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).

@@ -15,7 +15,9 @@ With no change of the chain there is nothing to report, and with no reorg nothin
 
 A second poll with no change reports nothing, and a poll of an uninstalled filter fails.
 
-Every answer keeps the identifiers fresh, and a filter method that fails changes no filter.
+Every answer keeps the identifiers fresh and never gives one twice.
+
+A filter method that fails changes no filter.
 -/
 
 public section
@@ -27,10 +29,9 @@ open EthLib.Serialization.JsonRpc
 
 namespace ChainView
 
-/-- A block left between two views exactly when it was canonical in the old one and still counts.
+/-- A block left between two views exactly when it was canonical in the old one and is gone.
 
-It counts at or above the lowest block of the new view, when no canonical block there has its hash.
--/
+Gone: at or above the lowest block of the new view, with no canonical block there of its hash. -/
 theorem mem_leftBlocks {old new : ChainView} {r : BlockRecord} :
     r ∈ old.leftBlocks new ↔ r ∈ old.canonical ∧
       new.lowest.block.header.number ≤ r.block.header.number ∧
@@ -40,7 +41,7 @@ theorem mem_leftBlocks {old new : ChainView} {r : BlockRecord} :
 
 /-- No block left between two views exactly when each old canonical block is still canonical.
 
-That is asked only of the blocks at or above the lowest block of the later view. -/
+That is asked only of the blocks at or above the lowest block of the new view. -/
 theorem leftBlocks_eq_nil_iff {old new : ChainView} :
     old.leftBlocks new = [] ↔ ∀ r ∈ old.canonical,
       new.lowest.block.header.number ≤ r.block.header.number →
@@ -61,9 +62,23 @@ end ChainView
 
 namespace Filter
 
-/-- The changes are the removed matching logs of the blocks that left, then the added ones.
+/-- A tag fixes a bound of a polled range only when it is `earliest`, at the lowest block. -/
+theorem pollBound_tag (v : ChainView) (t : BlockTag) :
+    pollBound v (some (.tag t)) =
+      if t = .earliest then some v.lowest.block.header.number else none := by
+  cases t <;> rfl
 
-The added ones are those of the blocks that entered. -/
+/-- A range filter reads a block exactly when the block lies within each bound that it fixes. -/
+theorem reads_range_iff {f : Filter} {fromBlock toBlock : Option BlockParam}
+    (hf : f.blocks = .range fromBlock toBlock) (v : ChainView) (r : BlockRecord) :
+    f.reads v r = true ↔
+      (∀ n ∈ pollBound v fromBlock, n ≤ r.block.header.number) ∧
+        ∀ n ∈ pollBound v toBlock, r.block.header.number ≤ n := by
+  simp [reads, hf, Option.all_eq_true]
+
+/-- The changes are the removed logs of the blocks that left, then the added logs of the entered.
+
+Both read only the blocks that the filter reads, and keep the logs that it selects. -/
 theorem changes_eq_ok {f : Filter} {old new : ChainView} {cs : List LogChange}
     (h : f.changes old new = .ok cs) :
     ∃ removed added, old.matchingLogs f ((old.leftBlocks new).filter (f.reads new)) = .ok removed ∧
@@ -112,9 +127,9 @@ theorem changes_added_sound {f : Filter} {old new : ChainView} {cs : List LogCha
     obtain ⟨hrb, hf⟩ := List.mem_filter.mp hrb
     exact ⟨hs, r, hrb, hf, hrest⟩
 
-/-- Completeness of the removed logs: every selected log of a block that left is reported removed.
+/-- Completeness of the removed logs: each selected log of a block that left is reported removed.
 
-That holds whenever the poll answers. -/
+The filter reads that block, and the poll answers. -/
 theorem changes_removed_complete {f : Filter} {old new : ChainView} {cs : List LogChange}
     (h : f.changes old new = .ok cs) {r : BlockRecord} (hr : r ∈ old.leftBlocks new)
     (hf : f.reads new r = true) {infos : List ReceiptInfo}
@@ -124,9 +139,9 @@ theorem changes_removed_complete {f : Filter} {old new : ChainView} {cs : List L
   exact List.mem_append_left _ (List.mem_map_of_mem
     (ChainView.matchingLogs_complete hrm (List.mem_filter.mpr ⟨hr, hf⟩) hi hinfo hl hs))
 
-/-- Completeness of the added logs: every selected log of a block that entered is reported added.
+/-- Completeness of the added logs: each selected log of a block that entered is reported added.
 
-That holds whenever the poll answers. -/
+The filter reads that block, and the poll answers. -/
 theorem changes_added_complete {f : Filter} {old new : ChainView} {cs : List LogChange}
     (h : f.changes old new = .ok cs) {r : BlockRecord} (hr : r ∈ old.enteredBlocks new)
     (hf : f.reads new r = true) {infos : List ReceiptInfo}
@@ -167,18 +182,21 @@ namespace FilterTable
 def Fresh (s : FilterTable) : Prop :=
   ∀ p ∈ s.installed, p.1 < s.next
 
-/-- An install keeps the identifiers fresh, and the identifier that it returns names no filter. -/
+/-- An install keeps the identifiers fresh. -/
 theorem install_fresh {s : FilterTable} (hs : s.Fresh) (kind : FilterKind) (v : ChainView)
-    (arrivals : List Hash32) :
-    (s.install kind v arrivals).2.Fresh ∧ s.find (s.install kind v arrivals).1 = none := by
-  refine ⟨fun p hp => ?_, ?_⟩
-  · simp only [install, List.mem_cons] at hp ⊢
-    rcases hp with rfl | hp
-    · exact Nat.lt_succ_self _
-    · exact Nat.lt_succ_of_lt (hs p hp)
-  · simp only [find, install, List.lookup_eq_none_iff]
-    intro p hp
-    simpa using Nat.ne_of_gt (hs p hp)
+    (arrivals : List Hash32) : (s.install kind v arrivals).2.Fresh := by
+  intro p hp
+  simp only [install, List.mem_cons] at hp ⊢
+  rcases hp with rfl | hp
+  · exact Nat.lt_succ_self _
+  · exact Nat.lt_succ_of_lt (hs p hp)
+
+/-- In a fresh table, the identifier that an install returns named no filter before. -/
+theorem find_install_eq_none {s : FilterTable} (hs : s.Fresh) (kind : FilterKind)
+    (v : ChainView) (arrivals : List Hash32) : s.find (s.install kind v arrivals).1 = none := by
+  simp only [find, install, List.lookup_eq_none_iff]
+  intro p hp
+  simpa using Nat.ne_of_gt (hs p hp)
 
 /-- The filter that an install returns is found under its identifier. -/
 theorem find_install (s : FilterTable) (kind : FilterKind) (v : ChainView)
@@ -297,7 +315,7 @@ theorem dispatch_fresh {s s' : FilterTable} (hs : s.Fresh) {v : ChainView}
   -- The three installs: a fresh identifier on success, the same filters on an error.
   case h_1 | h_2 | h_3 =>
     split at h <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    · exact (install_fresh hs _ v arrivals).1
+    · exact install_fresh hs _ v arrivals
     · exact hs
   -- The uninstall.
   case h_4 =>
@@ -328,6 +346,54 @@ theorem dispatch_eq_of_error {s s' : FilterTable} {v : ChainView} {arrivals : Li
     · rfl
   case h_6 =>
     exact (Prod.mk.inj h).2.symm
+
+/-- A poll keeps the next identifier. -/
+theorem poll_next {s s' : FilterTable} {id : Nat} {v : ChainView} {arrivals : List Hash32}
+    {result : Lean.Json} (h : s.poll id v arrivals = .ok (result, s')) : s'.next = s.next := by
+  unfold poll at h
+  cases hf : s.find id with
+  | none =>
+    simp only [hf] at h
+    cases h
+  | some g =>
+    simp only [hf] at h
+    obtain ⟨r, -, h⟩ := bind_ok_iff.mp h
+    cases h
+    rfl
+
+/-- A filter method never lowers the next identifier, so an identifier is never given twice. -/
+theorem dispatch_next_le {s s' : FilterTable} {v : ChainView} {arrivals : List Hash32}
+    {method : String} {params : List Lean.Json} {r : Except RpcError Lean.Json}
+    (h : s.dispatch v arrivals method params = some (r, s')) : s.next ≤ s'.next := by
+  unfold dispatch at h
+  split at h <;> simp only [Option.some.injEq, reduceCtorEq] at h
+  -- An install raises it by one, and its error keeps it.
+  case h_1 | h_2 | h_3 =>
+    split at h <;> obtain ⟨-, rfl⟩ := Prod.mk.inj h
+    · exact Nat.le_succ _
+    · exact Nat.le_refl _
+  -- An uninstall keeps it.
+  case h_4 =>
+    split at h <;> obtain ⟨-, rfl⟩ := Prod.mk.inj h <;> exact Nat.le_refl _
+  -- A poll keeps it.
+  case h_5 =>
+    split at h <;> obtain ⟨-, rfl⟩ := Prod.mk.inj h
+    · rename_i hc
+      obtain ⟨id, -, hc⟩ := bind_ok_iff.mp hc
+      exact Nat.le_of_eq (poll_next hc).symm
+    · exact Nat.le_refl _
+  -- The logs of a filter read the filters only.
+  case h_6 =>
+    obtain ⟨-, rfl⟩ := Prod.mk.inj h
+    exact Nat.le_refl _
+
+/-- Every answer of a node that keeps filters never lowers the next identifier. -/
+theorem answer_next_le (s : FilterTable) (v : ChainView) (arrivals : List Hash32)
+    (r : Request) : s.next ≤ (s.answer v arrivals r).2.next := by
+  unfold answer
+  cases hd : s.dispatch v arrivals r.method r.params with
+  | none => exact Nat.le_refl _
+  | some p => exact dispatch_next_le hd
 
 /-- Every answer of a node that keeps filters keeps their identifiers fresh. -/
 theorem answer_fresh {s : FilterTable} (hs : s.Fresh) (v : ChainView) (arrivals : List Hash32)

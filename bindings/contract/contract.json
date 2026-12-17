@@ -18140,7 +18140,7 @@
       {"constructor": "excessBlobGasOverflow", "code": 257}]}],
    "error_class": "RpcError",
    "docstring":
-   "Answer requests from a node that keeps filters, over a sequence of chains.\n\nEach step is the chain of `eth_rpc_serve`, the arrivals, and the texts of the requests.\n\nThe arrivals are the hashes of the transactions that entered the pool, in order.\n\nA step must only append to the arrivals of the step before it.\n\nIt returns the text of the response to each request of each step, or none for a notification.\n\nThe errors of a chain are those of `eth_rpc_serve`."},
+   "Answer requests from a node that keeps filters, over a sequence of chains.\n\nEach step is a chain as the stateless export takes it, the pool arrivals, and its requests.\n\nA step must only append to the arrivals before it; nothing checks this."},
   {"summary":
    "Encode a block access-list JSON value as its EIP-7928 RLP bytes.",
    "signature": "(value: object) -> bytes",

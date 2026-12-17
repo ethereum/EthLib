@@ -316,7 +316,7 @@ def isNotification : Json → Bool
       | _ => false
   | _ => false
 
-/-- The response to one JSON value from an answer of requests in a monad, or none if a notification.
+/-- The response to one JSON value, given how to answer a request, or none for a notification.
 
 A notification, a request without an identifier, gets no response, by JSON-RPC 2.0, section 4.1. -/
 def answerJsonWith {m : Type → Type} [Monad m] (answer : Request → m Response) (j : Json) :
@@ -331,7 +331,7 @@ def answerJsonWith {m : Type → Type} [Monad m] (answer : Request → m Respons
     | .error reason => pure { id := idOf j, outcome := .error (RpcError.invalidRequest reason) }
     | .ok r => answer r
 
-/-- The response to a request or a batch from an answer of requests in a monad, as JSON, or none.
+/-- The response to a request or a batch, given how to answer a request, as JSON, or none.
 
 The request is the JSON that its text holds, or the reason that the text is not JSON.
 

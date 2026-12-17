@@ -3,7 +3,9 @@
 from typing import Any
 
 from ethlib.execution import rpc
+from ethlib.serialization import rlp
 from json_values import as_object, parse
+from rlp_items import as_list
 
 from .chain import block_hash, replay_chain, request_text
 
@@ -102,3 +104,74 @@ def test_filters_across_a_reorg() -> None:
     assert added[6]["error"]["code"] == -32001
     # A block filter has no logs.
     assert added[7]["error"]["code"] == -32001
+
+
+def _sibling(block: rpc.ChainBlock) -> rpc.ChainBlock:
+    """The same block with other extra data, so another hash at the same height."""
+    fork, raw = block
+    item = as_list(rlp.decode(raw))
+    header = as_list(item[0])
+    # The extra data is the thirteenth field of the header.
+    header[12] = b"sibling"
+    item[0] = header
+    return (fork, rlp.encode(item))
+
+
+def _chain_step(
+    chain: list[rpc.ChainBlock], requests: list[tuple[str, list[object]]]
+) -> rpc.FilterStep:
+    return rpc.FilterStep(
+        blocks=chain,
+        forkchoice=(block_hash(chain[-1]), bytes(32), bytes(32)),
+        arrivals=[],
+        requests=[request_text(method, params) for method, params in requests],
+    )
+
+
+def test_filters_across_a_sibling() -> None:
+    """A reorg to a sibling block reports its old logs as removed, then its new logs as added."""
+    blocks = list(replay_chain().blocks)
+    # Block 59 holds five logs; its sibling holds the same logs under another block hash.
+    old, new = blocks[:60], [*blocks[:59], _sibling(blocks[59])]
+    old_hash = "0x" + block_hash(old[-1]).hex()
+    since = {"fromBlock": "0x3b"}
+    install, poll = _answers(
+        [
+            _chain_step(
+                old,
+                [
+                    ("eth_newFilter", [since]),
+                    ("eth_newFilter", [{"blockHash": old_hash}]),
+                    # The tag earliest fixes the last bound at block 0, so this range reads none.
+                    ("eth_newFilter", [{"fromBlock": "0x3b", "toBlock": "earliest"}]),
+                    # A failed install changes no filter, so the next one takes identifier 3.
+                    ("eth_newFilter", ["0x1"]),
+                    ("eth_newBlockFilter", []),
+                    ("eth_getLogs", [since]),
+                ],
+            ),
+            _chain_step(
+                new,
+                [
+                    ("eth_getFilterChanges", ["0x0"]),
+                    ("eth_getFilterChanges", ["0x1"]),
+                    ("eth_getFilterChanges", ["0x2"]),
+                    ("eth_getFilterChanges", ["0x3"]),
+                    ("eth_getLogs", [since]),
+                ],
+            ),
+        ]
+    )
+    assert [answer["result"] for answer in install[:3]] == ["0x0", "0x1", "0x2"]
+    assert install[3]["error"]["code"] == -32602
+    assert install[4]["result"] == "0x3"
+    left, entered = install[5]["result"], poll[4]["result"]
+    assert len(left) == len(entered) == 5
+    assert {log["blockHash"] for log in left} == {old_hash}
+    assert {log["blockHash"] for log in entered} == {"0x" + block_hash(new[-1]).hex()}
+    # One poll: the removed logs first, then the added ones.
+    assert poll[0]["result"] == [{**log, "removed": True} for log in left] + entered
+    # The hash filter reads only the block of its hash.
+    assert poll[1]["result"] == [{**log, "removed": True} for log in left]
+    assert poll[2]["result"] == []
+    assert poll[3]["result"] == ["0x" + block_hash(new[-1]).hex()]

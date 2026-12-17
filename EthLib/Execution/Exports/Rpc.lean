@@ -356,17 +356,16 @@ def serveFiltersOf (steps : List (ViewInputs × List Hash32 × List String)) :
 
 /-- Answer requests from a node that keeps filters, over a sequence of chains.
 
-Each step is the chain of `eth_rpc_serve`, the arrivals, and the texts of the requests.
+Each step is a chain as the stateless export takes it, the pool arrivals, and its requests.
 
-The arrivals are the hashes of the transactions that entered the pool, in order.
-
-A step must only append to the arrivals of the step before it.
-
-It returns the text of the response to each request of each step, or none for a notification.
-
-The errors of a chain are those of `eth_rpc_serve`. -/
+A step must only append to the arrivals before it; nothing checks this. -/
 @[export eth_rpc_serve_filters]
 def serveFiltersExport (args : PyValue) : Result PyValue :=
+  -- The arrivals are the hashes of the transactions that entered the pool, in order.
+  --
+  -- It returns the text of each response of each step, or none for a notification.
+  --
+  -- The errors of a chain are those of the stateless export.
   pyExport serveFiltersOf args
 
 /-- Encode a JSON access list with the same reader and RLP codec as the query methods. -/

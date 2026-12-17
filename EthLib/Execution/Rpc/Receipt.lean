@@ -61,7 +61,7 @@ def logInfoJson (removed : Bool) (l : LogInfo) : Json :=
   --
   -- The schema requires the address, the data, the topics and the transaction hash.
   --
-  -- Only the text of subscriptions explains removal: a reorg removed the log.
+  -- Only the text of subscriptions explains the flag: a reorg took the log off the chain.
   --
   -- A caller passes false for a log of a block on the chain, as the fixtures show.
   Json.mkObj [("address", dataJson l.log.address.toList),
