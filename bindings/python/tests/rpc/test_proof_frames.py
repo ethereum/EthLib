@@ -46,6 +46,7 @@ OTHER_KEY: Final = bytes(31) + b"\x02"
 # The type 2 call and each of the two DEFAULT frames call a different contract.
 LOGGER: Final = b"\x22" * 20
 FRAME_LOGGERS: Final = (b"\x33" * 20, b"\x44" * 20)
+FRAME_TOPIC: Final = "0x" + "00" * 31 + "2a"
 
 
 # The request contracts of Hegotá: EIP-7002, EIP-7251, and two each of EIP-8282 and EIP-8483.
@@ -140,6 +141,8 @@ def _state() -> bytes:
     other = [secp256k1.address(OTHER_KEY), b"", int_bytes(10**18), b"", []]
     # PUSH0 PUSH0 LOG0 STOP emits one empty log.
     loggers = [[a, b"", b"", bytes.fromhex("5f5fa000"), []] for a in (LOGGER, *FRAME_LOGGERS)]
+    # The second frame logger emits topic 42: PUSH1 42 PUSH0 PUSH0 LOG1 STOP.
+    loggers[-1][3] = bytes.fromhex("602a5f5fa100")
     return rlp.encode([sender, other, *loggers, *contracts])
 
 
@@ -322,13 +325,14 @@ def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
             _request("eth_getLogs", [{}]),
             _request("eth_getLogs", [{"address": address}]),
             _request("eth_getLogs", [{"address": "0x" + FRAME_LOGGERS[1].hex()}]),
+            _request("eth_getLogs", [{"topics": [FRAME_TOPIC]}]),
             _request("eth_getLogs", [{"address": "0x" + SENDER.hex()}]),
             _request("eth_getTransactionReceipt", ["0x" + "00" * 32]),
             _request("eth_getTransactionReceipt", [frame_hash]),
             _request("eth_getBlockReceipts", ["latest"]),
         ],
     )
-    receipt, all_logs, selected, second, empty, unknown, direct, whole = [
+    receipt, all_logs, selected, second, by_topic, empty, unknown, direct, whole = [
         as_object(json_values.parse(reply)) for reply in replies if reply is not None
     ]
     info = as_object(receipt, "result")
@@ -342,7 +346,7 @@ def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
     # All 65 bytes of the proof count as nonzero.
     intrinsic = 12_000 + 4 * 475 + 4 * (44 + 4 * (20 + 65))
     # The proof costs its limit, VERIFY accesses the warm sender and both calls are cold.
-    frame_gas = intrinsic + 10_000 + 100 + 2 * (3_000 + log_gas)
+    frame_gas = intrinsic + 10_000 + 100 + 2 * (3_000 + log_gas) + 3 + 375
     cumulative = ordinary_gas + (frame_gas if ordinary_index else 0)
     assert int(as_str(info, "gasUsed"), 16) == ordinary_gas
     assert int(as_str(info, "cumulativeGasUsed"), 16) == cumulative
@@ -357,6 +361,11 @@ def test_receipt_and_logs_in_a_mixed_block(ordinary_index: int) -> None:
     assert [log["logIndex"] for log in logs] == ["0x0", "0x1", "0x2"]
     assert selected["result"] == info["logs"] == [logs[2 * ordinary_index]]
     assert second["result"] == [logs[2 - ordinary_index]]
+    # Only LOG1 matches; the filtered response retains its original block-wide index.
+    topic_logs = [as_object(log) for log in json_values.as_list(by_topic, "result")]
+    assert [(log["topics"], log["logIndex"]) for log in topic_logs] == [
+        ([FRAME_TOPIC], hex(2 - ordinary_index)),
+    ]
     assert empty["result"] == []
     assert unknown["result"] is None
     # A frame receipt has no single status. Its own JSON object remains unsupported.
