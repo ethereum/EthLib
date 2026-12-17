@@ -210,7 +210,7 @@ Not yet released.
   The bit order of the bitmap is EthLib's assumption, the same as its reading of `engine_getBlobsV4`; it may change until devp2p#293 is merged.
   `KzgError` now derives `DecidableEq`.
   `length_cellOpenings`, `getElem?_cellOpenings`, `verifyCellGroup_eq_ok_iff` and `verifyCells_eq_ok_true_iff` (new, `Execution/Proofs/Network/CellProofs.lean`) state the layout and when the check passes.
-  `CELL_INDICES_eq_CELLS_PER_EXT_BLOB`, `BYTES_PER_CELL_eq`, `CellMask.length_indices`, `CellMask.lt_of_mem_indices`, `CellMask.indices_of_count_eq`, `mem_of_mem_cellOpenings`, `CellProofError.code_injective` and `CellProofError.shape_code_injective` (new, same file) relate the constants, the marked indices, the openings and the codes.
+  `CELL_INDICES_eq_CELLS_PER_EXT_BLOB`, `CellMask.length_indices`, `CellMask.lt_of_mem_indices`, `CellMask.indices_of_count_eq`, `mem_of_mem_cellOpenings` and `CellProofError.code_injective` (new, same file) relate the constants, the marked indices, the openings and the codes.
   `cellOpenings_of_count_eq`, `verifyBlobBundle_eq_of_count_eq` and `verifyBlobBundle_eq_of_full` (new, same file) show that with a full bitmap the layout is the one that the check of whole blobs builds from Fusaka.
   `CellMask.count_replicate_ff` (new, same file) states that the bitmap of 16 bytes `0xff` marks all 128 indices.
   `verifyCells_batch_of_eq_ok_true` (new, same file) places each cell of a passing response, with its commitment, index and proof, in the batch `cellBatchInput` (new, same file) that `verifyCellKzgProofBatch` accepted.

@@ -36,10 +36,6 @@ open EthLib.Cryptography.Bls (G1 Fr)
 theorem CELL_INDICES_eq_CELLS_PER_EXT_BLOB : CELL_INDICES = CELLS_PER_EXT_BLOB :=
   rfl
 
-/-- The shape check and the cell check take one size of a cell. -/
-theorem BYTES_PER_CELL_eq : BYTES_PER_CELL = Cryptography.Kzg.Constants.BYTES_PER_CELL :=
-  rfl
-
 /-- A bitmap marks as many indices as it counts. -/
 theorem CellMask.length_indices (mask : CellMask) : mask.indices.length = mask.count :=
   rfl
@@ -288,8 +284,9 @@ theorem verifyCellGroup_eq_ok_iff {setup : TrustedSetup} {mask : CellMask}
       proofs.length = CELLS_PER_EXT_BLOB * commitments.length ∧
       -- There is one cell for each blob and each marked index.
       group.length = mask.count * commitments.length ∧
-      -- Each cell is 2048 bytes, and the batch check on the layout gives `result`.
+      -- Each cell is 2048 bytes: the group reads as the cells `cells`.
       ∃ cells : List Cell, cells.map (·.toArray) = group.map (·.data) ∧
+        -- The batch check on the layout gives `result`.
         verifyCellKzgProofBatch setup
           ((cellOpenings mask commitments proofs).map (·.1)).toArray
           ((cellOpenings mask commitments proofs).map (·.2.1)).toArray cells.toArray
@@ -590,11 +587,5 @@ theorem CellProofError.code_injective (e₁ e₂ : CellProofError) (h : e₁.cod
     | shape s₂ => cases s₂ <;> simp [CellProofError.code, CellsError.code] at h
     | proofCount => simp [CellProofError.code] at h
     | kzg => rfl
-
-/-- Two shape errors with one code come from one constructor of the shape errors. -/
-theorem CellProofError.shape_code_injective (s₁ s₂ : CellsError)
-    (h : (CellProofError.shape s₁).code = (CellProofError.shape s₂).code) :
-    s₁.ctorIdx = s₂.ctorIdx :=
-  CellsError.code_injective s₁ s₂ h
 
 end EthLib.Execution.Network

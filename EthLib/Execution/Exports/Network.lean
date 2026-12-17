@@ -291,8 +291,6 @@ Any other fault has its code: 403 to 405 for the shape, and 408 for the proof co
 
 Code 409 marks a rejected KZG input, which may be a fault of the peer.
 
-That input is a commitment or a cell proof that is no point, or a cell with a value of `p` or more.
-
 The index in its message is a place in the batch of the group, or that of a value in its cell. -/
 @[export eth_verify_cells]
 def verifyCellsExport (args : PyValue) : Result PyValue :=

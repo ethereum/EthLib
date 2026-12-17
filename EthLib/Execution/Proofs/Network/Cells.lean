@@ -34,7 +34,7 @@ private theorem shift_and_one (x : UInt8) {j : Nat} (hj : j < 8) :
 
 /-- A bitmap marks index `i` exactly when `i < 128` and bit `i % 8` of byte `i / 8` is set. -/
 theorem CellMask.has_eq_true_iff {mask : CellMask} {i : Nat} :
-    -- Bits count from the least significant bit, as a little-endian 128-bit number reads.
+    -- Bits count from the least significant bit: the SSZ `Bitvector[128]` order, an assumption.
     mask.has i = true ↔ ∃ h : i < 128, (mask[i / 8]'(by omega)).toNat.testBit (i % 8) = true := by
   unfold CellMask.has
   by_cases h : i < 128

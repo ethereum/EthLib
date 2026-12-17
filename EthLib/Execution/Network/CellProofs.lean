@@ -32,8 +32,6 @@ inductive CellProofError where
   | proofCount (index expected actual : Nat)
   /-- The batch check of transaction `index` rejects one of its inputs.
 
-  The input is a commitment or a cell proof that is no point, or a cell with a value of `p` or more.
-
   The peer sends the cells and the cell proofs, so the fault may be the peer's.
 
   The index in the error is a place in the batch of the group, or that of a value in its cell. -/
