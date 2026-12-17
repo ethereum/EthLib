@@ -70,9 +70,9 @@ theorem hashToG2_eq_encodeG2 {msg dst : ByteArray} {u : Vector UInt8 (2 * 2 * 64
   rw [hP, ← hPt]
   rfl
 
-/-- **With the expansion as a random oracle, the hash to `G2` is indifferentiable from one.**
+/-- **If the sum of the two maps is within `ε` of uniform, the hash to `G2` is indifferentiable.**
 
-The random oracle it is indifferentiable from takes its values in the multiples of `g2`. -/
+With the expansion as a random oracle, it is one onto the multiples of `g2`, to `q (2^-132 + ε)`. -/
 theorem indifferentiableRo_encodeG2 {ε : ℝ}
     -- The sum of the two maps sends a uniform pair within `ε` of uniform; EthLib does not prove it.
     (h : discreteTVDist (mapToCurveSum <$> ($ᵗ (Vector (ZMod Fp.modulus × ZMod Fp.modulus) 2)))
