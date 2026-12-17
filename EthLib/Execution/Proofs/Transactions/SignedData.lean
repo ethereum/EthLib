@@ -40,6 +40,23 @@ theorem decode_signedData (version : UInt8) (versionData data : ByteArray) :
   rw [hSplit, decode_trailing _ _ hx _ (by simp [ByteArray.size_append])]
   simp [ByteArray.size_append]
 
+/-- Bytes that decode as one RLP item are never signed data. -/
+theorem ne_signedData_of_decode_eq_ok {bytes : ByteArray} {item : Item}
+    (h : decode bytes = .ok item) (version : UInt8) (versionData data : ByteArray) :
+    bytes ≠ signedData version versionData data := by
+  rintro rfl
+  rw [decode_signedData] at h
+  cases h
+
+/-- A type other than `0x19`, then any payload, is never signed data: the first bytes differ. -/
+theorem typed_ne_signedData {type : UInt8} (ht : type ≠ 0x19) (payload : ByteArray)
+    (version : UInt8) (versionData data : ByteArray) :
+    ByteArray.mk #[type] ++ payload ≠ signedData version versionData data := by
+  intro he
+  apply ht
+  have := congrArg (fun b : ByteArray => b.data.toList.head?) he
+  simpa [signedData, ByteArray.data_append] using this
+
 /-- A list hash equal to the Keccak-256 hash of signed data names a Keccak-256 collision.
 
 The inputs differ, since the encoding of the list decodes and the signed data does not. -/
@@ -49,10 +66,7 @@ theorem hashItems_eq_keccak256_signedData_collision {items : List Item} {hash : 
     ∃ bytes, decode bytes = .ok (.list items) ∧ bytes ≠ signedData version versionData data ∧
       keccak256 bytes = keccak256 (signedData version versionData data) := by
   obtain ⟨bytes, hb, rfl⟩ := hashItems_eq_ok_iff.mp h
-  refine ⟨bytes, hb, ?_, hd.symm⟩
-  rintro rfl
-  rw [decode_signedData] at hb
-  cases hb
+  exact ⟨bytes, hb, ne_signedData_of_decode_eq_ok hb version versionData data, hd.symm⟩
 
 /-- A typed hash equal to the Keccak-256 hash of signed data names a Keccak-256 collision.
 
@@ -66,10 +80,7 @@ theorem hashTypedItems_eq_keccak256_signedData_collision {type : UInt8} (ht : ty
       keccak256 (ByteArray.mk #[type] ++ payload) =
         keccak256 (signedData version versionData data) := by
   obtain ⟨payload, hp, rfl⟩ := hashTypedItems_eq_ok_iff.mp h
-  refine ⟨payload, hp, fun he => ht ?_, hd.symm⟩
-  -- The first bytes agree.
-  have := congrArg (fun b : ByteArray => b.data.toList.head?) he
-  simpa [signedData, ByteArray.data_append] using this
+  exact ⟨payload, hp, typed_ne_signedData ht payload version versionData data, hd.symm⟩
 
 /-- The hash that a legacy transaction signs is the hash of a list of items. -/
 private theorem signingInput_legacy_hashItems {fork : Fork} {tx : LegacyTransaction}
