@@ -33,13 +33,16 @@ open EthLib.Cryptography.Bls (G1 Fr)
 /-! ## The constants -/
 
 /-- A bitmap has one index for each cell of an extended blob. -/
-theorem CELL_INDICES_eq_CELLS_PER_EXT_BLOB : CELL_INDICES = CELLS_PER_EXT_BLOB := rfl
+theorem CELL_INDICES_eq_CELLS_PER_EXT_BLOB : CELL_INDICES = CELLS_PER_EXT_BLOB :=
+  rfl
 
 /-- The shape check and the cell check take one size of a cell. -/
-theorem BYTES_PER_CELL_eq : BYTES_PER_CELL = Cryptography.Kzg.Constants.BYTES_PER_CELL := rfl
+theorem BYTES_PER_CELL_eq : BYTES_PER_CELL = Cryptography.Kzg.Constants.BYTES_PER_CELL :=
+  rfl
 
 /-- A bitmap marks as many indices as it counts. -/
-theorem CellMask.length_indices (mask : CellMask) : mask.indices.length = mask.count := rfl
+theorem CellMask.length_indices (mask : CellMask) : mask.indices.length = mask.count :=
+  rfl
 
 /-- A bitmap marks only indices below 128. -/
 theorem CellMask.lt_of_mem_indices {mask : CellMask} {j : Nat} (h : j ∈ mask.indices) :
