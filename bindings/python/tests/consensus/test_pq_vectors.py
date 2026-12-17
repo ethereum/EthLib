@@ -13,7 +13,7 @@ import yaml_values
 from ethlib import JsonValue, consensus
 from ethlib.errors import SszError
 from ethlib.networking import snappy
-from json_values import as_int, as_object, as_str
+from json_values import as_int, as_list, as_object, as_str
 from raising import raises, raises_shape
 
 from . import (
@@ -942,6 +942,53 @@ def test_transition(case: Path) -> None:
         )
 
     _check(across_the_fork, case)
+
+
+@pytest.mark.parametrize("kind", ["attester", "proposer_v2", "ptc"])
+def test_duty_keys_follow_the_fork_of_the_state(kind: str) -> None:
+    # EthLib's choice (SOUNDNESS.md): the key follows the fork of the state, not of the epoch.
+    # So the last Heze state gives BLS keys for the first PQ epoch, and the PQ state leanXMSS keys.
+    case = _case("minimal/transition/core/transition_full_last_pre_fork_payload")
+    transition = _transition(case)
+    epoch = transition.fork_epoch
+    assert epoch == 2
+    epochs = _fork_epochs("minimal", epoch)
+    # Replay the signed blocks to the last Heze slot, and use the pinned post state at PQ.
+    last_heze = consensus.state_transitions_across(
+        "minimal",
+        "hegota",
+        transition.pre,
+        ["hegota"] * len(transition.heze_blocks),
+        transition.heze_blocks,
+        verify=True,
+        config=epochs,
+    )
+    post_pq = _read(case / "post.ssz_snappy")
+    # Each of the first three validators attests, and some sit in a PTC, in both states.
+    #
+    # Proposer duties take no indices.
+    indices = [] if kind == "proposer_v2" else [0, 1, 2]
+    for fork, state, slot, width in (("hegota", last_heze, 15, 48), ("pq", post_pq, 16, 36)):
+        fields = consensus.api_json("minimal", fork, "BeaconState", state)
+        assert as_str(fields, "slot") == str(slot)
+        validators = as_list(fields, "validators")
+        answer = consensus.api_duties(
+            "minimal", fork, state, kind, epoch, bytes(32), indices=indices, config=epochs
+        )
+        duties = as_list(answer, "data")
+        assert duties
+        if kind == "attester":
+            assert [as_str(duty, "validator_index") for duty in duties] == ["0", "1", "2"]
+        for duty in duties:
+            # In the minimal preset, slots 16 to 23 belong to the first PQ epoch.
+            assert 16 <= int(as_str(duty, "slot")) < 24
+            key, index = as_str(duty, "pubkey"), as_str(duty, "validator_index")
+            assert not indices or int(index) in indices
+            assert len(bytes.fromhex(key.removeprefix("0x"))) == width, (fork, kind)
+            # The key is that of the validator in the decoded state, and the registry maps it back.
+            assert key == as_str(validators[int(index)], "pubkey")
+            record = consensus.api_registry_query("minimal", fork, state, "validator", ids=[key])
+            assert as_str(record, "data", "index") == index
 
 
 def test_heze_signatures_are_checked() -> None:
