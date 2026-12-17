@@ -202,25 +202,28 @@ theorem isBetterAnyUpdate_same {config : Config} {fork : Fork}
 abbrev AnyLightClientUpdate.period (update : AnyLightClientUpdate preset) : UInt64 :=
   computeSyncCommitteePeriodAtSlot preset update.2.attestedHeader.beacon.slot
 
-/-- An update counts only if its attested and signature slots share a period.
-
-A counted update goes to the period of its attested slot, and fills it if empty.
-
-After a successful comparison, it replaces an update there of strictly lower rank.
-
-A failed comparison returns its error, and every other case leaves the map as it is. -/
+/-- The step that records an update among the best updates, case by case. -/
 theorem recordBestUpdate_eq (config : Config)
+    -- The best update of each period so far.
     (best : Std.TreeMap UInt64 (AnyLightClientUpdate preset))
+    -- The update to record.
     (update : AnyLightClientUpdate preset) :
+    -- The step gives the map below.
     recordBestUpdate config best update =
+      -- An update counts only if its attested and signature slots share a period.
       if update.2.isConsidered then
+        -- A counted update goes to the period of its attested slot.
         match best[update.period]? with
+        -- It fills that period if it is empty.
         | none => .ok (best.insert update.period update)
         | some old =>
           match isBetterAnyUpdate config update old with
+          -- A failed comparison returns its error.
           | .error e => .error e
           | .ok _ =>
+            -- After a successful comparison, it replaces an update there of strictly lower rank.
             if updateRank old.2 < updateRank update.2 then .ok (best.insert update.period update)
+            -- Every other case leaves the map as it is.
             else .ok best
       else .ok best := by
   simp only [recordBestUpdate]
@@ -404,17 +407,22 @@ variable {config : Config} {candidates : List (AnyLightClientUpdate preset)}
   {best : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
   {update : AnyLightClientUpdate preset}
 
-/-- On success, each period keeps the first counted candidate of highest rank, in its own fork.
-
-First means first in the order of the input.
-
-Earlier counted candidates of the period rank strictly lower, and later ones at most as high. -/
-theorem bestUpdatesByPeriod_first (ok : bestUpdatesByPeriod config candidates = .ok best)
+/-- On success, each period keeps the first counted candidate of highest rank, in its own fork. -/
+theorem bestUpdatesByPeriod_first
+    -- The best updates of the candidates, by period, are `best`.
+    (ok : bestUpdatesByPeriod config candidates = .ok best)
+    -- The best update of the period `period` is `update`.
     (found : best[period]? = some update) :
-    update.2.isConsidered = true ∧ update.period = period ∧
+    -- The update counts: its attested and signature slots share a period.
+    update.2.isConsidered = true ∧
+      -- Its period is `period`.
+      update.period = period ∧
+      -- It is a candidate, after those in `before` and before those in `after`.
       ∃ before after, candidates = before ++ [update] ++ after ∧
+        -- Each counted candidate of the period before it ranks strictly lower.
         (∀ other ∈ before, other.2.isConsidered = true → other.period = period →
           updateRank other.2 < updateRank update.2) ∧
+        -- Each counted candidate of the period after it ranks at most as high.
         ∀ other ∈ after, other.2.isConsidered = true → other.period = period →
           updateRank other.2 ≤ updateRank update.2 :=
   (bestOf_bestUpdatesByPeriod ok).1 period update found
@@ -493,12 +501,20 @@ theorem bestUpdatesByPeriod_not_isBetterAnyUpdate
 
 /-- A considered candidate of the fork of the best update of its period does not rank above it. -/
 theorem bestUpdatesByPeriod_not_isBetterUpdate {fork : Fork}
+    -- Two updates of one fork.
     {chosen other : LightClientUpdate preset fork}
+    -- The best updates of the candidates, by period, are `best`.
     (ok : bestUpdatesByPeriod config candidates = .ok best)
-    (found : best[period]? = some ⟨fork, chosen⟩) (mem : ⟨fork, other⟩ ∈ candidates)
+    -- The best update of the period `period` is `chosen`, at the fork `fork`.
+    (found : best[period]? = some ⟨fork, chosen⟩)
+    -- The update `other`, at the same fork, is a candidate.
+    (mem : ⟨fork, other⟩ ∈ candidates)
+    -- It counts: its attested and signature slots share a period.
     (considered : other.isConsidered = true)
+    -- Its attested slot is in the period `period`.
     (otherPeriod : computeSyncCommitteePeriodAtSlot preset other.attestedHeader.beacon.slot =
       period) :
+    -- It is not better than `chosen`.
     isBetterUpdate other chosen = false := by
   have below := bestUpdatesByPeriod_not_better ok found mem considered otherPeriod
   rw [Bool.eq_false_iff]

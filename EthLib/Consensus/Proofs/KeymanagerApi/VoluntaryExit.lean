@@ -95,23 +95,31 @@ theorem verify_of_signVoluntaryExit
     · simp [throw, throwThe, MonadExceptOf.throw] at call
   · simp [throw, throwThe, MonadExceptOf.throw] at call
 
-/-- From Deneb, a signed exit verifies in every state of the same chain and configuration.
-
-That state may be at any fork from Deneb on.
-
-Its validator at the index of the exit must keep the key, an assumption about the chain. -/
+/-- From Deneb, a signed exit verifies in every state of the same chain and configuration. -/
 theorem verify_of_signVoluntaryExit_of_dencun_le
+    -- Each local key of the client holds the public key of its secret key.
     (keyed : keys.Keyed)
+    -- The client signs the exit `signed` for the key in the state `state`.
     (call : signVoluntaryExit config state keys pubkey epoch = .ok signed)
-    (deneb : .dencun ≤ fork) {preset' : Preset} {fork' : Fork} (later : BeaconState preset' fork')
+    -- The fork of `state` is Deneb or later.
+    (deneb : .dencun ≤ fork)
+    -- Another state `later`, at its own preset and fork.
+    {preset' : Preset} {fork' : Fork} (later : BeaconState preset' fork')
+    -- The fork of `later` is Deneb or later.
     (deneb' : .dencun ≤ fork')
+    -- The two states are of the same chain: they share the genesis validators root.
     (sameChain : later.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- An assumption about the chain: the validator at the index of the exit keeps its key.
     (registry : ∀ validator, getValidator state signed.message.validatorIndex = .ok validator →
       ∃ validator', getValidator later signed.message.validatorIndex = .ok validator' ∧
         validator'.pubkey = validator.pubkey) :
+    -- The state `later` holds a validator at the index of the exit.
     ∃ validator domain root, getValidator later signed.message.validatorIndex = .ok validator ∧
+      -- The state `later` gives the domain of a voluntary exit at the epoch of the exit.
       voluntaryExitDomain config later signed.message.epoch = .ok domain ∧
+      -- The exit and that domain have a signing root.
       computeSigningRoot signed.message domain = .ok root ∧
+      -- The signature verifies against that root under the key of the validator.
       Signatures.verify validator.pubkey (bytesOfVector root) signed.signature = true := by
   obtain ⟨validator, domain, root, validated, domained, rooted, verifies⟩ :=
     verify_of_signVoluntaryExit keyed call

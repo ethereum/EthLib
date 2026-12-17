@@ -107,17 +107,19 @@ theorem createLightClientBootstrap_stateAtBlock {config : Config} {state : Beaco
   obtain ⟨_, -, _, -, _, atBlock, -⟩ := created
   exact Base.ensure_ok_iff.mp atBlock
 
-/-- An update has the slot of its block as its signature slot.
-
-Its aggregate has at least the minimum number of participants of the sync committee. -/
+/-- An update has the slot of its block as its signature slot, and enough participants. -/
 theorem createLightClientUpdate_signature {config : Config} {signatureFork finalizedFork : Fork}
     {state : BeaconState preset signatureFork} {block : SignedBeaconBlock preset signatureFork}
     {attestedState : BeaconState preset fork} {attestedBlock : SignedBeaconBlock preset fork}
     {finalizedBlock : Option (SignedBeaconBlock preset finalizedFork)}
+    -- The finalized block is of a fork at most that of the attested block.
     {finalizedEarlier : finalizedFork ≤ fork} {update : LightClientUpdate preset fork}
+    -- A full node creates the update `update` from these states and blocks.
     (created : createLightClientUpdate config state block attestedState attestedBlock
       finalizedBlock finalizedEarlier = .ok update) :
+    -- The signature slot of the update is the slot of the block.
     update.signatureSlot = block.message.slot ∧
+      -- Its aggregate has at least the minimum number of participants of the sync committee.
       preset.MIN_SYNC_COMMITTEE_PARTICIPANTS.toNat ≤ update.syncAggregate.participants := by
   unfold createLightClientUpdate at created
   simp only [bind_ok_iff] at created

@@ -522,16 +522,29 @@ theorem gindexConcat_payloadHeaderBlockHash_capella :
   simp +decide [gindexConcat, gindexDepth, payloadHeaderBlockHashGindex, EXECUTION_PAYLOAD_GINDEX,
     EXECUTION_BLOCK_HASH_GINDEX, capella, bind, Except.bind, pure, Except.pure]
 
-/-- A node at the depth of the leaves of a container is the root of the field there.
-
-The type and the value need the same number of fields, and nothing else of the other fields. -/
-private theorem nodeRoot_containerLeaf {names : List String} {fields : List Desc}
+/-- A node at the depth of the leaves of a container is the root of the field there. -/
+private theorem nodeRoot_containerLeaf
+    -- The field names and types of a container, its field values, and a field at a position.
+    {names : List String} {fields : List Desc}
     {values : List Value} {count index ordinal : Nat} {child : Desc} {inner : Value}
-    {root : Bytes} (counted : fields.length = count) (paired : fields.length = values.length)
-    (named : 2 ≤ index) (depth : Nat.log2 index = depthFor count)
+    {root : Bytes}
+    -- The container has `count` fields.
+    (counted : fields.length = count)
+    -- The value has as many fields as the type.
+    (paired : fields.length = values.length)
+    -- The index names a node below the root.
+    (named : 2 ≤ index)
+    -- The node is at the depth of the leaves of the container.
+    (depth : Nat.log2 index = depthFor count)
+    -- At that depth, the node is the leaf at position `ordinal`.
     (placed : gindexBelow index (depthFor count) = ordinal)
-    (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
+    -- The type of the field at that position is `child`.
+    (selectedType : fields[ordinal]? = some child)
+    -- The value of the field at that position is `inner`.
+    (selectedValue : values[ordinal]? = some inner)
+    -- That field has the root `root`.
     (rooted : hashTreeRoot child inner = .ok root) :
+    -- The node of the container value at the index is that root.
     nodeRoot (.container names fields) (.seq values) index = .ok root := by
   have laid : merkleLayout (.container names fields) (.seq values) =
       .ok (.nesting ((fields.zip values).map some) (some fields.length)) := by

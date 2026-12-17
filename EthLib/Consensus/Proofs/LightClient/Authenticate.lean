@@ -27,22 +27,34 @@ namespace EthLib.Consensus
 
 open Base Serialization.Ssz
 
-/-- A normalized branch that verifies against the root of a value opens the value's node.
-
-The node is read at the index of the branch, and the branch that the full node builds proves it.
-
-Otherwise the search over the two climbs names two different 64-byte messages with one hash. -/
+/-- A normalized branch that verifies against the root of a value opens the value's node. -/
 theorem isValidNormalizedMerkleBranch_value {α : Type} [SszType α] [LawfulSszType α]
-    {leaf node root : Bytes32} {branch : List Bytes32} {gindex : Nat} (named : 2 ≤ gindex)
-    (valid : isValidNormalizedMerkleBranch leaf branch gindex root = .ok true) (value : α)
+    -- A leaf, a node, a root, a branch and a generalized index.
+    {leaf node root : Bytes32} {branch : List Bytes32} {gindex : Nat}
+    -- The index names a node below the root.
+    (named : 2 ≤ gindex)
+    -- The branch proves the leaf at the index against the root.
+    (valid : isValidNormalizedMerkleBranch leaf branch gindex root = .ok true)
+    -- A value of an SSZ type.
+    (value : α)
+    -- Its root is that root.
     (rooted : SszType.hashTreeRoot value = .ok root)
+    -- The node of the value at the index is `node`.
     (read : nodeRoot (SszType.desc α) (SszType.toValue value) gindex = .ok ⟨node.toArray⟩) :
-    leaf = node ∨ ∃ honest a b, computeMerkleProof value gindex = .ok honest ∧
+    -- The leaf is that node.
+    leaf = node ∨
+      -- Or the full node builds a branch `honest` for the value at the index.
+      ∃ honest a b, computeMerkleProof value gindex = .ok honest ∧
+      -- The search over the last log2(gindex) nodes of the two branches names `a` and `b`.
       findBranchCollision gindex 0 ⟨leaf.toArray⟩ ⟨node.toArray⟩
           ((branch.drop (branch.length - Nat.log2 gindex)).map fun node => ⟨node.toArray⟩)
           ((honest.drop (honest.length - Nat.log2 gindex)).map fun node => ⟨node.toArray⟩) =
         some (a, b) ∧
-      a.size = 64 ∧ b.size = 64 ∧ a ≠ b ∧
+      -- They are messages of 64 bytes each.
+      a.size = 64 ∧ b.size = 64 ∧
+      -- They differ.
+      a ≠ b ∧
+      -- They have one SHA-256 digest.
       Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   obtain ⟨valueRoot, honest, valueRooted, built, honestValid⟩ :=
     computeMerkleProof_isValidNormalizedMerkleBranch value (SszType.sized_of_hashTreeRoot rooted)
@@ -55,20 +67,22 @@ theorem isValidNormalizedMerkleBranch_value {α : Type} [SszType α] [LawfulSszT
 
 variable {preset : Preset} {fork : Fork}
 
-/-- An accepted finality check of an update that proves finality verifies its finality branch.
-
-The leaf is the root of the finalized beacon header, or zero for the empty header.
-
-The index is the index of the finalized root in the state at the attested slot. -/
+/-- An accepted finality check of an update that proves finality verifies its finality branch. -/
 theorem validateFinality_proves {config : Config} {update : LightClientUpdate preset fork}
+    -- The finality check accepts the update.
     (accepted : validateFinality config update = .ok ())
+    -- The update proves finality.
     (finality : update.isFinalityUpdate = true) :
+    -- The index of the finalized root, in the state at the attested slot, is `gindex`.
     ∃ gindex leaf, finalizedRootGindexAtSlot (preset := preset) (fork := fork) config
         update.attestedHeader.beacon.slot = .ok gindex ∧
+      -- The leaf is zero when the finalized header is the empty header.
       (sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = true ∧
           leaf = ZERO_HASH ∨
+        -- Otherwise the leaf is the root of the finalized beacon header.
         sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false ∧
           SszType.hashTreeRoot update.finalizedHeader.beacon = .ok leaf) ∧
+      -- The finality branch proves the leaf at the index against the attested state root.
       isValidNormalizedMerkleBranch leaf update.finalityBranch.toList gindex
         update.attestedHeader.beacon.stateRoot = .ok true := by
   unfold validateFinality at accepted
@@ -92,15 +106,17 @@ theorem validateFinality_proves {config : Config} {update : LightClientUpdate pr
     exact ⟨gindex, leaf, indexed, .inr ⟨later, LightClientError.liftRoot_ok.mp rooted⟩,
       LightClientError.liftRoot_ok.mp checked⟩
 
-/-- An accepted committee branch verifies the root of the next committee of an update.
-
-The index is the index of the next committee in the state at the attested slot. -/
+/-- An accepted committee branch verifies the root of the next committee of an update. -/
 theorem validateNextSyncCommitteeBranch_proves {config : Config}
     {update : LightClientUpdate preset fork}
+    -- The check of the committee branch accepts the update.
     (accepted : validateNextSyncCommitteeBranch config update = .ok ()) :
+    -- The index of the next committee, in the state at the attested slot, is `gindex`.
     ∃ gindex leaf, nextSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
         update.attestedHeader.beacon.slot = .ok gindex ∧
+      -- The leaf is the root of the next committee.
       SszType.hashTreeRoot update.nextSyncCommittee = .ok leaf ∧
+      -- The committee branch proves the leaf at the index against the attested state root.
       isValidNormalizedMerkleBranch leaf update.nextSyncCommitteeBranch.toList gindex
         update.attestedHeader.beacon.stateRoot = .ok true := by
   unfold validateNextSyncCommitteeBranch at accepted
@@ -150,21 +166,21 @@ theorem currentSyncCommitteeGindexAtSlot_named {config : Config} {slot : Slot} {
     unfold currentSyncCommitteeGindex
     split <;> (try split) <;> decide
 
-/-- What a new store proves about its bootstrap.
-
-The header of the bootstrap has the trusted block root.
-
-The store keeps the committee of the bootstrap.
-
-Its committee branch verifies the root of its committee against the state root of the header. -/
+/-- What a new store proves about its bootstrap. -/
 theorem initializeLightClientStore_proves {config : Config} {trustedBlockRoot : Root}
     {bootstrap : LightClientBootstrap preset fork} {store : LightClientStore preset fork}
+    -- A bootstrap, with a trusted block root, gives the store `store`.
     (computed : initializeLightClientStore config trustedBlockRoot bootstrap = .ok store) :
+    -- The header of the bootstrap has the trusted block root.
     SszType.hashTreeRoot bootstrap.header.beacon = .ok trustedBlockRoot ∧
+      -- The store keeps the committee of the bootstrap.
       store.currentSyncCommittee = bootstrap.currentSyncCommittee ∧
+      -- The index of the current committee, in the state at the slot of the header, is `gindex`.
       ∃ gindex leaf, currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
           bootstrap.header.beacon.slot = .ok gindex ∧
+        -- The leaf is the root of the committee of the bootstrap.
         SszType.hashTreeRoot bootstrap.currentSyncCommittee = .ok leaf ∧
+        -- The committee branch proves the leaf at the index against the state root of the header.
         isValidNormalizedMerkleBranch leaf bootstrap.currentSyncCommitteeBranch.toList gindex
           bootstrap.header.beacon.stateRoot = .ok true := by
   unfold initializeLightClientStore at computed

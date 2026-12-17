@@ -198,19 +198,26 @@ theorem keyed_of_run {states : Nat → KeyState} {k : Nat} (start : (states 0).K
     (states k).Keyed :=
   KeyState.of_run (fun _ keyed => keyed_handleRequest keyed) start run
 
-/-- After a run of calls from a keyed client, an exit that the client signs verifies.
-
-It verifies under the key of its validator, against the signing root of the exit. -/
-theorem verify_of_signVoluntaryExit_of_run {preset : Preset} {fork : Fork}
+/-- After a run of calls from a keyed client, an exit that the client signs verifies. -/
+theorem verify_of_signVoluntaryExit_of_run
+    -- A beacon state, a key and an epoch for the exit, and the states of the client in a run.
+    {preset : Preset} {fork : Fork}
     {config : Config} {state : BeaconState preset fork} {pubkey : BLSPubkey} {epoch : Epoch}
     {signed : SignedVoluntaryExit} {states : Nat → KeyState} {k : Nat}
+    -- Before the run, each local key of the client holds the public key of its secret key.
     (start : (states 0).Keyed)
+    -- Each state of the run is the one that a call leaves from the state before it.
     (run : ∀ i < k, ∃ text client chain method path body,
       states (i + 1) = (handleRequest text client chain (states i) method path body).2)
+    -- After `k` calls, the client signs the exit `signed` for the key.
     (call : signVoluntaryExit config state (states k) pubkey epoch = .ok signed) :
+    -- The state holds a validator at the index of the exit.
     ∃ validator domain root, getValidator state signed.message.validatorIndex = .ok validator ∧
+      -- The state gives the domain of a voluntary exit at the epoch of the exit.
       voluntaryExitDomain config state signed.message.epoch = .ok domain ∧
+      -- The exit and that domain have a signing root.
       computeSigningRoot signed.message domain = .ok root ∧
+      -- The signature verifies against that root under the key of the validator.
       Signatures.verify validator.pubkey (bytesOfVector root) signed.signature = true :=
   verify_of_signVoluntaryExit (keyed_of_run start run) call
 
