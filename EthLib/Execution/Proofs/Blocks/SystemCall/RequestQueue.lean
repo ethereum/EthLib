@@ -277,8 +277,10 @@ Its first bytes are CALLER, PUSH20 of the system address, and EQ.
 
 A PUSH of `w` bytes then gives `system`, and a JUMPI at byte `24 + w` jumps there. -/
 structure SystemJumpCode (code : ByteArray) (w system : Nat) : Prop where
-  -- The bytes lie inside the code, and `system` fits in two bytes.
+  -- The bytes lie inside the code, the PUSH has 1 to 32 bytes, and `system` fits in two bytes.
   size_le : 25 + w ≤ code.size
+  width_pos : 0 < w
+  width_le : w ≤ 32
   system_lt : system < 2 ^ 16
   byte0 : code[0]'(by omega) = 0x33
   byte1 : code[1]'(by omega) = 0x73
@@ -772,6 +774,72 @@ theorem mstore_grow {code : ByteArray} {pc t : Nat} {start value : U256}
   rw [hs, hsz]
   omega
 
+/-- MSTORE of a word right after the bytes `R` that memory holds from offset 0. -/
+theorem mstore_append {pc t : Nat} {start value : U256}
+    {rest : List U256} {M R : ByteArray} {gas : Nat} {S : State.TransactionState} {ss : Substate}
+    {Q : Evm fork Nat → Prop}
+    -- The counter `pc` is within the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is MSTORE.
+    (hbyte : code[pc] = 0x52)
+    -- Memory holds `R` from offset 0.
+    (hR : Holds M 0 R)
+    -- The offset `start` of the write is `t`.
+    (ht : start.toNat = t)
+    -- The bytes `R` number `t`, so the word goes right after them.
+    (hRt : R.size = t)
+    -- Memory has whole words.
+    (hmod : M.size % 32 = 0)
+    -- Memory has fewer than 16,384 bytes.
+    (hs : M.size < 16384)
+    -- The frame has at least 8 gas.
+    (hgas : 8 ≤ gas)
+    -- When memory `M'` holds `R`, then the word `value`, from offset 0, the code goes on.
+    (next : ∀ M' g', Holds M' 0 (R ++ wordBytes value) →
+      -- Memory grows, if it must, to cover the word written, in whole words.
+      M'.size = max M.size ((t + 63) / 32 * 32) →
+      -- It still has whole words.
+      M'.size % 32 = 0 →
+      -- The step spent at most 8 gas.
+      gas ≤ g' + 8 →
+      -- The code is at `pc + 1`, with `rest` on the stack.
+      Spec fork (At code message (pc + 1) rest M' g' S ss returnData) Q) :
+    -- Then the code from `pc`, with `start` and `value` above `rest` on the stack, ends in `Q`.
+    Spec fork (At code message pc (start :: value :: rest) M gas S ss returnData) Q := by
+  have h32 : (32 : U256).toNat = 32 := rfl
+  have hin : t ≤ M.size := by have := hR.1; omega
+  -- The growth is one word when the word passes the end of memory, and none otherwise.
+  have hext : (extendMemory M.size [(start, 32)]).cost ≤ 5 ∧
+      (extendMemory M.size [(start, 32)]).expandBy = (if M.size < t + 32 then 32 else 0) := by
+    by_cases h : M.size < t + 32
+    · rw [extendMemory_of_lt hmod (by decide) (by rw [ht, h32]; exact h)]
+      have hc : ceil32 (start.toNat + (32 : U256).toNat) = M.size + 32 := by
+        have := ceil32_mod (start.toNat + (32 : U256).toNat)
+        have := le_ceil32 (start.toNat + (32 : U256).toNat)
+        have := ceil32_le (value := start.toNat + (32 : U256).toNat) (bound := M.size + 32)
+          (by omega) (by omega)
+        omega
+      have := memoryGasCost_add_word hmod hs
+      simp only [hc, h, ↓reduceIte]
+      omega
+    · rw [extendMemory_of_le (by omega)]
+      simp only [h, ↓reduceIte]
+      decide
+  obtain ⟨hcost, hexp⟩ := hext
+  refine Triple.seq (mstore hlt hbyte (by omega)) ?_
+  rw [ht, hexp]
+  have hfit : t + (wordBytes value).size ≤
+      M.size + (if M.size < t + 32 then 32 else 0) := by
+    rw [size_wordBytes]
+    split <;> omega
+  have hsz := size_memoryWrite (memory := memoryExtend M (if M.size < t + 32 then 32 else 0))
+    (start := t) (value := wordBytes value) (by rw [size_memoryExtend]; exact hfit)
+  rw [size_memoryExtend] at hsz
+  refine next _ _ ((hR.extend_write hfit (by omega)).append
+    (by rw [Nat.zero_add, hRt]; exact holds_extend_write hfit)) ?_ ?_ (by omega)
+  · rw [hsz]; split <;> omega
+  · rw [hsz]; split <;> omega
+
 end Writes
 
 /-! ## What a stopped frame holds -/
@@ -812,29 +880,29 @@ theorem setSlot_congr {r r' : U256 → U256} {k k' v v' : U256} (hr : r = r') (h
     (hv : v = v') : setSlot r k v = setSlot r' k' v' := by
   rw [hr, hk, hv]
 
-/-- A bound on the gas of the dequeue loop with `n` runs left: 9,000 per run, 30 for the exit. -/
-def deqGas : Nat → Nat
+/-- A bound on the gas of the dequeue loop with `n` runs left: `cost` per run, 30 for the exit. -/
+def deqGas (cost : Nat) : Nat → Nat
   | 0 => 30
-  | n + 1 => deqGas n + 9000
+  | n + 1 => deqGas cost n + cost
 
-/-- The bound on the gas of the dequeue loop with `n` runs left is `30 + 9000 * n`. -/
-theorem deqGas_eq (n : Nat) : deqGas n = 30 + 9000 * n := by
+/-- The bound on the gas of the dequeue loop with `n` runs left is `30 + cost * n`. -/
+theorem deqGas_eq (cost n : Nat) : deqGas cost n = 30 + cost * n := by
   induction n with
   | zero => rfl
-  | succ n ih => rw [deqGas, ih]; omega
+  | succ n ih => rw [deqGas, ih, Nat.mul_succ]; omega
 
-/-- At most `max` runs of the dequeue loop take at most `30 + 9000 * max` gas. -/
-theorem deqGas_le {n max : Nat} (hn : n ≤ max) : deqGas n ≤ 30 + 9000 * max := by
+/-- At most `max` runs of the dequeue loop take at most `30 + cost * max` gas. -/
+theorem deqGas_le (cost : Nat) {n max : Nat} (hn : n ≤ max) :
+    deqGas cost n ≤ 30 + cost * max := by
   rw [deqGas_eq]
-  omega
+  exact Nat.add_le_add_left (Nat.mul_le_mul_left cost hn) 30
 
-/-- From the head of a dequeue loop at `head`, the loop writes the records from `k` up to `c`.
-
-Each run writes one record, by `body`, and the loop leaves at `exit` once `k` reaches `c`.
-
-The predicate `Mem k M` says what the memory `M` holds after `k` records. -/
+/-- From the head of a dequeue loop at `head`, the loop writes the records from `k` up to `c`. -/
 theorem deq_loop {fork : Fork} {code : ByteArray} {message : Message fork} {returnData : ByteArray}
     {head exit c : Nat} {read : U256 → U256} {r2 tail : U256} {Q : Evm fork Nat → Prop}
+    -- Each run of the loop costs at most `cost` gas.
+    (cost : Nat)
+    -- The predicate `Mem k M` says what the memory `M` holds after `k` records.
     (Mem : Nat → ByteArray → Prop)
     -- With `c` records written, the loop leaves for at most 30 gas.
     (leave : ∀ {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
@@ -843,22 +911,32 @@ theorem deq_loop {fork : Fork} {code : ByteArray} {message : Message fork} {retu
         [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g' S ss returnData) Q') →
       Spec fork (At code message head [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S
         ss returnData) Q')
-    -- Otherwise one run writes record `k` for at most 9,000 gas, and only reads the storage.
+    -- Otherwise one run writes record `k` for at most `cost` gas, and only reads the storage.
     (body : ∀ {k : Nat} {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
       {Q' : Evm fork Nat → Prop}, k < c → storageOf S message.currentTarget = read → Mem k M →
-      9000 ≤ g →
+      cost ≤ g →
       (∀ M' S' g' ss', Mem (k + 1) M' → WritesStorage message.currentTarget read S S' →
-        g ≤ g' + 9000 → Spec fork (At code message head
+        g ≤ g' + cost → Spec fork (At code message head
           [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, r2, tail] M' g' S' ss' returnData) Q') →
       Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S
         ss returnData) Q')
+    -- The loop has `n` runs left.
     (n : Nat) :
-    ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat}, k + n = c →
-    storageOf S message.currentTarget = read → Mem k M → deqGas n ≤ g →
+    ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat},
+    -- The count `k` of records written so far is `n` below `c`.
+    k + n = c →
+    -- The storage of the contract is `read`.
+    storageOf S message.currentTarget = read →
+    -- Memory holds the first `k` records.
+    Mem k M →
+    -- The frame has the gas of `n` runs and the exit.
+    deqGas cost n ≤ g →
+    -- The frame at `exit`, with all `c` records written, meets `Q`.
     (∀ M' S' g' ss', Mem c M' → WritesStorage message.currentTarget read S S' →
-      g ≤ g' + deqGas n →
+      g ≤ g' + deqGas cost n →
       Spec fork (At code message exit [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M' g'
         S' ss' returnData) Q) →
+    -- Then so does the frame at the loop head.
     Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S ss
       returnData) Q := by
   induction n with

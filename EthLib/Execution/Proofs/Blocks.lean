@@ -53,7 +53,9 @@ public import EthLib.Execution.Proofs.Blocks.Supply
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddCost
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddPath
+public import EthLib.Execution.Proofs.Blocks.SystemCall.AmountBytes
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconRoots
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderDeposits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract

@@ -10,16 +10,16 @@ The system call of the withdrawal request contract writes a record of 76 bytes p
 
 The record is three words of memory, then eight single bytes in reverse order.
 
-Each lemma here gives what memory holds after some of these writes, or what the bytes are.
+The lemma here gives what memory holds after the three words.
 
-None of them reads the bytecode of the contract.
+It does not read the bytecode of the contract.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Blocks.WithdrawalRequests
 
-open EthLib.Base (Fork U256 byteAtOrZero_extract)
+open EthLib.Base (Fork U256)
 open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState)
@@ -48,40 +48,5 @@ theorem holds_head {M M₁ M₂ M₃ pre : ByteArray} {off e₁ e₂ e₃ : Nat}
   -- The mask keeps the 16 bytes that the record takes from the third word.
   rw [← extract_wordBytes_and v₂]
   exact holds_recordHead hpre hoff hM₁ hM₂ hM₃ h₁ h₂ h₃
-
-/-- Bytes 16 to 23 of a word, as the word over powers of 256, modulo 256. -/
-theorem extract_amount (v : U256) : (wordBytes v).extract 16 24 =
-    ⟨[UInt8.ofNat (v.toNat / 256 ^ 15), UInt8.ofNat (v.toNat / 256 ^ 14),
-      UInt8.ofNat (v.toNat / 256 ^ 13), UInt8.ofNat (v.toNat / 256 ^ 12),
-      UInt8.ofNat (v.toNat / 256 ^ 11), UInt8.ofNat (v.toNat / 256 ^ 10),
-      UInt8.ofNat (v.toNat / 256 ^ 9), UInt8.ofNat (v.toNat / 256 ^ 8)].toArray⟩ := by
-  refine EthLib.Base.eq_of_byteAtOrZero (by rw [ByteArray.size_extract, size_wordBytes]; rfl)
-    fun j => ?_
-  rw [byteAtOrZero_extract, size_wordBytes]
-  by_cases hj : j < 8
-  · rw [ite_eq_left (by omega), byteAtOrZero_wordBytes _ (by omega)]
-    obtain _ | _ | _ | _ | _ | _ | _ | _ | j := j
-    all_goals first | rfl | omega
-  · rw [ite_eq_right (by omega), EthLib.Base.byteAtOrZero_of_size_le (by
-      show 8 ≤ j
-      omega)]
-
-/-- The eight bytes that the code writes from offset 68 of a record, from the third word `v`.
-
-They are the bytes 16 to 23 of the word, in reverse order. -/
-theorem amount_bytes (v : U256) :
-    (⟨[UInt8.ofNat (bitwiseShr 64#256 v).toNat,
-      UInt8.ofNat (bitwiseShr 8#256 (bitwiseShr 64#256 v)).toNat,
-      UInt8.ofNat (bitwiseShr 16#256 (bitwiseShr 64#256 v)).toNat,
-      UInt8.ofNat (bitwiseShr 24#256 (bitwiseShr 64#256 v)).toNat,
-      UInt8.ofNat (bitwiseShr 32#256 (bitwiseShr 64#256 v)).toNat,
-      UInt8.ofNat (bitwiseShr 40#256 (bitwiseShr 64#256 v)).toNat,
-      UInt8.ofNat (bitwiseShr 48#256 (bitwiseShr 64#256 v)).toNat,
-      UInt8.ofNat (bitwiseShr 56#256 (bitwiseShr 64#256 v)).toNat].toArray⟩ : ByteArray) =
-      ⟨((wordBytes v).extract 16 24).data.reverse⟩ := by
-  rw [extract_amount]
-  simp only [toNat_bitwiseShr, BitVec.reduceToNat, Nat.div_div_eq_div_mul, List.reverse_toArray,
-    List.reverse_cons, List.reverse_nil,
-    List.nil_append, List.cons_append]
 
 end EthLib.Execution.Blocks.WithdrawalRequests

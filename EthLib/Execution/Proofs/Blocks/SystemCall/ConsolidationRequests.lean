@@ -194,17 +194,21 @@ theorem feePathCode_CODE :
 
 /-- The code starts its system call from byte 211, for at most 2 requests. -/
 theorem dequeueStartCode_CODE :
-    DequeueStartCode CODE 0xd3 MAX_CONSOLIDATION_REQUESTS_PER_BLOCK where
+    DequeueStartCode CODE 0xd3 1 MAX_CONSOLIDATION_REQUESTS_PER_BLOCK where
   size_le := by simp [CODE, NatCode.size_ofNat]
-  dest_lt := by decide
+  width_pos := by decide
+  width_le := by decide
   max_lt := by decide
-  byte := DequeueStartCode.byte_ofNat (by decide +kernel)
+  dest_lt := by decide
+  before := DequeueStartCode.before_ofNat (by decide +kernel)
+  pushOp := by evm_code [CODE, CODE_NUMBER_eq]
+  after := DequeueStartCode.after_ofNat (by decide +kernel)
   push1 := by evm_code [CODE, CODE_NUMBER_eq]
   push4 := by evm_code [CODE, CODE_NUMBER_eq]
-  push11 := by evm_code [CODE, CODE_NUMBER_eq, MAX_CONSOLIDATION_REQUESTS_PER_BLOCK]
-  push14 := by evm_code [CODE, CODE_NUMBER_eq]
-  push18 := by evm_code [CODE, CODE_NUMBER_eq, MAX_CONSOLIDATION_REQUESTS_PER_BLOCK]
-  dest20 := by evm_dest [CODE, CODE_NUMBER_eq]
+  pushMax := by evm_code [CODE, CODE_NUMBER_eq, MAX_CONSOLIDATION_REQUESTS_PER_BLOCK]
+  pushDest := by evm_code [CODE, CODE_NUMBER_eq]
+  pushMax' := by evm_code [CODE, CODE_NUMBER_eq, MAX_CONSOLIDATION_REQUESTS_PER_BLOCK]
+  dest := by evm_dest [CODE, CODE_NUMBER_eq]
 
 /-- The code ends its system call from byte 297, for a target of 1 and records of 116 bytes. -/
 theorem dequeueTailCode_CODE : DequeueTailCode CODE 297 1 116 where
@@ -577,9 +581,10 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
       WritesStorage message.currentTarget (afterDequeue 2 1 r) S evm.state := by
   have hscale := one_le_storageGasScale fork
   have hc2 : numDequeued 2 r ≤ 2 := Nat.min_le_right _ _
-  have hdg := deqGas_le hc2
+  have hdg := deqGas_le 9000 hc2
   -- Memory holds the records so far, 128 bytes for each.
-  refine deq_loop (fun k M => Holds M 0 (taken record r k) ∧ M.size = 128 * k) deq_exit
+  refine deq_loop 9000 (fun k M => Holds M 0 (taken record r k) ∧ M.size = 128 * k)
+    deq_exit
     (fun hk hread hM hg next => deq_body hfork hk hc2 hread hM.1 hM.2 hg
       fun M' S' g' ss' h1 h2 hw hg' => next M' S' g' ss' ⟨h1, h2⟩ hw hg')
     (numDequeued 2 r) (by omega) hr ⟨holds_empty (Nat.le_refl _), rfl⟩ (by omega)

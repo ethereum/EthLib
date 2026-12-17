@@ -39,8 +39,8 @@ STATEMENT_LINES = 8
 THEOREM = re.compile(
     r"(?:@\[[^\]\n]*\]\s*)*(?:(?:private|protected|nonrec)\s+)*(?:theorem|lemma)\s"
 )
-# The end of a statement: `:=`, alone or before `by`, at the end of a line.
-STATEMENT_END = re.compile(r":=(?:\s+by)?\s*$")
+# The end of a statement at the end of a line: `:=`, alone or before `by`, or `where`.
+STATEMENT_END = re.compile(r"(?::=(?:\s+by)?|\swhere)\s*$")
 
 
 @dataclass(frozen=True)

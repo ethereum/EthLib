@@ -96,18 +96,25 @@ theorem lt_size {i : Nat} (hi : i < 143) : i < code.size := by
   have := hc.size_le
   omega
 
+set_option hygiene false in
+/-- Proves a fact about a byte of the path, from the facts of `hc`. -/
+local macro "path_code" : tactic => `(tactic| evm_code [hc.byte, hc.lt_size, ne_eq,
+  Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER])
+
 /-- The path starts with the check of the caller, whose PUSH1 gives `system`. -/
-theorem systemJump : SystemJumpCode code 1 system := by
-  have hb := hc.byte
-  have hl : ∀ i, i < 143 → i < code.size := fun _ h => hc.lt_size h
-  have hs := hc.system_lt
-  exact ⟨by have := hc.size_le; omega, by omega,
-    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER],
-    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER], hc.push1,
-    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER],
-    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER], hc.push23,
-    by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER],
-    hc.dest_system⟩
+theorem systemJump : SystemJumpCode code 1 system where
+  size_le := by have := hc.size_le; omega
+  width_pos := by decide
+  width_le := by decide
+  system_lt := by have := hc.system_lt; omega
+  byte0 := by path_code
+  byte1 := by path_code
+  push1 := hc.push1
+  byte22 := by path_code
+  byte23 := by path_code
+  push23 := hc.push23
+  jumpi := by path_code
+  dest_system := hc.dest_system
 
 /-- A call from another address reaches byte 113 with the fee, or reverts under the inhibitor. -/
 theorem spec_fee {m : Nat} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork)

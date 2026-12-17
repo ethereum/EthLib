@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the code of the builder deposit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella, and in the system call of a block from Glamsterdam ([#6577](https://github.com/ethereum/EthLib/pull/6577), fixes [#6504](https://github.com/ethereum/EthLib/issues/6504)).
+  `Execution/Proofs/Blocks/SystemCall/BuilderDeposits.lean` (new) holds its 628 bytes of code, built from the reference implementation that the EIP cites.
+  `spec_getFee` returns the fee or reverts; the fee adds to the excess the requests of the block so far above the target of 8.
+  `spec_add` and `spec_add_covered` queue a deposit of 184 bytes, under each gas meter.
+  The deposit is queued when the inhibitor is clear, its amount is at least 1 ETH, and the value pays the amount and the fee.
+  Otherwise the call reverts.
+  `spec_dequeue` takes at most 64 requests and resets the count.
+  `record_afterAdd` shows that the record of a request is its input, with the amount little-endian.
+  `systemCall_dequeue` gives the system call of a block from Glamsterdam, for an input below `2^256` bytes.
 - In Lean and Python, a node with subscriptions answers `eth_subscribe` and `eth_unsubscribe` of execution-apis, and sends the notifications between two chain views and two lists of pool arrivals ([#6567](https://github.com/ethereum/EthLib/pull/6567)).
   `SubscriptionKind.notifications` (new, `Execution/Rpc/Subscribe.lean`) gives the data of the notifications of `newHeads`, `logs`, `newPendingTransactions` and `transactionReceipts`, from the blocks that left and entered the chain and the transactions that arrived in the pool.
   A pool arrival is a pool transaction of the txpool methods, with its sender and hash, and a full notification writes it as the object `PendingTransactionInfo` of `txpool.yaml`.
@@ -5063,6 +5072,26 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the start of the system call and the dequeue loop of the request contracts take more parameters, for the builder deposit contract of EIP-8282 ([#6577](https://github.com/ethereum/EthLib/pull/6577), fixes [#6504](https://github.com/ethereum/EthLib/issues/6504)).
+  `DequeueStartCode code o max` is now `DequeueStartCode code o w max`, where the PUSH of the jump destination has `w` bytes.
+  Its fields are named by role, and `byte` gives way to `before`, `pushOp` and `after`.
+  `push11`, `push14`, `push18` and `dest20` become `pushMax`, `pushDest`, `pushMax'` and `dest`.
+  `width_pos` and `width_le` are new.
+  Its fields `size_le` and `pushDest` take `w` in place of the width of one byte, and `dest_lt` now bounds the destination by `2^256`, not 256.
+  `DEQUEUE_START_NUMBER` now holds the 14 bytes before that PUSH.
+  `DEQUEUE_JUMP_NUMBER` (new) holds the 7 bytes after it.
+  `byte_ofNat` and `CONSTANTS` give way to `before_ofNat` and `after_ofNat`.
+  `SystemJumpCode` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) has the new fields `width_pos` and `width_le`, which bound the width of its PUSH.
+  `RequestContract.spec_dequeue` takes a caller check of any width `wsys` and a start of any width `wstart`, and its loop head moves from `system + 22` to `system + 21 + wstart`.
+  `deqGas`, `deqGas_eq`, `deqGas_le` and `deq_loop` (same file) take the gas `cost` of one request, which was 9,000; `deq_loop` takes it as an explicit argument.
+  `mstore_append` (new, same file) stores a word after the bytes that memory holds, for memory below 16,384 bytes.
+  `memoryGasCost_add_word` (new, `Execution/Proofs/Evm/Gas/Memory.lean`) bounds by 5 the gas of one more word of such memory.
+  `Execution/Proofs/Blocks/SystemCall/AmountBytes.lean` (new) holds the code that writes an amount little-endian, in `AMOUNT_BYTES_NUMBER`, `AmountBytesCode`, `AmountBytesCode.byte_ofNat` and its rule `AmountBytesCode.spec`.
+  The withdrawal contract of EIP-7002 and the builder deposit contract of EIP-8282 share that code.
+  `WithdrawalRequests.extract_amount` moves there as `RequestQueue.extract_amount`, and `WithdrawalRequests.amount_bytes` gives way to `AmountBytesCode.spec`, `extract_wordBytes_low` and `extract_wordBytes_shr` (new).
+  `WithdrawalRequests.amountBytesCode_CODE` (new) places that code in the withdrawal contract.
+  `extract_wordBytes_loadWord` (new, `Execution/Proofs/Evm/Logic/Known.lean`) gives the first `n` bytes of a word loaded from data, and `wordBytes_loadWord_eq_bufferBytes` (new) gives all 32.
+  The main theorems of the EIP-7002, EIP-7251 and builder exit contracts do not change; each `dequeueStartCode_CODE` takes the width `1`.
 - In Lean and Python, the gossipsub router records the extensions of gossipsub v1.3 that each peer advertises in its first RPC, and names a score event for an Extensions control message in a later RPC ([#6562](https://github.com/ethereum/EthLib/pull/6562), fixes [#6541](https://github.com/ethereum/EthLib/issues/6541)).
   `RouterState.peerExtensions` (new, `Networking/Gossip/Router.lean`) holds them, and `receiveExtensions` (new) is the step of `receiveRpc` that fills it.
   The first RPC records them even when the graylist makes the router ignore it, since a compliant peer sends them once; an ignored RPC names no event.

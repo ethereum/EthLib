@@ -263,6 +263,31 @@ theorem wordBytes_loadWord {b : ByteArray} (h : 32 ≤ b.size) :
   rw [← toList_toBeBytes_loadWord b 0]
   rfl
 
+/-- The bytes of the word read from `s` are the 32 bytes of the data from `s`, padded with zeros. -/
+theorem wordBytes_loadWord_eq_bufferBytes (data : ByteArray) (s : Nat) :
+    wordBytes (loadWord data s 32) = bufferBytes data s 32 := by
+  rw [bufferBytes_eq]
+  simp only [wordBytes]
+  congr 1
+  rw [← toList_toBeBytes_loadWord data s]
+  rfl
+
+/-- The first `n` bytes of the word read from `s` are the bytes of the data from `s`. -/
+theorem extract_wordBytes_loadWord {data : ByteArray} {s n : Nat} (hn : n ≤ 32)
+    (h : s + n ≤ data.size) :
+    (wordBytes (loadWord data s 32)).extract 0 n = data.extract s (s + n) := by
+  rw [wordBytes_loadWord_eq_bufferBytes]
+  apply EthLib.Base.eq_of_byteAtOrZero
+    (by simp only [ByteArray.size_extract, size_bufferBytes]; omega)
+  intro i
+  rw [EthLib.Base.byteAtOrZero_extract, EthLib.Base.byteAtOrZero_extract,
+    byteAtOrZero_bufferBytes, size_bufferBytes]
+  by_cases hi : i < n
+  · simp only [Nat.min_eq_left hn, Nat.zero_add, hi, ite_true,
+      show s + i < min (s + n) data.size by omega, show i < 32 by omega]
+  · simp [show ¬ s + i < min (s + n) data.size by omega]
+    omega
+
 /-- A frame knows the bytes that a read along its facts gives, as a fact. -/
 theorem Known.readFacts {evm : Evm fork Nat} {start length : Nat} {bytes : ByteArray}
     (h : Known code message pc stack size facts gas state substate returnData evm)
