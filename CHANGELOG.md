@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the code of the builder exit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
-  `Execution/Proofs/Blocks/SystemCall/BuilderExits.lean` (new) holds its 458 bytes of code, as the reference implementation of the EIP pins them.
+  `Execution/Proofs/Blocks/SystemCall/BuilderExits.lean` (new) holds its 458 bytes of code, built from the reference implementation that the EIP cites.
   `spec_getFee` gives the fee, which counts the requests of the block so far above the target of 2, or the revert.
   The contract records this fee in a new field `fee` of `RequestContract`.
   `spec_add` and `spec_add_covered` add a request of the caller and a public key of 48 bytes, under each gas meter.

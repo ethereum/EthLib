@@ -32,7 +32,7 @@ The bound is the fee path, for a loop of `m` steps, then the reads and writes of
 theorem costs_add {system revert n m : Nat}
     (hfee : FeePathCode c.code system c.feeFraction revert c.inputSize)
     (hadd : AddPathCode c.code 0 n c.inputSize)
-    -- The fee is that of EIP-7002, and the loop of the code fixes it at an excess of 0 to 1 wei.
+    -- The fee is that of EIP-7002, and the code fixes the fee at an excess of 0 to 1 wei.
     (hexcess : c.FeeOfExcess) (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
     -- The account of the contract exists, and the input has the size of a request.

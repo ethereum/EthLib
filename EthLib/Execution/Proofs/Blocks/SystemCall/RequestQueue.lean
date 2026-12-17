@@ -883,7 +883,7 @@ structure RequestContract where
   fee : (U256 → U256) → Option Nat := fun read => getFee minFee feeFraction feeFraction_pos (read 0)
   /-- The storage after the system call with an input, from the storage before it.
 
-  By default, the call takes the requests whatever its input. -/
+  By default, it is the rule of EIP-7002, which does not read the input. -/
   after : ByteArray → (U256 → U256) → U256 → U256 :=
     fun _ => afterDequeue maxPerBlock targetPerBlock
 

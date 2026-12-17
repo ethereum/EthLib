@@ -13,7 +13,7 @@ The fee of a call counts the requests of the block so far above the target.
 
 A system call with input sets the inhibitor; one with no input clears a set inhibitor.
 
-The lemmas here also run the bytes that the codes of both contracts share, at any offset.
+The lemmas here also run these bytes at any offset, so that each builder contract can reuse them.
 
 Source: [EIP-8282][eip-8282-fee], its fee and its system call.
 
@@ -81,7 +81,7 @@ theorem lt_of_feeFits {x m : Nat} (h : FeeFits MIN_REQUEST_FEE REQUEST_FEE_UPDAT
     simp only [accum, MIN_REQUEST_FEE, REQUEST_FEE_UPDATE_FRACTION] at this
     omega
 
-/-- Bytes 26 to 158 of the code of both contracts, the first byte highest, 0 at each constant. -/
+/-- Bytes 26 to 158 of the path of a call from another address, 0 at each constant. -/
 def BUILDER_FEE_NUMBER : Nat :=
   0x5f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff14610000 * 256 ^ 93 +
   0x5760015460008111600057506000565b60009003015b601190600182026001905f5b5f8211156000 * 256 ^ 53 +
@@ -134,7 +134,7 @@ abbrev readTwo (S : TransactionState) (target : EthLib.Base.Address) : Transacti
 
 namespace BuilderFeeCode
 
-/-- The positions of the constants in the path, counted from byte `o`. -/
+/-- The positions of the constants in the path, counted from byte `o + 26`. -/
 def CONSTANTS : List Nat := [38, 39, 45, 49, 53, 57, 79, 98, 111, 114, 118, 119, 123, 124]
 
 /-- A code stored as a number holds the bytes of the path, except at the constants, by a check. -/

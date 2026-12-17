@@ -15,7 +15,7 @@ Each operation of the EIP is a function here.
 
 A theorem runs the code and shows that it computes that function.
 
-The code is the 458 bytes that the reference implementation of [EIP-8282][eip-8282-ref] pins.
+The code is the 458 bytes built from the reference that [EIP-8282][eip-8282-ref] cites.
 
 Source: [EIP-8282][eip-8282-exit], the exit requests and the system call.
 
@@ -40,7 +40,7 @@ open EthLib.Execution.Blocks.BuilderQueue
 /-- The most requests that a block takes from the queue, 16, by EIP-8282. -/
 def MAX_EXIT_REQUESTS_PER_BLOCK : Nat := 16
 
-/-- The requests per block that keep the fee where it is, 2, by EIP-8282. -/
+/-- The requests per block above which the fee rises, 2, by EIP-8282. -/
 def TARGET_EXIT_REQUESTS_PER_BLOCK : Nat := 2
 
 /-- The slots of each request in the queue: the caller, then the 48 bytes of the key in two. -/
@@ -61,7 +61,7 @@ def CODE_NUMBER : Nat :=
   0x865760028282011161018e575b50505f6101ba565b01600290036101ba565b7fffffffffffffffff * 256 ^ 40 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff5b5f555f6001556044025ff35b5f5ffd
 
-/-- The code of the builder exit contract, 458 bytes, from the reference of EIP-8282. -/
+/-- The code of the builder exit contract, 458 bytes, built from the reference of EIP-8282. -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 458
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/
@@ -84,7 +84,7 @@ def requestWords (caller : Address) (input : ByteArray) : List U256 :=
 def logData (caller : Address) (input : ByteArray) : ByteArray :=
   requestLog caller input
 
-/-- The record of 68 bytes of the request at the index `index`, counted from the start of the queue.
+/-- The record of 68 bytes of the request at the index `index` of the queue, whose slots start at 4.
 
 It is the source address, then the public key of the builder. -/
 def record (read : U256 → U256) (index : U256) : ByteArray :=
@@ -665,7 +665,7 @@ theorem spec_dequeue (hfork : .shapella ≤ fork)
     (hbounded : Bounded (storageOf state message.currentTarget))
     -- The input has fewer than `2^256` bytes, so the size word of the EVM is its size.
     (hdata : message.data.size < 2 ^ 256)
-    -- The conservative one-counter budget is 300,000 gas before Glamsterdam and 1,500,000 from it.
+    -- The one-counter frame has at least 300,000 gas before Glamsterdam and 1,500,000 from it.
     (hgas : 300000 * storageGasScale fork ≤ gas) :
     -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>

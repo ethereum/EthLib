@@ -229,7 +229,7 @@ variable (c : RequestContract) {system revert : Nat}
 
 An input is a request when its size is that of a request. -/
 theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction revert c.inputSize)
-    -- The fee is that of EIP-7002, and the loop of the code fixes it at an excess of 0 to 1 wei.
+    -- The fee is that of EIP-7002, and the code fixes the fee at an excess of 0 to 1 wei.
     (hexcess : c.FeeOfExcess) (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size ≠ c.inputSize)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
@@ -319,7 +319,7 @@ theorem spec_getFee {m : Nat} (hc : FeePathCode c.code system c.feeFraction reve
 When it pays, the run goes on from byte 143, with the read of slot 0 recorded. -/
 theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
     (hc : FeePathCode c.code system c.feeFraction revert c.inputSize)
-    -- The fee is that of EIP-7002, and the loop of the code fixes it at an excess of 0 to 1 wei.
+    -- The fee is that of EIP-7002, and the code fixes the fee at an excess of 0 to 1 wei.
     (hexcess : c.FeeOfExcess) (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size = c.inputSize)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.

@@ -52,7 +52,7 @@ def ADD_LOG_NUMBER : Nat := 0x3360601b5f5260005f60143760005fa060010160035500
 
 /-- The bytes of a code from byte `o + 143` add a request of `n` input words and `size` bytes.
 
-Both contracts hold them at `o = 0`.
+The EIP-7002 and EIP-7251 contracts hold them at `o = 0`, and the builder exit contract at 22.
 
 Each offset of a word is one byte, so `n` is at most 8. -/
 structure AddPathCode (code : ByteArray) (o n size : Nat) : Prop where
