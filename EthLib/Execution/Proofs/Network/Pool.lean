@@ -8,11 +8,13 @@ public import EthLib.Execution.Proofs.FrameTransactions.Codec
 /-!
 # Proofs: the pool of transactions
 
-Every transaction that passes the block inclusion check passes pool admission at the same state.
+A node keeps exactly the transactions that pass alone, have a nonce not too low, and are funded.
 
-The pool also allows future nonces.
+From Hegotá, the sender's code must also be readable and not be an indicator of EIP-7851.
 
-From Hegotá, it rejects a transaction whose recovered sender has disabled ECDSA.
+So the pool keeps each transaction that the next block could include.
+
+It also keeps a transaction whose nonce is ahead of its sender's, which no block can include yet.
 
 No transaction that a node may broadcast whole carries blobs, not even a frame transaction.
 -/
@@ -27,23 +29,21 @@ open EthLib.Execution.Transactions
 
 variable {fork : Fork} {chainId : UInt64} {state : TransactionState} {tx : Transaction}
 
-/-- The pool accepts a transaction exactly when it passes its own checks and the sender checks.
+/-- The pool keeps a transaction exactly when the transaction alone passes and names the sender.
 
-Its nonce must be at least the sender's and the balance must cover the maximum fees and value.
+Its nonce must be at least the sender's, and the balance must cover its maximum fees and value.
 
-From Hegotá the sender's code must also be available and must not disable ECDSA. -/
+From Hegotá, the sender's code must be readable and must not be an indicator of EIP-7851. -/
 theorem admitToPool_eq_ok_iff {sender : Address} :
     admitToPool fork chainId state tx = .ok sender ↔
       ∃ gas, checkTransaction fork chainId tx = .ok (sender, gas) ∧
         (state.getAccount sender).nonce ≤ tx.nonce.toNat ∧
         tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat ∧
-        (fork ≥ .hegota → ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
+        (.hegota ≤ fork → ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
           Evm.isEcdsaDisabledDelegation code = false) := by
-  have pass {c : Bool} {e : InclusionError} {u : Unit} : failIf c e = .ok u ↔ c = false := by
-    cases c <;> simp [failIf]
-  by_cases h : fork ≥ .hegota <;>
-    simp [admitToPool, h, bind_ok_iff, mapError_ok_iff, map_ok_iff, pass, decide_eq_false_iff_not,
-      Nat.not_lt, Prod.exists]
+  by_cases h : .hegota ≤ fork <;>
+    simp [admitToPool, h, bind_ok_iff, mapError_ok_iff, map_ok_iff, failIf_ok_iff,
+      decide_eq_false_iff_not, Nat.not_lt, Prod.exists]
   · exact ⟨fun ⟨_, ht, hn, hb, code, hc, hd, rfl⟩ => ⟨ht, hn, hb, code, hc, hd⟩,
       fun ⟨ht, hn, hb, code, hc, hd⟩ => ⟨sender, ht, hn, hb, code, hc, hd, rfl⟩⟩
   · exact ⟨fun ⟨_, ht, hn, hb, rfl⟩ => ⟨ht, hn, hb⟩,
@@ -51,26 +51,21 @@ theorem admitToPool_eq_ok_iff {sender : Address} :
 
 /-- From Hegotá, once the transaction, nonce and balance pass, only the sender's code remains.
 
-The pool rejects exactly the 23-byte indicator of EIP-7851. -/
+The pool refuses the sender exactly when its code is an indicator of EIP-7851. -/
 theorem admitToPool_eq_of_getCode {sender : Address} {gas : Nat} {code : ByteArray}
-    (hf : fork ≥ .hegota) (ht : checkTransaction fork chainId tx = .ok (sender, gas))
+    (hf : .hegota ≤ fork) (ht : checkTransaction fork chainId tx = .ok (sender, gas))
     (hn : (state.getAccount sender).nonce ≤ tx.nonce.toNat)
     (hb : tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat)
     (hc : state.getCode (state.getAccount sender).codeHash = .ok code) :
     admitToPool fork chainId state tx =
-      if code.size = 23 ∧ code.extract 0 3 = ⟨#[0xef, 0x01, 0x01]⟩
-      then .error (.senderNotEoa sender) else .ok sender := by
-  have disabled : Evm.isEcdsaDisabledDelegation code = true ↔
-      code.size = 23 ∧ code.extract 0 3 = ⟨#[0xef, 0x01, 0x01]⟩ := by
-    simp only [Evm.isEcdsaDisabledDelegation, Bool.and_eq_true, decide_eq_true_eq]
-    rfl
-  by_cases h : Evm.isEcdsaDisabledDelegation code = true <;>
+      if Evm.isEcdsaDisabledDelegation code then .error (.senderNotEoa sender) else .ok sender := by
+  cases h : Evm.isEcdsaDisabledDelegation code <;>
     simp [admitToPool, ht, Nat.not_lt.mpr hn, Nat.not_lt.mpr hb, hf, hc, failIf, Except.mapError,
-      bind, Except.bind, pure, Except.pure, ← disabled, h]
+      bind, Except.bind, pure, Except.pure, h]
 
 /-- From Hegotá, if the earlier checks pass, a failed code read reports the sender's code hash. -/
 theorem admitToPool_eq_missingCode {sender : Address} {gas : Nat} {error : State.StateError}
-    (hf : fork ≥ .hegota) (ht : checkTransaction fork chainId tx = .ok (sender, gas))
+    (hf : .hegota ≤ fork) (ht : checkTransaction fork chainId tx = .ok (sender, gas))
     (hn : (state.getAccount sender).nonce ≤ tx.nonce.toNat)
     (hb : tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat)
     (hc : state.getCode (state.getAccount sender).codeHash = .error error) :

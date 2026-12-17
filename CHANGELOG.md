@@ -5421,6 +5421,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, from Hegotá, the pool rejects a transaction whose sender's code is an indicator of EIP-7851, which disables its ECDSA key ([#6591](https://github.com/ethereum/EthLib/pull/6591), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  A sender whose code is missing from the state gets the error of missing code.
+  `admitToPool_eq_ok_iff` gains a last condition from Hegotá: the sender's code is readable and is not such an indicator.
+  `admitToPool_eq_of_getCode` and `admitToPool_eq_missingCode` (new, `Execution/Proofs/Network/Pool.lean`) give the result once the earlier checks pass.
+  Earlier forks and the Python export, which stops at BPO5, are unchanged.
+
 - From Hegotá, `eth_getTransactionReceipt` returns the receipt of a regular transaction even when its block also has frame transactions ([#6477](https://github.com/ethereum/EthLib/pull/6477)).
   `eth_getLogs` serves the logs of such a block, including those of the frames, and keeps the index of each log across the block.
   A request for a frame receipt or the full list of receipts of such a block still gets `-32603`.

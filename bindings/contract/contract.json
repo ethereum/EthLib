@@ -16874,7 +16874,7 @@
       {"constructor": "missingCode", "code": 209}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`.\n\nThe pool allows any nonce gap and returns the sender on success.\n\nFrom Hegotá it must also read the sender's code to check for a disabled ECDSA key."},
+   "Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`.\n\nThe pool allows any nonce gap and returns the sender on success.\n\nFrom Hegotá, the pool also reads the sender's code and refuses a disabled ECDSA key.\n\nThe errors come from the transaction alone, a low nonce, a low balance, or the sender's code."},
   {"summary":
    "Settle the gas of a transaction that passes the gas, nonce and fee rules.",
    "signature":

@@ -61,7 +61,8 @@ theorem executionCapacity_le {fork : Fork} (hFork : fork ≥ .glamsterdam) (tx :
 
 /-! ## Steps of a passing check -/
 
-private theorem failIf_ok_iff {c : Bool} {e : InclusionError} {u : Unit} :
+/-- A check of a condition passes exactly when the condition is false. -/
+theorem failIf_ok_iff {c : Bool} {e : InclusionError} {u : Unit} :
     failIf c e = .ok u ↔ c = false := by
   cases c <;> simp [failIf]
 

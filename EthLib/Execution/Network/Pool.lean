@@ -8,9 +8,9 @@ public import EthLib.Execution.Transactions.Inclusion
 
 The rules for admitting a transaction from a peer to the local pool.
 
-[Transaction Encoding and Validity][eth] in devp2p gives the checks when a peer sends a transaction.
+[Transaction Encoding and Validity][eth] in devp2p lists the checks on a transaction from a peer.
 
-From Hegotá, [EIP-7851, Validation][eip7851] bars a recovered sender with a disabled ECDSA key.
+From Hegotá, [EIP-7851, Validation][eip7851] rejects a transaction signed by a disabled ECDSA key.
 
 [eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#transaction-encoding-and-validity
 [eip7851]: https://github.com/ethereum/EIPs/blob/3e077bf4a72708a04cf0afeb98eabf66eeabe190/EIPS/eip-7851.md#validation
@@ -28,7 +28,9 @@ open EthLib.Execution.Transactions
 
 The pool allows any nonce gap and returns the sender on success.
 
-From Hegotá it must also read the sender's code to check for a disabled ECDSA key. -/
+From Hegotá, the pool also reads the sender's code and refuses a disabled ECDSA key.
+
+The errors come from the transaction alone, a low nonce, a low balance, or the sender's code. -/
 def admitToPool (fork : Fork) (chainId : UInt64) (state : TransactionState)
     (tx : Transaction) : Except InclusionError Address := do
   -- The type is known, the signature is valid, and the gas limit covers the intrinsic gas.
@@ -55,8 +57,10 @@ def admitToPool (fork : Fork) (chainId : UInt64) (state : TransactionState)
   failIf (account.balance.toNat < cost) (.insufficientBalance account.balance.toNat cost)
   if fork ≥ .hegota then
     -- Read the raw code of the recovered sender without following a delegation.
+    --
+    -- A state without that code gives an error of its own.
     let code ← (state.getCode account.codeHash).mapError fun _ => .missingCode account.codeHash
-    -- EIP-7851 requires rejection for exactly 23 bytes starting with `0xef0101`.
+    -- EIP-7851: the pool rejects code of exactly 23 bytes that starts with `0xef0101`.
     failIf (Evm.isEcdsaDisabledDelegation code) (.senderNotEoa sender)
   return sender
 
