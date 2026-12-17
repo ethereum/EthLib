@@ -9,6 +9,22 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#6535](https://github.com/ethereum/EthLib/pull/6535), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
+  `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
+  A number is hex after `0x` or `0X`, decimal, or a JSON number of natural value, and the empty string is 0.
+  Only the difficulty, the gas limit and the allocation are required.
+  A missing base fee is the initial base fee of EIP-1559, a missing extra data is empty, and every other missing field is 0.
+  A nonzero number, gas used, blob gas used, parent hash or parent beacon block root is refused, and so is an address or a storage key that two strings write.
+  `read_alloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) states that the state of a file that reads is the state of its allocation.
+  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage`, `ofAllocEntries_code` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts and storage that state holds, with under each code hash a code of the list that has that hash.
+  `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account and storage of each key, a code with its code hash, and no other account.
+
+  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage`, `ofAllocEntries_code` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts, storage and code that state holds.
+  `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account, storage and code of each key, and no other account.
+
+  `ofAllocEntries_isOk_iff`, `ofAllocEntries_accounts`, `ofAllocEntries_storage` and `mem_accounts_ofAllocEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and which accounts and storage that state holds.
+  `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account of each key, and no other.
+
 - In Lean, the bound on a chosen-message forger of ECDSA applies to the GenDSA scheme of P-256, the curve of P256VERIFY in EIP-7951 ([#6548](https://github.com/ethereum/EthLib/pull/6548)).
   `curveScheme` (new, `Cryptography/Proofs/Secp256k1/Security/CurveScheme.lean`) is the GenDSA scheme of ECDSA over any curve that meets the laws of `Cryptography/Proofs/Ecdsa/Curve.lean`, with the normal form of `s` and the hash as parameters.
   Its encoding is the `x` coordinate of a group element, read by `pointX` (new).
@@ -4842,6 +4858,10 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the list of accounts that the state input export decodes moves to `Execution/State/Alloc.lean`, so the genesis reader shares it ([#6535](https://github.com/ethereum/EthLib/pull/6535)).
+  `State.Exports.Entry` becomes `State.AllocEntry`, and `State.Exports.ofEntries` becomes `State.ofAllocEntries`, whose step is the new `State.addAllocEntry`.
+  Migration: write the new names.
 
 - The execution RPC serves `eth_capabilities`, from the chain view, in Lean and through the Python bindings ([#6536](https://github.com/ethereum/EthLib/pull/6536)).
   `ChainView.capabilities` and `capabilitiesJson` (new, `Execution/Rpc/Capabilities.lean`) report the head, and the lowest block of the view as the oldest block of each resource.

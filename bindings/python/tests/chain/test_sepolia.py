@@ -98,30 +98,20 @@ def terminal_block_hash() -> bytes:
 
 def genesis_hash() -> bytes:
     """The hash of the genesis block that the genesis file describes, at London."""
-    state = rlp.encode(
-        [
-            [
-                bytes.fromhex(address[2:]),
-                b"",
-                int(account["balance"], 16).to_bytes(32, "big").lstrip(b"\0"),
-                b"",
-                [],
-            ]
-            for address, account in GENESIS["alloc"].items()
-        ]
-    )
-    block = blocks.genesis_block(
-        "london",
-        state,
-        coinbase=bytes.fromhex(GENESIS["coinbase"][2:]),
-        difficulty=int(GENESIS["difficulty"], 16),
-        gas_limit=int(GENESIS["gasLimit"], 16),
-        timestamp=int(GENESIS["timestamp"], 16),
-        extra_data=bytes.fromhex(GENESIS["extraData"][2:]),
-        mix_hash=bytes.fromhex(GENESIS["mixhash"][2:]),
-        nonce=int(GENESIS["nonce"], 16).to_bytes(8, "big"),
-    )
+    block = blocks.genesis_block_of_file("london", GENESIS)
     return keccak256(rlp.encode(as_list(rlp.decode(block))[0]))
+
+
+# The genesis hash that the network publishes.
+#
+# File: README.md
+# Repository: eth-clients/sepolia
+# Commit: 7b1b9d9549787b6bbf538f943304c4cf84f7e39e
+PUBLISHED_GENESIS_HASH = "25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9"
+
+
+def test_genesis_hash_is_the_published_one() -> None:
+    assert genesis_hash().hex() == PUBLISHED_GENESIS_HASH
 
 
 def test_genesis_file_agrees_with_the_eips() -> None:

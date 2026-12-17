@@ -173,17 +173,10 @@ def genesis_block(config: dict[str, Any], coinbase: bytes | None = None) -> rpc.
     genesis = json.loads((FIXTURES / "genesis.json").read_text())
     fork = active_fork(config, int(genesis["number"], 16), int(genesis["timestamp"], 16))
     assert fork is not None
-    block = blocks.genesis_block(
-        fork,
-        genesis_state(genesis["alloc"]),
-        coinbase=_hex(genesis["coinbase"]) if coinbase is None else coinbase,
-        difficulty=int(genesis["difficulty"], 16),
-        gas_limit=int(genesis["gasLimit"], 16),
-        timestamp=int(genesis["timestamp"], 16),
-        extra_data=_hex(genesis["extraData"]),
-        mix_hash=_hex(genesis["mixHash"]),
-        nonce=int(genesis["nonce"], 16).to_bytes(8, "big"),
-    )
+    # The fee recipient of the file is replaced when the caller gives one.
+    if coinbase is not None:
+        genesis["coinbase"] = "0x" + coinbase.hex()
+    block = blocks.genesis_block_of_file(fork, genesis)
     return fork, block
 
 

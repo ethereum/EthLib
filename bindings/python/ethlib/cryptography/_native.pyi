@@ -2193,6 +2193,10 @@ def genesis_block(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, b
     """The genesis block at a fork, in RLP form."""
     ...
 
+def genesis_block_of_file(fork: str, file: dict[str, Any], /) -> bytes:
+    """The genesis block at a fork, in RLP form, from the genesis file of the chain."""
+    ...
+
 def precompile_run(fork: str, address: int, data: bytes, gas: int, /) -> bytes:
     """Run the precompile at the address on the call data, with the gas given, at the fork named."""
     ...
