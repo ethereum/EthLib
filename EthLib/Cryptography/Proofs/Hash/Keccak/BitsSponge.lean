@@ -386,7 +386,6 @@ theorem sponge_eq_of_squeeze
       -- It gives the bit sponge of `msg` at a rate of `8 * rate` bits.
       sponge (rateBits := 8 * rate) (Nat.mul_pos (by decide) hr) (Nat.mul_le_mul_left 8 hout)
         msg := by
-  -- The output fits in one rate block, so FIPS 202 Algorithm 8 stops before another permutation.
   apply Vector.ext
   intro i hi
   have out := hsq
@@ -394,6 +393,7 @@ theorem sponge_eq_of_squeeze
       (Keccak.Internal.laneAt msg)))
     ⟨i, hi⟩
   simp only [Fin.getElem_fin, absorbAll_eq hr hlanes] at out
+  -- The output fits in one rate block, so FIPS 202 Algorithm 8 stops before another permutation.
   simpa only [sponge, squeezeBytes, Vector.getElem_ofFn] using out
 
 /-- Byte `i` of the Keccak-256 digest of the model is output byte `i` of the absorbed state. -/

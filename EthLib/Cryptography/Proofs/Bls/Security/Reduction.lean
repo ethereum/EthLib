@@ -259,8 +259,10 @@ theorem mem_support_hash_on
     (hother : ∀ s h, other (set s h) = other s)
     -- An outcome `w` of the hash call of `x` on that part of `st`.
     {w : G₂ × S} (hw : w ∈ support ((fun z => (z.1, set st z.2)) <$> hash g₂ x (get st))) :
-    -- The final table holds `x` with a scalar `s`, and the answer is `s • g2`.
-    (∃ i s, lookup x (get w.2).table = some (i, s) ∧ w.1 = s • g₂) ∧
+    -- The final table holds `x` with a scalar `s`.
+    (∃ i s, lookup x (get w.2).table = some (i, s) ∧
+      -- The answer is `s • g2`.
+      w.1 = s • g₂) ∧
       -- The table only grows.
       (∃ r, (get w.2).table = (get st).table ++ r) ∧
       -- The rest of the state is kept.
@@ -586,7 +588,7 @@ theorem State.map_view_hash (g₂ : G₂) (x : M) (st : State F M) :
 theorem State.viewHash_comm
     -- A generator `g2`, two inputs, and a map from inputs to scalars with its count of calls.
     (g₂ : G₂) (x y : M) (v : (M → Option F) × ℕ) :
-    -- Hashing `x` then `y` returns both answers and the final map.
+    -- Hashing `x` then `y` returns both answers and the final map with its count.
     (do
       let p ← State.viewHash g₂ x v
       let q ← State.viewHash g₂ y p.2

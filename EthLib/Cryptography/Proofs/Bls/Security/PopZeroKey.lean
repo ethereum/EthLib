@@ -228,7 +228,7 @@ theorem impl_preservesInv_msgLength (g₂ : G₂) (a : F) :
 
 /-- A run after the honest key hash stays within the bounds on hash calls. -/
 theorem HashCallBound.calls_le_of_mem_support
-    -- A scheme and an adversary.
+    -- A scheme, an adversary, and the bounds `q` and `qK` on hash calls.
     {scheme : Scheme G₁ G₂}
     {adversary : Adversary G₁ G₂ M} {q qK : ℕ}
     -- Every run of the game makes at most `q` message and `qK` key hash calls.

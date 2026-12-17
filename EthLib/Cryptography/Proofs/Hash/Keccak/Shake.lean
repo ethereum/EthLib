@@ -68,7 +68,7 @@ theorem shake256_eq
           (msg.size % RATE_256) 0x1E))
         -- The squeeze starts at byte 0 of the block, with an empty output.
         0 (ByteArray.emptyWithCapacity length) := by
-  -- The XOR turns the padding byte `0x01` there into `0x1F`.
+  -- The XOR turns the padding byte `0x01` at byte `len mod r` into `0x1F`.
   rw [shake256, Internal.spongeAbsorb, stateBeforeLastPermutation_suffix]
   rfl
 

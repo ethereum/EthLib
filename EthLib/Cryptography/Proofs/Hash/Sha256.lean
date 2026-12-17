@@ -303,7 +303,7 @@ private theorem roundsList_sixteen
         c13 :: c14 :: c15 :: rest) w s =
       -- On the right, the rest runs from the window sixteen words later.
       roundsList rest w.next
-        -- Its state is that of sixteen rounds, round `k` on constant `ck` and word `k` of `w`.
+        -- Its state is that of sixteen rounds, round `k` on the constant `c_k` and word `k` of `w`.
         (round (round (round (round (round (round (round (round (round (round (round (round
           (round (round (round (round s c0 w.w0) c1 w.w1) c2 w.w2) c3 w.w3) c4 w.w4) c5 w.w5)
           c6 w.w6) c7 w.w7) c8 w.w8) c9 w.w9) c10 w.w10) c11 w.w11) c12 w.w12) c13 w.w13)
@@ -441,6 +441,7 @@ theorem chain_toState (block : ByteArray) (initial : Spec.State) :
   | succ count ih =>
     intro first start s whole hstart hs
     -- One block, then the rest from the next block on.
+    --
     -- A block is 64 bytes.
     have blocks : start + 64 * (count + 1) ≤ block.size := whole
     unfold BLOCK_SIZE_BYTES at hstart

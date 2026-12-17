@@ -185,6 +185,8 @@ The theorems below fix the ROMix table and its index, and ROMix in terms of Bloc
 They also show that mixing appends ROMix of each block, and that a derivation runs RFC 7914 §6.
 
 `Scrypt/Rfc7914.lean` states the values of Salsa20/8 and BlockMix against a model of RFC 7914.
+
+It also states what scrypt accepts and returns against that model.
 -/
 
 /-- Integerify reads the last 64 bytes of its value as a little-endian number, RFC 7914 §5.
@@ -310,7 +312,7 @@ theorem romixCore_eq_repeat
     (input : MixBlock r) :
     -- ROMix of the input is a loop of `n` steps.
     romixCore r positive n nonzero input
-      -- A step maps `X` to BlockMix of `X` XOR the input mixed `Integerify(X) mod n` times.
+      -- A step maps `X` to `BlockMix(X xor BlockMix^j(input))`, with `j = Integerify(X) mod n`.
       = Nat.repeat (fun x : MixBlock r => blockMixCore r positive
           ⟨Base.xorByteArray x.val
               (Nat.repeat (blockMixCore r positive) (integerify r x % n) input).val,
@@ -506,7 +508,6 @@ theorem scrypt_eq_ok_iff_steps
             = .ok (mixed.extract (128 * r * k) (128 * r * k + 128 * r))) ∧
         -- Step 3: one PBKDF2-HMAC-SHA256 iteration, with the mixed bytes as salt, gives `key`.
         Pbkdf2.pbkdf2Sha256 password mixed 1 length = .ok key :=
-  -- `Scrypt/Rfc7914.lean` states what scrypt accepts and returns against a model of RFC 7914.
   ⟨scrypt_steps, fun ⟨_, _, h1, size, h2, h3⟩ => scrypt_eq_ok_of_steps h1 size h2 h3⟩
 
 /-- With the other inputs kept, a shorter or equal positive length gives that many first bytes. -/

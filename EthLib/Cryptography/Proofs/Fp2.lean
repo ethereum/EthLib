@@ -258,7 +258,7 @@ theorem sqrt_eq_some_cases
     {a c : Fp2 F} (h : Fp2.sqrt a = some c) :
     -- Either the imaginary part `a1` is zero.
     (BaseField.isZero a.c1 = true ∧
-      -- Then `r` is `a0` times the candidate inverse root of `a0`.
+      -- Then `r` is the real part `a0` times the candidate inverse root of `a0`.
       let r := a.c0 * BaseField.invSqrtCandidate a.c0
       -- If `r * r` equals `a0`, the output is `r`, with a zero imaginary part.
       (BaseField.beq (r * r) a.c0 = true ∧ c = ⟨r, BaseField.zero⟩) ∨
@@ -266,12 +266,13 @@ theorem sqrt_eq_some_cases
         (BaseField.beq (r * r) a.c0 = false ∧ c = ⟨BaseField.zero, r⟩)) ∨
     -- Or the imaginary part `a1` is not zero.
     (BaseField.isZero a.c1 = false ∧ ∃ s,
-      -- Then `s` is a square root of the norm `a0^2 + a1^2` in the base field.
+      -- Then the base-field square root of the norm `a0^2 + a1^2` returns `s`.
       BaseField.sqrt (a.c0 * a.c0 + a.c1 * a.c1) = some s ∧
       -- The value `u` is `(a0 + s) / 2`.
       let u := (a.c0 + s) * BaseField.inverse (BaseField.ofNat 2 : F)
-      -- The value `t` is the candidate inverse root of `u`, and `r` is `u t`.
+      -- The value `t` is the candidate inverse root of `u`.
       let t := BaseField.invSqrtCandidate u
+      -- The value `r` is `u t`.
       let r := u * t
       -- The value `d` is `a1 r t^2 / 2`.
       let d := a.c1 * (r * (t * t) * BaseField.inverse (BaseField.ofNat 2 : F))
