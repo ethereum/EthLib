@@ -425,6 +425,10 @@ generator = "NIST CAVS"
 cases = ["**"]
 generator = "Wycheproof"
 
+[[directories."bindings/python/tests/chacha20_poly1305/wycheproof"]]
+cases = ["**"]
+generator = "Wycheproof"
+
 [[directories."bindings/python/tests/hmac_kdf/wycheproof"]]
 cases = ["**"]
 generator = "Wycheproof"
@@ -432,6 +436,10 @@ generator = "Wycheproof"
 [[directories."bindings/python/tests/bls/wycheproof"]]
 cases = ["**"]
 generator = "Wycheproof, blsvecgen"
+
+[[directories."bindings/python/tests/x25519/wycheproof"]]
+cases = ["**"]
+generator = "Wycheproof"
 
 [[directories."bindings/python/tests/keccak/kat"]]
 cases = ["**"]
