@@ -774,7 +774,7 @@ theorem computeEmptySlotSupportDiscount_le {head root : Root}
       store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
     -- The block is at or before the slot `currentSlot`.
     (notFuture : block.slot ≤ currentSlot) :
-    -- The discount is at most the weight, as the empty slots lie in the range since the parent.
+    -- The discount is at most the weight.
     discount ≤ maximumSupport := by
   obtain ⟨-, zero⟩ | ⟨parentNodes, lastEmpty, parentSupport, adversary, -, -, lastEmptyOk,
     supportOk, -, final⟩ :=
@@ -786,6 +786,7 @@ theorem computeEmptySlotSupportDiscount_le {head root : Root}
   have le : lastEmpty ≤ lastSlot := by
     rw [UInt64.le_iff_toNat_le] at notFuture ⊢
     omega
+  -- The empty slots lie in the range since the parent.
   have bounded := getNodeSupportBetweenSlots_le supportOk maximumOk le
   rw [UInt64.le_iff_toNat_le, toNat_saturatingSub]
   omega

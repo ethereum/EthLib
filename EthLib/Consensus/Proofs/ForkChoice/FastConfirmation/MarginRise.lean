@@ -87,14 +87,15 @@ theorem runDriftReserve_of_guard {g : ForkedBeaconState preset}
       ((getCurrentEpoch source).toNat + 3))
     -- A bound on the rise of the positions slashed later.
     {slashedRise : ℕ}
-    -- Within four epochs, the positions slashed later rise by at most that bound, as assumed.
+    -- Within four epochs, the positions slashed later rise by at most that bound.
     (slashedRises : RunSlashedRiseWithin (config := config) (checks := checks) (J := J) source
       slashedRise) :
     -- The fall is half the a priori drift read at the source.
     let fall := DirectSafety.Apriori.drift (config := config) ⟨fork, source⟩
       ((getCurrentEpoch source).toNat + 3) / 2
-    -- The rise is the activations due within four epochs, the gain budget and the slashed rise.
+    -- The rise is the stake of the source's activations due within four epochs.
     let rise := activationReserveWithin source 4 +
+      -- Add the gain budget and the slashed rise.
       (DirectSafety.Apriori.gainBudget (config := config) ⟨fork, source⟩
         ((getCurrentEpoch source).toNat + 3) + slashedRise)
     -- The drift reserve is three falls, the rise and the rise of the proposer score it allows.

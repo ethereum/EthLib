@@ -35,7 +35,7 @@ private theorem Store.Reachable.pendingAtOwnEpoch {config : Config}
     {root : Root} {state : BeaconState preset fork}
     -- The store holds the state of the block at that root.
     (found : store.blockStates[root]? = some state) :
-    -- Before Altair, a pending vote of an epoch past the anchor's has that target and slot epoch.
+    -- Before Altair, pending attestations of an epoch past the anchor's target it from slots in it.
     PendingAtOwnEpoch (getCurrentEpoch anchorState) state :=
   reachable.blockState_induction reachable.blockStatesFromParents
     (fun _ st => PendingAtOwnEpoch (getCurrentEpoch anchorState) st)
@@ -101,7 +101,7 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
     (held : store.blockStates[node.root]? = some state)
     -- The ancestor of the node at the slot is the seed.
     (walk : store.getAncestor node seedSlot = .ok seed) :
-    -- Either the state can follow the seed's state, keeping its RANDAO mixes and activity.
+    -- Either the epoch and registry are no smaller, with unwritten mixes and early activity kept.
     (RunKept seedState state ∧
       -- The state is in the seed's epoch.
       getCurrentEpoch state = getCurrentEpoch seedState ∧

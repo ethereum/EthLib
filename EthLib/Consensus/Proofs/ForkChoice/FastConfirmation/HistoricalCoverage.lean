@@ -198,6 +198,7 @@ private theorem receiver_clock_reads {anchor : Store preset fork}
   have epochOk : ((e.world k).state w).getCurrentStoreEpoch config =
       .ok (computeEpochAtSlot preset current) := by
     simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
+  -- The store's current slot is at or above the block's slot, so its previous slot is checked.
   have lastOk : subChecked current 1 = .ok (current - 1) := by
     apply subChecked_ok_iff.mpr
     have := UInt64.le_iff_toNat_le.mp above
@@ -253,6 +254,7 @@ private theorem signer_duty_window {anchor : Store preset fork} {Δ : ℕ}
     rw [← callEpochEq, target_epoch_eq_of_getAttestationData dataOk] at epochLt
     simp only [computeEpochAtSlot, UInt64.toNat_div] at epochLt
     exact UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_div_lt_div epochLt)
+  -- The signer signs at its deadline, before the next slot starts, so before the store's clock.
   obtain ⟨low, high⟩ := duty_window_of_slot_le start fits callStartOk receiver upToDate currentOk
     honest duty (UInt64.le_of_lt slotLt) before
   exact ⟨k', low, high, duty⟩
@@ -301,7 +303,7 @@ private theorem justified_descends_of_signer {anchor : Store preset fork} {Δ ti
     (currentOk : ((e.world k).state w).getCurrentSlot config = .ok current)
     -- The receiver's justified epoch is after the call's epoch.
     (later : callEpoch < ((e.world k).state w).justifiedCheckpoint.epoch)
-    -- By event `k`, an honest validator has sent a vote for that checkpoint from an earlier slot.
+    -- By event `k`, an honest validator has sent a vote for it from a slot before `current`.
     (signer : ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world k).time ∧ ∃ m ∈ (e.world i).sent,
       ∃ data, (v, data) ∈ statements config checks anchorState anchorBlock m ∧
         data.target = ((e.world k).state w).justifiedCheckpoint ∧ data.slot < current) :
@@ -351,7 +353,7 @@ private theorem route_of_split {store : Store preset fork} {root : Root}
         ⟨root, .pending⟩ = .ok true ∨
       -- Or `root` descends from the justified checkpoint.
       store.isAncestor ⟨root, .pending⟩ ⟨store.justifiedCheckpoint.root, .pending⟩ = .ok true)
-    -- A root strictly descending from the justified block has its pending node in `nodes`.
+    -- A root strictly descending from the justified checkpoint has its pending node in `nodes`.
     (leaf : store.isAncestor ⟨root, .pending⟩ ⟨store.justifiedCheckpoint.root, .pending⟩ =
         .ok true →
       root ≠ store.justifiedCheckpoint.root → (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) :
@@ -1350,13 +1352,13 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The maximum seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- There are more than `MIN_SEED_LOOKAHEAD + 3` epochs of RANDAO mixes.
+    -- The ring of RANDAO mixes holds more than the minimum seed lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The bound on the times that the assumptions read.
     {time : ℕ}
     -- Honest duties due by `time` give votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) time)
-    -- Synchrony with delay `Δ`, positive slots, and the block and prompt assumptions to `time`.
+    -- Synchrony `Δ`, timely votes, positive slots, and block and prompt assumptions up to `time`.
     (dutyCtx : DutyCtx (e := e) Δ time)
     -- Up to `time`, honest duties agree with the committee windows read from each eligible head.
     (windows : AssignmentWindowAgreement (e := e) time)
@@ -1410,7 +1412,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     -- The largest weight that the adversary can give `root` is `adversary`.
     (adversaryOk : ((e.world n).state u).getAdversarialWeight config head.root source root =
       .ok adversary)
-    -- Twice the support and the discount exceed the maximum, boost, doubled adversary and `shift`.
+    -- The maximum, boost, twice the adversary and `shift` sum below discount plus twice support.
     (marginLt : maximum.toNat + boost.toNat + 2 * adversary.toNat + shift <
       discount.toNat + 2 * support.toNat)
     -- The time of event `n` is at most `time`.
@@ -1449,9 +1451,9 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (pre : Run config checks g ⟨fork, anchorState⟩)
     -- Up to `time`, each held honest state is before the next configured fork.
     (heldEarly : HeldStatesBeforeUpgrade (e := e) time)
-    -- Each run to a held state meets the stake floor of direct safety at the horizon.
+    -- Up to `time`, each run to a held state meets the stake floor of direct safety at the horizon.
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
-    -- Eligible held terminal states have more than three halves of an increment in stake.
+    -- Up to `time`, eligible held terminal states have over three halves of an increment in stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     -- The caller's head descends from `root`.
     (headDescends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨root, .pending⟩ =
@@ -1484,11 +1486,11 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     -- The least inclusion delay of an attestation is at least one slot.
     (delay : preset.InclusionDelayPositive)
-    -- Up to `time`, Byzantine stake is below two thirds in each counting state after the anchor.
+    -- Up to `time`, Byzantine stake is below two thirds in counting states after `anchorEpoch`.
     (byzantine : ByzantineCountedStake (e := e) anchorEpoch 0 time)
     -- A target with an honest quorum at a call is included by the start of the epoch after next.
     (included : TargetIncluded (e := e) time)
-    -- An honest voter set of a call keeps its stake in each counting state, up to a reserve.
+    -- Up to `time`, a call's honest voter set keeps its stake in counting states, within a reserve.
     (quorumDrift : QuorumDriftWithin (e := e) horizon time)
     -- The anchor state's genesis time, in milliseconds, is `genesisTimeMs`.
     (anchorGenesis : secondsToMilliseconds anchorState.genesisTime = genesisTimeMs)
@@ -1504,7 +1506,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     -- The roots from just after `startRoot` to the head are `chain`, then `root`, then `later`.
     (walked : ((e.world n).state u).getAncestorRoots head.root startRoot =
       .ok (chain ++ root :: later))
-    -- Each root up to `root` has a recent realized justification in its stored post-state.
+    -- Each walked root through `root` has a stored post-state justified at most one epoch before.
     (realized : AcceptedRealizedRecent ((e.world n).state u) (chain ++ [root]))
     -- Each of those roots of an earlier epoch is realized as justified by the head's state.
     (realizedHead : AcceptedRealizedHead ((e.world n).state u) config head.root (chain ++ [root]))
@@ -1518,12 +1520,12 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     -- From Gloas, the head reads fit 64 bits for active stakes up to `2 * 10^17` Gwei.
     (weights : .glamsterdam ≤ fork → config.HeadWeightsFit preset (2 * 10 ^ 17))
-    -- From Gloas, each honest justified state bounds the weak-head weights by `2 * 10^17` Gwei.
+    -- From Gloas, up to `time`, honest justified states cap weak-head weights at `2 * 10^17` Gwei.
     (supply : .glamsterdam ≤ fork → CheckpointHeadWeightCeiling (e := e) (2 * 10 ^ 17) time) :
     -- For each `T` from the call to `time`, coverage before `T` makes `root` viable at `T`.
     ((∀ T, (e.world n).time ≤ T → T ≤ time →
       HonestHeadsCover (e := e) root (e.world n).time T →
-        -- A store with `root` in its filtered tree is justified at most at the call's epoch.
+        -- Each has `root` below its justified block, or in its tree, justified by the call's epoch.
         RootViableAt (e := e) root T (computeEpochAtSlot preset slot)) ∧
       -- Every up-to-date honest store from the call to `time` has a head.
       HonestHeadsExist (e := e) (e.world n).time time) ∨
@@ -1531,7 +1533,7 @@ private theorem viableAt_or_alternative_of_checked_call [DecidablePred (· ∈ J
       HonestCollision (e := e) time ∨
       -- Or an honest store has two runs from the anchor that give direct-safety evidence.
       HistoricalDirectSafetyEvidence (e := e) pre time ∨
-      -- Or two honest stores hold different justified checkpoints of one epoch, with evidence.
+      -- Or two honest stores hold different justified checkpoints, realized or not, of one epoch.
       CrossStoreJustifiedEvidence (e := e) pre time ∨
         -- Or an honest finality conflicts with a held state's justification, with evidence.
         HeldStateFinalityEvidence (e := e) pre time := by

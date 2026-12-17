@@ -108,7 +108,7 @@ private theorem split_epoch_start
 
 /-- The weighted drift, key by key: exact per-key algebra, no reserve term. -/
 private theorem drift_le_costs
-    -- The states and the set `V` form a setting of the pin.
+    -- The states and the set `V` form a setting of the pin, with `counted` as C and `pulled` as R.
     (h : Setting config checks g split fin pulled anc counted V) :
     -- The drift adds three times the stake at C of the keys counted in C's quorum.
     3 * (∑ v ∈ Internal.countedQuorum counted, (Internal.countedBalance counted v : ℤ)) +
@@ -125,8 +125,10 @@ private theorem drift_le_costs
       2 * Internal.voterFallCost pulled counted V +
         -- The bound adds twice the stake at R of the keys of `V` not active at C.
         2 * Internal.inactiveVoterCost pulled counted V +
-        -- It adds the rise of the staying keys and three times the stake of the previous-only keys.
-        Internal.stayingRiseCost pulled counted V + 3 * Internal.previousOnlyCost pulled counted V +
+        -- It adds the rise from R to C of the keys outside `V` active at both and in C's quorum.
+        Internal.stayingRiseCost pulled counted V +
+        -- It adds three times the stake at C of the keys outside `V` in C's quorum, inactive at C.
+        3 * Internal.previousOnlyCost pulled counted V +
         -- It adds the costs of the joined keys and of the active keys outside C's quorum.
         Internal.joinedCost pulled counted + Internal.outsideQuorumCost pulled counted +
         -- It adds the cost of the departed keys.

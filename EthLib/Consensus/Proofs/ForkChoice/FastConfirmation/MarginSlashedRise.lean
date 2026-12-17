@@ -79,11 +79,12 @@ theorem runDriftReserve_of_guard_of_room {g : ForkedBeaconState preset}
     -- The fall is half the a priori drift read at the source.
     let fall := DirectSafety.Apriori.drift (config := config) ⟨fork, source⟩
       ((getCurrentEpoch source).toNat + 3) / 2
-    -- The rise is the activations due within four epochs and the gain budget.
+    -- The rise is the stake of the source's activations due within four epochs.
     let rise := activationReserveWithin source 4 +
+      -- Add the gain budget.
       (DirectSafety.Apriori.gainBudget (config := config) ⟨fork, source⟩
           ((getCurrentEpoch source).toNat + 3) +
-        -- It adds the room below the largest effective balance, far above the stake from Electra.
+        -- Add the room below the largest effective balance; from Electra it exceeds active stake.
         DirectSafety.slashedRiseBudget ⟨fork, source⟩ ((getCurrentEpoch source).toNat + 3))
     -- The drift reserve is three falls, the rise and the rise of the proposer score it allows.
     RunDriftReserve (config := config) (checks := checks) (J := J) source

@@ -80,7 +80,7 @@ private theorem relation_of_checkpoint_lookahead {config : Config} {checks : Sig
     (edge : ∀ {s t : BeaconState preset fork} {checks' : SignatureChecks}
       {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
       stateTransition config checks' engine s signed true = .ok t → R s t)
-    -- From one state, slots run to at most the block's slot relate to the transition's output.
+    -- Slots processed to at most the block's slot give a state related to the transition's output.
     (fromPrefix : ∀ {s mid t : BeaconState preset fork} {middle : Slot}
       {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
       processSlots config checks s middle = .ok mid → middle ≤ signed.message.slot →
@@ -175,7 +175,7 @@ private theorem pendingTailRun_checkpointPrefix {config : Config} {checks : Sign
     (finite : epoch < FAR_FUTURE_EPOCH) :
     -- The lookahead of `base` at the start is a state `boundary`.
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
-      -- From `boundary` to `after`, the epoch never moves back and a pending tail is kept.
+      -- From `boundary` to `after`, the epoch never moves back and the invariant facts carry over.
       PendingTailRun count epoch boundary after := by
   exact relation_of_checkpoint_lookahead (PendingTailRun count epoch)
     PendingTailRun.refl (fun one two => one.trans two)
@@ -186,11 +186,7 @@ private theorem pendingTailRun_checkpointPrefix {config : Config} {checks : Sign
     (fun ok => pendingTailRun_processSlots finite ok)
     anchorSlot reached target found startOk atOrAfter baseFound sourceFound advanced
 
-/-- A held checkpoint bounds every finitely activated source position in the receiver registry.
-
-The source lookahead transports its tail, while the receiver lookahead supplies the prefix size.
-
-Historical applicability is still required separately; no validator identity is inferred. -/
+/-- A held checkpoint bounds every finitely activated source position in the receiver registry. -/
 private theorem registry_of_checkpointPrefix {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
@@ -216,7 +212,7 @@ private theorem registry_of_checkpointPrefix {config : Config} {checks : Signatu
     (bound : start ≤ max block.slot target)
     -- The store holds the state `base` at `root`.
     (baseFound : store.blockStates[root]? = some base)
-    -- The lookahead of `base` at `target` is the receiver's state `cached`.
+    -- The lookahead of `base` at `target` is the state `cached`.
     (advanced : lookaheadState config checks base target = .ok cached)
     -- The lookahead of `source` at `sourceTarget` is the state `advancedSource`.
     (sourceRun : lookaheadState config checks source sourceTarget = .ok advancedSource)
@@ -240,6 +236,7 @@ private theorem registry_of_checkpointPrefix {config : Config} {checks : Signatu
     Store.isAncestor_of_getCheckpointBlock sourceWalk
   obtain ⟨boundaryBase, boundaryBaseFound, -, -⟩ :=
     reached.reachable.blockStatesFromParents checkpointFound
+  -- The source lookahead transports its tail; the receiver lookahead supplies the prefix size.
   obtain ⟨boundary, boundaryRun, receiverRun⟩ := relation_of_checkpoint_lookahead
     RunKept RunKept.refl (fun one two => one.trans two)
     (fun ok => runKept_stateTransition ok)
@@ -432,9 +429,7 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- A near vote below an ancestor of the head lies in the head's window after that ancestor.
-
-Its target is at most one epoch after the ancestor, so the two states agree on its committees. -/
+/-- A near vote below an ancestor of the head lies in the head's window after that ancestor. -/
 private theorem mem_window_of_near_vote {store : Store preset fork} {v : ValidatorIndex}
     -- The handlers build the store from the anchor with one setting of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
@@ -444,7 +439,7 @@ private theorem mem_window_of_near_vote {store : Store preset fork} {v : Validat
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The maximum seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The RANDAO mix vector holds more than the minimum seed lookahead plus three epochs.
+    -- The ring of RANDAO mixes holds more than the minimum seed lookahead plus three epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 3 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {head : ForkChoiceNode} {headState : BeaconState preset fork} {parentRoot : Root}
     {parent : BeaconBlock preset fork} {current first finish : Slot} {epoch : Epoch}
@@ -465,7 +460,7 @@ private theorem mem_window_of_near_vote {store : Store preset fork} {v : Validat
     (firstOk : addChecked parent.slot 1 = .ok first)
     -- The committees of the slots from `first` to `finish`, from the head, have the `members`.
     (window : store.getCommitteesBetweenSlots head.root first finish = .ok members)
-    -- The latest vote of `v` comes from the attestation `attestation`.
+    -- The attestation includes `v`, and the store checks its block, target, committees and slot.
     (origin : store.VoteOrigin config v attestation)
     -- The pending node of the voted block descends from the pending node of the parent.
     (voteDescends : store.isAncestor ⟨attestation.data.beaconBlockRoot, .pending⟩
@@ -497,6 +492,7 @@ private theorem mem_window_of_near_vote {store : Store preset fork} {v : Validat
     exact Nat.div_le_div_right (by omega)
   obtain ⟨targetState, index, committee, stored, below, committeeOk, member⟩ :=
     origin.exists_mem_committee
+  -- The target is at most one epoch after the ancestor, so the two states agree on its committees.
   obtain ⟨kept, count⟩ := reached.committeesKept_of_voteOrigin anchorSlot minLookahead
     maxLookahead (by omega) parentFound descends origin
     (voted := ⟨attestation.data.beaconBlockRoot, .pending⟩) rfl voteDescends
@@ -598,11 +594,11 @@ private theorem mem_window_of_mem_supporters {since last n : Nat} {u : Validator
     (membership : VotersInHeadWindow (e := e) parentRoot since last)
     -- The validator `u` is honest.
     (honest : u ∈ J)
-    -- The time of step `n` is at or after `since`.
+    -- The time of event `n` is at or after `since`.
     (after : since ≤ (e.world n).time)
-    -- The time of step `n` is at or before `last`.
+    -- The time of event `n` is at or before `last`.
     (time : (e.world n).time ≤ last)
-    -- The handlers build the store of `u` at step `n` from the anchor, with one check setting.
+    -- The store of `u` at event `n` comes from the anchor with one setting of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock
       ((e.world n).state u))
     -- In that store, each known block with a known parent is at a later slot than its parent.
@@ -651,20 +647,18 @@ private theorem mem_window_of_mem_supporters {since last n : Nat} {u : Validator
       horizon, firstOk, lastOk, window, origin, voteDescends, low, high⟩
 
 open Models.ForkChoice in
-/-- From Gloas, each supporter of a strict descendant of the parent's pending node is in the window.
-
-Its vote is for the parent with a payload status after the parent's slot, or for a later block. -/
+/-- From Gloas, a supporter of a strict descendant of the parent's pending node is in the window. -/
 private theorem mem_window_of_mem_nodeSupporters {since last n : Nat} {u : ValidatorIndex}
     {parentRoot : Root}
     -- From `since` to `last`, each voter below the parent is in each honest head's window.
     (membership : VotersInHeadWindow (e := e) parentRoot since last)
     -- The validator `u` is honest.
     (honest : u ∈ J)
-    -- The time of step `n` is at or after `since`.
+    -- The time of event `n` is at or after `since`.
     (after : since ≤ (e.world n).time)
-    -- The time of step `n` is at or before `last`.
+    -- The time of event `n` is at or before `last`.
     (time : (e.world n).time ≤ last)
-    -- The handlers build the store of `u` at step `n` from the anchor, with one check setting.
+    -- The store of `u` at event `n` comes from the anchor with one setting of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock
       ((e.world n).state u))
     -- In that store, each known block with a known parent is at a later slot than its parent.
@@ -890,9 +884,7 @@ private theorem eq_of_path_two {β : Type} {T : BlockTree β} {start mid target 
     exact up.antisymm low
 
 open Models.ForkChoice in
-/-- From Gloas, a counted voter whose clean vote is for a descendant of a node supports that node.
-
-The support is read in the tree of nodes. -/
+/-- From Gloas, a counted voter with a clean vote for a descendant of a node supports that node. -/
 private theorem toNat_mem_nodeSupporters {store : Store preset fork}
     -- Each known block with a known parent is at a later slot than its parent.
     (lower : store.ParentsBelow)
@@ -1224,11 +1216,11 @@ private theorem sibling_weight_lt_of_window_margin [DecidablePred (· ∈ J)]
     (membership : VotersInHeadWindow (e := e) block.parentRoot since last)
     -- The validator `u` is honest.
     (honest : u ∈ J)
-    -- The time of step `n` is at or after `since`.
+    -- The time of event `n` is at or after `since`.
     (after : since ≤ (e.world n).time)
-    -- The time of step `n` is at or before `last`.
+    -- The time of event `n` is at or before `last`.
     (time : (e.world n).time ≤ last)
-    -- The handlers build the store of `u` at step `n` from the anchor, with one check setting.
+    -- The store of `u` at event `n` comes from the anchor with one setting of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock
       ((e.world n).state u))
     -- In that store, each known block with a known parent is at a later slot than its parent.
@@ -1699,9 +1691,7 @@ public theorem ancestor_head_of_window_margin [DecidablePred (· ∈ J)]
   subst status
   exact answer
 
-/-- Held-state finality supplies the source bound at the store's realized checkpoint.
-
-The two ancestry reads remain separate inputs; this does not bound cached-output finality. -/
+/-- Finality at the store's finalized checkpoint bounds the source registry by the cached one. -/
 private theorem registry_of_honest_block {store : Store preset fork}
     -- The handlers build the store from the anchor with one setting of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
@@ -1898,9 +1888,7 @@ public theorem _root_.EthLib.Consensus.Store.ForwardReachableWith.registered_of_
     exact Nat.lt_of_lt_of_le (Array.getElem?_eq_some_iff.mp registered).1
       ((runKept_lookahead boundaryRun).grows.trans receiverRun.grows)
 
-/-- A window at the justified root has successful registry reads in its actual cached state.
-
-The cached state may process empty slots beyond the block at that root. -/
+/-- A window at the justified root has successful registry reads in its actual cached state. -/
 private theorem registry_of_justified_window {anchor : Store preset fork}
     -- The store built from the anchor is `anchor`.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -1908,13 +1896,13 @@ private theorem registry_of_justified_window {anchor : Store preset fork}
     (anchored : ∀ w ∈ J, e.start w = anchor)
     -- The validator `u` is honest.
     {u : ValidatorIndex} (honest : u ∈ J) {n : Nat}
-    -- Each held block state of the store of `u` at step `n` has its registry within the limit.
+    -- Each held block state of the store of `u` at event `n` has its registry within the limit.
     (heldWithin : HeldRegistriesWithinLimit ((e.world n).state u))
     {head : ForkChoiceNode} {state : BeaconState preset fork}
     {first finish : Slot} {members : Std.TreeSet ValidatorIndex}
     -- The head is at the justified root.
     (same : head.root = ((e.world n).state u).justifiedCheckpoint.root)
-    -- The store holds the state `state` of the justified checkpoint.
+    -- The justified checkpoint state is `state`, which may process empty slots past its block.
     (cached : ((e.world n).state u).checkpointState
       ((e.world n).state u).justifiedCheckpoint = .ok state)
     -- The committees of the slots from `first` to `finish`, from the head, have the `members`.
@@ -1950,7 +1938,7 @@ private theorem registry_of_genesis_window {anchor : Store preset fork}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
     -- The validator `u` is honest.
     {u : ValidatorIndex} (honest : u ∈ J) {n : Nat}
-    -- Each held block state of the store of `u` at step `n` has its registry within the limit.
+    -- Each held block state of the store of `u` at event `n` has its registry within the limit.
     (heldWithin : HeldRegistriesWithinLimit ((e.world n).state u))
     {head : ForkChoiceNode} {headBlock : BeaconBlock preset fork}
     {headState state : BeaconState preset fork} {first last : Slot}
@@ -1999,9 +1987,7 @@ private theorem registry_of_genesis_window {anchor : Store preset fork}
   obtain ⟨validator, found⟩ := inside epoch v.toNat active
   exact ⟨validator, validatorAt_ok_iff.mpr found⟩
 
-/-- A nonidentity head supplies registry containment through its realized finalized boundary.
-
-A head at the finalized root uses prefix growth, even when its block precedes the boundary. -/
+/-- A nonidentity head supplies registry containment through its realized finalized boundary. -/
 private theorem registry_of_nongenesis_window {anchor : Store preset fork}
     -- The store built from the anchor is `anchor`.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -2015,7 +2001,7 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
     -- The validator `u` is honest.
     {u : ValidatorIndex} (honest : u ∈ J) {n : Nat}
-    -- Each held block state of the store of `u` at step `n` has its registry within the limit.
+    -- Each held block state of the store of `u` at event `n` has its registry within the limit.
     (heldWithin : HeldRegistriesWithinLimit ((e.world n).state u))
     -- In the justified chain, the checkpoint block of the finalized epoch is the finalized root.
     (walk : ((e.world n).state u).getCheckpointBlock
@@ -2072,6 +2058,7 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
       ← (computeStartSlotAtEpoch_ok_iff.mp targetOk).2] at le
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]
     exact Nat.le_trans le (Nat.le_max_right _ _)
+  -- A head at the finalized root uses prefix growth, even when its block precedes the boundary.
   by_cases same : head.root = ((e.world n).state u).finalizedCheckpoint.root
   · rw [same, boundaryBaseFound, Option.some.injEq] at headStateFound
     subst headState
@@ -2123,7 +2110,7 @@ private theorem registry_of_head_window {anchor : Store preset fork}
     (positive : 0 < preset.SLOTS_PER_EPOCH)
     -- The validator `u` is honest.
     {u : ValidatorIndex} (honest : u ∈ J) {n : Nat}
-    -- Each held block state of the store of `u` at step `n` has its registry within the limit.
+    -- Each held block state of the store of `u` at event `n` has its registry within the limit.
     (heldWithin : HeldRegistriesWithinLimit ((e.world n).state u))
     -- In the justified chain, the checkpoint block of the finalized epoch is the finalized root.
     (walk : ((e.world n).state u).getCheckpointBlock

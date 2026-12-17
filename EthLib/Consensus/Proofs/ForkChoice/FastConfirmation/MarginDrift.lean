@@ -719,9 +719,9 @@ theorem runDriftReserve_of_balances {source : BeaconState preset fork}
       slashedRise) :
     -- The runs keep a drift reserve made of three parts.
     RunDriftReserve (config := config) (checks := checks) (J := J) source
-      -- Three times the active stake scheduled to exit within four epochs, plus the fall.
+      -- Three times the sum of the source's active stake due to exit in four epochs and the fall.
       (3 * (exitReserveWithin source 4 + fall) +
-        -- The stake of the activations due within four epochs, plus both rises.
+        -- The stake of the source's activations due within four epochs, plus both rises.
         (activationReserveWithin source 4 + (rise + slashedRise)) +
         -- The rise of the proposer score that this rise allows.
         scoreRiseBound preset config (activationReserveWithin source 4 + (rise + slashedRise))) :=

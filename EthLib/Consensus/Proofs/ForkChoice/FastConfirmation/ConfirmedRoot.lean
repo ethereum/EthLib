@@ -800,7 +800,7 @@ theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root
 theorem onFastConfirmation_checked
     -- The rule's store before and after the call.
     {fcr after : FastConfirmationStore}
-    -- The call succeeds: the only assumption, and it says nothing about safety.
+    -- The call succeeds; the theorem assumes nothing else and claims nothing about safety.
     (confirmed : store.onFastConfirmation config optimistic fcr = .ok after) :
     -- The store computes its head.
     ∃ head slot start, store.getHead config = .ok head ∧

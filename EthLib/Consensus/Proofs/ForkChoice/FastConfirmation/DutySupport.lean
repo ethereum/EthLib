@@ -44,7 +44,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
     {v w : ValidatorIndex} (honest : v ∈ J)
     -- The receiver `w` is honest.
     (receiver : w ∈ J) {k : ℕ}
-    -- A message of the vote.
+    -- A latest message.
     {message : LatestMessage fork}
     -- At event `k`, the receiver's store holds that message as the latest one of `v`.
     (latest : ((e.world k).state w).latestMessages[v]? = some message)
@@ -128,6 +128,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset fork}
     subst slot
     exact UInt64.lt_irrefl _ past
   obtain ⟨_, _, _, dataRoot, _, _⟩ := getAttestationData_eq_ok_iff.mp made
+  -- The honest signer then chose its head inside the safe interval.
   have supported := safe _ firstLe before v honest n head rfl current headOk
   obtain ⟨sourceBlock, sourceKnown⟩ :
       ∃ b, ((e.world n).state v).blocks[root]? = some b := by
@@ -180,7 +181,7 @@ private theorem blocks_or_justified_covers {Δ : ℕ} (sync : e.Synchronous Δ) 
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- That slot is the first slot of an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    -- By `last`, the chain of each honest justified block holds the earlier finalized block there.
+    -- By `last`, each honest justified chain holds the block finalized at each event no later.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ last →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
@@ -747,12 +748,13 @@ private theorem finalized_prefix_of_chain {anchor : Store preset fork} {time : �
     (slots : 0 < config.SLOT_DURATION_MS)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- Up to `time`, honest justified checkpoints to the horizon chain to lower finalized ones.
+    -- Up to `time`, realized or unrealized honest justified chains hold lower finalized blocks.
     (chain : ∀ u ∈ J, ∀ w ∈ J, ∀ n k, (e.world n).time ≤ time → (e.world k).time ≤ time →
       ∀ checkpoint : Checkpoint,
       (checkpoint = ((e.world k).state w).justifiedCheckpoint ∨
         checkpoint = ((e.world k).state w).unrealizedJustifiedCheckpoint) →
       ((e.world n).state u).finalizedCheckpoint.epoch ≤ checkpoint.epoch →
+      -- This holds for the checkpoints whose epoch is at most the horizon.
       checkpoint.epoch ≤ horizon →
       ((e.world k).state w).getCheckpointBlock checkpoint.root
         ((e.world n).state u).finalizedCheckpoint.epoch =
@@ -760,7 +762,7 @@ private theorem finalized_prefix_of_chain {anchor : Store preset fork} {time : �
     -- Up to `time`, each current epoch that an honest store reads is at most the horizon.
     (inHorizon : ∀ w ∈ J, ∀ k epoch, (e.world k).time ≤ time →
       ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch → epoch ≤ horizon) :
-    -- Up to `time`, each honest justified chain holds the finalized block of an earlier event.
+    -- Up to `time`, each honest justified chain holds the block finalized at each event no later.
     ∀ u ∈ J, ∀ i j, i ≤ j → (e.world j).time ≤ time →
       ((e.world j).state u).getCheckpointBlock ((e.world j).state u).justifiedCheckpoint.root
         ((e.world i).state u).finalizedCheckpoint.epoch =
@@ -905,7 +907,7 @@ theorem rootFinal_or_justified_covers {anchor : Store preset fork}
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot) {last : ℕ}
-    -- By `last`, the chain of each honest justified block holds the earlier finalized block there.
+    -- By `last`, each honest justified chain holds the block finalized at each event no later.
     (chain : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ last →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =

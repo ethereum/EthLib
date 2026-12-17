@@ -169,6 +169,7 @@ private theorem exited_credit_ceiling
               ((Cr + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) /
                 preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) := by
   classical
+  -- Deposits, proposer credits and whistleblower credits are 0 for such a key.
   obtain ⟨shared⟩ := h.toFin
   obtain ⟨pre, post, cut, aEpoch⟩ :=
     DirectSafety.Apriori.Internal.Run.contains_step_split_epoch member
@@ -323,7 +324,7 @@ private theorem registry_exited_pre
       (b.state.validators.data[i]?.map (·.slashed)).getD false) = true)
     -- R's branch does not slash the key after the finalized epoch.
     (slashed : ¬ (pinTerms config pulled anc fin).slashedRB i = true) (slack : ℕ) :
-    -- Its effective balance at `a` is at most its bound plus `slack`, as the bound holds its cap.
+    -- Its effective balance at `a` is at most its bound plus `slack`.
     effectiveAt a i ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i + slack
       := by
   -- Such a key is exited and slashable at R, so its bound holds its cap.
@@ -408,7 +409,7 @@ theorem registry_exited
     (slashed : ¬ (pinTerms config pulled anc fin).slashedRB i = true) :
     -- The effective balance of the key at `a` is at most its bound plus a slack.
     effectiveAt a i ≤ Internal.whistleEnv (pinTerms config pulled anc fin) pulled anc fin i +
-      -- The slack holds its sync and consolidation credits since `fin`, with one rounding band.
+      -- The slack is the key's credits on C's branch, with rounding bands and a reward allowance.
       Internal.whistleSlack (pinTerms config pulled anc fin) tailC (fromFin.append tail) highC high
         eventsC eventsF events fin i := by
   classical
@@ -862,9 +863,9 @@ private theorem syncLeak_of_envelope
             preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) :
     -- Three times the leak that debited and penalty increments induce on `W` is bounded.
     3 * ∑ v ∈ W, Internal.inducedR (pinTerms config pulled anc fin) (fromFin.append tail) v.toNat ≤
-      -- The bound is the pin's leak budget for sync debits; a key withdrawn by R induces none.
+      -- The bound is the pin's leak budget for sync debits.
       (pinTerms config pulled anc fin).syncLeak +
-        -- It adds three times a leak per increment that R's slashings after `fin` drop.
+        -- It adds three times the leak of each increment that R's slashings after `fin` drop.
         3 * ((pinTerms config pulled anc fin).slashedR *
           (pinTerms config pulled anc fin).slashLeak) := by
   classical
@@ -898,6 +899,7 @@ private theorem syncLeak_of_envelope
         exact late fun w found => by
           by_contra notLate
           exact none ⟨w, found, by omega⟩
+      -- A key withdrawn by R's horizon induces no leak.
       rw [Internal.inducedR_of_withdrawn _ _ _ (Internal.withdrawnRB_of_le config pulled anc fin
           found
         notLate)]
@@ -2504,9 +2506,10 @@ private theorem key_core_headroom
     {eventsC : List (BalanceEvent preset)} (v : ValidatorIndex)
     -- The rise of `v` is off its kept arm, so it is its whole headroom, to the largest cap.
     (notKept : ¬ (pinTerms config pulled anc fin).keptArm v.toNat = true) :
-    -- The key meets its balance ceiling, as the cap holds its balance whatever the replays read.
+    -- The key meets its balance ceiling.
     Internal.keyCeiling anc (fromFin.append tail) tailC highC eventsC events eventsF v.toNat := by
   obtain ⟨shared⟩ := h.toFin
+  -- The cap holds the key's balance on C's branch, whatever the replays read.
   have capped := Internal.effectiveAt_le_capMax (shared.append (fromFin.append tailC))
     h.genesis h.caps v.toNat
   have headroom := Internal.rise_of_notKept h v.toNat notKept

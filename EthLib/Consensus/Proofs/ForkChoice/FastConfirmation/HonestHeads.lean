@@ -46,10 +46,11 @@ private theorem UpToDate.checkpointState_of_accepted {time : ℕ}
     (seen : .attestation attestation ∈ view)
     -- The handler of attestations accepts it, as received from the network.
     (accepted : store.onAttestation config checks attestation false = .ok after)
-    -- The store reads it as `indexed`, in the state of its target, which that read stores.
+    -- The store reads it as `indexed`, in the state of its target.
     (reads : ReadsAttestation config checks store attestation indexed) :
     -- The store holds the state of the attestation's target.
     ∃ state, store.checkpointState attestation.data.target = .ok state := by
+  -- The store is a fixed point of that move, and the move stores the target state.
   have fixed : after = store := upToDate.2 after (.attestation seen accepted)
   obtain ⟨withTarget, stored, result⟩ := Store.onAttestation_eq_of_reads accepted reads
   obtain ⟨withTarget', targetState, stored', found, -⟩ := reads
@@ -308,13 +309,13 @@ private theorem Execution.justifiedState_of_anchor {anchor : Store preset fork}
 private theorem Execution.justifiedState_or_evidence {Δ : ℕ}
     -- The bound on the times that the assumptions read.
     {last : ℕ}
-    -- Synchrony with delay `Δ`, positive slots, and the block and prompt assumptions to `last`.
+    -- Synchrony `Δ`, timely votes, positive slots, and block and prompt assumptions up to `last`.
     (dutyCtx : DutyCtx (e := e) Δ last)
     -- Honest duties due by `last` give votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset fork}
     -- Honest stores start at the anchor, whose block is at the state's slot, the first of an epoch.
     (anchorCtx : AnchorCtx (e := e) anchor)
-    -- Up to `last`, each honest justified checkpoint after the anchor's has an honest signer.
+    -- Up to `last`, up-to-date honest justified checkpoints after the anchor's have an honest vote.
     (signed : JustifiedHonestlySigned (e := e) anchor.justifiedCheckpoint.epoch 0 last)
     -- Up to `last`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) last)
@@ -620,7 +621,7 @@ private theorem finalized_read_of_held {store : Store preset fork}
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The buffer of block roots covers at least two epochs.
+    -- The ring of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The root of the anchor state is not zero.
     (nonzero : Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))
@@ -667,7 +668,7 @@ private theorem Execution.heldFinalized_read {anchor : Store preset fork}
     (boundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The buffer of block roots covers at least two epochs.
+    -- The ring of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The root of the anchor state is not zero.
     (nonzero : Serialization.Ssz.SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0))

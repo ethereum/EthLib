@@ -329,7 +329,7 @@ theorem honestRegistries_of_gated {last : ℕ}
 
 /-- From Gloas, honest registries stay within the limit while the stores' epochs stay bounded. -/
 theorem Execution.honestRegistries_of_room
-    -- A slot lasts a positive number of milliseconds.
+    -- A slot lasts a positive time.
     (slots : 0 < config.SLOT_DURATION_MS)
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {anchor : Store preset fork}
