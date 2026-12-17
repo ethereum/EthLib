@@ -909,10 +909,18 @@ Figure 6 of the source signs again at line 30 when the point is programmed, whic
 The solver runs the game itself, with a lazy bijection; no theorem states its running time or the forger's.
 `forgeAdvantage_le_keyOnly` (`Proofs/Secp256k1/Security/ChosenMessageBound.lean`) assembles these steps into Theorem 1 of the source, for a forger with at most `q_Π` queries to the bijection or its inverse and `q_S` signing queries on every key: its advantage is at most the key-only forger's advantage, plus the advantage of the solver for a programmed point, plus the finder's advantage, plus the bound on a conflict.
 `forgeAdvantage_le` (same file) bounds the key-only forger's advantage in turn by `keyOnlyAdvantage_le`, with `q = q_Π`, which gives a bound on the chosen-message game by three solvers of the discrete logarithm, a reduction to division resistance, a finder of collisions, and terms in the sizes of the bijection's domain and of the scalars.
-It needs a nonzero base point, `2` nonzero in the scalars, a semi-injective encoding under which opposite points share their encoding, a normal form that keeps or negates `s`, and a test of the image that agrees with the search over the nonzero multiples of the base point; so it covers the case of Definition 2 (b) of the source with opposite points sharing their encoding, as for ECDSA, and not the injective case; the model's ECDSA scheme meets the hypotheses on the scheme by separate lemmas, and no theorem applies the bound to it.
+It needs a nonzero base point, `2` nonzero in the scalars, a semi-injective encoding under which opposite points share their encoding, a normal form that keeps or negates `s`, and a test of the image that agrees with the search over the nonzero multiples of the base point.
+So it covers the case of Definition 2 (b) of the source with opposite points sharing their encoding, as for ECDSA, and not the injective case.
+The model's secp256k1 scheme meets each hypothesis on the scheme, and `forgeAdvantage_ecdsaScheme_le` (`Proofs/Secp256k1/Security/EcdsaBound.lean`) applies the bound to it.
+The test of the image stays a hypothesis.
+The search over the nonzero multiples of the base point is such a test, but not an efficient one, and no theorem gives an efficient test.
 It keeps the departures of its steps from Theorem 1, among them: the signing oracle answers a repeated message from its cache, as RFC 6979 does, the hash is fixed and the bound charges named reductions, no running times are stated, the key is drawn from all scalars, `Q_s` becomes `fuel · q_S` and `Q_Π` becomes `q_Π + 1` in the conflict bound, the signer without the key records the pairs of failed nonces, and the forgery at a programmed point is charged to a solver of the discrete logarithm, one term more than the source's bound.
 The bound on a conflict keeps the three terms of the source's proof, in the form of its own module, before the source sums them into `3 Q Q_s / ((q - 1) / 2 - Q)`; no theorem compares the two.
 The departures of the key-only bound from Theorem 2 are listed with it, above.
+`Proofs/Secp256k1/Security/CurveScheme.lean` builds the GenDSA scheme of ECDSA over any curve that meets the laws of `Proofs/Ecdsa/Curve.lean`, with the normal form of `s` as a parameter.
+It proves once three of the four hypotheses on the scheme, its verification and its signing; the normal form of `s` depends on the curve.
+Semi-injectivity also needs every group element to be the image of a point of the curve, which each curve proves.
+`forgeAdvantage_curveScheme_le` (`Proofs/Secp256k1/Security/CurveBound.lean`) proves the bound for every such scheme, and the secp256k1 and P-256 schemes are defined as instances.
 `ecdsa_verify_eq_verify_ecdsaScheme` (`Proofs/Secp256k1/Security/Refinement.lean`) proves that `verify` is the game's verification, with the bijection the identity, for `r` and `s` below `n`.
 `exists_signNonce_of_sign` proves that every signature from `sign` is the game's signature for some nonzero nonce; that is correctness of signing, and says nothing about how RFC 6979 draws the nonces.
 The game draws the bijection uniformly, so the bound on it applies to EthLib, where the bijection is the identity, only under the heuristic of the source that the identity behaves as a bijective random oracle.
@@ -1025,7 +1033,17 @@ The point `(e / s) G + (r / s) Q` must also be other than `O`, with `x mod n = r
 Take a valid signature `(r, s)` under a key and a message, with `r + n >= p`.
 The signatures `(r, s')` that verify under the same key and message are then exactly those with `s' = s` or `s' = n - s`.
 For P-256, `p - n` is about `2^126`, so the bound excludes only the values of `r` below it.
-No theorem states unforgeability.
+
+`forgeAdvantage_ecdsaScheme_le` (`Proofs/Secp256r1/Security.lean`) applies the bound on a chosen-message forger of the GenDSA game, stated in the secp256k1 section, to P-256 ECDSA, for messages that a hash `H` maps to 32 bytes.
+Its scheme has the identity as the normal form of `s`, since P-256 has no low-s rule, and each hypothesis of the bound on the scheme is proved for it; the test of the image stays a hypothesis, as for secp256k1.
+`verify_eq_verify_ecdsaScheme` proves that `verify` is the game's verification with the bijection the identity, for `r` and `s` below `n`, and `exists_signNonce_of_sign` that every signature from signing is the game's signature for some nonzero nonce.
+So the bound reaches EthLib's P-256 only under the heuristic of the source that the identity behaves as a bijective random oracle, as for secp256k1, and it keeps the departures listed there.
+The game draws each nonce uniformly, so the bound covers EthLib's signing only if the nonces of RFC 6979 §3.2 are pseudorandom; no theorem states that.
+The precompile of EIP-7951 takes a digest, not a message, so the bound covers messages that the caller hashes, such as the signed data of WebAuthn and TLS 1.3, hashed by SHA-256.
+With `H` the identity on digests, a forger with no signing query wins.
+It picks nonzero `a` and `b`, takes `t` from the conversion of `a g + b X`, and outputs `(t, t / b)` on the digest whose integer is `a t / b` mod `n`.
+Its advantage is close to 1, so the bound says nothing for that `H`; no theorem states this forger.
+The precompile's validity reduces to `Secp256r1.verify`, and `verify_eq_verify_ecdsaScheme` relates that to the game; no theorem composes the two.
 
 ### AES
 
@@ -12997,6 +13015,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/RandomOracleTable.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleWithCoins.lean`
 - `EthLib/Cryptography/Proofs/Secp256k1/`
+- `EthLib/Cryptography/Proofs/Secp256r1/`
 - `EthLib/Cryptography/Proofs/Sponge/`
 - `EthLib/Cryptography/Proofs/TaggedLazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/UniformReads.lean`

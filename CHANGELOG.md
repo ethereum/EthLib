@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the bound on a chosen-message forger of ECDSA applies to the GenDSA scheme of P-256, the curve of P256VERIFY in EIP-7951 ([#6548](https://github.com/ethereum/EthLib/pull/6548)).
+  `curveScheme` (new, `Cryptography/Proofs/Secp256k1/Security/CurveScheme.lean`) is the GenDSA scheme of ECDSA over any curve that meets the laws of `Cryptography/Proofs/Ecdsa/Curve.lean`, with the normal form of `s` and the hash as parameters.
+  Its encoding is the `x` coordinate of a group element, read by `pointX` (new).
+  The same file proves three of its four properties (the fourth, on the normal form, depends on the curve, and semi-injectivity needs every group element to come from a point of the curve), that the curve's verification is the game's with the bijection the identity, for `r` and `s` below `n`, and that each signature is the game's for its nonce.
+  `ecdsaScheme` (`Cryptography/Proofs/Secp256k1/Security/Refinement.lean`) is now that scheme with the low-s rule, and `Coord`, `xCoord` and `encodeX` go, which breaks a caller that named them; the secp256k1 theorems keep their statements and follow from the generic ones.
+  `forgeAdvantage_curveScheme_le` (new, `Cryptography/Proofs/Secp256k1/Security/CurveBound.lean`) is the bound for any such curve, and each curve's bound is an instance of it.
+  `forgeAdvantage_ecdsaScheme_le` (new, `Cryptography/Proofs/Secp256r1/Security.lean`) is the bound for P-256, whose normal form is the identity, with every hypothesis on the scheme proved and the test of the image as a hypothesis; `verify_eq_verify_ecdsaScheme` and `exists_signNonce_of_sign` link it to EthLib's verification and signing.
+  `forgeAdvantage_ecdsaScheme_le` (new, `Cryptography/Proofs/Secp256k1/Security/EcdsaBound.lean`) is the same bound for secp256k1.
+  `Bits256` moves to `CurveScheme.lean`, in the same namespace; the bounds take the uniform answers of its oracle as an instance argument.
+
 - In Lean, from London, and so from Glamsterdam, the base fee that a block passes on is at most its own, or the fee after a full block at `5 S / 4` over the target plus one ([#6546](https://github.com/ethereum/EthLib/pull/6546), fixes [#6510](https://github.com/ethereum/EthLib/issues/6510)).
   It stays below `2^64` when its own does and that quotient is below `2^63`.
   From Glamsterdam the gas used of the header counts the gas before the refunds, and a refund is at most a fifth of it.
