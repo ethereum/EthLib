@@ -22,7 +22,7 @@ Not yet released.
   `FeePathCode` holds its four revert bytes in the new field `rev : RevertCode`, and `DequeueTailCode` its last 12 bytes in the new field `finish : DequeueEndCode`.
   `RevertCode.run`, `RevertCode.jumpi` and `DequeueEndCode.spec` replace `FeePathCode.revert_run`, `FeePathCode.jumpi_revert` and `DequeueTailCode.spec_end`.
   `RequestQueue.deq_loop`, `deqGas_eq`, `deqGas_le`, `lt_of_feeFits`, `holds_recordHead` and `extract_wordBytes_and` (new, or moved from private copies in each contract) prove the dequeue loop, its gas bound, the bound on the excess and the first words of a record once for every contract.
-  No statement of the EIP-7002 and EIP-7251 contracts changes.
+
 - In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#6535](https://github.com/ethereum/EthLib/pull/6535), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
   `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
   A number is hex after `0x` or `0X`, decimal, or a JSON number of natural value, and the empty string is 0.
