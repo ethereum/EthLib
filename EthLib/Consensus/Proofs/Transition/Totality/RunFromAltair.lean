@@ -42,8 +42,9 @@ theorem Preset.capDrain_le
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat /
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt)) +
       -- The penalties cost the cap times the sum of the scores, over the bias times a quotient.
+      --
+      -- The scores sum to `epochs * scoreStart` plus the bias times 1 + 2 + ... + `epochs`.
       preset.MAX_EFFECTIVE_BALANCE.toNat * (epochs * scoreStart +
-          -- The scores sum to `epochs * scoreStart` plus the bias times 1 + 2 + ... + `epochs`.
           config.INACTIVITY_SCORE_BIAS.toNat * (epochs * (epochs + 1) / 2)) /
         (config.INACTIVITY_SCORE_BIAS.toNat *
           min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
@@ -456,7 +457,7 @@ theorem runHypotheses_of_quiet_altair
     -- The inactivity penalty quotients of Altair and Bellatrix are positive.
     (quotients : 0 < min preset.INACTIVITY_PENALTY_QUOTIENT_ALTAIR.toNat
       preset.INACTIVITY_PENALTY_QUOTIENT_BELLATRIX.toNat)
-    -- The state is quiet: no validator has signed.
+    -- The state is quiet: no validator has signed in the previous or the current epoch.
     (quiet : Quiet forked.state)
     -- Every key of its registry passes validation.
     (keys : ∀ validator ∈ forked.state.validators.data,

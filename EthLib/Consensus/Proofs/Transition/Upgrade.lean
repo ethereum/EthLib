@@ -136,7 +136,6 @@ theorem UpgradeFrame.of_carried
         if early : .pectra ≤ fork then (pre.pendingPartialWithdrawals early).data else #[]) :
     -- The step from `pre` to `after` keeps the frame of an upgrade.
     UpgradeFrame config pre after where
-  -- The starts of both sweeps and the queue of partial withdrawals stay inside their registries.
   forward := forward
   slot := slot
   finalized := finalized
@@ -703,8 +702,7 @@ theorem onboardDeposit_of_not_builder_credential {validatorKeys : List BLSPubkey
       .ok (state, kept.push deposit) := by
   simp [onboardDeposit, plain, pure, Except.pure]
 
-/-- A fold of the onboarding over some pending deposits changes only the builders of the state.
--/
+/-- A fold of the onboarding over some pending deposits changes only the builders of the state. -/
 theorem foldlM_onboardDeposit
     -- The keys of the validators.
     {validatorKeys : List BLSPubkey} :
@@ -1558,7 +1556,7 @@ theorem Hysteresis.upgrade
     {forked after : ForkedBeaconState preset}
     -- The bands hold before, with the largest effective balances of the fork before.
     (holds : Hysteresis forked.state)
-    -- The largest effective balance before Electra must be the activation balance.
+    -- The cap before Electra is the activation balance, to which Electra lowers compounding ones.
     (electraFloor : preset.MAX_EFFECTIVE_BALANCE = preset.MIN_ACTIVATION_BALANCE)
     -- The activation balance must be at most the largest Electra effective balance.
     (electraCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
@@ -1569,8 +1567,6 @@ theorem Hysteresis.upgrade
     (computed : processUpgrades config checks forked = .ok after) :
     -- The bands hold after.
     Hysteresis after.state :=
-  -- The upgrade to Electra lowers a compounding balance above the activation balance to it.
-  --
   -- The upgrades other than the one to Electra keep the validators and the balances.
   (banded_processUpgrades electraFloor electraCap ⟨holds, capped⟩ computed).1
 

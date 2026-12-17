@@ -601,7 +601,6 @@ theorem RunBounded.of_upgradeNext
     (computed : upgradeNext config checks pre = .ok next) :
     -- The state after keeps the bounds of the run.
     RunBounded config start budget elapsed next.val.state := by
-  -- The upgrade to Electra needs the last two, to bound the exit churn and the exit queue.
   have effective := upgradeNext_effectiveBalanceSum_le computed
   have load := (upgradeNext_weightedRegistryLoad_le computed).trans holds.load
   obtain ⟨fork, state⟩ := pre
@@ -624,6 +623,8 @@ theorem RunBounded.of_upgradeNext
   -- The upgrade opens the exit queue one past the latest exit and the first activation epoch.
   --
   -- The exit ceiling allows that when it covers the first activation epoch.
+  --
+  -- That needs the budget and the exit ceiling, to bound the exit churn and the exit queue.
   case dencun =>
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed

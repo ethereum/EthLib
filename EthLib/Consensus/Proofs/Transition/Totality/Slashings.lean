@@ -220,14 +220,12 @@ theorem processSlashings_total
     -- The current epoch plus half the length of the slashings vector is below 2^64.
     (halfway : (getCurrentEpoch state).toNat + (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat <
       2 ^ 64)
-    -- Before Electra, each effective balance in increments times their sum fits.
+    -- Before Electra, each effective balance in increments times the effective sum fits.
     (product : fork < .pectra → ∀ validator ∈ state.validators.data,
       (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat *
         effectiveBalanceSum state < 2 ^ 64) :
     -- The slashing penalties succeed.
     ∃ after, processSlashings state = .ok after := by
-  -- Only the step from Electra uses the bound of 2^63 on each effective balance.
-  --
   -- Each slashed validator halfway to its withdrawal loses a share of the scaled sum.
   --
   -- Before Electra the step multiplies the effective balance in increments by the capped sum.

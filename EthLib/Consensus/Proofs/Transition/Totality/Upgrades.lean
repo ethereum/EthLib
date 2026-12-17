@@ -300,8 +300,7 @@ private theorem translateAttestation_exists_ok
   rw [folded]
   exact ⟨_, rfl⟩
 
-/-- The upgrade to Altair succeeds when the pending attestations read and the draw has its bounds.
--/
+/-- The upgrade to Altair succeeds when the pending attestations read and the draw has bounds. -/
 theorem upgradeToAltair_exists_ok
     -- The Phase 0 state before the upgrade, on which the bounds of the draw are read.
     {pre : BeaconState preset .phase0}
@@ -312,7 +311,7 @@ theorem upgradeToAltair_exists_ok
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The sync committee is not empty.
     (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
-    -- The keys are valid, the registry is small and the draw ends: assumptions, not bounds.
+    -- The keys are valid, at most `2^40` validators, and the draw ends: an assumption.
     (drawable : SyncDrawable pre)
     -- Each pending attestation of the previous epoch gives its flags: an assumption, not a bound.
     (translated : ∀ attestation ∈ (pre.previousEpochAttestations (by decide)).data.toList,
@@ -498,8 +497,7 @@ private theorem preActivationIndices_bounds {fork : Fork} (state : BeaconState p
     rw [Nat.mod_eq_of_lt (by omega)]
     exact inside
 
-/-- The queueing of the validators not yet active succeeds when the queue has room for the registry.
--/
+/-- Queueing the validators not yet active succeeds when the queue has room for the registry. -/
 private theorem queuePreActivations_exists_ok
     -- An Electra state.
     (state : BeaconState preset .pectra)
@@ -603,8 +601,7 @@ private theorem churns_exists_ok {state : BeaconState preset .pectra}
       Uint64.divChecked, quotient, Except.mapError, bind, Except.bind, pure, Except.pure] <;>
     exact ⟨_, rfl⟩
 
-/-- The upgrade to Electra succeeds under bounds on the registry, the epoch and the deposit queue.
--/
+/-- The upgrade to Electra succeeds under bounds on the registry, the epoch and the deposits. -/
 theorem upgradeToElectra_exists_ok
     -- The Deneb state before the upgrade.
     {pre : BeaconState preset .dencun}
@@ -621,12 +618,6 @@ theorem upgradeToElectra_exists_ok
     (queueRoom : 2 * pre.validators.data.size ≤ preset.PENDING_DEPOSITS_LIMIT.toNat) :
     -- The upgrade succeeds.
     ∃ post, upgradeToElectra config pre = .ok post := by
-  -- The end of the exit queue needs no bound: a finite exit epoch is below the far future epoch.
-  --
-  -- Each validator queues at most two pending deposits, so twice the registry must fit there.
-  --
-  -- That bound is not tight, since a validator queued before activation has no excess left.
-  --
   -- The upgrade to Electra starts the churns of exits and consolidations.
   --
   -- It also starts the queue of deposits.
@@ -649,6 +640,7 @@ theorem upgradeToElectra_exists_ok
     rw [Uint64.toNat_add_of_lt epochLookahead, Uint64.toNat_add_of_lt epochOne]
     change _ + 1 + _ < _
     omega
+  -- The end of the exit queue needs no bound: a finite exit epoch is below the far future epoch.
   have latest := foldl_latestExit_lt pre.validators.data.toList activationFinite
   rw [Array.foldl_toList] at latest
   unfold upgradeToElectra
@@ -666,6 +658,9 @@ theorem upgradeToElectra_exists_ok
       fun _ ok => ⟨mapError_ok_iff.mpr ok, trivial⟩
     · exact pre.validators.size_le (by decide)
     · exact summed
+  -- Each validator queues at most two pending deposits, so twice the registry must fit there.
+  --
+  -- That bound is not tight, since a validator queued before activation has no excess left.
   refine bind_exists_ok_of (queuePreActivations_exists_ok _ ?_ ?_ ?_)
     fun middle ⟨matchedMiddle, sized, pending⟩ => ?_
   · exact matched

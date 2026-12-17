@@ -96,12 +96,11 @@ private theorem four_mul_componentReward_le
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     -- The signers hold no more balance than is active, and `j` is a position of the registry.
     (kept : attestingBalance ≤ total) {j : Nat} (inside : j < state.validators.data.size) :
-    -- Four times the reward of the validator at `j` is at most its weight if it signed.
+    -- Four times the reward at `j` is at most its weight if it signed, and zero otherwise.
     4 * (rewards.getD j 0).toNat ≤
       -- The weight is its effective balance times the factor, over the root of the active balance.
       if j.toUInt64 ∈ attesters then ((state.validators.data[j]?).map
         (·.effectiveBalance.toNat)).getD 0 * preset.BASE_REWARD_FACTOR.toNat /
-          -- A validator that did not sign earns no reward.
           Nat.sqrt total.toNat else 0 := by
   obtain ⟨total', attesters', attestingBalance', active', listed', weighed', entries⟩ :=
     getAttestationComponentDeltas_getD within.indexable computed
@@ -372,12 +371,11 @@ private theorem four_mul_componentReward_le_of_subset
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
     -- The source signers hold no more balance than is active, and `j` is in the registry.
     (kept : attestingBalance ≤ total) {j : Nat} (inside : j < state.validators.data.size) :
-    -- Four times the reward of the validator at `j` is at most its weight if it signed the source.
+    -- Four times the reward at `j` is at most its weight if it signed the source, else zero.
     4 * (rewards.getD j 0).toNat ≤
       -- The weight is its effective balance times the factor, over the root of the active balance.
       if j.toUInt64 ∈ attesters then ((state.validators.data[j]?).map
         (·.effectiveBalance.toNat)).getD 0 * preset.BASE_REWARD_FACTOR.toNat /
-          -- A validator that did not sign earns no reward.
           Nat.sqrt total.toNat else 0 := by
   obtain ⟨-, few, fewBalance, -, fewListed, fewWeighed, -⟩ :=
     getAttestationComponentDeltas_getD within.indexable computed
@@ -390,11 +388,7 @@ private theorem four_mul_componentReward_le_of_subset
   · rw [ite_eq_right signed]
     exact Nat.zero_le _
 
-/-- Before Altair, the attestation rewards over the registry sum to at most the issuance bound.
-
-That needs the signers of the source to hold no more balance than is active.
-
-It also needs a registry within its limit, and an increment above zero. -/
+/-- Before Altair, the attestation rewards over the registry sum to at most the issuance bound. -/
 private theorem sum_attestationRewards_le
     -- A configuration, and the fork is before Altair.
     {config : Config} (before : fork < .altair)
@@ -507,11 +501,10 @@ theorem processRewardsAndPenalties_measure_le_of_lt_altair
     (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
     -- The total balance of the signers is `attestingBalance`.
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
-    -- The unslashed signers of the previous epoch hold no more than the current active balance.
+    -- The source signers hold at most the active balance, an assumption that exits can break.
     (kept : attestingBalance ≤ total) :
     -- The measure rises by at most the issuance bound at the total active balance.
     measure after ≤ measure state + preset.epochIssuanceBeforeAltair total.toNat := by
-  -- The bound on the signers is an assumption: it fails when signers exit at the epoch boundary.
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
   · rw [processRewardsAndPenalties_genesis config genesis] at computed
     cases computed
@@ -548,11 +541,10 @@ theorem processRewardsAndPenalties_balanceSum_le_of_lt_altair
     (listed : getUnslashedAttestingIndices state attestations = .ok attesters)
     -- The total balance of the signers is `attestingBalance`.
     (weighed : getTotalBalance state attesters = .ok attestingBalance)
-    -- The unslashed signers of the previous epoch hold no more than the current active balance.
+    -- The source signers hold at most the active balance, an assumption that exits can break.
     (kept : attestingBalance ≤ total) :
     -- The sum of the balances rises by at most the issuance bound at the total active balance.
     balanceSum after ≤ balanceSum state + preset.epochIssuanceBeforeAltair total.toNat :=
-  -- The bound on the signers is an assumption: it fails when signers exit at the epoch boundary.
   processRewardsAndPenalties_measure_le_of_lt_altair deltasRaise_balanceSum before within increment
     computed active matching listed weighed kept
 
@@ -741,8 +733,6 @@ theorem attestingBalance_le_of_empty
     -- The balance of the signers is at most the total active balance.
     attestingBalance ≤ total := by
   -- Without a signer the total is the floor of one increment, which the active balance has.
-  --
-  -- A run of slots without blocks has no pending attestations from its third epoch on.
   have none : attestations = #[] := by
     unfold getMatchingSourceAttestations at matching
     rw [bind_ok_iff] at matching

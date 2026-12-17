@@ -226,9 +226,6 @@ theorem Run.keysValid_of_readyStages
     (cachedOk : processSlot x.state = .ok cached) :
     -- Each state that the stages before the draws reach from `cached` has valid keys.
     ∀ ready, run (action config .bls) readyStages cached = .ok ready → KeysValid ready :=
-  -- It is the key premise of the draws at the cached state, without its fork and period conditions.
-  --
-  -- That premise reads states that slots reach, so a caller first extends the run over them.
   fun _ readyOk => tail.keysValid_of_epochTrace initialized cachedOk (run_ok_iff.mp readyOk)
 
 /-- The draws of the upgrade from the fork of a state end, under the bounds that it reads.
@@ -481,7 +478,7 @@ private theorem advanceSlotsAcross_quiet : ∀ (steps : Nat) {state : BeaconStat
 theorem runHypotheses_of_quiet
     -- A Phase 0 state and the count of slots of the run.
     {state : BeaconState preset .phase0} {count : Nat}
-    -- No one has signed in the state.
+    -- No validator has signed in the previous or the current epoch.
     (quiet : Quiet state)
     -- The last slot of the run is in an epoch before the Altair fork epoch.
     (before : (state.slot.toNat + count) / preset.SLOTS_PER_EPOCH.toNat <
@@ -491,16 +488,12 @@ theorem runHypotheses_of_quiet
       preset.epochLimitBeforeAltair) :
     -- No one signs in the run, so the signers hold at most the total active balance.
     SignersEarly config checks ⟨.phase0, state⟩ count ∧
-      -- The draws stop at the cap: before Altair no epoch draws, and no upgrade is due.
+      -- The draws meet the form at the cap, as before Altair no epoch draws and no upgrade is due.
       DrawsAtCap config checks ⟨.phase0, state⟩ count ∧
       -- The run stays at Phase 0, so it reaches no state of Gloas.
       StatesSized config checks ⟨.phase0, state⟩ count ∧
       -- The run ends at an epoch within the limit before Altair.
       EpochLimitBeforeAltair (preset := preset) ⟨.phase0, state⟩ count := by
-  -- The draws at the cap give the end of each draw.
-  --
-  -- That shows only that the three are consistent, not that the draws from Altair can be met.
-  --
   -- Every slot the run reaches before its end stays before the fork epoch.
   have early : ∀ {slot}, slot ≤ state.slot.toNat + count →
       slot / preset.SLOTS_PER_EPOCH.toNat < config.ALTAIR_FORK_EPOCH.toNat :=

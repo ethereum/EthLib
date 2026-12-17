@@ -1865,8 +1865,7 @@ private theorem attestations_slashings {s t : BeaconState preset fork} {parentSl
   foldlM_ok_rel (fun a b : BeaconState preset fork => b.slashings = a.slashings)
     (fun _ => rfl) (fun one two => two.trans one) (fun _ _ _ step => attestation_slashings step) ok
 
-/-- The attestations of a block raise the balances and the pending deposits by a bounded amount.
--/
+/-- The attestations of a block raise the balances and the pending deposits by a bounded amount. -/
 theorem attestations_supply_le
     -- An execution engine, the states along the block, and the block.
     {engine : ExecutionEngine preset fork}
@@ -2028,7 +2027,7 @@ theorem processBlock_supply_le
     balanceSum after + pendingDepositSum after ≤
       -- The supply before, and the Gwei of the deposits and deposit requests of the block.
       balanceSum state + pendingDepositSum state + blockDepositAmount block.body +
-        -- The rise of the slashed balances, those slashed in the block, over the quotient.
+        -- What the slashings pay: the rise of the slashed balances over the whistleblower quotient.
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         -- From Altair, the rise of the flag weight at the base reward of `state`, over 448.
@@ -2036,7 +2035,6 @@ theorem processBlock_supply_le
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
         -- The bound on what the sync aggregate pays.
         syncRewardCap preset state := by
-  -- A slashing pays at most the whistleblower reward beyond the penalty it takes first.
   obtain ⟨low, high, lowLe, -, highLe, -, rise⟩ := processBlock_rise computed
   have share := Nat.div_le_div_right (c := 448) (show high - low ≤
     flagRewardWeight preset (blockPerIncrement preset state) after -
@@ -2253,8 +2251,7 @@ private theorem slashed_requestsStart {input last changed : BeaconState preset f
     exitsOk, changesOk⟩ reached
   exact Nat.le_refl _
 
-/-- Before Heze, the supply where the requests of a block start is within the cap of the block.
--/
+/-- Before Heze, the supply where the requests of a block start is within the cap of the block. -/
 theorem processBlock_supply_le_cap_of_requestsStart
     -- An execution engine, the states along the block, and the block.
     {engine : ExecutionEngine preset fork}

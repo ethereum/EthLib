@@ -83,8 +83,7 @@ theorem isValidIndexedAttestation_atFork_of_signerKeys
   rw [mapM_congr read, domain]
   exact valid
 
-/-- An indexed attestation valid in one state is valid in another where each signer keeps its key.
--/
+/-- An indexed attestation valid in one state stays valid where each signer keeps its key. -/
 theorem isValidIndexedAttestation_of_signerKeys
     -- Two states and an indexed attestation.
     {one other : BeaconState preset fork}
@@ -257,8 +256,7 @@ theorem validatorKeys_prefix_and_distinct_of_chainSteps {first last : ForkedBeac
     obtain ⟨kept, distinct⟩ := keys_chainStep step
     exact ⟨more.1.trans kept, distinct ∘ more.2⟩
 
-/-- Along a chain from genesis, the public keys of the validators stay a prefix and stay distinct.
--/
+/-- Along a chain from genesis, the keys of the validators stay a prefix and stay distinct. -/
 theorem validatorKeys_prefix_and_distinct_of_genesis_chainSteps
     -- The hash and the time of the Eth1 block, and the deposits.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}

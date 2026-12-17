@@ -124,8 +124,6 @@ theorem processEffectiveBalanceUpdates_effectiveBalanceSum_le
     effectiveBalanceSum after *
         (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
       balanceSum after * preset.HYSTERESIS_QUOTIENT.toNat := by
-  -- The bound says something only when the downward multiplier is below the quotient.
-  --
   -- The effective balances follow the balances within the hysteresis band.
   --
   -- Each positive effective balance is a whole number of increments.
@@ -599,8 +597,6 @@ theorem participatingBalance_le_of_unset
     (active : getTotalActiveBalance state = .ok total) :
     -- The participating balance is at most the total active balance.
     participatingBalance ≤ total := by
-  -- A run of slots without blocks sets no flag, so these hypotheses hold from its third epoch on.
-  --
   -- Without a flag set, no validator participates.
   have empty : indices = [] := by
     have bits : hasFlag 0 flagIndex = false := by

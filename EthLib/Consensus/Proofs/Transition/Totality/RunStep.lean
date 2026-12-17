@@ -526,7 +526,7 @@ theorem RunBounded.of_processEpoch_of_run
 theorem getAttestationParticipationFlagIndices_exists_ok_of_voted
     -- A set of votes and a state.
     {votes : Set (ValidatorIndex × AttestationData)} {state : BeaconState preset fork}
-    -- The fork is before Altair, and the buffer of block roots reaches the epoch before.
+    -- Before Altair; an epoch has two slots and the buffer of block roots reaches the epoch before.
     (before : fork < .altair) (roots : preset.RootsReachPreviousEpoch)
     -- Each attestation targets the previous epoch, has its slot in it and the justified source.
     (voted : PendingVoted votes state)

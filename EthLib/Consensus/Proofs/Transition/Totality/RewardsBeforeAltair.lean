@@ -710,11 +710,11 @@ private theorem addInactivityPenalty_exists_ok
   · simp only [validatorOk, mulChecked_of_lt scaledFits, penalizedOk]
     exact ⟨_, rfl, (addDelta_size penalizedOk).trans (addDelta_size paidOk)⟩
 
-/-- Before Altair and after genesis, the inactivity deltas succeed under bounds. -/
+/-- Before Altair, the inactivity deltas succeed under bounds. -/
 private theorem getInactivityPenaltyDeltas_exists_le
     -- A configuration, a bound on the base rewards and a bound on the epoch.
     {config : Config} {ceiling epochBound : Nat}
-    -- The fork is before Altair, and the buffer of block roots reaches the previous epoch.
+    -- Before Altair; an epoch has two slots and the buffer of block roots reaches the epoch before.
     (before : fork < .altair) (roots : preset.RootsReachPreviousEpoch)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
@@ -855,6 +855,8 @@ private theorem sumDeltas_exists_ok {size : Nat} {first second third fourth : Ar
 theorem processRewardsAndPenalties_total_of_lt_altair
     -- A configuration, a budget on the balances and a bound on the epoch.
     {config : Config} {budget epochBound : Nat}
+    -- Each hypothesis below is read on the state after justification and finalization.
+    --
     -- The fork is before Altair, and the divisors of the preset are positive.
     (before : fork < .altair) (positive : preset.DivisorsPositive)
     -- An epoch has two slots at least, and its buffer of block roots reaches the epoch before.
@@ -887,7 +889,6 @@ theorem processRewardsAndPenalties_total_of_lt_altair
       -- Each balance of `after` is at most the ceiling on the balances after the rewards.
       ∀ balance ∈ after.balances.data,
         balance.toNat ≤ preset.rewardsCeilingBeforeAltair budget := by
-  -- The hypotheses are read on the state after justification and finalization; a run shows them.
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
   · refine ⟨state, processRewardsAndPenalties_genesis config genesis, fun balance member => ?_⟩
     have := funded balance member

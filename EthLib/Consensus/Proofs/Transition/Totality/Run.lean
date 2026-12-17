@@ -402,7 +402,7 @@ theorem processSlotsAcross_exists_ok_mainnet
     {forked : ForkedBeaconState Preset.mainnet}
     -- The epoch of the state is at most `2^40`, and a target slot.
     {slot : Slot} (early : (getCurrentEpoch forked.state).toNat ≤ 2 ^ 40)
-    -- The state keeps the facts of a run from its epoch, with mainnet start bounds, budget `2^57`.
+    -- The state keeps the facts of a run from its epoch, mainnet bounds, budget 2^57 Gwei.
     (holds : RunHolds Config.mainnet (RunStart.mainnet (getCurrentEpoch forked.state).toNat)
       (2 ^ 57) (getCurrentEpoch forked.state).toNat forked.state)
     -- The target slot is after the slot of the state.
@@ -412,7 +412,7 @@ theorem processSlotsAcross_exists_ok_mainnet
       (getCurrentEpoch forked.state).toNat + 2250000)
     -- In the first two epochs, the signers hold at most the active balance.
     (signers : SignersEarly Config.mainnet checks forked (slot.toNat - forked.state.slot.toNat))
-    -- Each draw ends, which needs no validator at the cap, so a leak alone does not break it.
+    -- Each draw ends; unlike the draws at the cap, this survives the empty-slot leak from Electra.
     (draws : DrawsEnd Config.mainnet checks forked (slot.toNat - forked.state.slot.toNat))
     -- The states the advance reaches are sized.
     (sized : StatesSized Config.mainnet checks forked (slot.toNat - forked.state.slot.toNat))
@@ -423,8 +423,6 @@ theorem processSlotsAcross_exists_ok_mainnet
       RunHolds Config.mainnet (RunStart.mainnet (getCurrentEpoch forked.state).toNat) (2 ^ 57)
         (getCurrentEpoch forked.state).toNat after.state :=
   -- The bounds alone hold for that many epochs.
-  --
-  -- From Electra, empty slots leak, and in about `7.7 * 10^5` epochs none stays at the draw cap.
   processSlotsAcross_exists_ok_of_run (runConditions_mainnet early) (Nat.le_refl _) holds later
     within signers draws sized limit
 

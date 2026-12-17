@@ -694,7 +694,7 @@ theorem Run.induction_of_same_period
       motive middle pre → motive last (pre.snoc (.slot ok)))
     -- A run `tail` from `x` to `y`.
     {y : ForkedBeaconState preset} (tail : Run config checks x y)
-    -- Its end is in the same period as its start, with a period of at least one epoch.
+    -- Its end is in the same period as its start, a zero period counting as one epoch.
     (same : (getCurrentEpoch y.state).toNat / max 1 period.toNat =
       (getCurrentEpoch x.state).toNat / max 1 period.toNat) :
     -- The property holds of `tail`.

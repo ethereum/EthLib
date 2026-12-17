@@ -535,7 +535,7 @@ structure SyncDrawable (state : BeaconState preset fork) : Prop where
 theorem processSyncCommitteeUpdates_ok
     -- The fork is Altair or later, and a state.
     (altair : .altair ≤ fork) {state : BeaconState preset fork}
-    -- At every epoch, the next epoch plus the length of the history of mixes is below `2^64`.
+    -- The next epoch plus the length of the history of mixes is below `2^64`, even without a draw.
     (epochRoom : (getCurrentEpoch state).toNat + 1 + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat <
       2 ^ 64)
     -- The seed lookahead is shorter than that history.
@@ -547,7 +547,6 @@ theorem processSyncCommitteeUpdates_ok
       SyncDrawable state) :
     -- The update succeeds.
     ∃ after, processSyncCommitteeUpdates state altair = .ok after := by
-  -- The room for the epoch is asked at every epoch, though only a draw reads the history.
   have sumFits : (getCurrentEpoch state).toNat + (1 : UInt64).toNat < 2 ^ 64 := by
     change _ + 1 < _
     omega
