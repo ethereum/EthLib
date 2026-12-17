@@ -189,9 +189,8 @@ theorem blobToKzgCommitment_binding
     interpolant poly - interpolant poly' ≠ 0 ∧
       -- It has degree below 4096.
       (interpolant poly - interpolant poly').natDegree < FIELD_ELEMENTS_PER_BLOB ∧
-      -- It vanishes at `τ`.
+      -- It vanishes at `τ`; nothing bounds the cost of finding such blobs when `τ` is secret.
       (interpolant poly - interpolant poly').eval τ = 0 := by
-  -- The theorem gives no bound on the cost of finding two such blobs when `τ` is secret.
   have hint : interpolant poly ≠ interpolant poly' :=
     mt (eq_of_interpolant_eq (size_blobToPolynomial blob poly hblob)
       (size_blobToPolynomial blob' poly' hblob')) hne

@@ -55,7 +55,7 @@ theorem blobBindingAdvantage_le
     (n qBlob qBatch : Nat)
     -- An adversary that receives the public setup powers and outputs blob openings.
     (adversary : SetupPowers → OracleComp Spec (List BlobOpening))
-    -- The adversary is algebraic, an assumption that stands for the algebraic group model.
+    -- Assumed (AGM): each decoded point has a representation correct at the secret, however made.
     (halgebraic : AlgebraicAdversary n adversary)
     -- It makes at most `qBlob` individual queries, repeated inputs included.
     (hblob : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBlobQuery q = true) qBlob)
@@ -63,17 +63,12 @@ theorem blobBindingAdvantage_le
     (hbatch : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBatchQuery q = true) qBatch) :
     -- The binding advantage is at most the sum below.
     blobBindingAdvantage n adversary ≤
-      -- The root bound `(qBlob + n) 4095 / r + (qBatch + 1) (n - 1) / r`, for `r = |Fr|`.
-      (qBlob + n : Nat) * blobRootWeight + (qBatch + 1 : Nat) * batchRootWeight n +
-        -- Plus the chance that a named reduction recovers the secret from the full setup powers.
+      -- `(qBlob + n) 4095 / r` for `r = |Fr|`, with the at most `n` blob queries of the verifier.
+      (qBlob + n : Nat) * blobRootWeight +
+        -- Plus `(qBatch + 1) (n - 1) / r`, with the one batch query of the verifier.
+        (qBatch + 1 : Nat) * batchRootWeight n +
+        -- Plus the chance that a root-search reduction, of unformalized time, recovers the secret.
         setupSecretAdvantage (setupSecretReduction n adversary) := by
-  -- Algebraic means that each point that decodes carries a representation correct at the secret.
-  --
-  -- Nothing restricts how the adversary computes its representations.
-  --
-  -- The verifier adds at most `n` individual queries and one batch query to the budgets.
-  --
-  -- The reduction searches roots of explicit polynomials, and its running time is not formalized.
   let _ : MeasurableSpace Fr := ⊤
   have _ : DiscreteMeasurableSpace Fr := ⟨fun _ => trivial⟩
   let bound : ℝ≥0∞ :=

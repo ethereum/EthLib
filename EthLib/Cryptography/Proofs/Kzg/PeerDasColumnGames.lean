@@ -396,16 +396,16 @@ theorem columnPositionBindingAdvantage_le
     {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
     -- A bound `n` on the cells of a column, and a number `m` of columns.
     (n : Nat) {m : Nat}
-    -- The adversary receives the powers of the secret and outputs `m` columns, among others.
+    -- The adversary gets the setup powers, and outputs a commitment, two openings and `m` columns.
     (adversary : SetupPowers →
       OracleComp (CellBatch →ₒ Fr) (Bytes48 × (CellOpening × CellOpening) × Vector ColumnBatch m))
     -- For all powers, it makes at most `q` queries to the random oracle.
     {q : Nat} (hq : ∀ pw, IsTotalQueryBound (adversary pw) q) :
-    -- The advantage is at most two terms; `r` is the order of `Fr`, `m` counts verifier queries.
+    -- The advantage is at most the sum of two terms, with `r` the order of `Fr`.
     columnPositionBindingAdvantage n adversary ≤
       -- The advantage of the reduction against `(4095, 64)`-BSDH.
       bsdhAdvantage M (columnPositionBsdhReduction M adversary) +
-        -- `(q + m) (n - 1) / r`, for a challenge that is a root of a nonzero error polynomial.
+        -- `(q + m) (n - 1) / r`, `m` for the verifier, for a root of a nonzero error polynomial.
         (q + m) * ((n - 1 : Nat) / Fr.modulus) := by
   have h := prEvent_le_add_of_reduction_or_bad ($ᵗ Fr) setupPowers (columnsRun (·.2.2) adversary)
     (fun pw p => positionBsdhSearch M (TrustedSetup.ofPowers pw) (p.1.1, p.1.2.1))
@@ -500,18 +500,18 @@ theorem columnCodeBindingAdvantage_le
     {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
     -- A bound `n` on the cells of a column, and a number `m` of columns.
     (n : Nat) {m : Nat}
-    -- The adversary receives the powers of the secret and outputs `m` columns, among others.
+    -- The adversary gets the setup powers, and outputs a commitment, openings and `m` columns.
     (adversary : SetupPowers →
       OracleComp (CellBatch →ₒ Fr) (Bytes48 × List CellOpening × Vector ColumnBatch m))
     -- For all powers, it makes at most `q` queries to the random oracle.
     {q : Nat} (hq : ∀ pw, IsTotalQueryBound (adversary pw) q) :
-    -- The advantage is at most three terms; `r` is the order of `Fr`, `m` counts verifier queries.
+    -- The advantage is at most the sum of three terms, with `r` the order of `Fr`.
     columnCodeBindingAdvantage n adversary ≤
       -- The advantage of the first reduction against `(4095, 64)`-BSDH.
       bsdhAdvantage M (columnCodeBsdhReduction M adversary) +
         -- The advantage of the second reduction against `(4095, 64)`-ARSDH.
         arsdhAdvantage (columnCodeArsdhReduction adversary) +
-          -- `(q + m) (n - 1) / r`, for a challenge that is a root of a nonzero error polynomial.
+          -- `(q + m) (n - 1) / r`, `m` for the verifier, for a root of a nonzero error polynomial.
           (q + m) * ((n - 1 : Nat) / Fr.modulus) :=
   (prEvent_le_add_add_of_reductions ($ᵗ Fr) setupPowers (columnsRun (·.2.2) adversary)
     (fun pw p => codeBsdhSearch M (TrustedSetup.ofPowers pw) (p.1.1, p.1.2.1))

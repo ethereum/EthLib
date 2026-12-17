@@ -65,17 +65,16 @@ theorem blobBindingAdvantage_le_bsdh
     (n qBlob qBatch : Nat) (adversary : SetupPowers → OracleComp Spec (List BlobOpening))
     -- The adversary is algebraic, an assumption that stands for the algebraic group model.
     (halgebraic : AlgebraicAdversary n adversary)
-    -- It makes at most `qBlob` individual queries to the random oracle of the challenge hash.
+    -- It makes at most `qBlob` individual queries to the challenge oracle, repeats included.
     (hblob : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBlobQuery q = true) qBlob)
-    -- It makes at most `qBatch` batch queries.
+    -- It makes at most `qBatch` batch queries, repeated inputs included.
     (hbatch : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBatchQuery q = true) qBatch) :
     -- The binding advantage is at most the sum below.
     blobBindingAdvantage n adversary ≤
       -- The root bound of the bound with secret recovery.
       (qBlob + n : Nat) * blobRootWeight + (qBatch + 1 : Nat) * batchRootWeight n +
-        -- Plus the BSDH advantage of a reduction that runs the recovery, so the adversary, once.
+        -- Plus the BSDH advantage of a reduction that runs the recovery once, of unformalized time.
         bsdhAdvantage M (secretBsdhReduction M (setupSecretReduction n adversary)) :=
-  -- The running time of the root search in the recovery is not formalized.
   (blobBindingAdvantage_le n qBlob qBatch adversary halgebraic hblob hbatch).trans
     (add_le_add_right (setupSecretAdvantage_le_bsdhAdvantage M _) _)
 

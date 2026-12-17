@@ -376,6 +376,7 @@ A game here is one computation, so all its parts share their state.
 Ristenpart et al., §4, show that composition fails for games with stages that share no state.
 -/
 
+-- The other part of Theorem 3.1, the bound on the calls of the image, is the theorem above.
 /-- **Composition for single-stage games**, the advantage part of Ristenpart et al., Theorem 3.1. -/
 theorem realProb_le_romProb_add
     -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
@@ -389,11 +390,8 @@ theorem realProb_le_romProb_add
       AsksOnce S ∧
       -- A game costs at most `N`; its adversary calls the permutation, its procedures the hash.
       ∀ (game : OracleComp (GameSpec A Msg Dg) Bool) (N : ℕ), WithinCost hashCost game N →
-        -- It wins in the real world at most `ε N` more often than its image.
+        -- It wins at most `ε N` more often than its image, which runs `S` for the permutation.
         realProb H game ≤ romProb (romGame S s₀ game) + ε N := by
-  -- The image runs the adversary with the simulator in place of the permutation.
-  --
-  -- The other part of Theorem 3.1, the bound on the calls of the image, is the theorem above.
   obtain ⟨σ, s₀, S, hS, hgame⟩ := h
   exact ⟨σ, s₀, S, hS, fun game N hN => (hgame game N hN).1⟩
 

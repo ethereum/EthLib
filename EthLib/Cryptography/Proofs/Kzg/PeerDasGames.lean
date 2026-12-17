@@ -301,7 +301,7 @@ def decodePoint (b : Bytes48) : G1 :=
   | .ok P => P
   | .error _ => G1.zero
 
-/-- Two accepted openings for one commitment have scalars that one equation relates. -/
+/-- An accepted opening of a commitment that represents `c` satisfies the cell equation with `c`. -/
 theorem CellOpening.Verifies.valid₂
     -- A setup that is well formed for the secret `τ`.
     {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
@@ -324,8 +324,8 @@ theorem CellOpening.Verifies.valid₂
       -- Then `c - I(τ) = w (τ^64 - h^64)`, with `I` the coset interpolant of `e` and `h` the shift.
       c - (cellInterpolant o.cellIndex e).eval τ =
         w * (τ ^ FIELD_ELEMENTS_PER_CELL - cellShift o.cellIndex ^ FIELD_ELEMENTS_PER_CELL) := by
-  -- The commitment decodes to one point, so its scalar is `c` for every opening.
   obtain ⟨hci, e, C', c', P, w, he, hC', hc', hP, hw, hv⟩ := h.valid hs
+  -- The commitment decodes to one point, so its scalar is `c` for every opening.
   rw [hC] at hC'
   cases hC'
   rw [hc.unique hc'] at ⊢

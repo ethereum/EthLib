@@ -807,12 +807,6 @@ theorem exists_blobInput_adversary_prEvent_root_eq
         -- It has probability `1 / r`, the bound `(0 + 1) (2 - 1) / r` at `q = 0` and `n = 2`.
         1 / Fr.modulus := by
   -- The adversary outputs two all-zero blobs, with `[1]_1` as commitment and `[0]_1` as proof.
-  --
-  -- With each scalar the scalar of its bytes, each entry has the error `1 - 0 - 0 = 1`.
-  --
-  -- So the error polynomial is `1 + X`, which is not zero and has the root `-1`.
-  --
-  -- The batch challenge is uniform, so it hits that root with probability `1 / r`.
   obtain ⟨Cg, hCg, hrCg⟩ := validateKzgG1Point_compressG1 G1.represents_generator
   obtain ⟨Cz, hCz, hrCz⟩ := validateKzgG1Point_compressG1 (G1.represents_mul_generator 0)
   let y : BlobBatchInput :=

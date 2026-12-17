@@ -227,7 +227,6 @@ theorem batchCodeBinding_cases
         (openingsInput p.1).toCellBatch.errorPoly τ scalarOf scalarOf ≠ 0 ∧
         -- The challenge is a root of that polynomial.
         ((openingsInput p.1).toCellBatch.errorPoly τ scalarOf scalarOf).eval p.2 = 0) := by
-  -- The cell indices of the batch are distinct and below 128, so there are at most 128 cells.
   obtain ⟨⟨com, os⟩, r⟩ := p
   obtain ⟨hnd, ⟨⟨b, hb⟩, hr⟩, hno⟩ := hw
   by_cases hz : (openingsInput (com, os)).toCellBatch.errorPoly τ scalarOf scalarOf = 0
@@ -244,7 +243,7 @@ theorem batchCodeBinding_cases
     · exact Or.inr (Or.inl h)
   · refine Or.inr (Or.inr ⟨?_, hz, hr⟩)
     obtain ⟨-, -, -, hci, -⟩ := verifyCellKzgProofBatch_eq_ok hb
-    -- The cell indices are distinct and below 128.
+    -- The cell indices are distinct and below 128, so there are at most 128 cells.
     have hsub : (os.map (·.cellIndex)).toFinset ⊆ Finset.range CELLS_PER_EXT_BLOB := by
       intro j hj
       obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hj)

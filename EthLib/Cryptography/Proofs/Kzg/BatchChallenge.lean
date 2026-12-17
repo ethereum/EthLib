@@ -146,7 +146,7 @@ theorem prEvent_batchErrorPoly_root_le
         -- Its challenge is a root of that polynomial.
         (batchErrorPoly τ (c p.1) (p.1.ys[·]!) (w p.1) (p.1.zs[·]!)
           p.1.commitments.size).eval p.2 = 0] ≤
-      -- The probability is at most `(q + 1) (n - 1) / r`.
+      -- The probability is at most `(q + 1) (n - 1) / r`, for `r` the order of `Fr`.
       (q + 1) * ((n - 1 : Nat) / Fr.modulus) :=
   prEvent_batchRomRoot_le
     (fun x => batchErrorPoly τ (c x) (x.ys[·]!) (w x) (x.zs[·]!) x.commitments.size)

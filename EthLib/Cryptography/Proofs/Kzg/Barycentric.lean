@@ -86,7 +86,6 @@ theorem evaluatePolynomialInEvaluationFormAux_slowPath
       (z ^ (Fr.ofNat polynomial.size) - Fr.one) *
       -- It is divided by `W`.
       (Fr.ofNat polynomial.size).inverse := by
-  -- This is the formula of the evaluation's docstring, and it mirrors the fast path.
   rw [evaluatePolynomialInEvaluationFormAux_of_idxOf?_none _ _ _ hsize h,
     barycentricSumInvAux_eq _ _ _ z _ 0 _
       (fun k _ hk => getElem!_batchInverse_zip_denominators _ domain z k hsize (by omega)),

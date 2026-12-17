@@ -1025,8 +1025,8 @@ theorem computeCellsAndKzgProofs_blob_spec
       -- The proof of the cell is the compressed commitment to the quotient.
       (fk20CellsAndProofs setup polynomialCoeff).2[cellIndex]! =
         ⟨compressG1 (Bls.G1.msm (setup.g1Monomial.toArray.extract 0 quotient.size) quotient)⟩ := by
-  -- A decoded blob gives a polynomial with 4096 coefficients.
   intro polynomialCoeff
+  -- A decoded blob gives a polynomial with 4096 coefficients.
   have hp_sz : polynomialCoeff.size = FIELD_ELEMENTS_PER_BLOB := by
     rw [size_polynomialEvalToCoeff, size_blobToPolynomial blob poly hblob]
   exact fk20CellsAndProofs_eq_perCellSpec

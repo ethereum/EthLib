@@ -568,7 +568,7 @@ theorem prEvent_cellErrorPoly_root_le
         -- Its challenge is a root of that polynomial.
         (cellErrorPoly τ (c p.1) (w p.1) p.1.commitmentIndices p.1.cellIndices
           p.1.cosetsEvals).eval p.2 = 0] ≤
-      -- The probability is at most `(q + 1) (n - 1) / r`.
+      -- The probability is at most `(q + 1) (n - 1) / r`, for `r` the order of `Fr`.
       (q + 1) * ((n - 1 : Nat) / Fr.modulus) :=
   prEvent_batchRomRoot_le
     (fun x => cellErrorPoly τ (c x) (w x) x.commitmentIndices x.cellIndices x.cosetsEvals)
