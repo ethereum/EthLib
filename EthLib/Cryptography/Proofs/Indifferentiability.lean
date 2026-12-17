@@ -40,8 +40,11 @@ A game asks two oracles, the hash and the permutation in both directions, and re
 /-- The oracles of the ideal world: coins and the random oracle of messages. -/
 abbrev RomSpec (Msg Dg : Type) := unifSpec + (Msg →ₒ Dg)
 
+/-- The oracles of a game on the primitive `P`: coins, the primitive, and the hash. -/
+abbrev PrimGameSpec {κ : Type} (P : OracleSpec κ) (Msg Dg : Type) := (unifSpec + P) + (Msg →ₒ Dg)
+
 /-- The oracles of a game: coins, the permutation in both directions, and the hash. -/
-abbrev GameSpec (A Msg Dg : Type) := (unifSpec + PermSpec A) + (Msg →ₒ Dg)
+abbrev GameSpec (A Msg Dg : Type) := PrimGameSpec (PermSpec A) Msg Dg
 
 /-- The real world: the permutation `π` in both directions, and the hash `H` built on `π`. -/
 def realImpl (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
@@ -50,20 +53,22 @@ def realImpl (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
 
 /-- The ideal world: coins and hash calls go to the random oracle.
 
-The simulator answers the permutation. -/
-def idealImpl (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))) :
-    QueryImpl (GameSpec A Msg Dg) (StateT σ (OracleComp (RomSpec Msg Dg)))
+The simulator answers the primitive, here the permutation. -/
+def idealImpl {κ : Type} {P : OracleSpec κ}
+    (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))) :
+    QueryImpl (PrimGameSpec P Msg Dg) (StateT σ (OracleComp (RomSpec Msg Dg)))
   | .inl (.inl n) =>
     (liftM ((RomSpec Msg Dg).query (.inl n)) : OracleComp (RomSpec Msg Dg) (Fin (n + 1)))
   -- The simulator keeps a state, flips coins and asks the random oracle, but sees no hash call.
   | .inl (.inr q) => S q
   | .inr m => (liftM ((RomSpec Msg Dg).query (.inr m)) : OracleComp (RomSpec Msg Dg) Dg)
 
-/-- The game in the random-oracle model whose permutation calls the simulator answers.
+/-- The game in the random-oracle model whose primitive calls the simulator answers.
 
 The simulator starts in the state `s₀`. -/
-def romGame (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))) (s₀ : σ)
-    (game : OracleComp (GameSpec A Msg Dg) Bool) : OracleComp (RomSpec Msg Dg) Bool :=
+def romGame {κ : Type} {P : OracleSpec κ}
+    (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))) (s₀ : σ)
+    (game : OracleComp (PrimGameSpec P Msg Dg) Bool) : OracleComp (RomSpec Msg Dg) Bool :=
   (simulateQ (idealImpl S) game).run' s₀
 
 /-- The chance that a game returns `true` in the real world. -/
@@ -117,8 +122,8 @@ The simulator of Bertoni et al., §4.3, Algorithm 3, asks its oracle at most onc
 Their oracle returns outputs of any length; here each query has a fixed output type.
 
 A version of their simulator that draws the other output bits itself is such a simulator. -/
-def AsksOnce {ι : Type} {ro : OracleSpec ι}
-    (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (unifSpec + ro)))) : Prop :=
+def AsksOnce {κ : Type} {P : OracleSpec κ} {ι : Type} {ro : OracleSpec ι}
+    (S : QueryImpl P (StateT σ (OracleComp (unifSpec + ro)))) : Prop :=
   ∀ t s, IsQueryBoundP ((S t).run s) (·.isRight = true) 1
 
 /-- **Indifferentiability from a random oracle, with bound `ε` on the cost.**

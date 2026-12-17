@@ -13211,6 +13211,8 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Consensus/Proofs/Gossip/`
 - `EthLib/Consensus/Proofs/LightClient/`
 - `EthLib/Consensus/Proofs/SigningRandomOracle.lean`
+- `EthLib/Cryptography/Proofs/AdmissibleEncoding.lean`
+- `EthLib/Cryptography/Proofs/AdmissibleHash.lean`
 - `EthLib/Cryptography/Proofs/Aes/`
 - `EthLib/Cryptography/Proofs/BadOnBudget.lean`
 - `EthLib/Cryptography/Proofs/BadOnGrowth.lean`

@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an admissible encoding `F : S → R` after a random oracle onto `S` gives a hash indifferentiable from a random oracle onto `R` ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM), part of [#6534](https://github.com/ethereum/EthLib/issues/6534)).
+  `Cryptography/Proofs/AdmissibleEncoding.lean` (new) holds the admissible and generalized admissible encodings of Brier et al., Definitions 4 and 6, with the distance of VCVio.
+  `IsAdmissible.isGenAdmissible` is their Lemma 3, `IsGenAdmissible.comp` their Lemma 12, and `discreteTVDist_map_addMonoidHom` the regularity part of their Lemma 13.
+  `isGenAdmissible_uniformPreimageSampler` gives a surjective encoding with the sampler of uniform preimages, at its distance from regular.
+  `Cryptography/Proofs/AdmissibleHash.lean` (new) states the worlds and `IndifferentiableRo`, and `IsGenAdmissible.indifferentiableRo` proves their Theorem 1 with the bound `q ε` for `q` calls.
+  `idealImpl`, `romGame` and `AsksOnce` (`Cryptography/Proofs/Indifferentiability.lean`) now take any primitive in place of the permutation, through `PrimGameSpec` (new); their uses do not change.
+
 - In Lean, the deposit contract of the execution chain, and the theorem that its deposit root is the SSZ root of the list of the deposit data ([#6553](https://github.com/ethereum/EthLib/pull/6553)).
   `Consensus/DepositContract.lean` (new) gives the storage of the contract, the checks and the event of a deposit, the climb of a new leaf through the stored nodes, and the deposit root.
   `DepositContract.exists_foldlM_pushLeaf_empty_eq_ok`, `DepositContract.mixInCount_rootFrom_eq_getDepositRoot` and `DepositContract.getRoot_eq_getDepositRoot` (new, `Consensus/Proofs/DepositContract/Tree.lean`) show that the stored nodes climb to the Merkle root of the leaves, that the deposit root mixes in the count as SSZ does, and that it is the deposit root of the tree that a node builds from the same leaves.
