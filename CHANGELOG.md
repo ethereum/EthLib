@@ -17,6 +17,8 @@ Not yet released.
   `verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (new, same file) state that two accepted climbs of one place open one block hash, or a search names a SHA-256 collision.
   `verifyProofObject_accumulator_binding`, `verifyProofObject_historicalRoots_binding`, `verifyProofObject_summaries_binding` and `verifyE2hsSummaries_binding` (new, same file) state it for each proof type, and `accumulatorProofIndex_gindex` ties the accumulator climb to the hash of the record.
   `verifyE2hsProof_eq_ok_iff`, `verifyEreProof_genesis_eq_ok_iff` and `blockSummaryRootAt_eq_ok_iff` (new, same file) state the checks of e2hs and ere blocks, and where a block summary root is read.
+  `verifyAccumulatorProof_eq_ok_iff`, `verifyBeaconProof_eq_ok_iff`, `verifyProofObject_summaries_eq_ok_iff` and `checkEpochRoot_eq_ok_iff` (new, same file) state each other check as its conditions, `verifyEreProof_none` and `verifyEreProof_typed` rewrite the check of an ere block, and `HeaderProofError.code_injective` keeps the error codes distinct.
+  `bind_eq_ok_iff` (new, `Base/Proofs/Except.lean`) splits a sequence of two steps that succeeds.
   `executionProofGindex_eq`, its Deneb and Gloas forms, and the two theorems of the period roots (new, `Engine/Proofs/HeaderProofGindex.lean`) tie the nodes that the proofs open to the beacon containers.
   `BranchCollision` (new, `Serialization/Proofs/Ssz/Merkle/Branch.lean`) names the collision that the search over two climbs returns, and `isValidMerkleBranch_findBranchCollision` now states its result with it.
   `headerTimestamp` (new, `Execution/Network/Blocks.lean`) reads the timestamp of a header.

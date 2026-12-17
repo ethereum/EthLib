@@ -189,7 +189,9 @@ inductive HeaderProofError where
   | noFork (number timestamp : Nat)
   /-- The proof is of the type `actual`, while the fork of the header asks for `expected`. -/
   | proofType (expected actual : ProofType)
-  /-- The file format has no form of the proof that the fork of the header asks for. -/
+  /-- The file format has no form of the proof that the fork of the header asks for.
+
+  An example is the proof of a Gloas header in an e2hs file. -/
   | unsupported (expected : ProofType)
   /-- The block holds no proof. -/
   | noProof

@@ -54,6 +54,11 @@ theorem bind_eq_error {ε α β : Type} {x : Except ε α} {g : α → Except ε
     (h : x >>= g = .error e) : x = .error e ∨ ∃ a, x = .ok a ∧ g a = .error e :=
   bind_eq_error_iff.mp h
 
+/-- Two steps in sequence succeed exactly when the first gives a value that the second accepts. -/
+theorem bind_eq_ok_iff {ε α β : Type} {x : Except ε α} {g : α → Except ε β} {y : β} :
+    x >>= g = .ok y ↔ ∃ a, x = .ok a ∧ g a = .ok y := by
+  cases x <;> simp [bind, Except.bind]
+
 /-- A check followed by a step succeeds exactly when the check passes and the step succeeds. -/
 theorem bind_unit_ok_iff {ε β : Type} {x : Except ε Unit} {g : Unit → Except ε β} {y : β} :
     x >>= g = .ok y ↔ x = .ok () ∧ g () = .ok y := by

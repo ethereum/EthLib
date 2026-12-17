@@ -5,6 +5,7 @@ public import EthLib.Serialization.Proofs.Ssz.Merkle.Branch
 public import EthLib.Serialization.Proofs.Ssz.Type.PathSteps
 public import EthLib.Serialization.Proofs.Ssz.Merkle.MultiproofPositions
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Base.Proofs.Except
 
 /-!
 # Proofs: the header proofs of history files
@@ -155,13 +156,6 @@ theorem verifyHeaderProof_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots
       exact ⟨fun h => ⟨_, _, ⟨rfl, rfl⟩, h⟩, fun ⟨_, _, ⟨hb, hn⟩, h⟩ => hb ▸ hn ▸ h⟩
     · simp [same, Ne.symm same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A bind that returns unit has a first step that returns a value, which the rest accepts. -/
-private theorem bind_eq_ok_unit {ε α : Type} {x : Except ε α} {f : α → Except ε Unit}
-    (h : x >>= f = .ok ()) : ∃ a, x = .ok a ∧ f a = .ok () := by
-  cases x with
-  | error e => simp [bind, Except.bind] at h
-  | ok a => exact ⟨a, rfl, h⟩
-
 /-- Two accumulator proofs that pass for one block number open one block hash.
 
 Otherwise the search over their climbs names a SHA-256 collision. -/
@@ -204,8 +198,8 @@ theorem verifyProofObject_historicalRoots_binding {roots : HistoryRoots}
   have two := second
   simp only [verifyProofObject, decoded, otherDecoded, Except.mapError, bind, Except.bind]
     at one two
-  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_unit one
-  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_unit two
+  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_iff.mp one
+  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_iff.mp two
   rw [← sameSlot] at hroot' two
   rw [hroot] at hroot'
   cases hroot'
@@ -226,8 +220,8 @@ theorem verifySummariesProof_binding {roots : HistoryRoots} {gindex : Nat}
         (2 ^ HISTORICAL_SUMMARIES_PROOF_DEPTH + proof.slot.toNat % SLOTS_PER_HISTORICAL_ROOT)
         proof.beaconBlockRoot otherProof.beaconBlockRoot proof.beaconBlockProof.toList
         otherProof.beaconBlockProof.toList := by
-  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_unit first
-  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_unit second
+  obtain ⟨trusted, hroot, one⟩ := bind_eq_ok_iff.mp first
+  obtain ⟨trusted', hroot', two⟩ := bind_eq_ok_iff.mp second
   rw [← sameSlot] at hroot' two
   rw [hroot] at hroot'
   cases hroot'
@@ -269,7 +263,7 @@ private theorem verifyE2hsSummaries_ok {roots : HistoryRoots} {gindex : Nat} {bl
         HISTORICAL_SUMMARIES_PROOF_DEPTH trusted = .ok () := by
   simp only [verifyE2hsSummaries, decoded, Except.mapError, bind, Except.bind] at h
   split at h
-  · exact bind_eq_ok_unit h
+  · exact bind_eq_ok_iff.mp h
   · simp at h
 
 /-- Two e2hs summaries proofs of one node that pass for one slot open one block hash.
@@ -393,12 +387,16 @@ theorem verifyProofObject_summaries_binding {roots : HistoryRoots} {blockHash ot
   cases hq
   exact verifySummariesProof_binding named sameSlot one two
 
-/-- An ere block without a proof is not tied to the chain. -/
+/-- An ere block without a proof is not tied to the chain.
+
+It serves as a rewrite rule for the check of a block. -/
 theorem verifyEreProof_none {config : ChainConfig} {roots : HistoryRoots} {header : ByteArray} :
     verifyEreProof config roots header none = .error .noProof := by
   rfl
 
-/-- A typed proof of an ere block is checked as a typed proof of its header. -/
+/-- A typed proof of an ere block is checked as a typed proof of its header.
+
+It serves as a rewrite rule for the check of a block. -/
 theorem verifyEreProof_typed {config : ChainConfig} {roots : HistoryRoots} {header : ByteArray}
     {proofType : ProofType} {object : ByteArray} :
     verifyEreProof config roots header (some (.typed proofType object)) =

@@ -4996,12 +4996,15 @@ From Gloas, the leaf is the parent block hash of the bid of the next beacon bloc
 The binding theorems of `verifyProofObject` and `verifyE2hsSummaries` (same file) carry this to each proof type: two proof objects of one type that pass for one block number, or for one slot from the Merge, open one block hash, or a search names a collision.
 `accumulatorProofIndex_gindex` ties the place of the accumulator climb to the hash field of the record of the block.
 These theorems show that two proofs that pass agree; they do not show that the honest proof of a canonical block passes.
-That needs the node of the block hash in a real beacon block to be the hash of its payload, which `nodeRoot_executionBlockHash` (`Consensus/Proofs/LightClient/Execution.lean`) shows from Capella, and not yet for Bellatrix.
+That needs the node of the block hash in a real beacon block to be the hash of its payload, which `nodeRoot_executionBlockHash` (`Consensus/Proofs/LightClient/Execution.lean`) shows for the node of the body from Capella until Gloas, `BeaconBlockBody.nodeRoot_parentBlockHash` (same file) from Gloas, and nothing yet for Bellatrix.
 The Python suite checks it on the published mainnet e2hs file of era 0 and on the pinned Portal vectors.
+The test of the proof from the historical roots computes its one root from the pinned historical batch, and no vector yet holds a proof from Gloas.
 
 Each proof type fixes the node of the block hash in the beacon block of its fork, but the slot of the proof is not checked against that fork.
 A slot of another fork names a node that holds another field there, such as a fixed zero subtree or a deposit.
-A proof that passes at such a slot needs a header whose Keccak-256 hash is that node, which EthLib assumes infeasible.
+A proof that passes at such a slot needs a header whose Keccak-256 hash is that node.
+When the node lies below a leaf chunk, it needs a SHA-256 preimage of that chunk instead.
+EthLib assumes both infeasible.
 The verifier also must pass every historical root: with one root missing, each summary is read one period off, so the proofs from Capella fail.
 
 The generalized index of the leaf in a beacon block is a number in EthLib, since the execution layer does not import the beacon containers.
