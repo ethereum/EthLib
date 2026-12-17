@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the builder exit contract of EIP-8282 does what its EIP describes, from Shapella (fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
+- In Lean, the builder exit contract of EIP-8282 does what its EIP describes, from Shapella ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
   `Execution/Proofs/Blocks/SystemCall/BuilderExits.lean` (new) holds its 458 bytes of code, as the reference implementation of the EIP pins them.
   `spec_getFee` gives the fee, which counts the requests of the block so far above the target of 2, or the revert.
   `spec_add` and `spec_add_covered` add a request of the caller and a public key of 48 bytes, under each gas meter.
@@ -4868,7 +4868,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the shared pieces of the request contracts take the offset of their bytes in the code, so the builder contracts of EIP-8282 reuse them (fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
+- In Lean, the shared pieces of the request contracts take the offset of their bytes in the code, so the builder contracts of EIP-8282 reuse them ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
   `FeeLoopCode` and `AddPathCode` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`, `AddPath.lean`) take the offset `o` as an argument, which is 0 for the EIP-7002 and EIP-7251 contracts.
   `RequestContract` has a field `after` for the storage after the system call, which defaults to the rule of EIP-7002.
   `RequestContract.spec_dequeue` (`DequeueTail.lean`) takes the check of the caller as `SystemJumpCode c.code 1 system` (`RequestQueue.lean`), in place of the address of the revert.
