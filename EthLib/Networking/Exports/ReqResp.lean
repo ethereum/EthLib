@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Exports.PyValue
 public import EthLib.Networking.ReqResp.Encoding
+public import EthLib.Networking.ReqResp.Stream
 
 /-!
 # `Exports.ReqResp`
@@ -21,7 +22,7 @@ public section
 
 namespace EthLib.Networking.ReqResp.Exports
 
-open EthLib.Exports (ExportError Result PyValue pyExport toResult)
+open EthLib.Exports (ExportError Result PyValue pyExport toPy toResult)
 
 
 /-- A message for a rejection, phrased for someone reading a Python traceback. -/
@@ -37,6 +38,7 @@ def message : ReqRespError → String
   | .contextTruncated needed available =>
     s!"response chunk has {available} context bytes, not the {needed} of the method"
   | .trailingBytes count => s!"{count} bytes follow the last chunk of the payload"
+  | .unexpectedRequestBytes count => s!"request without content carries {count} bytes"
 
 /-- A rejection reaches Python with its code, and its message names the fault. -/
 instance : ExportError ReqRespError where
@@ -89,5 +91,65 @@ It does not check that the context bytes or the payload fit the code. -/
 @[export eth_reqresp_encode_response_chunk]
 def encodeResponseChunkExport (code : UInt8) (context payload : ByteArray) : Result ByteArray :=
   pure (encodeResponseChunk ⟨.ofByte code, context, payload⟩)
+
+/-! ## Streams and requests -/
+
+/-- The tuple of a response chunk: its code, its context bytes and its payload. -/
+def chunkTuple (chunk : ResponseChunk) : UInt8 × ByteArray × ByteArray :=
+  (chunk.code.toByte, chunk.context, chunk.payload)
+
+/-- Why reading stopped, as Python receives it.
+
+It is a name, the error of an invalid chunk, or the pair of an error code and its message.
+
+That message is its bytes, or the error of a message that fails validation. -/
+def streamEndOf {ε : Type} [ExportError ε] : StreamEnd ε → PyValue
+  | .endOfStream => toPy "end_of_stream"
+  | .requestedCount => toPy "requested_count"
+  | .invalidChunk e => .failure (ExportError.code e, ExportError.message e)
+  | .errorCode code message => toPy (code.toByte, toResult none message)
+
+/-- The successful chunks read from a response stream, and why reading stopped. -/
+def readResponseStreamOf (args : UInt64 × UInt64 × UInt64 × UInt64 × Nat × ByteArray) :
+    Result (List (UInt8 × ByteArray × ByteArray) × PyValue) := do
+  let (maxPayloadSize, contextBytes, typeMin, typeBound, maxChunks, bs) := args
+  -- Every successful chunk has the same bounds, whatever its context bytes.
+  let read := readResponseStream id maxPayloadSize contextBytes.toNat
+    (fun _ => pure (typeMin, typeBound)) maxChunks bs
+  return (read.chunks.map chunkTuple, streamEndOf read.stop)
+
+/-- The successful chunks read from a response stream, and why reading stopped.
+
+The arguments are the payload cap, the number of context bytes and the bounds of every success.
+
+Then come the most chunks that the requester asked for, and the bytes of the stream.
+
+The reason is a name, the error of an invalid chunk, or an error code with its message.
+-/
+@[export eth_reqresp_read_response_stream]
+def readResponseStreamExport (args : PyValue) : Result PyValue :=
+  pyExport readResponseStreamOf args
+
+/-- The SSZ bytes of a request within the header and length rules, or its error and error chunk. -/
+def handleRequestOf (args : UInt64 × Option (UInt64 × UInt64) × ByteArray) :
+    Result (Result ByteArray × Option (UInt8 × ByteArray × ByteArray)) := do
+  let (maxPayloadSize, bounds, bs) := args
+  match handleRequest maxPayloadSize bounds bs with
+  | .payload ssz => return (pure ssz, none)
+  -- An invalid request is answered with the error chunk of code 1, InvalidRequest.
+  | .respondInError e =>
+    return (toResult none (.error e : Except ReqRespError ByteArray),
+      some (chunkTuple invalidRequestChunk))
+
+/-- The SSZ bytes of a request within the header and length rules, or its error and error chunk.
+
+The caller still deserializes those bytes, and answers in error if that fails.
+
+The arguments are the payload cap, the bounds of the request payload and the bytes of the request.
+
+The bounds are `None` for a protocol without request content, which takes no bytes. -/
+@[export eth_reqresp_handle_request]
+def handleRequestExport (args : PyValue) : Result PyValue :=
+  pyExport handleRequestOf args
 
 end EthLib.Networking.ReqResp.Exports

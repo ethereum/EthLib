@@ -60,6 +60,23 @@ inductive ResponseChunkError where
   | chunk (error : ReqRespError)
   deriving Repr, DecidableEq
 
+/-- The fork that the digest in these context bytes names, or else the fork of the exchange.
+
+It fails when no epoch, or only the far future epoch, has the digest. -/
+def contextFork (config : Config) (genesisValidatorsRoot : Root) (fork : Fork) (id : ProtocolId)
+    (context : ByteArray) : Except ResponseChunkError Fork :=
+  match context.data.toList with
+  -- The digest is the four context bytes of a protocol that sends one.
+  | d0 :: d1 :: d2 :: d3 :: _ =>
+    if id.sendsDigest then
+      -- The fork of the first epoch with the digest, below the far future epoch.
+      (forkOfScheduledDigest config genesisValidatorsRoot #v[d0, d1, d2, d3]).mapError .bounds
+    else pure fork
+  -- Context bytes too short to hold a digest keep the fork of the exchange.
+  --
+  -- The chunk decoder then rejects a success of a protocol that sends a digest.
+  | _ => pure fork
+
 /-- The fork of a chunk, from its bytes and the fork of the exchange.
 
 A successful chunk of a protocol that sends a digest has the fork of the first epoch with it.
@@ -70,19 +87,26 @@ Any other chunk has the fork of the exchange. -/
 def responseChunkFork (config : Config) (genesisValidatorsRoot : Root) (fork : Fork)
     (id : ProtocolId) (bs : ByteArray) : Except ResponseChunkError Fork :=
   match bs.data.toList with
-  -- The code is one byte, and the digest, when the chunk has one, the next four.
-  | b :: d₀ :: d₁ :: d₂ :: d₃ :: _ =>
-    -- A digest follows the code only on a success of a protocol that sends one.
-    --
+  -- The code is one byte, and the context bytes of the protocol follow it on a success.
+  | b :: rest =>
+    if ResponseCode.ofByte b = .success then
+      contextFork config genesisValidatorsRoot fork id ⟨(rest.take id.contextBytes).toArray⟩
     -- An error chunk sends no context bytes.
-    if ResponseCode.ofByte b = .success ∧ id.sendsDigest then
-      -- The fork of the first epoch with the digest, below the far future epoch.
-      (forkOfScheduledDigest config genesisValidatorsRoot #v[d₀, d₁, d₂, d₃]).mapError .bounds
     else pure fork
-  -- A chunk too short to hold a digest keeps the fork of the exchange.
-  --
-  -- The chunk decoder then rejects a success of a protocol that sends a digest.
-  | _ => pure fork
+  | [] => pure fork
+
+/-- The bounds of the payload of a successful chunk at its fork.
+
+That fork must be at or after the first fork of the protocol. -/
+def forkChunkBounds (preset : Preset) (config : Config) (id : ProtocolId) (chunkFork : Fork) :
+    Except ResponseChunkError (UInt64 × UInt64) := do
+  -- A digest of a fork before the first one of the protocol names no type.
+  unless id.protocol.firstChunkFork ≤ chunkFork do
+    throw (.bounds (.notAtFork id.toString chunkFork))
+  -- Each version that a fork defines has a response type, so this case does not occur.
+  let some bounds := responseBounds preset config chunkFork id
+    | throw (.bounds (.notAtFork id.toString chunkFork))
+  return bounds
 
 /-- One response chunk of a protocol version, with the fork that selects the type of its payload.
 
@@ -96,12 +120,8 @@ def decodeChunkAtFork (preset : Preset) (config : Config) (genesisValidatorsRoot
   -- The fork of the exchange defines the protocol version.
   unless (protocolIds fork).contains id do throw (.bounds (.notAtFork id.toString fork))
   let chunkFork ← responseChunkFork config genesisValidatorsRoot fork id bs
-  -- A digest of a fork before the first one of the protocol names no type.
-  unless id.protocol.firstChunkFork ≤ chunkFork do
-    throw (.bounds (.notAtFork id.toString chunkFork))
-  -- Each version that a fork defines has a response type, so this case does not occur.
-  let some (low, high) := responseBounds preset config chunkFork id
-    | throw (.bounds (.notAtFork id.toString chunkFork))
+  -- The bounds of the type of that fork.
+  let (low, high) ← forkChunkBounds preset config id chunkFork
   -- The code, the context bytes of the protocol, then a payload within the bounds of the fork.
   let chunk ←
     (decodeResponseChunk config.MAX_PAYLOAD_SIZE id.contextBytes low high bs).mapError .chunk

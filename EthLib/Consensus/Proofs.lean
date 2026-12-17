@@ -282,11 +282,13 @@ public import EthLib.Consensus.Proofs.Models.ForkChoice.LmdGhost
 public import EthLib.Consensus.Proofs.Models.ForkChoice.PayloadTree
 public import EthLib.Consensus.Proofs.ReqResp.Bounds
 public import EthLib.Consensus.Proofs.ReqResp.Chunk
+public import EthLib.Consensus.Proofs.ReqResp.Concurrency
 public import EthLib.Consensus.Proofs.ReqResp.Handshake
 public import EthLib.Consensus.Proofs.ReqResp.Messages
 public import EthLib.Consensus.Proofs.ReqResp.ResponseBounds
 public import EthLib.Consensus.Proofs.ReqResp.ResponseReads
 public import EthLib.Consensus.Proofs.ReqResp.Serving
+public import EthLib.Consensus.Proofs.ReqResp.Stream
 public import EthLib.Consensus.Proofs.ReqResp.Validity
 public import EthLib.Consensus.Proofs.Shuffle
 public import EthLib.Consensus.Proofs.Slasher

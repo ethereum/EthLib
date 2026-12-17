@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1471 | 88 |
-| altair | 1490 | 89 |
-| bellatrix | 1499 | 89 |
-| shapella | 1509 | 89 |
-| dencun | 1522 | 89 |
-| pectra | 1547 | 89 |
-| fusaka | 1554 | 89 |
-| glamsterdam | 1671 | 94 |
-| hegota | 1655 | 93 |
+| phase0 | 1477 | 91 |
+| altair | 1496 | 92 |
+| bellatrix | 1505 | 92 |
+| shapella | 1515 | 92 |
+| dencun | 1528 | 92 |
+| pectra | 1553 | 92 |
+| fusaka | 1560 | 92 |
+| glamsterdam | 1677 | 97 |
+| hegota | 1661 | 96 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -5131,6 +5131,78 @@ The source adds that a node that serves all blocks of the retention period of si
 For a node that lacks blocks of that period the source sets no rule, and EthLib gives the slot of its earliest block.
 `le_advertisedEarliestSlot` shows that a node never gives a slot below its earliest block, and `serveBlocksByRange_of_advertised` that a request from the slot it gives never gets ResourceUnavailable.
 `advertisedEarliestSlot_of_le` shows that a node that serves all sidecars of the period gives the slot of its earliest block.
+
+### The response stream of req/resp
+
+A response of a req/resp protocol is zero or more response chunks, written one after the other on one stream.
+A request is one payload on its own stream, or no bytes at all for a protocol without request content, such as GetMetaData.
+`Networking/ReqResp/Stream.lean` reads such a stream, after the sections Req/Resp interaction and SSZ-snappy encoding strategy of the phase 0 networking specification of the consensus layer.
+
+`readPayload` reads the payload at the front of a stream and returns the bytes after it.
+It checks the length prefix with `readPayloadHeader`, as the decoder of a payload alone does.
+The text says that a reader must not read more than `max_compressed_len(n)` bytes after the length prefix `n`.
+So the reader reads the framed stream from those bytes alone: a chunk of the framing format that runs past them is cut, and the reader rejects it as a framing error or a length mismatch.
+`readPayload_encode_append` (`Networking/Proofs/ReqResp/Stream.lean`) shows that its result depends only on the prefix and those bytes, and that it leaves every byte after them unread.
+The decoder of a payload alone instead counts every byte after the prefix, and rejects a longer payload with `compressedTooLong`, so the two report different errors for such a payload.
+`readPayload_eq_ok_iff` shows that they accept the same payloads: the reader reads a payload at the front of a stream exactly when its bytes decode alone, and leaves the rest.
+
+`readSuccessChunk` reads the successful chunk whose bytes follow its code, with the checks of `decodeResponseChunk`, which reads a chunk alone.
+From Altair the context bytes of a successful chunk can select the SSZ type of its payload, and the text says that the length prefix must be checked against the bounds of that type before the payload is read.
+So the reader takes the bounds of a successful chunk as a function of its context bytes, which may also reject them.
+`readSuccessChunk_eq_ok_iff` shows that the reader reads a successful chunk at the front of a stream exactly when its bytes, after the code, decode alone, at the bounds that its context bytes select.
+
+`readResponseStream` takes the payload cap, the number of context bytes, that function and the most chunks requested.
+It returns the successful chunks read, with the reason why reading stopped.
+The text lists four reasons for a requester to stop: an error code, the end of the stream, a chunk that fails validation, and the number of chunks requested.
+It says that the requester SHOULD read until one of them, and EthLib reads that as the rule.
+The error result alone is a reason, and reading its payload is optional, so the reason keeps the code with the error message, or with the error of a message that fails validation.
+An error chunk counts against the requested number, so with no chunk requested the reader stops before any chunk, even an error chunk.
+The reader reads no byte after an error code and its message, so it does not check that the responder sent nothing more, which the text forbids.
+The text also says that bytes after the `n` SSZ bytes of a payload are invalid.
+In a stream of several chunks the byte after a payload starts the next chunk, so the reader reads it as a response code.
+So a chunk of the framing format after a payload, such as padding, whose first byte is 254, reads as error code 254, not as an invalid chunk; a caller should not take such a code for an honest one.
+On an invalid chunk the reader keeps the chunks before it and returns the error; the text says that the requester must ignore the response, and the caller decides what to keep.
+When the requester has read its count and the stream has ended, the reason is the end of the stream; it is the count only when bytes remain unread.
+Four theorems characterize each reason.
+`readResponseStream_eq_endOfStream_iff` shows that the reader stops at the end of the stream exactly when the stream is a run of successful chunks that each decode alone, at most as many as requested.
+`readResponseStream_eq_requestedCount_iff` shows that it stops at the count exactly when it read that many such chunks and bytes remain.
+`readResponseStream_eq_invalidChunk_iff` shows that it stops at an invalid chunk exactly when a success code follows such a run, the chunk after that code fails to read, and the run has fewer chunks than requested.
+`readResponseStream_eq_errorCode_iff` shows that it stops at an error code exactly when a byte with that code follows such a run, with fewer chunks than requested, and with the message that the reader reads after it.
+`exists_parts_readResponseStream` shows that every read is such a run then the bytes after it, `code_eq_success_of_mem_readResponseStream` that every chunk read is a success, and `length_readResponseStream_le` that a read returns at most the requested number of chunks.
+`readResponseStream_encodeResponseChunk` shows that successful chunks of the encoder, one after the other, read back as those chunks.
+
+`readResponseStreamAtFork` (`Consensus/ReqResp/Stream.lean`) is the reader of the consensus layer.
+It takes the fork of the exchange, which must define the protocol version, and reads each successful chunk at the bounds of the fork that its digest names, as `decodeChunkAtFork` decodes one chunk.
+It takes the fork of the context bytes with `contextFork`, and the bounds of that fork with `forkChunkBounds`, as `decodeChunkAtFork` does.
+`decodeChunkAtFork_of_readResponseStreamAtFork` (`Consensus/Proofs/ReqResp/Stream.lean`) shows that every read is a run of chunks that `decodeChunkAtFork` accepts, each with the fork of its context bytes, then the bytes after them, which are none at the end of the stream.
+The reader does not bind a digest to the slot of its item.
+The Altair text takes the epoch of the context bytes from the slot of the item, but the reader accepts any scheduled fork below the far future epoch.
+So at the exchange fork Fulu, a chunk with the digest of Gloas is read at the bounds of Gloas.
+EthLib does not reject it, since a peer one slot ahead at a fork boundary is honest; the check that the digest is the one of the epoch of the item's slot is left to the caller.
+
+`handleRequest` gives what a responder does with the bytes of a request: the SSZ bytes of a payload within the header and length rules, or the error, which the responder answers with `invalidRequestChunk`, code 1, InvalidRequest.
+It takes the bounds of the request payload, or none for a protocol without request content, whose request must have no byte.
+The text says that the responder MUST respond in error when the header or the payload is invalid, and the encoding strategy names InvalidRequest for that case.
+For a length out of bounds, the text also says that clients SHOULD reset the stream at once; for a request, EthLib responds in error instead, since the MUST of the responder covers that case and tells the requester why its request failed.
+The text leaves the error message open, and EthLib sends an empty one; a caller that wants a message writes its own chunk with that code.
+The requester half-closes the stream after its request, so any byte after the declared length makes the request invalid.
+`handleRequest_some_eq_payload_iff` shows that it gives SSZ bytes for exactly the requests whose payload decodes alone, and `handleRequest_none_eq_payload_iff` that, without request content, it gives them only for the empty request.
+It covers steps 1 and 2 of the responder; it does not deserialize the SSZ bytes, step 3.
+`handleRequestAtFork` (`Consensus/ReqResp/Stream.lean`) covers the three steps at the fork of the exchange.
+It checks that the fork defines the protocol version, so an unknown version of Status is invalid, then reads the payload at the bounds of `requestBounds`, then deserializes the SSZ bytes as the type of `requestDesc`.
+The text says that the responder MUST respond in error when any of the three steps fails on invalid data, so every error of the handler is answered with InvalidRequest.
+`handleRequestAtFork_eq_ok_some_iff` (`Consensus/Proofs/ReqResp/Stream.lean`) shows that the handler reads a value exactly when the fork defines the protocol, its payload decodes at the bounds of its request type, and the SSZ bytes deserialize to that value.
+`handleRequestAtFork_eq_ok_none_iff` shows that it reads no value exactly when the fork defines the protocol, the protocol has no request content, and the request has no byte.
+For example, 33 bytes are within the bounds of a request by root, but are no whole number of 32-byte roots, so the handler answers them in error.
+Processing the request, the rest of step 3, belongs to the caller.
+`readResponseStream_encodeResponseChunk_invalidRequestChunk` shows that the requester reads the error chunk back as its code and its empty message, and stops there.
+
+`mayOpenStream` (`Consensus/ReqResp/Concurrency.lean`) says whether a requester may open one more stream for a protocol ID, given the protocol IDs of its open streams to one peer.
+It may when fewer than `MAX_CONCURRENT_REQUESTS`, 2, are open with that ID.
+The text counts concurrent requests with the same protocol ID, so two versions of one protocol count apart, and EthLib counts one stream per request.
+`mayOpenStream_iff` (`Consensus/Proofs/ReqResp/Concurrency.lean`) shows that the check allows a new stream exactly when its protocol ID stays within the limit after it opens.
+`count_cons_le_of_mayOpenStream` shows that, from open streams within the limit, a stream that the check allows keeps every protocol ID within it.
+The rule of the responder, which MAY penalise a peer that opens more streams, is left to the caller.
 
 ### The consensus entries that a node writes
 
@@ -13462,12 +13534,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 609 operations and 27 size constants.
-The Python extension calls 609 of the operations and 27 of the constants.
+Lean exports 614 operations and 27 size constants.
+The Python extension calls 614 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12612 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2831), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (174), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1520), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (916), `x25519.c` (21).
+12691 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2870), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (174), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1529), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (921), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

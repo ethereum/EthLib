@@ -668,7 +668,9 @@ def pythonTypeImports : List PythonTypeImport := [
   ⟨"ethlib.networking.quic._tls_types", "State", "TlsState"⟩,
   ⟨"ethlib.networking.quic._tls_types", "Step", "TlsStep"⟩,
   ⟨"ethlib.networking.quic._tls_types", "FlightMessage", "TlsFlightMessage"⟩,
-  ⟨"ethlib.errors", "ForkChoiceError", "ForkChoiceError"⟩]
+  ⟨"ethlib.errors", "ForkChoiceError", "ForkChoiceError"⟩,
+  ⟨"ethlib.errors", "ReqRespError", "ReqRespError"⟩,
+  ⟨"ethlib.errors", "ConsensusError", "ConsensusError"⟩]
 
 /-- The shared imports as plain data: module, original name and native-stub name. -/
 def pythonTypeImportsData : List (String × String × String) :=
@@ -1945,6 +1947,9 @@ def bindings : List Binding := [
   ⟨"consensus_reqresp_parse_protocol_id", `EthLib.Consensus.ProtocolId.parse?,
     "(text: str) -> tuple[str, int]",
     [], some "ConsensusError"⟩,
+  ⟨"consensus_reqresp_may_open_stream", `EthLib.Consensus.mayOpenStream,
+    "(open_streams: list[str], protocol: str) -> bool",
+    [], some "ConsensusError"⟩,
   ⟨"consensus_reqresp_message", `EthLib.Consensus.Exports.reqRespMessageExport,
     "(name: str, fork: str, type: str, data: bytes) -> tuple[bytes, bytes]",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
@@ -1966,6 +1971,18 @@ def bindings : List Binding := [
       "protocol: str, data: bytes) -> tuple[str, int, bytes, bytes]",
     [`EthLib.Consensus.BoundsError, `EthLib.Networking.ReqResp.ReqRespError],
     some "ConsensusError"⟩,
+  ⟨"consensus_reqresp_read_stream", `EthLib.Consensus.readResponseStreamAtFork,
+    "(name: str, config: dict[str, Any] | None, genesis_validators_root: bytes, fork: str, " ++
+      "protocol: str, max_chunks: int, data: bytes) -> " ++
+      "tuple[list[tuple[str, int, bytes, bytes]], " ++
+      "str | ConsensusError | tuple[int, bytes | ConsensusError]]",
+    [`EthLib.Consensus.BoundsError, `EthLib.Networking.ReqResp.ReqRespError],
+    some "ConsensusError"⟩,
+  ⟨"consensus_reqresp_handle_request", `EthLib.Consensus.Exports.reqRespHandleRequestExport,
+    "(name: str, fork: str, protocol: str, data: bytes) -> " ++
+      "tuple[bytes | ConsensusError, tuple[int, bytes, bytes] | None]",
+    [`EthLib.Consensus.BoundsError, `EthLib.Networking.ReqResp.ReqRespError,
+      `EthLib.Consensus.RequestError], some "ConsensusError"⟩,
   ⟨"consensus_reqresp_response_valid", `EthLib.Consensus.Exports.reqRespResponseValidExport,
     "(name: str, config: dict[str, Any] | None, fork: str, protocol: str, request: bytes, " ++
       "items: list[tuple[int | bytes, ...]], genesis_validators_root: bytes | None) -> bool",
@@ -2000,6 +2017,15 @@ def bindings : List Binding := [
   ⟨"reqresp_decode_response_chunk", `EthLib.Networking.ReqResp.decodeResponseChunk,
     "(max_payload_size: int, context_bytes: int, type_min: int, type_bound: int, data: bytes) -> \
       tuple[int, bytes, bytes]",
+    [`EthLib.Networking.ReqResp.ReqRespError], some "ReqRespError"⟩,
+  ⟨"reqresp_read_response_stream", `EthLib.Networking.ReqResp.Exports.readResponseStreamExport,
+    "(max_payload_size: int, context_bytes: int, type_min: int, type_bound: int, " ++
+      "max_chunks: int, data: bytes) -> tuple[list[tuple[int, bytes, bytes]], " ++
+      "str | ReqRespError | tuple[int, bytes | ReqRespError]]",
+    [`EthLib.Networking.ReqResp.ReqRespError], some "ReqRespError"⟩,
+  ⟨"reqresp_handle_request", `EthLib.Networking.ReqResp.Exports.handleRequestExport,
+    "(max_payload_size: int, bounds: tuple[int, int] | None, data: bytes) -> " ++
+      "tuple[bytes | ReqRespError, tuple[int, bytes, bytes] | None]",
     [`EthLib.Networking.ReqResp.ReqRespError], some "ReqRespError"⟩,
   ⟨"reqresp_encode_payload", `EthLib.Networking.ReqResp.encodePayload,
     "(ssz_bytes: bytes) -> bytes",

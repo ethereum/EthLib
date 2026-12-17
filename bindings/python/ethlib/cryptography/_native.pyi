@@ -26,6 +26,8 @@ from ethlib.networking.quic._tls_types import State as TlsState
 from ethlib.networking.quic._tls_types import Step as TlsStep
 from ethlib.networking.quic._tls_types import FlightMessage as TlsFlightMessage
 from ethlib.errors import ForkChoiceError
+from ethlib.errors import ReqRespError
+from ethlib.errors import ConsensusError
 
 
 BYTES_PER_PUBKEY: Final[int]
@@ -1429,6 +1431,10 @@ def consensus_reqresp_parse_protocol_id(text: str, /) -> tuple[str, int]:
     """The protocol and the version that an ID names, if it names one."""
     ...
 
+def consensus_reqresp_may_open_stream(open_streams: list[str] | tuple[str, ...], protocol: str, /) -> bool:
+    """Whether a requester may open one more stream for a protocol ID, given its streams to one peer."""
+    ...
+
 def consensus_reqresp_message(name: str, fork: str, type: str, data: bytes, /) -> tuple[bytes, bytes]:
     """The root of the message that the bytes encode, and the bytes of that message, as a pair."""
     ...
@@ -1451,6 +1457,14 @@ def consensus_reqresp_response_bounds(name: str, chunk_fork: str, protocol: str,
 
 def consensus_reqresp_decode_chunk(name: str, config: dict[str, Any] | None, genesis_validators_root: bytes, fork: str, protocol: str, data: bytes, /) -> tuple[str, int, bytes, bytes]:
     """One response chunk at the bounds of its fork, with that fork, the code, context and payload."""
+    ...
+
+def consensus_reqresp_read_stream(name: str, config: dict[str, Any] | None, genesis_validators_root: bytes, fork: str, protocol: str, max_chunks: int, data: bytes, /) -> tuple[list[tuple[str, int, bytes, bytes]], str | ConsensusError | tuple[int, bytes | ConsensusError]]:
+    """The successful chunks of a response stream, each at its fork's bounds, and why reading stopped."""
+    ...
+
+def consensus_reqresp_handle_request(name: str, fork: str, protocol: str, data: bytes, /) -> tuple[bytes | ConsensusError, tuple[int, bytes, bytes] | None]:
+    """The SSZ bytes of a request at a fork, or its error and the error chunk of the response."""
     ...
 
 def consensus_reqresp_response_valid(name: str, config: dict[str, Any] | None, fork: str, protocol: str, request: bytes, items: list[tuple[int | bytes, ...]] | tuple[tuple[int | bytes, ...], ...], genesis_validators_root: bytes | None, /) -> bool:
@@ -1491,6 +1505,14 @@ def reqresp_decode_payload(max_payload_size: int, type_min: int, type_bound: int
 
 def reqresp_decode_response_chunk(max_payload_size: int, context_bytes: int, type_min: int, type_bound: int, data: bytes, /) -> tuple[int, bytes, bytes]:
     """One response chunk, given the number of context bytes that the method sends."""
+    ...
+
+def reqresp_read_response_stream(max_payload_size: int, context_bytes: int, type_min: int, type_bound: int, max_chunks: int, data: bytes, /) -> tuple[list[tuple[int, bytes, bytes]], str | ReqRespError | tuple[int, bytes | ReqRespError]]:
+    """The successful chunks read from a response stream, and why reading stopped."""
+    ...
+
+def reqresp_handle_request(max_payload_size: int, bounds: tuple[int, int] | None, data: bytes, /) -> tuple[bytes | ReqRespError, tuple[int, bytes, bytes] | None]:
+    """The SSZ bytes of a request within the header and length rules, or its error and error chunk."""
     ...
 
 def reqresp_encode_payload(ssz_bytes: bytes, /) -> bytes:

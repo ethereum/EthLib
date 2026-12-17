@@ -5,6 +5,7 @@ public import EthLib.Networking.Proofs.Encoding.Varint
 public import EthLib.Networking.Proofs.Snappy.Frame
 public import EthLib.Networking.Proofs.Snappy.FrameEncode
 public import EthLib.Networking.Proofs.Snappy.Read
+import EthLib.Base.Except
 import EthLib.Base.Proofs.CodeInjective
 import EthLib.Base.Proofs.Bytes
 
@@ -43,6 +44,48 @@ theorem maxCompressedLen_eq {n : UInt64} (h : n.toNat < 2 ^ 63) :
   dsimp only
   rw [ite_eq_left (by rw [hadd, UInt64.toNat_div]; simp; omega)]
 
+/-! ## The header of a payload -/
+
+/-- The header reads exactly when its length prefix decodes to a length within the bounds.
+
+It returns that length, the bound on the compressed bytes for it, and the bytes after the prefix.
+-/
+theorem readPayloadHeader_eq_ok_iff {maxPayloadSize typeMin typeBound declared b : UInt64}
+    {bs rest : List UInt8} :
+    readPayloadHeader maxPayloadSize typeMin typeBound bs = .ok (declared, b, rest) ↔
+      decode (split bs).1 = .ok declared ∧ declared ≤ min typeBound maxPayloadSize ∧
+        typeMin ≤ declared ∧ maxCompressedLen declared = .ok b ∧ rest = (split bs).2 := by
+  unfold readPayloadHeader
+  generalize split bs = sp
+  obtain ⟨header, R⟩ := sp
+  cases hv : decode header with
+  | error e => simp [hv, bind, Except.bind, Except.mapError]
+  | ok v =>
+    by_cases h1 : min typeBound maxPayloadSize < v
+    · simp [hv, h1, bind, Except.bind, Except.mapError, throw, throwThe, MonadExceptOf.throw]
+      rintro rfl
+      exact fun h => absurd h1 (UInt64.not_lt.mpr h)
+    by_cases h2 : v < typeMin
+    · simp [hv, h1, h2, bind, Except.bind, Except.mapError, throw, throwThe, MonadExceptOf.throw]
+      rintro rfl - h
+      exact absurd h2 (UInt64.not_lt.mpr h)
+    cases hm : maxCompressedLen v with
+    | error e =>
+      simp [hv, h1, h2, hm, bind, Except.bind, Except.mapError]
+      rintro rfl
+      simp [hm]
+    | ok b' =>
+      simp only [hv, h1, h2, hm, bind, Except.bind, Except.mapError, pure, Except.pure, ite_false,
+        Except.ok.injEq, Prod.mk.injEq]
+      constructor
+      · rintro ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, UInt64.not_lt.mp h1, UInt64.not_lt.mp h2, hm, rfl⟩
+      · rintro ⟨h, -, -, hb, rfl⟩
+        cases h
+        rw [hm] at hb
+        cases hb
+        exact ⟨rfl, rfl, rfl⟩
+
 /-! ## What a decoded payload satisfies -/
 
 /-- A payload that decodes has its declared length, and that length is within both bounds.
@@ -60,49 +103,29 @@ theorem decodePayload_ok {maxPayloadSize typeMin typeBound : UInt64} {bs d : Byt
       (split bs.data.toList).2.length ≤ b.toNat ∧
       Snappy.readFrames declared.toNat (split bs.data.toList).2 = .ok (d, []) := by
   simp only [decodePayload] at h
-  generalize split bs.data.toList = sp at h ⊢
-  obtain ⟨header, rest⟩ := sp
-  cases hv : decode header with
-  | error e => simp [hv, bind, Except.bind, Except.mapError] at h
-  | ok declared =>
-    cases hm : maxCompressedLen declared with
-    | error e =>
-      simp [hv, hm, bind, Except.bind, Except.mapError] at h
-      split at h <;> (try split at h) <;> simp_all
-    | ok b =>
-      simp only [hv, hm, bind, Except.bind, Except.mapError] at h
-      split at h
-      · simp_all
-      · rename_i hlt
-        split at h
-        · simp_all
-        · rename_i hmin
-          split at h
-          · simp_all
-          · rename_i hc
-            cases hf : Snappy.readFrames declared.toNat rest with
-            | error e => simp [hf] at h
-            | ok r =>
-              obtain ⟨data, trailing⟩ := r
-              simp only [hf] at h
-              split at h
-              · simp_all
-              · rename_i hsz
-                split at h
-                · simp_all
-                · rename_i htr
-                  simp only [pure, Except.pure, Except.ok.injEq] at h
-                  subst h
-                  have hle : declared.toNat ≤ typeBound.toNat ∧
-                      declared.toNat ≤ maxPayloadSize.toNat := by
-                    rw [UInt64.min_def] at hlt
-                    split at hlt <;> rename_i hcond <;>
-                      simp only [UInt64.not_lt, UInt64.le_iff_toNat_le] at hlt hcond <;> omega
-                  simp only [ne_eq, Decidable.not_not] at hsz htr
-                  subst htr
-                  exact ⟨declared, b, by simp, hsz,
-                    UInt64.le_iff_toNat_le.mpr hle.1, UInt64.le_iff_toNat_le.mpr hle.2,
-                    UInt64.not_lt.mp hmin, by simp [hm], by simpa using hc, by simpa using hf⟩
+  obtain ⟨⟨declared, b, rest⟩, hh, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  obtain ⟨hv, hle, hmin, hb, rfl⟩ := readPayloadHeader_eq_ok_iff.mp hh
+  obtain ⟨hty, hcap⟩ := Std.le_min_iff.mp hle
+  dsimp only at h
+  split at h
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  rename_i hc
+  cases hf : Snappy.readFrames declared.toNat (split bs.data.toList).2 with
+  | error e => simp [hf, bind, Except.bind, Except.mapError] at h
+  | ok r =>
+    obtain ⟨data, trailing⟩ := r
+    simp only [hf, bind, Except.bind, Except.mapError] at h
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    rename_i hsz
+    split at h
+    · simp [throw, throwThe, MonadExceptOf.throw] at h
+    rename_i htr
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    simp only [ne_eq, Decidable.not_not] at hsz htr
+    subst htr
+    exact ⟨declared, b, hv, hsz, hty, hcap, hmin, hb, Nat.not_lt.mp hc, hf⟩
 
 /-- The decoder accepts exactly the encoding of a length within the bounds, then compressed bytes.
 
@@ -153,20 +176,24 @@ theorem decodePayload_eq_ok_iff {maxPayloadSize typeMin typeBound : UInt64} {bs 
       UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
     obtain ⟨b, hb, hbv⟩ := maxCompressedLen_eq (n := UInt64.ofNat d.size) (by omega)
     rw [hs] at hbv
-    have hgt : ¬ min typeBound maxPayloadSize < UInt64.ofNat d.size := by
-      rw [UInt64.lt_iff_toNat_lt, hs]
+    have hgt : UInt64.ofNat d.size ≤ min typeBound maxPayloadSize := by
+      rw [UInt64.le_iff_toNat_le, hs]
       omega
-    have hlt : ¬ UInt64.ofNat d.size < typeMin := by
-      rw [UInt64.lt_iff_toNat_lt, hs]
+    have hlt : typeMin ≤ UInt64.ofNat d.size := by
+      rw [UInt64.le_iff_toNat_le, hs]
       omega
+    -- The header reads the length, its bound on the compressed bytes, and the bytes after it.
+    have hh := readPayloadHeader_eq_ok_iff (bs := encode (UInt64.ofNat d.size) ++ rest)
+      (rest := rest) (maxPayloadSize := maxPayloadSize) (typeMin := typeMin)
+      (typeBound := typeBound) |>.mpr ⟨by rw [split_encode, decode_encode], hgt, hlt, hb,
+        by rw [split_encode]⟩
     have hc : ¬ b.toNat < rest.length := by omega
     have hsize : ¬ d.size ≠ (UInt64.ofNat d.size).toNat := by
       rw [hs]
       exact fun h => h rfl
     rw [← hs] at hf
-    simp only [decodePayload, hbs, split_encode, decode_encode, hb, hf, bind, Except.bind,
-      Except.mapError, hgt, hlt, hc, hsize, ite_false, pure, Except.pure, ne_eq,
-      not_true_eq_false]
+    simp only [decodePayload, hbs, hh, hf, bind, Except.bind, Except.mapError, hc, hsize,
+      ite_false, pure, Except.pure, ne_eq, not_true_eq_false]
 
 /-! ## Bytes after a payload -/
 
@@ -210,11 +237,8 @@ theorem decodePayload_compressedTooLong
     (hlong : b.toNat < (split bs.data.toList).2.length) :
     decodePayload maxPayloadSize typeMin typeBound bs =
       .error (.compressedTooLong (split bs.data.toList).2.length b.toNat) := by
-  simp only [decodePayload]
-  generalize split bs.data.toList = sp at hv hlong ⊢
-  obtain ⟨header, rest⟩ := sp
-  simp [hv, hb, bind, Except.bind, Except.mapError, UInt64.not_lt.mpr hle,
-    UInt64.not_lt.mpr hmin, hlong, throw, throwThe, MonadExceptOf.throw]
+  have hh := readPayloadHeader_eq_ok_iff.mpr ⟨hv, hle, hmin, hb, rfl⟩
+  simp [decodePayload, hh, bind, Except.bind, hlong, throw, throwThe, MonadExceptOf.throw]
 
 /-- A payload whose declared length is above either bound is rejected. -/
 theorem decodePayload_lengthOutOfBounds
@@ -223,7 +247,7 @@ theorem decodePayload_lengthOutOfBounds
     (hgt : min typeBound maxPayloadSize < declared) :
     decodePayload maxPayloadSize typeMin typeBound bs =
       .error (.lengthOutOfBounds declared (min typeBound maxPayloadSize)) := by
-  simp only [decodePayload]
+  simp only [decodePayload, readPayloadHeader]
   generalize split bs.data.toList = sp at hv ⊢
   obtain ⟨header, rest⟩ := sp
   simp [hv, bind, Except.bind, Except.mapError, hgt, throw, throwThe, MonadExceptOf.throw]
@@ -237,7 +261,7 @@ theorem decodePayload_lengthBelowMinimum
     (hle : declared ≤ min typeBound maxPayloadSize) (hlt : declared < typeMin) :
     decodePayload maxPayloadSize typeMin typeBound bs =
       .error (.lengthBelowMinimum declared typeMin) := by
-  simp only [decodePayload]
+  simp only [decodePayload, readPayloadHeader]
   generalize split bs.data.toList = sp at hv ⊢
   obtain ⟨header, rest⟩ := sp
   simp [hv, bind, Except.bind, Except.mapError, UInt64.not_lt.mpr hle, hlt, throw, throwThe,
