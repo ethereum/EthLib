@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Blocks.AccessListCoverage
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
+public import EthLib.Execution.Proofs.Blocks.Withdrawal
 
 /-!
 # Proofs: the block access list covers every call of the body
@@ -347,5 +348,29 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
     exact ⟨before, included, out, hBefore, hIncluded, hRun, (hCoversRun.mono hExt).build⟩
   · obtain ⟨mid, out, hMid, hCall, hCoversCall⟩ := hRequests hPectra j hj
     exact ⟨mid, out, hMid, hCall, hCoversCall.build⟩
+
+/-- From Glamsterdam, a block that passes the transition commits to a list naming each recipient.
+
+A recipient is the address of a withdrawal of the block, of any amount.
+
+From Hegota the transition is not yet specified, so this holds from Glamsterdam up to Hegota. -/
+theorem stateTransition_accessList_namesAccount_withdrawals {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State} (hFork : .glamsterdam ≤ fork)
+    (h : stateTransition chain block checkSeal = .ok post) :
+    ∃ hashes output,
+      recentHashes chain.recent = .ok hashes ∧
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+      -- The hash in its header is the hash of the list that the builder built after the body.
+      BlockAccessList.hash output.body.builder.build =
+        .ok (block.header.blockAccessListHash hFork) ∧
+      -- That list has an entry for the recipient of each withdrawal.
+      ∀ w ∈ block.withdrawals (Nat.le_trans (by decide) hFork),
+        output.body.builder.build.NamesAccount w.address := by
+  obtain ⟨hashes, _, output, _, _, _, hHashes, rfl, hOutput, hHash, -, -, -, -,
+    ⟨tx, hTx, -, hCovers⟩, -⟩ := stateTransition_accessList_covers hFork h
+  -- The withdrawals read the account of each recipient, and the list covers every read account.
+  exact ⟨hashes, output, hHashes, hOutput, hHash, fun w hw => hCovers.accountRead _
+    ((mem_accountReads_withdrawalState_iff hTx).mpr (List.mem_map_of_mem hw))⟩
 
 end EthLib.Execution.Blocks

@@ -111,6 +111,19 @@ theorem processWithdrawals_isOk_iff {fork : Fork} {block : BlockState}
   simp only [processWithdrawals, withdrawalState, bind, Except.bind, pure, Except.pure]
   split <;> simp_all
 
+/-- The withdrawals give a transaction state exactly when each balance stays below `2^256`. -/
+theorem withdrawalState_isOk_iff {fork : Fork} {block : BlockState}
+    {withdrawals : List Withdrawal} :
+    -- Left: the withdrawals succeed, with some state after them.
+    (∃ tx, withdrawalState fork block withdrawals = .ok tx) ↔
+      -- Right: at every address, the balance plus all the wei withdrawn to it is below `2^256`.
+      ∀ address, ((TransactionState.ofBlock block).getAccount address).balance.toNat +
+        withdrawnTo withdrawals address < 2 ^ 256 := by
+  -- The block state after the withdrawals comes from their state without a further check.
+  rw [← processWithdrawals_isOk_iff (fork := fork)]
+  simp only [processWithdrawals, bind, Except.bind, pure, Except.pure]
+  cases withdrawalState fork block withdrawals <;> simp
+
 /-- A failure reports an address whose balance with all its withdrawals reaches `2^256`. -/
 theorem balanceOverflow_of_processWithdrawals_eq_error {fork : Fork} {block : BlockState}
     {withdrawals : List Withdrawal} {error : StateError}
@@ -272,5 +285,50 @@ theorem getAccountOptional_processWithdrawals_of_perm {fork : Fork}
       hmem ((hperm.map _).mem_iff.mpr h)
     rw [getAccountOptional_processWithdrawals_of_not_mem h₁ hmem,
       getAccountOptional_processWithdrawals_of_not_mem h₂ hnot']
+
+/-- Withdrawals applied in order add their addresses, and no other, to the account reads. -/
+private theorem mem_accountReads_foldlM_createEther {fork : Fork} (withdrawals : List Withdrawal)
+    {address : Address} :
+    ∀ {tx tx' : TransactionState},
+      withdrawals.foldlM (fun tx w =>
+        tx.createEther fork w.address (BitVec.ofNat 256 (w.amount.toNat * GWEI_TO_WEI))) tx =
+          .ok tx' →
+      (address ∈ tx'.accountReads ↔
+        address ∈ tx.accountReads ∨ address ∈ withdrawals.map (·.address)) := by
+  induction withdrawals with
+  | nil =>
+    intro tx tx' h
+    cases h
+    simp
+  | cons w rest ih =>
+    intro tx tx' h
+    rw [List.foldlM_cons] at h
+    cases hmid : tx.createEther fork w.address
+        (BitVec.ofNat 256 (w.amount.toNat * GWEI_TO_WEI)) with
+    | error e =>
+      rw [hmid] at h
+      cases h
+    | ok mid =>
+      rw [hmid] at h
+      -- The credit adds the address of the first withdrawal to the account reads, whatever its wei.
+      rw [ih h, (TransactionState.reads_createEther hmid).1]
+      simp only [Std.ExtTreeSet.mem_insert, Std.compare_eq_iff_eq, List.map_cons, List.mem_cons,
+        eq_comm (a := w.address)]
+      rw [or_left_comm, or_assoc]
+
+/-- Successful withdrawals read an account exactly when some withdrawal names it.
+
+The amount does not matter, so a withdrawal of 0 wei reads its recipient too. -/
+theorem mem_accountReads_withdrawalState_iff {fork : Fork} {block : BlockState}
+    {withdrawals : List Withdrawal} {tx : TransactionState}
+    -- The withdrawals succeed, with the state `tx` after them.
+    (h : withdrawalState fork block withdrawals = .ok tx) {address : Address} :
+    -- Left: the state records a read of the account.
+    address ∈ tx.accountReads ↔
+      -- Right: some withdrawal of the list names the address.
+      address ∈ withdrawals.map (·.address) := by
+  rw [mem_accountReads_foldlM_createEther withdrawals h]
+  -- The withdrawals start from a state that has read no account.
+  simp [TransactionState.ofBlock]
 
 end EthLib.Execution.Blocks
