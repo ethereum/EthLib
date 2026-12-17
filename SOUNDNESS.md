@@ -2646,8 +2646,9 @@ There the frame of the precompile halts with the error of the precompile, and is
 `Logic.callPrecompile` and `Logic.callPrecompile_fails` are the two rules at CALL with no value.
 `Logic.callValuePrecompile` and `Logic.callValuePrecompile_fails` are the two rules for CALL with a value that is not 0, from Berlin and with the one-counter gas meter.
 The value moves from the current account to the address of `to` first, and the frame of the precompile starts from that state.
-From Glamsterdam, that move also adds a log, by EIP-7708.
-The rules assume that the balance of `to` has room for the value, since a move that takes it to 2^256 or more fails.
+From Glamsterdam, a move to another account also adds a log, by EIP-7708.
+The rules assume that the balance of `to` has room for the value when `to` is another account.
+A move that takes that balance to 2^256 or more aborts the whole run, though a total supply below 2^256 rules it out.
 When the precompile fails, its frame is rolled back to the state of the caller, so the value does not move.
 No rule reads a precompile from a CALLCODE that moves value, though `Logic.meets_runsPrecompile` covers its messages.
 All six rules take the map of the transaction from `to` to the precompile as a premise.

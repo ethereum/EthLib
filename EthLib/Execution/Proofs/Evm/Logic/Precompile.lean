@@ -523,8 +523,11 @@ private theorem callValuePrecompile_route (hfork : .berlin ≤ fork)
     -- The frame may change the state, and the current account holds at least `v`.
     (hv : v ≠ 0) (hstatic : message.isStatic = false)
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- Assume the balance of `to` has room for `v`, so the move of the value succeeds.
-    (hfit : (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
+    -- Assume the balance of `to` has room for `v` when `to` is another account.
+    --
+    -- So the move of the value succeeds.
+    (hfit : message.currentTarget ≠ toAddressMasked to →
+      (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
@@ -594,7 +597,7 @@ private theorem callValuePrecompile_route (hfork : .berlin ≤ fork)
     · rw [← same]
       exact TransactionState.moveEther_self_isOk_iff.mpr funds
     · exact (TransactionState.moveEther_isOk_iff same).mpr
-        ⟨funds, by rw [reads, hmt, hmv]; exact hfit⟩
+        ⟨funds, by rw [reads, hmt, hmv]; exact hfit (by rw [← hmc, ← hmt]; exact same)⟩
   have entered : Entered fork msg caller.state caller.substate.child entry _ :=
     .inr ⟨⟨hmtr, by rw [hmv]; exact hv⟩, moved, rfl⟩
   -- The message runs the precompile that the transaction maps `to` to.
@@ -621,8 +624,11 @@ theorem callValuePrecompile (hfork : .berlin ≤ fork)
     -- The frame may change the state, and the current account holds at least `v`.
     (hv : v ≠ 0) (hstatic : message.isStatic = false)
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- Assume the balance of `to` has room for `v`, so the move of the value succeeds.
-    (hfit : (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
+    -- Assume the balance of `to` has room for `v` when `to` is another account.
+    --
+    -- So the move of the value succeeds.
+    (hfit : message.currentTarget ≠ toAddressMasked to →
+      (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
@@ -667,7 +673,7 @@ theorem callValuePrecompile (hfork : .berlin ≤ fork)
           msg.txEnv = message.txEnv) ∧
         -- The frame of the precompile starts after the move of `v` to the address of `to`.
         --
-        -- From Glamsterdam, that move also adds a log, by EIP-7708.
+        -- From Glamsterdam, a move to another account also adds a log, by EIP-7708.
         Entered fork msg caller.state caller.substate.child entry entrySubstate ∧
         -- The frame of the precompile stops with its output and the gas its price leaves.
         let child : Evm fork Nat :=
@@ -712,8 +718,11 @@ theorem callValuePrecompile_fails (hfork : .berlin ≤ fork)
     -- The frame may change the state, and the current account holds at least `v`.
     (hv : v ≠ 0) (hstatic : message.isStatic = false)
     (hbal : v ≤ (state.getAccount message.currentTarget).balance)
-    -- Assume the balance of `to` has room for `v`, so the move of the value succeeds.
-    (hfit : (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
+    -- Assume the balance of `to` has room for `v` when `to` is another account.
+    --
+    -- So the move of the value succeeds.
+    (hfit : message.currentTarget ≠ toAddressMasked to →
+      (state.getAccount (toAddressMasked to)).balance.toNat + v.toNat < 2 ^ 256)
     -- The state holds the code of `to`, and from Pectra that code is no delegation.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
