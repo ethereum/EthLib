@@ -273,4 +273,19 @@ theorem getAccountOptional_processWithdrawals_of_perm {fork : Fork}
     rw [getAccountOptional_processWithdrawals_of_not_mem h₁ hmem,
       getAccountOptional_processWithdrawals_of_not_mem h₂ hnot']
 
+/-- Successful withdrawals read an account exactly when some withdrawal names it.
+
+The amount does not matter, so a withdrawal of 0 wei reads its recipient too. -/
+theorem mem_accountReads_withdrawalState_iff {fork : Fork} {block : BlockState}
+    {withdrawals : List Withdrawal} {tx : TransactionState}
+    -- The withdrawals succeed, with the state `tx` after them.
+    (h : withdrawalState fork block withdrawals = .ok tx) {address : Address} :
+    -- Left: the state records a read of the account.
+    address ∈ tx.accountReads ↔
+      -- Right: some withdrawal of the list names the address.
+      address ∈ withdrawals.map (·.address) := by
+  rw [TransactionState.mem_accountReads_foldlM_createEther _ _ withdrawals h]
+  -- The withdrawals start from a state that has read no account.
+  simp [TransactionState.ofBlock]
+
 end EthLib.Execution.Blocks

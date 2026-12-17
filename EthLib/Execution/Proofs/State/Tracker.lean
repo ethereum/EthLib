@@ -1701,6 +1701,34 @@ theorem reads_createEther {fork : Fork} {tx tx' : TransactionState} {address : A
       (fork < .paris → tx'.storageReads = tx.storageReads) :=
   reads_modifyState_eq_insert h
 
+/-- Credits of ether for each item of a list, in order, add exactly their targets to the reads.
+
+The amounts do not matter, so a credit of 0 wei reads its target too. -/
+theorem mem_accountReads_foldlM_createEther {α : Type} {fork : Fork} (target : α → Address)
+    (amount : α → U256) (items : List α) {address : Address} :
+    ∀ {tx tx' : TransactionState},
+      items.foldlM (fun tx x => tx.createEther fork (target x) (amount x)) tx = .ok tx' →
+      (address ∈ tx'.accountReads ↔ address ∈ tx.accountReads ∨ address ∈ items.map target) := by
+  induction items with
+  | nil =>
+    intro tx tx' h
+    cases h
+    simp
+  | cons x rest ih =>
+    intro tx tx' h
+    rw [List.foldlM_cons] at h
+    cases hmid : tx.createEther fork (target x) (amount x) with
+    | error e =>
+      rw [hmid] at h
+      cases h
+    | ok mid =>
+      rw [hmid] at h
+      -- The first credit adds its target to the reads, and the rest of the list adds its targets.
+      rw [ih h, (reads_createEther hmid).1]
+      simp only [Std.ExtTreeSet.mem_insert, Std.compare_eq_iff_eq, List.map_cons, List.mem_cons,
+        eq_comm (a := target x)]
+      rw [or_left_comm, or_assoc]
+
 /-- A change of the balance adds the address to the account reads.
 
 It keeps the storage reads of every other address.

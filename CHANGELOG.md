@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the block access list that a block commits to has an entry for the recipient of each withdrawal, from Glamsterdam until Hegotá ([#6500](https://github.com/ethereum/EthLib/pull/6500)).
+  EIP-7928 asks for that entry whatever the amount of the withdrawal, even 0 wei.
+  `Execution/Proofs/Blocks/AccessListComplete.lean`: `stateTransition_accessList_namesAccount_withdrawals` (new) shows it for the list whose hash is in the header of a block that passes its transition.
+  `applyBody_namesAccount_withdrawals` (new, same file) shows it, from Shapella, for the list that the builder builds after the body.
+  `Execution/Proofs/Blocks/Withdrawal.lean`: `mem_accountReads_withdrawalState_iff` (new) shows that successful withdrawals read an account exactly when one of them names it.
+  `Execution/Proofs/State/Tracker.lean`: `TransactionState.mem_accountReads_foldlM_createEther` (new) shows the same for credits of ether to any list of targets.
+  No existing statement changes.
+
 - In Lean, the accounts after SELFDESTRUCT moves a balance have one closed form, at every fork ([#6498](https://github.com/ethereum/EthLib/pull/6498)).
   `getAccount_selfdestructTransfer` (new, `Execution/Proofs/Evm/Instructions/SelfDestruct.lean`) gives the account at each address.
   The originator keeps its balance only as its own beneficiary, when it burns no ether.
