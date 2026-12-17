@@ -367,6 +367,29 @@ theorem processEpoch_cut {config : Config} {checks : SignatureChecks}
   rw [epochStages_eq_cut stage] at trace
   exact EpochTrace.cut.mp trace
 
+/-- A successful epoch transition has an epoch of slots that fits in the buffer of roots. -/
+theorem processEpoch_slotsPerEpoch_le {config : Config} {checks : SignatureChecks}
+    {fork : Fork} {state after : BeaconState preset fork}
+    (computed : processEpoch config checks state = .ok after) :
+    preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
+  obtain ⟨_, _, -, historyOk, -⟩ := processEpoch_cut .history computed
+  rw [EpochStage.action_cases] at historyOk
+  -- A span of no epoch fails the update of the history, which the epoch runs.
+  refine Nat.le_of_not_lt fun small => ?_
+  have zero : preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0 := by
+    apply UInt64.toNat_inj.mp
+    simp [UInt64.toNat_div, Nat.div_eq_of_lt small]
+  simp only [EpochStage.Edge] at historyOk
+  split at historyOk
+  · unfold processHistoricalSummariesUpdate at historyOk
+    simp only [zero, ↓reduceIte, bind_ok_iff] at historyOk
+    obtain ⟨_, _, failed⟩ := historyOk
+    cases failed
+  · unfold processHistoricalRootsUpdate at historyOk
+    simp only [zero, ↓reduceIte, bind_ok_iff] at historyOk
+    obtain ⟨_, _, failed⟩ := historyOk
+    cases failed
+
 /-- A trace of the stages after a stage cuts at a later stage. -/
 theorem EpochTrace.cut_after {config : Config} {checks : SignatureChecks}
     {first last : EpochStage} {state after : BeaconState preset fork}

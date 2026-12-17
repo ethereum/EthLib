@@ -8177,6 +8177,17 @@ The epoch transition after justification, and the upgrades, keep the checkpoints
 That form starts at Altair because plausible liveness starts at Altair; before Altair it would also need the target root to stay in the buffer of block roots.
 `plausible_liveness_beacon` derives the hypotheses of the two steps from an honest run.
 
+`Run.currentJustified_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) derives the vote hypothesis of one such step from the blocks of the epoch, Part 2 of [#6516](https://github.com/ethereum/EthLib/issues/6516).
+Take a run that stays in one epoch `e` from Altair and ends at its last slot, whose last state reads `C` as the block root of `e`.
+Assume that each voter is an attester of an attestation with target `(e, C)` that a block of the run includes.
+Assume also that the voters are not slashed at the last state, and hold two thirds of its active stake with effective balances.
+Each voter is then active in `e`, since it attests in a committee of `e`.
+Then the slot step at the last slot makes `(e, C)` the current justified checkpoint.
+The run may hold any other blocks, which keep the flags; it needs no honest proposer.
+A block accepts an attestation only when its source is the justified checkpoint that the state holds for its target epoch.
+The attesters of the last slot of `e` are not included in `e`, so the voters must hold two thirds without them, as above.
+No theorem yet derives from the network model that the honest attestations of an epoch reach the blocks of the run.
+
 `quorum_of_stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) moves the two-thirds hypothesis of those steps to a starting state `x`.
 It takes a branch from `x` to a later state `w`, before Gloas, inside the window of the a priori drift and under its guard.
 At `x`, three times the honest stake must cover twice the active stake plus `stakeMargin config x high`.

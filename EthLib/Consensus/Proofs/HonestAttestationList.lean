@@ -138,21 +138,6 @@ private theorem withinBudget_withPayments {budget scoreBound : Nat}
   ⟨holds.within, holds.matched, holds.capped, holds.funded, holds.slashed, holds.scored,
     holds.carried⟩
 
-/-- From Altair, a list of attestations keeps each target flag. -/
-private theorem foldlM_processAttestation_targetFlag {checks : SignatureChecks}
-    {parentSlot : Slot} (altair : .altair ≤ fork) (current : Bool) (position : Nat)
-    {attestations : List (Attestation preset fork)} {first last : BeaconState preset fork}
-    (computed :
-      attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok last)
-    (flagged : TargetFlagAt (recentParticipation first altair current) position) :
-    TargetFlagAt (recentParticipation last altair current) position :=
-  targetFlagAt_iff.mpr (foldlM_ok_invariant
-    (fun now : BeaconState preset fork => hasFlag
-      (((recentParticipation now altair current).data[position]?).getD 0)
-      (⟨1, by decide⟩ : Fin PARTICIPATION_FLAG_WEIGHTS.length).val.toUInt64 = true)
-    (fun _ _ _ held ok => processAttestation_keepsFlag ok altair current position _ held)
-    (targetFlagAt_iff.mp flagged) computed)
-
 /-- From Altair an attestation step writes flags and raises one balance.
 
 From Gloas it then writes only the pending payments. -/

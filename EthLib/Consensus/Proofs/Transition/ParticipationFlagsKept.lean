@@ -158,6 +158,55 @@ theorem targetFlagAt_iff {participation : EpochParticipation preset fork}
       rw [read, Option.getD_some] at set
       exact ⟨flags, read, set⟩
 
+/-- From Altair, a list of attestations keeps each target flag. -/
+theorem foldlM_processAttestation_targetFlag {checks : SignatureChecks}
+    {parentSlot : Slot} (altair : .altair ≤ fork) (current : Bool) (position : Nat)
+    {attestations : List (Attestation preset fork)} {first last : BeaconState preset fork}
+    (computed :
+      attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok last)
+    (flagged : TargetFlagAt (recentParticipation first altair current) position) :
+    TargetFlagAt (recentParticipation last altair current) position :=
+  targetFlagAt_iff.mpr (foldlM_ok_invariant
+    (fun now : BeaconState preset fork => hasFlag
+      (((recentParticipation now altair current).data[position]?).getD 0)
+      (⟨1, by decide⟩ : Fin PARTICIPATION_FLAG_WEIGHTS.length).val.toUInt64 = true)
+    (fun _ _ _ held ok => processAttestation_keepsFlag ok altair current position _ held)
+    (targetFlagAt_iff.mp flagged) computed)
+
+/-- From Altair, an attestation leaves the flags of its target epoch as it wrote them. -/
+theorem AttestationAltairRun.recentParticipation_result {fork : Fork}
+    {state : BeaconState preset fork} {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork} {parentSlot : Slot}
+    (run : AttestationAltairRun config checks state attestation altair parentSlot) :
+    recentParticipation run.result altair (attestation.data.target.epoch == getCurrentEpoch state) =
+      run.updated := by
+  -- After the new flags, the step only sets a balance and weighs a payment.
+  obtain ⟨_, set⟩ := increaseBalance_ok run.raisedOk
+  obtain ⟨inside, raised⟩ := setBalance_ok set
+  rw [run.result_writes, raised]
+  clear raised
+  revert inside
+  generalize (attestation.data.target.epoch == getCurrentEpoch state) = current
+  intro inside
+  cases current <;> rfl
+
+/-- From Altair, each attester of an attestation that earns the target flag holds it after. -/
+theorem AttestationAltairRun.targetFlag_of_earned {fork : Fork}
+    {state : BeaconState preset fork} {attestation : Attestation preset fork}
+    {altair : .altair ≤ fork} {parentSlot : Slot}
+    (run : AttestationAltairRun config checks state attestation altair parentSlot)
+    (earned : TIMELY_TARGET_FLAG_INDEX ∈ run.earned) {attester : ValidatorIndex}
+    (member : attester ∈ run.attesters) :
+    TargetFlagAt run.updated attester.toNat := by
+  obtain ⟨_, new, -, written, gained⟩ := foldlM_addAttesterFlags_hasFlag
+    (getAttestingIndices_nodup run.attestersOk) run.foldedOk attester member
+  -- The attester holds every earned flag, and the target flag is the second one.
+  have flagged := gained (⟨1, by decide⟩ : Fin PARTICIPATION_FLAG_WEIGHTS.length)
+  have second : (⟨1, by decide⟩ : Fin PARTICIPATION_FLAG_WEIGHTS.length).val.toUInt64 =
+      TIMELY_TARGET_FLAG_INDEX := rfl
+  rw [second] at flagged
+  exact ⟨new, written, by simp [flagged, earned]⟩
+
 /-! ## Blocks -/
 
 /-- From Altair, a block keeps each target flag at a position of the registry before it. -/

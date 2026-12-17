@@ -23,14 +23,17 @@ open Base Uint64 Models
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
 
-/-- A test of the current epoch that passes justifies that epoch and sets the newest bit.
-
-A test passes when twice the total balance is at most three times the target balance. -/
+/-- A test of the current epoch that passes justifies that epoch and sets the newest bit. -/
 theorem weighJustificationAndFinalization_currentPassed {total previous current : Gwei}
+    -- The weighing of justification and finalization succeeds.
     (computed : weighJustificationAndFinalization state total previous current = .ok after)
+    -- The test passes: twice the total balance is at most three times the target balance.
     (quorum : 2 * total.toNat ≤ 3 * current.toNat) :
+    -- The newest bit is set, and the epoch is the current justified one.
     after.justificationBits.bits[0] = true ∧
-      after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state := by
+      after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state ∧
+      -- The root of the new checkpoint is the root that the state reads for the epoch.
+      getBlockRoot state (getCurrentEpoch state) = .ok after.currentJustifiedCheckpoint.root := by
   -- At the end of an epoch, justification tests the target balance of that epoch.
   --
   -- The test passes when three times that balance reaches twice the active balance.
@@ -48,7 +51,7 @@ theorem weighJustificationAndFinalization_currentPassed {total previous current 
     omega
   have secondEpoch := (justifyCheckpoint_ok secondOk).resolve_right
     (by simp [decide_eq_true passed])
-  exact ⟨by simp [passed], secondEpoch.2.1⟩
+  exact ⟨by simp [passed], secondEpoch.2.1, secondEpoch.2.2⟩
 
 /-- A test of the current epoch that passes finalizes the old current justified checkpoint.
 
@@ -115,27 +118,24 @@ private theorem weighJustificationAndFinalization_of_honest
   rw [totalEq, balanceEq]
   omega
 
-/-- Honest validators with two thirds of the active stake justify the current epoch at its end.
-
-The newest bit of justification is then set.
-
-The active stake is that of the current epoch, with effective balances.
-
-Justification must run, after the first two epochs.
-
-Every target index that justification counts for the epoch must include the honest set. -/
+/-- Honest validators with two thirds of the active stake justify the current epoch at its end. -/
 theorem processJustificationAndFinalization_justifiesCurrent
+    -- Justification runs, after the first two epochs.
     (computed : processJustificationAndFinalization state = .ok after)
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     {honest : Finset ValidatorIndex}
     -- Every target index that justification counts for the epoch must include the honest set.
     (counted : ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
       honest ⊆ indices.toFinset)
+    -- The honest set holds two thirds of the active stake of the epoch, with effective balances.
     (quorum : 2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
       3 * stake (fun index => balanceAt state index.toNat) honest) :
+    -- The newest bit of justification is set, and the epoch is the current justified one.
     after.justificationBits.bits[0] = true ∧
-      after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state := by
+      after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state ∧
+      -- The root of the new checkpoint is the root that the state reads for the epoch.
+      getBlockRoot state (getCurrentEpoch state) = .ok after.currentJustifiedCheckpoint.root := by
   obtain ⟨_, _, _, weighed, passed⟩ :=
     weighJustificationAndFinalization_of_honest computed late counted quorum
   exact weighJustificationAndFinalization_currentPassed weighed passed
@@ -179,7 +179,7 @@ theorem processJustificationAndFinalization_finalizesTwoEpochs {fork' : Base.For
     secondAfter.finalizedCheckpoint = firstAfter.currentJustifiedCheckpoint ∧
       secondAfter.finalizedCheckpoint.epoch = getCurrentEpoch first ∧
       secondAfter.currentJustifiedCheckpoint.epoch = getCurrentEpoch second := by
-  obtain ⟨firstBit, firstEpoch⟩ := processJustificationAndFinalization_justifiesCurrent
+  obtain ⟨firstBit, firstEpoch, -⟩ := processJustificationAndFinalization_justifiesCurrent
     firstComputed late firstCounted firstQuorum
   have secondLate : GENESIS_EPOCH + 1 < getCurrentEpoch second := by
     rw [UInt64.lt_iff_toNat_lt, next]
@@ -197,6 +197,6 @@ theorem processJustificationAndFinalization_finalizesTwoEpochs {fork' : Base.For
   rw [justifiedKept] at finalized
   -- The current justified checkpoint after the second step is that of the second epoch.
   exact ⟨finalized, by rw [finalized, firstEpoch],
-    (weighJustificationAndFinalization_currentPassed weighed passed).2⟩
+    (weighJustificationAndFinalization_currentPassed weighed passed).2.1⟩
 
 end EthLib.Consensus
