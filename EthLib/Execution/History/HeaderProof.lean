@@ -91,14 +91,14 @@ def HISTORICAL_SUMMARIES_PROOF_DEPTH : Nat := 13
 
 The body is node 12 of a block of five fields.
 
-The payload is field 9 of the 16 nodes of the body.
+The payload is field 9 of the 16 leaves of the body.
 
-The block hash is field 12 of the 16 nodes of the payload: `(12 * 16 + 9) * 16 + 12`. -/
+The block hash is field 12 of the 16 leaves of the payload: `(12 * 16 + 9) * 16 + 12`. -/
 def EXECUTION_PROOF_GINDEX : Nat := 3228
 
 /-- The generalized index of the block hash in a beacon block, from Deneb until Gloas.
 
-The payload of Deneb has 17 fields, so 32 nodes: `(12 * 16 + 9) * 32 + 12`. -/
+The payload of Deneb has 17 fields, so 32 leaves: `(12 * 16 + 9) * 32 + 12`. -/
 def EXECUTION_PROOF_GINDEX_DENEB : Nat := 6444
 
 /-- The generalized index of the parent block hash of the bid, in a beacon block from Gloas.
