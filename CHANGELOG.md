@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean and Python, a genesis file reads as the fields of the genesis header and the state of its allocation ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM), fixes [#6509](https://github.com/ethereum/EthLib/issues/6509)).
+  `GenesisFile.read` (new, `Execution/Blocks/GenesisFile.lean`) reads its JSON object, and `genesis_block_of_file` (new, `ethlib.execution.blocks`) gives the genesis block of the file at a fork.
+  A number is hex after `0x`, decimal, or a JSON number; a missing beneficiary, mix hash, base fee or excess blob gas takes its default.
+  `ofEntries_isOk_iff`, `ofEntries_accounts`, `ofEntries_storage` and `mem_accounts_ofEntries` (new, `Execution/Proofs/State/Alloc.lean`) state when a list of accounts makes a state, and what that state holds.
+  `readAlloc_accounts` and `mem_accounts_readAlloc` (new, `Execution/Proofs/Blocks/GenesisFile.lean`) state that the state of an allocation holds the account of each key, and no other.
+
 - In Lean, the bound on a chosen-message forger of ECDSA applies to the GenDSA scheme of P-256, the curve of P256VERIFY in EIP-7951 ([#6548](https://github.com/ethereum/EthLib/pull/6548)).
   `curveScheme` (new, `Cryptography/Proofs/Secp256k1/Security/CurveScheme.lean`) is the GenDSA scheme of ECDSA over any curve that meets the laws of `Cryptography/Proofs/Ecdsa/Curve.lean`, with the normal form of `s` and the hash as parameters.
   Its encoding is the `x` coordinate of a group element, read by `pointX` (new).
@@ -4842,6 +4848,10 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Entry` and `ofEntries` move from `Execution/Exports/State.lean` to `Execution/State/Alloc.lean`, so the genesis reader shares them ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+  Their namespace is now `EthLib.Execution.State` in place of `EthLib.Execution.State.Exports`, and the fold step is the new `addEntry`.
+  Migration: write `State.Entry` and `State.ofEntries`.
 
 - The execution RPC serves `eth_capabilities`, from the chain view, in Lean and through the Python bindings ([#6536](https://github.com/ethereum/EthLib/pull/6536)).
   `ChainView.capabilities` and `capabilitiesJson` (new, `Execution/Rpc/Capabilities.lean`) report the head, and the lowest block of the view as the oldest block of each resource.

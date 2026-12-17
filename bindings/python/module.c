@@ -1225,6 +1225,8 @@ static PyMethodDef methods[] = {
    DOC_block_dao_extra_data_valid},
   {"state_transition", py_state_transition, METH_VARARGS, DOC_state_transition},
   {"genesis_block", py_genesis_block, METH_VARARGS, DOC_genesis_block},
+  {"genesis_block_of_file", py_genesis_block_of_file, METH_VARARGS,
+   DOC_genesis_block_of_file},
   {"precompile_run", py_precompile_run, METH_VARARGS, DOC_precompile_run},
   {"precompile_price", py_precompile_price, METH_VARARGS, DOC_precompile_price},
   {"state_root", py_state_root, METH_VARARGS, DOC_state_root},

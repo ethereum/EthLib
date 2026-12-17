@@ -1,6 +1,6 @@
 """Block headers, blocks and receipts of the execution layer, at each fork."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Final, TypeAlias
 
 # Every domain links into one extension module.
@@ -153,6 +153,11 @@ def genesis_block(
     return _native.genesis_block(fork, params, state)
 
 
+def genesis_block_of_file(fork: str, file: Mapping[str, Any]) -> bytes:
+    """The genesis block at a fork of a chain, read from its genesis file."""
+    return _native.genesis_block_of_file(fork, dict(file))
+
+
 __all__ = [
     "header_hash",
     "reencode",
@@ -171,6 +176,7 @@ __all__ = [
     "dao_extra_data_valid",
     "state_transition",
     "genesis_block",
+    "genesis_block_of_file",
     "INITIAL_BASE_FEE",
     "BlobSchedule",
     "RecentBlock",

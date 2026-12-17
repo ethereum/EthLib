@@ -1604,6 +1604,9 @@
 #define DOC_genesis_block \
   "The genesis block at a fork, in RLP form."
 
+#define DOC_genesis_block_of_file \
+  "The genesis block at a fork, in RLP form, from the genesis file of the chain."
+
 #define DOC_precompile_run \
   "Run the precompile at the address on the call data, with the gas given, at the fork named."
 

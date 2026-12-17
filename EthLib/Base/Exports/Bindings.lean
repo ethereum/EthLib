@@ -2594,6 +2594,9 @@ def bindings : List Binding := [
     "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], " ++
       "state: bytes) -> bytes",
     [`EthLib.Execution.Blocks.BlockError], some "BlockError"⟩,
+  ⟨"genesis_block_of_file", `EthLib.Execution.Blocks.Exports.genesisOfFileExport,
+    "(fork: str, file: dict[str, Any]) -> bytes",
+    [`EthLib.Execution.Blocks.BlockError], some "BlockError"⟩,
   ⟨"precompile_run", `EthLib.Execution.Evm.Precompiles.Exports.runExport,
     "(fork: str, address: int, data: bytes, gas: int) -> bytes",
     [`EthLib.Execution.Evm.Precompiles.PrecompileError], some "PrecompileError"⟩,

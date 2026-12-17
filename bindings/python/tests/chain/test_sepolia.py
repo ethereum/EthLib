@@ -98,29 +98,7 @@ def terminal_block_hash() -> bytes:
 
 def genesis_hash() -> bytes:
     """The hash of the genesis block that the genesis file describes, at London."""
-    state = rlp.encode(
-        [
-            [
-                bytes.fromhex(address[2:]),
-                b"",
-                int(account["balance"], 16).to_bytes(32, "big").lstrip(b"\0"),
-                b"",
-                [],
-            ]
-            for address, account in GENESIS["alloc"].items()
-        ]
-    )
-    block = blocks.genesis_block(
-        "london",
-        state,
-        coinbase=bytes.fromhex(GENESIS["coinbase"][2:]),
-        difficulty=int(GENESIS["difficulty"], 16),
-        gas_limit=int(GENESIS["gasLimit"], 16),
-        timestamp=int(GENESIS["timestamp"], 16),
-        extra_data=bytes.fromhex(GENESIS["extraData"][2:]),
-        mix_hash=bytes.fromhex(GENESIS["mixhash"][2:]),
-        nonce=int(GENESIS["nonce"], 16).to_bytes(8, "big"),
-    )
+    block = blocks.genesis_block_of_file("london", GENESIS)
     return keccak256(rlp.encode(as_list(rlp.decode(block))[0]))
 
 
