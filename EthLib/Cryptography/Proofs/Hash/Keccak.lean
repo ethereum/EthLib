@@ -21,6 +21,7 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.Unpad
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Shake
 public import EthLib.Cryptography.Proofs.Hash.Keccak.ShakeOneBlock
 public import EthLib.Cryptography.Proofs.Hash.Keccak.ShakeSponge
+public import EthLib.Cryptography.Proofs.Hash.Keccak.Squeeze
 
 /-!
 # Proofs: Keccak
