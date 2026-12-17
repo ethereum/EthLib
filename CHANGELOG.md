@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, two signing roots never share the 36-byte message that leanXMSS signs for them ([#6485](https://github.com/ethereum/EthLib/pull/6485)).
+  `padToMessage_injective` (new, `Cryptography/Proofs/Xmss/Checks.lean`) states it.
+  `getElem_padToMessage_of_lt` and `getElem_padToMessage_of_le` (new, same file) give the root in the first 32 bytes and zero in the last four.
+  No existing statement changes.
+
 - In Lean on the PQ branch, a validator can account for leanXMSS leaves that it used before its first duty, such as the leaf of a registration proof of possession ([#6475](https://github.com/ethereum/EthLib/pull/6475), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   `XmssSigning.Room.mem_leaves_iff` (new, `Consensus/Proofs/XmssDutySignatures.lean`) shows that distinct duties that fit in the key draw exactly the leaves from the counter to the counter plus their number, excluded.
   `XmssSigning.Room.nodup_append_leaves_iff` (new, same file) characterizes when the history and the duty leaves repeat no leaf, among them or with each other.
