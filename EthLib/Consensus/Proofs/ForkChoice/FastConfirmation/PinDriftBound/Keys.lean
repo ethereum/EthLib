@@ -54,12 +54,16 @@ def creditScan (blockP slotP : BalanceSource → Bool) (v high : ℕ)
 
 /-- The credits that a scan reads from a run, after one more step. -/
 theorem creditScan_snoc (blockP slotP : BalanceSource → Bool) (v high : ℕ)
+    -- The run `pre` ends at `m`, where the step `step` starts.
     {x m y : ForkedBeaconState preset} (pre : Run config checks x m)
     (step : Step config checks m y) :
+    -- The scan of the run with the step added reads as follows.
     PinDrift.Internal.creditScan blockP slotP v high (pre.snoc step) =
+      -- If the step starts at an epoch at most `high + 1`, it adds the step's credits to the scan.
       if (getCurrentEpoch m.state).toNat ≤ high + 1 then
         PinDrift.Internal.creditScan blockP slotP v high pre + PinDrift.Internal.stepCredit blockP
           slotP v step
+      -- Otherwise it is the scan of `pre`.
       else PinDrift.Internal.creditScan blockP slotP v high pre := rfl
 
 /-- The credits to a key in two consecutive runs add. -/
@@ -231,20 +235,18 @@ theorem creditScan_bounds {ι : Type} (S : Finset ι) (key : ι → ℕ)
       · simp only [PinDrift.Internal.creditScan_snoc, selected, ↓reduceIte]
         exact previousSrc lo src blockKind slotKind start v
 
-/-- The credits of a set of keys over a run, read as a scan, fit one bound for each replayed event.
-
-A block step counts the events of `blockP`.
-
-A slot step counts the events of `slotP`.
-
-So an event of the run is counted at most once. -/
+/-- The credits of a set of keys over a run, read as a scan, fit one bound per replayed event. -/
 theorem creditScan_sum_le {ι : Type} (S : Finset ι) (key : ι → ℕ)
+    -- A block step counts the events of `blockP`, and a slot step those of `slotP`.
     (blockP slotP : BalanceSource → Bool) (high : ℕ) (T : BalanceEvent preset → ℕ)
     {x y : ForkedBeaconState preset}
     (tail : Run config checks x y) {events : List (BalanceEvent preset)}
+    -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- Each event of `blockP` or `slotP` credits the keys of `S` at most `T e` in total.
     (each : ∀ e ∈ events, (blockP e.source = true ∨ slotP e.source = true) →
       ∑ v ∈ S, PinDrift.Internal.keyCredit (key v) e ≤ T e) :
+    -- The scans of the keys add to at most the bounds of those events, each counted once.
     ∑ v ∈ S, (PinDrift.Internal.creditScan blockP slotP (key v) high tail) ≤
       (events.map fun e =>
         if blockP e.source = true ∨ slotP e.source = true then T e else 0).sum :=
@@ -309,15 +311,19 @@ theorem slashing_credits_le_limits (events : List (BalanceEvent preset))
 
 /-! ## A floor and a ceiling on one key's effective balance -/
 
-/-- A successful update of the effective balances applies the scalar update at each index.
-
-It reads the balance of the index, which it keeps. -/
+/-- A successful update of the effective balances applies the scalar update at each index. -/
 private theorem effective_update_at {f : Fork} {s t : BeaconState preset f}
+    -- The update of the effective balances takes `s` to `t`.
     (ok : processEffectiveBalanceUpdates s = .ok t) {i : ℕ}
+    -- The index is in the registry of `s`.
     (inside : i < s.validators.data.size) :
+    -- The validator at the index in `s` is `v`.
     ∃ (v : Validator) (balance new : Gwei), s.validators.data[i]? = some v ∧
+      -- The balance at the index in `s` is `balance`.
       s.balances.data[i]? = some balance ∧
+      -- In `t`, the validator is `v` with the effective balance `new`.
       t.validators.data[i]? = some { v with effectiveBalance := new } ∧
+      -- The scalar update of `v`, which reads `balance` and the cap of `v`, gives `new`.
       updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset f v) balance
         v.effectiveBalance = .ok new := by
   have found : ∃ v, s.validators.data[i]? = some v :=
@@ -327,23 +333,25 @@ private theorem effective_update_at {f : Fork} {s t : BeaconState preset f}
   obtain ⟨new, read, updated⟩ := processEffectiveBalanceUpdates_effectiveBalance_eq ok found owned
   exact ⟨v, balance, new, found, owned, read, updated⟩
 
-/-- The update of the effective balances keeps a lower bound on the effective balance of a key.
-
-Suppose the update changes the effective balance only if the balance rounded down is at least `low`.
-
-Suppose also that the cap is at least `capLow`, and `low` is at most `capLow`.
-
-The new value is the old one, or the balance rounded down to an increment, at most the cap. -/
+/-- The update of the effective balances keeps a lower bound on the effective balance of a key. -/
 private theorem effective_floor_update {f : Fork} {s t : BeaconState preset f}
+    -- The update of the effective balances takes `s` to `t`, and `i` is the key.
     (ok : processEffectiveBalanceUpdates s = .ok t) (i capLow low : ℕ)
-    (inside : i < s.validators.data.size) (lowCap : low ≤ capLow)
+    -- The key is in the registry of `s`.
+    (inside : i < s.validators.data.size)
+    -- The bound `low` is at most `capLow`.
+    (lowCap : low ≤ capLow)
+    -- If the balance leaves the band, the balance rounded down to an increment is at least `low`.
     (reach : (actualBalanceAt ⟨f, s⟩ i + preset.downwardBand < effectiveAt ⟨f, s⟩ i ∨
         effectiveAt ⟨f, s⟩ i + preset.upwardBand < actualBalanceAt ⟨f, s⟩ i) →
       low ≤ actualBalanceAt ⟨f, s⟩ i - actualBalanceAt ⟨f, s⟩ i %
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The old effective balance is at least `low`.
     (previous : low ≤ effectiveAt ⟨f, s⟩ i)
+    -- The cap of the key in `t` is at least `capLow`.
     (cap : ∀ v, t.validators.data[i]? = some v →
       capLow ≤ (maxEffectiveBalanceAtFork preset f v).toNat) :
+    -- The new value, the old one or the rounded balance at most the cap, is at least `low`.
     low ≤ effectiveAt ⟨f, t⟩ i := by
   obtain ⟨v, balance, new, found, owned, read, updated⟩ := effective_update_at ok inside
   have capped := cap _ read
@@ -356,19 +364,25 @@ private theorem effective_floor_update {f : Fork} {s t : BeaconState preset f}
   · rw [UInt64.toNat_min, toNat_rounded]
     exact Nat.le_min.mpr ⟨reach fires, Nat.le_trans lowCap capped⟩
 
-/-- One slot step keeps the lower bound, given the balance and the cap after it.
-
-Only the epoch transition changes an effective balance, in its update. -/
+/-- One slot step keeps the lower bound, given the balance and the cap after it. -/
 private theorem effective_floor_slot {f : Fork} {s t : BeaconState preset f}
+    -- One slot step takes `s` to `t`; only its epoch transition can change an effective balance.
     (ok : advanceSlot config checks s = .ok t) (i capLow low : ℕ)
-    (inside : i < s.validators.data.size) (lowCap : low ≤ capLow)
+    -- The key is in the registry of `s`.
+    (inside : i < s.validators.data.size)
+    -- The bound `low` is at most `capLow`.
+    (lowCap : low ≤ capLow)
+    -- If the balance in `t` leaves the band, rounded down to an increment it is at least `low`.
     (reach : (actualBalanceAt ⟨f, t⟩ i + preset.downwardBand < effectiveAt ⟨f, s⟩ i ∨
         effectiveAt ⟨f, s⟩ i + preset.upwardBand < actualBalanceAt ⟨f, t⟩ i) →
       low ≤ actualBalanceAt ⟨f, t⟩ i - actualBalanceAt ⟨f, t⟩ i %
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The old effective balance is at least `low`.
     (previous : low ≤ effectiveAt ⟨f, s⟩ i)
+    -- The cap of the key in `t` is at least `capLow`.
     (cap : ∀ v, t.validators.data[i]? = some v →
       capLow ≤ (maxEffectiveBalanceAtFork preset f v).toNat) :
+    -- The effective balance in `t` is at least `low`.
     low ≤ effectiveAt ⟨f, t⟩ i := by
   have life := (registryLifecycle_advanceSlot ok).size_le
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
@@ -443,23 +457,28 @@ private theorem effective_ceiling_update {f : Fork} {s t : BeaconState preset f}
         exact Nat.le_min.mpr ⟨Nat.le_trans (Nat.le_trans (Nat.min_le_right _ _) capped) r,
           Nat.le_trans (Nat.min_le_right _ _) capped⟩
 
-/-- One slot step keeps an upper bound on the effective balance, given the balance and cap after it.
-
-The step either keeps the effective balance and the epoch.
-
-Or it moves to a later epoch, and the effective balance is at most `ceil` plus the band. -/
+/-- One slot step keeps an upper bound on the effective balance, given the balance and cap after. -/
 private theorem effective_ceiling_slot {f : Fork} {s t : BeaconState preset f}
+    -- One slot step takes `s` to `t`, and `i` is the key.
     (ok : advanceSlot config checks s = .ok t) (i ceil capHigh : ℕ)
+    -- The key is in the registry of `s`.
     (inside : i < s.validators.data.size)
+    -- The cap bound is a whole number of increments.
     (alignedHigh : capHigh % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The old effective balance is at most `capHigh`.
     (old : effectiveAt ⟨f, s⟩ i ≤ capHigh)
+    -- The smaller of the balance in `t` and `capHigh` is at most `ceil`.
     (funded : min (actualBalanceAt ⟨f, t⟩ i) capHigh ≤ ceil)
+    -- The cap of the key in `t` is at most `capHigh`.
     (cap : ∀ v, t.validators.data[i]? = some v →
       (maxEffectiveBalanceAtFork preset f v).toNat ≤ capHigh) :
+    -- The new value is at most the old one or `ceil` rounded down and capped at `capHigh`.
     effectiveAt ⟨f, t⟩ i ≤ max (effectiveAt ⟨f, s⟩ i)
       (min (ceil - ceil % preset.EFFECTIVE_BALANCE_INCREMENT.toNat) capHigh) ∧
+    -- In one case, the step keeps the effective balance and the epoch.
     ((effectiveAt ⟨f, t⟩ i = effectiveAt ⟨f, s⟩ i ∧
         (getCurrentEpoch t).toNat = (getCurrentEpoch s).toNat) ∨
+      -- In the other, it moves to a later epoch, and the value is at most `ceil` plus the band.
       (effectiveAt ⟨f, t⟩ i ≤ ceil + preset.downwardBand ∧
         (getCurrentEpoch s).toNat < (getCurrentEpoch t).toNat)) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
@@ -1309,21 +1328,21 @@ theorem Run.effective_floor_pair {x y : ForkedBeaconState preset}
         · exact ⟨by omega, fun h => keep ▸ c3 (by omega)⟩
         · exact ⟨by omega, fun _ => rise⟩
 
-/-- A balance floor and a cap floor along a run give an effective-balance floor, rounded.
-
-Its effective balance at the end is at least the least of three values.
-
-They are its effective balance at the start, `capLow`, and `floor` rounded down to an increment.
-
-Each position of the registry at the end fits a 64-bit index.
-
-It starts at or after Electra, or it stays in one fork from Altair. -/
+/-- A balance floor and a cap floor along a run give an effective-balance floor, rounded. -/
 theorem Run.effective_floor_rounded {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (indexable : y.state.RegistryIndexable)
+    -- The run `tail` goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- Each position of the registry at the end fits a 64-bit index.
+    (indexable : y.state.RegistryIndexable)
+    -- The run starts at or after Electra, or it stays in one fork from Altair.
     (fits : .pectra ≤ x.fork ∨ (.altair ≤ x.fork ∧ y.fork ≤ x.fork))
+    -- The key `i` is in the registry at the start, and `floor` and `capLow` are the floors.
     (i : ℕ) (inside : i < x.state.validators.data.size) (floor capLow : ℕ)
+    -- The key's balance is at least `floor` at every state of the balance path of the run.
     (balanceFloor : ∀ z ∈ tail.balancePath, floor ≤ actualBalanceAt z i)
+    -- The key's cap is at least `capLow` at every state of the balance path of the run.
     (capFloor : ∀ z ∈ tail.balancePath, capLow ≤ PinTerms.capAt z i) :
+    -- The final effective balance is at least the least of the first, `capLow` and rounded `floor`.
     min (effectiveAt x i) (min capLow (floor - floor % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
       effectiveAt y i :=
   (PinDrift.Internal.Run.effective_floor_pair tail indexable fits i inside floor capLow 0 0 0 0).1
@@ -1582,25 +1601,28 @@ private theorem processDeposit_balance_le {f : Fork} {s t : BeaconState preset f
   · exact addValidatorToRegistry_zero_balance (Nat.le_trans (by decide) electra) added i
   · exact absurd (Nat.lt_of_lt_of_le early electra) (Nat.lt_irrefl _)
 
-/-- A property of the events of a block replay that each recorded event keeps.
-
-Every operation of a block records an event of its own source.
-
-The deposits of the block are the only events of the source `.deposits`.
-
-No operation of a block records the source `.consolidations`. -/
-private theorem blockReplay_invariant {f : Fork} (early : f < .glamsterdam)
+/-- A property of the events of a block replay that each recorded event keeps. -/
+private theorem blockReplay_invariant {f : Fork}
+    -- The fork is before Gloas.
+    (early : f < .glamsterdam)
+    -- The property `P` holds for the empty list of events.
     (P : List (BalanceEvent preset) → Prop) (nil : P [])
+    -- An event of neither deposits nor consolidations keeps `P`; no block records the latter.
     (ordinary : ∀ (l : List (BalanceEvent preset)) (e : BalanceEvent preset),
       e.source ≠ .deposits → e.source ≠ .consolidations → P l → P (l ++ [e]))
+    -- The event of a deposit that takes `s` to `t` keeps `P`; only deposits record `.deposits`.
     (deposit : ∀ (l : List (BalanceEvent preset)) (s t : BeaconState preset f)
       (before : f < .hegota) (dep : Deposit) (credit debit : ℕ), P l →
       processDeposit config checks before s dep = .ok t →
       P (l ++ [⟨.deposits, ⟨f, s⟩, ⟨f, t⟩, credit, debit⟩]))
+    -- The block applies to `s` with the execution engine `engine`.
     (engine : ExecutionEngine preset f) (s : BeaconState preset f)
     (block : BeaconBlock preset f) {post : BalanceReplay preset f}
+    -- The replay of the block succeeds with the result `post`.
     (ok : blockBalanceReplay (config := config) (checks := checks)
-      early engine s block = .ok post) : P post.2 := by
+      early engine s block = .ok post) :
+    -- Each operation records an event of its own source, so `P` holds for the replayed events.
+    P post.2 := by
   have carry {pre post : BalanceReplay preset f}
       {action : BeaconState preset f → Except TransitionError (BeaconState preset f)}
       (initial : P pre.2) (ok : carryBalance action pre = .ok post) : P post.2 := by
@@ -1893,15 +1915,15 @@ def Located {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     tail.Contains (Step.slot ok) ∧ (Step.slot ok : Step config checks u w).balanceEvents = .ok es ∧
       e ∈ es ∧ PinDrift.Internal.KeepsExiting e.before.state e.after.state
 
-/-- Locate each deposit event and each consolidation event of a run.
-
-A deposit event raises no balance, or it is in the events of a slot step of the run.
-
-A consolidation event is in the events of a slot step of the run, since no block records one. -/
+/-- Locate each deposit event and each consolidation event of a run. -/
 theorem run_located {x y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- The run starts at or after Electra.
     (electra : .pectra ≤ x.fork) (high : ℕ)
+    -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- A deposit event raises no balance, or it is in the events of a slot step of the run.
     (∀ e ∈ events, e.source = .deposits → PinDrift.Internal.Located tail e) ∧
+      -- A consolidation event is in the events of a slot step of the run, as no block records one.
       (∀ e ∈ events, e.source = .consolidations →
         ∃ (u w : ForkedBeaconState preset) (ok : advanceSlotAcross config checks u = .ok w)
           (es : List (BalanceEvent preset)), tail.Contains (Step.slot ok) ∧
@@ -2241,16 +2263,21 @@ private theorem new_entry_zero {x : ForkedBeaconState preset} {high : ℕ} {f : 
     omega
   · rfl
 
-/-- A pass, from a state with the shape, credits the targets in `T` at most the caps at X.
-
-The caps are those of the entries it reads whose target is in `T`. -/
+/-- A pass, from a state with the shape, credits the targets in `T` at most the caps at X. -/
 private theorem pass_step_targets {x : ForkedBeaconState preset} {high : ℕ} {f : Fork}
+    -- The state `p` of the epoch pass has the facts that a run from X knows there.
     {p t : BeaconState preset f} {n : ℕ} (facts : PassFacts (config := config) x high p)
+    -- The queue at `p` is X's queue past its first `n` entries, then entries that are new since X.
     (shape : Shape (x.state.pendingConsolidations facts.electraX).data.toList
       (getCurrentEpoch x.state) n p)
+    -- The pass of the pending consolidations takes `p` to `t`.
     (computed : processPendingConsolidations p facts.electraP = .ok t) :
+    -- For some count `r`, the queue at `t` has the shape past the first `n + r` entries of X's.
     ∃ r, Shape (x.state.pendingConsolidations facts.electraX).data.toList
-        (getCurrentEpoch x.state) (n + r) t ∧ RegistryLifecycle p t ∧
+        (getCurrentEpoch x.state) (n + r) t ∧
+      -- Each validator of `p` stays at its index in `t`, with its assigned epochs.
+      RegistryLifecycle p t ∧
+      -- The credits to `T` are at most the caps at X of the entries read whose target is in `T`.
       ∀ T : Finset ℕ, creditedAt T p t ≤
         (((((x.state.pendingConsolidations facts.electraX).data.toList.drop n).take r).filter
           fun c => c.targetIndex.toNat ∈ T).map (capBound x high)).sum := by
@@ -2357,21 +2384,33 @@ private abbrev queueX (x : ForkedBeaconState preset) (h : .pectra ≤ x.fork) :
     List PendingConsolidation :=
   (x.state.pendingConsolidations h).data.toList
 
-/-- A slot step moves the shape of the queue on.
-
-It credits the targets in `T` at most the caps of the entries it reads that have such a target. -/
+/-- A slot step moves the shape of the queue on, and credits the targets in `T` within the caps. -/
 private theorem slot_step_targets {g x m last : ForkedBeaconState preset}
+    -- The run `shared` goes from `g` to X, and the run `pre` from X to `m`.
     (shared : Run config checks g x) (pre : Run config checks x m)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (electra : .pectra ≤ x.fork)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawability delay is positive.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- X is at or after Electra.
+    (electra : .pectra ≤ x.fork)
+    -- The epoch `high + 2` is at most the epoch of X plus the withdrawability delay.
     (high : ℕ) (within : high + 2 ≤ (getCurrentEpoch x.state).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The slot step takes `m` to `last`.
     (ok : advanceSlotAcross config checks m = .ok last)
+    -- The step ends at an epoch at most `high + 1`.
     (endEpoch : (getCurrentEpoch last.state).toNat ≤ high + 1) {n : ℕ}
+    -- The queue at `m` is X's queue past its first `n` entries, then entries that are new since X.
     (shape : Shape (queueX x electra) (getCurrentEpoch x.state) n m.state) :
+    -- For some count `r`, the queue at `last` has the shape past the first `n + r` entries of X's.
     ∃ r, Shape (queueX x electra) (getCurrentEpoch x.state) (n + r) last.state ∧
+      -- Take the balance events of the step.
       ∀ {events : List (BalanceEvent preset)},
         (Step.slot ok : Step config checks m last).balanceEvents = .ok events →
+        -- The consolidation credits to `T` are at most the caps of the read entries aimed at `T`.
         ∀ T : Finset ℕ,
           (T.sum fun i => ((events.filter (·.source = .consolidations)).map
             (PinDrift.Internal.keyCredit i)).sum) ≤
@@ -2503,21 +2542,30 @@ private theorem block_step {f : Fork} {e0 : Epoch} {L : List PendingConsolidatio
   obtain ⟨life, appends⟩ := ConsolidationQueueRise.applySignedBlock_appends electra delay ok
   exact shape.grow electra appends life started
 
-/-- The consolidation credits of a run from X to the targets in `T` are within the caps.
-
-The caps are those of the entries it reads whose target is in `T`.
-
-The run ends before Gloas, or it stays in the fork of X. -/
+/-- The consolidation credits of a run from X to the targets in `T` are within the caps. -/
 private theorem run_credits_targets {g x y : ForkedBeaconState preset}
+    -- The run `shared` goes to X from a genesis state `g` built from deposits.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawability delay is positive.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- X is at or after Electra.
     (electra : .pectra ≤ x.fork) (high : ℕ)
+    -- The epoch `high + 2` is at most the epoch of X plus the withdrawability delay.
     (within : high + 2 ≤ (getCurrentEpoch x.state).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (tail : Run config checks x y) (route : y.fork < .glamsterdam ∨ y.fork ≤ x.fork)
+    -- The run `tail` goes from X to `y`.
+    (tail : Run config checks x y)
+    -- The run ends before Gloas, or at a fork at most that of X.
+    (route : y.fork < .glamsterdam ∨ y.fork ≤ x.fork)
+    -- The run ends at an epoch at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- For some count `n`, the queue at `y` has the shape past the first `n` entries of X's.
     ∃ n, Shape (queueX x electra) (getCurrentEpoch x.state) n y.state ∧
+      -- The consolidation credits to `T` are at most the caps of the read entries aimed at `T`.
       ∀ T : Finset ℕ,
         (T.sum fun i => ((events.filter (·.source = .consolidations)).map
           (PinDrift.Internal.keyCredit i)).sum) ≤
@@ -2602,21 +2650,21 @@ private theorem capBound_sum (x : ForkedBeaconState preset) (high : ℕ)
 
 /-! ## Credits to exiting keys, by pass -/
 
-/-- No deposit credits a key that is exited and not withdrawable at each deposit event of a run.
-
-`exitedAt` is that fact at the state before each deposit event of a slot step.
-
-A block deposit needs none: from Electra it raises no balance. -/
+/-- No deposit credits a key that is exited and not withdrawable at each deposit event of a run. -/
 theorem Run.exiting_deposit_credit_zero_of_exited {x y : ForkedBeaconState preset}
+    -- The run starts at or after Electra.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
+    -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events) (i : ℕ)
+    -- Before each deposit event of a slot step, the key has an exit and is not yet withdrawable.
     (exitedAt : ∀ {u w : ForkedBeaconState preset} (ok : advanceSlotAcross config checks u = .ok w),
       tail.Contains (Step.slot ok) → ∀ {es : List (BalanceEvent preset)},
         (Step.slot ok : Step config checks u w).balanceEvents = .ok es →
         ∀ e ∈ es, e.source = .deposits → ∃ v : Validator,
           e.before.state.validators.data[i]? = some v ∧ v.exitEpoch.toNat < 2 ^ 64 - 1 ∧
           (getCurrentEpoch e.before.state).toNat < v.withdrawableEpoch.toNat) :
+    -- The deposits credit the key nothing; a block deposit raises no balance from Electra.
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   have located := (PinDrift.Internal.run_located tail electra high replayed).1
   apply List.sum_eq_zero
@@ -2675,21 +2723,22 @@ private theorem Run.exiting_deposit_credit_zero_of_kept {x y : ForkedBeaconState
       have now := UInt64.lt_iff_toNat_lt.mp epoch
       exact ⟨w, read, by rw [sameExit]; exact exited, by omega⟩)
 
-/-- Deposits credit nothing to a key whose exit is assigned at the run's start.
-
-Its withdrawable epoch is at least the run's end epoch.
-
-The replay keeps steps whose input epoch is at most `high + 1`.
-
-The run starts at a state with the state invariant, at or after Electra. -/
+/-- Deposits credit nothing to a key whose exit is assigned at the run's start. -/
 theorem Run.exiting_deposit_credit_zero {x y : ForkedBeaconState preset}
+    -- The run starts at a state with the state invariant.
     (holds : Invariant x.state)
+    -- The run starts at or after Electra.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
+    -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- At the start, the key `i` holds the validator `v`.
     (i : ℕ) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The exit epoch of `v` is assigned.
     (exited : v.exitEpoch.toNat < 2 ^ 64 - 1)
+    -- The withdrawable epoch of `v` is at least the run's end epoch.
     (held : (getCurrentEpoch y.state).toNat ≤ v.withdrawableEpoch.toNat) :
+    -- The deposits credit the key nothing.
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 :=
   Run.exiting_deposit_credit_zero_of_kept tail electra high replayed
     (fun {_ _} ok contained {_} replayedEs e member source => by
@@ -2731,24 +2780,25 @@ private theorem Step.charge_deposit_credit_zero {a b : ForkedBeaconState preset}
     omega
   | earlier member _ => cases member
 
-/-- Deposits credit nothing to an input index whose key has an assigned exit after the first step.
-
-Its withdrawable epoch is at least the run's end epoch.
-
-The replay keeps steps whose input epoch is at most `high + 1`.
-
-This may exclude the first step.
-
-The run starts at a state with the state invariant, at or after Electra. -/
+/-- Deposits credit nothing to an index whose key has an assigned exit after the first step. -/
 theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
+    -- The run starts at a state with the state invariant.
     (holds : Invariant a.state)
+    -- The run is `step` from `a` to `b`, then `post`, and it starts at or after Electra.
     (step : Step config checks a b) (post : Run config checks b y) (electra : .pectra ≤ a.fork)
     (high : ℕ)
     {events : List (BalanceEvent preset)}
+    -- The run replays to `events`, from steps that start by epoch `high + 1`, maybe not the first.
     (replayed : ((Run.nil.snoc step).append post).balanceEvents high = .ok events)
+    -- The key `i` is in the registry of `a`.
     (i : ℕ) (inside : i < a.state.validators.data.size) (w : Validator)
-    (found : b.state.validators.data[i]? = some w) (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
+    -- After the step, the key holds the validator `w`.
+    (found : b.state.validators.data[i]? = some w)
+    -- The exit epoch of `w` is assigned.
+    (exited : w.exitEpoch.toNat < 2 ^ 64 - 1)
+    -- The withdrawable epoch of `w` is at least the run's end epoch.
     (held : (getCurrentEpoch y.state).toNat ≤ w.withdrawableEpoch.toNat) :
+    -- The deposits credit the key nothing.
     ((events.filter (·.source = .deposits)).map (PinDrift.Internal.keyCredit i)).sum = 0 := by
   obtain ⟨es, replayedS⟩ := step.balanceEvents_ok_any_fork
   obtain ⟨later, replayedP⟩ := post.balanceEvents_ok_any_fork high
@@ -2780,26 +2830,30 @@ theorem Run.charge_deposit_credit_zero {a b y : ForkedBeaconState preset}
     obtain rfl := Except.ok.inj replayed
     simpa using second
 
-/-- The consolidation credits to the keys in `T` along the run.
-
-They are at most the caps at X of the due entries of X's queue whose target is in `T`.
-
-Each entry credits only its target, so the sum over the entries splits by target.
-
-The run ends before Gloas, or it stays in the fork of X. -/
+/-- The consolidation credits to the keys in `T` along the run are within caps at X. -/
 theorem Run.consolidation_credits_le_X_targets {g x y : ForkedBeaconState preset}
+    -- The run `shared` goes to X from a genesis state `g` built from deposits.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
+    -- The run `tail` goes from X to `y`, and X is at or after Electra.
     (tail : Run config checks x y) (electra : .pectra ≤ x.fork)
+    -- The run ends before Gloas, or at a fork at most that of X.
     (route : y.fork < .glamsterdam ∨ y.fork ≤ x.fork)
     (high : ℕ) {events : List (BalanceEvent preset)}
+    -- The run replays to `events`, from its steps that start at an epoch at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The run ends at an epoch at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The epoch `high + 2` is at most the epoch of X plus the withdrawability delay.
     (withinDelay : high + 2 ≤
       (getCurrentEpoch x.state).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The withdrawability delay is positive, and `T` is a set of keys.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (T : Finset ℕ) :
+    -- Each entry credits only its target, so the credits to `T` fit the entries aimed at `T`.
     (T.sum fun i => ((events.filter (·.source = .consolidations)).map (PinDrift.Internal.keyCredit
       i)).sum) ≤
+      -- The bound adds the caps at X of the due sources of X's queue entries aimed at `T`.
       ((((((x.state.pendingConsolidations electra).data.toList.filter fun c =>
           c.targetIndex.toNat ∈ T).filterMap fun c =>
         x.state.validators.data[c.sourceIndex.toNat]?).filter fun v =>
@@ -2953,18 +3007,33 @@ private theorem step_arith (b' b cap K band pass X φt φt1 pen EB : ℕ)
       rw [ph] at h3 ⊢
       linarith only [h3, h4, h5]
 
-/-- One epoch of a key, with the initial penalty of a slashing in it.
-
-The penalty is at most `EB / Q`, and the epoch is charged `Bq` for it, with `K + band ≤ Q * Bq`.
-
-The floor after the epoch stays at least `6 Q` and within three halves of the floor before. -/
+/-- One epoch of a key, with the initial penalty of a slashing in it. -/
 private theorem step_arith_slash (b' b cap K band pass X sl Q Bq φt φt1 pen EB : ℕ)
-    (hcap : K ≤ cap) (hQ : 2 ≤ Q) (hB : K + band ≤ Q * Bq)
-    (seg : min b' cap ≤ b + pass + X + sl) (hsl : Q * sl ≤ EB)
-    (hyst : EB ≤ b' + band) (hcapEB : EB ≤ cap)
+    -- The bound `K` is at most the cap.
+    (hcap : K ≤ cap)
+    -- The quotient `Q` is at least 2.
+    (hQ : 2 ≤ Q)
+    -- The charge `Bq` of a slashing satisfies `K + band ≤ Q * Bq`.
+    (hB : K + band ≤ Q * Bq)
+    -- The epoch loses at most its pass, the debits `X` and the slashing penalty `sl`.
+    (seg : min b' cap ≤ b + pass + X + sl)
+    -- The penalty is at most `EB / Q`.
+    (hsl : Q * sl ≤ EB)
+    -- The effective balance `EB` lies within the band above the balance after the epoch.
+    (hyst : EB ≤ b' + band)
+    -- The effective balance `EB` is at most the cap.
+    (hcapEB : EB ≤ cap)
+    -- The pass rate is at most `EB * (pen + 1) / φt`.
     (pr : pass * φt ≤ EB * (pen + 1))
-    (ph : φt = φt1 + pen) (hφ : 6 * Q ≤ φt1) (hband : 2 * φt ≤ 3 * φt1) :
+    -- Here `φt = φt1 + pen` is the floor before the epoch, and `φt1` the floor after it.
+    (ph : φt = φt1 + pen)
+    -- The floor after the epoch is at least `6 Q`.
+    (hφ : 6 * Q ≤ φt1)
+    -- The floor before the epoch is at most three halves of the floor after it.
+    (hband : 2 * φt ≤ 3 * φt1) :
+    -- The potential, the least of the balance and `K` plus the band, keeps the floor's fraction.
     (min b' K + band) * φt1 ≤
+      -- The error is `K + band`, plus `X` and the charge `Bq` of a slashing, both times `φt`.
       (min b K + band) * φt + (K + band) + (X + (if sl = 0 then 0 else Bq)) * φt := by
   by_cases noSlash : sl = 0
   · subst noSlash
@@ -3464,20 +3533,20 @@ private def EpochClaim (x z : ForkedBeaconState preset) (high i : ℕ) {m : Fork
       3 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
         ((getCurrentEpoch m.state).toNat - (getCurrentEpoch z.state).toNat)
 
-/-- The facts on the cap and the slashing charge that each step of the floor of a key reads.
-
-The slashing quotient is positive.
-
-The cap lies above `MAX_EFFECTIVE_BALANCE` and above the key's effective balance.
-
-The charge covers the minimum stake plus the downward band after division by the quotient. -/
+/-- The facts on the cap and the slashing charge that each step of the floor of a key reads. -/
 private theorem Ctx.step_facts {g x m : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hm` goes from X to `m`.
     (c : Ctx config checks g x high) (hm : Run config checks x m)
+    -- At `m`, the key `i` holds the validator `val`.
     {i : ℕ} {val : Validator} (found : m.state.validators.data[i]? = some val) :
+    -- The slashing quotient is positive.
     0 < (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+      -- The cap of `val` is at least `MAX_EFFECTIVE_BALANCE`.
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤
         (maxEffectiveBalanceAtFork preset m.fork val).toNat ∧
+      -- The cap of `val` is at least the key's effective balance at `m`.
       effectiveAt m i ≤ (maxEffectiveBalanceAtFork preset m.fork val).toNat ∧
+      -- The charge covers the minimum stake plus the downward band after division by the quotient.
       preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand ≤
         (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat *
           ((preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
@@ -3501,39 +3570,51 @@ private theorem charge_le (P : Prop) [Decidable P] (a Q Bq : ℕ) :
     (if (if P then a / Q else 0) = 0 then 0 else Bq) ≤ (if P then Bq else 0) := by
   by_cases h : P <;> by_cases e : a / Q = 0 <;> simp [h, e]
 
-/-- The floor of a new key over one epoch that a slot step ends.
-
-The potential of a key is the least of its balance and `MAX_EFFECTIVE_BALANCE`, plus the band.
-
-The potential at the start keeps the fraction of the floor, less the rounding error.
-
-It is charged the key's sync debits, its partial payments, and its slashing, once. -/
+/-- The floor of a new key over one epoch that a slot step ends. -/
 private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hm` goes from X to `m`.
     (c : Ctx config checks g x high) (hm : Run config checks x m)
+    -- The run `pre` goes from `m` to `z`, and a slot step takes `z` to `n`.
     (pre : Run config checks m z) (ok : advanceSlotAcross config checks z = .ok n)
+    -- The fork of `n` is at most the fork `top` of the context.
     (below : n.fork ≤ c.top)
+    -- The step ends at an epoch at most `high + 1`.
     (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    -- The state `z` is in the epoch of `m`.
     (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
+    -- The step ends in the epoch after that of `m`.
     (step : (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat + 1)
+    -- At `m`, the key `i` holds the validator `val`.
     (i : ℕ) (val : Validator) (found : m.state.validators.data[i]? = some val)
+    -- The activation epoch of `val` is assigned.
     (activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- At `n`, the exit epoch of the key is after the epoch of `m` plus one.
     (exit : ∀ w, n.state.validators.data[i]? = some w →
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat)
+    -- If `val` is slashed, it is withdrawable only after the epoch of `n` plus half the vector.
     (slashedCond : val.slashed = true → (getCurrentEpoch n.state).toNat +
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 < val.withdrawableEpoch.toNat)
+    -- The effective balance at `m` is at most the balance plus the downward band.
     (hyst : effectiveAt m i ≤ actualBalanceAt m i + preset.downwardBand)
     {events : List (BalanceEvent preset)}
+    -- The run `pre` and the step replay to `events`, up to the epoch of `m` plus one.
     (replayed : (pre.snoc (Step.slot ok)).balanceEvents (getCurrentEpoch m.state).toNat =
       .ok events) :
+    -- The potential at `m` is the least of the balance and `MAX_EFFECTIVE_BALANCE`, plus the band.
     (min (actualBalanceAt m i) preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
+        -- That potential times the floor at the epoch of `n` is at most the sum below.
         pinFloor config x high
           ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat + 1) ≤
+      -- The first term is the potential at `n`, times the floor at the epoch of `m`.
       (min (actualBalanceAt n i) preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
           pinFloor config x high
             ((getCurrentEpoch m.state).toNat - (getCurrentEpoch x.state).toNat) +
+        -- Add the rounding error, `MAX_EFFECTIVE_BALANCE` plus the band.
         (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) +
+        -- Add the key's sync debits, its partial payments and its slashing, once, times that floor.
         ((events.map (PinDrift.Internal.syncDebit i)).sum + (events.map (floorPartialDebit
           i.toUInt64)).sum +
+          -- The slashing counts only if the key becomes slashed between `m` and `n`.
           (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
             then (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
               (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -3676,27 +3757,37 @@ private theorem Ctx.cross {g x m n z : ForkedBeaconState preset} {high : ℕ}
       (events.map (floorPartialDebit i.toUInt64)).sum))
   linarith
 
-/-- The floor of a new key over a run inside one epoch.
-
-The least of its balance and `MAX_EFFECTIVE_BALANCE` at the start is at most its balance at the end.
-
-It is charged the key's sync debits, its partial payments, and its slashing, once. -/
+/-- The floor of a new key over a run inside one epoch. -/
 private theorem Ctx.inside {g x m n : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X; the run `hm` reaches `m`, and `seg` then `n`.
     (c : Ctx config checks g x high) (hm : Run config checks x m) (seg : Run config checks m n)
-    (below : n.fork ≤ c.top) (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    -- The fork of `n` is at most the fork `top` of the context.
+    (below : n.fork ≤ c.top)
+    -- The run ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    -- The run `seg` stays in the epoch of `m`.
     (same : getCurrentEpoch n.state = getCurrentEpoch m.state)
+    -- At `m`, the key `i` holds the validator `val`.
     (i : ℕ) (val : Validator) (found : m.state.validators.data[i]? = some val)
+    -- The activation epoch of `val` is assigned.
     (activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- At `n`, the exit epoch of the key is after the epoch of `m` plus one.
     (exit : ∀ w, n.state.validators.data[i]? = some w →
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat)
+    -- If `val` is slashed, it is withdrawable only after the epoch of `n` plus half the vector.
     (slashedCond : val.slashed = true → (getCurrentEpoch n.state).toNat +
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 < val.withdrawableEpoch.toNat)
+    -- The effective balance at `m` is at most the balance plus the downward band.
     (hyst : effectiveAt m i ≤ actualBalanceAt m i + preset.downwardBand)
     {events : List (BalanceEvent preset)}
+    -- The run `seg` replays to `events`, up to the epoch of `m` plus one.
     (replayed : seg.balanceEvents (getCurrentEpoch m.state).toNat = .ok events) :
+    -- The least of the balance at `m` and `MAX_EFFECTIVE_BALANCE` is at most the balance at `n`.
     min (actualBalanceAt m i) preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt n i +
+      -- Add the key's sync debits, its partial payments and its slashing, once.
       ((events.map (PinDrift.Internal.syncDebit i)).sum + (events.map (floorPartialDebit
         i.toUInt64)).sum +
+        -- The slashing counts only if the key becomes slashed along the run.
         (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
           then (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand +
             (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -3794,15 +3885,20 @@ private theorem final_arith (K band Bq B S C φ0 φk J J' T : ℕ)
     exact this
   omega
 
-/-- A key slashed on the climb is not due its delayed penalty within the window.
-
-It was unslashed at the start `z` of the climb, so its withdrawal waits a whole slashings vector. -/
+/-- A key slashed on the climb is not due its delayed penalty within the window. -/
 private theorem Ctx.slashed_window {g x z m : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the climb `rm` goes from `z` to `m`.
     (c : Ctx config checks g x high) (hz : Run config checks x z) (rm : Run config checks z m)
     (i : ℕ) (v0 val : Validator)
+    -- At `z`, the key `i` holds the validator `v0`.
     (found0 : z.state.validators.data[i]? = some v0)
+    -- At `m`, the key holds the validator `val`.
     (found : m.state.validators.data[i]? = some val)
-    (unslashed0 : v0.slashed = false) (epoch : ℕ) (inside : epoch ≤ high + 1) :
+    -- The key is unslashed at the start `z` of the climb, so a later slashing waits a whole vector.
+    (unslashed0 : v0.slashed = false)
+    -- The epoch `epoch` is at most `high + 1`.
+    (epoch : ℕ) (inside : epoch ≤ high + 1) :
+    -- If `val` is slashed, its withdrawable epoch is after `epoch` plus half the slashings vector.
     val.slashed = true →
       epoch + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 < val.withdrawableEpoch.toNat := by
   intro flag
@@ -3834,23 +3930,35 @@ private theorem slashedCharge_run {m n : ForkedBeaconState preset} (seg : Run co
       exact flag hf
     simp [fm, flag']
 
-/-- The potential claim passes the slot step that ends an epoch.
-
-The step is the cross of one epoch, so the claim holds for the next epoch start, one epoch on. -/
+/-- The potential claim passes the slot step that ends an epoch. -/
 private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `rm` goes from `z` to `m`.
     (c : Ctx config checks g x high) (hz : Run config checks x z) (rm : Run config checks z m)
+    -- The run `ins` goes from `m` to `p`, and a slot step takes `p` to `n`.
     (ins : Run config checks m p) (ok : advanceSlotAcross config checks p = .ok n)
-    (below : n.fork ≤ c.top) (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    -- The fork of `n` is at most the fork `top` of the context.
+    (below : n.fork ≤ c.top)
+    -- The step ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch n.state).toNat ≤ high + 1)
+    -- The state `p` is in the epoch of `m`.
     (same : getCurrentEpoch p.state = getCurrentEpoch m.state)
+    -- The step ends in the epoch after that of `m`, so it crosses one epoch.
     (step : (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat + 1)
+    -- At `m`, the key `i` holds the validator `val`.
     (i : ℕ) (val : Validator) (found : m.state.validators.data[i]? = some val)
+    -- The activation epoch of `val` is assigned.
     (activated : val.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- At `n`, the exit epoch of the key is after the epoch of `m` plus one.
     (exit : ∀ w, n.state.validators.data[i]? = some w →
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat)
+    -- If `val` is slashed, it is withdrawable only after the epoch of `n` plus half the vector.
     (slashedCond : val.slashed = true → (getCurrentEpoch n.state).toNat +
       preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat / 2 < val.withdrawableEpoch.toNat)
+    -- The effective balance at `m` is at most the balance plus the downward band.
     (hyst : effectiveAt m i ≤ actualBalanceAt m i + preset.downwardBand)
+    -- The potential claim holds along `rm`, from `z` to the epoch start `m`.
     (claim : EpochClaim (config := config) (checks := checks) x z high i rm) :
+    -- The claim holds one epoch on, at the next epoch start `n`.
     EpochClaim (config := config) (checks := checks) x z high i
       (rm.append (ins.snoc (Step.slot ok))) := by
   classical
@@ -3934,24 +4042,39 @@ private theorem Ctx.advance {g x z m p n : ForkedBeaconState preset} {high : ℕ
   rw [e2]
   exact stepIneq
 
-/-- The potential claim carries over the slot step that ends the epoch of a climb state.
-
-The new epoch start also lies within the band of hysteresis, since the step ran the transition. -/
+/-- The potential claim carries over the slot step that ends the epoch of a climb state. -/
 private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    (below : y.fork ≤ c.top)
+    -- The climb ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- At the start `z` of the climb, the key `i` holds the validator `v0`.
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
-    (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The key is unslashed at `z`.
+    (unslashed0 : v0.slashed = false)
+    -- The activation epoch of `v0` is assigned.
+    (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- At every state that reaches `y`, the key's exit epoch is after the epoch of `y`.
     (exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y) (w : Validator),
       n.state.validators.data[i]? = some w → (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- A slot step takes `q` to `p'`, and the run `rest` goes on to `y`.
     (ok : advanceSlotAcross config checks q = .ok p') (rest : Run config checks p' y)
+    -- The run `rm` goes from `z` to `m`, and the run `ins` from `m` to `q`.
     (rm : Run config checks z m) (ins : Run config checks m q)
+    -- The state `q` is in the epoch of `m`.
     (cm : getCurrentEpoch m.state = getCurrentEpoch q.state)
+    -- The effective balance at `m` is at most the balance plus the downward band.
     (hyst : effectiveAt m i ≤ actualBalanceAt m i + preset.downwardBand)
+    -- The potential claim holds along `rm`.
     (claim : EpochClaim (config := config) (checks := checks) x z high i rm)
+    -- The step ends in the epoch after that of `q`.
     (stepQ : (getCurrentEpoch p'.state).toNat = (getCurrentEpoch q.state).toNat + 1) :
+    -- The claim carries over the step, to the new epoch start `p'`.
     EpochClaim (config := config) (checks := checks) x z high i
       (rm.append (ins.snoc (Step.slot ok))) ∧
+    -- The step ran the transition, so the effective balance at `p'` lies in the band of hysteresis.
     effectiveAt p' i ≤ actualBalanceAt p' i + preset.downwardBand := by
   have restEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps rest.chainSteps)
   have pBelow : p'.fork ≤ c.top := Nat.le_trans (fork_le_of_chainSteps rest.chainSteps) below
@@ -3997,27 +4120,39 @@ private theorem Ctx.inv_step {g x z y q p' m : ForkedBeaconState preset} {high :
   exact (hysteresis_of_advanceSlot c.bands advanced first).of_data vr br (fun v => by
     simp only [maxEffectiveBalanceAtFork, eN, eQ, ite_true])
 
-/-- The potential claim holds at the start of the epoch of every state of the climb.
-
-The climb runs from `z`, where the key holds the maximum effective balance and is unslashed.
-
-The key never exits before the end `y` of the climb.
-
-The state `p` reaches `y`, so it ends no later than `y`. -/
+/-- The potential claim holds at the start of the epoch of every state of the climb. -/
 private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    (below : y.fork ≤ c.top)
+    -- The climb ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- At the start `z` of the climb, the key `i` holds the validator `v0`.
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
-    (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The key is unslashed at `z`.
+    (unslashed0 : v0.slashed = false)
+    -- The activation epoch of `v0` is assigned.
+    (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The balance at `z` is at least `MAX_EFFECTIVE_BALANCE`.
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
+    -- The effective balance at `z` is at most the balance plus the downward band.
     (hystZ : effectiveAt z i ≤ actualBalanceAt z i + preset.downwardBand)
+    -- At every state that reaches `y`, the key's exit epoch is after the epoch of `y`.
     (exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y) (w : Validator),
       n.state.validators.data[i]? = some w → (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The run `rp` goes from `z` to a state `p` of the climb.
     {p : ForkedBeaconState preset} (rp : Run config checks z p) :
+    -- If `p` reaches `y`, so that it comes no later than `y`, there is an epoch start `m`.
     ∀ (_rest : Run config checks p y), ∃ (m : ForkedBeaconState preset)
       (rm : Run config checks z m) (ins : Run config checks m p),
-      rp = rm.append ins ∧ getCurrentEpoch m.state = getCurrentEpoch p.state ∧
+      -- The run `rp` is `rm` from `z` to `m`, then `ins` from `m` to `p`.
+      rp = rm.append ins ∧
+      -- The state `m` is in the epoch of `p`.
+      getCurrentEpoch m.state = getCurrentEpoch p.state ∧
+      -- The effective balance at `m` is at most the balance plus the downward band.
       effectiveAt m i ≤ actualBalanceAt m i + preset.downwardBand ∧
+      -- The potential claim holds along `rm`.
       EpochClaim (config := config) (checks := checks) x z high i rm := by
   induction rp with
   | nil =>
@@ -4056,18 +4191,25 @@ private theorem Ctx.inv {g x z y : ForkedBeaconState preset} {high : ℕ}
         rw [eq]
         rfl
 
-/-- The arithmetic of the climb: the potential claim gives the floor of the pin.
-
-The claim starts at the epoch `cz` and ends at the epoch `ck`, within the window. -/
+/-- The arithmetic of the climb: the potential claim gives the floor of the pin. -/
 private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the claim runs from epoch `cz` to `ck`.
     (c : Ctx config checks g x high) (cz ck : ℕ)
-    (xz : (getCurrentEpoch x.state).toNat ≤ cz) (zk : cz ≤ ck) (inside : ck ≤ high + 1)
+    -- The epoch `cz` is at or after the epoch of X.
+    (xz : (getCurrentEpoch x.state).toNat ≤ cz)
+    -- The epoch `ck` is at or after `cz`.
+    (zk : cz ≤ ck)
+    -- The epoch `ck` is at most `high + 1`, within the window.
+    (inside : ck ≤ high + 1)
+    -- The slashing charge `sc` is at most the charge for a slashing at the fork of X.
     (B kd sc : ℕ) (hsc : sc ≤ newBq preset x.fork)
+    -- The potential claim holds from `cz` to `ck`, with balance `B`, debits `kd` and charge `sc`.
     (claim : 2 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) *
         pinFloor config x high (ck - (getCurrentEpoch x.state).toNat) ≤
       2 * (B + preset.downwardBand + (kd + sc)) *
         pinFloor config x high (cz - (getCurrentEpoch x.state).toNat) +
       3 * (preset.MAX_EFFECTIVE_BALANCE.toNat + preset.downwardBand) * (ck - cz)) :
+    -- `B + kd` is at least `2/3` of the maximum, less its initial penalty, the band and 1.
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4087,23 +4229,34 @@ private theorem Ctx.arith {g x : ForkedBeaconState preset} {high : ℕ}
     (high + 2 - (getCurrentEpoch x.state).toNat) _ claim phi (by omega) (by omega) (by omega)
     (by omega) c.margin
 
-/-- The least of a key's balance and the maximum, plus the debits, stays above the floor of the pin.
-
-The state `p` lies on the climb, before its end `y`, so the key cannot yet have exited.
-
-The least stake of the key is `2/3` of the maximum less the slashing quotient and the band. -/
+/-- A key's balance plus its debits stays above the floor of the pin, before the climb ends. -/
 private theorem Ctx.claimAt {g x z y p : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    (below : y.fork ≤ c.top)
+    -- The climb ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- At the start `z` of the climb, the key `i` holds the validator `v0`.
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
-    (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The key is unslashed at `z`.
+    (unslashed0 : v0.slashed = false)
+    -- The activation epoch of `v0` is assigned.
+    (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The balance at `z` is at least `MAX_EFFECTIVE_BALANCE`.
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
+    -- The effective balance at `z` is at most the balance plus the downward band.
     (hystZ : effectiveAt z i ≤ actualBalanceAt z i + preset.downwardBand)
+    -- At every state that reaches `y`, the key's exit epoch is after the epoch of `y`.
     (exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y) (w : Validator),
       n.state.validators.data[i]? = some w → (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The run `rp` goes from `z` to `p`, and the run `rest` from `p` to `y`.
     (rp : Run config checks z p) (rest : Run config checks p y)
+    -- The state `p` is in an epoch before that of `y`, so the key cannot yet have exited.
     (lt : (getCurrentEpoch p.state).toNat < (getCurrentEpoch y.state).toNat) :
+    -- The run `rp` replays to `events`, from its steps that start at an epoch at most `high + 1`.
     ∃ events, rp.balanceEvents high = .ok events ∧
+      -- The balance at `p` plus debits is at least `2/3` of the maximum less penalty, band and 1.
       2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4185,21 +4338,34 @@ private theorem keyDebits_le_of_prefix (i : ℕ) {a b : List (BalanceEvent prese
   rw [keyDebits_append]
   omega
 
-/-- A state of the climb that precedes its end has the floor of the pin.
-
-The debits are those of the run that contains it. -/
+/-- A state of the climb that precedes its end has the floor of the pin. -/
 private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    (below : y.fork ≤ c.top)
+    -- The climb ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- At the start `z` of the climb, the key `i` holds the validator `v0`.
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
-    (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The key is unslashed at `z`.
+    (unslashed0 : v0.slashed = false)
+    -- The activation epoch of `v0` is assigned.
+    (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The balance at `z` is at least `MAX_EFFECTIVE_BALANCE`.
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
+    -- The effective balance at `z` is at most the balance plus the downward band.
     (hystZ : effectiveAt z i ≤ actualBalanceAt z i + preset.downwardBand)
+    -- At every state that reaches `y`, the key's exit epoch is after the epoch of `y`.
     (exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y) (w : Validator),
       n.state.validators.data[i]? = some w → (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The run `rp` goes from `z` to `p`; from `p`, `rest` reaches `w` and `restY` reaches `y`.
     (rp : Run config checks z p) (rest : Run config checks p w) (restY : Run config checks p y)
+    -- The state `p` is in an epoch before that of `y`.
     (lt : (getCurrentEpoch p.state).toNat < (getCurrentEpoch y.state).toNat)
+    -- The debits are those of the run `rp` then `rest`, which contains `p`, replayed to `Ef`.
     {Ef : List (BalanceEvent preset)} (hEf : (rp.append rest).balanceEvents high = .ok Ef) :
+    -- The balance at `p` plus debits is at least `2/3` of the maximum less penalty, band and 1.
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4214,19 +4380,35 @@ private theorem Ctx.floorRun {g x z y p w : ForkedBeaconState preset} {high : �
 
 /-- The end of the climb, the first state of the last epoch, has the floor of the pin too. -/
 private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    (below : y.fork ≤ c.top)
+    -- The climb ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- At the start `z` of the climb, the key `i` holds the validator `v0`.
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
-    (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The key is unslashed at `z`.
+    (unslashed0 : v0.slashed = false)
+    -- The activation epoch of `v0` is assigned.
+    (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The balance at `z` is at least `MAX_EFFECTIVE_BALANCE`.
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
+    -- The effective balance at `z` is at most the balance plus the downward band.
     (hystZ : effectiveAt z i ≤ actualBalanceAt z i + preset.downwardBand)
+    -- At every state that reaches `y`, the key's exit epoch is after the epoch of `y`.
     (exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y) (w : Validator),
       n.state.validators.data[i]? = some w → (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The run `pre0` goes from `z` to `zz`, and a slot step takes `zz` to `n`.
     (pre0 : Run config checks z zz) (ok : advanceSlotAcross config checks zz = .ok n)
+    -- The run `rest0` goes from `n` to `y`.
     (rest0 : Run config checks n y)
+    -- The step ends in the epoch after that of `zz`.
     (stepN : (getCurrentEpoch n.state).toNat = (getCurrentEpoch zz.state).toNat + 1)
     {Ef : List (BalanceEvent preset)}
+    -- The run `pre0` and the step replay to `Ef`, from steps that start by epoch `high + 1`.
     (hEf : (pre0.snoc (Step.slot ok)).balanceEvents high = .ok Ef) :
+    -- The balance at `n` plus debits is at least `2/3` of the maximum less penalty, band and 1.
     2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
         preset.MAX_EFFECTIVE_BALANCE.toNat /
           (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4263,21 +4445,39 @@ private theorem Ctx.claimEnd {g x z y zz n : ForkedBeaconState preset} {high : �
 
 /-- Every state on the balance path of the climb has the key, and the floor of the pin. -/
 private theorem Ctx.floors {g x z y zz n : ForkedBeaconState preset} {high : ℕ}
+    -- The context `c` holds for the window from X, and the run `hz` goes from X to `z`.
     (c : Ctx config checks g x high) (hz : Run config checks x z)
-    (below : y.fork ≤ c.top) (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The fork of the end `y` of the climb is at most the fork `top` of the context.
+    (below : y.fork ≤ c.top)
+    -- The climb ends at an epoch at most `high + 1`.
+    (within : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- At the start `z` of the climb, the key `i` holds the validator `v0`.
     (i : ℕ) (v0 : Validator) (found0 : z.state.validators.data[i]? = some v0)
-    (unslashed0 : v0.slashed = false) (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The key is unslashed at `z`.
+    (unslashed0 : v0.slashed = false)
+    -- The activation epoch of `v0` is assigned.
+    (activated0 : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The balance at `z` is at least `MAX_EFFECTIVE_BALANCE`.
     (bal0 : preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i)
+    -- The effective balance at `z` is at most the balance plus the downward band.
     (hystZ : effectiveAt z i ≤ actualBalanceAt z i + preset.downwardBand)
+    -- At every state that reaches `y`, the key's exit epoch is after the epoch of `y`.
     (exitLate : ∀ (n : ForkedBeaconState preset) (_rest : Run config checks n y) (w : Validator),
       n.state.validators.data[i]? = some w → (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The run `pre0` goes from `z` to `zz`, and a slot step takes `zz` to `n`.
     (pre0 : Run config checks z zz) (ok : advanceSlotAcross config checks zz = .ok n)
+    -- The run `rest0` goes from `n` to `y`.
     (rest0 : Run config checks n y)
+    -- The step ends in the epoch after that of `zz`.
     (stepN : (getCurrentEpoch n.state).toNat = (getCurrentEpoch zz.state).toNat + 1)
     {Ef : List (BalanceEvent preset)}
+    -- The run `pre0` and the step replay to `Ef`, from steps that start by epoch `high + 1`.
     (hEf : (pre0.snoc (Step.slot ok)).balanceEvents high = .ok Ef) :
+    -- Take a state `p` on the balance path of `pre0` and the step.
     ∀ p ∈ (pre0.snoc (Step.slot ok)).balancePath,
+      -- The key is in the registry at `p`.
       (∃ val, p.state.validators.data[i]? = some val) ∧
+        -- The balance at `p` plus debits is at least `2/3` of the maximum less penalty, band and 1.
         2 * preset.MAX_EFFECTIVE_BALANCE.toNat / 3 -
           preset.MAX_EFFECTIVE_BALANCE.toNat /
             (EthLib.Consensus.parameters preset x.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat -
@@ -4359,20 +4559,28 @@ private theorem final_floor (A inc S effZ effN K : ℕ) (hA : A ≤ K) (hZ : K �
 
 /-! ## The effective balance of a new key -/
 
-/-- A key that has an activation epoch two epochs ahead holds the largest effective balance there.
-
-It is funded: its balance is at least its effective balance, which is at least the maximum.
-
-Its effective balance is at most its balance and the downward band, and it is unslashed. -/
+/-- A key with an activation epoch two epochs ahead holds the largest effective balance there. -/
 theorem Run.funded_at_start {g x z : ForkedBeaconState preset}
+    -- The run `shared` goes to X from a genesis state `g` built from deposits.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
     (pre : Run config checks x z)
+    -- At `z`, the key `i` holds the validator `v0`.
     (i : ℕ) {v0 : Validator} (found0 : z.state.validators.data[i]? = some v0)
+    -- The activation epoch of `v0` is assigned.
     (actNeFar : v0.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The activation epoch of `v0` is two epochs after the epoch of `z`.
     (act : (getCurrentEpoch z.state).toNat + 2 = v0.activationEpoch.toNat) :
-    v0.slashed = false ∧ preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i ∧
+    -- The key is unslashed.
+    v0.slashed = false ∧
+      -- The key is funded: its balance is at least the maximum `MAX_EFFECTIVE_BALANCE`.
+      preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z i ∧
+      -- Its effective balance is at most its balance plus the downward band.
       effectiveAt z i ≤ actualBalanceAt z i + preset.downwardBand ∧
+      -- Its effective balance is at least the maximum.
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤ effectiveAt z i := by
   have actBound := v0.activationEpoch.toNat_lt
   have finite : getCurrentEpoch z.state < FAR_FUTURE_EPOCH :=

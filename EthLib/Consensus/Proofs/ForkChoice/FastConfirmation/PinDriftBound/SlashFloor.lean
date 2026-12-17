@@ -42,25 +42,33 @@ private theorem snoc_step_start_epoch_eq {m z n a b : ForkedBeaconState preset}
   | earlier member _ => exact step_start_epoch_eq pre same step member
 
 open Classical in
-/-- The rewards pass at the last state of the first epoch debits a key at most its pass rate.
-
-The run stays in the epoch of `m` up to `z`, and the slot step `ok` leaves it.
-
-The pass is a debit only when it reads a total active balance at `z`.
-
-Otherwise it records no penalty. -/
-private theorem lastPass_debit_le {m z n : ForkedBeaconState preset} (pre : Run config checks m z)
-    (ok : advanceSlotAcross config checks z = .ok n) (altair : .altair ≤ m.fork)
+/-- The rewards pass at the last state of the first epoch debits a key at most its pass rate. -/
+private theorem lastPass_debit_le {m z n : ForkedBeaconState preset}
+    -- The run `pre` leads from `m` to `z`.
+    (pre : Run config checks m z)
+    -- The slot step `ok` leads from `z` to `n`.
+    (ok : advanceSlotAcross config checks z = .ok n)
+    -- The fork at `m` is Altair or later.
+    (altair : .altair ≤ m.fork)
+    -- Each position of the registry at `n` fits a 64-bit validator index.
     (indexable : n.state.RegistryIndexable)
+    -- The run stays in the epoch of `m` up to `z`.
     (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
+    -- The slot step `ok` leaves that epoch.
     (crossed : (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat)
+    -- The epoch at `n` is at most one past the epoch of `m`.
     (endEpoch : (getCurrentEpoch n.state).toNat ≤ (getCurrentEpoch m.state).toNat + 1)
+    -- The key `i` is a position of the registry at `m`.
     {i : ℕ} (inside : i < m.state.validators.data.size) {events : List (BalanceEvent preset)}
+    -- The events of the steps that start by one epoch past `m` replay to `events`.
     (replayed : (pre.snoc (Step.slot ok)).balanceEvents (getCurrentEpoch m.state).toNat =
       .ok events) :
+    -- The penalty and inactivity debits of `i` over `events` sum to at most a bound.
     (events.map (penaltyDebit i)).sum ≤
+      -- The bound is the pass rate of `i` at `z` if the pass reads a total active balance there.
       if ∃ total, getTotalActiveBalance z.state = .ok total then PinDrift.Internal.passPenaltyRate
         config z i
+      -- Otherwise the pass records no penalty, and the bound is 0.
       else 0 := by
   have bound := PinDrift.Internal.segment_passDebit_le_guarded (pre.snoc (Step.slot ok))
     indexable
