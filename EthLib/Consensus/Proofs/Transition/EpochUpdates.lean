@@ -1785,19 +1785,6 @@ theorem processParticipationRecordUpdates_eq (before : fork < .altair) :
         currentEpochAttestations := state.currentEpochAttestations } = state := by
   exact ⟨_, rfl, rfl, rfl, rfl⟩
 
-/-- Adding one to an epoch succeeds when the next epoch fits in 64 bits. -/
-private theorem liftArith_addChecked_one_ok {epoch : Epoch} (fits : epoch.toNat + 1 < 2 ^ 64) :
-    liftAccessor (liftArith (addChecked epoch 1)) = .ok (epoch + 1) := by
-  rw [addChecked_of_lt (by simpa using fits)]
-  rfl
-
-/-- Adding one to an epoch overflows when the epoch is the largest 64-bit value. -/
-private theorem liftArith_addChecked_one_error {epoch : Epoch}
-    (overflow : epoch.toNat + 1 = 2 ^ 64) :
-    liftAccessor (liftArith (addChecked epoch 1)) = .error (.accessor (.arith .overflow)) := by
-  rw [addChecked_error_iff.mpr ⟨rfl, by simp; omega⟩]
-  rfl
-
 /-- Before Heze, the reset of the deposit votes fails exactly on epoch overflow or a period of 0. -/
 theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : TransitionError} :
     processEth1DataReset before state = .error error ↔
