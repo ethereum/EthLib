@@ -17,6 +17,7 @@ Not yet released.
   `elementsZMod` (new, `Cryptography/Proofs/Bls/HashToFieldUniform.lean`) is that reading in `ZMod p`, and `elementsZMod_surjective` (new) shows that every `count` elements are read from some bytes.
   `discreteTVDist_fpFromBytesL` and `discreteTVDist_fpFromBytesL_lt` (new, same file) give the exact distance `b (p - b) / (p 2^512)` of one coordinate, with `b = 2^512 mod p`, and bound it below `2^-134`.
   `discreteTVDist_elementsZMod_le` and `discreteTVDist_sampleUniformPreimage_elementsZMod_le` (new, same file) bound by `count 2^-133` the elements and the sampler of uniform bytes that read as `count` uniform elements, which RFC 9380 §10.5 sketches.
+
 - In Lean, the code of the builder exit contract of EIP-8282 runs as its EIP describes, on any fork from Shapella ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
   `Execution/Proofs/Blocks/SystemCall/BuilderExits.lean` (new) holds its 458 bytes of code, built from the reference implementation that the EIP cites.
   `spec_getFee` gives the fee, which counts the requests of the block so far above the target of 2, or the revert.
