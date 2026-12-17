@@ -15,7 +15,7 @@ The fork at an epoch is the latest consensus fork that has started by then.
 
 So it never moves back as the epoch grows, whatever the order of the configured epochs.
 
-The forks of the mainnet and minimal configurations start in the order of the timeline.
+The forks of the mainnet, minimal, Sepolia and Hoodi configurations start in timeline order.
 
 The two checks accept exactly the blob and gas limit schedules that meet the rules of their forks.
 -/
@@ -465,6 +465,18 @@ theorem gasLimitScheduleValid_mainnet : mainnet.gasLimitScheduleValid = true := 
 
 /-- The gas limit schedule of the minimal configuration meets the rules of Gloas. -/
 theorem gasLimitScheduleValid_minimal : minimal.gasLimitScheduleValid = true := by decide
+
+/-- The blob schedule of the Sepolia configuration meets the rules of Fulu. -/
+theorem blobScheduleValid_sepolia : sepolia.blobScheduleValid .mainnet = true := by decide
+
+/-- The gas limit schedule of the Sepolia configuration meets the rules of Gloas. -/
+theorem gasLimitScheduleValid_sepolia : sepolia.gasLimitScheduleValid = true := by decide
+
+/-- The blob schedule of the Hoodi configuration meets the rules of Fulu. -/
+theorem blobScheduleValid_hoodi : hoodi.blobScheduleValid .mainnet = true := by decide
+
+/-- The gas limit schedule of the Hoodi configuration meets the rules of Gloas. -/
+theorem gasLimitScheduleValid_hoodi : hoodi.gasLimitScheduleValid = true := by decide
 
 end Config
 

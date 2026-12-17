@@ -365,7 +365,7 @@ def minimal : Config :=
 
 Every value that differs from mainnet is set below.
 
-The file names no Heze values, no gas bound of a transaction and no threshold of fast confirmation.
+The file sets no Heze values, no lower gas bound of a transaction and no confirmation threshold.
 
 Those keep their mainnet values, so Heze never starts on Sepolia.
 
@@ -374,7 +374,9 @@ Those keep their mainnet values, so Heze never starts on Sepolia.
 def sepolia : Config :=
   { mainnet with
     CONFIG_NAME := "sepolia"
-    -- Sepolia left proof of work at this total difficulty, and the hash of its last block.
+    -- Sepolia left proof of work at this total difficulty, after the block of this hash.
+    --
+    -- The hash overrides the difficulty from epoch 3599.
     TERMINAL_TOTAL_DIFFICULTY := 17000000000000000
     TERMINAL_BLOCK_HASH := #v[0xd0, 0x7c, 0xce, 0x97, 0x85, 0xd3, 0x9c, 0x0d, 0xd2, 0x40, 0x9b,
       0x7d, 0x8e, 0x69, 0xd6, 0xbf, 0xf2, 0x6a, 0x69, 0xa0, 0xfa, 0x53, 0x08, 0xac, 0x78, 0x1c,
@@ -414,7 +416,7 @@ def sepolia : Config :=
 
 Every value that differs from mainnet is set below.
 
-The file names no Heze values and no threshold of fast confirmation.
+The file sets no Heze values and no confirmation threshold.
 
 Those keep their mainnet values, so Heze never starts on Hoodi.
 
@@ -423,7 +425,7 @@ Those keep their mainnet values, so Heze never starts on Hoodi.
 def hoodi : Config :=
   { mainnet with
     CONFIG_NAME := "hoodi"
-    -- Hoodi started after the merge, so its terminal total difficulty is 0.
+    -- Hoodi has no proof of work: it starts merged, so its terminal total difficulty is 0.
     TERMINAL_TOTAL_DIFFICULTY := 0
     -- The genesis values.
     MIN_GENESIS_TIME := 1742212800
@@ -431,7 +433,7 @@ def hoodi : Config :=
     GENESIS_DELAY := 600
     -- Each fork from Altair to Gloas, with its version and its first epoch.
     --
-    -- Hoodi starts at Deneb.
+    -- Every fork up to Deneb starts at epoch 0.
     ALTAIR_FORK_VERSION := #v[0x20, 0x00, 0x09, 0x10]
     ALTAIR_FORK_EPOCH := 0
     BELLATRIX_FORK_VERSION := #v[0x30, 0x00, 0x09, 0x10]
@@ -446,6 +448,7 @@ def hoodi : Config :=
     FULU_FORK_EPOCH := 50688
     GLOAS_FORK_VERSION := #v[0x80, 0x00, 0x09, 0x10]
     GLOAS_FORK_EPOCH := 143616
+    -- An execution block every 12 seconds, against 14 on mainnet.
     SECONDS_PER_ETH1_BLOCK := 12
     -- The deposit contract of mainnet, on the Hoodi execution chain.
     DEPOSIT_CHAIN_ID := 560048

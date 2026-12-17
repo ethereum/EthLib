@@ -29,4 +29,6 @@ That needs the total difficulty of the block and of its parent, which no header 
 
 `bindings/python/tests/chain/test_sepolia.py` reads all three files.
 
+`bindings/python/tests/consensus/test_parameters.py` checks that the Sepolia configuration in Lean holds each value of `config.yaml`.
+
 `SHA256SUMS` pins them.

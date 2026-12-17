@@ -7,8 +7,7 @@
 - File: `metadata/config.yaml`, copied without change
 - Licence: MIT
 
-`bindings/python/tests/consensus/test_parameters.py` checks that the Hoodi configuration in Lean holds each of its values.
-
-It checks the Sepolia configuration the same way, from `tests/execution/sepolia/config.yaml`.
+`bindings/python/tests/consensus/test_parameters.py` checks that the Hoodi configuration in Lean
+holds each of its values.
 
 `SHA256SUMS` pins the file.

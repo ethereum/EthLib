@@ -116,17 +116,17 @@ def configOf : String → Result Config
   -- No error type covers an unknown name, so it has code 0 and a message.
   | name => rejectArgument none s!"no configuration is named {name}"
 
-/-- The preset of a name: that of the configuration of the name, if there is one. -/
+/-- The preset of a name: the one that the configuration of the name uses. -/
 def presetOf (name : String) : Result Preset :=
-  -- A test network names the preset that it uses, here always that of mainnet.
-  let base := match configOf name with
-    | .ok config => config.PRESET_BASE
-    | .error _ => name
-  match base with
-  | "mainnet" => return .mainnet
-  | "minimal" => return .minimal
+  match configOf name with
+  -- Each configuration names its preset; every test network uses that of mainnet.
+  | .ok config =>
+    match config.PRESET_BASE with
+    | "mainnet" => return .mainnet
+    | "minimal" => return .minimal
+    | base => rejectArgument none s!"no preset is named {base}"
   -- No error type covers an unknown name, so it has code 0 and a message.
-  | _ => rejectArgument none s!"no preset is named {name}"
+  | .error _ => rejectArgument none s!"no preset is named {name}"
 
 /-- A configuration, if its blob schedule and its gas limit schedule meet the rules of their forks.
 
