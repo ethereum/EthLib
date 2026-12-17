@@ -88,12 +88,19 @@ The bindings must then reject that block.
 
 The source proves no signature with a STARK.
 Its tests use a stand-in, `tests/core/pyspec/eth_consensus_specs/utils/stark.py`: a proof is the signature of each key of each statement, end to end.
-The aggregate check of the bindings accepts every STARK proof without verifying its bytes.
+The aggregate check of the bindings requires a leanVM proof, so it rejects these concatenations.
 So the test runs the operation, block, fork choice and gossip cases with that stand-in in place of the check of proofs, through the exports of `bindings/python/tests/consensus/pyspec_stark.py`.
 The stand-in is no STARK, and no function of the package uses it.
 Its exports are in a module of the extension that only a build with `ETHLIB_TEST_EXPORTS=1` holds, as in CI; no release wheel holds it.
-Without that module, the test runs the cases with the exports of the package, and skips the 10 cases below.
-Under the default checks, the 10 minimal cases whose proof is invalid are expected to fail until the bindings verify a STARK: 3 gossip cases and 7 attester slashings.
+Without that module, the runner skips each case that reaches a concatenated proof.
+On Python 3.11 and later, the public functions run the 3 gossip and 7 attester slashing cases whose proof is invalid.
+These runs need no test exports.
+leanVM rejects the first concatenation, so these runs never reach the second proof.
+[Real aggregate proofs](../../cryptography/leanvm_aggregate/README.md) exercise both positions with the public verifier.
+
+The [pinned PQ reference](https://github.com/ethereum/consensus-specs/blob/ba67f6b06e2bfd082f0b70688c47b55c01b75a63/specs/_features/pq/beacon-chain.md#L1075-L1165) accepts individual signatures at the leaf each signature carries.
+Its aggregate statements contain public keys and a message.
+This matches leanVM protocol 6 and leaves the [leaf rule of draft EIP-8530](../../../README.md#pq-signature-checks-in-python) unchecked.
 
 ## How the cases were produced
 

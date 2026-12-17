@@ -4232,7 +4232,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the header endpoint for a signed block, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThe last argument is the SSZ bytes of the signed block.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the header endpoint for a signed block, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThe last argument is the SSZ bytes of the signed block.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The JSON response of the headers endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, headers: list[bytes] | tuple[bytes, ...], slot: int | None, parent_root: bytes | None) -> dict[str, Any]",
@@ -4291,7 +4291,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the headers endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the SSZ bytes of the signed headers that the node holds, the slot and the parent root.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the headers endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the SSZ bytes of the signed headers that the node holds, the slot and the parent root.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The JSON response of a GET pool endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, endpoint: str, items: list[bytes] | tuple[bytes, ...], slot: int | None, committee_index: int | None) -> dict[str, Any]",
@@ -4380,7 +4380,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the envelope endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the root of the block and the SSZ bytes of the signed envelope.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the envelope endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the root of the block and the SSZ bytes of the signed envelope.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The SSZ body of the envelope answer, as `bytes`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, root: bytes, envelope: bytes) -> bytes",
@@ -4439,7 +4439,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The SSZ body of the envelope answer, as `bytes`.\n\nThe arguments are those of the JSON answer.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The SSZ body of the envelope answer, as `bytes`.\n\nThe arguments are those of the JSON answer.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "The JSON response of the endpoint that gives a proposer its envelope, as a `dict`.",
    "signature":
@@ -4743,7 +4743,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the attestation data endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the slot and the committee index.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the attestation data endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the slot and the committee index.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.",
    "signature":
@@ -4803,7 +4803,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the slot, and whether the payload and its blob data were seen.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the payload attestation data endpoint, as a `dict`, or None for 204.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the slot, and whether the payload and its blob data were seen.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The JSON response of the fork choice endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None) -> dict[str, Any]",
@@ -4862,7 +4862,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the fork choice endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the fork choice endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The JSON response of the heads endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None) -> dict[str, Any]",
@@ -4921,7 +4921,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the heads endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the heads endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, and replacements of the configuration or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The JSON response of the syncing endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, optimistic_roots: list[bytes] | tuple[bytes, ...], is_syncing: bool, el_offline: bool, config: dict[str, Any] | None) -> dict[str, Any]",
@@ -4980,7 +4980,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The JSON response of the syncing endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the syncing flag and the offline flag.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The JSON response of the syncing endpoint, as a `dict`.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come the roots not yet verified, the syncing flag and the offline flag.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The events of the fork choice between two stores of a case.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, first: int, genesis_root: bytes, optimistic_roots: list[bytes] | tuple[bytes, ...], config: dict[str, Any] | None) -> list[tuple[str, str]]",
@@ -5039,7 +5039,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The events of the fork choice between two stores of a case.\n\nThe first arguments build the store as a fork choice case does.\n\nNext comes the number of first steps that the earlier store takes.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The events of the fork choice between two stores of a case.\n\nThe first arguments build the store as a fork choice case does.\n\nNext comes the number of first steps that the earlier store takes.\n\nThen come the genesis root, and the roots of the blocks whose payload is not yet verified.\n\nLast come replacements of the configuration, or None.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "The event of the last run of the fast confirmation rule in a case that passed.",
    "signature":
@@ -5099,7 +5099,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The event of the last run of the fast confirmation rule in a case that passed.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of the configuration, or None.\n\nThe slot of the clock is that of the store at the run.\n\nA case with no run that passed gives code 0.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The event of the last run of the fast confirmation rule in a case that passed.\n\nThe first arguments build the store as a fork choice case does.\n\nThen come replacements of the configuration, or None.\n\nThe slot of the clock is that of the store at the run.\n\nA case with no run that passed gives code 0.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "The JSON response of the aggregate endpoint, as a `dict`.",
    "signature":
    "(name: str, fork: str, state: bytes, attestations: list[bytes] | tuple[bytes, ...], singles: list[bytes] | tuple[bytes, ...], optimistic_roots: list[bytes] | tuple[bytes, ...], data_root: bytes, slot: int, committee_index: int) -> dict[str, Any]",
@@ -5499,7 +5499,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The answer to each query, against the store after the steps of a fork choice case.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and the queries.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The answer to each query, against the store after the steps of a fork choice case.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and the queries.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "The JSON body of a response of the Builder API: the version of the fork and the data.",
    "signature": "(name: str, fork: str, type: str, data: bytes) -> Any",
@@ -6169,7 +6169,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.\n\nThe arguments start with a fork choice case, whose steps build the proposer's store.\n\nThen come replacements of the configuration of the preset, the state and the requested parent hash.\n\nThen come the preferences that the proposer knows, and the gas limit and requests of the parent.\n\nThe signed bid comes last.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "From Gloas: None when a proposer accepts a fetched bid, or the name of the rule that refuses it.\n\nThe arguments start with a fork choice case, whose steps build the proposer's store.\n\nThen come replacements of the configuration of the preset, the state and the requested parent hash.\n\nThen come the preferences that the proposer knows, and the gas limit and requests of the parent.\n\nThe signed bid comes last.\n\nBytes that do not decode have code 0, and a value that cannot be read keeps its own code.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "The root and the bytes of the signed block that a signed blinded block and a payload give.",
    "signature":
@@ -6441,7 +6441,7 @@
       {"constructor": "activeFieldsWordWidth", "code": 78}]}],
    "error_class": "SszError",
    "docstring":
-   "The status of a request that submits a full signed beacon block: 202 when valid, else 400.\n\nThe arguments are the name of the preset, the fork, the state and the signed block.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The status of a request that submits a full signed beacon block: 202 when valid, else 400.\n\nThe arguments are the name of the preset, the fork, the state and the signed block.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "From Gloas to Heze: whether a proposer key signed a request authentication given in SSZ.",
    "signature":
@@ -7950,7 +7950,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after a block operation of a handler of the vectors, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`, and the handler too.\n\nThe signature checks run unless the verify flag is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe last argument is the answer of the execution layer to a payload."},
+   "The state after a block operation of a handler of the vectors, as SSZ bytes.\n\nThe preset, the configuration and the fork are named by `str`, and the handler too.\n\nThe signature checks run unless the verify flag is false.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs.\n\nThe last argument is the answer of the execution layer to a payload."},
   {"summary":
    "The state after the epoch transition, or one step of it named by a handler, as SSZ bytes.",
    "signature":
@@ -8439,7 +8439,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after a signed block, as SSZ bytes, with the signature and the state root checked.\n\nThe preset, the configuration and the fork are named by `str`.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after a signed block, as SSZ bytes, with the signature and the state root checked.\n\nThe preset, the configuration and the fork are named by `str`.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The state after a signed block of a fork, from a state of that fork or an earlier one.",
    "signature":
@@ -8537,7 +8537,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after a signed block of a fork, from a state of that fork or an earlier one.\n\nThe state advances to the slot of the block and upgrades at each fork epoch on the way.\n\nThe fork epochs are those of the configuration, with its replacements.\n\nThe block must be of the fork that the state then has.\n\nThe preset, the configuration and both forks are named by `str`, each fork up to PQ.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after a signed block of a fork, from a state of that fork or an earlier one.\n\nThe state advances to the slot of the block and upgrades at each fork epoch on the way.\n\nThe fork epochs are those of the configuration, with its replacements.\n\nThe block must be of the fork that the state then has.\n\nThe preset, the configuration and both forks are named by `str`, each fork up to PQ.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The state after signed blocks in order, as SSZ bytes, with each state root checked.",
    "signature":
@@ -8635,7 +8635,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after signed blocks in order, as SSZ bytes, with each state root checked.\n\nThe preset, the configuration and the fork are named by `str`, and every block is of that fork.\n\nThe first block that fails stops the call with its error.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after signed blocks in order, as SSZ bytes, with each state root checked.\n\nThe preset, the configuration and the fork are named by `str`, and every block is of that fork.\n\nThe first block that fails stops the call with its error.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.",
    "signature":
@@ -8733,7 +8733,7 @@
       {"constructor": "preForkParentPqRequests", "code": 92}]}],
    "error_class": "TransitionError",
    "docstring":
-   "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.\n\nThe state may be of the fork of the first block or of an earlier one.\n\nBefore each block, the state advances to the slot of the block and upgrades at each fork epoch.\n\nEach block names its fork, which must be the fork that the state then has.\n\nThe preset, the configuration and every fork are named by `str`, each fork up to PQ.\n\nThe first block that fails stops the call with its error, as does a count of forks that differs.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
+   "The state after signed blocks in order, as SSZ bytes, across the fork epochs on the way.\n\nThe state may be of the fork of the first block or of an earlier one.\n\nBefore each block, the state advances to the slot of the block and upgrades at each fork epoch.\n\nEach block names its fork, which must be the fork that the state then has.\n\nThe preset, the configuration and every fork are named by `str`, each fork up to PQ.\n\nThe first block that fails stops the call with its error, as does a count of forks that differs.\n\nThe signature checks run unless the last argument is false.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs.\n\nThe execution layer accepts every payload, as in the vectors, which fix no answer for blocks."},
   {"summary":
    "The candidate genesis state of a block of the proof-of-work chain, as SSZ bytes.",
    "signature":
@@ -10031,7 +10031,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "From Bellatrix: whether a node is optimistic, after a run of fork choice steps.\n\nThe first seven arguments are those of the fork choice run.\n\nThen come the optimistic roots, the root of the head of the node and the code of its status.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "From Bellatrix: whether a node is optimistic, after a run of fork choice steps.\n\nThe first seven arguments are those of the fork choice run.\n\nThen come the optimistic roots, the root of the head of the node and the code of its status.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "Whether an optimistic validator may not sign under a domain type of 4 bytes.",
    "signature": "(domain_type: bytes) -> bool",
@@ -10130,7 +10130,7 @@
       {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
-   "The root of the state after a block, to set as its state root, as 32 bytes.\n\nThe signature checks of the operations run unless the last argument is false.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof.\n\nThe execution layer accepts every payload, as in the vectors."},
+   "The root of the state after a block, to set as its state root, as 32 bytes.\n\nThe signature checks of the operations run unless the last argument is false.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs.\n\nThe execution layer accepts every payload, as in the vectors."},
   {"summary":
    "From Electra: the attestation on chain from network aggregates, as SSZ bytes, or none.",
    "signature":
@@ -10682,7 +10682,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "The handler outcomes of each step of a fork choice case, from an anchor state and block.\n\nEach input gives a nonempty list of outcomes.\n\nAn admitted block gives its admission, then its attestations and slashings.\n\nA rejected block gives only its error.\n\nA rejected handler changes nothing itself, and later handlers still run.\n\nAn invalid verdict still applies its removal, even when the step is rejected.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "The handler outcomes of each step of a fork choice case, from an anchor state and block.\n\nEach input gives a nonempty list of outcomes.\n\nAn admitted block gives its admission, then its attestations and slashings.\n\nA rejected block gives only its error.\n\nA rejected handler changes nothing itself, and later handlers still run.\n\nAn invalid verdict still applies its removal, even when the step is rejected.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "The handler outcomes of a Fulu fork choice case with the sampling columns of a node.",
    "signature":
@@ -10802,7 +10802,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic that the fork of the case carries is specified here up to PQ, but the light client's.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic that the fork of the case carries is specified here up to PQ, but the light client's.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary": "Answer the requests to pool and publish endpoints in turn.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, blocks: list[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool]] | tuple[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool], ...], finalized: tuple[int, bytes] | None, requests: list[tuple[int, str, list[bytes]] | tuple[int, str, list[bytes], str | None]] | tuple[tuple[int, str, list[bytes] | tuple[bytes, ...]] | tuple[int, str, list[bytes] | tuple[bytes, ...], str | None], ...], config: dict[str, Any] | None, verify: bool) -> list[tuple[int, list[tuple[int, str]], list[tuple[str, str]]]]",
@@ -10861,7 +10861,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "Answer the requests to pool and publish endpoints in turn.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, and the requests.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEach answer gives its status code, the position and the message of each item that failed.\n\nIt also gives the events of the request, each as the name of its topic and its JSON data.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "Answer the requests to pool and publish endpoints in turn.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, and the requests.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEach answer gives its status code, the position and the message of each item that failed.\n\nIt also gives the events of the request, each as the name of its topic and its JSON data.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "The event that an object gives if gossip accepts it, by the name of its gossip topic.",
    "signature":
@@ -18133,7 +18133,7 @@
       {"constructor": "proofTooLarge", "code": 17}]}],
    "error_class": "ProposerError",
    "docstring":
-   "From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash and the fee recipient.\n\nThen come the target gas limit and the custody columns in SSZ, or `None`.\n\nLast come whether the signature checks run, and configuration replacements.\n\nThe finalized hash is that of the store.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "From Gloas to PQ: the forkchoice update of a proposer, as the value of its JSON.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come the head root and status, the state, the safe hash and the fee recipient.\n\nThen come the target gas limit and the custody columns in SSZ, or `None`.\n\nLast come whether the signature checks run, and configuration replacements.\n\nThe finalized hash is that of the store.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "From Bellatrix to Fulu: the event of the payload attributes of a proposer.",
    "signature":
@@ -18252,7 +18252,7 @@
       {"constructor": "blockStateOfOtherFork", "code": 57}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ the checks verify leanXMSS signatures with leanVM, and accept every STARK proof."},
+   "From Bellatrix to PQ: the 32 bytes of the finalized block hash of a store.\n\nThe arguments are the preset, the fork, the anchor state and the anchor block, and the steps.\n\nThen come whether the signature checks run, and replacements of values of the configuration.\n\nFrom PQ leanVM checks the signatures, and the supplied verifier checks the proofs."},
   {"summary":
    "Read a parameter of the execution JSON-RPC API under the schema of the given name.",
    "signature": "(schema: str, value: object) -> int | bytes | BlockParam",

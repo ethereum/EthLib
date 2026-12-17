@@ -1,6 +1,8 @@
 """The finalized block hash of a forkchoice update, on the store of a fork choice case."""
 
+import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from ruamel.yaml import YAML
@@ -12,7 +14,7 @@ from raising import raises
 
 _CONSENSUS = Path(__file__).resolve().parents[4] / "tests" / "consensus"
 
-# Each case finalizes a later block than its anchor, whose hash differs from that of the anchor.
+# The cases before PQ finalize a later block whose hash differs from that of the anchor.
 # Before Gloas every block of this case names its own payload.
 WITHHOLDING = "fork_choice/withholding/pyspec_tests/withholding_attack"
 # The withholding case delivers no payload at Gloas, so every bid there names one parent hash.
@@ -23,10 +25,15 @@ DEPOSIT = (
 )
 CASES = {"bellatrix": WITHHOLDING, "capella": WITHHOLDING, "deneb": WITHHOLDING, "gloas": DEPOSIT}
 
-# The directory of the case of each fork, with PQ from the vectors of its branch.
+# The PQ withholding case has proofs to check but no payload to distinguish two bids.
+# The fast confirmation case delivers a payload before it finalizes.
+PQ = _CONSENSUS / "pq" / "minimal" / "pq"
 DIRS = {
     **{fork: _CONSENSUS / "fork_choice" / "minimal" / fork / case for fork, case in CASES.items()},
-    "pq": _CONSENSUS / "pq" / "minimal" / "pq" / WITHHOLDING,
+    "pq": PQ / WITHHOLDING,
+    "pq_finality": PQ
+    / "fast_confirmation/variables/pyspec_tests"
+    / "observed_justified_checkpoints_properties_across_epochs",
 }
 
 # The name of each fork in EthLib, by its name in the cases.
@@ -110,17 +117,40 @@ def test_finalized_block(fork: str) -> None:
 
 
 def test_finalized_block_at_pq() -> None:
-    # The case delivers no payload, so every bid, that of the anchor too, names one parent hash.
-    # A store that drops every block gives the same hash.
-    # So this checks only that the export answers at PQ, with the hash of the bid of the block.
-    # The leanXMSS check is tested through the forkchoice update of a proposer.
-    # No PQ case yet delivers a payload before it finalizes, which a sharper test would need.
-    steps, root = _steps("pq")
-    signed = _read("pq", f"block_0x{root.hex()}")
-    # The offsets of the PQ body differ from those of Gloas, so the bid is read from its JSON.
+    case = "pq_finality"
+    steps, root = _steps(case)
+    signed = _read(case, f"block_0x{root.hex()}")
+    # The offsets of the PQ body differ from those of Gloas, so read the bids from JSON.
     block = consensus.api_json("minimal", "pq", "SignedBeaconBlock", signed)
     bid = block["message"]["body"]["signed_execution_payload_bid"]["message"]
-    assert finalized_hash("pq", steps) == bytes.fromhex(bid["parent_block_hash"].removeprefix("0x"))
+    anchor = _read(case, "anchor_block")
+    initial = consensus.api_json("minimal", "pq", "BeaconBlock", anchor)
+    initial_bid = initial["body"]["signed_execution_payload_bid"]["message"]
+    assert bid["parent_block_hash"] != initial_bid["parent_block_hash"]
+    # The fixture starts PQ at genesis and marks its signatures as placeholders.
+    assert _YAML.load((DIRS[case] / "config.yaml").read_text())["PQ_FORK_EPOCH"] == 0
+    assert _YAML.load((DIRS[case] / "meta.yaml").read_text())["bls_setting"] == 2
+    got = engine.finalized_execution_block_hash(
+        "minimal",
+        "pq",
+        _read(case, "anchor_state"),
+        anchor,
+        steps,
+        verify=False,
+        config={"PQ_FORK_EPOCH": 0},
+    )
+    assert got == bytes.fromhex(bid["parent_block_hash"].removeprefix("0x"))
+
+
+def test_pq_replay_requires_a_verifier() -> None:
+    # The default replay reaches a block proof in the withholding case.
+    steps, _ = _steps("pq")
+    with patch.dict(sys.modules, py_lean_pq=None):
+        with raises(
+            ModuleNotFoundError,
+            "PQ aggregate verification requires Python 3.11 or later and the ethlib[pq] extra",
+        ):
+            finalized_hash("pq", steps)
 
 
 def test_anchor_before_any_block() -> None:

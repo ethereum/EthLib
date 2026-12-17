@@ -5421,6 +5421,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the consensus bindings verify aggregate STARK proofs with leanVM's verifier, protocol 6, instead of accepting every proof ([#6593](https://github.com/ethereum/EthLib/pull/6593), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  In Python, install the `pq` extra, which needs Python 3.11 or later: a call that reaches an aggregate proof raises without it.
+  Blocks with attestations, attester slashings, gossip validation, pool and publish requests and fork choice replays reach such proofs.
+  Neither check enforces the leaf rule of draft EIP-8530, as the pinned reference does not.
+  In Lean, `SignatureChecks.leanVM` takes the verifier of proofs as its argument, and each export of `Engine/Exports/LeanVM.lean` takes it first.
+  `aggregateProofArgs` (new) gives the proof and the pairs of key and message that the verifier receives.
+  `SignatureChecks.leanVM_verifyAggregates` now states that the aggregate check returns the verifier's answer on those arguments.
+
 - In Lean on the PQ branch, from Hegotá, the pool rejects a transaction whose sender's code is an indicator of EIP-7851, which disables its ECDSA key ([#6591](https://github.com/ethereum/EthLib/pull/6591), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A sender whose code is missing from the state gets the error of missing code.
   `admitToPool_eq_ok_iff` gains a last condition from Hegotá: the sender's code is readable and is not such an indicator.

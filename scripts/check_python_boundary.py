@@ -133,6 +133,9 @@ def _call_rule(node: ast.Call) -> Rule | None:
         return "bytes" if func.id in BUILDERS and (node.args or node.keywords) else None
     if not isinstance(func, ast.Attribute):
         return None
+    # The leanVM binding verifies a proof against typed claims. It reads no integer here.
+    if func.attr == "from_bytes" and ast.unparse(func.value) == "py_lean_pq.Aggregate":
+        return None
     if func.attr in METHODS:
         return METHODS[func.attr]
     if func.attr in CODECS and _is_codec_call(node):

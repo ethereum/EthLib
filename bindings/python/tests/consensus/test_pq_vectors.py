@@ -2,6 +2,7 @@
 
 import hashlib
 import inspect
+import sys
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 import yaml_values
 from ethlib import JsonValue, consensus
+from ethlib.consensus import _aggregate
 from ethlib.errors import SszError
 from ethlib.networking import snappy
 from json_values import as_int, as_list, as_object, as_str
@@ -247,7 +249,6 @@ STARK_GOSSIP = (
 STARK_OPERATIONS = tuple(
     f"minimal/operations/attester_slashing/invalid_{name}" for name, _ in STARK_SLASHINGS
 )
-STARK_CASES = frozenset((*STARK_GOSSIP, *STARK_OPERATIONS))
 
 
 # A run of a block operation: the export of the package, or its stand-in form.
@@ -257,16 +258,6 @@ OperationRun: TypeAlias = Callable[
 # A run of blocks in order: the export of the package, or its stand-in form.
 BlocksRun: TypeAlias = Callable[[str, str, bytes, list[bytes], bool, dict[str, Any] | None], bytes]
 
-
-class InvalidAcceptedError(AssertionError):
-    """EthLib accepts what the source rejects."""
-
-
-NO_STARK_VERIFIER = pytest.mark.xfail(
-    strict=True,
-    raises=InvalidAcceptedError,
-    reason="the default checks have no STARK verifier, so an invalid aggregate proof is accepted",
-)
 
 # The block cases whose first block carries the leanXMSS signature of its proposer.
 # Each one comes with the error that a flipped byte in any field of that signature raises.
@@ -393,15 +384,17 @@ def _case(name: str) -> Path:
 Run = TypeVar("Run")
 
 
-def _run_of(case: Path, stand_in: Run, default: Run) -> Run:
-    """The stand-in form of an export, or the export of the package when the extension lacks it."""
+def _needs_stand_in(proof: bytes, claims: list[tuple[bytes, bytes]]) -> bool:
+    pytest.skip("this vector uses concatenated signatures and requires ETHLIB_TEST_EXPORTS=1")
+
+
+def _run_of(monkeypatch: pytest.MonkeyPatch, stand_in: Run, default: Run) -> Run:
+    """Run the reference checks when available, or skip only cases that reach a synthetic proof."""
     if pyspec_stark.AVAILABLE:
         return stand_in
     pyspec_stark.fail_if_asked()
-    # The default checks accept every STARK proof, so a case with an invalid one skips here.
-    # test_default_checks_accept_invalid_stark_proofs keeps those cases as strict xfails.
-    if _name(case) in STARK_CASES:
-        pytest.skip("the extension has no STARK stand-in, and the default checks accept the proof")
+    # A release build can run the other vectors with the public functions.
+    monkeypatch.setattr(_aggregate, "verify", _needs_stand_in)
     return default
 
 
@@ -416,7 +409,7 @@ def _rejects(run: Callable[[], bytes], case: Path) -> None:
         else:
             assert (error.message, error.code) == rejection
         return
-    raise InvalidAcceptedError(f"{_name(case)}: EthLib accepts a case that has no post state")
+    raise AssertionError(f"{_name(case)}: EthLib accepts a case that has no post state")
 
 
 def _check(run: Callable[[], bytes], case: Path, post_file: str = "post") -> None:
@@ -471,7 +464,7 @@ def test_tables_name_cases() -> None:
     # A case that a table names, and that the vectors lack, would never run.
     for name in (*REJECTIONS, *STARK_GOSSIP, *STARK_OPERATIONS, *PQ_SIGNED):
         assert _case(name).is_dir(), name
-    # Each case that fails for want of a STARK verifier runs with the checks on.
+    # The cases with invalid proofs run with the checks on.
     # It expects a rejection of the invalid proof.
     for name in STARK_GOSSIP:
         assert _verify(_case(name)), name
@@ -519,8 +512,10 @@ def _operation(case: Path, *, run: OperationRun) -> bytes:
 
 
 @pytest.mark.parametrize("case", _params("operations"))
-def test_operation(case: Path) -> None:
-    run: OperationRun = _run_of(case, pyspec_stark.process_operation, consensus.process_operation)
+def test_operation(case: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run: OperationRun = _run_of(
+        monkeypatch, pyspec_stark.process_operation, consensus.process_operation
+    )
     _check(lambda: _operation(case, run=run), case)
 
 
@@ -581,10 +576,12 @@ def _block_cases() -> list[Path]:
 
 
 @pytest.mark.parametrize("case", [_param(case) for case in _block_cases()])
-def test_blocks(case: Path) -> None:
+def test_blocks(case: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Each block names the root of the state after it, and the transition checks it.
     # With the module of the tests, the STARK proofs are checked as the source checks them.
-    run: BlocksRun = _run_of(case, pyspec_stark.state_transitions, consensus.state_transitions)
+    run: BlocksRun = _run_of(
+        monkeypatch, pyspec_stark.state_transitions, consensus.state_transitions
+    )
     _check(lambda: _block_run(case, _blocks(case), _verify(case), run=run), case)
 
 
@@ -669,44 +666,39 @@ def _expected(case: Path) -> list[tuple[str, str | None]]:
 
 
 @pytest.mark.parametrize("case", _params("networking"))
-def test_gossip(case: Path) -> None:
+def test_gossip(case: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Every topic of PQ, each message with its time, its subnet and its topic, in turn.
     run: gossip.GossipRun = _run_of(
-        case, pyspec_stark.gossip_validation, consensus.gossip_validation
+        monkeypatch, pyspec_stark.gossip_validation, consensus.gossip_validation
     )
     gossip.run_case(_preset(case), "pq", case, run=run)
 
 
 @pytest.mark.parametrize("case", [*_params("fork_choice"), *_params("fast_confirmation")])
-def test_fork_choice(case: Path) -> None:
+def test_fork_choice(case: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The steps of a case run on one store, which holds the blocks of every fork it meets.
-    run: fork_choice.ForkChoiceRun = _run_of(case, pyspec_stark.fork_choice, consensus.fork_choice)
+    run: fork_choice.ForkChoiceRun = _run_of(
+        monkeypatch, pyspec_stark.fork_choice, consensus.fork_choice
+    )
     fork_choice.run_case(_preset(case), "pq", case, run=run)
 
 
-@pytest.mark.parametrize(
-    "name",
-    [pytest.param(name, marks=NO_STARK_VERIFIER) for name in (*STARK_GOSSIP, *STARK_OPERATIONS)],
-)
-def test_default_checks_accept_invalid_stark_proofs(name: str) -> None:
-    # The default checks of the bindings keep the check of a STARK proof abstract.
-    # They accept every proof, so these runs leave the stand-in of the source out.
-    # Each run accepts the invalid proof, so the test fails as marked until the bindings verify one.
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="leanVM requires Python 3.11 or later")
+@pytest.mark.parametrize("name", [*STARK_GOSSIP, *STARK_OPERATIONS], ids=str)
+def test_default_checks_reject_synthetic_proofs(name: str) -> None:
+    # The real verifier must reject even the first concatenation of signatures.
+    # Only the stand-in can reach the second proof in these vectors.
     case = _case(name)
     if name in STARK_GOSSIP:
-        got, expected = gossip.gossip_outcomes(
-            _preset(case), "pq", case, run=consensus.gossip_validation
-        )
-        # The run fails as marked only when the default checks accept each invalid proof.
-        accepted = [
-            ("valid", None) if "stark" in (reason or "") else (outcome, reason)
-            for outcome, reason in expected
-        ]
-        if got == accepted:
-            raise InvalidAcceptedError(f"{name}: the default checks accept an invalid STARK proof")
-        assert got == expected
+        got, _ = gossip.gossip_outcomes(_preset(case), "pq", case, run=consensus.gossip_validation)
+        assert got == [("reject", "invalid indexed attestation 1 stark")]
     else:
-        _rejects(lambda: _operation(case, run=consensus.process_operation), case)
+        with raises(
+            consensus.TransitionError,
+            "EthLib.Consensus.TransitionError.invalidIndexedAttestation 1",
+        ) as error:
+            _operation(case, run=consensus.process_operation)
+        assert error.value.code == 16
 
 
 # The four exports of `pyspec_stark` that the tests call in place of those of the package.
@@ -752,8 +744,6 @@ def test_stand_in_reads_every_byte_of_a_proof(edit: Callable[[bytes], bytes]) ->
     ) as error:
         pyspec_stark.process_operation(*args)
     assert error.value.code == 16
-    # The default checks accept every proof, so the slashing then gives the post state of the case.
-    assert consensus.process_operation(*args) == _read(case / "post.ssz_snappy")
 
 
 # A byte in each field of a leanXMSS signature, as a byte of the signed block.

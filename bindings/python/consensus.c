@@ -5,22 +5,61 @@
 
 /* Each export consumes its object arguments, so the caller never releases them. */
 
+/* Lean passes the proof and the claims as a single PyValue tuple.
+ * This closure runs synchronously on the calling Python thread. Its boxed
+ * argument belongs to it. Leave backend errors set for the outer call. */
+static lean_object*
+verify_aggregate(lean_object* input) {
+  PyObject* args = PyErr_Occurred() ? NULL : pyvalue_to_python(input, BINDING_ERROR);
+  lean_dec(input);
+  if (!args) return lean_box(0);
+  PyObject* module = PyImport_ImportModule("ethlib.consensus._aggregate");
+  PyObject* verify = module ? PyObject_GetAttrString(module, "verify") : NULL;
+  Py_XDECREF(module);
+  PyObject* result = verify ? PyObject_CallObject(verify, args) : NULL;
+  Py_XDECREF(verify);
+  Py_DECREF(args);
+  int accepted = result == Py_True;
+  Py_XDECREF(result);
+  return lean_box(accepted);
+}
+
+/* A backend error must reach the caller even when Lean handles a rejected
+ * proof inside a batch, for example by ignoring one fork choice step. */
+static PyObject*
+call_pyvalue_export_pq(
+  lean_object* (*export)(lean_object*, lean_object*),
+  PyObject* args,
+  Py_ssize_t arity,
+  PyObject* error_class
+) {
+  lean_object* value = pyvalue_args(args, arity);
+  if (!value) return NULL;
+  lean_object* check = lean_alloc_closure((void*) verify_aggregate, 1, 0);
+  lean_object* result = export(check, value);
+  if (PyErr_Occurred()) {
+    lean_dec(result);
+    return NULL;
+  }
+  return except_into_pyvalue(result, error_class);
+}
+
 extern lean_object*
 eth_engine_prepare_execution_payload(
   lean_object* args
 );
 
 extern lean_object*
-eth_engine_prepare_execution_payload_gloas(lean_object* args);
+eth_engine_prepare_execution_payload_gloas(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
-eth_engine_finalized_execution_block_hash(lean_object* args);
+eth_engine_finalized_execution_block_hash(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_engine_payload_attributes_event(lean_object* args);
 
 extern lean_object*
-eth_engine_payload_attributes_event_gloas(lean_object* args);
+eth_engine_payload_attributes_event_gloas(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_get_custody_column_bits(lean_object* args);
@@ -94,9 +133,7 @@ eth_consensus_is_eligible_for_bid_gloas(
 );
 
 extern lean_object*
-eth_consensus_validate_bid(
-  lean_object* args
-);
+eth_consensus_validate_bid(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_unblind_signed_blinded_block(
@@ -109,9 +146,7 @@ eth_consensus_submit_blinded_block_status(
 );
 
 extern lean_object*
-eth_consensus_submit_signed_block_status(
-  lean_object* args
-);
+eth_consensus_submit_signed_block_status(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_verify_builder_request_auth_signature(
@@ -153,7 +188,7 @@ extern lean_object*
 eth_consensus_api_ssz(lean_object* args);
 
 extern lean_object*
-eth_consensus_api_resolve(lean_object* args);
+eth_consensus_api_resolve(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_builder_api_json(lean_object* args);
@@ -207,10 +242,10 @@ extern lean_object*
 eth_consensus_api_block_query_ssz(lean_object* args);
 
 extern lean_object*
-eth_consensus_api_header(lean_object* args);
+eth_consensus_api_header(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
-eth_consensus_api_headers(lean_object* args);
+eth_consensus_api_headers(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_api_pool(lean_object* args);
@@ -230,10 +265,10 @@ extern lean_object*
 eth_consensus_api_columns_ssz(lean_object* args);
 
 extern lean_object*
-eth_consensus_api_payload_envelope(lean_object* args);
+eth_consensus_api_payload_envelope(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
-eth_consensus_api_payload_envelope_ssz(lean_object* args);
+eth_consensus_api_payload_envelope_ssz(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_api_cached_envelope(lean_object* args);
@@ -308,80 +343,80 @@ py_consensus_api_light_client_latest(
 }
 
 extern lean_object*
-eth_consensus_api_attestation_data(lean_object* args);
+eth_consensus_api_attestation_data(lean_object* verify_proof, lean_object* args);
 
 PyObject*
 py_consensus_api_attestation_data(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_attestation_data, args, 9, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_attestation_data, args, 9, FORK_CHOICE_ERROR);
 }
 
 extern lean_object*
-eth_consensus_api_payload_attestation_data(lean_object* args);
+eth_consensus_api_payload_attestation_data(lean_object* verify_proof, lean_object* args);
 
 PyObject*
 py_consensus_api_payload_attestation_data(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_payload_attestation_data, args, 9, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_payload_attestation_data, args, 9, FORK_CHOICE_ERROR);
 }
 
 extern lean_object*
-eth_consensus_api_fork_choice(lean_object* args);
+eth_consensus_api_fork_choice(lean_object* verify_proof, lean_object* args);
 
 PyObject*
 py_consensus_api_fork_choice(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_fork_choice, args, 8, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_fork_choice, args, 8, FORK_CHOICE_ERROR);
 }
 
 extern lean_object*
-eth_consensus_api_chain_heads(lean_object* args);
+eth_consensus_api_chain_heads(lean_object* verify_proof, lean_object* args);
 
 PyObject*
 py_consensus_api_chain_heads(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_chain_heads, args, 8, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_chain_heads, args, 8, FORK_CHOICE_ERROR);
 }
 
 extern lean_object*
-eth_consensus_api_syncing(lean_object* args);
+eth_consensus_api_syncing(lean_object* verify_proof, lean_object* args);
 
 PyObject*
 py_consensus_api_syncing(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_syncing, args, 10, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_syncing, args, 10, FORK_CHOICE_ERROR);
 }
 
 extern lean_object*
-eth_consensus_api_chain_events(lean_object* args);
+eth_consensus_api_chain_events(lean_object* verify_proof, lean_object* args);
 
 PyObject*
 py_consensus_api_chain_events(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_chain_events, args, 10, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_chain_events, args, 10, FORK_CHOICE_ERROR);
 }
 
 extern lean_object*
-eth_consensus_api_fast_confirmation_event(lean_object* args);
+eth_consensus_api_fast_confirmation_event(lean_object* verify_proof, lean_object* args);
 
 PyObject*
 py_consensus_api_fast_confirmation_event(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(
+  return call_pyvalue_export_pq(
     eth_consensus_api_fast_confirmation_event, args, 7, FORK_CHOICE_ERROR);
 }
 
@@ -631,9 +666,7 @@ eth_consensus_merkle_proof(
 );
 
 extern lean_object*
-eth_consensus_process_operation(
-  lean_object* args
-);
+eth_consensus_process_operation(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_process_epoch(
@@ -656,9 +689,7 @@ eth_consensus_process_slots(
 );
 
 extern lean_object*
-eth_consensus_state_transition(
-  lean_object* args
-);
+eth_consensus_state_transition(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_initialize_genesis(
@@ -726,9 +757,7 @@ eth_consensus_get_eth1_pending_deposit_count(
 );
 
 extern lean_object*
-eth_consensus_compute_new_state_root(
-  lean_object* args
-);
+eth_consensus_compute_new_state_root(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_compute_on_chain_aggregate(lean_object* args);
@@ -820,9 +849,7 @@ eth_consensus_latest_verified_ancestor(
 );
 
 extern lean_object*
-eth_consensus_is_optimistic_node(
-  lean_object* args
-);
+eth_consensus_is_optimistic_node(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_on_valid_payload(
@@ -847,24 +874,16 @@ eth_consensus_get_validators_custody_requirement(
 );
 
 extern lean_object*
-eth_consensus_state_transition_across(
-  lean_object* args
-);
+eth_consensus_state_transition_across(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
-eth_consensus_state_transitions(
-  lean_object* args
-);
+eth_consensus_state_transitions(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
-eth_consensus_state_transitions_across(
-  lean_object* args
-);
+eth_consensus_state_transitions_across(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
-eth_consensus_upgrade_state(
-  lean_object* args
-);
+eth_consensus_upgrade_state(lean_object* verify_proof, lean_object* args);
 
 extern lean_object*
 eth_consensus_upgrade_operation(
@@ -893,11 +912,11 @@ extern lean_object* eth_consensus_recover_matrix(lean_object* args);
 extern lean_object* eth_consensus_get_data_column_sidecars_from_block(lean_object* args);
 extern lean_object* eth_consensus_get_data_column_sidecars_from_column_sidecar(lean_object* args);
 extern lean_object* eth_consensus_light_client_sync(lean_object* args);
-extern lean_object* eth_consensus_fork_choice(lean_object* args);
+extern lean_object* eth_consensus_fork_choice(lean_object* verify_proof, lean_object* args);
 
 extern lean_object* eth_consensus_fork_choice_with_sampling(lean_object* args);
-extern lean_object* eth_consensus_gossip_validation(lean_object* args);
-extern lean_object* eth_consensus_api_post(lean_object* args);
+extern lean_object* eth_consensus_gossip_validation(lean_object* verify_proof, lean_object* args);
+extern lean_object* eth_consensus_api_post(lean_object* verify_proof, lean_object* args);
 extern lean_object* eth_consensus_api_gossip_event(lean_object* args);
 extern lean_object* eth_consensus_block_to_light_client_header(lean_object* args);
 extern lean_object* eth_consensus_light_client_update_proofs(lean_object* args);
@@ -1022,7 +1041,7 @@ py_consensus_api_resolve(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_resolve, args, 7, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_resolve, args, 7, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1166,7 +1185,7 @@ py_consensus_api_header(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_header, args, 7, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_header, args, 7, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1174,7 +1193,7 @@ py_consensus_api_headers(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_headers, args, 9, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_headers, args, 9, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1198,7 +1217,7 @@ py_consensus_api_payload_envelope(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_payload_envelope, args, 8, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_payload_envelope, args, 8, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1206,7 +1225,7 @@ py_consensus_api_payload_envelope_ssz(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_payload_envelope_ssz, args, 8, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_payload_envelope_ssz, args, 8, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1310,7 +1329,7 @@ py_consensus_validate_bid(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_validate_bid, args, 13, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_validate_bid, args, 13, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1334,7 +1353,7 @@ py_consensus_submit_signed_block_status(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_submit_signed_block_status, args, 4, SSZ_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_submit_signed_block_status, args, 4, SSZ_ERROR);
 }
 
 PyObject*
@@ -1822,7 +1841,7 @@ py_consensus_process_operation(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_process_operation, args, 8, TRANSITION_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_process_operation, args, 8, TRANSITION_ERROR);
 }
 
 /* Read `strings` str arguments, then `count` byte strings, or set an error and return 0. */
@@ -1872,7 +1891,7 @@ py_consensus_fork_choice(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_fork_choice, args, 7, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_fork_choice, args, 7, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1888,7 +1907,7 @@ py_consensus_gossip_validation(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_gossip_validation, args, 10, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_gossip_validation, args, 10, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -1896,7 +1915,7 @@ py_consensus_api_post(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_api_post, args, 9, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_api_post, args, 9, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -2079,7 +2098,7 @@ py_consensus_upgrade_state(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_upgrade_state, args, 5, TRANSITION_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_upgrade_state, args, 5, TRANSITION_ERROR);
 }
 
 PyObject*
@@ -2212,7 +2231,7 @@ py_consensus_compute_new_state_root(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_compute_new_state_root, args, 6, PROPOSER_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_compute_new_state_root, args, 6, PROPOSER_ERROR);
 }
 
 PyObject*
@@ -2540,7 +2559,7 @@ py_consensus_is_optimistic_node(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_is_optimistic_node, args, 10, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_is_optimistic_node, args, 10, FORK_CHOICE_ERROR);
 }
 
 PyObject*
@@ -2625,7 +2644,7 @@ py_consensus_state_transition(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_state_transition, args, 6, TRANSITION_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_state_transition, args, 6, TRANSITION_ERROR);
 }
 
 PyObject*
@@ -2633,7 +2652,7 @@ py_consensus_state_transition_across(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_state_transition_across, args, 7, TRANSITION_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_state_transition_across, args, 7, TRANSITION_ERROR);
 }
 
 PyObject*
@@ -2641,7 +2660,7 @@ py_consensus_state_transitions(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_state_transitions, args, 6, TRANSITION_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_state_transitions, args, 6, TRANSITION_ERROR);
 }
 
 PyObject*
@@ -2649,7 +2668,7 @@ py_consensus_state_transitions_across(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_state_transitions_across, args, 7, TRANSITION_ERROR);
+  return call_pyvalue_export_pq(eth_consensus_state_transitions_across, args, 7, TRANSITION_ERROR);
 }
 
 /* Parse three `str` arguments into Lean byte arrays, or return 0 with an error set. */
@@ -2742,7 +2761,7 @@ py_engine_prepare_execution_payload_gloas(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_engine_prepare_execution_payload_gloas, args, 14, PROPOSER_ERROR);
+  return call_pyvalue_export_pq(eth_engine_prepare_execution_payload_gloas, args, 14, PROPOSER_ERROR);
 }
 
 PyObject*
@@ -2758,7 +2777,7 @@ py_engine_payload_attributes_event_gloas(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_engine_payload_attributes_event_gloas, args, 13, PROPOSER_ERROR);
+  return call_pyvalue_export_pq(eth_engine_payload_attributes_event_gloas, args, 13, PROPOSER_ERROR);
 }
 
 PyObject*
@@ -2766,7 +2785,7 @@ py_engine_finalized_execution_block_hash(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_engine_finalized_execution_block_hash, args, 7, FORK_CHOICE_ERROR);
+  return call_pyvalue_export_pq(eth_engine_finalized_execution_block_hash, args, 7, FORK_CHOICE_ERROR);
 }
 
 PyObject*
