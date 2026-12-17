@@ -110,6 +110,10 @@ Not yet released.
   `processTransaction_blockGas_le_gasUsed_of_glamsterdam` (new, `Execution/Proofs/Transactions/StateGas.lean`) and `applyTransactions_gas_le_cumulativeGasUsed` (new, `Execution/Proofs/Blocks/BodyGas.lean`) bound the execution gas and the state gas of a transaction and of a body by five fourths of the gas used after the refunds.
   No existing statement changes.
 
+- In Lean, the vote half of builder withhold safety of EIP-7732: the payment of a block that no up-to-date honest store holds at the attestation deadline of its slot grows along a run only by the stake of committee members of the slot that are not honest ([#6563](https://github.com/ethereum/EthLib/pull/6563)).
+  `Execution.slotPaymentWeight_le_of_withheld` (new, `Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) takes a run that holds the block at a nonzero slot.
+  It assumes `HonestVotesSent` (new, same file): each vote of an honest validator for the block at its slot that the run carries is a statement of a message sent in the execution.
+
 - In Lean, from Gloas, the weight of a builder payment grows along a run only by validators that vote at the slot of its block for that block ([#6543](https://github.com/ethereum/EthLib/pull/6543)).
   `Run.slotPaymentWeight_le` (new, `Consensus/Proofs/PaymentWeight.lean`) bounds the growth by the effective balances of some validators with a same-slot vote for that block (at slot 0, any vote), each read before a block that carries its vote.
   `paymentAt_processParentExecutionPayload` and `builderFrame_processSyncAggregate` are now public, and `recordPaymentWeight_sameSlot` is now one public lemma in `Consensus/Proofs/Transition/Operations.lean`.
