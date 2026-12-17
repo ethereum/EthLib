@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the block access list that a block commits to has an entry for each system contract that the block calls and for the sender of each transaction, from Glamsterdam until Hegotá.
+- In Lean, the block access list that a block commits to has an entry for each system contract that the block calls and for the sender of each transaction, from Glamsterdam until Hegotá ([#6589](https://github.com/ethereum/EthLib/pull/6589)).
   When the block has a transaction, the list also has an entry for the fee recipient.
   EIP-7928 asks for the first two in Scope and Inclusion, and for the fee recipient in Recording Semantics by Change Type, even with a priority fee of 0.
   `Execution/Proofs/Blocks/AccessListComplete.lean`: `stateTransition_accessList_namesAccount_systemContracts`, `stateTransition_accessList_namesAccount_senders` and `stateTransition_accessList_namesAccount_coinbase` (new) show it for the list whose hash is in the header of a block that passes its transition.
