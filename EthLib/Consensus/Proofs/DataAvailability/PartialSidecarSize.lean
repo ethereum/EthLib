@@ -117,16 +117,21 @@ private theorem minSize_partialDataColumnSidecar {preset : Preset} :
     (SszType.desc (PartialDataColumnSidecar preset .glamsterdam)).minSize = 13 :=
   rfl
 
-/-- From Gloas, a serialized partial sidecar is no longer than the largest size of one.
-
-Its bitmap, its cells and its proofs must each number at most the largest blob limit. -/
+/-- From Gloas, a serialized partial sidecar is no longer than the largest size of one. -/
 theorem serialize_size_le_computeMaxPartialDataColumnSidecarSize_of_largest {preset : Preset}
+    -- The fork is Gloas or later.
     {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    -- A partial sidecar, and the bytes it serializes to.
     {sidecar : PartialDataColumnSidecar preset fork} {data : ByteArray}
+    -- Its bitmap has at most as many bits as the largest blob limit.
     (bits : sidecar.cellsPresentBitmap.bits.size ≤ config.largestBlobLimit.toNat)
+    -- It holds at most that many cells.
     (cells : sidecar.partialColumn.data.size ≤ config.largestBlobLimit.toNat)
+    -- It holds at most that many proofs.
     (proofs : sidecar.kzgProofs.data.size ≤ config.largestBlobLimit.toNat)
+    -- The sidecar serializes to `data`.
     (wrote : SszType.serialize sidecar = .ok data) :
+    -- Those bytes are no more than the largest size of a partial sidecar.
     data.size ≤ (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
   have size := size_of_serialize_partialSidecar gloas wrote
   have moreCells := Nat.mul_le_mul_right BYTES_PER_CELL cells
@@ -136,19 +141,24 @@ theorem serialize_size_le_computeMaxPartialDataColumnSidecarSize_of_largest {pre
   rw [toNat_computeMaxPartialDataColumnSidecarSize, minSize_partialDataColumnSidecar, Nat.mul_add]
   omega
 
-/-- From Gloas, a serialized partial sidecar is no longer than the largest size of one.
-
-Its bitmap, its cells and its proofs must each number at most the blob limit of some epoch. -/
+/-- From Gloas, a serialized partial sidecar is no longer than the largest size of one. -/
 theorem serialize_size_le_computeMaxPartialDataColumnSidecarSize {preset : Preset}
+    -- The fork is Gloas or later, and `epoch` is any epoch.
     {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork) (epoch : Epoch)
+    -- A partial sidecar, and the bytes it serializes to.
     {sidecar : PartialDataColumnSidecar preset fork} {data : ByteArray}
+    -- Its bitmap has at most as many bits as the blob limit of that epoch.
     (bits : sidecar.cellsPresentBitmap.bits.size ≤
       (config.getBlobParameters epoch).maxBlobsPerBlock.toNat)
+    -- It holds at most that many cells.
     (cells : sidecar.partialColumn.data.size ≤
       (config.getBlobParameters epoch).maxBlobsPerBlock.toNat)
+    -- It holds at most that many proofs.
     (proofs : sidecar.kzgProofs.data.size ≤
       (config.getBlobParameters epoch).maxBlobsPerBlock.toNat)
+    -- The sidecar serializes to `data`.
     (wrote : SszType.serialize sidecar = .ok data) :
+    -- Those bytes are no more than the largest size of a partial sidecar.
     data.size ≤ (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
   have largest := UInt64.le_iff_toNat_le.mp
     (Config.getBlobParameters_le_largestBlobLimit (config := config) epoch)
@@ -203,21 +213,25 @@ private theorem serialize_forkBitlist_ok {switch fork : Fork} {limit : Nat}
   obtain ⟨bytes, encoded, -⟩ := (Representable.progressiveBitList (some limit) b.bits).serialize fit
   exact ⟨bytes, SszType.serialize_ok_iff.mpr (by rw [shape]; exact encoded)⟩
 
-/-- From Gloas, some sidecar that covers the largest blob limit serializes to the largest size.
-
-Its bitmap, its cells and its proofs each number that limit, which the lists must hold.
-
-Its size must stay under `2^32` bytes, so that each offset fits in four bytes. -/
+/-- From Gloas, some sidecar that covers the largest blob limit serializes to the largest size. -/
 theorem exists_serialize_size_eq_computeMaxPartialDataColumnSidecarSize {preset : Preset}
+    -- The fork is Gloas or later.
     {config : Config} {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    -- The lists of a sidecar can hold the largest blob limit of elements.
     (fits : config.largestBlobLimit.toNat ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat)
+    -- The largest size stays under `2^32` bytes, so that each offset fits in four bytes.
     (room : 13 + config.largestBlobLimit.toNat / 8 +
       config.largestBlobLimit.toNat * (BYTES_PER_CELL + BYTES_PER_PROOF) < 2 ^ 32) :
+    -- Some sidecar serializes to some bytes `data`.
     ∃ (sidecar : PartialDataColumnSidecar preset fork) (data : ByteArray),
+      -- Its bitmap has exactly as many bits as the largest blob limit.
       sidecar.cellsPresentBitmap.bits.size = config.largestBlobLimit.toNat ∧
+        -- It holds that many cells and that many proofs.
         sidecar.partialColumn.data.size = config.largestBlobLimit.toNat ∧
         sidecar.kzgProofs.data.size = config.largestBlobLimit.toNat ∧
+        -- It serializes to `data`.
         SszType.serialize sidecar = .ok data ∧
+        -- Those bytes are exactly the largest size of a partial sidecar.
         data.size = (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
   have absent : ¬fork < .glamsterdam := not_lt_of_switch gloas
   rw [Nat.mul_add] at room
@@ -273,27 +287,36 @@ theorem exists_serialize_size_eq_computeMaxPartialDataColumnSidecarSize {preset 
   rw [toNat_computeMaxPartialDataColumnSidecarSize, minSize_partialDataColumnSidecar, Nat.mul_add]
   omega
 
-/-- From Gloas, the largest size of a partial sidecar is the largest serialized size of one.
-
-Each sidecar whose bitmap, cells and proofs number at most the largest blob limit is no longer.
-
-When the lists hold that limit and that size stays under `2^32` bytes, one of them reaches it. -/
+/-- From Gloas, the largest size of a partial sidecar is the largest serialized size of one. -/
 theorem computeMaxPartialDataColumnSidecarSize_greatest {preset : Preset} {config : Config}
+    -- The fork is Gloas or later.
     {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    -- The lists of a sidecar can hold the largest blob limit of elements.
     (fits : config.largestBlobLimit.toNat ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat)
+    -- The largest size stays under `2^32` bytes, so that each offset fits in four bytes.
     (room : 13 + config.largestBlobLimit.toNat / 8 +
       config.largestBlobLimit.toNat * (BYTES_PER_CELL + BYTES_PER_PROOF) < 2 ^ 32) :
+    -- First, take any sidecar and any bytes `data`.
     (∀ (sidecar : PartialDataColumnSidecar preset fork) (data : ByteArray),
+      -- Its bitmap has at most as many bits as the largest blob limit.
       sidecar.cellsPresentBitmap.bits.size ≤ config.largestBlobLimit.toNat →
+      -- It holds at most that many cells and that many proofs.
       sidecar.partialColumn.data.size ≤ config.largestBlobLimit.toNat →
       sidecar.kzgProofs.data.size ≤ config.largestBlobLimit.toNat →
+      -- It serializes to `data`.
       SszType.serialize sidecar = .ok data →
+      -- Then those bytes are no more than the largest size of a partial sidecar.
       data.size ≤ (computeMaxPartialDataColumnSidecarSize preset config).toNat) ∧
+    -- Second, some sidecar serializes to some bytes `data`.
     ∃ (sidecar : PartialDataColumnSidecar preset fork) (data : ByteArray),
+      -- Its bitmap has at most as many bits as the largest blob limit.
       sidecar.cellsPresentBitmap.bits.size ≤ config.largestBlobLimit.toNat ∧
+        -- It holds at most that many cells and that many proofs.
         sidecar.partialColumn.data.size ≤ config.largestBlobLimit.toNat ∧
         sidecar.kzgProofs.data.size ≤ config.largestBlobLimit.toNat ∧
+        -- It serializes to `data`.
         SszType.serialize sidecar = .ok data ∧
+        -- Those bytes reach the largest size exactly.
         data.size = (computeMaxPartialDataColumnSidecarSize preset config).toNat := by
   refine ⟨fun _ _ bits cells proofs wrote =>
     serialize_size_le_computeMaxPartialDataColumnSidecarSize_of_largest gloas bits cells proofs

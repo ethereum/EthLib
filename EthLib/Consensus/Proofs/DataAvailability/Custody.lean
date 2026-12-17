@@ -723,20 +723,25 @@ private theorem filter_flatMap_groupColumns {preset : Preset} (groups other : Li
       have excluded : ¬other.contains g := fun held => belongs (List.contains_iff_mem.mp held)
       rw [noneHeld, List.filter_cons_of_neg excluded, List.nil_append]
 
-/-- Let `N` be the number of groups, and `k = floor(NUMBER_OF_COLUMNS / N)`.
-
-The columns of one node that another node also custodies are those of their shared groups.
-
-Each shared group `g` gives `N * i + g` for `i < k`, in the order of the first node's groups. -/
+/-- The columns of one node that another node also custodies are those of their shared groups. -/
 theorem getCustodyColumns_filter_shared {preset : Preset} {node1 node2 : NodeID}
+    -- Two custody group counts, two bounds on the steps of the choice of groups.
     {count1 count2 : UInt64} {fuel1 fuel2 : Nat}
+    -- The groups and the custody columns of each node.
     {groups1 groups2 : List CustodyIndex} {columns1 columns2 : List ColumnIndex}
+    -- The first node custodies `columns1`.
     (computed1 : getCustodyColumns config preset node1 count1 fuel1 = .ok columns1)
+    -- The custody groups of the first node are `groups1`.
     (chosen1 : getCustodyGroups config node1 count1 fuel1 = .ok groups1)
+    -- The second node custodies `columns2`.
     (computed2 : getCustodyColumns config preset node2 count2 fuel2 = .ok columns2)
+    -- The custody groups of the second node are `groups2`.
     (chosen2 : getCustodyGroups config node2 count2 fuel2 = .ok groups2) :
+    -- The columns of the first node that the second node also custodies are these.
     columns1.filter (fun c => columns2.contains c) =
+      -- For each group of the first node that the second node also has, in the first node's order.
       ((groups1.filter (fun group => groups2.contains group)).map fun group =>
+        -- It gives the columns `N * i + group` for `i < C / N`, with `N` groups and `C` columns.
         (List.range (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat).map
           fun i => config.NUMBER_OF_CUSTODY_GROUPS * UInt64.ofNat i + group).flatten := by
   have select : ∀ g ∈ groups1, ∀ c ∈ groupColumns config preset g, c ∈ columns2 ↔ g ∈ groups2 := by
@@ -760,17 +765,23 @@ theorem getCustodyColumns_filter_shared {preset : Preset} {node1 node2 : NodeID}
   rw [expanded, ← List.flatMap_def]
   exact filter_flatMap_groupColumns groups1 groups2 columns2 select
 
-/-- Two nodes share `floor(NUMBER_OF_COLUMNS / N)` custody columns for each shared group.
-
-Here `N` is the number of custody groups of the configuration. -/
+/-- Two nodes share as many custody columns for each shared group as one group holds. -/
 theorem getCustodyColumns_filter_shared_length {preset : Preset} {node1 node2 : NodeID}
+    -- Two custody group counts, two bounds on the steps of the choice of groups.
     {count1 count2 : UInt64} {fuel1 fuel2 : Nat}
+    -- The groups and the custody columns of each node.
     {groups1 groups2 : List CustodyIndex} {columns1 columns2 : List ColumnIndex}
+    -- The first node custodies `columns1`.
     (computed1 : getCustodyColumns config preset node1 count1 fuel1 = .ok columns1)
+    -- The custody groups of the first node are `groups1`.
     (chosen1 : getCustodyGroups config node1 count1 fuel1 = .ok groups1)
+    -- The second node custodies `columns2`.
     (computed2 : getCustodyColumns config preset node2 count2 fuel2 = .ok columns2)
+    -- The custody groups of the second node are `groups2`.
     (chosen2 : getCustodyGroups config node2 count2 fuel2 = .ok groups2) :
+    -- The count of the columns of the first node that the second node also custodies.
     (columns1.filter (fun c => columns2.contains c)).length =
+      -- It is the count of the shared groups times `C / N`, with `C` columns and `N` groups.
       (groups1.filter (fun group => groups2.contains group)).length *
         (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat := by
   rw [getCustodyColumns_filter_shared computed1 chosen1 computed2 chosen2, ← List.flatMap_def,
@@ -858,13 +869,19 @@ theorem getCustodyColumnBits_groups {preset : Preset} {nodeId : NodeID} {count :
 
 /-- A custody column bit is set exactly when a group of the node has that column. -/
 theorem getCustodyColumnBits_getElem_iff {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    -- A bound on the steps of the choice of groups, the custody column bits and the groups.
     {fuel : Nat} {bits : Serialization.Ssz.Bitvector preset.NUMBER_OF_COLUMNS.toNat}
     {groups : List CustodyIndex}
+    -- The custody column bits of the node are `bits`.
     (computed : getCustodyColumnBits config preset nodeId count fuel = .ok bits)
+    -- The custody groups of the node are `groups`.
     (chosen : getCustodyGroups config nodeId count fuel = .ok groups)
+    -- A column index below the number of columns.
     (column : Fin preset.NUMBER_OF_COLUMNS.toNat) :
+    -- The bit of the column is set exactly when some group of the node has columns `columns`.
     bits.bits[column] = true ↔ ∃ group ∈ groups, ∃ columns,
       computeColumnsForCustodyGroup config preset group = .ok columns ∧
+        -- The column is among them.
         UInt64.ofNat column ∈ columns := by
   simp only [getCustodyColumnBits, bind, Except.bind] at computed
   split at computed
@@ -874,21 +891,21 @@ theorem getCustodyColumnBits_getElem_iff {preset : Preset} {nodeId : NodeID} {co
     simp only [Fin.getElem_fin, Vector.getElem_ofFn, List.contains_iff_mem]
     exact mem_getCustodyColumns made chosen _
 
-/-- Let `N` be the number of custody groups of the configuration.
-
-Let `C` be the number of columns.
-
-A custody column bit is set exactly when the column is below `N * (C / N)`.
-
-It also needs a residue modulo `N` among the groups of the node. -/
+/-- A custody column bit is set exactly when the column is in range and its group is the node's. -/
 theorem getCustodyColumnBits_getElem_iff_mod {preset : Preset} {nodeId : NodeID} {count : UInt64}
+    -- A bound on the steps of the choice of groups, the custody column bits and the groups.
     {fuel : Nat} {bits : Serialization.Ssz.Bitvector preset.NUMBER_OF_COLUMNS.toNat}
     {groups : List CustodyIndex}
+    -- The custody column bits of the node are `bits`.
     (computed : getCustodyColumnBits config preset nodeId count fuel = .ok bits)
+    -- The custody groups of the node are `groups`.
     (chosen : getCustodyGroups config nodeId count fuel = .ok groups)
+    -- A column index below the number of columns.
     (column : Fin preset.NUMBER_OF_COLUMNS.toNat) :
+    -- With `N` groups, `C` columns, the bit is set exactly when the column is below `N * (C / N)`.
     bits.bits[column] = true ↔ column.val < config.NUMBER_OF_CUSTODY_GROUPS.toNat *
         (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat ∧
+      -- It also needs a residue modulo `N` among the groups of the node.
       ∃ group ∈ groups, column.val % config.NUMBER_OF_CUSTODY_GROUPS.toNat = group.toNat := by
   have noWrap : (UInt64.ofNat column.val).toNat = column.val :=
     Nat.mod_eq_of_lt (Nat.lt_trans column.isLt (UInt64.toNat_lt _))

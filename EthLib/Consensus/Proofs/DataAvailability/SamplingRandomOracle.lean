@@ -260,13 +260,19 @@ private theorem prEvent_bind_le_split {α β : Type} (mx : ProbComp α) (f : α 
 
 /-- One step of the search runs the hash call of its ID, then the rest of the search. -/
 private theorem run'_queryCollectGroups_succ (config : Config) (count fuel : Nat) (id : NodeID)
+    -- The groups found so far, and the cache of the random oracle.
     (groups : List CustodyIndex) (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- Fewer than `count` groups are found so far, so the search goes on.
     (short : ¬ count ≤ groups.length) :
+    -- The search with one more unit of fuel runs with the random oracle from `cache`.
     (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCollectGroups config count (fuel + 1) id groups)).run' cache =
+      -- It first draws the group of `id` from the oracle, which may extend the cache.
       (simulateQ (ByteArray →ₒ Bytes32).randomOracle (queryGroupOfId config id)).run cache >>=
+        -- Then it runs the rest of the search from the next ID, with that cache.
         fun z => (simulateQ (ByteArray →ₒ Bytes32).randomOracle
           (queryCollectGroups config count fuel (id + 1)
+            -- The drawn group joins the list when the list lacks it.
             (if z.1 ∈ groups then groups else groups ++ [z.1]))).run' z.2 := by
   rw [queryCollectGroups, ite_eq_right short]
   simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, map_bind]
@@ -609,18 +615,19 @@ theorem prEvent_queryCustodyGroups_served_le (config : Config) (preset : Preset)
         rw [searchBound, ← counted]
         simp
 
-/-- On mainnet, take a network that serves at most 63 of the 128 columns.
-
-Fewer than half of the columns cannot rebuild the data, so this is the case of withheld data.
-
-A node that asks for `k` groups accepts with probability at most `C(63, k) / C(128, k)`. -/
+/-- On mainnet, a bound on the chance that a node accepts data that a network withholds. -/
 theorem prEvent_queryCustodyGroups_served_le_mainnet (nodeId : NodeID) (count : UInt64)
+    -- The search has some fuel, and the network serves the columns where `served` holds.
     (fuel : Nat) (served : ColumnIndex → Bool)
+    -- It serves at most 63 of the 128 columns, fewer than half, which cannot rebuild the data.
     (withheld : ((List.range 128).filter fun column => served (UInt64.ofNat column)).length ≤ 63) :
+    -- The node asks the random oracle, from an empty cache, for `count` groups.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCustodyGroups Config.mainnet nodeId count fuel)).run' ∅}[
+        -- It accepts when the search succeeds and the network serves every column of each group.
         ∃ groups, z = .ok groups ∧
           ∀ group ∈ groups, groupServed Config.mainnet Preset.mainnet served group] ≤
+      -- With `k` the count of groups, it accepts with probability at most `C(63, k) / C(128, k)`.
       ((Nat.choose 63 count.toNat : Nat) : ℝ≥0∞) / (Nat.choose 128 count.toNat : Nat) := by
   have groups : Config.mainnet.NUMBER_OF_CUSTODY_GROUPS.toNat = 128 := rfl
   -- Each mainnet group holds the one column of its own index.

@@ -14,25 +14,26 @@ namespace EthLib.Consensus
 
 open Base Serialization.Ssz
 
-/-- The shape check of a sidecar passes exactly when the following hold.
-
-Its index names a column, and it answers to one or more commitments.
-
-From Gloas they are the commitments given with it, which gossip takes from the bid of its block.
-
-Before Gloas their count stays within the blob limit at the epoch of the slot of its header.
-
-It has one cell and one proof for each commitment. -/
+/-- The shape check of a sidecar passes exactly when the following hold. -/
 theorem verifyDataColumnSidecar_eq_true_iff {preset : Preset} {config : Config} {fork : Fork}
+    -- A sidecar.
     {sidecar : DataColumnSidecar preset fork}
+    -- From Gloas, the commitments given with it, which gossip takes from the bid of its block.
     {bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)} :
+    -- The check passes exactly when the facts below hold.
+    --
+    -- Its commitments are those it carries before Gloas, and those given with it from Gloas.
     verifyDataColumnSidecar preset config sidecar bidCommitments = true ↔
+      -- Its index names a column.
       sidecar.index < preset.NUMBER_OF_COLUMNS ∧
+        -- It answers to one or more commitments.
         (sidecar.commitments bidCommitments).data.size ≠ 0 ∧
+        -- Before Gloas their count stays within the blob limit at the epoch of its header slot.
         (∀ beforeGloas : fork < .glamsterdam,
           (sidecar.commitments bidCommitments).data.size ≤
             (config.getBlobParameters (computeEpochAtSlot preset
               (sidecar.signedBlockHeader beforeGloas).message.slot)).maxBlobsPerBlock.toNat) ∧
+        -- It has one cell and one proof for each commitment.
         sidecar.column.data.size = (sidecar.commitments bidCommitments).data.size ∧
         sidecar.kzgProofs.data.size = (sidecar.commitments bidCommitments).data.size := by
   by_cases beforeGloas : fork < .glamsterdam

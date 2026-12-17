@@ -115,15 +115,21 @@ theorem BeaconBlockBody.fieldPlace_removed_hegota :
       (BeaconBlockBody.activeFields .hegota)[6]? = some false := by
   decide
 
-/-- Two progressive containers that put a named field at one place address it at one node.
-
-Each container has as many field types as names. -/
-theorem getGeneralizedIndex_eq_of_fieldPlace {leftActive rightActive : List Bool}
+/-- Two progressive containers that put a named field at one place address it at one node. -/
+theorem getGeneralizedIndex_eq_of_fieldPlace
+    -- The layouts, the names and the field types of the two containers, a name and a place.
+    {leftActive rightActive : List Bool}
     {leftNames rightNames : List String} {leftFields rightFields : List Desc} {name : String}
-    {place : Nat} (leftSized : leftFields.length = leftNames.length)
+    {place : Nat}
+    -- The left container has as many field types as names.
+    (leftSized : leftFields.length = leftNames.length)
+    -- The right container has as many field types as names.
     (rightSized : rightFields.length = rightNames.length)
+    -- The left container puts the named field at the place.
     (leftPlaced : fieldPlace leftActive leftNames name = some place)
+    -- The right container puts the named field at the same place.
     (rightPlaced : fieldPlace rightActive rightNames name = some place) :
+    -- The path to the named field gives the same generalized index in both containers.
     getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields) [.field name] =
       getGeneralizedIndex (.progressiveContainer rightActive rightNames rightFields)
         [.field name] := by
