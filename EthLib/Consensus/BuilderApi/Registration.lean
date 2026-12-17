@@ -97,6 +97,18 @@ def validatorOfPubkey? (state : BeaconState preset fork) (pubkey : BLSPubkey) : 
   -- The source takes the first index of the key among the keys of the validators.
   state.validators.data.toList.find? (·.pubkey = pubkey)
 
+/-- The validator of a key, when the state has it and it is active or pending.
+
+These are the first two rules of a builder, the ones that read the state. -/
+def checkRegistrationState (state : BeaconState preset fork) (pubkey : BLSPubkey) :
+    Except RegistrationError Validator := do
+  -- The key corresponds to a registered validator: a validator of the state has it.
+  let some validator := validatorOfPubkey? state pubkey | throw (.unknownValidator pubkey)
+  -- The validator is eligible: active or pending in the current epoch.
+  unless isEligibleForRegistration state validator do
+    throw (.notEligible pubkey (getCurrentEpoch state))
+  return validator
+
 /-- Whether a builder keeps a signed registration, checked at a time of its clock in seconds.
 
 The rules run in the order of the source, so the first that fails names the error. -/
@@ -104,12 +116,8 @@ def processRegistration (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (registry : Registry)
     (signed : SignedValidatorRegistrationV1) (now : UInt64) : Except RegistrationError Unit := do
   let registration := signed.message
-  -- The key corresponds to a registered validator: a validator of the state has it.
-  let some validator := validatorOfPubkey? state registration.pubkey
-    | throw (.unknownValidator registration.pubkey)
-  -- The validator is eligible: active or pending in the current epoch.
-  unless isEligibleForRegistration state validator do
-    throw (.notEligible registration.pubkey (getCurrentEpoch state))
+  -- The rules that read the state: a known key, of a validator active or pending.
+  let _ ← checkRegistrationState state registration.pubkey
   -- Not a step of its own: the source adds the lookahead to the clock in 64 bits.
   --
   -- That sum fails at 2^64 or more.

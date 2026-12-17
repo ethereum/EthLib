@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1456 | 88 |
-| altair | 1475 | 89 |
-| bellatrix | 1484 | 89 |
-| shapella | 1494 | 89 |
-| dencun | 1507 | 89 |
-| pectra | 1532 | 89 |
-| fusaka | 1539 | 89 |
-| glamsterdam | 1657 | 94 |
-| hegota | 1641 | 93 |
+| phase0 | 1463 | 88 |
+| altair | 1482 | 89 |
+| bellatrix | 1491 | 89 |
+| shapella | 1501 | 89 |
+| dencun | 1514 | 89 |
+| pectra | 1539 | 89 |
+| fusaka | 1546 | 89 |
+| glamsterdam | 1664 | 94 |
+| hegota | 1648 | 93 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -10231,6 +10231,27 @@ These others are out of reach, or depend on what the node holds rather than on t
 - Weights of the justified state above `2 * 10^17` Gwei, which is `2 * 10^8` ether, above the supply of ether; no theorem bounds the balances, though.
 - A fault in the construction of an aggregate, which depends on the attestations of the pool of the node.
 - An input that an answer takes from the node, such as the blobs of a block.
+
+The requests that prepare the duties of validators are in `Consensus/BeaconApi/Preparation.lean`: fee recipients, builder registrations, committee and sync committee subscriptions, and the selections of a distributed validator.
+The preparation and subscription answers carry no data, so the file defines what the node keeps or forwards, and no JSON form.
+The source deprecates the fee recipient and registration endpoints from Gloas, whose proposer preferences replace them.
+`feeRecipient?_prepare` (`Consensus/Proofs/BeaconApi/Preparation.lean`) states the fee recipient of an index after a request at an epoch.
+The last entry of the request for that index holds from that epoch through two more, as [`prepare_beacon_proposer.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/prepare_beacon_proposer.yaml) requires; an index that the request does not name keeps its earlier answer.
+The source also ends an entry when the node restarts, which the store does not model.
+Block production takes the fee recipient as an input and does not read the store.
+`notMem_registrationsToForward_iff` shows that the node drops a registration of a request exactly when its key is unknown or its validator exited, as the source asks.
+The node and the builder run the same check, `checkRegistrationState`, and `processRegistration_of_notMem_registrationsToForward` shows that a builder on that state refuses a dropped registration with the same error.
+The subnets of the subscriptions and the aggregation decisions from combined selection proofs reuse the subnet rules and the aggregator checks.
+Any subscription whose subnet cannot be computed gives code 400, since the node searches for peers on the subnet of every entry, a choice of EthLib, as for a sync committee seat; a committee index at or above the committee count is accepted, since the source gives no rule.
+The node also advertises its sync subnets in its node record, which is not modelled.
+From Fulu the validators that subscribed set the custody requirement, on the latest finalized state; a node with no subscription keeps the requirement of every node.
+The list is every subscription that the node has received, which the caller accumulates, and an unknown index adds no balance.
+A distributed validator middleware, not the beacon node, answers the two selection endpoints, and a beacon node may answer 501; EthLib models the side of the validator client.
+Its sync request must hold only selections of the current slot, and the answer one selection for each, in order; `syncSelectionsAnswerMatches_iff` shows that the check of the answer holds exactly when each answer has the validator, slot and subcommittee of the request entry at its position.
+When an answer repeats a validator at a slot, EthLib reads the first selection, since the source gives no rule.
+A sync committee subscription with a seat outside the committee is refused with code 400, a choice of EthLib, since the source gives no rule for it.
+The subscription subnets, the custody requirement and the aggregation decisions have no theorem of their own.
+No test checks these definitions against a client, since no vector exists for them.
 
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.
 `produceAttestationData_head` (`Consensus/Proofs/BeaconApi/ValidatorData.lean`) shows that the attestation data votes for the head of the store, at the requested slot, and that the head is not optimistic.
