@@ -351,4 +351,29 @@ theorem hashToFieldFp2_eq_spec (msg dst : ByteArray) (count : Nat)
       simp only [Vector.toList_ofFn, List.getElem_map, List.getElem_ofFn,
         List.getElem_range, toZMod_fpFromBytesL, Nat.zero_add, Nat.add_comm 1]
 
+/-- Each step of the expansion loop appends one block of 32 bytes. -/
+private theorem size_foldl_bI (b0 dp : ByteArray) (l : List ℕ) (x : ByteArray × ByteArray) :
+    (l.foldl (fun b a => (b.1 ++ bI b0 dp b.2 a, bI b0 dp b.2 a)) x).1.size =
+      x.1.size + 32 * l.length := by
+  induction l generalizing x with
+  | nil => simp
+  | cons a l ih =>
+    rw [List.foldl_cons, ih, ByteArray.size_append, bI, Hash.Sha256.hash_size,
+      List.length_cons]
+    ring
+
+/-- The message expansion returns as many bytes as it is asked for. -/
+theorem size_of_expandMessageXmd_eq_ok {msg dst u : ByteArray} {n : Nat}
+    (h : expandMessageXmd msg dst n = .ok u) : u.size = n := by
+  unfold expandMessageXmd at h
+  simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl,
+    Std.Legacy.Range.size, Hash.Sha256.DIGEST_SIZE_BYTES, pure_bind] at h
+  dsimp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+  -- The three checks fail with an error; the two choices of tag return the extracted bytes.
+  split_ifs at h <;> cases h
+  all_goals
+    rw [ByteArray.size_extract, size_foldl_bI, ByteArray.size_append, Hash.Sha256.hash_size,
+      List.length_range']
+    omega
+
 end EthLib.Cryptography.Bls.HashToCurve

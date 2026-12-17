@@ -705,10 +705,10 @@ RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharp
 The hash to the field is the expansion of the message followed by `elementsFromUniform`, which reads `count` elements from the expanded bytes (`hashToFieldFp2_eq_map`).
 `discreteTVDist_elementsZMod_le` bounds by `count 2^-133` the distance from uniform of those elements, read from uniform bytes.
 `discreteTVDist_sampleUniformPreimage_elementsZMod_le` bounds the same way the sampler that RFC 9380 §10.5 sketches: it picks uniform bytes that read as `count` uniform elements.
-`range_cofactorHom` (`Proofs/Bls/CofactorOnto.lean`) proves that the cofactor clearing maps the twist onto the multiples of `g2`.
-`indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) composes these steps into the indifferentiability of the hash to G2 after the expansion, under the two assumptions of the BLS bullet of A4.
-`hashToG2_eq_encodeG2` links it to the hash.
-The BLS bounds still model the whole hash to G2 as the oracle (A4).
+`range_cofactorHom` and `isGenAdmissible_cofactorOnto` (`Proofs/Bls/CofactorOnto.lean`) prove that the cofactor clearing maps the twist onto the multiples of `g2`, as a 0-admissible encoding.
+`indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) composes these two steps with the sum of the two maps, which is assumed admissible (A4).
+It gives the indifferentiability of the hash to G2 after the expansion, and `hashToG2_eq_encodeG2` links it to the hash.
+The BLS bounds model the whole hash to G2 as the oracle (A4), and none is carried through this theorem.
 
 `sign_ok` and `popProve_ok` (`Proofs/Bls/Signatures.lean`) prove that BLS signing never fails.
 `exists_aggregate_eq_error_iff` proves that aggregation fails exactly on an empty list, or on a signature that does not decode.
@@ -13005,12 +13005,12 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380), §3, calls its `hash_to_curve` suitable where a random oracle onto the group is needed, and §8.8.2 gives the suite that encoding.
   `indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) proves that the hash after the expansion is indifferentiable from a random oracle onto the multiples of `g2`, with bound `q (2^-132 + 2 ε)` for `q` calls.
   It rests on two assumptions that EthLib does not prove.
-  First, the message expansion under that tag is a random oracle onto 256 bytes.
+  First, the message expansion under each tag is a random oracle onto 256 bytes, and the two oracles are independent.
   Second, the sum of the two maps to the curve is an `ε`-admissible encoding onto the twist.
   Here a sampler need not be efficient, so this asks only that the sum send a uniform pair to within statistical distance `ε` of uniform on the twist.
   [Farashahi et al.](https://doi.org/10.1090/S0025-5718-2012-02606-8), §5.3, bound `ε` for a simplified SWU map only over fields of size 3 modulo 4, not for this map over `Fp2`.
   For a nonempty tag, the expansion returns 256 bytes, and `hashToG2_eq_encodeG2` shows that the hash is the encoding of those bytes.
-  Running times are not modelled, and no BLS bound is yet carried from the oracle to the hash through this theorem.
+  Running times are not modelled, and no BLS bound is carried from the oracle to the hash through this theorem.
   A bound that rests on a computational assumption would also need an efficient sampler.
   It would also need a single-stage game, as [Ristenpart, Shacham and Shrimpton](https://hovav.net/ucsd/dist/revindiff.pdf) show.
 - Light client: the one aggregate check that the client makes on an update accepts only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn` on `updateSignatureCall`, `Consensus/Proofs/LightClient/Authenticate.lean`).
