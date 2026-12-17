@@ -402,29 +402,20 @@ theorem realProb_le_romProb_add [FinEnum A] [DecidableEq Msg] [SampleableType Dg
   obtain ⟨σ, s₀, S, hS, hgame⟩ := h
   exact ⟨σ, s₀, S, hS, fun game N hN => (hgame game N hN).1⟩
 
-/-- **A random-oracle bound carries over to the real world.**
-
-Let `H` be indifferentiable from a random oracle with bound `ε`.
-
-Take a game that costs at most `N`.
-
-Let `δ` bound its image under every simulator that asks the random oracle at most once per call.
-
-Then the game wins in the real world with chance at most `δ + ε N`.
-
-Let each hash call cost at least 1.
-
-The theorem on the calls of the image then bounds its random-oracle calls by `N`. -/
+/-- **A random-oracle bound carries over to the real world**, with the bound `ε N` added. -/
 theorem realProb_le_of_romProb_le [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε : ℕ → ℝ≥0∞}
+    -- The hash `H` is indifferentiable from a random oracle with bound `ε`.
     (h : Indifferentiable H hashCost ε) {game : OracleComp (GameSpec A Msg Dg) Bool} {N : ℕ}
+    -- The game costs at most `N`.
     (hN : WithinCost hashCost game N) {δ : ℝ≥0∞}
+    -- Against every simulator that asks the random oracle once a call, the game wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ)
       (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
-    realProb H game ≤ δ + ε N := by
-  obtain ⟨σ, s₀, S, hS, hgame⟩ := realProb_le_romProb_add h
-  exact (hgame game N hN).trans (add_le_add (hδ σ s₀ S hS) le_rfl)
+    -- In the real world the game wins at most `δ + ε N`.
+    realProb H game ≤ δ + ε N :=
+  IndifferentiableOn.le_add_of_romProb_le h hN hδ
 
 /-! ## Computations of the hash alone
 
@@ -728,6 +719,10 @@ end Relabel
 A hash onto `R` can be built as `F (h m)`, from a random oracle `h` onto `S`.
 
 The game then asks `h` as its primitive.
+
+This is the setting of [Brier et al., CRYPTO 2010][bcimrt], §2.2, Definition 2.
+
+[bcimrt]: https://eprint.iacr.org/2009/340
 -/
 
 section RandomOracle
@@ -737,8 +732,8 @@ variable {S R : Type}
 /-- The oracles of a game: coins, a random oracle onto `S`, and the hash onto `R`. -/
 abbrev RoGameSpec (Msg S R : Type) := PrimGameSpec (Msg →ₒ S) Msg R
 
-/-- A call to the random oracle or to the hash: every call but a coin. -/
-def isOracleCall : (ℕ ⊕ Msg) ⊕ Msg → Bool
+/-- A call to the primitive or to the hash: every call but a coin. -/
+def isOracleCall {κ : Type} : (ℕ ⊕ κ) ⊕ Msg → Bool
   | .inl (.inl _) => false
   | _ => true
 
