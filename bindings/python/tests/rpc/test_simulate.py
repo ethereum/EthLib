@@ -636,6 +636,41 @@ def test_default_time_above_uint64_message() -> None:
     }
 
 
+def test_gap_time_at_uint64_bound() -> None:
+    """A gap block at the time 2^64 - 2 runs, and a gap block that would reach 2^64 gets -38021."""
+    # The notes of the method reject a gap block whose time passes 2^64 - 1, with -38021.
+    # The first block takes the number after the head, and the second skips one number.
+    # A first block at 2^64 - 14 puts the gap block 12 seconds later, at 2^64 - 2.
+    # A gap block needs a later block, so 2^64 - 2 is the latest time that it can take.
+    # A first block at 2^64 - 12 puts the gap block at 2^64, which no 64-bit time holds.
+    # The next block then cannot be later either, which the order of times answers with -38021 too.
+    limit = 2**64
+    requests = [
+        _request(
+            {
+                "blockStateCalls": [
+                    {"blockOverrides": {"time": hex(first_time)}},
+                    {"blockOverrides": {"number": hex(HEAD_NUMBER + 3), "time": hex(limit - 1)}},
+                ]
+            }
+        )
+        for first_time in (limit - 14, limit - 12)
+    ]
+    valid, invalid = replay_chain().serve(requests)
+    assert valid is not None and invalid is not None
+    result = json.loads(valid)["result"]
+    assert [int(block["number"], 16) for block in result] == [
+        HEAD_NUMBER + 1,
+        HEAD_NUMBER + 2,
+        HEAD_NUMBER + 3,
+    ]
+    assert [int(block["timestamp"], 16) for block in result] == [limit - 14, limit - 2, limit - 1]
+    # The source lists the code and this message, and EthLib appends the two times that it compares.
+    error = json.loads(invalid)["error"]
+    assert error["code"] == -38021
+    assert error["message"].startswith("Block timestamp in sequence did not increase")
+
+
 # A call of each kind with a large nonce, and the error that the request gets.
 # A set-code call holds its nonce in 64 bits, so its conversion refuses a nonce of 2^64.
 # Every other nonce reaches the rule of EIP-2681, which simulation answers as an internal error.
