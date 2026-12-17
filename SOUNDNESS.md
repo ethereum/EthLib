@@ -3335,14 +3335,10 @@ From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total
 
 From Glamsterdam until Hegotá, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
 `stateTransition_accessList_namesAccount_withdrawals` (`Execution/Proofs/Blocks/AccessListComplete.lean`) proves it.
-EIP-7928 asks for that entry whatever the amount of the withdrawal, so a withdrawal of 0 wei counts too.
+EIP-7928 (Scope and Inclusion) asks for that entry whatever the amount of the withdrawal, so a withdrawal of 0 wei counts too.
 Withdrawals that succeed read an account exactly when one of them names it (`mem_accountReads_withdrawalState_iff`, `Execution/Proofs/Blocks/Withdrawal.lean`).
-The list has an entry for every account that they read (`stateTransition_accessList_covers`).
+The list that the builder builds after the body covers every account that they read, so it names each recipient (`applyBody_namesAccount_withdrawals`).
 The theorem does not say which other accounts the list names, since transactions and system calls read accounts too.
-
-The withdrawals succeed exactly when, at every address, the starting balance plus the total wei withdrawn to that address is below `2^256`.
-`withdrawalState_isOk_iff` (`Execution/Proofs/Blocks/Withdrawal.lean`) proves it.
-That bound is the overflow condition of EthLib, separate from the inclusion rule of EIP-7928.
 
 ### The authorizations of EIP-7702
 

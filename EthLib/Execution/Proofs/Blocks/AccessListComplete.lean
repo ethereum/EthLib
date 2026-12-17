@@ -258,6 +258,19 @@ theorem applyBody_covers_transaction {config : ChainConfig} {env : BlockEnvironm
     (applyTransactions_covers hTx).2 i hi
   exact ⟨before, included, out, hBefore, hIncluded, hOut, hCovers.mono hExt⟩
 
+/-- From Shapella, the list that the builder builds after a body names each withdrawal recipient.
+
+A recipient is the address of a withdrawal of the block, of any amount. -/
+theorem applyBody_namesAccount_withdrawals {config : ChainConfig} {env : BlockEnvironment fork}
+    {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
+    (hShapella : .shapella ≤ fork) (h : applyBody config env block start = .ok output) :
+    ∀ w ∈ block.withdrawals hShapella, output.body.builder.build.NamesAccount w.address := by
+  obtain ⟨_, _, _, _, -, -, -, -, -, -, hWithdrawn, -⟩ := applyBody_covers h
+  obtain ⟨tx, hTx, -, hCovers⟩ := hWithdrawn hShapella
+  -- The withdrawals read the account of each recipient, and the list covers every read account.
+  exact fun w hw => hCovers.build.accountRead _
+    ((mem_accountReads_withdrawalState_iff hTx).mpr (List.mem_map_of_mem hw))
+
 /-! ## The list of the block -/
 
 /-- From Glamsterdam, a block that passes the transition commits to the list that its builder built.
@@ -353,7 +366,7 @@ theorem stateTransition_accessList_covers {chain : BlockChain} {block : Block fo
 
 A recipient is the address of a withdrawal of the block, of any amount.
 
-From Hegota the transition is not yet specified, so this holds from Glamsterdam up to Hegota. -/
+From Hegotá the transition is not yet specified, so this holds from Glamsterdam up to Hegotá. -/
 theorem stateTransition_accessList_namesAccount_withdrawals {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State} (hFork : .glamsterdam ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
@@ -367,10 +380,7 @@ theorem stateTransition_accessList_namesAccount_withdrawals {chain : BlockChain}
       -- That list has an entry for the recipient of each withdrawal.
       ∀ w ∈ block.withdrawals (Nat.le_trans (by decide) hFork),
         output.body.builder.build.NamesAccount w.address := by
-  obtain ⟨hashes, _, output, _, _, _, hHashes, rfl, hOutput, hHash, -, -, -, -,
-    ⟨tx, hTx, -, hCovers⟩, -⟩ := stateTransition_accessList_covers hFork h
-  -- The withdrawals read the account of each recipient, and the list covers every read account.
-  exact ⟨hashes, output, hHashes, hOutput, hHash, fun w hw => hCovers.accountRead _
-    ((mem_accountReads_withdrawalState_iff hTx).mpr (List.mem_map_of_mem hw))⟩
+  obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
+  exact ⟨hashes, output, hHashes, hOutput, hHash, applyBody_namesAccount_withdrawals _ hOutput⟩
 
 end EthLib.Execution.Blocks
