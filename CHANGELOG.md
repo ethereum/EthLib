@@ -197,11 +197,21 @@ Not yet released.
   They leave the namespace `Security`, so a caller writes `Bls.G1.ofFr_injective` for `Bls.Security.G1.ofFr_injective`; no module of EthLib and no file of `tests/downstream` names the old form.
   `G2.Represents.unique` (new, same file) is the `G2` form of the uniqueness of a represented scalar, and both forms follow from these two theorems.
   The Python function `bls.batch_verify` takes the keys, messages, signatures and 32-byte scalars; the tests run the four `batch_verify` cases of `ethereum/bls12-381-tests` v0.1.2 with drawn scalars.
+
 - In Lean and Python, the cells of an eth/72 Cells response are checked against the commitments and the cell proofs of their transactions ([#6556](https://github.com/ethereum/EthLib/pull/6556)).
-  `verifyCells` and `verifyCellGroup` (new, `Execution/Network/Cells.lean`) run the batch check of EIP-7594 on the cells, at the commitment, index and proof that the layout of "Cells (0x15)" gives each one.
-  `CellsError` gains `proofCount` (code 408) and `kzg` (code 409), and no longer derives `DecidableEq`.
-  `getElem?_cellOpenings`, `length_cellOpenings`, `verifyCellGroup_eq_ok_iff` and `verifyCells_eq_ok_true_iff` (new, `Execution/Proofs/Network/Cells.lean`) state the layout and when the check passes.
-  In Python, `verify_cells` (`ethlib.execution.network`) runs it with the embedded trusted setup, and raises `EthWireError`.
+  `verifyCells`, `verifyCellGroup`, `cellOpenings` and `CellMask.indices` (new, `Execution/Network/CellProofs.lean`) run the batch check of EIP-7594 on the cells, at the commitment, index and proof that the layout of "Cells (0x15)" gives each one.
+  The bitmap is that of the response, and the caller gives the commitments and cell proofs of each transaction from its elided network form.
+  The shape check `checkCells` stays separate, and `Execution/Network/Cells.lean` still imports no KZG module.
+  `CellProofError` (new, same file) wraps a `CellsError` with its code, and adds `proofCount` (code 408) and `kzg` (code 409); `CellsError` keeps its constructors.
+  `KzgError` now derives `DecidableEq`.
+  `length_cellOpenings`, `getElem?_cellOpenings`, `verifyCellGroup_eq_ok_iff` and `verifyCells_eq_ok_true_iff` (new, `Execution/Proofs/Network/CellProofs.lean`) state the layout and when the check passes.
+  `CELL_INDICES_eq_CELLS_PER_EXT_BLOB`, `BYTES_PER_CELL_eq`, `CellMask.length_indices`, `CellMask.lt_of_mem_indices`, `CellMask.indices_of_count_eq`, `mem_of_mem_cellOpenings` and `CellProofError.code_injective` (new, same file) relate the constants, the marked indices, the openings and the codes.
+  `cellOpenings_of_count_eq` and `verifyBlobBundle_eq_of_count_eq` (new, same file) show that with a full bitmap the layout is the one that the check of whole blobs builds from Fusaka.
+  `verifyCells_batch_of_eq_ok_true` (new, same file) places each cell of a passing response, with its commitment, index and proof, in the batch `cellBatchInput` (new, same file) that `verifyCellKzgProofBatch` accepted.
+  `verifyCells_valid_or_root` (new, same file) applies `verifyCellKzgProofBatch_valid_or_root` to that batch.
+  So each cell opens its commitment, or the challenge of its batch is a root of a nonzero error polynomial.
+  `allM_eq_ok_true_iff` (new, `Base/Proofs/MapM.lean`) states when a monadic all over a list in `Except` returns `true`, and `map_val_selectedCells` (new, `Engine/Proofs/GetBlobs.lean`) that the cells of `engine_getBlobsV4` follow the same bitmap reading.
+  In Python, `verify_cells` (`ethlib.execution.network`) runs the check with the embedded trusted setup, and raises `EthWireError`.
 
 - In Lean, EthLib gives the verdict of the status handshake of the consensus layer: keep the peer, or disconnect for another fork or another finalized block ([#6551](https://github.com/ethereum/EthLib/pull/6551)).
   `statusVerdict` and `shouldSyncFrom` (new, `Consensus/ReqResp/Handshake.lean`) read the two disconnect conditions and the sync rule of the Phase 0 networking text.

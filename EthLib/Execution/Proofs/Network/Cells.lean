@@ -14,10 +14,6 @@ A bitmap of cell indices marks each index by one bit of its 16 bytes.
 A subset of a bitmap counts no more indices than the bitmap that holds it.
 
 A subset that counts at least as many indices is the bitmap itself.
-
-The cell check reads each cell at the commitment, index and proof that the layout of eth.md gives.
-
-It passes exactly when the batch check of EIP-7594 passes on them.
 -/
 
 @[expose] public section
@@ -90,7 +86,7 @@ theorem CellMask.count_eq_sum {mask : CellMask} :
   have hr : List.range 128 =
       (List.range 16).flatMap (fun k => (List.range 8).map (8 * k + ·)) := by
     decide
-  unfold CellMask.count CellMask.indices
+  unfold CellMask.count
   rw [CELL_INDICES, hr, ← List.countP_eq_length_filter, List.countP_flatMap]
   congr 1
   apply List.ext_getElem (by simp)
@@ -111,7 +107,7 @@ theorem CellMask.count_eq_sum {mask : CellMask} :
 /-- A subset counts no more indices than the bitmap that holds it. -/
 theorem CellMask.count_le_count_of_subset {a b : CellMask} (h : a.subset b = true) :
     a.count ≤ b.count := by
-  unfold CellMask.count CellMask.indices
+  unfold CellMask.count
   rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
   exact List.countP_mono_left fun i _ hi => CellMask.subset_eq_true_iff.mp h i hi
 
@@ -148,13 +144,13 @@ theorem CellMask.eq_of_subset_of_count_le {a b : CellMask} (hsub : a.subset b = 
 
 /-- A bitmap marks at most 128 indices. -/
 theorem CellMask.count_le (mask : CellMask) : mask.count ≤ 128 := by
-  simpa only [CellMask.count, CellMask.indices, List.length_range, CELL_INDICES] using
+  simpa only [CellMask.count, List.length_range, CELL_INDICES] using
     List.length_filter_le mask.has (List.range CELL_INDICES)
 
 /-- The count is zero exactly when the bitmap marks no index. -/
 theorem CellMask.count_eq_zero_iff {mask : CellMask} :
     mask.count = 0 ↔ ∀ i, mask.has i = false := by
-  unfold CellMask.count CellMask.indices
+  unfold CellMask.count
   rw [← List.countP_eq_length_filter, List.countP_eq_zero]
   constructor
   · intro h i
@@ -234,222 +230,5 @@ theorem of_checkCells {requested : List Hash32} {requestMask : CellMask} {blobs 
 theorem CellsError.code_injective (e₁ e₂ : CellsError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective CellsError.code
-
-/-- The marked places of a list of 128 items are the marked indices of the bitmap. -/
-private theorem map_snd_filter_zipIdx {α : Type} (mask : CellMask) {l : List α}
-    (hl : l.length = CELL_INDICES) :
-    ((l.zipIdx.filter fun p => mask.has p.2).map (·.2)) = mask.indices := by
-  have h := List.filter_map (f := Prod.snd) (p := mask.has) (l := l.zipIdx)
-  rw [List.zipIdx_map_snd, hl, ← List.range_eq_range'] at h
-  unfold CellMask.indices
-  rw [h]
-  rfl
-
-/-- The 128 proofs of blob `b` are a block of 128 items, when every blob has its proofs. -/
-private theorem length_blobProofs {proofs : List Cryptography.Kzg.Bytes48} {n b : Nat}
-    (counted : proofs.length = CELL_INDICES * n) (hb : b < n) :
-    ((proofs.drop (b * CELL_INDICES)).take CELL_INDICES).length = CELL_INDICES := by
-  simp only [CELL_INDICES] at counted ⊢
-  simp only [List.length_take, List.length_drop]
-  omega
-
-/-- A flat map whose pieces all have length `k` has length `k` times the number of pieces. -/
-private theorem length_flatMap_const {α β : Type} {k : Nat} {g : α → List β} {l : List α}
-    (h : ∀ x ∈ l, (g x).length = k) : (l.flatMap g).length = l.length * k := by
-  rw [List.length_flatMap, List.map_congr_left h]
-  rw [List.map_const', List.sum_replicate_nat]
-
-/-- Place `b * k + i` of a flat map of pieces of length `k` is place `i` of piece `b`. -/
-private theorem getElem?_flatMap_const {α β : Type} {k : Nat} {g : α → List β} {l : List α}
-    (h : ∀ x ∈ l, (g x).length = k) {b i : Nat} (hi : i < k) :
-    (l.flatMap g)[b * k + i]? = l[b]?.bind fun x => (g x)[i]? := by
-  induction l generalizing b with
-  | nil => simp
-  | cons x xs ih =>
-    have hx : (g x).length = k := h x (by simp)
-    cases b with
-    | zero =>
-      simp only [List.flatMap_cons, Nat.zero_mul, Nat.zero_add, List.getElem?_cons_zero,
-        Option.bind_some]
-      exact List.getElem?_append_left (by omega)
-    | succ b =>
-      simp only [List.flatMap_cons, List.getElem?_cons_succ]
-      rw [show (b + 1) * k + i = (g x).length + (b * k + i) by
-        rw [hx, Nat.add_mul, Nat.one_mul, Nat.add_comm (b * k) k, Nat.add_assoc],
-        List.getElem?_append_right (by omega)]
-      simp only [Nat.add_sub_cancel_left]
-      exact ih fun y hy => h y (by simp [hy])
-
-/-- Each blob of a group has one opening for each marked index. -/
-private theorem length_blobOpenings {mask : CellMask}
-    {commitments proofs : List Cryptography.Kzg.Bytes48}
-    (counted : proofs.length = CELL_INDICES * commitments.length)
-    {p : Cryptography.Kzg.Bytes48 × Nat} (hp : p ∈ commitments.zipIdx) :
-    (((proofs.drop (p.2 * CELL_INDICES)).take CELL_INDICES).zipIdx.filter
-      (fun q => mask.has q.2)).length = mask.count := by
-  have hb : p.2 < commitments.length := by
-    have := List.mem_zipIdx hp
-    omega
-  unfold CellMask.count
-  have := congrArg List.length
-    (map_snd_filter_zipIdx mask (length_blobProofs counted hb))
-  simpa using this
-
-/-- With 128 proofs per commitment, a group has one opening per blob and per marked index. -/
-theorem length_cellOpenings {mask : CellMask} {commitments proofs : List Cryptography.Kzg.Bytes48}
-    (counted : proofs.length = CELL_INDICES * commitments.length) :
-    (cellOpenings mask commitments proofs).length = commitments.length * mask.count := by
-  unfold cellOpenings
-  rw [length_flatMap_const (k := mask.count), List.length_zipIdx]
-  intro p hp
-  have := length_blobOpenings (mask := mask) counted hp
-  simpa using this
-
-/-- The opening at place `b * count + i` is commitment `b`, marked index `i`, and its proof.
-
-The marked index is `j`, and its proof is proof `128 b + j`. -/
-theorem getElem?_cellOpenings {mask : CellMask}
-    {commitments proofs : List Cryptography.Kzg.Bytes48}
-    {b i j : Nat} {commitment proof : Cryptography.Kzg.Bytes48}
-    (counted : proofs.length = CELL_INDICES * commitments.length)
-    (hc : commitments[b]? = some commitment) (hj : mask.indices[i]? = some j)
-    (hp : proofs[b * CELL_INDICES + j]? = some proof) :
-    (cellOpenings mask commitments proofs)[b * mask.count + i]? = some (commitment, j, proof) := by
-  have hbn : b < commitments.length := (List.getElem?_eq_some_iff.mp hc).1
-  have hlen := length_blobProofs counted hbn
-  have hmap := map_snd_filter_zipIdx mask hlen
-  have hi : i < mask.count := (List.getElem?_eq_some_iff.mp hj).1
-  have hj128 : j < CELL_INDICES := by
-    have := List.mem_of_getElem? hj
-    unfold CellMask.indices at this
-    simpa using (List.mem_filter.mp this).1
-  unfold cellOpenings
-  rw [getElem?_flatMap_const (k := mask.count) _ hi, List.getElem?_zipIdx, hc]
-  · simp only [Option.map_some, Option.bind_some, Nat.zero_add]
-    -- The `i`-th kept item of the block is at place `j`, whose proof is proof `128 b + j`.
-    have hk : (((proofs.drop (b * CELL_INDICES)).take CELL_INDICES).zipIdx.filter
-        (fun q => mask.has q.2))[i]? = some (proof, j) := by
-      have h1 := congrArg (·[i]?) hmap
-      simp only [List.getElem?_map] at h1
-      rw [hj] at h1
-      obtain ⟨e, he, hej⟩ := Option.map_eq_some_iff.mp h1
-      have hmem := List.mem_of_getElem? he
-      have := List.mem_zipIdx_iff_getElem?.mp (List.mem_filter.mp hmem).1
-      rw [he]
-      simp only [hej] at this
-      rw [List.getElem?_take_of_lt hj128, List.getElem?_drop, hp] at this
-      have : e.1 = proof := by simpa using this.symm
-      exact congrArg some (Prod.ext this hej)
-    simp [hk]
-  · intro p hp
-    simpa using length_blobOpenings (mask := mask) counted hp
-
-/-- The size check of the cells of a group succeeds exactly when the cells are the arrays. -/
-private theorem mapM_cells_ok_iff {group : List ByteArray} {cells : List Cryptography.Kzg.Cell} :
-    (group.mapM fun cell =>
-      if h : cell.data.size = Cryptography.Kzg.Constants.BYTES_PER_CELL then
-        (pure ⟨cell.data, h⟩ : Except CellsError Cryptography.Kzg.Cell)
-      else throw (.cellSize cell.size)) = .ok cells ↔
-      cells.map (·.toArray) = group.map (·.data) := by
-  rw [mapM_eq_ok_iff]
-  constructor
-  · rintro ⟨hlen, H⟩
-    apply List.ext_getElem (by simp [hlen])
-    intro i h1 h2
-    have hi : i < group.length := by simpa using h2
-    have := H i hi
-    simp only [List.getElem_map]
-    by_cases hs : group[i].data.size = Cryptography.Kzg.Constants.BYTES_PER_CELL
-    · simp only [hs, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at this
-      rw [← this]
-    · have hs' : ¬ group[i].size = Cryptography.Kzg.Constants.BYTES_PER_CELL := hs
-      simp [hs', throw, throwThe, MonadExceptOf.throw] at this
-  · intro h
-    have hlen : cells.length = group.length := by simpa using congrArg List.length h
-    refine ⟨hlen, fun i hi => ?_⟩
-    have hc := congrArg (·[i]?) h
-    simp only [List.getElem?_map, List.getElem?_eq_getElem hi,
-      List.getElem?_eq_getElem (hlen ▸ hi)] at hc
-    have heq : cells[i].toArray = group[i].data := by simpa using hc
-    have hs : group[i].data.size = Cryptography.Kzg.Constants.BYTES_PER_CELL := by
-      rw [← heq]; exact cells[i].size_toArray
-    simp only [hs, ↓reduceDIte, pure, Except.pure, Except.ok.injEq]
-    exact Vector.toArray_inj.mp heq.symm
-
-/-- The check of a group passes exactly when its counts hold and each cell is 2048 bytes.
-
-The batch check must also pass on the openings that the layout gives its cells. -/
-theorem verifyCellGroup_eq_ok_iff {setup : Cryptography.Kzg.TrustedSetup} {mask : CellMask}
-    {index : Nat} {group : List ByteArray} {commitments proofs : List Cryptography.Kzg.Bytes48}
-    {result : Bool} :
-    verifyCellGroup setup mask index group commitments proofs = .ok result ↔
-      proofs.length = CELL_INDICES * commitments.length ∧
-      group.length = commitments.length * mask.count ∧
-      ∃ cells : List Cryptography.Kzg.Cell, cells.map (·.toArray) = group.map (·.data) ∧
-        Cryptography.Kzg.verifyCellKzgProofBatch setup
-          ((cellOpenings mask commitments proofs).map (·.1)).toArray
-          ((cellOpenings mask commitments proofs).map (·.2.1)).toArray cells.toArray
-          ((cellOpenings mask commitments proofs).map (·.2.2)).toArray = .ok result := by
-  unfold verifyCellGroup
-  by_cases hp : proofs.length = CELL_INDICES * commitments.length
-  · have hl := length_cellOpenings (mask := mask) hp
-    by_cases hg : group.length = commitments.length * mask.count
-    · have hg' : group.length = (cellOpenings mask commitments proofs).length := by omega
-      simp only [hp, hg, ne_eq, not_true_eq_false, ↓reduceIte, true_and]
-      have hne : commitments.length * mask.count = (cellOpenings mask commitments proofs).length :=
-        hl.symm
-      simp only [hne, not_true_eq_false, ↓reduceIte]
-      generalize hm : (group.mapM fun cell =>
-        if h : cell.data.size = Cryptography.Kzg.Constants.BYTES_PER_CELL then
-          (pure ⟨cell.data, h⟩ : Except CellsError Cryptography.Kzg.Cell)
-        else throw (.cellSize cell.size)) = r
-      cases r with
-      | error e =>
-        simp only [bind, Except.bind, reduceCtorEq, false_iff, not_exists]
-        intro cells hcells
-        have := mapM_cells_ok_iff.mpr hcells.1
-        rw [hm] at this
-        cases this
-      | ok cs =>
-        have hcs := mapM_cells_ok_iff.mp hm
-        simp only [bind, Except.bind, mapError_ok_iff]
-        constructor
-        · intro h
-          exact ⟨cs, hcs, h⟩
-        · rintro ⟨cells, hcells, h⟩
-          have : cells = cs := by
-            exact (List.map_inj_right fun a b hab => Vector.toArray_inj.mp hab).mp
-              (hcells.trans hcs.symm)
-          rw [← this]
-          exact h
-    · have hg' : ¬ group.length = (cellOpenings mask commitments proofs).length := by omega
-      simp [hp, hg, hg', throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-  · simp [hp, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-
-/-- A monadic all over a list succeeds with `true` exactly when every item does. -/
-private theorem allM_ok_true_iff {ε α : Type} {f : α → Except ε Bool} {xs : List α} :
-    xs.allM f = .ok true ↔ ∀ x ∈ xs, f x = .ok true := by
-  induction xs with
-  | nil => simp [pure, Except.pure]
-  | cons x xs ih =>
-    rw [List.allM_cons, List.forall_mem_cons, ← ih]
-    cases hx : f x with
-    | error e => simp [bind, Except.bind]
-    | ok b => cases b <;> simp [bind, Except.bind, pure, Except.pure]
-
-/-- A response passes the cell check exactly when each transaction has a group that passes. -/
-theorem verifyCells_eq_ok_true_iff {setup : Cryptography.Kzg.TrustedSetup} {mask : CellMask}
-    {groups : List (List ByteArray)}
-    {transactions : List (List Cryptography.Kzg.Bytes48 × List Cryptography.Kzg.Bytes48)} :
-    verifyCells setup mask groups transactions = .ok true ↔
-      ∃ same : groups.length = transactions.length, ∀ (i : Nat) (h : i < groups.length),
-        verifyCellGroup setup mask i groups[i] transactions[i].1 transactions[i].2 = .ok true := by
-  unfold verifyCells
-  by_cases hlen : groups.length = transactions.length
-  · simp only [hlen, ne_eq, not_true_eq_false, ↓reduceIte, exists_true_left]
-    rw [allM_ok_true_iff, List.forall_mem_iff_forall_getElem]
-    simp only [List.length_zip, List.length_range, List.getElem_zip, List.getElem_range, hlen,
-      Nat.min_self]
-  · simp [hlen, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 end EthLib.Execution.Network

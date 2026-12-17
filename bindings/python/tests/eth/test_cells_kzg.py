@@ -79,7 +79,45 @@ def test_misplaced_cells_fail(group: list[bytes]) -> None:
     assert not verify_cells(_mask(INDICES), [group], [(COMMITMENTS, PROOFS)])
 
 
+def test_same_blob_twice() -> None:
+    # A transaction may carry one blob twice, and its two commitments are then equal.
+    commitments = [COMMITMENTS[0], COMMITMENTS[0]]
+    proofs = PROOFS[:128] * 2
+    group = [BLOBS[0][1][i] for _ in range(2) for i in INDICES]
+    assert verify_cells(_mask(INDICES), [group], [(commitments, proofs)])
+
+
+def test_same_commitment_with_a_cell_of_another_blob() -> None:
+    # With equal commitments, a cell of another blob at the same index still does not open.
+    commitments = [COMMITMENTS[0], COMMITMENTS[0]]
+    proofs = PROOFS[:128] * 2
+    group = [BLOBS[0][1][i] for _ in range(2) for i in INDICES]
+    group[len(INDICES) + 1] = BLOBS[1][1][INDICES[1]]
+    assert not verify_cells(_mask(INDICES), [group], [(commitments, proofs)])
+
+
+def test_proofs_of_the_blobs_swapped() -> None:
+    # The proofs of blob 1, then those of blob 0: each cell meets the proof of the other blob.
+    swapped = PROOFS[128:] + PROOFS[:128]
+    assert not verify_cells(_mask(INDICES), [_group(INDICES)], [(COMMITMENTS, swapped)])
+
+
+def test_empty_bitmap_with_empty_groups() -> None:
+    assert verify_cells(_mask([]), [[]], [(COMMITMENTS, PROOFS)])
+
+
+def test_empty_bitmap_with_a_cell() -> None:
+    with raises(EthWireError, "group 0 has 1 cells, not 0") as info:
+        verify_cells(_mask([]), [[BLOBS[0][1][0]]], [(COMMITMENTS, PROOFS)])
+    assert info.value.code == 404
+
+
+def test_no_transactions() -> None:
+    assert verify_cells(_mask(INDICES), [], [])
+
+
 def test_bitmap_bits_are_little_endian() -> None:
+    # This pins EthLib's reading of the bitmap, since the sources give it no byte order.
     # The big-endian bytes of the same number mark four other indices, so the cells do not open.
     big = sum(1 << i for i in INDICES).to_bytes(16, "big")
     assert not verify_cells(big, [_group(INDICES)], [(COMMITMENTS, PROOFS)])

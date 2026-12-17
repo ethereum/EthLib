@@ -15025,7 +15025,12 @@
    "operation": "EthLib.Execution.Network.Exports.verifyCellsExport",
    "method": "eth_verify_cells",
    "errors":
-   [{"type": "EthLib.Execution.Network.CellsError",
+   [{"type": "EthLib.Execution.Network.CellProofError",
+     "codes":
+     [{"constructor": "shape", "code": null},
+      {"constructor": "proofCount", "code": 408},
+      {"constructor": "kzg", "code": 409}]},
+    {"type": "EthLib.Execution.Network.CellsError",
      "codes":
      [{"constructor": "maskNotSubset", "code": 401},
       {"constructor": "notRequested", "code": 402},
@@ -15033,9 +15038,7 @@
       {"constructor": "blobCount", "code": 407},
       {"constructor": "cellCount", "code": 404},
       {"constructor": "cellSize", "code": 405},
-      {"constructor": "notAnswer", "code": 406},
-      {"constructor": "proofCount", "code": 408},
-      {"constructor": "kzg", "code": 409}]}],
+      {"constructor": "notAnswer", "code": 406}]}],
    "error_class": "EthWireError",
    "docstring":
    "Whether the groups of cells of a Cells response open the commitments of their transactions.\n\nA bitmap, a commitment or a proof of the wrong size has code 0.\n\nA group of the wrong shape, or an input that the batch check rejects, has the code of that fault."},

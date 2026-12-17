@@ -310,6 +310,17 @@ theorem mapM_eq_ok_iff {xs : List α} {ys : List β} :
         intro i hi
         exact hget (i + 1) (by simpa using hi)
 
+/-- A monadic all over a list returns `true` exactly when every item returns `true`. -/
+theorem allM_eq_ok_true_iff {p : α → Except ε Bool} {xs : List α} :
+    xs.allM p = .ok true ↔ ∀ x ∈ xs, p x = .ok true := by
+  induction xs with
+  | nil => simp [pure, Except.pure]
+  | cons x xs ih =>
+    rw [List.allM_cons, List.forall_mem_cons, ← ih]
+    cases hx : p x with
+    | error e => simp [bind, Except.bind]
+    | ok b => cases b <;> simp [bind, Except.bind, pure, Except.pure]
+
 /-- A successful map sends each input to the output in the same place. -/
 theorem mapM_ok_of_mem_zip {xs : List α} {ys : List β} (h : xs.mapM f = .ok ys) {x : α} {y : β}
     (mem : (x, y) ∈ xs.zip ys) : f x = .ok y := by

@@ -4723,14 +4723,28 @@ The shape check reads the bitmaps only through the subset rule and the count, bu
 Together, `checkCells_eq_ok_iff` and `CellMask.count_le_count_of_subset` give that a response that passes has no more cells for each blob than the request asks for.
 No export calls the shape check, so no test of the bindings runs it.
 
-`verifyCells` (`Execution/Network/Cells.lean`) checks that the cells of a response open the commitments of their transactions, with the cell proofs of those transactions.
-The cell of blob `b` at the `i`-th marked index sits at place `b * popcount + i` of its group, as "Cells (0x15)" fixes.
+`verifyCells` (`Execution/Network/CellProofs.lean`) checks that the cells of a response open the commitments of their transactions, with the cell proofs of those transactions.
+Its bitmap is that of the response, not that of the request.
+The caller gives the commitments and the cell proofs of each transaction in the order of the response, from an elided network form that passed `validateElided`.
+The check trusts that they belong to the transaction.
+It does not repeat the shape check against the request, which takes the blob counts of the caller, so the caller runs both.
+The module of the shape check imports no KZG code.
+The cell of blob `b` at the `i`-th marked index sits at place `popcount * b + i` of its group, as "Cells (0x15)" fixes.
 Its proof is proof `128 b + j` of the transaction, for its cell index `j`, as the network form of [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594) orders the cell proofs.
-`getElem?_cellOpenings` (`Execution/Proofs/Network/Cells.lean`) states that layout, and `verifyCellGroup_eq_ok_iff` that a group passes exactly when its counts hold, each cell is 2048 bytes, and the batch check of EIP-7594 passes on the layout.
+`getElem?_cellOpenings` (`Execution/Proofs/Network/CellProofs.lean`) states that layout, and `verifyCellGroup_eq_ok_iff` that a group passes exactly when its counts hold, each cell is 2048 bytes, and the batch check of EIP-7594 passes on the layout.
 `verifyCells_eq_ok_true_iff` states that a response passes exactly when each group passes.
+`verifyBlobBundle_eq_of_count_eq` shows that with every index marked the layout is the one that the check of whole blobs builds from Fusaka, so the two checks share it.
+`map_val_selectedCells` (`Engine/Proofs/GetBlobs.lean`) shows that `engine_getBlobsV4` reads its bitarray with the same bit order.
+
+`verifyCells_valid_or_root` takes the verdict to the algebra of the cells.
+Assume a well-formed setup of a secret `τ`, and scalars `c` and `w` that the points of the commitments and of the cell proofs of a transaction represent.
+Take a response that passes.
+Then each cell opens its commitment at its index with its proof, or the challenge of the batch of its group is a root of the error polynomial of that batch, which is not zero.
+That polynomial and its challenge are those of `verifyCellKzgProofBatch_valid_or_root` (`Cryptography/Proofs/Kzg/CellVerifier.lean`).
+The same file bounds the probability of the root case when the hash is a random oracle, and no theorem composes that bound with a response yet.
 The source says that a peer that sends an invalid cell must be disconnected; EthLib gives the verdict and leaves the disconnect to the caller.
-The caller gives the commitments and the cell proofs of each transaction, from its elided network form, and the check trusts that they belong to the transaction.
-The Python suite checks it on the pinned KZG vectors of two blobs, with cells out of place and a big-endian bitmap.
+The Python suite runs it on the pinned KZG vectors of two blobs.
+It checks cells and proofs out of place, one blob twice, an empty bitmap, no transactions and a big-endian bitmap.
 
 ### The slot at a time in milliseconds
 

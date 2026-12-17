@@ -72,7 +72,8 @@ def verify_cells(
     groups: Sequence[Sequence[bytes]],
     transactions: Sequence[tuple[Sequence[bytes], Sequence[bytes]]],
 ) -> bool:
-    """Whether the cell groups of a Cells response open the commitments of their transactions."""
+    """Whether every group of cells of a Cells response opens the commitments of its transaction."""
+    # The mask is the bitmap of the response, and the transactions follow the order of the response.
     # Each transaction gives its commitments and its cell proofs, 128 for each commitment.
     # A group of the wrong shape, or an input that the batch check rejects, raises EthWireError.
     return _native.eth_verify_cells(

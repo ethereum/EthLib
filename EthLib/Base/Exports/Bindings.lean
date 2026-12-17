@@ -2239,7 +2239,8 @@ def bindings : List Binding := [
   ⟨"eth_verify_cells", `EthLib.Execution.Network.Exports.verifyCellsExport,
     "(mask: bytes, groups: list[list[bytes]], " ++
       "transactions: list[tuple[list[bytes], list[bytes]]]) -> bool",
-    [`EthLib.Execution.Network.CellsError], some "EthWireError"⟩,
+    [`EthLib.Execution.Network.CellProofError, `EthLib.Execution.Network.CellsError],
+    some "EthWireError"⟩,
   ⟨"snap_message_decode", `EthLib.Execution.Network.Snap.Exports.decodeExport,
     "(version: int, id: int, data: bytes) -> bytes",
     [`EthLib.Execution.Network.SnapError], some "SnapError"⟩,

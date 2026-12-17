@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Engine.GetBlobs
 public import EthLib.Engine.Proofs.Json
+public import EthLib.Execution.Network.CellProofs
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Execution.Proofs.Rpc.Json
 
@@ -43,6 +44,23 @@ theorem selectedCells_sorted (bits : CellBitarray) :
     (selectedCells bits).Pairwise (· < ·) := by
   unfold selectedCells
   exact (List.pairwise_lt_finRange CELLS_PER_EXT_BLOB).filter _
+
+/-- The selected cells are the indices that the bitarray marks as a bitmap of cells of eth/72. -/
+theorem map_val_selectedCells (bits : CellBitarray) :
+    (selectedCells bits).map (·.val) = Execution.Network.CellMask.indices bits := by
+  have hr : (List.finRange CELLS_PER_EXT_BLOB).map (·.val) = List.range CELLS_PER_EXT_BLOB :=
+    List.ext_getElem (by simp) fun i _ _ => by simp
+  unfold selectedCells Execution.Network.CellMask.indices
+  rw [show Execution.Network.CELL_INDICES = CELLS_PER_EXT_BLOB from rfl, ← hr, List.filter_map,
+    List.map_inj_left.mpr (fun _ _ => rfl)]
+  congr 1
+  apply List.filter_congr
+  intro i _
+  have hi : i.val / 8 < 16 := by have := i.isLt; change i.val < 128 at this; omega
+  have hb : i.val / 8 < CELL_BITARRAY_BYTES := hi
+  simp [Serialization.Ssz.unpackBits, Execution.Network.CellMask.has, hi, Nat.toUInt8,
+    Vector.getElem?_eq_getElem hb]
+  rfl
 
 /-! ## The request limit -/
 
