@@ -34,6 +34,7 @@ public import EthLib.Serialization.Ssz.Typed.Union
 public import EthLib.Serialization.Ssz.Typed.Rooted
 public import EthLib.Serialization.Ssz.Typed.RootedList
 public import EthLib.Serialization.Ssz.Typed.RootedValue
+public import EthLib.Serialization.Ssz.Eip8526
 
 /-!
 # `EthLib.Serialization.Ssz`
