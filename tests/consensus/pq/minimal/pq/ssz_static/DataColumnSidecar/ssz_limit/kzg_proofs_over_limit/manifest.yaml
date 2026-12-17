@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: DataColumnSidecar
+suite: ssz_limit
+case: kzg_proofs_over_limit

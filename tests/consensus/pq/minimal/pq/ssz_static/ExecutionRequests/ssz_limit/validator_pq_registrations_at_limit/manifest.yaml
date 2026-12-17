@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: ExecutionRequests
+suite: ssz_limit
+case: validator_pq_registrations_at_limit

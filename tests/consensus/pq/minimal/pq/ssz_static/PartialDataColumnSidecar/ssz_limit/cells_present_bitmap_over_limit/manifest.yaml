@@ -1,0 +1,6 @@
+preset: minimal
+fork: pq
+runner: ssz_static
+handler: PartialDataColumnSidecar
+suite: ssz_limit
+case: cells_present_bitmap_over_limit

@@ -12,7 +12,7 @@ from ethlib.errors import SszError
 from ethlib.networking import snappy
 from raising import raises, raises_shape
 
-from .containers import CONTAINERS, FORKS, case_forks
+from .containers import CASE_FORKS, CONTAINERS, FORKS, case_forks
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "ssz_static"
 
@@ -73,7 +73,7 @@ def check_past_limit(preset: str, fork: str, container: str, case: Path) -> None
     data = snappy.decompress((case / "serialized.ssz_snappy").read_bytes())
     template = "input rejected: EthLib.Serialization.Ssz.Err.overLimit {n} {n}"
     with raises_shape(SszError, template) as info:
-        consensus.ssz_static(preset, FORKS[fork], container, data)
+        consensus.ssz_static(preset, CASE_FORKS[fork], container, data)
     limit, count = (int(word) for word in str(info.value).split()[-2:])
     assert count == limit + 1
 
