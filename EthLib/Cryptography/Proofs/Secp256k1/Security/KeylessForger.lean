@@ -68,8 +68,10 @@ private def NonceOrigin (scheme : Scheme F G A M) (X : G) (m : M) (σ : Option (
 private theorem mem_keyCandidates [DecidableEq F] [DecidableEq M]
     -- The scheme.
     {scheme : Scheme F G A M}
-    -- The base point is nonzero, the encoding semi-injective, and the normal form keeps or negates.
-    (hg : scheme.g ≠ 0) (hsemi : scheme.SemiInjective) (hnorm : scheme.NormalizeSign)
+    -- The base point is nonzero, and the encoding is semi-injective.
+    (hg : scheme.g ≠ 0) (hsemi : scheme.SemiInjective)
+    -- The normal form keeps or negates `s`.
+    (hnorm : scheme.NormalizeSign)
     -- The key `x`, the forgery `(m, t, s)`, a message `m'`, the signing cache, and `t` is nonzero.
     {x t s : F} {m m' : M} {cache : Cache F M} {σ' : Option (F × F)} {β : A} (ht : t ≠ 0)
     -- The scalar `s` is nonzero, and so is `U = H(m) g + t x g`.
@@ -422,7 +424,7 @@ private theorem prEvent_win_le_of_key
       Pr{let z ← (simulateQ lazyPermImpl
         (keyOnlyRunQ scheme (keylessForger scheme fuel adversary) (x • scheme.g))).run []}[
           z.1.2 = true] +
-      -- Plus the chance that the first candidate `c` with `c g = x g` is `x`, else 0 is `x`.
+      -- Plus the chance that the first candidate `c` with `c g = x g`, or 0 if none, is `x`.
       Pr{let z ← (simulateQ (jointImpl overlayLazyOracle (keylessFresh scheme (x • scheme.g) fuel))
         (runWithCheck scheme adversary (x • scheme.g))).run ([], ([], []))}[
           ((keyCandidates scheme z.1.1.1 z.1.1.2.1 z.1.1.2.2 z.2.1).find?

@@ -142,7 +142,7 @@ private theorem jointSteps_spec
     (k h l h' n : Nat) {acc : α} (hacc : valid acc) :
     -- The steps give a valid point.
     valid (jointSteps double add p np q nq (limbs k) (limbs h) (limbs l) (limbs h') n acc) ∧
-      -- It is `2^n acc`, plus the digits `n` down to 1 of each pair times its point.
+      -- It is `2^n acc`, plus, per pair, the number its digits `n` to 1 form, times its point.
       toPoint (jointSteps double add p np q nq (limbs k) (limbs h) (limbs l) (limbs h') n acc) =
         (2 ^ n : ℤ) • toPoint acc +
         (quotDiff k h 1 - 2 ^ n * quotDiff k h (n + 1)) • toPoint p +

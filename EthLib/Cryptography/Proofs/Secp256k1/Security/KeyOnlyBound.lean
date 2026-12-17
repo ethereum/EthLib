@@ -154,8 +154,6 @@ theorem keyOnlyAdvantage_le
             -- Plus `(q + 1) ε_dr`, for the reduction to division resistance of `H`.
             (q + 1) * divisionAdvantage scheme (divisionReduction scheme adversary q))) ^
           (2⁻¹ : ℝ) := by
-  -- The hypotheses are the ones of the bound by the chance of a fork index.
-  --
   -- Each of the three adversaries is built from the forger.
   --
   -- Each advantage is a term of the bound.

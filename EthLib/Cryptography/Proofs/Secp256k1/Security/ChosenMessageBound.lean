@@ -11,6 +11,8 @@ Theorem 1 of the source bounds a chosen-message forger, by a key-only forger.
 
 With Theorem 2 of the source, the second bound here has no key-only forger.
 
+Both bounds depart from the source in the ways that the comments of their proofs list.
+
 Source: [Fersch, Kiltz, Poettering, CCS 2016][fkp], Theorems 1 and 2, Figures 4 to 6.
 
 [fkp]: https://doi.org/10.1145/2976749.2978413
@@ -54,8 +56,6 @@ theorem forgeAdvantage_le_keyOnly
         collisionAdvantage scheme (collisionFinder scheme fuel adversary) +
         -- The bound on a conflict in the cache of `Π`.
         conflictBound F A fuel qPerm qSign := by
-  -- The bound departs from their Theorem 1 in the ways that the comments of this proof list.
-  --
   -- This is their Theorem 1.
   --
   -- Their bound is `ε_0 + ε_cr + 3 Q Q_s / ((q - 1) / 2 - Q)`.
@@ -168,7 +168,7 @@ theorem forgeAdvantage_le
           b = true] +
         -- It adds `(q_Π + 1) / |A|`.
         (qPerm + 1 : ℝ≥0∞) / FinEnum.card A +
-        -- It adds the square root of `q_Π + 1` times a sum of two terms.
+        -- It adds the square root of the product of `q_Π + 1` and a sum of two terms.
         ((qPerm + 1 : ℝ≥0∞) *
           -- The advantage of the forward solver of the discrete logarithm, which works from a fork.
           (Pr{let b ← DiffieHellman.dlogExperiment scheme.g (forwardSolver scheme forger qPerm)}[
@@ -183,7 +183,6 @@ theorem forgeAdvantage_le
         collisionAdvantage scheme (collisionFinder scheme fuel adversary) +
         -- The bound on a conflict in the cache of `Π`.
         conflictBound F A fuel qPerm qSign := by
-  -- The bound has the departures of both bounds, which the comments of the two proofs list.
   intro forger
   -- Bound the key-only forger in turn, by their Theorem 2.
   --

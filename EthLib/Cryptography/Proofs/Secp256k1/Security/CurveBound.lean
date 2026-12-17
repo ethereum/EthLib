@@ -10,7 +10,9 @@ The bound on a chosen-message forger of the game applies to ECDSA over a curve t
 
 Each curve brings its laws, the normal form of `s` that its signing applies, and a prime order.
 
-It also brings a field below `2^256`, an order above 2, and a curve point for each group element.
+It also brings a field of at most `2^256` elements and an order above 2.
+
+Each group element is the image of a point of the curve.
 
 Source: [Fersch, Kiltz, Poettering][fkp], §3.1, §4, Theorems 1 and 2.
 
@@ -42,7 +44,7 @@ theorem forgeAdvantage_curveScheme_le
     (H : M → Nat) (h2 : 2 < n)
     -- Each group element is the image of a point of the curve.
     (hsurj : ∀ X : E, ∃ P : Point (Fin p), P.isOnCurve = true ∧ toPoint P = X)
-    -- The test of the image, which agrees with the search over the nonzero multiples of `g`.
+    -- The test agrees with the search over the nonzero multiples of `g`, an inefficient test.
     {inImage : Bits256 → Bool}
     (hImage : ∀ α, inImage α = encodesPoint (curveScheme C toPoint hp normalize H) α)
     -- The signer tries at most `fuel` nonces per message.
@@ -81,15 +83,12 @@ theorem forgeAdvantage_curveScheme_le
         collisionAdvantage scheme (collisionFinder scheme fuel adversary) +
         -- The bound on a conflict in the cache of `Π`.
         conflictBound (ZMod n) Bits256 fuel qPerm qSign := by
-  -- It is the bound of the game, with each hypothesis on the scheme proved from the curve's laws.
-  --
-  -- The search over the nonzero multiples of `g` is itself such a test, but not an efficient one.
-  --
   -- `2` is nonzero mod `n`, as `n` is above `2`.
   have h2' : (2 : ZMod n) ≠ 0 := by
     intro h
     have hd : n ∣ 2 := (ZMod.natCast_eq_zero_iff 2 n).mp (by exact_mod_cast h)
     exact absurd (Nat.le_of_dvd (by decide) hd) (by omega)
+  -- It is the bound of the game, with each hypothesis on the scheme proved from the curve's laws.
   exact forgeAdvantage_le hImage (curveScheme_g_ne_zero hC hp normalize H) h2'
     (curveScheme_semiInjective hC hp normalize H hsurj) (curveScheme_encodeNeg hC hp normalize H)
     hnorm fuel adversary hPerm hSign

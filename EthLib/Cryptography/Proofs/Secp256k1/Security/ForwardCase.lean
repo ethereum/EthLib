@@ -40,7 +40,7 @@ private theorem of_mem_support_outsideImpl_keyOnlyRunQ
         (X ≠ 0 ∧ w.2.1 ≠ 0 ∧ w.2.2 ≠ 0 ∧ scheme.hash w.1 • scheme.g + w.2.1 • X ≠ 0 ∧
           -- Then a forward query at the forgery's point, from `s₁`, can give the answer `y`.
           ∃ y ∈ support ((outsideOracle (.inl (forgeryPoint scheme X w))).run s₁),
-            -- The check passes exactly when `ψ` maps the answer to `t`; the state is that of `y`.
+            -- It passes exactly when `ψ` maps the answer to `t`, and ends in the state of `y`.
             r = ((w, decide (scheme.reduce y.1 = w.2.1)), y.2))) := by
   simp only [keyOnlyRunQ, simulateQ_bind, StateT.run_bind, support_bind, Set.mem_iUnion,
     exists_prop] at hr

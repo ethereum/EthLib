@@ -152,11 +152,16 @@ private theorem state_of_mem_support_programPermImpl {α : Type} {oa : PermComp 
 variable [SampleableType F]
 
 /-- Signing with one more nonce tries a nonce, and stops or signs with the others. -/
-private theorem simulateQ_programPermImpl_signFreshQ_succ_run (scheme : Scheme F G A M) (x : F)
+private theorem simulateQ_programPermImpl_signFreshQ_succ_run
+    -- The scheme, the key `x`, the message `m`, the count `n` of nonces and the state.
+    (scheme : Scheme F G A M) (x : F)
     (m : M) (n : ℕ) (s : ProgrammedCache A × PermCache A) :
+    -- Signing with `n + 1` nonces from `s`, with `Π` programmed, is as follows.
     (simulateQ programPermImpl (signFreshQ scheme x m (n + 1))).run s =
+      -- Draw a nonce `k` and run it.
       (($ᵗ F : ProbComp F) >>= fun k =>
         (simulateQ programPermImpl (signNonceQ scheme x m k)).run s) >>= fun z =>
+        -- A signature stops the search; a failure goes on with `n` nonces from the new state.
         match z.1 with
         | some σ => pure (some σ, z.2)
         | none => (simulateQ programPermImpl (signFreshQ scheme x m n)).run z.2 := by

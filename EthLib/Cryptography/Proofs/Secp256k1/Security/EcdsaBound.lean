@@ -10,6 +10,8 @@ The bound on a chosen-message forger of the game applies to EthLib's ECDSA.
 
 Applying it assumes the identity is a bijective random oracle.
 
+The source notes in §1 that this heuristic fails at the bit level.
+
 Source: [Fersch, Kiltz, Poettering][fkp], §3.1, §4, Theorems 1 and 2.
 
 [fkp]: https://doi.org/10.1145/2976749.2978413
@@ -25,7 +27,7 @@ variable {M : Type} (H : M → Vector UInt8 32) [DecidableEq M]
 
 /-- **The bound on a chosen-message forger of secp256k1 ECDSA.** -/
 theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256)]
-    -- The test of the inverse solver agrees with the search over the nonzero multiples of `g`.
+    -- The test agrees with the search over the nonzero multiples of `g`, an inefficient test.
     {inImage : Bits256 → Bool} (hImage : ∀ α, inImage α = encodesPoint (ecdsaScheme H) α)
     -- The signer tries at most `fuel` nonces per message.
     (fuel : ℕ)
@@ -64,12 +66,6 @@ theorem forgeAdvantage_ecdsaScheme_le [UniformAnswerMeasure (Unit →ₒ Bits256
         -- The bound on a conflict in the cache of `Π`.
         conflictBound Scalar Bits256 fuel qPerm qSign :=
   -- It is the bound of the game, with each hypothesis on the scheme proved for secp256k1.
-  --
-  -- The search over the nonzero multiples of `g` is itself such a test, but not an efficient one.
-  --
-  -- It reaches EthLib's verification only if the identity behaves as a bijective random oracle.
-  --
-  -- The source notes in §1 that this heuristic fails at the bit level.
   forgeAdvantage_curveScheme_le laws Fp.modulus_lt_two_pow.le _ (ecdsaScheme_normalizeSign H)
     _ (by decide) toPoint_surjective hImage fuel adversary hPerm hSign
 

@@ -10,6 +10,8 @@ public import EthLib.Cryptography.Proofs.Secp256k1.Encoding
 
 Soundness and completeness of public key recovery, and the malleability of its two ids.
 
+The recovery ids are 0 and 1, so `R` has `x = r`; the case `x = r + n` of SEC 1 is left out.
+
 Source: SEC 1 v2 §4.1.6.
 -/
 
@@ -390,14 +392,13 @@ theorem recover_eq_ok_iff
         q ≠ .infinity ∧
         -- The key lies on the curve.
         q.isOnCurve = true ∧
-        -- The point `R = (r, y)` lies on the curve, as the recovery ids 0 and 1 give `x = r`.
+        -- The point `R = (r, y)` lies on the curve: ids 0 and 1 give `x = r`, never `x = r + n`.
         ∃ y : Fp, (affine (Fin.ofNat _ r) y).isOnCurve = true ∧
           -- The parity of `y` is the recovery id.
           decide (y.val % 2 = 1) = (id == 1) ∧
           -- In the group, `Q = (s / r) R - (e / r) G`, with the scalars taken modulo `n`.
           toPoint q = ((s : ZMod Fn.modulus) / r) • toPoint (affine (Fin.ofNat _ r) y)
             - ((hashToInt hash : ZMod Fn.modulus) / r) • toPoint generator := by
-  -- SEC 1 also tries `x = r + n`, for `x_R >= n`; recovery never does, so it leaves that case out.
   constructor
   · intro h
     obtain ⟨hr, hs⟩ := recover_range h
@@ -445,7 +446,6 @@ theorem recover_eq_ok_iff_verify
           toPoint (affine (Fin.ofNat _ r) y) =
             ((hashToInt hash : ZMod Fn.modulus) / s) • toPoint generator
               + ((r : ZMod Fn.modulus) / s) • toPoint q := by
-  -- The recovery ids are 0 and 1, so the case `x = r + n` of SEC 1 is left out.
   constructor
   · intro h
     refine ⟨verify_recover h, ?_⟩

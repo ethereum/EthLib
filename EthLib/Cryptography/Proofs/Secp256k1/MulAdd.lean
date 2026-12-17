@@ -1216,7 +1216,7 @@ private theorem split_basis_sum :
 theorem splitScalarWords_eq
     -- The scalar `k`, in four words.
     (k : Raw) :
-    -- The rounded quotients `u` and `v` of `k` by the two scaled constants.
+    -- The rounded products `u` and `v` of `k` with the two scaled reciprocals.
     let u := (approximateWeight k splitConstants.aRecip).toNat
     let v := (approximateWeight k splitConstants.bRecip).toNat
     -- The component `a = k - u A - v (A + B)`, for the basis vectors `(A, -B)` and `(A + B, A)`.
@@ -3301,8 +3301,9 @@ attribute [local irreducible] coAdd scaleNumerators jointAction jointEntryCoords
 private theorem commonJointTable_shape
     -- The form whose table is built.
     (p : Coordinates) :
-  -- The form `p0` with denominator 1, and `q0`, the negation of its second endomorphism image.
+  -- The form `p0` with denominator 1.
   let p0 : Coordinates := {p with z := 1}
+  -- The form `q0`, the negation of the image of `p0` under the square of the endomorphism.
   let q0 := negate (endomorphismSquared p0)
   -- The first addition gives the sum `p1`, the difference `h1` and the rescaled `q1`.
   let s1 := coAdd p0 (q0)
@@ -3314,7 +3315,7 @@ private theorem commonJointTable_shape
   let p2 := s2.1
   let h2 := s2.2.2
   let q2 := s2.2.1
-  -- The third addition adds the second endomorphism image of `q2`.
+  -- The third addition adds the image of `q2` under the square of the endomorphism.
   let s3 := coAdd p2 (endomorphismSquared q2)
   let p3 := s3.1
   let h3 := s3.2.2
@@ -3334,7 +3335,7 @@ private theorem commonJointTable_shape
   let z3 := z4 * h3
   let z2 := z3 * h2
   let z1 := z2 * h1
-  -- The table holds `p0` to `p5`, the first five with numerators scaled by `z1` to `z5`, and `z1`.
+  -- The table: `p0` to `p5`, the first five scaled by `z1` to `z5`, with the denominator `z1`.
   commonJointTable p = (#v[
     JointEntry.ofCoords (scaleNumerators z1 p0),
     JointEntry.ofCoords (scaleNumerators z2 p1),
@@ -3725,8 +3726,10 @@ private theorem jointAdd_agrees
     (window : Window) {z : Montgomery} (hz : z ≠ 0)
     -- The joint table and the two fixed tables.
     {t : Vector JointEntry 6} {rt st : Vector Coordinates window.entries}
-    -- With `z`, the joint table holds the multiples of `B`; the fixed ones those of `R` and `S`.
-    {B R S : curve.Point} (ht : JointTableSpec z t B) (hr : TableSpec rt R) (hs : TableSpec st S)
+    -- With `z`, the joint table holds the basis multiples of `B`, in each rotation and sign.
+    {B R S : curve.Point} (ht : JointTableSpec z t B)
+    -- The fixed tables hold the odd multiples of `R` and `S`.
+    (hr : TableSpec rt R) (hs : TableSpec st S)
     -- With `z`, the forms `p` and `q` lie on the curve and give the same point.
     {p q : Coordinates} (h : PointAgreement (restoreZ z p) (restoreZ z q))
     -- The joint digit and the digits of the two fixed tables.
