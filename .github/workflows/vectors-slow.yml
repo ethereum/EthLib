@@ -38,7 +38,11 @@ jobs:
           # Every vector suite, with the slow cases.
           - suite: slow
             bindings: true
-            run: ETHLIB_SLOW_VECTORS=1 uv run --no-sync pytest -n auto -m "not archive"
+            # Pytest collects the tests before it filters by marker.
+            # Disable archive access here so collection skips the release downloads.
+            run: >-
+              ETHLIB_ARCHIVES= ETHLIB_SLOW_VECTORS=1
+              uv run --no-sync pytest -n auto -m "not archive"
           # The vendored blocks, receipts and transaction tests against their release.
           - suite: execution-spec-tests
             bindings: true
