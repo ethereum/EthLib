@@ -5131,7 +5131,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `Snappy.declaredLength` (`Networking/Snappy/Block.lean`) gives the error of the whole preamble: five bytes with the continuation bit, then a sixth byte, give `preambleTooLong`, as decompression does.
+- In Lean, `Snappy.declaredLength` (`Networking/Snappy/Block.lean`) gives the error of the whole preamble: five bytes with the continuation bit, then a sixth byte, give `preambleTooLong`, as decompression does ([#6588](https://github.com/ethereum/EthLib/pull/6588)).
   Before, it read only the first five bytes, so it could not see the sixth byte and gave `preambleTruncated`.
   It now reads at most six bytes.
   The pinned Snappy format says in §1 that five bytes suffice for any allowed length, and it names neither failure.
