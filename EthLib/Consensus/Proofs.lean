@@ -136,6 +136,7 @@ public import EthLib.Consensus.Proofs.Containers.Bid
 public import EthLib.Consensus.Proofs.Containers.Block
 public import EthLib.Consensus.Proofs.Containers.BuilderApi
 public import EthLib.Consensus.Proofs.Containers.Builder
+public import EthLib.Consensus.Proofs.Containers.DepositData
 public import EthLib.Consensus.Proofs.Containers.Execution
 public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Proofs.Containers.ProposerPreferences
@@ -155,6 +156,8 @@ public import EthLib.Consensus.Proofs.DataAvailability.DataColumnRandomOracle
 public import EthLib.Consensus.Proofs.DataAvailability.PartialSidecarSize
 public import EthLib.Consensus.Proofs.DataAvailability.Sampling
 public import EthLib.Consensus.Proofs.DataAvailability.SamplingRandomOracle
+public import EthLib.Consensus.Proofs.DepositContract.Deposit
+public import EthLib.Consensus.Proofs.DepositContract.Tree
 public import EthLib.Consensus.Proofs.DepositRandomOracle
 public import EthLib.Consensus.Proofs.DepositRandomOracleAccepted
 public import EthLib.Consensus.Proofs.DepositTree

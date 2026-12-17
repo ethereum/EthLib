@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the deposit contract of the execution chain, and the theorem that its deposit root is the SSZ root of the list of the deposit data ([#6553](https://github.com/ethereum/EthLib/pull/6553)).
+  `Consensus/DepositContract.lean` (new) gives the storage of the contract, the checks and the event of a deposit, the climb of a new leaf through the stored nodes, and the deposit root.
+  `DepositContract.exists_foldlM_pushLeaf_empty_eq_ok`, `DepositContract.mixInCount_rootFrom_eq_getDepositRoot` and `DepositContract.getRoot_eq_getDepositRoot` (new, `Consensus/Proofs/DepositContract/Tree.lean`) show that the stored nodes climb to the Merkle root of the leaves, that the deposit root mixes in the count as SSZ does, and that it is the deposit root of the tree that a node builds from the same leaves.
+  `DepositContract.exists_pushLeaf_eq_ok` and `DepositContract.depositCount_of_pushLeaf_eq_ok` (new, same file) show exactly when a leaf joins the contract.
+  `DepositData.hashTreeRoot_eq_contractNode`, `DepositContract.exists_of_deposit_eq_ok` and `DepositContract.exists_deposit_eq_ok` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) show that the contract computes the SSZ root of a deposit data, and exactly which deposits succeed and what they do.
+  `DepositContract.exists_foldlM_pushLeaf_hashTreeRoot_eq_getDepositRoot` and `DepositContract.exists_hashTreeRoot_of_foldlM_deposit` (new, same file) show that the deposit root is the SSZ root of the list of the deposit data, and `depositRequestOfEvent_of_deposit_eq_ok` (new, `Engine/Proofs/DepositContract.lean`) gives the deposit request that the log of a deposit carries.
+  `MAX_DEPOSIT_COUNT` (new, `Consensus/DepositTree.lean`) names the limit of `2^32 - 1` deposits, which the contract and the deposit tree of a node share.
+  `MAX_DEPOSIT_COUNT_add_one` (new, `Consensus/Proofs/DepositTree.lean`) states that one more than that limit is the number of leaves of the tree.
+  `DepositCall.Carries` (new, `Consensus/DepositContract.lean`) states that a call holds the fields and the amount in wei of a deposit data.
+  `DepositContract.deposit_eq_ok_iff` (new, `Consensus/Proofs/DepositContract/Deposit.lean`) states exactly when a deposit succeeds.
+  `ByteOrder.toList_toLE_zero_right` and `ByteOrder.toList_toLE_append_replicate` (new, `Base/Proofs/ByteOrder.lean`) write zero on `n` bytes, and widen a little-endian number below `256^n` with zero bytes.
 - In Lean, from Berlin and with the one-counter gas meter, the program logic gives the rule for CALLCODE with a value above the balance ([#6560](https://github.com/ethereum/EthLib/pull/6560)).
   `callcodeValueLow` (new, `Execution/Proofs/Evm/Logic/Call.lean`) sends no message and pushes 0, for any value above the balance of the current account.
   It also applies in a static frame, and from Pectra it asks that the code of the address be no delegation.
@@ -4932,6 +4943,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the SSZ roots of the fields of a deposit data leave the random-oracle modules, so that the deposit contract proofs need no random oracle ([#6553](https://github.com/ethereum/EthLib/pull/6553)).
+  `hashTreeRootM_bytes32`, `hashTreeRootM_bytes48`, `hashTreeRootAtM_bytes48`, `hashTreeRootM_bytes96` and `hashTreeRootM_uint64` move to `Serialization/Proofs/Ssz/Typed/FieldRoots.lean`, from the namespace `EthLib.Serialization.Ssz.RandomOracle` to `EthLib.Serialization.Ssz`.
+  `hashTreeRootM_depositData` moves to `Consensus/Proofs/Containers/DepositData.lean`, in the same namespace.
+  No statement changes meaning; a caller outside `RandomOracle` drops that prefix.
 - In Lean, the shared pieces of the request contracts take the offset of their bytes in the code, so the builder contracts of EIP-8282 reuse them ([#6547](https://github.com/ethereum/EthLib/pull/6547), fixes [#6502](https://github.com/ethereum/EthLib/issues/6502)).
   `FeeLoopCode` and `AddPathCode` (`Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`, `AddPath.lean`) take the offset `o` as an argument, which is 0 for the EIP-7002 and EIP-7251 contracts.
   `RequestContract` has a field `fee`, which defaults to the fee of EIP-7002.

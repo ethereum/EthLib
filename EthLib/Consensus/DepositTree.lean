@@ -374,6 +374,9 @@ structure DepositTree where
   finalizedExecutionBlock : Option (Hash32 × UInt64)
   deriving DecidableEq, Repr
 
+/-- The most deposits that the deposit contract takes: one fewer than the leaves of its tree. -/
+abbrev MAX_DEPOSIT_COUNT : Nat := 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1
+
 namespace DepositTree
 
 open DepositMerkleTree (countWord mixInCount fromSnapshotParts)
@@ -396,7 +399,7 @@ The deposit contract accepts at most `2^32 - 1` deposits, one fewer than the lea
 The reference implementation of the EIP has no such limit.
 -/
 def pushLeaf (tree : DepositTree) (leaf : Root) : Except DepositTreeError DepositTree :=
-  if 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 ≤ tree.mixInLength then
+  if MAX_DEPOSIT_COUNT ≤ tree.mixInLength then
     .error (.treeFull tree.mixInLength)
   else
     match tree.tree.pushLeaf leaf with

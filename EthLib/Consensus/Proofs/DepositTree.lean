@@ -22,6 +22,10 @@ namespace EthLib.Consensus
 
 open Base Serialization.Ssz
 
+/-- One more than the most deposits that the contract takes is the number of leaves of its tree. -/
+theorem MAX_DEPOSIT_COUNT_add_one : MAX_DEPOSIT_COUNT + 1 = 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat :=
+  Nat.sub_add_cancel (Nat.two_pow_pos _)
+
 namespace DepositMerkleTree
 
 /-! ## The hashes are those of SSZ -/
@@ -992,36 +996,38 @@ theorem getRoot_eq {tree : DepositTree} {held : List Root}
     tree.getRoot = mixInCount (create held DEPOSIT_CONTRACT_TREE_DEPTH.toNat).root held.length := by
   rw [getRoot, holds.root_eq, counted]
 
-/--
-Pushing deposits into a tree gives the deposit root of all its leaves.
-
-It refuses them when they are more than the deposit contract accepts.
-
-Its error then holds that limit, `2^32 - 1`.
--/
+/-- Pushing deposits into a tree gives the deposit root of all its leaves, up to `2^32 - 1`. -/
 theorem map_getRoot_pushLeaves {tree : DepositTree} {held : List Root}
+    -- The tree holds the leaves `held`.
     (holds : Holds DEPOSIT_CONTRACT_TREE_DEPTH.toNat tree.tree held)
+    -- Its count is their number.
     (counted : tree.mixInLength = held.length)
-    (room : held.length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1) (leaves : List Root) :
+    -- There are at most `2^32 - 1` of them.
+    (room : held.length ≤ MAX_DEPOSIT_COUNT)
+    -- The new leaves.
+    (leaves : List Root) :
     (tree.pushLeaves leaves).map getRoot
-      = if (held ++ leaves).length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 then
+      -- Within the limit, the root is that of all the leaves, with their count mixed in.
+      = if (held ++ leaves).length ≤ MAX_DEPOSIT_COUNT then
           .ok (mixInCount (create (held ++ leaves) DEPOSIT_CONTRACT_TREE_DEPTH.toNat).root
             (held ++ leaves).length)
-        else .error (.treeFull (2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1)) := by
+        -- Over it, the error holds the limit.
+        else .error (.treeFull MAX_DEPOSIT_COUNT) := by
   induction leaves generalizing tree held with
   | nil =>
     simp only [List.append_nil, room, ite_true, ← getRoot_eq holds counted]
     rfl
   | cons leaf rest ih =>
     have := Nat.two_pow_pos DEPOSIT_CONTRACT_TREE_DEPTH.toNat
+    have maxD := MAX_DEPOSIT_COUNT_add_one
     rw [pushLeaves, List.foldlM_cons]
-    by_cases full : 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 ≤ tree.mixInLength
-    · have over : ¬(held ++ leaf :: rest).length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 := by
+    by_cases full : MAX_DEPOSIT_COUNT ≤ tree.mixInLength
+    · have over : ¬(held ++ leaf :: rest).length ≤ MAX_DEPOSIT_COUNT := by
         simp
         omega
       rw [ite_eq_right over]
       -- The tree holds no more than the cap, so a full tree holds exactly the cap.
-      have atCap : tree.mixInLength = 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 := by omega
+      have atCap : tree.mixInLength = MAX_DEPOSIT_COUNT := by omega
       simp [pushLeaf, atCap]
       rfl
     · obtain ⟨pushed, pushes, pushedHolds⟩ := holds.pushLeaf leaf (by omega)
@@ -1040,12 +1046,13 @@ Pushing up to `2^32 - 1` deposits into the empty tree succeeds.
 The tree holds them all from the left, counts them, and has no finalized block.
 -/
 theorem pushLeaves_new (leaves : List Root)
-    (bound : leaves.length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1) :
+    (bound : leaves.length ≤ MAX_DEPOSIT_COUNT) :
     DepositTree.new.pushLeaves leaves
       = .ok ⟨create leaves DEPOSIT_CONTRACT_TREE_DEPTH.toNat, leaves.length, none⟩ := by
   have := Nat.two_pow_pos DEPOSIT_CONTRACT_TREE_DEPTH.toNat
+  have maxD := MAX_DEPOSIT_COUNT_add_one
   suffices grows : ∀ held : List Root,
-      (held ++ leaves).length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 →
+      (held ++ leaves).length ≤ MAX_DEPOSIT_COUNT →
       pushLeaves ⟨create held DEPOSIT_CONTRACT_TREE_DEPTH.toNat, held.length, none⟩ leaves
         = .ok ⟨create (held ++ leaves) DEPOSIT_CONTRACT_TREE_DEPTH.toNat,
           (held ++ leaves).length, none⟩ from
@@ -1059,7 +1066,7 @@ theorem pushLeaves_new (leaves : List Root)
   | cons leaf rest ih =>
     intro held fits
     simp only [List.length_append, List.length_cons] at fits
-    have room : ¬2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 ≤ held.length := by omega
+    have room : ¬MAX_DEPOSIT_COUNT ≤ held.length := by omega
     have step := pushLeaf_create leaf held DEPOSIT_CONTRACT_TREE_DEPTH.toNat (by omega)
     have next := ih (held ++ [leaf]) (by simp; omega)
     simp only [List.append_assoc, List.singleton_append, List.length_append,
@@ -1071,9 +1078,9 @@ theorem pushLeaves_new (leaves : List Root)
 /-- Pushes into the empty tree that succeed build the full subtree of their leaves. -/
 theorem new_pushLeaves_ok {leaves : List Root} {tree : DepositTree}
     (pushed : DepositTree.new.pushLeaves leaves = .ok tree) :
-    leaves.length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1
+    leaves.length ≤ MAX_DEPOSIT_COUNT
       ∧ tree = ⟨create leaves DEPOSIT_CONTRACT_TREE_DEPTH.toNat, leaves.length, none⟩ := by
-  by_cases bound : leaves.length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1
+  by_cases bound : leaves.length ≤ MAX_DEPOSIT_COUNT
   · rw [pushLeaves_new leaves bound] at pushed
     cases pushed
     exact ⟨bound, rfl⟩
@@ -1198,7 +1205,7 @@ theorem getRoot_fromSnapshot (leaves more : List Root) {tree finalized : Deposit
       = (finalized.pushLeaves more).map getRoot := by
   obtain ⟨fits, rfl⟩ := new_pushLeaves_ok pushed
   obtain ⟨within, -, computed, rfl⟩ := finalize_ok done
-  have countFits : eth1Data.depositCount.toNat ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 :=
+  have countFits : eth1Data.depositCount.toNat ≤ MAX_DEPOSIT_COUNT :=
     Nat.le_trans within fits
   have leavesFit : leaves.length ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat :=
     Nat.le_trans fits (Nat.sub_le _ _)
@@ -1250,14 +1257,19 @@ theorem getRoot_fromSnapshot (leaves more : List Root) {tree finalized : Deposit
       rebuiltCount (rebuiltCount ▸ countFits), ← List.append_assoc, List.take_append_drop]
   · cases taken
 
-/--
-Up to `2^32 - 1` deposit data push, and the deposit root is then the SSZ root of their list.
--/
-theorem hashTreeRoot_eq_getRoot_new (deposits : Array DepositData)
-    (bound : deposits.size ≤ 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1) :
+/-- Up to `2^32 - 1` deposit data push, and the deposit root is then the SSZ root of their list. -/
+theorem hashTreeRoot_eq_getRoot_new
+    -- The deposit data.
+    (deposits : Array DepositData)
+    -- There are at most `2^32 - 1` of them.
+    (bound : deposits.size ≤ MAX_DEPOSIT_COUNT) :
+    -- Each deposit data has an SSZ root.
     ∃ roots tree, deposits.toList.mapM SszType.hashTreeRoot = .ok roots ∧
+      -- Those roots push into the new tree, which gives `tree`.
       DepositTree.new.pushLeaves roots = .ok tree ∧
+      -- The tree has a deposit root.
       ∃ root, tree.getRoot = .ok root ∧
+        -- It is the SSZ root of the list of the deposit data.
         SszType.hashTreeRoot
             (⟨deposits, Nat.le_trans bound (Nat.sub_le _ _)⟩ :
               SszList DepositData DEPOSIT_CONTRACT_LIMIT)

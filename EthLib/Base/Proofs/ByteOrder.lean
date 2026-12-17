@@ -343,6 +343,17 @@ theorem toList_toBE_zero_right (n : Nat) : (toBE n 0).toList = List.replicate n 
   | zero => rfl
   | succ n ih => rw [toList_toBE_succ, Nat.zero_div, ih, List.replicate_succ']; rfl
 
+/-- Zero on `n` bytes is `n` zero bytes. -/
+theorem toList_toLE_zero_right (n : Nat) : (toLE n 0).toList = List.replicate n 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [toList_toLE_succ, Nat.zero_div, ih, List.replicate_succ]; rfl
+
+/-- A number below `256 ^ n` on `n` bytes, then `k` zero bytes, is the number on `n + k` bytes. -/
+theorem toList_toLE_append_replicate (n k x : Nat) (fits : x < 256 ^ n) :
+    (toLE n x).toList ++ List.replicate k 0 = (toLE (n + k) x).toList := by
+  rw [toList_toLE_add, Nat.div_eq_of_lt fits, toList_toLE_zero_right]
+
 /-! ## Bytes with no leading zero -/
 
 /-- Zero has no bytes. -/

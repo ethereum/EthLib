@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1463 | 88 |
-| altair | 1482 | 89 |
-| bellatrix | 1491 | 89 |
-| shapella | 1501 | 89 |
-| dencun | 1514 | 89 |
-| pectra | 1539 | 89 |
-| fusaka | 1546 | 89 |
-| glamsterdam | 1664 | 94 |
-| hegota | 1648 | 93 |
+| phase0 | 1472 | 88 |
+| altair | 1491 | 89 |
+| bellatrix | 1500 | 89 |
+| shapella | 1510 | 89 |
+| dencun | 1523 | 89 |
+| pectra | 1548 | 89 |
+| fusaka | 1555 | 89 |
+| glamsterdam | 1673 | 94 |
+| hegota | 1657 | 93 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -295,7 +295,7 @@ So the extraction reads no subtree index and climbs neither proof, and `not_blob
 `prEvent_blobWins_eq_zero` then gives a win probability of zero through `prEvent_experimentWith_eq_zero`, at every preset and every fork before Deneb or from Gloas, for any adversary.
 
 `collision_of_extractBlobSidecars` shows that every win leaves two different cached inputs with one answer.
-By `hashTreeRootM_bytes48` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`), the root of a commitment is one hash of its 48 bytes and 16 zero bytes.
+By `hashTreeRootM_bytes48` (`Serialization/Proofs/Ssz/Typed/FieldRoots.lean`), the root of a commitment is one hash of its 48 bytes and 16 zero bytes.
 So equal roots of two different commitments are two such inputs.
 Two different roots that climb to one body root give the inputs that `collision_of_extractBranches` finds.
 `prEvent_experimentWith_le` then gives `prEvent_blobWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_blobWins_le_two_pow` states it with `N = 2^256`.
@@ -315,7 +315,7 @@ The adversary wins when the deposits have different data, and both climbs reach 
 A win needs different data, so two proofs of the same data are not a win.
 
 `collision_of_extractDeposits` shows that every win leaves two different cached inputs with one answer.
-By `hashTreeRootM_depositData`, the root of deposit data is seven hashes.
+By `hashTreeRootM_depositData` (`Consensus/Proofs/Containers/DepositData.lean`), the root of deposit data is seven hashes.
 The public key takes one, by `hashTreeRootM_bytes48`, and the signature takes three, by `hashTreeRootM_bytes96`.
 The withdrawal credentials and the amount take none, by `hashTreeRootM_bytes32` and `hashTreeRootM_uint64`.
 Three more hashes join the four field roots.
@@ -4917,6 +4917,29 @@ It lets the reader accept the record.
 The Fulu text has a node weigh `nfd` with the next fork of `eth2`, and forbids a disconnect "before the fork boundary" on a mismatch.
 EthLib reads the boundary as the earlier of the two next fork epochs, and applies it to every difference in the next fork while the digest now is the same.
 
+### The deposit contract
+
+The [deposit contract](https://github.com/ethereum/solidity-deposit-contract/blob/5bf2741b50c58b844225f89018041c5d54726f8e/deposit_contract.sol) takes the deposits of validators on the execution chain (`Consensus/DepositContract.lean`).
+It keeps one node for each of the 32 levels of its Merkle tree, and its count, so a deposit costs one climb of the tree, not a rebuild.
+A call reverts unless the key, the credentials and the signature have 48, 32 and 96 bytes, the value is at least one ether in whole Gwei and fits in 64 bits as Gwei, and the root of the call is the one that the contract computes.
+The checks run in the order of the source, and a full tree refuses the deposit.
+`DepositData.hashTreeRoot_eq_contractNode` (`Consensus/Proofs/DepositContract/Deposit.lean`) shows that the root that the contract computes from the fields of a deposit data is its SSZ root.
+`DepositContract.exists_of_deposit_eq_ok` shows that a deposit that succeeds names such a data, adds its root as a leaf, and emits its fields with the index of the leaf.
+`DepositContract.exists_deposit_eq_ok` shows the converse: a call with the fields, the amount in wei and the SSZ root of a deposit data succeeds when the value is at least one ether and the tree has room.
+`DepositContract.exists_pushLeaf_eq_ok` (`Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf then always finds a level, so the contract never reaches its final assertion.
+`DepositContract.deposit_eq_ok_iff` joins both directions: a deposit succeeds exactly when the call carries a deposit data of at least one ether with its SSZ root, and the tree has room.
+`DepositContract.depositCount_of_pushLeaf_eq_ok` shows that a leaf joins only while the contract holds fewer than `2^32 - 1` deposits, and that the count then grows by one.
+`DepositContract.exists_foldlM_pushLeaf_empty_eq_ok` shows that after up to `2^32 - 1` leaves from the empty contract, the stored nodes climb to the Merkle root of those leaves.
+`DepositContract.mixInCount_rootFrom_eq_getDepositRoot` shows that, for a count below `2^64`, the deposit root of the contract mixes in its count as SSZ does.
+So `DepositContract.getRoot_eq_getDepositRoot` shows that the deposit root of the contract is the deposit root of the tree that a node builds from the same leaves.
+`DepositContract.exists_foldlM_pushLeaf_hashTreeRoot_eq_getDepositRoot` (`Consensus/Proofs/DepositContract/Deposit.lean`) shows that it is the SSZ root of the list of the deposit data, with the limit `2^32`: the root that the beacon chain votes on.
+`DepositContract.exists_hashTreeRoot_of_foldlM_deposit` states it for any sequence of calls that succeed from the empty contract, where each call carries the fields and the amount in wei of its data (`DepositCall.Carries`).
+The event carries the amount and the index as 8 little-endian bytes.
+`depositRequestOfEvent_of_deposit_eq_ok` (`Engine/Proofs/DepositContract.lean`) shows that its log, in the layout of the Solidity ABI, gives the deposit request of the arguments of the call, its amount in Gwei and its index, as the execution layer reads it.
+The model leaves out the interface query of ERC-165 and the getter of the count, which change no state.
+The ether that a deposit sends stays in the balance of the contract, which the model does not hold, and the decoding of the call data is outside the model.
+The reading of the events into the tree of a node is outside EthLib.
+
 ### Deposit tree snapshots
 
 [EIP-4881](https://eips.ethereum.org/EIPS/eip-4881) lets a node keep its finalized deposits as a snapshot: one root per bit set in the deposit count, the deposit root, and the hash and height of the execution block.
@@ -7952,7 +7975,8 @@ So the attestation steps accept them, under the hypotheses of `foldlM_processAtt
 The honest block carries the deposits that are due, each with a Merkle proof to the deposit root of the state at its index.
 Those proofs are an input, as the payload is.
 The proposer takes them from a deposit tree whose root is the deposit root of the state, and `DepositTree.isValidMerkleBranch_getProof` shows that the proofs of such a tree pass the check.
-That the tree holds the deposits of the deposit contract is outside EthLib.
+The deposit contract computes the same root from the same deposits, pushed in order from the empty tree, as the section on the deposit contract shows.
+That the tree of the proposer holds the deposits that the contract took is outside EthLib.
 The registry, and from Electra the pending deposits, must have room for the deposits; before Electra the budget must also leave room for their amounts.
 From Altair the inactivity scores must hold one entry for each validator.
 The deposit steps then accept them and keep every flag that the attestations set.
@@ -8644,7 +8668,7 @@ On a network whose genesis validators came from the deposit contract, as on main
 The deposit contract, at the address that [EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) names for mainnet, accepts at most `2^32 - 1` deposits in total, `MAX_DEPOSIT_COUNT`.
 A second deposit to a known key also takes one of these slots, so the registry stays below `2^32` validators.
 The consensus specifications rely on this limit on purpose: [consensus-specs#5402](https://github.com/ethereum/consensus-specs/pull/5402) proposed to raise `BUILDER_INDEX_FLAG` to `2^63`, and was closed unmerged on 2026-06-30, with the deposit limit keeping `2^40` out of reach.
-The model does not carry the deposit contract, so the transition alone does not prove the premise: exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys, so enough epochs of deposits reach a registry of more than `2^40` validators.
+The state transition does not carry the deposit contract, which `Consensus/DepositContract.lean` models apart, so the transition alone does not prove the premise: exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys, so enough epochs of deposits reach a registry of more than `2^40` validators.
 Without it the floor fails.
 Take a key at index `i`, with a balance below its cap and at least `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` withdrawable queued partial withdrawals.
 Let a key at index `2^40 + k` have one queued partial withdrawal before them.
