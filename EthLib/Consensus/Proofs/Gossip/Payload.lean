@@ -318,12 +318,15 @@ theorem validatePayloadAttestationMessage_eq_accept
   all_goals simp_all [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   all_goals omega
 
-/-- An accepted vote names a member of the committee in the voted block's post-state. -/
-theorem mem_ptc_of_validatePayloadAttestationMessage_eq_accept
+/-- An accepted vote names a member of the committee of its slot.
+
+The committee is read in the state after the voted block, which is at that slot. -/
+theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
     (accepted : validatePayloadAttestationMessage config checks seen store gloas message
       currentTimeMs = .ok accept) :
     ∃ block state validator committee,
       store.blocks[message.data.beaconBlockRoot]? = some block ∧
+      block.slot = message.data.slot ∧
       store.blockStates[message.data.beaconBlockRoot]? = some state ∧
       state.validators.data[message.validatorIndex.toNat]? = some validator ∧
       getPtc config state gloas message.data.slot = .ok committee ∧
@@ -334,26 +337,30 @@ theorem mem_ptc_of_validatePayloadAttestationMessage_eq_accept
   obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
   obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
   obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
-  cases known : store.blocks[message.data.beaconBlockRoot]? with
-  | none => simp [known, pure, Except.pure] at accepted
-  | some block =>
+  -- An unknown block is ignored, so the block is known.
+  obtain ⟨block, known⟩ :
+      ∃ block, store.blocks[message.data.beaconBlockRoot]? = some block := by
+    cases h : store.blocks[message.data.beaconBlockRoot]? <;> simp_all [pure, Except.pure]
   simp only [known] at accepted
-  cases held : store.blockStates[message.data.beaconBlockRoot]? with
-  | none => simp [held, pure, Except.pure] at accepted
-  | some state =>
+  -- A block without a state is rejected, so the block has a state.
+  obtain ⟨state, held⟩ :
+      ∃ state, store.blockStates[message.data.beaconBlockRoot]? = some state := by
+    cases h : store.blockStates[message.data.beaconBlockRoot]? <;> simp_all [pure, Except.pure]
   simp only [held] at accepted
   -- The block's slot must match the vote's slot before the validator lookup.
-  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
-  cases found : state.validators.data[message.validatorIndex.toNat]? with
-  | none => simp [found, pure, Except.pure] at accepted
-  | some validator =>
+  obtain ⟨atSlot, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  -- An index out of range is rejected, so the index names a validator.
+  obtain ⟨validator, found⟩ :
+      ∃ validator, state.validators.data[message.validatorIndex.toNat]? = some validator := by
+    cases h : state.validators.data[message.validatorIndex.toNat]? <;>
+      simp_all [pure, Except.pure]
   simp only [found] at accepted
   obtain ⟨committee, mapped, accepted⟩ := bind_ok_iff.mp accepted
   -- Mapping the accessor's error leaves a successful committee read intact.
   have seated := mapError_ok_iff.mp mapped
   -- Acceptance of the membership check makes the list test true.
   have member := rejectUnless_eq_accept.mp (andThenM_eq_ok_accept.mp accepted).1
-  exact ⟨block, state, validator, committee, rfl, rfl, found, seated,
+  exact ⟨block, state, validator, committee, known, by simpa using atSlot, held, found, seated,
     List.contains_iff_mem.mp member⟩
 
 end PayloadAttestation
