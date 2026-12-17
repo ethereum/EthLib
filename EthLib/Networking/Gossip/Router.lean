@@ -223,7 +223,9 @@ structure ClientChoices where
   floodPublish : Bool
   /-- The backoff that a PRUNE carries when a mesh is pruned.
 
-  A PRUNE that refuses a GRAFT because the score of its sender is negative carries it too. -/
+  A PRUNE that refuses a GRAFT because the score of its sender is negative carries it too.
+
+  So does a PRUNE that refuses a GRAFT under the outbound quota. -/
   pruneBackoffS : UInt64
   /-- The backoff that a PRUNE carries when this node leaves a topic. -/
   unsubscribeBackoffS : UInt64
@@ -506,13 +508,17 @@ def receiveGraft (p : GossipsubParameters) (pruneBackoffS : UInt64) (backoffMs n
   -- Score Thresholds also emits no peer exchange towards such a peer.
   --
   -- EthLib's choice: the backoff of the peer on the topic ends at now plus that backoff, or later.
-  else if negative then
-    ({ s with backoff := extendBackoff s.backoff t src (now + pruneBackoffS.toNat * 1000) },
-      { out with control := out.control ++ [(src, pruneOf t pruneBackoffS)] })
+  --
   -- Outbound Mesh Quotas: with a mesh degree at `D_hi` or higher, only an outbound peer joins.
   --
-  -- EthLib sends no answer to a GRAFT that the quota declines.
-  else if p.D_high ≤ mesh.length ∧ src ∉ s.outbound then (s, out)
+  -- v1.0, Message Processing: a router that left the topic answers a GRAFT with a PRUNE.
+  --
+  -- The sender then removes its mesh link, so that mesh links stay bidirectional.
+  --
+  -- So a GRAFT that the quota declines gets the same PRUNE and backoff as one from such a peer.
+  else if negative ∨ (p.D_high ≤ mesh.length ∧ src ∉ s.outbound) then
+    ({ s with backoff := extendBackoff s.backoff t src (now + pruneBackoffS.toNat * 1000) },
+      { out with control := out.control ++ [(src, pruneOf t pruneBackoffS)] })
   -- Message Processing: the router adds the sender to `mesh[topic]`, here at its end.
   else
     ({ s with mesh := setPeers s.mesh t (mesh ++ [src]) },

@@ -443,9 +443,35 @@ def test_full_mesh_admits_only_outbound_peers() -> None:
     graft = Rpc(control=Control(graft=(Graft(topic_id=TOPIC),)))
     inbound, out = _receive(C, graft, JOINED, params=params)
     assert _mesh(inbound) == (A, B)
-    assert out == Out()
-    outbound, _ = _receive(C, graft, replace(JOINED, outbound=(C,)), params=params)
+    # v1.0 answers a GRAFT that the router does not take with a PRUNE, so C drops its link.
+    # The pruning backoff of 60 s, from now at 1 s, and the score reads no arrival in the mesh.
+    assert inbound.backoff == (((TOPIC, C), 61_000),)
+    assert out == Out(control=((C, Control(prune=(Prune(topic_id=TOPIC, backoff=60),))),))
+    outbound, out = _receive(C, graft, replace(JOINED, outbound=(C,)), params=params)
     assert _mesh(outbound) == (A, B, C)
+    assert out == Out(events=((C, ("graft", TOPIC)),))
+
+
+def test_mesh_one_below_the_high_bound_admits_an_inbound_peer() -> None:
+    params = replace(PARAMS, d_high=3)
+    graft = Rpc(control=Control(graft=(Graft(topic_id=TOPIC),)))
+    state, out = _receive(C, graft, JOINED, params=params)
+    assert _mesh(state) == (A, B, C)
+    assert out == Out(events=((C, ("graft", TOPIC)),))
+
+
+def test_second_graft_declined_by_the_quota_falls_within_its_backoff() -> None:
+    params = replace(PARAMS, d_high=2)
+    graft = Rpc(control=Control(graft=(Graft(topic_id=TOPIC),)))
+    state, _ = _receive(C, graft, JOINED, params=params)
+    state, out = _receive(C, graft, state, now=11_000, params=params)
+    assert _mesh(state) == (A, B)
+    assert state.backoff == (((TOPIC, C), 61_000 + EXTEND_MS),)
+    # What remains: 61 s + 30 s - 11 s, in whole seconds.
+    assert out == Out(
+        control=((C, Control(prune=(Prune(topic_id=TOPIC, backoff=80),))),),
+        events=((C, ("graft_in_backoff", TOPIC)),),
+    )
 
 
 def test_explicit_peer_is_pruned_and_gets_every_message() -> None:

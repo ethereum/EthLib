@@ -6373,6 +6373,25 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+- A GRAFT for a joined topic that the outbound quota declines now gets a PRUNE, with the pruning backoff.
+  Under [gossipsub v1.1, "Outbound Mesh Quotas"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#outbound-mesh-quotas), a router whose mesh holds `D_hi` peers or more takes a GRAFT only from an outbound peer.
+  `receiveGraft` (`Networking/Gossip/Router.lean`) sent no answer to an inbound peer that it declined, so that peer kept this node in its mesh.
+  [Gossipsub v1.0](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#gossipsub-the-gossiping-mesh-router) says that mesh links are bidirectional.
+  Its [Message Processing](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-processing) answers a GRAFT for a topic that the router left with a PRUNE, "to inform the sender that it should remove its mesh link".
+  A GRAFT that the quota declines leaves the same one-sided link.
+  The declined peer then counted this node as a mesh peer that never forwarded to it.
+  The GRAFT now gets the PRUNE and the backoff that a GRAFT from a peer with a negative score gets.
+  The PRUNE carries the pruning backoff of the client choices and offers no peers.
+  The backoff of the peer for the topic then ends at now plus that backoff or later.
+  go-libp2p-pubsub and rust-libp2p answer the same way, and both record the backoff.
+  So `networking.gossip.router.receive_rpc` answers with that PRUNE.
+  A second GRAFT within the backoff gets a PRUNE with what remains of the extended backoff, and the event of a GRAFT within the backoff.
+  In Lean, `receiveRpc_graft_quota_prune` (new, `Networking/Proofs/Gossip/Router.lean`) gives the PRUNE and the backoff.
+  `receiveRpc_graft_answered` (new, same file) states that a GRAFT for a joined topic leaves no one-sided link.
+  Its sender was in the mesh, joins it with its arrival named, or gets a PRUNE.
+  It did not hold before this change.
+  Migration: expect a PRUNE, and a backoff, after a GRAFT that the outbound quota declines.
+
 
 - In Lean, the step premise of `At.faultG_of_fails_le_allowed` (`Execution/Proofs/Evm/Logic/FaultTables.lean`) also gives the memory of the frame, which the price of a creation reads ([#7098](https://github.com/ethereum/EthLib/pull/7098)).
   The step then needs to fail only from frames with that memory, so the theorem asks less.
