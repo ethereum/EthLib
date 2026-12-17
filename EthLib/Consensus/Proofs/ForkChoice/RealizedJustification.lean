@@ -282,7 +282,7 @@ private theorem walk_realized_le_unrealized {store : Store preset fork}
 private theorem walk_realized_mono {store : Store preset fork}
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor state keeps the invariant of the state transition.
+    -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
     -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -318,7 +318,7 @@ theorem Store.Reachable.realized_le_source {config : Config}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor state keeps the invariant of the state transition.
+    -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
     -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -472,7 +472,7 @@ theorem Store.ForwardReachable.votingSource_le_justified
     {store : Store preset fork}
     -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    -- The anchor state keeps the invariant of the state transition.
+    -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)

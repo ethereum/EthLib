@@ -287,7 +287,7 @@ private theorem advanceSlots_outcome
     (pulled : processJustificationAndFinalization state = .ok tip) :
     -- For a count and two states, `moved` is `state` but for its slot and the fields a slot caches.
     ∀ {count : Nat} {moved after : BeaconState preset fork}, Moved state moved →
-      -- It reads the block roots of `state` at slots before its slot, from the previous epoch on.
+      -- Before the slot of `state`, from its previous epoch on, it reads the same block roots.
       KeepsRoots state moved →
       -- Its slot is the slot of `state` or later.
       state.slot.toNat ≤ moved.slot.toNat →

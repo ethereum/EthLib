@@ -54,7 +54,7 @@ theorem Execution.exists_signed_origin_of_latestMessages {anchor : Store preset 
     {v : ValidatorIndex} {message : LatestMessage fork}
     -- At event `n`, the store of `u` holds `message` as the latest message of `v`.
     (found : ((e.world n).state u).latestMessages[v]? = some message) :
-    -- Some attestation and some message `m` of the view of `u` there exist.
+    -- There are an attestation and a message `m` in the view of `u` there.
     ∃ attestation : Attestation preset fork, ∃ m ∈ (e.world n).view u,
       -- The latest message is the vote of the attestation.
       message = LatestMessage.ofAttestation attestation ∧

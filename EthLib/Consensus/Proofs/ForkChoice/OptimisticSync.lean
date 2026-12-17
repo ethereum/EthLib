@@ -730,8 +730,7 @@ private theorem payloadsOnChain_some (gloas : .glamsterdam ≤ fork) (hash : Has
       · simp [payloadsOnChain, known, named]
       · simpa [payloadsOnChain, known, named, Ne.symm named] using ih
 
-/-- From Gloas, the payload chain of a block continues at the first root of its chain that it names.
--/
+/-- From Gloas, a block's payload chain goes on at the first root of its chain that it names. -/
 private theorem payloadChain_eq_cons
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -743,7 +742,7 @@ private theorem payloadChain_eq_cons
     (chained : store.chain root = .ok (root :: all)) :
     -- The payload chain of `root` is `root`, then what follows.
     store.payloadChain root = .ok (root ::
-      -- The first ancestor whose bid names the block hash that the block builds on decides.
+      -- What follows depends on the first ancestor whose bid names the hash the block builds on.
       match all.find? (fun ancestor => (store.blocks[ancestor]?).any fun known =>
           (known.body.signedExecutionPayloadBid gloas).message.blockHash ==
             (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) with

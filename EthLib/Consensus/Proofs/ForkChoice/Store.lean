@@ -1008,12 +1008,12 @@ theorem getForkchoiceStore_fields {config : Config} {anchorState : BeaconState p
     ∃ anchorRoot, SszType.hashTreeRoot anchorBlock = .ok anchorRoot ∧
       -- The store holds no latest message.
       store.latestMessages = ∅ ∧
-      -- From Gloas only the anchor is timely for the attestation deadline; before, none is.
+      -- From Gloas the store records only the anchor, as timely for attestations; before, nothing.
       store.blockTimeliness =
         (if .glamsterdam ≤ fork then (∅ : Std.TreeMap Root Bool).insert anchorRoot true else ∅) ∧
       -- The facts below hold from Gloas.
       ∀ gloas : .glamsterdam ≤ fork,
-        -- Only the anchor is timely for the deadline of the payload committee.
+        -- The store records only the anchor, as timely for the deadline of the payload committee.
         store.ptcTimeliness gloas = (∅ : Std.TreeMap Root Bool).insert anchorRoot true ∧
         -- The store holds no verified payload.
         store.payloads gloas = ∅ ∧

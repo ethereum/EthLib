@@ -47,7 +47,7 @@ def Store.votesBelow (store : Store preset fork) (config : Config) (checks : Sig
 
 /-- Slots keep the participation backed by a set of votes, and the early justified checkpoints. -/
 theorem votedParticipation_processSlots {votes : Set (ValidatorIndex × AttestationData)}
-    -- A set of votes, a state, the state after the slots, and the slot reached.
+    -- A state, the state after the slots, and the slot reached.
     {state after : BeaconState preset fork} {slot : Slot}
     -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
@@ -91,15 +91,16 @@ theorem Store.ForwardReachableWith.held_participation {store : Store preset fork
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- From Altair, each target flag of the anchor state comes from a vote of `votes`.
     (flags : TargetFlagsVoted votes anchorState)
-    -- Before Altair, each pending attestation of the anchor state is a vote of `votes`.
+    -- Before Altair, each pending attestation of the anchor state votes in `votes` for its link.
     (pending : PendingVoted votes anchorState)
     -- In the first two epochs, the two justified checkpoints of the anchor state are equal.
     (early : JustifiedEarly anchorState)
     {root : Root} {base : BeaconState preset fork}
     -- The store holds the state `base` for the block `root`.
     (held : store.blockStates[root]? = some base) :
-    -- From Altair, each target flag of `base` has a vote up to the anchor epoch, or below `root`.
+    -- From Altair, each target flag of `base` comes from a vote of one of the two sets below.
     TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+        -- The second set holds the votes of the held blocks at or below `root`.
         store.votesBelow config checks root) base ∧
       -- Before Altair, each pending attestation of `base` is a vote of those sets for its link.
       PendingVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
@@ -211,7 +212,7 @@ private theorem advanceSlots_last_justification {base : BeaconState preset fork}
         processJustificationAndFinalization counted = .ok pulled ∧
         -- The current justified checkpoint of `pulled` is that of `final`.
         pulled.currentJustifiedCheckpoint = final.currentJustifiedCheckpoint ∧
-        -- The current justified checkpoint of `counted` is another one.
+        -- The current justified checkpoint of `counted` differs from that of `final`.
         counted.currentJustifiedCheckpoint ≠ final.currentJustifiedCheckpoint
   | 0, _, _, _, _, computed => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
@@ -277,7 +278,7 @@ private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store 
       processJustificationAndFinalization counted = .ok pulled ∧
       -- The current justified checkpoint of `pulled` is the checkpoint.
       pulled.currentJustifiedCheckpoint = checkpoint ∧
-      -- The current justified checkpoint of `counted` is another one.
+      -- The current justified checkpoint of `counted` differs from the checkpoint.
       counted.currentJustifiedCheckpoint ≠ checkpoint := by
   induction hslot : held.slot.toNat using Nat.strong_induction_on generalizing root held with
   | _ n ih =>
@@ -344,7 +345,7 @@ theorem Store.ForwardReachableWith.justified_counted {store : Store preset fork}
       processJustificationAndFinalization counted = .ok pulled ∧
       -- The current justified checkpoint of `pulled` is the justified checkpoint of the store.
       pulled.currentJustifiedCheckpoint = store.justifiedCheckpoint ∧
-      -- The current justified checkpoint of `counted` is another one.
+      -- The current justified checkpoint of `counted` differs from that of the store.
       counted.currentJustifiedCheckpoint ≠ store.justifiedCheckpoint := by
   rcases reached.reachable.justified_origins _ (.inl rfl) with ⟨_, -, anchored⟩ |
       ⟨root, state, found, same⟩ | ⟨root, state, pulled, found, pulledOk, same⟩
@@ -524,7 +525,7 @@ theorem Store.ForwardReachableWith.target_run_of_parent {store : Store preset fo
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
       -- The run from `boundary` to `advanced` keeps the inputs of the committees.
       RunKept boundary advanced ∧
-      -- The run keeps the keys, the fork versions and the genesis validators root.
+      -- The run keeps every earlier key, the fork versions and the genesis validators root.
       SigningContextKept boundary advanced := by
   have reachable := reached.reachable
   -- The parent block is held.
@@ -591,7 +592,7 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset fork
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
       -- The run from `boundary` to `advanced` keeps the inputs of the committees.
       RunKept boundary advanced ∧
-      -- The run keeps the keys, the fork versions and the genesis validators root.
+      -- The run keeps every earlier key, the fork versions and the genesis validators root.
       SigningContextKept boundary advanced := by
   have reachable := reached.reachable
   -- The parent block is held, below the block.

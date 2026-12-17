@@ -55,7 +55,7 @@ theorem onBlock_sampling_of_withSampling
     {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
     -- Adding the sampling columns to the requests succeeds, as `adjust`.
     (selected : BlockSources.withSampling config preset nodeId count fuel = .ok adjust)
-    -- The search gives the sampling columns `columns`, which hold each custody column it finds.
+    -- The search gives the sampling columns `columns`.
     (computed : getSamplingColumns config preset nodeId count fuel = .ok columns)
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
@@ -87,6 +87,7 @@ theorem onBlock_sampling_of_withSampling
   -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
   obtain ⟨_, _, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
   obtain ⟨sidecars, returned, all⟩ := onBlock_sampled fulu before root new blobs added
+  -- The sampling columns hold each custody column that the search finds, so those are covered too.
   exact ⟨sidecars, returned, fun column member =>
     all column (BlockSources.mem_sampled_of_withSampling selected computed member)⟩
 
@@ -98,7 +99,7 @@ theorem onExecutionPayloadEnvelope_sampling_of_withSampling
     {signed : SignedExecutionPayloadEnvelope preset fork} {state : BeaconState preset fork}
     -- Adding the sampling columns to the requests succeeds, as `adjust`.
     (selected : BlockSources.withSampling config preset nodeId count fuel = .ok adjust)
-    -- The search gives the sampling columns `columns`, which hold each custody column it finds.
+    -- The search gives the sampling columns `columns`.
     (computed : getSamplingColumns config preset nodeId count fuel = .ok columns)
     -- The store holds the state `state` of the block of the envelope.
     (found : store.blockStates[signed.message.beaconBlockRoot]? = some state)
@@ -122,6 +123,7 @@ theorem onExecutionPayloadEnvelope_sampling_of_withSampling
   -- Adding the columns changes only the requests, so the sidecars and the setup stay the same.
   obtain ⟨_, _, rfl⟩ := BlockSources.withSampling_eq_ok_iff.mp selected
   obtain ⟨sidecars, returned, all⟩ := onExecutionPayloadEnvelope_sampled found blobs accepted
+  -- The sampling columns hold each custody column that the search finds, so those are covered too.
   exact ⟨sidecars, returned, fun column member =>
     all column (BlockSources.mem_sampled_of_withSampling selected computed member)⟩
 

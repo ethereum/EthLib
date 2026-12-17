@@ -281,6 +281,7 @@ theorem ForwardReachable.not_parentRoot_of_current {anchorState : BeaconState pr
     ∀ (child : Root) (other : BeaconBlock preset fork), store.blocks[child]? = some other →
       other.parentRoot ≠ root := by
   intro child other childFound builds
+  -- Each held block is at or before the current slot.
   obtain ⟨now, nowOk, blocksLe, -⟩ := forward.slots_le_current positive anchorSlot
   rw [current, Except.ok.injEq] at nowOk
   subst nowOk

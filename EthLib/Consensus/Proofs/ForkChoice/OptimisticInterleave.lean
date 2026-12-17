@@ -211,14 +211,13 @@ private theorem InterleavedHolds.importBlock
         (UInt64.le_of_lt (linkedAfter.parentsBelow root _ parent newFound parentAfter))
     · exact orphansLe r o b ob before orphanBefore otherFound
 
-/-- A store that keeps only blocks of a store keeps its unknown orphan parent and its orphan order.
--/
+/-- A store with only blocks of another keeps its unknown orphan parent and its orphan order. -/
 private theorem InterleavedHolds.orphans_of_blocks
     -- The store, the store after and the orphan parent.
     {store after : Store preset fork} {orphanParent : Root}
     -- The store does not know the orphan parent.
     (unknown : store.blocks[orphanParent]? = none)
-    -- In the store, each known block with an unknown parent sits at or below every known block.
+    -- Each known block with an unknown parent has a slot at most that of every known block.
     (orphansLe : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
       store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
       store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot)
@@ -229,7 +228,7 @@ private theorem InterleavedHolds.orphans_of_blocks
     (linked : after.Linked orphanParent) :
     -- The store after does not know the orphan parent.
     after.blocks[orphanParent]? = none ∧
-      -- There, each known block with an unknown parent sits at or below every known block.
+      -- There, each block with an unknown parent has a slot at most that of every known block.
       ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
         after.blocks[root]? = some block → after.blocks[block.parentRoot]? = none →
         after.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot := by

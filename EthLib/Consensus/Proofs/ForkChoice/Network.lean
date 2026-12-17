@@ -299,7 +299,7 @@ theorem Execution.unrealizedJustified_epoch_le_of_le {ν κ : Type*} [DecidableE
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
     -- A validator `u`, and a count `k` of events at least the count `n`.
     (u : ν) {n k : ℕ} (later : n ≤ k) :
-    -- After `n` events, the unrealized justified epoch of `u` is at most that after `k` events.
+    -- After the first `n` events, the unrealized justified epoch of `u` is at most that after `k`.
     ((e.world n).state u).unrealizedJustifiedCheckpoint.epoch ≤
       ((e.world k).state u).unrealizedJustifiedCheckpoint.epoch := by
   induction k, later using Nat.le_induction with

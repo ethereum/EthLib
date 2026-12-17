@@ -437,7 +437,7 @@ That holds in any model of its weights. -/
 private theorem getHeadFrom_eq_ghost_of_gloas_of_weights {ν : Type} {V : Finset ν} {w : ν → ℕ}
     {G : View ν (Option Root × Status) (nodeTree lower)} {nodes : List ForkChoiceNode}
     (gloas : .glamsterdam ≤ fork)
-    -- No viable node may be a payload decision of the previous slot.
+    -- No viable node is a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The model has the blocks of the view.
@@ -555,13 +555,13 @@ theorem getHeadFrom_eq_ghost_of_gloas {nodes : List ForkChoiceNode}
     (gloas : .glamsterdam ≤ fork)
     -- The boost does not apply.
     (noBoost : store.shouldApplyProposerBoost config gloas = .ok false)
-    -- No viable node may be a payload decision of the previous slot.
+    -- No viable node is a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
     -- The weights read a tally of the votes of the given state.
     (tallied : tally = .ok (store.tallyVotes state))
     -- The nodes from the justified block that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes) :
-    -- The claim holds for every start and head of the walk.
+    -- The facts below hold for every start and head of the walk.
     ∀ {start head : ForkChoiceNode},
       -- The walk starts from a node in the subtree of the pending node of the justified block.
       (nodeTree lower).Ancestor (some store.justifiedCheckpoint.root, none) start.toModel →
@@ -578,7 +578,7 @@ theorem getHeadFrom_eq_ghost_of_gloas {nodes : List ForkChoiceNode}
 /-- From Gloas, the walk of the store ends where LMD-GHOST over nodes with the boost ends. -/
 theorem getHeadFrom_eq_ghost_withBoost_of_gloas {nodes : List ForkChoiceNode}
     (gloas : .glamsterdam ≤ fork)
-    -- No viable node may be a payload decision of the previous slot.
+    -- No viable node is a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes, store.isPreviousSlotPayloadDecision config n = .ok false)
     -- The weights read a tally of the votes of the given state.
     (tallied : tally = .ok (store.tallyVotes state))
@@ -1246,7 +1246,7 @@ theorem isAncestor_getHeadFrom_of_beats
     (below : (nodeTree lower).Ancestor (some store.justifiedCheckpoint.root, none) start.toModel)
     -- The target is in the subtree of the start.
     (onPath : (nodeTree lower).Ancestor start.toModel target.toModel)
-    -- Below each viable node in the subtree of the start, the child toward the target beats rivals.
+    -- At each viable node from the start, the child toward the target beats every viable rival.
     (beats : ∀ p ∈ nodes, ∀ c ∈ nodes, ∀ d ∈ nodes,
       (nodeTree lower).Ancestor start.toModel p.toModel →
       (nodeTree lower).IsChild c.toModel p.toModel →
@@ -1333,7 +1333,7 @@ theorem isAncestor_getHeadFrom_of_sibling_bound (lower : store.ParentsBelow)
     {start target : ForkChoiceNode} (targetIn : target ∈ nodes)
     (below : (nodeTree lower).Ancestor (some store.justifiedCheckpoint.root, none) start.toModel)
     (onPath : (nodeTree lower).Ancestor start.toModel target.toModel)
-    -- No viable node from the start to the target may be a payload decision of the previous slot.
+    -- No viable node from the start to the target is a payload decision of the previous slot.
     (noDecision : ∀ n ∈ nodes, (nodeTree lower).Ancestor start.toModel n.toModel →
       (nodeTree lower).Ancestor n.toModel target.toModel →
       store.isPreviousSlotPayloadDecision config n = .ok false)
@@ -1776,7 +1776,7 @@ theorem isViableLeaf_eq_true
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
     -- The voting source of the leaf is `source`.
     (sourceOk : store.getVotingSource config leaf = .ok source)
-    -- The justified epoch is genesis, or the source has it, or `epoch` is at most its epoch plus 2.
+    -- The justified epoch is genesis or the source's, or `epoch` is at most the source's plus 2.
     (justified : store.justifiedCheckpoint.epoch = GENESIS_EPOCH ∨
       source.epoch = store.justifiedCheckpoint.epoch ∨ epoch.toNat ≤ source.epoch.toNat + 2)
     -- The finalized epoch is genesis, or the chain of the leaf has the finalized block there.

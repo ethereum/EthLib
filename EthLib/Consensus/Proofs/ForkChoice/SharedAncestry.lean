@@ -214,11 +214,10 @@ theorem getAncestor_transport_or_collision {node ancestor : ForkChoiceNode} {slo
     (walk : first.getAncestor node slot = .ok ancestor) :
     -- In the second store, the ancestor of the node at `slot` is also `ancestor`.
     second.getAncestor node slot = .ok ancestor ∨
-      -- Or the search over the list names a collision between the two stores.
+      -- Or the search names a collision, at a root of two different blocks for reachable stores.
       ∃ collision, findBlockCollision first second roots = some collision := by
   by_cases none : findBlockCollision first second roots = none
   · exact .inl (getAncestor_of_agree (agree_of_findBlockCollision_none none cover known) walk)
-  -- For reachable stores, the root it names is the hash tree root of two different blocks.
   · exact .inr (Option.ne_none_iff_exists'.mp none)
 
 /-- Ancestry carries over to a store holding the ancestor and the walk, or a collision is found. -/

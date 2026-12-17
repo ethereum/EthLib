@@ -173,7 +173,7 @@ theorem onBlock_same_or_insert {config : Config} {checks : SignatureChecks}
       after.blocks = store.blocks.insert blockRoot signed.message ∧
       -- The store held a state `pre` for the parent root of the block.
       ∃ pre state, store.blockStates[signed.message.parentRoot]? = some pre ∧
-        -- The state transition of the block from `pre`, with its state root checked, gives `state`.
+        -- The transition of the block from `pre`, checking signature and state root, gives `state`.
         stateTransition config checks sources.engine pre signed true = .ok state ∧
         -- The states of `after` add that state at that root.
         after.blockStates = store.blockStates.insert blockRoot state := by
@@ -601,7 +601,7 @@ private theorem bidParentHash_of_stateTransition
           (parent.body.signedExecutionPayloadBid gloas).message.blockHash ∨
         (pre.latestExecutionPayloadBid gloas).blockHash =
           (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
-    -- The state transition of the block from `pre`, with its state root checked, gives `state`.
+    -- The transition of the block from `pre`, checking signature and state root, gives `state`.
     (transition : stateTransition config checks engine pre signed true = .ok state) :
     -- The parent hash of the block's bid is the block hash of the parent's bid.
     (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =

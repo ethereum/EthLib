@@ -66,6 +66,7 @@ theorem stakeAgainst_eq_zero {lower : store.ParentsBelow} {root : Root}
   · exact notChain chain
   · exact notSubtree subtree
 
+-- Each known block with a known parent sits at a later slot than its parent.
 variable (lower : store.ParentsBelow)
 
 /-- A root in the subtree of a block that no held block builds on is the root of that block. -/
@@ -103,7 +104,7 @@ theorem ancestor_getHead_of_boost
     (light : store.stakeAgainst lower state root < score.toNat)
     -- The head of the store is `head`.
     (found : store.getHead config = .ok head) :
-    -- With each known block later than its known parent, the head is in the subtree of the block.
+    -- The head is in the subtree of the block.
     (blockTree lower).Ancestor (some root) (some head.root) := by
   -- The model boosts the block, with the proposer score as the stake of the boost.
   have boostedRoot : store.boostedRoot = some (some root) := by

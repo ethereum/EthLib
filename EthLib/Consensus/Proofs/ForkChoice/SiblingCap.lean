@@ -134,7 +134,7 @@ private theorem stake_le_of_active_of_reads {head : Root} {state : BeaconState p
   · exact Store.stake_le_computeCommitteeWeightBetweenSlots_of_reads weightOk
       fun v member => ⟨reads whole v member, active v member⟩
 
-/-- A vote under a child of a known parent is from a slot after the parent and before now. -/
+/-- A vote in the subtree of a child of a known parent is from after the parent and before now. -/
 theorem Store.slot_mem_range_of_voteOrigin
     -- Each known block with a known parent sits at a later slot than its parent.
     (lower : store.ParentsBelow)
@@ -259,7 +259,7 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
 
 /-- A supporter of a child of a root voted with an attestation that the store checked. -/
 theorem Store.ForwardReachableWith.exists_voteOrigin_of_mem_supporters {checks : SignatureChecks}
-    -- The store is built with one setting of the checks.
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     -- Each known block with a known parent sits at a later slot than its parent.
     {lower : store.ParentsBelow}
@@ -360,7 +360,7 @@ It needs no committee read or history of the store.
 -/
 theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Type}
     {T : BlockTree β} (G : View ℕ β T) {state : BeaconState preset fork}
-    -- Positions that fit 64 bits keep their value as validator indices.
+    -- Each position of the registry fits a 64-bit validator index.
     (indexable : state.RegistryIndexable) (boosted : Option β) (score : ℕ)
     {parent child sibling : β} {N window : Finset ValidatorIndex}
     -- The siblings are children of one node in any tree, with the votes of any view of it.
@@ -438,7 +438,7 @@ theorem Store.weight_add_weight_add_stake_le_stake_withBoost_of_isChild {β : Ty
 theorem Store.weight_add_weight_add_stake_le_stake_withBoost
     -- Each known block with a known parent sits at a later slot than its parent.
     (lower : store.ParentsBelow) {state : BeaconState preset fork}
-    -- Positions that fit 64 bits keep their value as validator indices.
+    -- Each position of the registry fits a 64-bit validator index.
     (indexable : state.RegistryIndexable)
     -- The nodes of the view, the boosted block and the score of the boost.
     (nodes : List ForkChoiceNode) (boosted : Option (Option Root)) (score : ℕ)

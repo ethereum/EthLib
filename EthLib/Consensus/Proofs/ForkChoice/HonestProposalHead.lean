@@ -186,7 +186,7 @@ theorem ProposalAt.contains_of_synchronous {Δ : ℕ}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k : ℕ}
-    -- The event `k` is at least the delay after the proposal.
+    -- After the first `k` events, the time is at least `Δ` past the time of the proposal.
     (late : time + Δ ≤ (e.world k).time)
     -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
@@ -494,7 +494,7 @@ theorem ProposalAt.held_of_synchronous {anchor : Store preset fork}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k₀ : ℕ}
-    -- The event `k₀` is at least the delay after the proposal.
+    -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     (arrived : time + Δ ≤ (e.world k₀).time)
     -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k₀).time ((e.world k₀).view u)
@@ -549,7 +549,7 @@ theorem ProposalAt.validateOnBlock_ok_of_synchronous {anchor : Store preset fork
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k : ℕ}
-    -- The event `k` is at least the delay after the proposal.
+    -- After the first `k` events, the time is at least `Δ` past the time of the proposal.
     (arrived : time + Δ ≤ (e.world k).time)
     -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
@@ -636,7 +636,7 @@ theorem ProposalAt.onBlock_ok_of_synchronous {anchor : Store preset fork}
     {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v slot time n signed)
     -- The block has the root `root`.
     {root : Root} (rooted : SszType.hashTreeRoot signed.message = .ok root) {k : ℕ}
-    -- The event `k` is at least the delay after the proposal.
+    -- After the first `k` events, the time is at least `Δ` past the time of the proposal.
     (arrived : time + Δ ≤ (e.world k).time)
     -- The receiver is up to date there.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
@@ -764,7 +764,7 @@ theorem getHead_eq_of_synchronous_proposal (before : fork < .glamsterdam)
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
     -- The attestation deadline is a time `due` into the slot, and it falls inside the slot.
     (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
-    -- The event `k₀` is at least the delay after the proposal.
+    -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
     -- It is before the attestations are due.
     (early : (e.world k₀).time < time + due.toNat)
@@ -880,7 +880,7 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
     -- The attestation deadline is a time `due` into the slot, and it falls inside the slot.
     (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
-    -- The event `k₀` is at least the delay after the proposal.
+    -- After the first `k₀` events, the time is at least `Δ` past the time of the proposal.
     {k₀ : ℕ} (arrived : time + Δ ≤ (e.world k₀).time)
     -- It is before the attestations are due.
     (early : (e.world k₀).time < time + due.toNat)

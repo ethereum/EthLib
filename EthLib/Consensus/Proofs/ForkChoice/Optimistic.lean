@@ -942,7 +942,7 @@ theorem LinkedBids.onInvalidPayload {block : BeaconBlock preset fork}
 
 /-- Before Gloas and without a boost, an invalid payload leaves the head of LMD-GHOST. -/
 theorem Linked.getHead_eq_ghost_of_onInvalidPayload
-    -- The configuration, the given parent root, the block and the latest valid hash.
+    -- The configuration, the parent root of the orphan blocks, the block and the latest valid hash.
     {config : Config} {orphanParent : Root}
     {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
     -- The store after the payload, the justified state, the viable nodes and the head.
@@ -972,7 +972,7 @@ theorem Linked.getHead_eq_ghost_of_onInvalidPayload
 
 /-- Before Gloas, an invalid payload leaves the head of LMD-GHOST with the boost. -/
 theorem Linked.getHead_eq_ghost_withBoost_of_onInvalidPayload
-    -- The configuration, the given parent root, the block and the latest valid hash.
+    -- The configuration, the parent root of the orphan blocks, the block and the latest valid hash.
     {config : Config}
     {orphanParent : Root} {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
     -- The store after the payload, the justified state, the viable nodes and the head.
@@ -996,7 +996,7 @@ theorem Linked.getHead_eq_ghost_withBoost_of_onInvalidPayload
       (Models.ForkChoice.boostStake (balanceAt state) (after.boostScore config))
       -- The view holds the viable nodes that stay, and the boost votes for the boosted block.
       ((view (linked.onInvalidPayload invalidated).parentsBelow nodes).withBoost after.boostedRoot)
-      -- A tie goes to the greater root, and the model starts at the justified block.
+      -- A tie goes to the greater root, and the model goes from the justified block to the head.
       rootValue (some after.justifiedCheckpoint.root) = some head.root :=
   Store.getHead_eq_ghost_withBoost _ before justifiedState tree found
 
@@ -1143,7 +1143,7 @@ theorem firstInvalidBlock_of_chain
     (names : marksLatestValid hash namedBlock = true)
     -- The root `first` is the root where the walk starts, or one of its ancestors.
     (descends : (blockTree lower).Ancestor (some first) (some root))
-    -- The hash names no known block from `first` down to the root where the walk starts.
+    -- The hash names no known block on the chain from `first` up to the root where the walk starts.
     (between : ∀ x block, store.blocks[x]? = some block →
       (blockTree lower).Ancestor (some first) (some x) →
       (blockTree lower).Ancestor (some x) (some root) → marksLatestValid hash block = false) :
@@ -1466,7 +1466,7 @@ theorem onInvalidPayload_of_chain
     (names : marksLatestValid hash namedBlock = true)
     -- The root `first` is the parent of the block, or one of its ancestors.
     (descends : (blockTree lower).Ancestor (some first) (some block.parentRoot))
-    -- The hash names no known block from `first` down to the parent of the block.
+    -- The hash names no known block on the chain from `first` up to the parent of the block.
     (between : ∀ x found, store.blocks[x]? = some found →
       (blockTree lower).Ancestor (some first) (some x) →
       (blockTree lower).Ancestor (some x) (some block.parentRoot) →

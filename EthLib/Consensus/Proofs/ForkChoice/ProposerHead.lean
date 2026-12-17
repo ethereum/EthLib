@@ -134,11 +134,11 @@ theorem isProposingOnTime_ok_iff {onTime : Bool} :
 theorem isParentStrong_ok_iff {root : Root} {strong : Bool} :
     -- The test answers `strong` exactly when the facts below hold.
     store.isParentStrong config root = .ok strong ↔
-      -- They name the justified state, the threshold, the block and the votes for its parent.
+      -- Some justified state, threshold, block and parent votes make the facts below hold.
       ∃ justified threshold block votes,
         -- The store holds the state `justified` of the justified checkpoint.
         store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
-        -- The threshold is the parent share of the weight of a committee in that state.
+        -- The threshold is `REORG_PARENT_WEIGHT_THRESHOLD` percent of a committee in that state.
         calculateCommitteeFraction justified config.REORG_PARENT_WEIGHT_THRESHOLD =
           .ok threshold ∧
         -- The root names the known block `block`.
@@ -486,7 +486,7 @@ theorem getProposerHead_eq {headNode : ForkChoiceNode} {slot : Slot}
     (parentFits : parent.slot.toNat + 1 < 2 ^ 64)
     -- The slot of the head plus one is less than 2^64.
     (headFits : head.slot.toNat + 1 < 2 ^ 64)
-    -- Whether the head is weak, its equivocating voters counted, is `weak`.
+    -- Whether the head is weak, with the equivocators of its committees counted, is `weak`.
     (weakFound : store.isHeadWeak config headNode.root = .ok weak)
     -- Whether the parent is strong is `strong`.
     (strongFound : store.isParentStrong config headNode.root = .ok strong)
@@ -494,17 +494,17 @@ theorem getProposerHead_eq {headNode : ForkChoiceNode} {slot : Slot}
     (equivocationFound : store.isProposerEquivocation headNode.root = .ok equivocation) :
     -- The proposer answers with the node below.
     store.getProposerHead config headNode slot = .ok
-      -- First case: the head is late, and the shuffling, FFG, finality and clock tests pass.
+      -- Either the head is late, and the shuffling, FFG, finality and clock tests pass.
       (if (late ∧ shuffling ∧ competitive ∧ recent ∧ onTime ∧
             -- The parent is one slot before the head, and the head one slot before `slot`.
             (parent.slot.toNat + 1 = head.slot.toNat ∧ head.slot.toNat + 1 = slot.toNat) ∧
             -- The head is weak and the parent strong.
             weak ∧ strong) ∨
-          -- Second case: the head is weak, one slot before `slot`, and its proposer equivocated.
+          -- Or the head is weak, one slot before `slot`, and its proposer equivocated.
           (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
-        -- In either case, it is the parent, with the payload status that the head builds on.
+        -- Then the choice is the parent, with the payload status that the head builds on.
         then ⟨head.parentRoot, parentPayloadStatus head parent⟩
-        -- Otherwise it is the head.
+        -- Otherwise the choice is the head.
         else headNode) :=
   getProposerHead_ok_iff.mpr ⟨unboosted, head, parent, late, shuffling, competitive,
     recent, onTime, weak, strong, equivocation, headKnown, parentKnown, lateFound, shufflingFound,
