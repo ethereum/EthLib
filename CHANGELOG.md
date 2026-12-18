@@ -5432,6 +5432,7 @@ Not yet released.
   `frameSignatureHash_of_validate` (new) gives the canonical hash of a valid transaction.
   `FrameTxEnv.size_resolvedClaim` (new) shows that resolution keeps the length of a claim that the data holds.
   The hash vectors follow EIP-8141 at e20631d9, and their 40-byte hashes check the signature hash of the Python tests.
+
 - In Lean and Python on the PQ branch, a Heze validator PQ registration request whose first 32 bytes of data are zero is a consolidation, as EIP-8483 for devnet-1 specifies ([#6708](https://github.com/ethereum/EthLib/pull/6708), closes [#6689](https://github.com/ethereum/EthLib/issues/6689)).
   Its last 48 bytes name the target, another validator, active at the current epoch, that has registered for itself.
   Its sweep threshold must be zero, and the validator then registers zero data with that target.
