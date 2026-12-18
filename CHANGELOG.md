@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the proofs about the errors of a step share one walk of its dispatch ([#6732](https://github.com/ethereum/EthLib/pull/6732), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  Both new lemmas take a property of errors that every error not aborting the run meets.
+  `errorsMeet_instruction` (new, `Execution/Proofs/Evm/Interpreter.lean`) shows that, with a lawful gas meter, an instruction meets it when the instructions of the environment, of another account, of storage and SELFDESTRUCT do.
+  `errorsMeet_step` (new, same file) shows that a step meets it when each instruction and each message instruction that the step may run does.
+  The proofs in `Execution/Proofs/Evm/Call/MissingCode.lean`, `StateAborts.lean` and `StateErrors.lean` read the two lemmas in place of three walks of the dispatch.
+  No existing statement changes.
+
 - In Lean, the ere writer succeeds exactly when the first number is below `2^64`, each typed proof object is below `2^64 - 10` bytes and each record, the index included, has fewer than `2^32` bytes of data ([#6667](https://github.com/ethereum/EthLib/pull/6667)).
   `encodeEre_ok_iff` (new, `Execution/Proofs/History/EreWrite.lean`) states it for the runs of records that the writer makes, as `encodeEra1_ok_iff` does for era1 files.
   `ereRuns_ok_iff` (new, same file) states that the writer makes those runs exactly when each typed proof object is below `2^64 - 10` bytes, so that RLP can encode it.
