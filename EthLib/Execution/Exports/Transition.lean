@@ -155,14 +155,18 @@ The fields are in the order of the header, from the beneficiary to the slot numb
 def genesisExport (args : PyValue) : Result PyValue :=
   pyExport genesisOf args
 
-/-- The accounts of both PQ registration contracts of EIP-8483, as RLP state entries.
+/-- The accounts of the contracts of EIP-8483, as RLP state entries.
 
-They are the accounts that hegota-devnet-0 adds to its genesis allocation. -/
+They are the leanXMSS verifier and both PQ registration contracts.
+
+genesis-generator#359, still open, adds them to the genesis allocation of hegota-devnet-1. -/
 def pqRegistrationPredeploysOf : Result ByteArray :=
   -- The state holds the code of each account, so no state error can occur.
   accountsBytes (PqRegistrationPredeploys.installAll ⟨∅, ∅, ∅⟩)
 
-/-- The accounts of both PQ registration contracts of EIP-8483, as RLP state entries.
+/-- The accounts of the contracts of EIP-8483, as RLP state entries.
+
+They are the leanXMSS verifier and both PQ registration contracts.
 
 It takes no argument. -/
 @[export eth_pq_registration_predeploys]

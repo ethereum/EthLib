@@ -5421,6 +5421,20 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the contracts of EIP-8483 follow hegota-devnet-1 ([#6714](https://github.com/ethereum/EthLib/pull/6714), closes [#6692](https://github.com/ethereum/EthLib/issues/6692)).
+  The runtime code of both PQ registration contracts comes from [sys-asm at 38c6ece0](https://github.com/ethereum/sys-asm/tree/38c6ece09e771256d8b7d6bef545c100f5d2a792/bytecode), as EIP-8483 still gives an older code and [EIPs#12962](https://github.com/ethereum/EIPs/pull/12962) is open.
+  The contract of validators has 570 bytes instead of 1,297, and the contract of builders 504 instead of 1,275.
+  Each calls a standalone leanXMSS verifier of 908 bytes with STATICCALL.
+  `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0x8874C93c00294137fc7f76089058d1cdf40A8483`, `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` is `0xB02e5E352e1aBbD14eBB6968110CAc90270b8483` and `LEANXMSS_VERIFIER_ADDRESS` (new) is `0x0435CdB9d078c10dD7bf49838f916C1A260c8483`, the EIP-7997 addresses of sys-asm (`Execution/SystemContracts.lean`).
+  `PqRegistrationPredeploys.installAll` adds the verifier too.
+  `install` leaves no storage, since the constructors no longer write the excess: slot 0 is the inhibitor, and 0 keeps the queue open.
+  `EXCESS_PQ_REGISTRATION_REQUESTS_STORAGE_SLOT` and `EXCESS_PRE_FORK` are removed; `LEANXMSS_VERIFIER_CODE` (new) holds the verifier.
+  The sizes are literals for the 40-byte key and 2,264-byte signature of lean-xmss, since EthLib's leanXMSS still comes from leanVM.
+  A validator has 80 bytes of PQ data, an input of 130 bytes, a request of 2,394 bytes and a record of 150 bytes; a builder has 88, 2,352 and 108 bytes.
+  `VALIDATOR_PQ_CONSOLIDATION_REQUEST_SIZE` (new) is the 128-byte consolidation.
+  The export `eth_pq_registration_predeploys` returns three accounts.
+  The Python tests run a signed proof of possession from sys-asm through the installed contracts, and a consolidation without one.
+
 - In Lean and Python on the PQ branch, the signature hash of an EIP-8141 frame transaction is SHAKE256 with 40 bytes of output, and the canonical hash is its first 32 bytes, in place of Keccak-256 ([#6706](https://github.com/ethereum/EthLib/pull/6706), closes [#6686](https://github.com/ethereum/EthLib/issues/6686), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   A zero message of 40 bytes in a claim now resolves to all 40 bytes of that hash.
   The transaction hash binds the 32-byte hash, so every frame transaction hash changes.

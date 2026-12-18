@@ -154,7 +154,7 @@ def genesis_block(
 
 
 def pq_registration_predeploys() -> bytes:
-    """The accounts of both PQ registration contracts of EIP-8483, as RLP state entries."""
+    """The accounts of the contracts of EIP-8483, as RLP state entries."""
     return _native.pq_registration_predeploys()
 
 

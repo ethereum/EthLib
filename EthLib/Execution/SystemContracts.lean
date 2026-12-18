@@ -2,7 +2,6 @@ module
 
 public import EthLib.Base.Address
 public import EthLib.Base.Fork
-public import EthLib.Cryptography.Xmss.Types
 
 /-!
 # `Execution.SystemContracts`
@@ -28,7 +27,7 @@ Each EIP gives its contracts, and each but EIP-8483 gives their addresses:
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#constants
 [eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#constants
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#specification
-[eip-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#execution-layer
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#execution-layer
 -/
 
 @[expose] public section
@@ -58,31 +57,33 @@ def BUILDER_EXIT_REQUEST_TYPE : UInt8 := 4
 
 [EIP-8483] gives `0x05` provisionally, the value of the consensus layer at Heze.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#execution-layer -/
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#execution-layer -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : UInt8 := 5
 
 /-- The type of the PQ registration requests of builders, from EIP-8483, from Hegotá.
 
 [EIP-8483] gives `0x06` provisionally, the value of the consensus layer at Heze.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#execution-layer -/
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#execution-layer -/
 def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : UInt8 := 6
 
 /-! ## The queues of EIP-8483
 
 Each PQ registration contract keeps a queue of records in its storage.
 
-A request carries a key, PQ data and a leanXMSS proof of possession.
+A registration carries a key, PQ data and a leanXMSS proof of possession.
 
-The contract queues the caller, the BLS key and the PQ data, and drops the proof.
+The contract queues the caller, the BLS key, the PQ data and, for a validator, a sweep threshold.
 
-A system call at the end of a block takes at most 1024 records from the queue.
+It drops the proof.
 
-Only the leanXMSS key size and the leanXMSS signature size can change the sizes.
+A consolidation of a validator carries a key and PQ data, no proof, and queues a zero threshold.
 
-[EIP-8483] gives the queues, with the sizes of the 144-bit leanXMSS.
+[EIP-8483] gives the queues, with a 40-byte leanXMSS key and a 2264-byte leanXMSS signature.
 
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#execution-layer
+The leanXMSS of EthLib still comes from leanVM, with other sizes, so the sizes here are literals.
+
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#pq-registration-request-contract
 -/
 
 /-- The most records that a block takes from the queue of validators, 1024, by EIP-8483. -/
@@ -91,27 +92,38 @@ def MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 /-- The most records that a block takes from the queue of builders, 1024, by EIP-8483. -/
 def MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK : Nat := 1024
 
-/-- The bytes of the PQ data of a validator in the predeploy, 72: a leanXMSS key, then 36 bytes. -/
-def VALIDATOR_PQ_DATA_SIZE : Nat := Cryptography.Xmss.XMSS_PUBKEY_SIZE + 36
+/-- The bytes of the PQ data of a validator, 80: a leanXMSS key, then 40 bytes. -/
+def VALIDATOR_PQ_DATA_SIZE : Nat :=
+  -- A 40-byte leanXMSS key, `P ‖ root`, then 40 bytes that EIP-8483 leaves to a later fork.
+  40 + 40
 
-/-- The bytes of the input of a validator registration: a BLS key, then the PQ data. -/
-def VALIDATOR_PQ_REGISTRATION_INPUT_SIZE : Nat := 48 + VALIDATOR_PQ_DATA_SIZE
+/-- The bytes of the input of a validator registration, 130.
 
-/-- The bytes of the input of a builder registration: a BLS key, then a leanXMSS key. -/
-def BUILDER_PQ_REGISTRATION_INPUT_SIZE : Nat := 48 + Cryptography.Xmss.XMSS_PUBKEY_SIZE
+It holds a BLS key, the PQ data, then a 2-byte sweep threshold. -/
+def VALIDATOR_PQ_REGISTRATION_INPUT_SIZE : Nat := 48 + VALIDATOR_PQ_DATA_SIZE + 2
 
-/-- The bytes of a validator registration request: the input, then a leanXMSS signature. -/
+/-- The bytes of a consolidation of a validator, 128: a BLS key, then the PQ data. -/
+def VALIDATOR_PQ_CONSOLIDATION_REQUEST_SIZE : Nat := 48 + VALIDATOR_PQ_DATA_SIZE
+
+/-- The bytes of the input of a builder registration, 88: a BLS key, then a leanXMSS key. -/
+def BUILDER_PQ_REGISTRATION_INPUT_SIZE : Nat :=
+  -- The 40-byte key is `P ‖ root`, as for a validator.
+  48 + 40
+
+/-- The bytes of a validator registration, 2394: the input, then a leanXMSS signature. -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_SIZE : Nat :=
-  VALIDATOR_PQ_REGISTRATION_INPUT_SIZE + Cryptography.Xmss.XMSS_SIGNATURE_SIZE.toNat
+  -- The 2264-byte signature: a 4-byte leaf index, 20-byte randomness, 80 chains, 32 siblings.
+  VALIDATOR_PQ_REGISTRATION_INPUT_SIZE + 2264
 
-/-- The bytes of a builder registration request: the input, then a leanXMSS signature. -/
+/-- The bytes of a builder registration, 2352: the input, then a leanXMSS signature. -/
 def BUILDER_PQ_REGISTRATION_REQUEST_SIZE : Nat :=
-  BUILDER_PQ_REGISTRATION_INPUT_SIZE + Cryptography.Xmss.XMSS_SIGNATURE_SIZE.toNat
+  -- The same 2264-byte signature as for a validator.
+  BUILDER_PQ_REGISTRATION_INPUT_SIZE + 2264
 
-/-- The bytes of a validator record: the 20-byte caller, then the input. -/
+/-- The bytes of a validator record, 150: the 20-byte caller, then the input. -/
 def VALIDATOR_PQ_REGISTRATION_RECORD_SIZE : Nat := 20 + VALIDATOR_PQ_REGISTRATION_INPUT_SIZE
 
-/-- The bytes of a builder record: the 20-byte caller, then the input. -/
+/-- The bytes of a builder record, 108: the 20-byte caller, then the input. -/
 def BUILDER_PQ_REGISTRATION_RECORD_SIZE : Nat := 20 + BUILDER_PQ_REGISTRATION_INPUT_SIZE
 
 /-! ## Addresses -/
@@ -140,31 +152,41 @@ def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   toAddressMasked (BitVec.ofNat 256 0x000064D678505ad48F8cCb093BC65613800E8282)
 
-/-- The PQ registration contract of validators of EIP-8483, where hegota-devnet-0 installs it.
+/-- The PQ registration contract of validators of EIP-8483, at its EIP-7997 address in sys-asm.
 
-EIP-8483 leaves it open, and the [genesis generator][yaml] of [hegota-devnet-0][devnet] sets it.
+EIP-8483 leaves it open.
 
-[genesis-generator#358][gen] and [dora#968][dora] propose an address ending in 8483.
+[sys-asm][salt] deploys the contract through the factory of EIP-7997, with salt 20016546.
 
-[yaml]: https://github.com/ethpandaops/ethereum-genesis-generator/blob/v6.2.13/apps/el-gen/system-contracts.yaml
-[devnet]: https://notes.ethereum.org/@ethpandaops/hegota-devnet-0
-[gen]: https://github.com/ethpandaops/ethereum-genesis-generator/pull/358
-[dora]: https://github.com/ethpandaops/dora/pull/968 -/
+[EIPs#12962][pr], still open, would put this address in the EIP.
+
+[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol
+[pr]: https://github.com/ethereum/EIPs/pull/12962 -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x0000A087e18201ADFAb5f03b33Cb571F7E158344)
+  toAddressMasked (BitVec.ofNat 256 0x8874C93c00294137fc7f76089058d1cdf40A8483)
 
-/-- The PQ registration contract of builders of EIP-8483, where hegota-devnet-0 installs it.
+/-- The PQ registration contract of builders of EIP-8483, at its EIP-7997 address in sys-asm.
 
-EIP-8483 leaves it open, and the [genesis generator][yaml] of [hegota-devnet-0][devnet] sets it.
+EIP-8483 leaves it open.
 
-[genesis-generator#358][gen] and [dora#968][dora] propose an address ending in 8483.
+[sys-asm][salt] deploys the contract through the factory of EIP-7997, with salt 11116990.
 
-[yaml]: https://github.com/ethpandaops/ethereum-genesis-generator/blob/v6.2.13/apps/el-gen/system-contracts.yaml
-[devnet]: https://notes.ethereum.org/@ethpandaops/hegota-devnet-0
-[gen]: https://github.com/ethpandaops/ethereum-genesis-generator/pull/358
-[dora]: https://github.com/ethpandaops/dora/pull/968 -/
+[EIPs#12962][pr], still open, would put this address in the EIP.
+
+[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol
+[pr]: https://github.com/ethereum/EIPs/pull/12962 -/
 def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0x00001d225e8c1148b8f9C412a514727f9808ee20)
+  toAddressMasked (BitVec.ofNat 256 0xB02e5E352e1aBbD14eBB6968110CAc90270b8483)
+
+/-- The leanXMSS verifier that both PQ registration contracts of EIP-8483 call.
+
+[sys-asm][salt] deploys it through the factory of EIP-7997, with salt 5845599.
+
+It is no system contract: no block calls it.
+
+[salt]: https://github.com/ethereum/sys-asm/blob/38c6ece09e771256d8b7d6bef545c100f5d2a792/test/PQRegistration.t.sol -/
+def LEANXMSS_VERIFIER_ADDRESS : Address :=
+  toAddressMasked (BitVec.ofNat 256 0x0435CdB9d078c10dD7bf49838f916C1A260c8483)
 
 /-! ## The system contracts -/
 
@@ -235,7 +257,7 @@ The request contracts come by ascending request type, as [EIP-7685][eip-7685] or
 
 [EIP-7773][eip-7773] schedules the builder contracts of EIP-8282 for Glamsterdam.
 
-hegota-devnet-0 schedules the PQ registration contracts of EIP-8483 for Hegotá.
+hegota-devnet-1 schedules the PQ registration contracts of EIP-8483 for Hegotá.
 
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
 [eip-7773]: https://github.com/ethereum/EIPs/blob/430e1563bfa9825a9b0d724d15a557196815e255/EIPS/eip-7773.md

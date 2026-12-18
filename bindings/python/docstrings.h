@@ -1605,7 +1605,7 @@
   "The genesis block at a fork, in RLP form."
 
 #define DOC_pq_registration_predeploys \
-  "The accounts of both PQ registration contracts of EIP-8483, as RLP state entries."
+  "The accounts of the contracts of EIP-8483, as RLP state entries."
 
 #define DOC_precompile_run \
   "Run the precompile at the address on the call data, with the gas given, at the fork named."
