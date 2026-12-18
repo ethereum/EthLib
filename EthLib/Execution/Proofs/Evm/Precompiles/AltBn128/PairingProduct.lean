@@ -189,7 +189,8 @@ theorem bytesToFp_toBE (x : Fp) : bytesToFp ((ByteOrder.toBE 32 x.val).toList) =
   simp [bytesToFp, ByteOrder.ofBE_toBE_of_lt (fp_lt_two_pow x), x.isLt]
 
 /-- The point `(0, 0)` is not on the twist, since `b2 ≠ 0`. -/
-theorem isOnCurve_point2_zero : (Point2.affine ⟨0, 0⟩ ⟨0, 0⟩).isOnCurve = false := by
+theorem isOnCurve_point2_zero :
+    (Point2.affine { c0 := 0, c1 := 0 } { c0 := 0, c1 := 0 }).isOnCurve = false := by
   rw [Bool.eq_false_iff]
   intro hon
   rw [Point2.isOnCurve_affine] at hon

@@ -195,10 +195,25 @@ The chain must start where the contract holds its code and its storage meets the
 
 No block on the way may output or set a code that collides with the code of the contract. -/
 theorem ring_of_reaches {chain chain' : BlockChain}
+    -- The chain reaches `chain'` by blocks from Cancun to BPO5 that keep apart from the code.
     (reaches : chain.Reaches (fun chain fork block => .dencun ≤ fork ∧ fork < .glamsterdam ∧
       BlockApart CODE chain block) chain')
-    (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
-    GoodAt HISTORY_STORAGE_ADDRESS CODE Ring (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
+    -- In the state of `chain`, with no writes, the contract holds its code and meets the ring.
+    (start : GoodAt HISTORY_STORAGE_ADDRESS CODE Ring
+      (.ofBlock
+        { preState := chain.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ })) :
+    -- In the state of `chain'`, with no writes, the contract holds its code and meets the ring.
+    GoodAt HISTORY_STORAGE_ADDRESS CODE Ring
+      (.ofBlock
+        { preState := chain'.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ }) :=
   reaches.goodAt codeHyp_CODE (fun _ _ _ h => h.1)
     (fun _ _ _ h _ => framesKeepCode codeHyp_CODE (Nat.le_trans (by decide) h.1))
     (fun _ _ _ h hg => absurd h.2.1 (Nat.not_lt.mpr hg)) (fun _ _ _ h => h.2.2) start

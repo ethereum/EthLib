@@ -269,7 +269,7 @@ def prepareProofM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) 
   -- EIP-1186: each proof starts with `RLP(c(I, 0))`, the root node.
   let (rootNode, tree) ← (proofTreeAuxM hash (longestPath obj + 1) obj 0).adapt .rlp
   let encoded ← ((encode (unencoded rootNode)).mapError .rlp : Except TrieError ByteArray)
-  return ⟨trie.secured, tree, encoded⟩
+  return { secured := trie.secured, tree, encodedRoot := encoded }
 
 /-- A trie ready for the proofs of its keys, with a plain hash. -/
 def prepareProof (hash : ByteArray → Hash32) (trie : Trie) : Except TrieError ProofTrie :=

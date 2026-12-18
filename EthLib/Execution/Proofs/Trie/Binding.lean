@@ -428,7 +428,7 @@ theorem verifyProof_sound (hash : ByteArray → Hash32) {trie : Trie} {key : Byt
 theorem verifyProof_sound_setPairs (hash : ByteArray → Hash32) (secured : Bool)
     (pairs : List (ByteArray × ByteArray)) :
     -- The trie sets the pairs in order: a later value wins, and an empty value removes its key.
-    let trie : Trie := ⟨secured, setPairs pairs⟩
+    let trie : Trie := { secured, data := setPairs pairs }
     -- The key, the root, the trie's own proof, another proof and the value that it gives.
     ∀ {key : ByteArray} {root' : Hash32} {honestProof proof : List ByteArray}
       {result : Option ByteArray},
@@ -538,9 +538,9 @@ theorem root_binding_setPairs (hash : ByteArray → Hash32) (secured : Bool)
     -- The two lists may repeat keys or remove them with empty values.
     (pairs₁ pairs₂ : List (ByteArray × ByteArray)) :
     -- The first trie sets the first list in order.
-    let trie₁ : Trie := ⟨secured, setPairs pairs₁⟩
+    let trie₁ : Trie := { secured, data := setPairs pairs₁ }
     -- The second trie sets the second list in order, and hashes its keys alike.
-    let trie₂ : Trie := ⟨secured, setPairs pairs₂⟩
+    let trie₂ : Trie := { secured, data := setPairs pairs₂ }
     -- The first trie has the root `root'`.
     ∀ {root' : Hash32}, root hash trie₁ = .ok root' →
       -- The second trie has the same root.
@@ -571,7 +571,7 @@ Otherwise the search over its keys returns two keys with one hash.
 The keys must be distinct. -/
 theorem root_secured_perm (hash : ByteArray → Hash32) {data data' : List (ByteArray × ByteArray)}
     (hperm : data.Perm data') (hkeys : (data.map Prod.fst).Nodup) :
-    root hash ⟨true, data⟩ = root hash ⟨true, data'⟩ ∨
+    root hash { secured := true, data } = root hash { secured := true, data := data' } ∨
       ∃ pair, findKeyCollision hash (data.map Prod.fst) = some pair ∧ IsCollision hash pair := by
   cases hfind : findKeyCollision hash (data.map Prod.fst) with
   | some pair => exact .inr ⟨pair, rfl, findKeyCollision_valid hash _ hfind⟩
@@ -593,7 +593,8 @@ When the two entry lists differ, the search then checks that key and all keys of
 def findSecuredCollision (hash : ByteArray → Hash32)
     (entries₁ entries₂ : List (ByteArray × ByteArray)) (key : ByteArray) :
     Option (ByteArray × ByteArray) :=
-  (findCollision hash ⟨true, entries₁⟩ ⟨true, entries₂⟩ key).or
+  (findCollision hash
+      { secured := true, data := entries₁ } { secured := true, data := entries₂ } key).or
     (if entries₁ = entries₂ then none
      else findKeyCollision hash (key :: entries₁.map Prod.fst ++ entries₂.map Prod.fst))
 
@@ -621,9 +622,9 @@ theorem root_binding_secured (hash : ByteArray → Hash32)
     -- The entries of the two secured tries, and their common root.
     {entries₁ entries₂ : List (ByteArray × ByteArray)} {root' : Hash32}
     -- The first secured trie has the root `root'`.
-    (hroot₁ : root hash ⟨true, entries₁⟩ = .ok root')
+    (hroot₁ : root hash { secured := true, data := entries₁ } = .ok root')
     -- The second secured trie has the same root.
-    (hroot₂ : root hash ⟨true, entries₂⟩ = .ok root')
+    (hroot₂ : root hash { secured := true, data := entries₂ } = .ok root')
     -- The keys of the first trie must be distinct.
     (hkeys₁ : (entries₁.map Prod.fst).Nodup)
     -- The keys of the second trie must be distinct.

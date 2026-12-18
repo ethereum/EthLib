@@ -221,7 +221,8 @@ def verifyRange (hash : ByteArray → Hash32) (root start : Hash32)
   -- With no proof, the entries must be the whole trie.
   if proof.isEmpty then
     -- The whole trie: the entries must build the root.
-    let trie : Trie := ⟨false, entries.map fun (key, value) => (⟨key.toArray⟩, value)⟩
+    let trie : Trie :=
+      { secured := false, data := entries.map fun (key, value) => (⟨key.toArray⟩, value) }
     match Trie.root hash trie with
     | .ok built => if built = root then return false else throw .mismatch
     | .error (.rlp error) => throw (.rlp error)

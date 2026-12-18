@@ -99,9 +99,15 @@ theorem runTransaction_unfold
         (settleGas env output.state sender tx gasLeft output.refund lifted).mapError .state
       let state ← (deleteAccounts fork state output).mapError .state
       -- It returns the state, the gas counts, the logs, the error, the output and the refund.
-      return ⟨state, gasUsed, blockGas, output.logs, output.simulatedLogs, output.error,
-        output.output, gasBeforeRefund,
-        refundOf fork (tx.gas.toNat - gasLeft) output.refund⟩) := by
+      return { state
+               gasUsed
+               blockGas
+               logs := output.logs
+               simulatedLogs := output.simulatedLogs
+               error := output.error
+               messageOutput := output.output
+               gasBeforeRefund
+               refund := refundOf fork (tx.gas.toNat - gasLeft) output.refund }) := by
   rw [runTransaction, runTransactionWith]
   simp only [liftExcept_except]
   rfl
@@ -193,23 +199,45 @@ theorem error_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
 
 /-- The output of a frame that fails keeps only its state, gas, earlier refund, error and output.
 -/
-theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter} (failed : evm.error.isSome = true)
+theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter}
+    -- The frame failed.
+    (failed : evm.error.isSome = true)
     (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    -- Its output has the earlier refund, no logs, no accounts to delete or touched, and the error.
     CallOutput.ofFrame evm refund touched =
-      ⟨evm.state, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas, refund, #[], #[], ∅, ∅,
-        evm.error, evm.output, GasMeter.stateGasUsed evm.gas⟩ := by
+      { state := evm.state
+        gasLeft := GasMeter.gasLeft evm.gas
+        reservoir := GasMeter.reservoir evm.gas
+        refund
+        logs := #[]
+        simulatedLogs := #[]
+        accountsToDelete := ∅
+        touchedAccounts := ∅
+        error := evm.error
+        output := evm.output
+        stateGasUsed := GasMeter.stateGasUsed evm.gas } := by
   simp only [CallOutput.ofFrame, failed, ↓reduceIte]
 
 /-- The output of a frame that succeeds adds its refund counter, cut at zero, and keeps its logs.
 
 It also keeps its accounts to delete, and takes the given touched accounts. -/
-theorem ofFrame_of_ok {fork : Fork} {evm : Evm fork Meter} (ok : evm.error = none)
+theorem ofFrame_of_ok {fork : Fork} {evm : Evm fork Meter}
+    -- The frame succeeded.
+    (ok : evm.error = none)
     (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    -- Its output adds the refund counter, keeps logs and accounts to delete, and takes `touched`.
     CallOutput.ofFrame evm refund touched =
-      ⟨evm.state, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas,
-        refund + evm.substate.refundCounter.toNat, evm.substate.logs, evm.substate.simulatedLogs,
-        evm.substate.accountsToDelete, touched, none, evm.output,
-        GasMeter.stateGasUsed evm.gas⟩ := by
+      { state := evm.state
+        gasLeft := GasMeter.gasLeft evm.gas
+        reservoir := GasMeter.reservoir evm.gas
+        refund := refund + evm.substate.refundCounter.toNat
+        logs := evm.substate.logs
+        simulatedLogs := evm.substate.simulatedLogs
+        accountsToDelete := evm.substate.accountsToDelete
+        touchedAccounts := touched
+        error := none
+        output := evm.output
+        stateGasUsed := GasMeter.stateGasUsed evm.gas } := by
   simp only [CallOutput.ofFrame, ok, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
 
 end EthLib.Execution.Transactions

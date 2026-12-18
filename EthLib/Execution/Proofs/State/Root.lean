@@ -31,7 +31,8 @@ open EthLib.Serialization.Rlp
 /-- The storage root, with a plain hash. -/
 theorem storageRoot_eq (hash : ByteArray → Hash32) (storage : Std.ExtTreeMap Bytes32 U256) :
     storageRoot hash storage =
-      (storageEntries storage).mapError .rlp >>= fun entries => root hash ⟨true, entries⟩ := by
+      (storageEntries storage).mapError .rlp >>= fun entries =>
+        root hash { secured := true, data := entries } := by
   simp only [storageRoot, storageRootM, ExceptT.run, exceptT_id_bind, exceptT_id_monadLift,
     except_bind_eq]
   rfl
@@ -52,7 +53,8 @@ theorem stateEntries_eq (hash : ByteArray → Hash32) (state : State) :
 /-- The state root, with a plain hash. -/
 theorem stateRoot_eq (hash : ByteArray → Hash32) (state : State) :
     stateRoot hash state =
-      stateEntries hash state >>= fun entries => root hash ⟨true, entries⟩ := by
+      stateEntries hash state >>= fun entries =>
+        root hash { secured := true, data := entries } := by
   simp only [stateRoot, stateRootM, stateEntries, ExceptT.run, exceptT_id_bind, except_bind_eq]
   rfl
 
@@ -83,7 +85,7 @@ theorem storageRoot_empty (hash : ByteArray → Hash32) :
 theorem stateRoot_empty (hash : ByteArray → Hash32)
     (storage : Std.ExtTreeMap Address (Std.ExtTreeMap Bytes32 U256))
     (code : Std.ExtTreeMap Hash32 ByteArray) :
-    stateRoot hash ⟨∅, storage, code⟩ = .ok (hash ⟨#[0x80]⟩) := by
+    stateRoot hash { accounts := ∅, storage, code } = .ok (hash ⟨#[0x80]⟩) := by
   simp [stateRoot_eq, stateEntries_eq, bind, Except.bind, pure, Except.pure]
   rfl
 
@@ -145,7 +147,7 @@ Otherwise the search over their keys returns two keys with one hash. -/
 theorem storageRoot_perm (hash : ByteArray → Hash32) {storage : Std.ExtTreeMap Bytes32 U256}
     {entries data : List (ByteArray × ByteArray)} (hentries : storageEntries storage = .ok entries)
     (hperm : entries.Perm data) :
-    storageRoot hash storage = root hash ⟨true, data⟩ ∨
+    storageRoot hash storage = root hash { secured := true, data } ∨
       ∃ pair, findKeyCollision hash (entries.map Prod.fst) = some pair ∧ IsCollision hash pair := by
   have hroot : storageRoot hash storage = root hash ⟨true, entries⟩ := by
     simp [storageRoot_eq, hentries, Except.mapError, bind, Except.bind]
@@ -158,7 +160,7 @@ Otherwise the search over their keys returns two keys with one hash. -/
 theorem stateRoot_perm (hash : ByteArray → Hash32) {state : State}
     {entries data : List (ByteArray × ByteArray)} (hentries : stateEntries hash state = .ok entries)
     (hperm : entries.Perm data) :
-    stateRoot hash state = root hash ⟨true, data⟩ ∨
+    stateRoot hash state = root hash { secured := true, data } ∨
       ∃ pair, findKeyCollision hash (entries.map Prod.fst) = some pair ∧ IsCollision hash pair := by
   have hroot : stateRoot hash state = root hash ⟨true, entries⟩ := by
     simp [stateRoot_eq, hentries, bind, Except.bind]
@@ -176,9 +178,9 @@ private theorem find_eq_of_findSecuredCollision (hash : ByteArray → Hash32)
     -- The keys of the second entry list are distinct.
     (hnodup₂ : (entries₂.map Prod.fst).Nodup)
     -- The secured trie of the first list has the root `root'`.
-    (hroot₁ : root hash ⟨true, entries₁⟩ = .ok root')
+    (hroot₁ : root hash { secured := true, data := entries₁ } = .ok root')
     -- The secured trie of the second list has the same root.
-    (hroot₂ : root hash ⟨true, entries₂⟩ = .ok root')
+    (hroot₂ : root hash { secured := true, data := entries₂ } = .ok root')
     -- The search for a collision at `key` in the two lists finds none.
     (hnone : findSecuredCollision hash entries₁ entries₂ key = none) :
     -- The two lists hold the same value, or none, under `key`.
@@ -196,7 +198,8 @@ private theorem find_eq_of_findSecuredCollision (hash : ByteArray → Hash32)
 theorem storageRoot_eq_ok_iff {hash : ByteArray → Hash32}
     {storage : Std.ExtTreeMap Bytes32 U256} {root' : Hash32} :
     storageRoot hash storage = .ok root' ↔
-      ∃ entries, storageEntries storage = .ok entries ∧ root hash ⟨true, entries⟩ = .ok root' := by
+      ∃ entries, storageEntries storage = .ok entries ∧
+          root hash { secured := true, data := entries } = .ok root' := by
   rw [storageRoot_eq]
   cases storageEntries storage <;> simp [Except.mapError, bind, Except.bind]
 
@@ -351,7 +354,8 @@ theorem storageRoot_binding (hash : ByteArray → Hash32)
 /-- A state has a root exactly when its entries have that root, as a secured trie. -/
 theorem stateRoot_eq_ok_iff {hash : ByteArray → Hash32} {state : State} {root' : Hash32} :
     stateRoot hash state = .ok root' ↔
-      ∃ entries, stateEntries hash state = .ok entries ∧ root hash ⟨true, entries⟩ = .ok root' := by
+      ∃ entries, stateEntries hash state = .ok entries ∧
+          root hash { secured := true, data := entries } = .ok root' := by
   rw [stateRoot_eq]
   cases stateEntries hash state <;> simp [bind, Except.bind]
 

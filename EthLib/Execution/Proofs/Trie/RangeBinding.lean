@@ -90,7 +90,8 @@ def rangeKeyProof (hash : ByteArray → Hash32) (root start : Hash32)
     (entries : List (Hash32 × ByteArray)) (proof : List ByteArray) (key : Hash32) :
     List ByteArray :=
   if proof.isEmpty then
-    let trie : Trie := ⟨false, entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value)⟩
+    let trie : Trie :=
+      { secured := false, data := entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value) }
     match getProof hash trie ⟨key.toArray⟩ with
     | .ok single => single
     | .error _ => []
@@ -144,7 +145,7 @@ theorem findRangeCollision_of_eq (hash : ByteArray → Hash32) {trie : Trie}
 theorem findRangeCollision_whole (hash : ByteArray → Hash32) (root start key : Hash32)
     (entries : List (Hash32 × ByteArray)) :
     findRangeCollision hash
-      ⟨false, entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value)⟩
+      { secured := false, data := entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value) }
       root start entries [] key = none := by
   simp only [findRangeCollision, rangeKeyProof, List.isEmpty_nil, ↓reduceIte]
   split
@@ -601,7 +602,7 @@ theorem verifyRange_sound
     -- Whether the check shows a key after the range, which the theorem does not say the trie holds.
     {more : Bool}
     -- The plain trie of `data`, whose keys are not hashed again, has the root `root'`.
-    (hroot : root hash ⟨false, data⟩ = .ok root')
+    (hroot : root hash { secured := false, data } = .ok root')
     -- The keys of the trie are distinct.
     (hkeys : (data.map Prod.fst).Nodup)
     -- The range check accepts the range.
@@ -614,10 +615,11 @@ theorem verifyRange_sound
     (hlast : more = false ∨ entries.getLast?.all fun last =>
       bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩) :
     -- The range gives the key the trie's value, so it holds exactly the trie's 32-byte keys there.
-    valueAt hash ⟨false, data⟩ ⟨key.toArray⟩ =
+    valueAt hash { secured := false, data } ⟨key.toArray⟩ =
         (entries.find? fun entry => entry.1 = key).map Prod.snd ∨
       -- Otherwise the search returns a pair from the two proofs of the key.
-      ∃ pair, findRangeCollision hash ⟨false, data⟩ root' start entries proof key = some pair ∧
+      ∃ pair, findRangeCollision hash { secured := false, data } root' start entries proof key =
+          some pair ∧
         -- That pair is a collision of the hash.
         IsCollision hash pair := by
   obtain ⟨honest, hhonest⟩ := getProof_ok hash hroot ⟨key.toArray⟩
@@ -639,7 +641,7 @@ theorem verifyRange_sound_secured
     -- Whether the range check shows a key after the range.
     {more : Bool}
     -- The secured trie of `data`, which stores each key under its hash, has the root `root'`.
-    (hroot : root hash ⟨true, data⟩ = .ok root')
+    (hroot : root hash { secured := true, data } = .ok root')
     -- The keys of the trie must be distinct.
     (hkeys : (data.map Prod.fst).Nodup)
     -- The range check accepts the range.
@@ -656,12 +658,12 @@ theorem verifyRange_sound_secured
         (entries.find? fun entry => entry.1 = key).map Prod.snd ∨
       -- Otherwise the range search returns a pair from the plain trie of the hashed keys.
       (∃ pair, findRangeCollision hash
-        ⟨false, data.map fun entry => (⟨(hash entry.1).toArray⟩, entry.2)⟩
+        { secured := false, data := data.map fun entry => (⟨(hash entry.1).toArray⟩, entry.2) }
         root' start entries proof key = some pair ∧
         -- That pair is a collision of the hash.
         IsCollision hash pair) ∨
       -- Or the trie has two keys with one hash, which the key search returns.
-      ∃ pair, findPathCollision hash ⟨true, data⟩ = some pair ∧
+      ∃ pair, findPathCollision hash { secured := true, data } = some pair ∧
         -- That pair is a collision of the hash.
         IsCollision hash pair := by
   cases hcollision : findPathCollision hash ⟨true, data⟩ with

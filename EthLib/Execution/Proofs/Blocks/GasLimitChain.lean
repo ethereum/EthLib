@@ -138,7 +138,11 @@ def GasLimitsFit (first : RecentBlock) :
           (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
           ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
             applyBody chain.config (blockEnvironment chain.config hashes block.header) block
-              ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
+              { preState := chain.state
+                accountWrites := ∅
+                storageWrites := ∅
+                codeWrites := ∅
+                storageClears := ∅ } = .ok output ∧
             -- Each receipt that its body gives has a cumulative gas below `2^64`.
             ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64)) ∧
       GasLimitsFit first (i + 1) (chain.addBlock block post) rest

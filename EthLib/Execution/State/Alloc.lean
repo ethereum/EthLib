@@ -37,12 +37,13 @@ def addAllocEntry (state : State) (entry : AllocEntry) : Except StateInputError 
   -- The code hash of an account is the Keccak-256 hash of its code.
   let codeHash := Cryptography.Hash.Keccak.keccak256 entry.code
   return {
-    accounts := state.accounts.insert entry.address ⟨entry.nonce, entry.balance, codeHash⟩
+    accounts := state.accounts.insert entry.address
+        { nonce := entry.nonce, balance := entry.balance, codeHash }
     storage := state.storage.insert entry.address (.ofList entry.storage)
     code := state.code.insert codeHash entry.code }
 
 /-- The state that a list of accounts holds, or an error for an address given twice. -/
 def ofAllocEntries (entries : List AllocEntry) : Except StateInputError State :=
-  entries.foldlM addAllocEntry ⟨∅, ∅, ∅⟩
+  entries.foldlM addAllocEntry { accounts := ∅, storage := ∅, code := ∅ }
 
 end EthLib.Execution.State

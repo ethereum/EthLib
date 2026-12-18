@@ -175,11 +175,11 @@ theorem callStepWithCharges_ok
         accessDelegation readTarget call.address (targetCost + valueCost + growth.cost) =
             .ok (callee, accessed) ∧
         -- The target access charge is its price and its coldness.
-        charge.targetAccess = ⟨targetCost, target.1⟩ ∧
+        charge.targetAccess = { cost := targetCost, cold := target.1 } ∧
         -- With a delegation, the delegate access charge is the price of its cold or warm access.
         charge.delegateAccess = (if callee.delegated then
           let cold := (accessAddress readTarget callee.codeAddress).1
-          some ⟨accountAccessCost fork cold, cold⟩
+          some { cost := accountAccessCost fork cold, cold }
           else none) ∧
         -- The value charge is the price of the value.
         charge.valueCost = valueCost ∧

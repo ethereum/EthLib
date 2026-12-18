@@ -68,7 +68,7 @@ theorem extendMemory_cons_zero (currentSize : Nat) (start : U256)
 /-- Nothing grows and nothing is paid when every range has size 0 or ends in the rounded memory. -/
 theorem extendMemory_eq_zero (currentSize : Nat) (extensions : List (U256 × U256))
     (h : ∀ p ∈ extensions, p.2 = 0 ∨ ceil32 (p.1.toNat + p.2.toNat) ≤ ceil32 currentSize) :
-    extendMemory currentSize extensions = ⟨0, 0⟩ := by
+    extendMemory currentSize extensions = { cost := 0, expandBy := 0 } := by
   induction extensions with
   | nil => rfl
   | cons p extensions ih =>
@@ -83,7 +83,8 @@ theorem extendMemory_eq_zero (currentSize : Nat) (extensions : List (U256 × U25
 
 /-- A range within memory grows nothing and costs nothing. -/
 theorem extendMemory_of_le {size : Nat} {start length : U256}
-    (h : start.toNat + length.toNat ≤ size) : extendMemory size [(start, length)] = ⟨0, 0⟩ :=
+    (h : start.toNat + length.toNat ≤ size) :
+    extendMemory size [(start, length)] = { cost := 0, expandBy := 0 } :=
   extendMemory_eq_zero size _ fun p hp => by
     rw [List.mem_singleton.mp hp]
     exact .inr (ceil32_le (ceil32_mod size) (Nat.le_trans h (le_ceil32 size)))

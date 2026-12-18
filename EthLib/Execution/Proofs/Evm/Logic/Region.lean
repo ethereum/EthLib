@@ -150,7 +150,7 @@ Memory grows in whole words, up to the greatest end of a range that an instructi
 
 /-- A range of no bytes grows nothing and costs nothing. -/
 theorem extendMemory_of_length_eq_zero (size : Nat) (start : U256) :
-    extendMemory size [(start, 0)] = ⟨0, 0⟩ :=
+    extendMemory size [(start, 0)] = { cost := 0, expandBy := 0 } :=
   extendMemory_cons_zero size start []
 
 /-- A range of some bytes past memory grows it to the rounded end of the range.
@@ -161,8 +161,8 @@ The growth costs the price of the new size minus the price of the old size. -/
 theorem extendMemory_of_lt {size : Nat} {start length : U256} (hmod : size % 32 = 0)
     (hz : length ≠ 0) (h : size < start.toNat + length.toNat) :
     extendMemory size [(start, length)] =
-      ⟨memoryGasCost (ceil32 (start.toNat + length.toNat)) - memoryGasCost size,
-        ceil32 (start.toNat + length.toNat) - size⟩ := by
+      { cost := memoryGasCost (ceil32 (start.toNat + length.toNat)) - memoryGasCost size
+        expandBy := ceil32 (start.toNat + length.toNat) - size } := by
   have hup := le_ceil32 (start.toNat + length.toNat)
   have hz' : ¬length = 0#256 := hz
   have grows : ¬ceil32 (start.toNat + length.toNat) ≤ size := by omega

@@ -29,7 +29,12 @@ def BlockState.NoncesFit (block : BlockState) : Prop :=
 
 /-- A block state with no writes is within the bound exactly when its state is. -/
 theorem BlockState.noncesFit_ofState_iff (state : State) :
-    BlockState.NoncesFit ⟨state, ∅, ∅, ∅, ∅⟩ ↔ state.NoncesFit := by
+    BlockState.NoncesFit
+        { preState := state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } ↔ state.NoncesFit := by
   have same : ∀ address, (TransactionState.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩).getAccountOptional
       address = state.getAccountOptional address := by
     intro address

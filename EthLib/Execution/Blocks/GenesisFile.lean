@@ -171,7 +171,7 @@ def readAccount (key : String) (account : Json) : Except Error AllocEntry := do
   -- Two strings such as `0x01` and `0x0001` can write the same key, which must come once.
   let keys : Std.ExtTreeMap Bytes32 U256 := .ofList storage
   if keys.size ≠ storage.length then throw (.invalid (field "storage") "a key is given twice")
-  return ⟨address, nonce, balance, code, storage⟩
+  return { address, nonce, balance, code, storage }
 
 /-- One account of the allocation, from its key and its value, which must be an object. -/
 def readAllocEntry : String × Json → Except Error AllocEntry

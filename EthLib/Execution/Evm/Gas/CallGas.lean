@@ -131,7 +131,7 @@ The price to send value is 9000 up to BPO5.
 def messageCallGas (fork : Fork) (value : U256) (gas gasLeft memoryCost extraGas : Nat)
     (stipend : Nat := CALL_STIPEND) : MessageCallGas :=
   messageCallGasUsing fork value gas gasLeft memoryCost extraGas stipend fun cost grant stipend =>
-    ⟨cost, grant + stipend⟩
+    { cost, subCall := grant + stipend }
 
 /-- The price to send value exceeds the stipend.
 
