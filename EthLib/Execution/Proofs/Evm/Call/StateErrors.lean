@@ -313,7 +313,7 @@ private theorem cls_messageInstruction [LawfulGasMeter Meter] {op : Op}
 private theorem cls_step [LawfulGasMeter Meter] (evm : Evm fork Meter) :
     Cls evm.message.currentTarget (evm.state.getAccountOptional evm.message.currentTarget)
       (Overflows evm) (step fork evm) :=
-  errorsMeet_step (fun _ h _ he => by cases he; cases h) (cls_instruction · evm)
+  errorsMeet_step (fun _ _ => nofun) (cls_instruction · evm)
     (cls_messageInstruction · evm)
 
 /-- A step fails with an error of the state only in three ways.

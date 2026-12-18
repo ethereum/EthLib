@@ -10,9 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the proofs about the errors of a step share one walk of its dispatch ([#6732](https://github.com/ethereum/EthLib/pull/6732), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
-  Both new lemmas take a property of errors that every error not aborting the run meets.
-  `errorsMeet_instruction` (new, `Execution/Proofs/Evm/Interpreter.lean`) shows that, with a lawful gas meter, an instruction meets it when the instructions of the environment, of another account, of storage and SELFDESTRUCT do.
-  `errorsMeet_step` (new, same file) shows that a step meets it when each instruction and each message instruction that the step may run does.
+  `errorsMeet_instruction` (new, `Execution/Proofs/Evm/Interpreter.lean`) shows that, with a lawful gas meter, an instruction meets a property of its errors.
+  Every error that does not abort the run must meet it, and so must the instructions of the environment, of another account, of storage and SELFDESTRUCT.
+  `errorsMeet_step` (new, same file) shows that a step meets a property of its errors when the error of a byte that is no opcode meets it.
+  Each instruction and each message instruction that the step may run must meet it too.
   The proofs in `Execution/Proofs/Evm/Call/MissingCode.lean`, `StateAborts.lean` and `StateErrors.lean` read the two lemmas in place of three walks of the dispatch.
   No existing statement changes.
 

@@ -303,7 +303,7 @@ private theorem noMiss_messageInstruction [LawfulGasMeter Meter] {op : Op}
 theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) (codeHash : Hash32) :
     step fork evm ≠ .error (.state (.missingCode codeHash)) :=
-  NoMiss.ne (errorsMeet_step (fun _ h c he => by cases he; cases h)
+  NoMiss.ne (errorsMeet_step (fun _ _ => nofun)
     (noMiss_instruction · available) (noMiss_messageInstruction · available)) codeHash
 
 /-! ## A run of a frame -/

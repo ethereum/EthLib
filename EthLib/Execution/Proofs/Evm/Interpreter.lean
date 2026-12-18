@@ -145,12 +145,12 @@ theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
 
 /-- A step meets a property of its errors when each instruction it may run meets it.
 
-The property holds of each error that halts only the frame, such as an invalid opcode.
+The property must also hold of the error of a byte that is no opcode.
 
 Every opcode of a fork has an instruction there, so no step fails for an unspecified opcode. -/
 theorem errorsMeet_step {P : EvmError → Prop}
-    -- Each error that halts only the frame meets the property.
-    (noAbort : ∀ e : EvmError, e.aborts = false → P e) {evm : Evm fork Meter}
+    -- The error of a byte that is no opcode meets the property.
+    (invalid : ∀ byte, P (.invalidOpcode byte)) {evm : Evm fork Meter}
     -- Each instruction that gives the next frame meets it at `evm`.
     (next : ∀ {op run}, instruction fork op = some run → ErrorsMeet P (run evm))
     -- So does each instruction that may send a message.
@@ -161,7 +161,7 @@ theorem errorsMeet_step {P : EvmError → Prop}
   · cases decoded : Op.ofByte fork evm.code[evm.pc] with
     | none =>
       rw [step_of_ofByte_eq_none inCode decoded]
-      exact ErrorsMeet.error (noAbort _ rfl)
+      exact ErrorsMeet.error (invalid _)
     | some op =>
       rcases step_of_ofByte_eq_some inCode decoded with ⟨run, hrun, h⟩ | ⟨run, -, hrun, h⟩
       · rw [h]

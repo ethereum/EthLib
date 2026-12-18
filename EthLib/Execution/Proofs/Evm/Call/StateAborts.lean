@@ -248,7 +248,7 @@ private theorem fine_messageInstruction [LawfulGasMeter Meter] {op : Op}
 private theorem fine_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) :
     Fine (step fork evm) :=
-  errorsMeet_step (fun e h => by cases e <;> first | trivial | cases h)
+  errorsMeet_step (fun _ => trivial)
     (fine_instruction · evm hwords) (fine_messageInstruction · hfit)
 
 /-- A step from a frame whose nonces fit aborts only with an error of the state.
