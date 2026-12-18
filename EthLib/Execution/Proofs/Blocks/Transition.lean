@@ -1289,7 +1289,7 @@ theorem length_transactions_lt_of_checkBlock {fork : Fork} {config : ChainConfig
     -- Each transaction takes at least 1 byte of that encoding.
     have hcount := (Serialization.Rlp.encode_list_size_gt _ ex hex).1
     simp only [Serialization.Rlp.Codec.toItem, List.length_map] at hcount
-    simp only [MAX_RLP_BLOCK_SIZE] at hle
+    simp only [MAX_RLP_BLOCK_SIZE, MAX_BLOCK_SIZE, SAFETY_MARGIN] at hle
     omega
 
 /-- From Fusaka, a block that passes its transition has fewer than `2^32 - 1` transactions.

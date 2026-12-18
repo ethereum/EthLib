@@ -43,11 +43,13 @@ Execution.Blocks.Header.fieldCount ·	bpo5	21
 Execution.Blocks.Header.fieldCount ·	glamsterdam	23
 Execution.Blocks.Header.fieldCount ·	hegota	23
 Execution.Blocks.INITIAL_BASE_FEE	-	1000000000
+Execution.Blocks.MAX_BLOCK_SIZE	-	10485760
 Execution.Blocks.MAX_EXTRA_DATA_BYTES	-	32
 Execution.Blocks.MAX_OMMERS	-	2
 Execution.Blocks.MAX_OMMER_DEPTH	-	6
 Execution.Blocks.MAX_RLP_BLOCK_SIZE	-	8388608
 Execution.Blocks.MINIMUM_DIFFICULTY	-	131072
+Execution.Blocks.SAFETY_MARGIN	-	2097152
 Execution.Blocks.SYSTEM_TRANSACTION_GAS	-	30000000
 Execution.Blocks.blockReward ·	frontier	5000000000000000000
 Execution.Blocks.blockReward ·	homestead	5000000000000000000
