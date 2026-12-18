@@ -413,11 +413,13 @@ theorem _root_.EthLib.Consensus.Run.slashed_evidence {x a : ForkedBeaconState pr
 
 /-- A block of the run that applied an attester slashing checked both of its attestations. -/
 theorem _root_.EthLib.Consensus.Run.attestationChecks_of_attesterSlashing
-    -- A run, and a signed block that is applied to the state `before` with no upgrade due.
+    -- A run, and a signed block of `fork` with the states `before` and `after`.
     {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {fork : Fork} {before after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the state `before`.
     {due : upgradeDue config ⟨fork, before⟩ = false}
+    -- The block, with its signature checked, applies to `before` and gives `after`.
     {applied : applySignedBlock config checks engine before signed true = .ok after}
     -- The step of that block is in the run.
     (member : run.Contains (.block engine signed due applied))
@@ -469,11 +471,13 @@ theorem _root_.EthLib.Consensus.Run.attestationChecks_of_attesterSlashing
 
 /-- A block of the run that applied a proposer slashing checked both of its headers. -/
 theorem _root_.EthLib.Consensus.Run.headerCheck_of_proposerSlashing
-    -- A run, and a signed block that is applied to the state `before` with no upgrade due.
+    -- A run, and a signed block of `fork` with the states `before` and `after`.
     {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {fork : Fork} {before after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at the state `before`.
     {due : upgradeDue config ⟨fork, before⟩ = false}
+    -- The block, with its signature checked, applies to `before` and gives `after`.
     {applied : applySignedBlock config checks engine before signed true = .ok after}
     -- The step of that block is in the run.
     (member : run.Contains (.block engine signed due applied))

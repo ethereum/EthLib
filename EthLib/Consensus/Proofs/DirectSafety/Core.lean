@@ -48,8 +48,9 @@ private theorem counted_recent
     (unique : PubkeysDistinct state)
     -- The state is more than one epoch past genesis.
     (later : GENESIS_EPOCH + 1 < getCurrentEpoch state)
-    -- The target is a checkpoint at the current epoch, or at the previous one.
+    -- The flag `current` selects the current epoch when true, and the previous epoch when false.
     (current : Bool) (target : Checkpoint)
+    -- The target is a checkpoint at the epoch that `current` selects.
     (targetEpoch : target.epoch =
       if current then getCurrentEpoch state else getPreviousEpoch state)
     -- The indices counted for the target epoch are `indices`.

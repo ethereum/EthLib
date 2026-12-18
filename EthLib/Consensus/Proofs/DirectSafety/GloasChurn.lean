@@ -375,8 +375,10 @@ theorem depositChurn_le_activationChurnFor_of_stages {checks : SignatureChecks}
     -- The states where the six stages start and end.
     (cached reset : BeaconState preset a.fork)
     {churn : Gwei}
-    -- The cached state has the validators and the slot of `a`.
-    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
+    -- The cached state has the validators of `a`.
+    (validators : cached.validators = a.state.validators)
+    -- The cached state has the slot of `a`.
+    (slot : cached.slot = a.state.slot)
     -- Six stages of the epoch lead from the cached state to `reset`.
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
@@ -413,8 +415,10 @@ theorem depositChurn_le_exitChurnFor_of_stages {checks : SignatureChecks}
     -- The states where the six stages start and end.
     (cached reset : BeaconState preset a.fork)
     {churn : Gwei}
-    -- The cached state has the validators and the slot of `a`.
-    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
+    -- The cached state has the validators of `a`.
+    (validators : cached.validators = a.state.validators)
+    -- The cached state has the slot of `a`.
+    (slot : cached.slot = a.state.slot)
     -- Six stages of the epoch lead from the cached state to `reset`.
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)

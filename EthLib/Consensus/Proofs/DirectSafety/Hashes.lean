@@ -505,8 +505,10 @@ theorem checkpoint_binding_cached {g a b before₁ after₁ before₂ after₂ :
     (ok₁ : advanceSlotAcross config checks before₁ = .ok after₁)
     -- A slot step from `before₂` to `after₂`.
     (ok₂ : advanceSlotAcross config checks before₂ = .ok after₂)
-    -- The left run contains the first step, and the right run the second.
-    (member₁ : left.Contains (.slot ok₁)) (member₂ : right.Contains (.slot ok₂))
+    -- The left run contains the first step.
+    (member₁ : left.Contains (.slot ok₁))
+    -- The right run contains the second step.
+    (member₂ : right.Contains (.slot ok₂))
     -- The states after caching the slot in each step.
     (cached₁ : BeaconState preset before₁.fork) (cached₂ : BeaconState preset before₂.fork)
     -- The first step caches its slot to `cached₁`.

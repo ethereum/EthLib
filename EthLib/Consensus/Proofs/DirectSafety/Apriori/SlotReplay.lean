@@ -191,11 +191,10 @@ private theorem selectedInputs_of_history
     ∃ calls : List (IndexedDepartureCall preset config),
     ∃ final consumed paidTags : List TaggedEntry,
     ∃ selected : List SelectedCharge, ∃ payments : List (Payment preset),
-      -- The tag replay from the initial tags ends at `final`.
-      --
-      -- Its fresh paid tags are `paidTags`, paid with `payments`.
+      -- The tag replay of the events from the initial tags ends at `final`.
       FreshPaymentCoverage (config := config) events
         (initialTags (x.state.pendingConsolidations electra).data.toList)
+        -- Its fresh paid tags are `paidTags`, paid with `payments`.
         final consumed paidTags payments calls ∧
       -- The consumed and final tags are distinct, and each fresh one points at its call.
       FreshTags (config := config) (consumed ++ final) calls ∧
@@ -282,8 +281,10 @@ private theorem epochInput_facts
     {s : BeaconState preset u.fork}
     -- A shared run from `g` to `x`, then a run from `x` to `u`.
     (shared : Run config checks g x) (pre : Run config checks x u)
-    -- The runs start at a genesis state, and the preset orders its effective-balance caps.
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The runs start at a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its effective-balance caps.
+    (caps : CapOrder preset)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- An epoch has at least two slots.
@@ -357,8 +358,8 @@ private theorem reservedReplay_slot_inside
     {eventPosition paymentPosition callPosition : Nat}
     -- The slot step takes `u` to `v`.
     (ok : advanceSlotAcross config checks u = .ok v)
-    -- Its balance events are `events`.
     {events : List (BalanceEvent preset)}
+    -- The balance events of the slot step are `events`.
     (replayed : (Step.slot ok).balanceEvents = .ok events)
     -- The next slot is not the first of an epoch.
     (nonlast : ∀ next, addChecked u.state.slot 1 = .ok next →
@@ -436,8 +437,10 @@ private theorem reservedReplay_slot_last
     {eventPosition paymentPosition callPosition : Nat}
     -- A shared run from `g` to `x`, then a run from `x` to `s`.
     (shared : Run config checks g x) (pre : Run config checks x ⟨fork, s⟩)
-    -- The runs start at a genesis state, and the preset orders its effective-balance caps.
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The runs start at a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its effective-balance caps.
+    (caps : CapOrder preset)
     -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The withdrawal delay is at least two epochs.
@@ -1233,26 +1236,32 @@ private theorem reservedReplay_run
         · obtain ⟨site, inside, read⟩ := sites' called new
           exact ⟨site, List.mem_append_right _ inside, read⟩
 
-/-- From Electra a block deposit keeps every validator and every balance.
-
-The amount waits in the pending deposits. -/
+/-- From Electra a block deposit keeps every validator and balance, or appends one validator. -/
 private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState preset fork}
-    (electra : .pectra ≤ fork) {before : fork < .hegota} {dep : Deposit}
-    (ok : processDeposit config checks before a dep = .ok b) (matched : BalancesMatch a) :
-    -- The slot, the pending consolidations and the consolidation churn are unchanged.
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Heze.
+    {before : fork < .hegota}
+    -- Take a deposit `dep` of the block.
+    {dep : Deposit}
+    -- Processing the deposit `dep` takes `a` to `b`.
+    (ok : processDeposit config checks before a dep = .ok b)
+    -- The registry and the balances of `a` have one entry for each validator.
+    (matched : BalancesMatch a) :
+    -- The slot, the pending consolidations and the consolidation epoch and balance to consume stay.
     b.slot = a.slot ∧
       b.pendingConsolidations electra = a.pendingConsolidations electra ∧
       b.earliestConsolidationEpoch electra = a.earliestConsolidationEpoch electra ∧
       b.consolidationBalanceToConsume electra = a.consolidationBalanceToConsume electra ∧
-      -- It changes no validator, or it appends one new validator.
+      -- Either every validator and every balance is unchanged.
       ((b.validators.data = a.validators.data ∧ b.balances.data = a.balances.data) ∨
-        -- The new validator has balance 0 and effective balance 0.
-        --
-        -- It has no activation, exit or withdrawal epoch.
+        -- Or one validator `w` is appended, with balance 0 and effective balance 0.
         ∃ w : Validator, b.validators.data = a.validators.data.push w ∧
           b.balances.data = a.balances.data.push 0 ∧ w.effectiveBalance = 0 ∧
+          -- The new validator is unslashed, with no activation, exit or withdrawal epoch.
           w.slashed = false ∧ w.activationEpoch = FAR_FUTURE_EPOCH ∧
           w.exitEpoch = FAR_FUTURE_EPOCH ∧ w.withdrawableEpoch = FAR_FUTURE_EPOCH) := by
+  -- The amount waits in the pending deposits, so no existing balance changes.
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok ok
   rcases applyDeposit_cases applied with rfl | ⟨_, middle, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
   -- A new key with an invalid signature: nothing but the deposit index changes.
@@ -1270,20 +1279,33 @@ private theorem processDeposit_electra_shape {fork : Fork} {a b : BeaconState pr
 
 /-- A block deposit from Electra replays as its recorded event, keeping the queue and ownership. -/
 theorem operationReplay_deposit {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork) {before : fork < .hegota}
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Heze.
+    {before : fork < .hegota}
+    -- A deposit `dep`, the states `a` and `b`, and the credit and the debit of its event.
     (dep : Deposit) (a b : BeaconState preset fork) (credit debit : Nat)
-    -- Its credit is 0: the amount waits in the pending deposits.
+    -- The credit and the debit are 0: from Electra the amount waits in the pending deposits.
     (_limits : (pure (if fork < .pectra then dep.data.amount.toNat else 0, 0) :
       Except TransitionError (Nat × Nat)) = .ok (credit, debit))
+    -- Processing the deposit `dep` takes `a` to `b`.
     (ok : processDeposit config checks before a dep = .ok b)
+    -- The credits of the deposit event from `a` to `b` are at most `credit`.
     (_bounded : (⟨.deposits, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩ : BalanceEvent preset).credits ≤
       credit) :
+    -- The deposit event from `a` to `b` replays the operation, with no call site.
     OperationReplay (config := config) (checks := checks) x high rounding electra a b
         [⟨.deposits, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩] [] ∧
+      -- The current epoch is unchanged.
       getCurrentEpoch b = getCurrentEpoch a ∧
+      -- Assume `a` has one balance per validator, each with exit epoch at most withdrawable epoch.
       (BalancesMatch a → ExitsOrdered a →
+        -- Assume the registry of `a` grew from that of `x`, keeping indices and assigned epochs.
         RegistryLifecycle x.state a →
+        -- Then `b` has one balance per validator, each with exit epoch at most withdrawable epoch.
         BalancesMatch b ∧ ExitsOrdered b ∧
+          -- The registry of `b` grew from that of `x`, keeping indices and assigned epochs.
           RegistryLifecycle x.state b) := by
   have step := frame_processDeposit ok
   have epoch : getCurrentEpoch b = getCurrentEpoch a := by
@@ -1480,11 +1502,11 @@ private theorem selected_capacity_of_run
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
     -- The state `x` is from Electra.
     (electra : .pectra ≤ x.fork)
-    -- Each selected charge reads its payment and its fresh paid tag.
     {selected : List SelectedCharge} {payments : List (Payment preset)} {tags : List TaggedEntry}
+    -- Each selected charge reads its payment and its fresh paid tag.
     (chosen : SelectedPayments selected payments tags)
-    -- The tag replay of the events from the initial tags pays the tags `tags` with `payments`.
     {final consumed : List TaggedEntry} {calls : List (IndexedDepartureCall preset config)}
+    -- The tag replay of the events from the initial tags pays the tags `tags` with `payments`.
     (fresh : FreshPaymentCoverage (config := config) events
       (initialTags (x.state.pendingConsolidations electra).data.toList)
       final consumed tags payments calls)
@@ -1607,6 +1629,7 @@ open Cryptography.Bls Uint64
 
 /-- The selected-release statement from the run's reserved replay. -/
 private theorem selectedReleaseProducer_of_run {gloas : Bool} {g x y : ForkedBeaconState preset}
+    -- Each block step keeps the reserved replay, through one replay of its operations.
     (block : BlockReplay (preset := preset) (config := config) (checks := checks))
     -- The deposit funding is taken as a hypothesis.
     (deposits : ∀ (shared : Run config checks g x) (tail : Run config checks x y) high,
@@ -1629,6 +1652,7 @@ private theorem selectedReleaseProducer_of_run {gloas : Bool} {g x y : ForkedBea
         final consumed tags payments calls →
       FreshTags (config := config) (consumed ++ final) calls →
         SelectedCapacityWith (config := config) gloas x high selected) :
+    -- The release of the selected payments holds on each supported branch from `x` to `y`.
     SelectedReleaseProducerWith (config := config) (checks := checks) (g := g) (x := x) (y := y)
       gloas := by
   intro shared tail high supported twoSlots events replayed electra selected payments tags actual
