@@ -122,8 +122,9 @@ private theorem mem_support_hashCalls
     -- The secret scalars, a list of calls, and a starting state of the oracle.
     (a : Fin n → Scalar)
     (l : List (BLSPubkey × ByteArray × BLSSignature)) (st : MultiState n Scalar ByteArray)
-    -- An outcome of the hash calls of the list in the game, from that state.
+    -- A list of answers and a final state of the oracle.
     {p : List ByteArray × MultiState n Scalar ByteArray}
+    -- They are an outcome of the hash calls of the list in the game, from that state.
     (hp : p ∈ support ((simulateQ (multiImpl g2 a) (simulateQ (multiEncodingImpl n)
       (hashCalls (n := n) l))).run st)) :
     -- It answers the encoded hash of the message of each call, read from the final table.
@@ -168,8 +169,7 @@ private theorem mem_support_hashCalls
   refine ⟨?_, h2, h4, h5⟩
   simp [h1, MultiState.tableHash]
 
-/-- When a listed call wins with the table's hash, the forger's pick is a listed call that wins.
--/
+/-- When a listed call wins with the table's hash, the forger's pick is a listed winner. -/
 private theorem TwoRunsOnlyAdversary.pickCall_wins
     -- The honest keys, the listed calls of each pair of runs, and two runs.
     {pks : Fin n → ByteArray}
@@ -178,8 +178,9 @@ private theorem TwoRunsOnlyAdversary.pickCall_wins
     {log : QueryLog (MultiSpec n ByteArray ByteArray)} {st : MultiState n Scalar ByteArray}
     -- The signing requests of the log are the signed list of the state.
     (hsig : MultiSpec.signRequests log = st.signed)
-    -- A listed call of the runs.
+    -- A call: a key, a message and a signature.
     {call : BLSPubkey × ByteArray × BLSSignature}
+    -- The call is listed for the runs.
     (hmem : call ∈ calls r)
     -- That call wins at the hash of its message in the table of the state.
     (hw : ({ r with call := call } : TwoRunsForgery preset).Wins pks st.signed
@@ -206,20 +207,20 @@ private theorem TwoRunsOnlyAdversary.pickCall_wins
 
 /-! ## The bound -/
 
-/-- **With the random oracle, the single check rarely accepts an unsigned header call of two runs.**
-
-Within `q` hash calls and `H` listed calls, the bound is `n * (q + H + 1)` co-CDH advantages. -/
+/-- **The single check rarely accepts an unsigned header call of two runs with a call list.** -/
 theorem twoRunsFailProbability_le_coCdhAdvantage [NeZero n]
     (adversary : TwoRunsOnlyAdversary preset n)
     (calls : TwoRuns preset → List (BLSPubkey × ByteArray × BLSSignature))
-    -- The list of each pair of runs the forger can output holds every header call of the runs.
-    --
-    -- The list that replays the blocks of the runs is such a list.
+    -- Each output's list holds every header call of its runs, as the replay of its blocks does.
     (hcalls : ∀ a, ∀ z ∈ support (adversary.runAt a), ∀ call ∈ z.1.headerCalls, call ∈ calls z.1)
-    {q H : ℕ} (hq : TwoRunsOnlyHashCallBound adversary q)
+    {q H : ℕ}
+    -- Each run of the forger makes at most `q` hash calls.
+    (hq : TwoRunsOnlyHashCallBound adversary q)
     -- The list has at most `H` calls; each costs one hash call, and the game makes one more.
     (hH : ∀ a, ∀ z ∈ support (adversary.runAt a), (calls z.1).length ≤ H) :
+    -- The chance that the single check accepts an unsigned header call is at most this bound.
     twoRunsFailProbability adversary calls ≤
+      -- It is `n` times `q + H + 1` times the co-CDH advantage of the reduction.
       n * ((q + H + 1 : ℕ) * coCdhAdvantage Scalar g1 g2
         (reduction (F := Scalar) g2
           ((adversary.withCalls calls).toMulti.toGroup.guess Scalar g1) (q + H + 1))) := by
@@ -321,18 +322,18 @@ theorem TwoRuns.mem_headerCallList (r : TwoRuns preset)
     call ∈ r.headerCallList :=
   r.mem_stepList _ (member.imp Run.mem_headerCallList Run.mem_headerCallList)
 
-/-- **With the random oracle, the single check rarely accepts an unsigned header call of two runs.**
-
-The shared, left and right runs hold at most `B` blocks in all.
-
-The list has at most two calls for each proposer slashing that a block of the runs may hold. -/
+/-- **The check rarely accepts an unsigned header call of two runs with at most `B` blocks.** -/
 theorem twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
     (adversary : TwoRunsOnlyAdversary preset n)
-    {q B : ℕ} (hq : TwoRunsOnlyHashCallBound adversary q)
+    {q B : ℕ}
+    -- Each run of the forger makes at most `q` hash calls.
+    (hq : TwoRunsOnlyHashCallBound adversary q)
     -- Assume that the shared, left and right runs of each output hold at most `B` blocks in all.
     (hB : ∀ a, ∀ z ∈ support (adversary.runAt a),
       z.1.shared.blockCount + z.1.left.blockCount + z.1.right.blockCount ≤ B) :
+    -- The chance that the single check accepts an unsigned header call is at most this bound.
     twoRunsFailProbability adversary (·.headerCallList) ≤
+      -- It is `n * (q + B * (2 * p) + 1)` co-CDH advantages, `p` the proposer slashing cap.
       n * ((q + B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) + 1 : ℕ) *
         coCdhAdvantage Scalar g1 g2
           (reduction (F := Scalar) g2
@@ -340,7 +341,7 @@ theorem twoRunsFailProbability_le_coCdhAdvantage_of_blockCount_le [NeZero n]
             (q + B * (2 * preset.MAX_PROPOSER_SLASHINGS.toNat) + 1))) := by
   refine twoRunsFailProbability_le_coCdhAdvantage adversary _
     (fun _ z _ _ member => z.1.mem_headerCallList member) hq (fun a z hz => ?_)
-  -- The replay lists at most two calls for each proposer slashing of each block.
+  -- The list has at most two calls for each proposer slashing that a block of the runs may hold.
   exact z.1.length_stepList_le _ Run.length_headerCallList_le (hB a z hz)
 
 end EthLib.Consensus.DirectSafety

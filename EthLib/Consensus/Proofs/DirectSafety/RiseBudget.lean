@@ -155,12 +155,25 @@ theorem riseCorrection_le_gainBudget {g x y : ForkedBeaconState preset}
 
 /-- Under the guard, the rise of the stake active and unslashed at `y` fits the budget. -/
 theorem riseCorrection_le_gainBudget_of_guard {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
-    (genesis : Genesis (config := config) (checks := checks) g) (parameters : Parameters preset)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    -- The run ends before Gloas and within the window.
-    (early : y.fork < .glamsterdam) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (guard : aprioriGuardAt config x high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The current epoch of `y` is at most `high + 1`.
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the branch through `high + 1`, without Gloas, holds at `x`.
+    (guard : aprioriGuardAt config x high)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- The rise of the stake active and unslashed at `y` is at most the gain budget at `high`.
     riseCorrection x y ≤ gainBudget (config := config) x high :=
   riseCorrection_le_gainBudget shared tail high
     ⟨genesis, parameters, caps, aligned, early, endEpoch, guard⟩ twoSlots

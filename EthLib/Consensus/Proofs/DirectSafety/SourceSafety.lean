@@ -23,54 +23,58 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- Accountable safety with the drift of each run bounded by its flagged source envelope.
-
-The unslashed active stake at the reference state is at most three times the accountable stake.
-
-The bound adds twice the larger envelope of the two runs.
-
-Otherwise the hashes of the runs show evidence.
-
-The flag of the envelopes must be set when a run reaches Gloas. -/
+/-- Accountable safety with the drift of each run bounded by its flagged source envelope. -/
 theorem source_safetyWith {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The preset has at least two slots per epoch and orders its caps.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
     -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
-    -- Without the flag, each run ends before Gloas.
-    (gloas : Bool) (flagA : gloas = false → a.fork < .glamsterdam)
+    -- The flag selects whether the envelopes use the churns of Gloas.
+    (gloas : Bool)
+    -- Without the flag, the left run ends before Gloas.
+    (flagA : gloas = false → a.fork < .glamsterdam)
+    -- Without the flag, the right run ends before Gloas.
     (flagB : gloas = false → b.fork < .glamsterdam)
     -- If a run crosses from before Electra into Gloas, the churn constants are assumed ordered.
     (order : x.fork < .pectra → .glamsterdam ≤ a.fork ∨ .glamsterdam ≤ b.fork →
       GloasChurnOrder config)
     -- The reference state is at most one epoch past the finalized epoch of the right run.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the right run's finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past its finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
-    -- Each envelope reads the balance replay of its run up to the finalized epoch of the right run.
-    --
-    -- The theorem also returns those replays.
+    -- The theorem returns the balance replays that the envelopes read.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the right finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past its finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- The unslashed active stake at `x` is at most three times the accountable stake, plus drift.
       ((Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
-          -- The envelope reads the reference state, the balance replay and the largest exit cohort.
+          -- The drift is twice the larger envelope, read from `x`, a replay and an exit cohort.
           2 * max
             (sourceDriftWith (config := config) gloas x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA)
             (sourceDriftWith (config := config) gloas x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, replayedA, driftA⟩ := derivedDrift_le_sourcesWith shared left genesis delay
     parameters twoSlots caps aligned gloas flagA (fun before late => order before (.inl late)) _
@@ -85,48 +89,53 @@ theorem source_safetyWith {g x a b : ForkedBeaconState preset}
       (Nat.mul_le_mul_left 2 (max_le_max driftA driftB)) _))
   · exact .inr hashes
 
-/-- Accountable safety with the drift of each run bounded by its source envelope.
-
-The unslashed active stake at the reference state is at most three times the accountable stake.
-
-The bound adds twice the larger envelope of the two runs.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- Accountable safety with the drift of each run bounded by its source envelope. -/
 theorem source_safety {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The preset has at least two slots per epoch and orders its caps.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
     -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
-    -- Each run ends before Gloas.
-    (earlyA : a.fork < .glamsterdam) (earlyB : b.fork < .glamsterdam)
+    -- The left run ends before Gloas.
+    (earlyA : a.fork < .glamsterdam)
+    -- The right run ends before Gloas.
+    (earlyB : b.fork < .glamsterdam)
     -- The reference state is at most one epoch past the finalized epoch of the right run.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the right run's finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past its finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
-    -- Each envelope reads the balance replay of its run up to the finalized epoch of the right run.
-    --
-    -- The theorem also returns those replays.
+    -- The theorem returns the balance replays that the envelopes read.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the right finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past its finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- The unslashed active stake at `x` is at most three times the accountable stake, plus drift.
       ((Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         3 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
-          -- The envelope reads the reference state, the balance replay and the largest exit cohort.
+          -- The drift is twice the larger envelope, read from `x`, a replay and an exit cohort.
           2 * max
             (sourceDrift (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA)
             (sourceDrift (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) :=
   source_safetyWith shared left right parameters genesis delay twoSlots caps aligned false
     (fun _ => earlyA) (fun _ => earlyB)
