@@ -14,7 +14,7 @@ The second writes one run of zero groups as `::`, and the third ends in an IPv4 
 
 The reader accepts each form, and their combinations, with each field read as its group.
 
-A field in uppercase or with leading zeros reads as the group of its lowercase form.
+A field reads as the same group in uppercase and with a leading zero more.
 
 [RFC 4291]: https://www.rfc-editor.org/rfc/rfc4291#section-2.2
 -/
@@ -184,7 +184,7 @@ private theorem map_toList_of_length {groups : List UInt16} (h : groups.length =
 
 /-- The reader reads the first and third forms of RFC 4291, without `::`, as their groups.
 
-A field reads as a group exactly when it is one to four hexadecimal digits. -/
+Every field of one to four hexadecimal digits reads as a group. -/
 theorem parseIpv6_intercalate {ps : List (List Char × UInt16)}
     -- Each field of the text reads as its group.
     (hps : ∀ p ∈ ps, parseHexGroup p.1 = some p.2)
@@ -201,7 +201,7 @@ theorem parseIpv6_intercalate {ps : List (List Char × UInt16)}
     Option.bind_some]
   exact map_toList_of_length eight
 
-/-- The reader reads the second form of RFC 4291 as the groups around `::`, with zeros in its place.
+/-- The reader reads the forms of RFC 4291 with `::` as the groups around it, with zeros for it.
 
 The text before `::` has hexadecimal fields only; the text after may end in an IPv4 address. -/
 theorem parseIpv6_intercalate_doubleColon {ls rs : List (List Char × UInt16)}

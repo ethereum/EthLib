@@ -4018,7 +4018,7 @@ An `ip6` value is read in the forms of [RFC 4291, section 2.2](https://www.rfc-e
 `parseIpv6_intercalate` and `parseIpv6_intercalate_doubleColon` (`Networking/Proofs/Encoding/IpAddressForms.lean`) show that the reader accepts every such form, as the groups that its fields read as.
 The Python tests check one example of each form.
 `parseHexGroup_isSome` shows that a field of one to four hexadecimal digits reads as a group, in either case and with leading zeros.
-`parseHexGroup_map_toUpper` and `parseHexGroup_zero_cons` show that uppercase and a leading zero keep the group, so each field reads as the group of its lowercase form.
+`parseHexGroup_map_toUpper` and `parseHexGroup_zero_cons` show that uppercase and a leading zero keep the group that a field reads as.
 [RFC 5952, section 5](https://www.rfc-editor.org/rfc/rfc5952#section-5) recommends the mixed notation when a well-known prefix marks an embedded IPv4 address.
 The multiaddr writer uses it for exactly one prefix: the IPv4-mapped prefix `::ffff:0:0/96` of RFC 4291, section 2.5.5.2, written `::ffff:` and then dotted decimal.
 Every other address is written in hexadecimal groups only.
