@@ -147,6 +147,25 @@ An ordinary import of a property must fail that assertion, even when compile-tim
 The last check builds a downstream library with `disableStatementShared` set to `"1"`.
 The project's own `shared` rule writes a file, so the check detects when Lake builds the library without running that rule.
 
+## Test the 160-bit leanXMSS verifier
+
+The [leanXMSS](https://github.com/ethereum/lean-xmss/blob/627950c605b243fa4abbf5942ec8037e30951586/formal/Scheme/Spec.lean#L188-L207) and leanSPHINCS packages both name their verifier module `Scheme.Spec`.
+The [test package](tests/xmss/lakefile.toml) imports leanVM's [`Spec.Schemes.LeanXmss`](https://github.com/leanEthereum/leanVM/blob/9e2be15fa108cebd2b374f20e7e5955af6cacdbf/formal/Spec/Schemes/LeanXmss.lean) alongside leanSPHINCS.
+It also checks that the leanXMSS verifier alone imports no Mathlib or VCVio module.
+
+Run these commands after the root build.
+The Python command uses a separate environment for protocol 12.
+
+```bash
+cd tests/xmss
+MATHLIB_NO_CACHE_ON_UPDATE=1 lake build --wfail
+uv run --no-project --python 3.12 --with py-lean-pq==0.25.0 python -I check.py
+```
+
+Lean computes the [EIP-8483 registration message](https://github.com/ethereum/EIPs/blob/35150b7f2bd6bc6bb7291e2e370d09ddb7d24dc2/EIPS/eip-8483.md#add-pq-registration-request) for the [sys-asm proof of possession](tests/execution/pq_registration/README.md).
+Both verifiers must accept the proof.
+Each must reject a swap of the public key halves, a reversal of the four leaf bytes and a change to the last byte of the message.
+
 ## CI cache and timing
 
 A full build of EthLib is slow, so CI caches it.

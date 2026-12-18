@@ -1,0 +1,24 @@
+name = "XmssInterop"
+packagesDir = "../../.lake/packages"
+defaultTargets = ["BothSchemes", "check-xmss"]
+
+# Reuse the leanSPHINCS package and its dependencies at EthLib's pins.
+[[require]]
+name = "EthLib"
+path = "../.."
+
+# The separate package can import the 160-bit verifier without importing the 144-bit verifier.
+[[require]]
+name = "spec"
+git = "https://github.com/leanEthereum/leanVM"
+rev = "9e2be15fa108cebd2b374f20e7e5955af6cacdbf"
+subDir = "formal/Spec"
+
+[[lean_lib]]
+name = "BothSchemes"
+leanOptions = { autoImplicit = false }
+
+[[lean_exe]]
+name = "check-xmss"
+root = "Registration"
+leanOptions = { autoImplicit = false }
