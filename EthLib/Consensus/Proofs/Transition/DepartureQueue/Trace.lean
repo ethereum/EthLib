@@ -36,7 +36,8 @@ structure DepartureQueueCall where
   amount : Gwei
   epoch : Epoch
   left : Gwei
-  computed : placeInChurnQueue earliest first rate available amount = .ok (epoch, left)
+  computed : placeInChurnQueue earliest first rate available amount =
+      .ok { epoch := epoch, churnLeft := left }
 
 /-- The capacity still usable through a fixed last epoch. -/
 private def departureQueuePotential (high cap : Nat) (epoch : Epoch) (left : Gwei) : Nat :=

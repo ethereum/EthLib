@@ -28,20 +28,21 @@ variable {preset : Preset} {fork : Base.Fork}
 -- Project the successful state steps to the existing arithmetic queue fold.
 private theorem foldlM_queue {σ : Type} {step : σ → Gwei → Except AccessorError σ}
     -- A state has a queue, an epoch and a churn left, and it may meet a condition `ready`.
-    (queue : σ → Epoch × Gwei) (ready : σ → Prop)
+    (queue : σ → ChurnQueue) (ready : σ → Prop)
     -- The queue fold uses one first permitted epoch and one churn per epoch.
     {first churn : UInt64}
     -- A step that succeeds from a ready state keeps it ready and places the amount in its queue.
     (projects : ∀ before amount after, ready before → step before amount = .ok after →
-      ready after ∧ placeInChurnQueue (queue before).1 first churn (queue before).2 amount =
-        .ok (queue after))
+      ready after ∧
+        placeInChurnQueue (queue before).epoch first churn (queue before).churnLeft amount =
+          .ok (queue after))
     -- The steps over the amounts start from a ready state `before`.
     {amounts : List Gwei} {before after : σ} (initial : ready before)
     -- The steps over the amounts succeed and end at `after`.
     (computed : amounts.foldlM step before = .ok after) :
     -- The queue fold over the amounts goes from the queue of `before` to that of `after`.
-    amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount) (queue before) =
-      .ok (queue after) := by
+    amounts.foldlM (fun q amount => placeInChurnQueue q.epoch first churn q.churnLeft amount)
+      (queue before) = .ok (queue after) := by
   induction amounts generalizing before with
   | nil =>
     simpa only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] using
@@ -67,10 +68,13 @@ private theorem exitReservations_queue {config : Config}
     (computed : amounts.foldlM (fun s amount =>
       Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state = .ok after) :
     -- The queue fold over the amounts goes from the exit queue of `state` to that of `after`.
-    amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount)
-      (state.earliestExitEpoch electra, state.exitBalanceToConsume electra) =
-        .ok (after.earliestExitEpoch electra, after.exitBalanceToConsume electra) := by
-  apply foldlM_queue (fun s => (s.earliestExitEpoch electra, s.exitBalanceToConsume electra))
+    amounts.foldlM (fun q amount => placeInChurnQueue q.epoch first churn q.churnLeft amount)
+      { epoch := state.earliestExitEpoch electra,
+        churnLeft := state.exitBalanceToConsume electra } =
+        .ok { epoch := after.earliestExitEpoch electra,
+              churnLeft := after.exitBalanceToConsume electra } := by
+  apply foldlM_queue (fun s => { epoch := s.earliestExitEpoch electra,
+                                 churnLeft := s.exitBalanceToConsume electra })
     (fun s => computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first ∧
       exitChurnLimitAtFork config s = .ok churn) ?_ ⟨firstOk, churnOk⟩ computed
   intro before amount later ready stepped
@@ -137,19 +141,20 @@ private theorem exitReservations_foldlM_of_queue {config : Config}
     {electra : .pectra ≤ fork}
     {first churn : UInt64} :
     -- The claim holds for any amounts, any state and any end `queue` of the queue.
-    ∀ {amounts : List Gwei} {state : BeaconState preset fork} {queue : Epoch × Gwei},
+    ∀ {amounts : List Gwei} {state : BeaconState preset fork} {queue : ChurnQueue},
       -- The first permitted epoch is `first`, the current epoch plus 1 plus the seed lookahead.
       computeActivationExitEpoch preset (getCurrentEpoch state) = .ok first →
       -- The churn of exits per epoch at this fork is `churn`.
       exitChurnLimitAtFork config state = .ok churn →
       -- The queue fold over the amounts goes from the exit queue of `state` to `queue`.
-      amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount)
-          (state.earliestExitEpoch electra, state.exitBalanceToConsume electra) = .ok queue →
+      amounts.foldlM (fun q amount => placeInChurnQueue q.epoch first churn q.churnLeft amount)
+          { epoch := state.earliestExitEpoch electra,
+            churnLeft := state.exitBalanceToConsume electra } = .ok queue →
       -- The exits of the amounts, run in turn, end at `state` with its exit queue set to `queue`.
       amounts.foldlM (fun s amount =>
           Prod.fst <$> computeExitEpochAndUpdateChurn config s electra amount) state =
-        .ok { state with exitBalanceToConsume := fun _ => queue.2
-                         earliestExitEpoch := fun _ => queue.1 }
+        .ok { state with exitBalanceToConsume := fun _ => queue.churnLeft
+                         earliestExitEpoch := fun _ => queue.epoch }
   | [], state, queue, _, _, computed => by
     cases Except.ok.inj computed
     rfl
@@ -281,9 +286,9 @@ theorem computeExitEpochAndUpdateChurn_foldlM_of_add {config : Config}
   rw [exitReservations_foldlM_of_queue run.firstEpochOk run.perEpochChurnOk folded]
   -- The exits before keep the slot and the validators, so the last reads the same epoch and churn.
   refine (computeExitEpochAndUpdateChurn_eq_queue (state := { state with
-    exitBalanceToConsume := fun _ => queue.2, earliestExitEpoch := fun _ => queue.1 })
+    exitBalanceToConsume := fun _ => queue.churnLeft, earliestExitEpoch := fun _ => queue.epoch })
       run.firstEpochOk run.perEpochChurnOk).trans ?_
-  show liftArith ((placeInChurnQueue queue.1 run.firstEpoch run.perEpochChurn queue.2
+  show liftArith ((placeInChurnQueue queue.epoch run.firstEpoch run.perEpochChurn queue.churnLeft
     amount).map _) = _
   rw [last]
   rfl
@@ -373,7 +378,7 @@ theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
     UInt64.toNat_ofNat_of_lt' (show 2 ^ 64 - 1 - churn.toNat < 2 ^ 64 by omega)
   -- The first part takes exactly the churn available, at the first epoch.
   have firstPart : placeInChurnQueue (state.earliestExitEpoch electra) first churn
-      (state.exitBalanceToConsume electra) churn = .ok (first, 0) := by
+      (state.exitBalanceToConsume electra) churn = .ok { epoch := first, churnLeft := 0 } := by
     rw [placeInChurnQueue_of_le (by simp only [opened, isIdle, ↓reduceIte, UInt64.le_refl])]
     simp only [opened, isIdle, ↓reduceIte, UInt64.sub_self]
   -- The second part opens at that epoch with no churn left, and adds epochs that fit.
@@ -382,7 +387,7 @@ theorem computeExitEpochAndUpdateChurn_split_ok {config : Config}
     rw [UInt64.toNat_max]
     omega
   obtain ⟨epoch, left, secondPart⟩ : ∃ epoch left, placeInChurnQueue first first churn 0
-      (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat)) = .ok (epoch, left) := by
+      (UInt64.ofNat (2 ^ 64 - 1 - churn.toNat)) = .ok { epoch := epoch, churnLeft := left } := by
     by_cases more : 2 ^ 64 - 1 - churn.toNat ≤ 0
     · -- Nothing is left, so the second part fits the churn left.
       refine ⟨_, _, placeInChurnQueue_of_le ?_⟩
@@ -429,12 +434,14 @@ private theorem consolidationReservations_queue {config : Config}
       Prod.fst <$> computeConsolidationEpochAndUpdateChurn config s electra amount)
       state = .ok after) :
     -- The queue fold over the amounts goes from the queue of `state` to that of `after`.
-    amounts.foldlM (fun q amount => placeInChurnQueue q.1 first churn q.2 amount)
-      (state.earliestConsolidationEpoch electra, state.consolidationBalanceToConsume electra) =
-        .ok (after.earliestConsolidationEpoch electra,
-          after.consolidationBalanceToConsume electra) := by
+    amounts.foldlM (fun q amount => placeInChurnQueue q.epoch first churn q.churnLeft amount)
+      { epoch := state.earliestConsolidationEpoch electra,
+        churnLeft := state.consolidationBalanceToConsume electra } =
+        .ok { epoch := after.earliestConsolidationEpoch electra,
+              churnLeft := after.consolidationBalanceToConsume electra } := by
   apply foldlM_queue
-    (fun s => (s.earliestConsolidationEpoch electra, s.consolidationBalanceToConsume electra))
+    (fun s => { epoch := s.earliestConsolidationEpoch electra,
+                churnLeft := s.consolidationBalanceToConsume electra })
     (fun s => computeActivationExitEpoch preset (getCurrentEpoch s) = .ok first ∧
       getConsolidationChurnLimit config s = .ok churn) ?_ ⟨firstOk, churnOk⟩ computed
   intro before amount later ready stepped
