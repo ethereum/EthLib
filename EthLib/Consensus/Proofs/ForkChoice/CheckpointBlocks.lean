@@ -135,17 +135,20 @@ private theorem Store.Reachable.header_of_zero
   rw [header, ← stateRoot, rooted, message]
   exact reachable.root found
 
-/-- In a reachable store, the state of each known block agrees with the chain of that block.
-
-The anchor state needs the invariant of the state transition. -/
-theorem Store.Reachable.chainRoots (anchor : Invariant anchorState)
+/-- In a reachable store, the state of each known block agrees with the chain of that block. -/
+theorem Store.Reachable.chainRoots
+    -- The anchor state keeps the invariant of the state transition.
+    (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {state : BeaconState preset fork} (found : store.blockStates[root]? = some state) :
-    -- The agreement starts at the slot of the anchor state.
+    {state : BeaconState preset fork}
+    -- The store holds the state `state` at `root`.
+    (found : store.blockStates[root]? = some state) :
+    -- The state agrees with the chain of `root`, from the slot of the anchor state on.
     ChainRoots anchorState.slot (store.ancestorRoots root) state ∨
       -- The other case is an anchor state that hashes to the zero root.
       hashTreeRoot anchorState = .ok (Vector.replicate 32 0) := by
@@ -245,18 +248,21 @@ private theorem Store.getCheckpointBlock_of_chainRoots
     rw [← rooted, Std.TreeMap.contains_eq_isSome_getElem?, found]
     rfl
 
-/-- In a reachable store, a checkpoint of a block state after the anchor epoch names an ancestor.
-
-The anchor state needs the invariant of the state transition. -/
-theorem Store.Reachable.getCheckpointBlock_of_blockState (anchor : Invariant anchorState)
+/-- In a reachable store, a checkpoint of a block state after the anchor epoch names an ancestor. -/
+theorem Store.Reachable.getCheckpointBlock_of_blockState
+    -- The anchor state keeps the invariant of the state transition.
+    (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {state : BeaconState preset fork} (found : store.blockStates[root]? = some state)
+    {state : BeaconState preset fork}
+    -- The store holds the state `state` at `root`.
+    (found : store.blockStates[root]? = some state)
     {checkpoint : Checkpoint}
     -- The checkpoint is one of the three of the state, or of that state after justification.
     (member : checkpoint ∈ [state.currentJustifiedCheckpoint, state.previousJustifiedCheckpoint,
@@ -265,10 +271,9 @@ theorem Store.Reachable.getCheckpointBlock_of_blockState (anchor : Invariant anc
       ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
         checkpoint ∈ [pulled.currentJustifiedCheckpoint, pulled.previousJustifiedCheckpoint,
           pulled.finalizedCheckpoint])
+    -- The checkpoint's epoch is after the epoch of the anchor state.
     (later : getCurrentEpoch anchorState < checkpoint.epoch) :
-    -- The ancestor is the checkpoint block of the block at the epoch of the checkpoint.
-    --
-    -- That is the latest ancestor at or before the first slot of the epoch.
+    -- The checkpoint root is the latest ancestor of `root` at or before its epoch's first slot.
     (store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root ∧
         -- The store knows it.
         store.blocks.contains checkpoint.root) ∨
@@ -717,8 +722,11 @@ theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {checkpoint : Checkpoint} (found : store.unrealizedJustifications[root]? = some checkpoint)
+    {checkpoint : Checkpoint}
+    -- The store records `checkpoint` as the unrealized justification of the block `root`.
+    (found : store.unrealizedJustifications[root]? = some checkpoint)
     -- Its epoch must be after the anchor epoch.
     (later : getCurrentEpoch anchorState < checkpoint.epoch) :
     -- The ancestor is the checkpoint block of the block at the epoch of the checkpoint.
@@ -734,24 +742,27 @@ theorem Store.Reachable.getCheckpointBlock_of_unrealizedJustification
   · exact reachable.getCheckpointBlock_of_blockState anchor anchorSlot positive window stateFound
       (.inr ⟨pulled, pulledOk, by simp⟩) later
 
-/-- Each of the four checkpoints of a reachable store is the anchor checkpoint, or names a block.
-
-The anchor state needs the invariant of the state transition. -/
-theorem Store.Reachable.checkpoints_known (anchor : Invariant anchorState)
+/-- Each of the four checkpoints of a reachable store is the anchor checkpoint, or names a block. -/
+theorem Store.Reachable.checkpoints_known
+    -- The anchor state keeps the invariant of the state transition.
+    (anchor : Invariant anchorState)
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store) {checkpoint : Checkpoint}
+    -- The checkpoint is one of the four of the store: justified or finalized, realized or not.
     (member : checkpoint ∈ [store.justifiedCheckpoint, store.finalizedCheckpoint,
       store.unrealizedJustifiedCheckpoint, store.unrealizedFinalizedCheckpoint]) :
-    -- The anchor checkpoint has the epoch of the anchor state and the root of the anchor block.
-    --
-    -- The store knows that block.
+    -- The checkpoint is the anchor checkpoint, with the epoch of the anchor state.
     (checkpoint.epoch = getCurrentEpoch anchorState ∧
-        hashTreeRoot anchorBlock = .ok checkpoint.root ∧ store.blocks.contains checkpoint.root) ∨
+        -- Its root is the root of the anchor block.
+        hashTreeRoot anchorBlock = .ok checkpoint.root ∧
+        -- The store knows that block.
+        store.blocks.contains checkpoint.root) ∨
       -- Any other checkpoint has a later epoch, and the store knows its root.
       (getCurrentEpoch anchorState < checkpoint.epoch ∧ store.blocks.contains checkpoint.root) ∨
       -- The other case is an anchor state that hashes to the zero root.
@@ -838,14 +849,15 @@ private theorem Store.Traced.origin
   · exact .inr (.inl ⟨root, state, found, same⟩)
   · exact .inr (.inr ⟨root, state, pulled, found, pulledOk, same⟩)
 
-/-- The justified checkpoints of a reachable store, realized or not, each come from one place.
-
-The origin gives the whole checkpoint, its epoch and root, and bounds no epoch. -/
+/-- Each justified checkpoint of a reachable store, realized or not, comes whole from one place. -/
 theorem Store.Reachable.justified_origins {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store) :
+    -- Take a checkpoint that is the justified checkpoint of the store.
     ∀ checkpoint, (checkpoint = store.justifiedCheckpoint ∨
+      -- Or that is its unrealized justified checkpoint.
       checkpoint = store.unrealizedJustifiedCheckpoint) →
       -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
       (∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
@@ -861,14 +873,15 @@ theorem Store.Reachable.justified_origins {config : Config}
   rintro checkpoint (rfl | rfl)
   exacts [reachable.tracked.justified.origin, reachable.tracked.unrealizedJustified.origin]
 
-/-- The finalized checkpoints of a reachable store, realized or not, each come from one place.
-
-The origin gives the whole checkpoint, its epoch and root, and bounds no epoch. -/
+/-- Each finalized checkpoint of a reachable store, realized or not, comes whole from one place. -/
 theorem Store.Reachable.finalized_origins {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
+    -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store) :
+    -- Take a checkpoint that is the finalized checkpoint of the store.
     ∀ checkpoint, (checkpoint = store.finalizedCheckpoint ∨
+      -- Or that is its unrealized finalized checkpoint.
       checkpoint = store.unrealizedFinalizedCheckpoint) →
       -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
       (∃ root, SszType.hashTreeRoot anchorBlock = .ok root ∧
@@ -1766,9 +1779,15 @@ private theorem origins_forward {store : Store preset fork}
 
 /-- The justified checkpoint of a forward-reachable store comes from one of three places. -/
 theorem Store.ForwardReachable.justified_origins_epoch
+    -- The store is reachable from the anchor by handlers whose ticks never set the time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
-    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current) :
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    {current : Slot}
+    -- The current slot of the store is `current`.
+    (currentOk : store.getCurrentSlot config = .ok current) :
     -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
     (∃ root, hashTreeRoot anchorBlock = .ok root ∧
       store.justifiedCheckpoint = (⟨getCurrentEpoch anchorState, root⟩ : Checkpoint)) ∨
@@ -1788,9 +1807,15 @@ theorem Store.ForwardReachable.justified_origins_epoch
 
 /-- The pending justified checkpoint of a forward-reachable store comes from one of three places. -/
 theorem Store.ForwardReachable.unrealizedJustified_origins_epoch
+    -- The store is reachable from the anchor by handlers whose ticks never set the time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat) (slots : 0 < config.SLOT_DURATION_MS)
-    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current) :
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    {current : Slot}
+    -- The current slot of the store is `current`.
+    (currentOk : store.getCurrentSlot config = .ok current) :
     -- The first is the anchor: the epoch of the anchor state and the root of the anchor block.
     (∃ root, hashTreeRoot anchorBlock = .ok root ∧
       store.unrealizedJustifiedCheckpoint =

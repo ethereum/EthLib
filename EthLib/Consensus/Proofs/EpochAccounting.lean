@@ -153,7 +153,9 @@ theorem shiftJustificationBits_toList (bits : Bitvector JUSTIFICATION_BITS_LENGT
   | [_, _, _, _], _ => rfl
 
 /-- From Altair, justification and finalization succeed exactly when one of two cases holds. -/
-theorem processJustificationAndFinalizationAltair_eq_ok_iff (altair : .altair ≤ fork)
+theorem processJustificationAndFinalizationAltair_eq_ok_iff
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     {state after : BeaconState preset fork} :
     -- Justification and finalization succeed with `after` exactly when one case below holds.
     processJustificationAndFinalizationAltair state altair = .ok after ↔

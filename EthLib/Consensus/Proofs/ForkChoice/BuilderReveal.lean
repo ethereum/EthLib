@@ -29,35 +29,42 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- An honest proposer whose head is above a block with a timely payload builds on its full node. -/
 theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
-    -- The honest stores start from the anchor store.
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The honest stores start from the anchor store.
     (start : ∀ w ∈ J, e.start w = anchor)
     -- The anchor block is no later than the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- A slot has a duration.
     (slots : 0 < config.SLOT_DURATION_MS)
-    -- An honest validator proposes a block at the slot `next`, at the event `n`.
+    -- The validator `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J) {next : Slot} {time n : ℕ}
-    {signed : SignedBeaconBlock preset fork} (proposal : ProposalAt e v next time n signed)
+    {signed : SignedBeaconBlock preset fork}
+    -- That validator proposes the block `signed` at the slot `next`, at the event `n`.
+    (proposal : ProposalAt e v next time n signed)
     -- The parent root of the anchor names no block of the proposer's store.
     (unknown : ((e.world n).state v).blocks[anchorBlock.parentRoot]? = none)
-    -- From Gloas, the proposer's store holds a block at `root`.
-    {gloas : .glamsterdam ≤ fork} {root : Root} {block : BeaconBlock preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {root : Root} {block : BeaconBlock preset fork}
+    -- The proposer's store holds a block at `root`.
     (found : ((e.world n).state v).blocks[root]? = some block)
     -- That block is of the slot just before `next`.
     (nextOk : Uint64.addChecked block.slot 1 = .ok next)
     -- That store has verified the payload of the block.
     (verified : ((e.world n).state v).isPayloadVerified gloas root = true)
-    -- More than half of the payload committee voted that the payload came on time.
     {timelyVotes availableVotes : Vector (Option Bool) preset.PTC_SIZE.toNat}
+    -- The store holds the timeliness votes of the payload committee for the block.
     (timelyFound : (((e.world n).state v).payloadTimelinessVote gloas)[root]? = some timelyVotes)
+    -- More than half of the payload committee voted that the payload came on time.
     (timely : ptcThreshold preset < timelyVotes.toList.countP (· == some true))
-    -- More than half voted that its blob data is available.
+    -- The store holds the data availability votes of the payload committee for the block.
     (availableFound :
       (((e.world n).state v).payloadDataAvailabilityVote gloas)[root]? = some availableVotes)
+    -- More than half voted that its blob data is available.
     (available : ptcThreshold preset < availableVotes.toList.countP (· == some true))
-    -- The store computes its viable nodes.
     {nodes : List ForkChoiceNode}
+    -- The store computes its viable nodes.
     (tree : ((e.world n).state v).getFilteredNodeTree config = .ok nodes)
     -- Its full node is among the viable nodes.
     (fullIn : ⟨root, .full⟩ ∈ nodes)

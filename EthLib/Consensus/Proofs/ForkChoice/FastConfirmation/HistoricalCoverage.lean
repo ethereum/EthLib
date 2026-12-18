@@ -110,22 +110,36 @@ private theorem known_or_collision_of_viable {anchor : Store preset fork}
 
 /-- A receiver that keeps the root viable relates it to each earlier finalized checkpoint. -/
 private theorem receiverFinality_of_viable {last : ℕ} {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Each honest store starts from the anchor.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Up to time `last`, no honest store holds the parent of the anchor block.
     (absent : AnchorParentAbsent (e := e) last)
     -- This same-store family places each earlier finalized checkpoint below the justified block.
     (family : ∀ w ∈ J, ∀ i k, i ≤ k → (e.world k).time ≤ last →
       ((e.world k).state w).getCheckpointBlock ((e.world k).state w).justifiedCheckpoint.root
         ((e.world i).state w).finalizedCheckpoint.epoch =
           .ok ((e.world i).state w).finalizedCheckpoint.root)
-    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (bounded : (e.world k).time ≤ last)
+    -- The receiver `w` is honest.
+    {w : ValidatorIndex} (receiver : w ∈ J)
+    -- Event `k` is at time `last` at the latest.
+    {k : ℕ} (bounded : (e.world k).time ≤ last)
     {root : Root} {block : BeaconBlock preset fork}
+    -- At event `k`, the receiver's store holds `block` at `root`.
     (known : ((e.world k).state w).blocks[root]? = some block)
+    -- The nodes of the receiver's filtered tree.
     {nodes : List ForkChoiceNode}
+    -- At event `k`, the receiver's filtered tree, from its justified block, is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
+    -- The receiver's justified checkpoint descends from `root`.
     (route : ((e.world k).state w).isAncestor
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+      -- Or the pending node of `root` is in the filtered tree.
       (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) :
+    -- The receiver relates `root` to each earlier finalized checkpoint of its store.
     ReceiverFinalityCovers (e := e) w k root block := by
   have reached := e.reachable (fun a ha => (start a ha) ▸ Store.Reachable.anchor anchored) k w
     receiver
