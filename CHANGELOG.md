@@ -5990,7 +5990,6 @@ Not yet released.
   `check_eq_ok_iff` and `check_build_eq_ok_iff`, which replaces the block access list's `acceptsToken_build`, state the limit as `itemLimit fork gasLimit`.
   The C export `eth_block_access_list_check` takes the fork first and rejects forks before Glamsterdam.
   In Python, `blocks.check_block_access_list` takes the fork first, as the other functions of the module do.
-  In Python, `blocks.check_block_access_list` takes the keyword `fork`, Glamsterdam by default.
 - On the PQ branch, EIP-8141 frame transactions start at 9,000 gas for both intrinsic gas and the calldata floor ([#6740](https://github.com/ethereum/EthLib/pull/6740), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Callers that estimate fees or check the gas cap must replace the old 12,000 gas base.
   The base price of an ordinary transaction stays the same.
