@@ -335,13 +335,13 @@ def appliedForkchoiceState (node : Node) (version : Nat) (params : Json) : Optio
   match forkchoiceUpdatedParams version params with
   | .ok (state, _) =>
     match Engine.forkchoiceUpdated node.transition node.payloadTree node.finalized state with
-    | .ok (_, some _) => some state
+    | .ok { head := some _, .. } => some state
     | _ => none
   | .error _ => none
 
 /-- An update on a node whose head is validated: the response, and the next node. -/
 def forkchoiceUpdatedOnValidatedHead (node : Node) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    Except EngineError ForkchoiceUpdatedResponse × Node :=
   -- The response is that of the method on the tree of the known blocks and the finalized block.
   let answer := forkchoiceUpdatedCall node.config node.transition version
       node.payloadTree node.finalized
@@ -360,7 +360,7 @@ def forkchoiceUpdatedOnValidatedHead (node : Node) (version : Nat) (params : Jso
 
 /-- The update of `engine_forkchoiceUpdated`, before any build: the response, and the next node. -/
 def forkchoiceUpdatedStep (node : Node) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    Except EngineError ForkchoiceUpdatedResponse × Node :=
   -- `engine_forkchoiceUpdatedV1`, step 4: the head must be valid before the state is updated.
   --
   -- So the node first validates the accepted blocks of the chain of the head, oldest first.
@@ -368,7 +368,10 @@ def forkchoiceUpdatedStep (node : Node) (version : Nat) (params : Json) :
   -- Step 9: a head that is still accepted, since a run aborted, is syncing.
   --
   -- Step 4: the update then applies nothing.
-  if node.headAccepted version params then (.ok (⟨.syncing, none⟩, none), node)
+  if node.headAccepted version params then
+    (.ok
+      { payloadStatus := { status := .syncing, latestValidHash := none }
+        payloadId := none }, node)
   -- Otherwise the update runs on the validated node.
   else node.forkchoiceUpdatedOnValidatedHead version params
 
@@ -412,10 +415,10 @@ The response and the node are those of the update.
 An update that answers a payload ID then stores the build of that ID, with the builder of the node.
 -/
 def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    Except EngineError ForkchoiceUpdatedResponse × Node :=
   match node.forkchoiceUpdatedStep version params with
-  | (.ok (status, some id), next) =>
-    (.ok (status, some id), next.storeBuild builder version params id)
+  | (.ok { payloadStatus, payloadId := some id }, next) =>
+    (.ok { payloadStatus, payloadId := some id }, next.storeBuild builder version params id)
   | other => other
 
 /-- The node after it adopts the custody columns that an update gives, if it gives any. -/
@@ -441,7 +444,7 @@ The node then adopts the custody columns of the request, whatever the response.
 
 That reading of the Engine API is EthLib's: no source says it for an error of the update. -/
 def forkchoiceUpdatedCustodyStep (node : Node) (builder : Builder) (version : Nat)
-    (params : Json) : Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    (params : Json) : Except EngineError ForkchoiceUpdatedResponse × Node :=
   -- `engine_forkchoiceUpdatedV4`, step 3.4: the custody set updates apart from the update.
   --
   -- So the update and its build run first, and neither reads the custody set.

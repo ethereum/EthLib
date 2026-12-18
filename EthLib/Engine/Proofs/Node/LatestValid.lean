@@ -348,11 +348,24 @@ So the answer is the same either way.
 
 The update leaves the node as it was. -/
 theorem forkchoiceUpdatedStep_of_invalid_head_of_grounded {state : ForkchoiceState}
-    {attributes : Option Lean.Json} {b : KnownBlock} (hg : node.Grounded)
+    -- The attributes of the request, and the known block of its head.
+    {attributes : Option Lean.Json} {b : KnownBlock}
+    -- The node is grounded.
+    (hg : node.Grounded)
+    -- The parameters decode to the forkchoice state `state` and the attributes `attributes`.
     (hParams : forkchoiceUpdatedParams version params = .ok (state, attributes))
-    (hb : node.blocks[state.headBlockHash]? = some b) (hInvalid : b.validity = .invalid) :
+    -- The node knows the head of that state as `b`.
+    (hb : node.blocks[state.headBlockHash]? = some b)
+    -- The node knows that head as invalid.
+    (hInvalid : b.validity = .invalid) :
+    -- The update is invalid with the latest valid hash of its chain, and leaves the node as it was.
     node.forkchoiceUpdatedStep version params =
-      (.ok (⟨.invalid, latestValidHash node.payloadTree state.headBlockHash⟩, none), node) := by
+      (.ok
+          { payloadStatus :=
+              { status := .invalid
+                latestValidHash := latestValidHash node.payloadTree state.headBlockHash }
+            payloadId := none },
+        node) := by
   have hV := validateHead_of_invalid_head hParams hb hInvalid
   have hNot : node.headAccepted version params = false := by
     simp [headAccepted, hParams, hb, hInvalid, Validity.isAccepted]
@@ -470,7 +483,11 @@ theorem forkchoiceUpdatedStep_of_newPayloadStep_invalid {config : ChainConfig}
     -- That state names the payload as the head.
     (hHead : state.headBlockHash = hash) :
     -- The update answers `INVALID` with `latest`, no payload ID, and leaves the node as it was.
-    later.forkchoiceUpdatedStep version' params' = (.ok (⟨.invalid, latest⟩, none), later) := by
+    later.forkchoiceUpdatedStep version' params' =
+      (.ok
+          { payloadStatus := { status := .invalid, latestValidHash := latest }
+            payloadId := none },
+        later) := by
   have hg0 := grounded_of_ofAnchor hStart
   have hc0 := consistent_of_ofAnchor hStart
   -- The answer names the latest valid hash of the payload in the next node.

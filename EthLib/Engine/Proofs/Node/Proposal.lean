@@ -232,13 +232,14 @@ theorem Reachable.consistent {start : Node} (hs : start.Consistent) (hr : Reacha
 /-- An update that answers a payload ID applies the head of its request, after the validation. -/
 private theorem forkchoiceUpdatedStep_of_payloadId {status : PayloadStatus} {pid : PayloadId}
     -- The update answers the payload ID `pid`.
-    (h : (node.forkchoiceUpdatedStep version params).1 = .ok (status, some pid)) :
+    (h : (node.forkchoiceUpdatedStep version params).1 =
+      .ok { payloadStatus := status, payloadId := some pid }) :
     -- The parameters decode to a forkchoice state `state` and attributes.
     ∃ state attributes st, forkchoiceUpdatedParams version params = .ok (state, attributes) ∧
       -- The method on the validated node applies the head of that state.
       Engine.forkchoiceUpdated (node.validateHead version params).transition
         (node.validateHead version params).payloadTree (node.validateHead version params).finalized
-        state = .ok (st, some state.headBlockHash) ∧
+        state = .ok { payloadStatus := st, head := some state.headBlockHash } ∧
       -- The next node is the validated node with that state applied.
       (node.forkchoiceUpdatedStep version params).2 =
         (node.validateHead version params).applyForkchoice state := by
@@ -265,7 +266,7 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
     {pid : PayloadId} {next : Node} {stored : StoredPayload}
     -- The update that builds answers the payload ID `pid` and gives the node `next`.
     (hStep : node.forkchoiceUpdatedBuildStep builder version params =
-      (.ok (status, some pid), next))
+      (.ok { payloadStatus := status, payloadId := some pid }, next))
     -- The node held no build under that ID before.
     (hNone : node.builds.lookup pid = none)
     -- The node `next` stores the build `stored` under that ID.
@@ -283,7 +284,8 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
         (builder decoded).1 (builder decoded).2 = .ok ⟨stored.fork, stored.built⟩ := by
   obtain ⟨state, j, decoded, post, b, hp, hd, hb, hv, -, hbuild⟩ :=
     payloadStore_of_forkchoiceUpdatedBuildStep hStep hNone hStored
-  have hAns : (node.forkchoiceUpdatedStep version params).1 = .ok (status, some pid) := by
+  have hAns : (node.forkchoiceUpdatedStep version params).1 =
+      .ok { payloadStatus := status, payloadId := some pid } := by
     rw [← forkchoiceUpdatedBuildStep_answer _ builder, hStep]
   obtain ⟨state', attributes, st, hp', -, hMid⟩ := forkchoiceUpdatedStep_of_payloadId hAns
   rw [hp] at hp'
@@ -306,7 +308,8 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
 private theorem chainPassesTerminalCheck_of_forkchoiceUpdated
     {transition : TransitionConfiguration} {tree : PayloadTree} {finalized : Option Hash32}
     {state : ForkchoiceState} {status : PayloadStatus} {head : Hash32}
-    (hf : Engine.forkchoiceUpdated transition tree finalized state = .ok (status, some head)) :
+    (hf : Engine.forkchoiceUpdated transition tree finalized state =
+      .ok { payloadStatus := status, head := some head }) :
     chainPassesTerminalCheck transition tree state.headBlockHash = true := by
   cases hT : chainPassesTerminalCheck transition tree state.headBlockHash
   · unfold Engine.forkchoiceUpdated at hf
@@ -331,7 +334,7 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
     (hc : node.Consistent)
     -- The update that builds answers the payload ID `pid` and gives the node `next`.
     (hStep : node.forkchoiceUpdatedBuildStep builder version params =
-      (.ok (status, some pid), next))
+      (.ok { payloadStatus := status, payloadId := some pid }, next))
     -- The node held no build under that ID before.
     (hNone : node.builds.lookup pid = none)
     -- The request for that ID returns the response `r`, with the payload.
@@ -380,7 +383,8 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
   obtain ⟨state, j, decoded, post, b, hp, hd, hFc, hb, hv, hbuild⟩ :=
     build_of_forkchoiceUpdatedBuildStep hStep hNone hStored
   -- The update applied the head, on the validated node.
-  have hAns : (node.forkchoiceUpdatedStep version params).1 = .ok (status, some pid) := by
+  have hAns : (node.forkchoiceUpdatedStep version params).1 =
+      .ok { payloadStatus := status, payloadId := some pid } := by
     rw [← forkchoiceUpdatedBuildStep_answer _ builder, hStep]
   obtain ⟨state', attributes', st, hp', hf, hMid⟩ := forkchoiceUpdatedStep_of_payloadId hAns
   rw [hp] at hp'

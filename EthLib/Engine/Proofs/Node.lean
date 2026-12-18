@@ -588,7 +588,10 @@ It applies nothing. -/
 theorem forkchoiceUpdatedStep_of_headAccepted (node : Node) (version : Nat) (params : Lean.Json)
     (h : (node.validateHead version params).headAccepted version params = true) :
     node.forkchoiceUpdatedStep version params =
-      (.ok (⟨.syncing, none⟩, none), node.validateHead version params) := by
+      (.ok
+          { payloadStatus := { status := .syncing, latestValidHash := none }
+            payloadId := none },
+        node.validateHead version params) := by
   simp [forkchoiceUpdatedStep, h]
 
 /-- An update on a validated node gives the response of the method on its tree. -/
@@ -605,7 +608,7 @@ theorem forkchoiceUpdatedOnValidatedHead_of_applied {state : ForkchoiceState}
     {status : PayloadStatus} {head : Hash32}
     (hParams : forkchoiceUpdatedParams version params = .ok (state, attributes))
     (hHead : Engine.forkchoiceUpdated node.transition node.payloadTree node.finalized state =
-      .ok (status, some head)) :
+      .ok { payloadStatus := status, head := some head }) :
     (node.forkchoiceUpdatedOnValidatedHead version params).2 = node.applyForkchoice state := by
   simp [forkchoiceUpdatedOnValidatedHead, appliedForkchoiceState, hParams, hHead]
 
@@ -614,7 +617,7 @@ theorem forkchoiceUpdatedOnValidatedHead_of_not_applied
     (h : ∀ state attributes, forkchoiceUpdatedParams version params = .ok (state, attributes) →
       ∀ status head, Engine.forkchoiceUpdated node.transition node.payloadTree
           node.finalized state ≠
-        .ok (status, some head)) :
+        .ok { payloadStatus := status, head := some head }) :
     (node.forkchoiceUpdatedOnValidatedHead version params).2 = node := by
   simp only [forkchoiceUpdatedOnValidatedHead, appliedForkchoiceState]
   split
@@ -639,7 +642,7 @@ theorem forkchoiceUpdatedStep_of_applied {state : ForkchoiceState}
     (hHead : Engine.forkchoiceUpdated (node.validateHead version params).transition
       (node.validateHead version params).payloadTree
           (node.validateHead version params).finalized state =
-      .ok (status, some head)) :
+      .ok { payloadStatus := status, head := some head }) :
     -- The next node is the validated node with the forkchoice state `state` applied.
     (node.forkchoiceUpdatedStep version params).2 =
       (node.validateHead version params).applyForkchoice state := by
@@ -661,10 +664,14 @@ theorem forkchoiceUpdatedStep_of_invalid_head {state : ForkchoiceState}
       state.headBlockHash = true) :
     -- The status is invalid, with the head chain's latest valid block, or zero for proof of work.
     node.forkchoiceUpdatedStep version params =
-      (.ok (⟨.invalid, latestValidHash (node.validateHead version params).payloadTree
-        state.headBlockHash⟩,
-        -- The response has no payload ID.
-        none),
+      (.ok
+          { payloadStatus :=
+              { status := .invalid
+                latestValidHash :=
+                  latestValidHash (node.validateHead version params).payloadTree
+                    state.headBlockHash }
+            -- The response has no payload ID.
+            payloadId := none },
         -- The next node is the validated node, with no forkchoice state applied.
         node.validateHead version params) := by
   have hb' := validateHead_lookup (version := version) (params := params) hb
@@ -715,7 +722,7 @@ theorem forkchoiceUpdatedStep_head_valid (node : Node) (version : Nat) (params :
 theorem forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep {checked : CheckedBlock version}
     {hash : Hash32} {status : PayloadStatus} {reason : Option PayloadError} {next : Node}
     {version' : Nat} {params' : Lean.Json} {state : ForkchoiceState}
-    {attributes : Option Lean.Json} {response : PayloadStatus × Option PayloadId}
+    {attributes : Option Lean.Json} {response : ForkchoiceUpdatedResponse}
     -- The payload passes the checks before execution, as the block `checked`.
     (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
     -- The block has the hash `hash`.
@@ -732,7 +739,7 @@ theorem forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep {checked : CheckedBlo
     -- The update on the node `next` answers the response `response`.
     (hAnswer : (next.forkchoiceUpdatedStep version' params').1 = .ok response) :
     -- The status of the response is not syncing.
-    response.1.status ≠ .syncing := by
+    response.payloadStatus.status ≠ .syncing := by
   obtain ⟨-, post, hs⟩ := validPostState_of_newPayloadStep hCheck hHash h hValid
   have hs' := validateHead_validPostState (version := version') (params := params') hs
   obtain ⟨b, hb, hv⟩ := validPostState_eq_some_iff.mp hs'
@@ -1021,7 +1028,7 @@ theorem payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder} {status :
     {pid : PayloadId} {next : Node} {stored : StoredPayload}
     -- The update that builds answers the payload ID `pid` and gives the node `next`.
     (hStep : node.forkchoiceUpdatedBuildStep builder version params =
-      (.ok (status, some pid), next))
+      (.ok { payloadStatus := status, payloadId := some pid }, next))
     -- The node held no build under that ID.
     (hNone : node.builds.lookup pid = none)
     -- The node `next` stores the build `stored` under that ID.
@@ -1045,7 +1052,8 @@ theorem payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder} {status :
   simp only [forkchoiceUpdatedBuildStep] at hStep
   split at hStep
   · rename_i status' pid' mid hMid
-    simp only [Prod.mk.injEq, Except.ok.injEq, Option.some.injEq] at hStep
+    simp only [Prod.mk.injEq, Except.ok.injEq, ForkchoiceUpdatedResponse.mk.injEq,
+      Option.some.injEq] at hStep
     obtain ⟨⟨-, rfl⟩, rfl⟩ := hStep
     rw [hMid]
     have hMidNone : mid.builds.lookup pid' = none := by
