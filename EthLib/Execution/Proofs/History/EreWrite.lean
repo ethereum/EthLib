@@ -24,7 +24,7 @@ namespace EthLib.Execution.History
 open EthLib.Serialization
 
 /-- RLP encodes a typed proof exactly when its object is below `2^64 - 10` bytes. -/
-private theorem encode_proof_ok_iff (proofType : ProofType) (object : ByteArray) :
+private theorem encode_typedProof_ok_iff (proofType : ProofType) (object : ByteArray) :
     (∃ bytes, Rlp.encode (.list [.scalar proofType.toNat, .bytes object]) = .ok bytes) ↔
       object.size + 10 < 2 ^ 64 := by
   -- The type is below 128, so it encodes to one byte.
@@ -52,7 +52,15 @@ private theorem encode_proof_ok_iff (proofType : ProofType) (object : ByteArray)
       omega
     -- Below `2^56` bytes, the prefix has at most 8 bytes, and both sides hold.
     · have seven := Base.ByteOrder.byteLength_le_of_lt (x := object.size) (k := 7) (by omega)
-      split <;> (try split) <;> omega
+      by_cases single : Rlp.isSingleLowByte object = true
+      · rw [ite_eq_left single]
+        omega
+      · rw [ite_eq_right single]
+        by_cases short : object.size < 56
+        · rw [ite_eq_left short]
+          omega
+        · rw [ite_eq_right short]
+          omega
   -- Otherwise the object, and so the list, has no encoding.
   · have fails : ∀ bytes, Rlp.encode (.bytes object) ≠ .ok bytes := fun bytes h =>
       fits ((Rlp.encode_bytes_succeeds_iff object).mp ⟨bytes, h⟩)
@@ -80,8 +88,10 @@ private theorem ereProofRecords_ok_iff (i : Nat) (blocks : List EreBlock) :
         cases proof with
         | genesis data => simp [ereProofRecord, Base.map_ok_iff]
         | typed proofType object =>
-          simp [Base.map_ok_iff, ereProofRecord, Base.bind_ok_iff, Base.mapError_ok_iff,
-            pure, Except.pure]
+          simp only [Option.mapM_some, ereProofRecord, pure, Except.pure, map_bind,
+            Base.bind_ok_iff, Base.mapError_ok_iff, Base.map_ok_iff, Except.ok.injEq,
+            exists_eq_left', Option.some.injEq, EreProof.typed.injEq, and_imp,
+            forall_apply_eq_imp_iff, forall_eq']
           exact ⟨fun ⟨_, bytes, encoded, _⟩ => ⟨bytes, encoded⟩,
             fun ⟨bytes, encoded⟩ => ⟨_, bytes, encoded, rfl⟩⟩
     simp only [ereProofRecords, Base.bind_ok_iff, List.forall_mem_cons, ← head, ← ih (i + 1)]
@@ -97,7 +107,7 @@ theorem ereRuns_ok_iff {blocks : List EreBlock} :
       ∀ block ∈ blocks, ∀ proofType object, block.proof = some (.typed proofType object) →
         object.size + 10 < 2 ^ 64 := by
   have records := ereProofRecords_ok_iff 0 blocks
-  simp only [encode_proof_ok_iff] at records
+  simp only [encode_typedProof_ok_iff] at records
   rw [← records]
   cases h : ereProofRecords 0 blocks <;> simp [ereRuns, h, bind, Except.bind, pure, Except.pure]
 
@@ -124,7 +134,7 @@ theorem encodeEre_ok_iff {ere : Ere} :
       ∀ runs, ereRuns ere.blocks = .ok runs →
         -- each record before the index has fewer than `2^32` data bytes,
         (∀ record ∈ ereFrontRecords ere runs, record.data.size < 2 ^ 32) ∧
-        -- and so has the index, with 24 bytes plus 8 per offset.
+        -- and so has the index, of 24 bytes plus 8 per offset.
         24 + 8 * (ereOffsets ere runs).flatten.length < 2 ^ 32 := by
   by_cases start : ere.startingNumber < 2 ^ 64
   · simp only [encodeEre, start, ↓reduceIte, true_and, Base.bind_ok_iff, Base.mapError_ok_iff]
