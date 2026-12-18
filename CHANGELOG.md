@@ -13,6 +13,8 @@ Not yet released.
   `encodeEre_ok_iff` (new, `Execution/Proofs/History/EreWrite.lean`) states it for the runs of records that the writer makes, as `encodeEra1_ok_iff` does for era1 files.
   `ereRuns_ok_iff` (new, same file) states that the writer makes those runs exactly when each typed proof object is below `2^64 - 10` bytes, so that RLP can encode it.
   `size_encodeDynamicIndex` (new, same file) gives the size of the index: 24 bytes plus 8 per offset.
+  No existing statement changes.
+
 - In Lean, ten more error types that the bindings raise give their constructors distinct codes ([#6651](https://github.com/ethereum/EthLib/pull/6651)).
   `code_injective` (new) states that two errors with one code come from one constructor.
   It covers `AuthDataError`, `ChaCha20Poly1305Error`, `DepositTreeError`, `JwtError`, `KeymanagerError`, `KeyPathError`, `KeystoreError`, `MnemonicError`, `TlsCertError` and `WidthError`, each in the proof module of its type.
