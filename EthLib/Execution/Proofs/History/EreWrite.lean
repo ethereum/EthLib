@@ -10,9 +10,9 @@ import EthLib.Base.Proofs.U256
 /-!
 # Proofs: the writer of an ere file
 
-Contents that the reader read from a file, written again, read back with the same contents.
+The conditions for writing an ere file and a round trip for files the reader accepts.
 
-Only the offsets of the index change, to those of the writer, since it compresses each part anew.
+In the round trip, only the offsets of the index change, since the writer compresses each part anew.
 
 The writer reads neither the list of the parts nor the difficulty of each block.
 -/
@@ -22,6 +22,142 @@ The writer reads neither the list of the parts nor the difficulty of each block.
 namespace EthLib.Execution.History
 
 open EthLib.Serialization
+
+/-- RLP encodes a typed proof exactly when its object is below `2^64 - 10` bytes. -/
+private theorem encode_typedProof_ok_iff (proofType : ProofType) (object : ByteArray) :
+    (∃ bytes, Rlp.encode (.list [.scalar proofType.toNat, .bytes object]) = .ok bytes) ↔
+      object.size + 10 < 2 ^ 64 := by
+  -- The type is below 128, so it encodes to one byte.
+  have small : proofType.toNat < 128 := by cases proofType <;> decide
+  obtain ⟨t, ht, -⟩ := Rlp.encode_scalar_exists_ok proofType.toNat (by omega)
+  have tSize : t.size = 1 := by
+    rw [Rlp.encode_scalar_size _ (by
+      have := Base.ByteOrder.byteLength_le_of_lt (x := proofType.toNat) (k := 1) (by omega)
+      omega) _ ht, ite_eq_left small]
+  by_cases fits : object.size < 2 ^ 64
+  -- Then the object encodes, and the list encodes when its payload is below `2^64` bytes.
+  · obtain ⟨o, ho, -⟩ := Rlp.encode_bytes_exists_ok object fits
+    have join : Rlp.joinEncodings [.scalar proofType.toNat, .bytes object] = .ok (t ++ o) := by
+      simp [Rlp.joinEncodings, Rlp.joinEncodingsFrom, ht, ho, bind, Except.bind]
+    rw [Rlp.encode_list_succeeds_iff _ _ join, ByteArray.size_append, tSize,
+      Rlp.encode_bytes_size _ _ ho]
+    by_cases long : 2 ^ 56 ≤ object.size
+    -- From `2^56` bytes, the prefix of the object has 9 bytes, so the payload has 10 more.
+    · have eight : Base.ByteOrder.byteLength object.size = 8 :=
+        Base.ByteOrder.byteLength_eq_of_bounds (k := 7) (by omega) (by omega)
+      have notSingle : Rlp.isSingleLowByte object = false := by
+        unfold Rlp.isSingleLowByte
+        split <;> simp_all
+      rw [notSingle, eight, ite_eq_right (by simp), ite_eq_right (by omega)]
+      omega
+    -- Below `2^56` bytes, the prefix has at most 8 bytes, and both sides hold.
+    · have seven := Base.ByteOrder.byteLength_le_of_lt (x := object.size) (k := 7) (by omega)
+      by_cases single : Rlp.isSingleLowByte object = true
+      · rw [ite_eq_left single]
+        omega
+      · rw [ite_eq_right single]
+        by_cases short : object.size < 56
+        · rw [ite_eq_left short]
+          omega
+        · rw [ite_eq_right short]
+          omega
+  -- Otherwise the object, and so the list, has no encoding.
+  · have fails : ∀ bytes, Rlp.encode (.bytes object) ≠ .ok bytes := fun bytes h =>
+      fits ((Rlp.encode_bytes_succeeds_iff object).mp ⟨bytes, h⟩)
+    cases ho : Rlp.encode (.bytes object) with
+    | ok o => exact absurd ho (fails o)
+    | error err =>
+      rw [Rlp.encode_list_of_joinEncodings_error _ err (by
+        simp [Rlp.joinEncodings, Rlp.joinEncodingsFrom, ht, ho, bind, Except.bind])]
+      exact ⟨fun ⟨_, h⟩ => (nomatch h), fun h => absurd h (by omega)⟩
+
+/-- The writer can make the proof records exactly when RLP can encode every typed proof. -/
+private theorem ereProofRecords_ok_iff (i : Nat) (blocks : List EreBlock) :
+    (∃ records, ereProofRecords i blocks = .ok records) ↔
+      ∀ block ∈ blocks, ∀ proofType object, block.proof = some (.typed proofType object) →
+        ∃ bytes, Rlp.encode (.list [.scalar proofType.toNat, .bytes object]) = .ok bytes := by
+  induction blocks generalizing i with
+  | nil => simp [ereProofRecords]
+  | cons block rest ih =>
+    have head : (∃ record, block.proof.mapM (ereProofRecord i) = .ok record) ↔
+        ∀ proofType object, block.proof = some (.typed proofType object) →
+          ∃ bytes, Rlp.encode (.list [.scalar proofType.toNat, .bytes object]) = .ok bytes := by
+      cases h : block.proof with
+      | none => simp [pure, Except.pure]
+      | some proof =>
+        cases proof with
+        | genesis data => simp [ereProofRecord, Base.map_ok_iff]
+        | typed proofType object =>
+          simp only [Option.mapM_some, ereProofRecord, pure, Except.pure, map_bind,
+            Base.bind_ok_iff, Base.mapError_ok_iff, Base.map_ok_iff, Except.ok.injEq,
+            exists_eq_left', Option.some.injEq, EreProof.typed.injEq, and_imp,
+            forall_apply_eq_imp_iff, forall_eq']
+          exact ⟨fun ⟨_, bytes, encoded, _⟩ => ⟨bytes, encoded⟩,
+            fun ⟨bytes, encoded⟩ => ⟨_, bytes, encoded, rfl⟩⟩
+    simp only [ereProofRecords, Base.bind_ok_iff, List.forall_mem_cons, ← head, ← ih (i + 1)]
+    constructor
+    · rintro ⟨_, record, hrecord, records, hrecords, _⟩
+      exact ⟨⟨record, hrecord⟩, ⟨records, hrecords⟩⟩
+    · rintro ⟨⟨record, hrecord⟩, ⟨records, hrecords⟩⟩
+      exact ⟨record.toList ++ records, record, hrecord, records, hrecords, rfl⟩
+
+/-- The writer makes its runs exactly when each typed proof object is below `2^64 - 10` bytes. -/
+theorem ereRuns_ok_iff {blocks : List EreBlock} :
+    (∃ runs, ereRuns blocks = .ok runs) ↔
+      ∀ block ∈ blocks, ∀ proofType object, block.proof = some (.typed proofType object) →
+        object.size + 10 < 2 ^ 64 := by
+  have records := ereProofRecords_ok_iff 0 blocks
+  simp only [encode_typedProof_ok_iff] at records
+  rw [← records]
+  cases h : ereProofRecords 0 blocks <;> simp [ereRuns, h, bind, Except.bind, pure, Except.pure]
+
+/-- The dynamic index has three fixed words and one word per offset, at 8 bytes per word. -/
+theorem size_encodeDynamicIndex (index : DynamicIndex) :
+    (encodeDynamicIndex index).size = 24 + 8 * index.offsets.flatten.length := by
+  have offsetsSize : (index.offsets.flatten.flatMap E2store.int64Bytes).length =
+      8 * index.offsets.flatten.length :=
+    Base.length_flatMap_eq_mul fun _ _ => by simp [E2store.int64Bytes, E2store.uint64Bytes]
+  simp only [encodeDynamicIndex, ByteArray.size, List.size_toArray, List.length_append,
+    offsetsSize, E2store.uint64Bytes, Vector.length_toList]
+  omega
+
+/-- The ere writer succeeds exactly when the first number, the proof objects and the records fit. -/
+theorem encodeEre_ok_iff {ere : Ere} :
+    -- The writer gives bytes exactly when the facts below hold.
+    (∃ out, encodeEre ere = .ok out) ↔
+      -- The first number fits the 8 bytes of the index.
+      ere.startingNumber < 2 ^ 64 ∧
+      -- Each typed proof object is small enough for RLP, so the writer makes its runs.
+      (∀ block ∈ ere.blocks, ∀ proofType object, block.proof = some (.typed proofType object) →
+        object.size + 10 < 2 ^ 64) ∧
+      -- For the runs that the writer makes:
+      ∀ runs, ereRuns ere.blocks = .ok runs →
+        -- each record before the index has fewer than `2^32` data bytes,
+        (∀ record ∈ ereFrontRecords ere runs, record.data.size < 2 ^ 32) ∧
+        -- and the index, of 24 bytes plus 8 per offset, has fewer too.
+        24 + 8 * (ereOffsets ere runs).flatten.length < 2 ^ 32 := by
+  by_cases start : ere.startingNumber < 2 ^ 64
+  · simp only [encodeEre, start, ↓reduceIte, true_and, Base.bind_ok_iff, Base.mapError_ok_iff]
+    constructor
+    · rintro ⟨out, runs, hruns, written⟩
+      obtain ⟨fits, -⟩ := E2store.encode_eq_ok_iff.mp written
+      refine ⟨ereRuns_ok_iff.mp ⟨runs, hruns⟩, fun runs' hruns' => ?_⟩
+      rw [hruns] at hruns'
+      cases hruns'
+      refine ⟨fun record hr => fits record (List.mem_append_left _ hr), ?_⟩
+      have hindex : (encodeDynamicIndex
+          ⟨ere.startingNumber, runs.components.length, ereOffsets ere runs⟩).size < 2 ^ 32 :=
+        fits _ (List.mem_append_right _ (List.mem_singleton_self _))
+      simpa only [size_encodeDynamicIndex] using hindex
+    · rintro ⟨proofs, sizes⟩
+      obtain ⟨runs, hruns⟩ := ereRuns_ok_iff.mpr proofs
+      obtain ⟨hfront, hindex⟩ := sizes runs hruns
+      refine ⟨_, runs, hruns, E2store.encode_eq_ok_iff.mpr ⟨fun record hr => ?_, rfl⟩⟩
+      rcases List.mem_append.mp hr with hr | hr
+      · exact hfront record hr
+      · rw [List.mem_singleton.mp hr]
+        simpa only [size_encodeDynamicIndex] using hindex
+  · simp [encodeEre, start, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- A Proof record that the reader accepts holds a typed proof. -/
 private theorem readProof_typed {i : Nat} {record : E2store.Record} {proof : EreProof}
@@ -645,11 +781,8 @@ theorem readDynamicIndex_encodeDynamicIndex {index : DynamicIndex}
     rw [hdata]
     exact E2store.readUint_flatMap_uint64Bytes hj hLb
   have hsize : (encodeDynamicIndex ⟨s, c, offs⟩).size = 24 + 8 * (c * offs.length) := by
-    rw [hdata]
-    change (List.toArray _).size = _
-    rw [List.size_toArray,
-      Base.length_flatMap_eq_mul (k := 8) fun _ _ => by simp [E2store.uint64Bytes], hLen]
-    omega
+    rw [size_encodeDynamicIndex]
+    exact congrArg (fun n => 24 + 8 * n) (by simpa only [← hO, List.length_map] using hOlen)
   have rdn := rd (2 + c * offs.length) (by omega)
   have rdc := rd (1 + c * offs.length) (by omega)
   have rd0 := rd 0 (by omega)
