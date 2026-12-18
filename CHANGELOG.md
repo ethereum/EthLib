@@ -5202,7 +5202,9 @@ Not yet released.
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `BaseCostCase.self` → `BaseCostCase.selfCall` (`Execution/Transactions/Validity.lean`): a call to the sender.
   - `CreateStepRun.start` → `CreateStepRun.memoryStart` (`Execution/Proofs/Evm/Call/Create.lean`): the offset of the init code in memory, the `memory_start_position` of CREATE.
+
 - In Lean and Python, fields and types of the networking layer get names that say what they hold ([#6726](https://github.com/ethereum/EthLib/pull/6726)).
+  The definitions and the statements of the lemmas are unchanged up to these names.
   - `EthSession.pending` → `pendingRequests` (`Execution/Network/Session.lean`): the requests of this node that wait for a response.
   - `Gossip.ScoreEvent.first` → `firstDelivery` (`Networking/Gossip/Router.lean`): the first delivery of a message ID by a peer.
     In Python, the tag of that event is `"first_delivery"` in place of `"first"`.
