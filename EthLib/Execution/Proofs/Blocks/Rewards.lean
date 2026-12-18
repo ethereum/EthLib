@@ -64,11 +64,19 @@ theorem ommerReward_lt (fork : Fork) (age : Nat) : ommerReward fork age < 2 ^ 25
   have hR : blockReward fork ≤ 5 * WEI_PER_ETHER := by
     unfold blockReward; dsimp only [Evm.gasSchedule]
     split <;> (try split) <;> simp [WEI_PER_ETHER]
-  have : (8 - age) * blockReward fork / 8 ≤ blockReward fork := by
-    apply Nat.div_le_of_le_mul
-    exact Nat.mul_le_mul_right _ (show 8 - age ≤ 8 by omega)
   simp only [ommerReward, WEI_PER_ETHER] at *
   omega
+
+/-- An ommer's reward is `(8 - age) R_block / 8`, exact since 8 divides the block reward. -/
+theorem ommerReward_eq (fork : Fork) (age : Nat) :
+    ommerReward fork age = (8 - age) * blockReward fork / 8 := by
+  -- 8 divides the block reward of every fork, so it is `8 * q`.
+  obtain ⟨q, hq⟩ : 8 ∣ blockReward fork := by
+    unfold blockReward; dsimp only [Evm.gasSchedule]
+    split <;> (try split) <;> simp [WEI_PER_ETHER]
+  -- Both sides are then `(8 - age) * q`.
+  simp only [ommerReward, hq, Nat.mul_div_cancel_left _ (show 0 < 8 by omega)]
+  rw [Nat.mul_left_comm, Nat.mul_div_cancel_left _ (show 0 < 8 by omega), Nat.sub_mul]
 
 /-- Paying the ommers' rewards to distinct beneficiaries credits each with its reward. -/
 theorem foldlM_ommerRewards {fork : Fork} (number : Nat) :

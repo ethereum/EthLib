@@ -56,8 +56,11 @@ It is `R = (1 + (U_i - B_H_i) / 8) R_block` of the [Yellow Paper][yp], equation 
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex -/
 def ommerReward (fork : Fork) (age : Nat) : Nat :=
-  -- `U_i - B_H_i = -age`, so `R = (8 - age) R_block / 8`, exact since 8 divides `R_block`.
-  (8 - age) * blockReward fork / 8
+  -- `R_block`, the reward of the fork.
+  let reward := blockReward fork
+  -- Yellow Paper (175) with `U_i - B_H_i = -age`: `R_block - age * (R_block / 8)`.
+  -- The floor is exact, since 8 divides each `R_block`.
+  reward - age * (reward / 8)
 
 /-- Pay the rewards of a block at `number`: `Omega` of the [Yellow Paper][yp], equation (171).
 
