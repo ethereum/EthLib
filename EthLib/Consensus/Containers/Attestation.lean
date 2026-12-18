@@ -67,7 +67,7 @@ instance {preset : Preset} {fork : Fork} : SszType (Attestation preset fork) :=
   .forkContainer .glamsterdam fork activeFields (names fork)
     (fun a => (a.aggregationBits, a.data, a.signature, a.committeeBits))
     (fun (aggregationBits, data, signature, committeeBits) =>
-      ⟨aggregationBits, data, signature, committeeBits⟩)
+      { aggregationBits, data, signature, committeeBits })
 
 end Attestation
 
@@ -89,7 +89,7 @@ instance {preset : Preset} {fork : Fork} : SszType (IndexedAttestation preset fo
   .forkContainer .glamsterdam fork IndexedAttestation.activeFields
     ["attesting_indices", "data", "signature"]
     (fun a => (a.attestingIndices, a.data, a.signature))
-    (fun (attestingIndices, data, signature) => ⟨attestingIndices, data, signature⟩)
+    (fun (attestingIndices, data, signature) => { attestingIndices, data, signature })
 
 /-- Evidence that validators signed two attestations that Casper FFG forbids together. -/
 structure AttesterSlashing (preset : Preset) (fork : Fork) where
@@ -100,7 +100,7 @@ structure AttesterSlashing (preset : Preset) (fork : Fork) where
 
 instance {preset : Preset} {fork : Fork} : SszType (AttesterSlashing preset fork) :=
   .container ["attestation_1", "attestation_2"] (fun s => (s.attestation1, s.attestation2))
-    (fun (attestation1, attestation2) => ⟨attestation1, attestation2⟩)
+    (fun (attestation1, attestation2) => { attestation1, attestation2 })
 
 /-- An aggregate that a validator selected as aggregator publishes, with its proof of selection. -/
 structure AggregateAndProof (preset : Preset) (fork : Fork) where
@@ -115,7 +115,7 @@ instance {preset : Preset} {fork : Fork} : SszType (AggregateAndProof preset for
   .container ["aggregator_index", "aggregate", "selection_proof"]
     (fun a => (a.aggregatorIndex, a.aggregate, a.selectionProof))
     (fun (aggregatorIndex, aggregate, selectionProof) =>
-      ⟨aggregatorIndex, aggregate, selectionProof⟩)
+      { aggregatorIndex, aggregate, selectionProof })
 
 /-- An aggregate and its proof, with the signature of the aggregator. -/
 structure SignedAggregateAndProof (preset : Preset) (fork : Fork) where
@@ -126,7 +126,7 @@ structure SignedAggregateAndProof (preset : Preset) (fork : Fork) where
 
 instance {preset : Preset} {fork : Fork} : SszType (SignedAggregateAndProof preset fork) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 /-- From Gloas: an attestation of Fulu in its Gloas form, with the same bits and fields. -/
 def Attestation.upgradeToGloas {preset : Preset} (pre : Attestation preset .fusaka) :
@@ -169,6 +169,6 @@ instance : SszType SingleAttestation :=
   .container ["committee_index", "attester_index", "data", "signature"]
     (fun a => (a.committeeIndex, a.attesterIndex, a.data, a.signature))
     (fun (committeeIndex, attesterIndex, data, signature) =>
-      ⟨committeeIndex, attesterIndex, data, signature⟩)
+      { committeeIndex, attesterIndex, data, signature })
 
 end EthLib.Consensus

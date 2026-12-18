@@ -208,8 +208,11 @@ def getIndexedPayloadAttestation (config : Config) (state : BeaconState preset f
   let committee ← getPtc config state gloas attestation.data.slot
   let attesters := ptcAttesters committee attestation.aggregationBits
   let sorted := attesters.mergeSort (· ≤ ·)
-  return ⟨⟨sorted.toArray, by simpa [sorted] using length_ptcAttesters_le committee _⟩,
-    attestation.data, attestation.signature⟩
+  return {
+    attestingIndices :=
+      ⟨sorted.toArray, by simpa [sorted] using length_ptcAttesters_le committee _⟩
+    data := attestation.data
+    signature := attestation.signature }
 
 /-- Whether an indexed vote of the committee has signers, in sorted order, and a valid signature.
 

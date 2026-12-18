@@ -148,9 +148,10 @@ With no such entry, the limit of Electra holds, from the first epoch of Electra.
 def getBlobParameters (config : Config) (epoch : Epoch) : BlobParameters :=
   -- The entry with the latest first epoch at or before the epoch, as EIP-7892 specifies.
   match latestStarted (·.EPOCH) config.BLOB_SCHEDULE epoch with
-  | some entry => ⟨entry.EPOCH, entry.MAX_BLOBS_PER_BLOCK⟩
+  | some entry => { epoch := entry.EPOCH, maxBlobsPerBlock := entry.MAX_BLOBS_PER_BLOCK }
   -- Else the limit of Electra, from the first epoch of Electra.
-  | none => ⟨config.ELECTRA_FORK_EPOCH, config.MAX_BLOBS_PER_BLOCK_ELECTRA⟩
+  | none =>
+    { epoch := config.ELECTRA_FORK_EPOCH, maxBlobsPerBlock := config.MAX_BLOBS_PER_BLOCK_ELECTRA }
 
 /-- The largest blob limit, among the limit of Electra and the limits of the blob schedule.
 

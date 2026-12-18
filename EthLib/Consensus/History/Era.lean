@@ -267,7 +267,7 @@ def readBlock {fork : Fork} (preset : Preset) (config : Config) (state : BeaconS
   let root ← (Ssz.SszType.hashTreeRoot block.message).mapError (.ssz slot)
   let expected ← (getBlockRootAtSlot state block.message.slot).mapError .accessor
   unless root = expected do throw (.blockRoot slot)
-  return ⟨block.message.slot, blockFork, block, root⟩
+  return { slot := block.message.slot, fork := blockFork, block, root }
 
 /-- Check each slot without a block against the state, except the first slot of the era. -/
 def checkEmptySlots {fork : Fork} {preset : Preset} (state : BeaconState preset fork)
@@ -341,7 +341,14 @@ def readGroup (preset : Preset) (config : Config) (versionAt : Nat) (group : Lis
   if era = 0 then
     unless blockRecords.isEmpty ∧ blockIndexAt.isNone do
       throw (.genesisBlocks blockRecords.length blockIndexAt.isSome)
-    return ⟨versionAt, 0, [], fork, state, others, none, stateIndex⟩
+    return { versionAt
+             era := 0
+             blocks := []
+             fork
+             state
+             others
+             blockIndex := none
+             stateIndex }
   -- Any later group has `slot-index(block)`, with one entry per slot of the era.
   --
   -- EthLib's reading: its first slot is the first slot of the era, one era before the state.
@@ -356,8 +363,14 @@ def readGroup (preset : Preset) (config : Config) (versionAt : Nat) (group : Lis
   let blocks ← slots.mapM fun (slot, record) => readBlock preset config state slot record
   -- Each empty slot but the first has the block root of the slot before it in the state.
   checkEmptySlots state versionAt blockIndexAt.1 blockIndex
-  return ⟨versionAt, era, blocks, fork, state, others, some (blockIndexAt.1, blockIndex),
-    stateIndex⟩
+  return { versionAt
+           era
+           blocks
+           fork
+           state
+           others
+           blockIndex := some (blockIndexAt.1, blockIndex)
+           stateIndex }
 
 /-- The groups of an era file, or why the bytes are not one.
 

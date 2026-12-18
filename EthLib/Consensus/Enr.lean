@@ -49,9 +49,17 @@ def enrForkId (config : Config) (genesisValidatorsRoot : Root) (epoch : Epoch) :
   let digest ← computeForkDigest config genesisValidatorsRoot epoch
   match config.nextDigestEpoch epoch with
   -- With a next fork at epoch `f`, the next version is the fork version at `f`, and the epoch `f`.
-  | some next => return ⟨digest, config.computeForkVersion next, next⟩
+  | some next =>
+    return {
+      forkDigest := digest
+      nextForkVersion := config.computeForkVersion next
+      nextForkEpoch := next }
   -- With none, the next version is the fork version at `e`, and the epoch `FAR_FUTURE_EPOCH`.
-  | none => return ⟨digest, config.computeForkVersion epoch, FAR_FUTURE_EPOCH⟩
+  | none =>
+    return {
+      forkDigest := digest
+      nextForkVersion := config.computeForkVersion epoch
+      nextForkEpoch := FAR_FUTURE_EPOCH }
 
 /-- The `nfd` value that a node writes at an epoch: the digest of the next fork. -/
 def nextForkDigest (config : Config) (genesisValidatorsRoot : Root) (epoch : Epoch) :
@@ -67,7 +75,9 @@ def bootnodeForkId (config : Config) : Except Err EnrForkId := do
   -- The fork digest of `GENESIS_EPOCH`, under a root of 32 zero bytes.
   let digest ← computeForkDigest config (Vector.replicate 32 0) GENESIS_EPOCH
   -- No fork is planned: the next version is `GENESIS_FORK_VERSION`, at `FAR_FUTURE_EPOCH`.
-  return ⟨digest, config.GENESIS_FORK_VERSION, FAR_FUTURE_EPOCH⟩
+  return { forkDigest := digest
+           nextForkVersion := config.GENESIS_FORK_VERSION
+           nextForkEpoch := FAR_FUTURE_EPOCH }
 
 /-- Whether a node writes the Fulu entries `cgc` and `nfd` at an epoch.
 

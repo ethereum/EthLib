@@ -700,8 +700,9 @@ def indexedAttestationOf (attestation : Attestation preset fork) (indices : List
     Except AccessorError (IndexedAttestation preset fork) := do
   -- The indices, the data and the signature, with the indices within the limit.
   if fits : indices.length ≤ maxAttesters preset fork then
-    return ⟨.ofSszList ⟨indices.toArray, by simpa using fits⟩, attestation.data,
-      attestation.signature⟩
+    return { attestingIndices := .ofSszList ⟨indices.toArray, by simpa using fits⟩
+             data := attestation.data
+             signature := attestation.signature }
   else throw (.tooManyAttesters indices.length (maxAttesters preset fork))
 
 /-- An attestation with the sorted indices of its signers in place of its bits.

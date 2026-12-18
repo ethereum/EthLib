@@ -40,7 +40,7 @@ instance : SszType PayloadAttestationData :=
   .container ["beacon_block_root", "slot", "payload_present", "blob_data_available"]
     (fun d => (d.beaconBlockRoot, d.slot, d.payloadPresent, d.blobDataAvailable))
     (fun (beaconBlockRoot, slot, payloadPresent, blobDataAvailable) =>
-      ⟨beaconBlockRoot, slot, payloadPresent, blobDataAvailable⟩)
+      { beaconBlockRoot, slot, payloadPresent, blobDataAvailable })
 
 /-- The vote of one member of the committee, with its signature. -/
 structure PayloadAttestationMessage where
@@ -55,7 +55,7 @@ structure PayloadAttestationMessage where
 instance : SszType PayloadAttestationMessage :=
   .container ["validator_index", "data", "signature"]
     (fun m => (m.validatorIndex, m.data, m.signature))
-    (fun (validatorIndex, data, signature) => ⟨validatorIndex, data, signature⟩)
+    (fun (validatorIndex, data, signature) => { validatorIndex, data, signature })
 
 /-- The payload timeliness committee of one slot, in committee order. -/
 abbrev PayloadTimelinessCommittee (preset : Preset) :=
@@ -100,7 +100,7 @@ def PayloadAttestation.activeFields : List Bool := [true, true, true]
 instance {preset : Preset} : SszType (PayloadAttestation preset) :=
   .progressiveContainer PayloadAttestation.activeFields ["aggregation_bits", "data", "signature"]
     (fun a => (a.aggregationBits, a.data, a.signature))
-    (fun (aggregationBits, data, signature) => ⟨aggregationBits, data, signature⟩)
+    (fun (aggregationBits, data, signature) => { aggregationBits, data, signature })
 
 /-- The aggregated votes that a beacon block includes, a progressive list with a limit. -/
 abbrev PayloadAttestations (preset : Preset) :=
@@ -122,6 +122,6 @@ instance {preset : Preset} : SszType (IndexedPayloadAttestation preset) :=
   .progressiveContainer IndexedPayloadAttestation.activeFields
     ["attesting_indices", "data", "signature"]
     (fun a => (a.attestingIndices, a.data, a.signature))
-    (fun (attestingIndices, data, signature) => ⟨attestingIndices, data, signature⟩)
+    (fun (attestingIndices, data, signature) => { attestingIndices, data, signature })
 
 end EthLib.Consensus

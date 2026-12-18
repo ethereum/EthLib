@@ -46,7 +46,7 @@ instance : SszType ProposerPreferences :=
     (fun p => (p.dependentRoot, p.proposalSlot, p.validatorIndex, p.feeRecipient,
       p.targetGasLimit))
     (fun (dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit) =>
-      ⟨dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit⟩)
+      { dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit })
 
 /-- Preferences with the signature of their proposer. -/
 structure SignedProposerPreferences where
@@ -58,6 +58,6 @@ structure SignedProposerPreferences where
 
 instance : SszType SignedProposerPreferences :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 end EthLib.Consensus

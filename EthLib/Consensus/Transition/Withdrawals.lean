@@ -125,7 +125,11 @@ def appendWithdrawal (withdrawals : Array Withdrawal) (withdrawalIndex : Withdra
     Except AccessorError (Array Withdrawal × WithdrawalIndex) := do
   -- The withdrawal takes the next withdrawal index `w`, which becomes `w + 1`.
   let next ← liftArith (addChecked withdrawalIndex 1)
-  return (withdrawals.push ⟨withdrawalIndex, index, address, amount⟩, next)
+  return (withdrawals.push
+    { index := withdrawalIndex
+      validatorIndex := index
+      address
+      amount }, next)
 
 /-- From Gloas: the queued builder withdrawals that the next payload pays, in their order.
 
@@ -335,7 +339,11 @@ def getExpectedWithdrawals (state : BeaconState preset fork) (capella : .shapell
   let partialCount ← liftAccessor (liftArith (Uint64.ofNatChecked partialCount))
   let buildersSweepCount ← liftAccessor (liftArith (Uint64.ofNatChecked buildersSweepCount))
   let sweepCount ← liftAccessor (liftArith (Uint64.ofNatChecked sweepCount))
-  return ⟨prior ++ sweep, builderCount, partialCount, buildersSweepCount, sweepCount⟩
+  return { withdrawals := prior ++ sweep
+           processedBuilderWithdrawalsCount := builderCount
+           processedPartialWithdrawalsCount := partialCount
+           processedBuildersSweepCount := buildersSweepCount
+           processedSweepWithdrawalsCount := sweepCount }
 
 /-! ## Processing the withdrawals -/
 
