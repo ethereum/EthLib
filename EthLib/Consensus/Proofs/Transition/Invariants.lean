@@ -2747,48 +2747,17 @@ theorem processRegistryUpdates
 
 theorem applySlashingPenalty {total adjusted : Gwei} {index : Nat}
     (computed : Consensus.applySlashingPenalty state total adjusted index = .ok after) :
-    R state after := by
-  simp only [Consensus.applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · simp only [bind_ok_iff, liftAccessor_ok] at computed
-      obtain ⟨_, _, _, _, _, _, lowered⟩ := computed
-      exact laws.decreaseBalance lowered
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ laws.refl _
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ laws.refl _
+    R state after :=
+  applySlashingPenalty_rel R laws.refl laws.decreaseBalance computed
 
 theorem applySlashingPenaltyElectra {perIncrement : Gwei} {index : Nat}
     (computed : Consensus.applySlashingPenaltyElectra state perIncrement index = .ok after) :
-    R state after := by
-  simp only [Consensus.applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · simp only [bind_ok_iff, liftAccessor_ok] at computed
-      obtain ⟨_, _, _, _, lowered⟩ := computed
-      exact laws.decreaseBalance lowered
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ laws.refl _
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ laws.refl _
+    R state after :=
+  applySlashingPenaltyElectra_rel R laws.refl laws.decreaseBalance computed
 
 theorem processSlashings (computed : Consensus.processSlashings state = .ok after) :
-    R state after := by
-  unfold Consensus.processSlashings at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, applied⟩ := computed
-    exact laws.foldlM (fun _ _ _ ok => laws.applySlashingPenaltyElectra ok) applied
-  · exact laws.foldlM (fun _ _ _ ok => laws.applySlashingPenalty ok) computed
+    R state after :=
+  processSlashings_rel R laws.refl laws.trans laws.decreaseBalance computed
 
 theorem processEth1DataReset
     (computed : Consensus.processEth1DataReset state = .ok after) : R state after := by

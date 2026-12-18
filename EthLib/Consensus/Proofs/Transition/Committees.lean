@@ -1045,41 +1045,8 @@ private theorem keeps_processRegistryUpdates (before : fork < .pectra)
   exact .inl (Except.ok.inj queued)
 
 private theorem keeps_processSlashings (computed : processSlashings state = .ok after) :
-    Keeps state after := by
-  unfold processSlashings at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, applied⟩ := computed
-    refine Keeps.foldlM (fun _ _ _ ok => ?_) applied
-    simp only [applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff] at ok
-      obtain ⟨_, _, ok⟩ := ok
-      split at ok
-      · simp only [bind_ok_iff, liftAccessor_ok] at ok
-        obtain ⟨_, _, _, _, lowered⟩ := ok
-        exact keeps_decreaseBalance lowered
-      · simp only [pure, Except.pure, Except.ok.injEq] at ok
-        exact ok ▸ Keeps.refl _
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      exact ok ▸ Keeps.refl _
-  · refine Keeps.foldlM (fun _ _ _ ok => ?_) computed
-    simp only [applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, ok⟩ := ok
-    split at ok
-    · simp only [bind_ok_iff] at ok
-      obtain ⟨_, _, ok⟩ := ok
-      split at ok
-      · simp only [bind_ok_iff, liftAccessor_ok] at ok
-        obtain ⟨_, _, _, _, _, _, lowered⟩ := ok
-        exact keeps_decreaseBalance lowered
-      · simp only [pure, Except.pure, Except.ok.injEq] at ok
-        exact ok ▸ Keeps.refl _
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      exact ok ▸ Keeps.refl _
+    Keeps state after :=
+  processSlashings_rel Keeps Keeps.refl Keeps.trans keeps_decreaseBalance computed
 
 private theorem keeps_processEth1DataReset
     (computed : processEth1DataReset state = .ok after) : Keeps state after := by
