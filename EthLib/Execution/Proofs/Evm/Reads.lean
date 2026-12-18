@@ -365,17 +365,13 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
     (h : run evm = .ok after) :
     after.state.accountReads = evm.state.accountReads ∧
       after.state.storageReads = evm.state.storageReads := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · have hs := (stackOnlyStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · have hs := (controlFlowStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · have hs := (memoryDataStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
     case «return» =>
       subst hf
@@ -387,15 +383,11 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
         have hs := (revertStep_sameContext h).state
         exact ⟨by rw [hs], by rw [hs]⟩
       · cases hf
-  rcases orElse_eq_some hrun with hf | hrun
   · have hs := (environmentStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> exact absurd (by simp) ordinary
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;>
       exact absurd (by simp) ordinary
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     · have hs := (tloadStep_sameContext h).state
@@ -411,7 +403,6 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
         obtain ⟨ha, hst⟩ := State.TransactionState.reads_setTransientStorage e3.state
           e3.message.currentTarget (U256.toBeBytes w) v
         exact ⟨ha.trans (by rw [hs]), hst.trans (by rw [hs])⟩
-  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h

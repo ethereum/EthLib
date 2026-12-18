@@ -112,27 +112,18 @@ private theorem potentialKept_instruction [LawfulGasMeter Meter] {op : Op}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : PotentialKept evm after := by
   have rules := potentialKept_chargeRules (fork := fork) (Meter := Meter)
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact rules.stackOnlyStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.controlFlowStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.memoryDataStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   -- REVERT keeps the memory and the meter of the step before it.
   · rcases rules.returnOpStep_keeps hf h with r | ⟨_, r, -, rfl⟩ <;> exact r
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.environmentStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.accountStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   -- SLOAD and SSTORE keep memory and hold no more gas.
   · exact potentialKept_of_memory (memory_storageStep hf h)
       (gasHeld_le_of_measure_lt (storageStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.transientStorageStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hf
   · exact rules.logOpStep_keeps hf h
   -- SELFDESTRUCT keeps memory and holds no more gas.
   · exact potentialKept_of_memory (memory_selfdestructOpStep hf h)

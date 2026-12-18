@@ -40,28 +40,15 @@ theorem size_instruction_mod {op : Op}
     (hrun : instruction fork op = some run) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : run evm = .ok after) :
     after.memory.size % 32 = 0 := by
-  have orElse : ∀ {α : Type} {a b : Option α} {x : α}, (a <|> b) = some x →
-      a = some x ∨ b = some x := fun h => by
-    rw [Option.orElse_eq_orElse, Option.orElse_eq_or, Option.or_eq_some_iff] at h
-    exact h.imp_right And.right
-  unfold instruction at hrun
-  rcases orElse hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact size_stackOnlyStep_mod hf hmod h
-  rcases orElse hrun with hf | hrun
   · exact memory_controlFlowStep hf h ▸ hmod
-  rcases orElse hrun with hf | hrun
   · exact size_memoryDataStep_mod hf hmod h
-  rcases orElse hrun with hf | hrun
   · exact size_returnOpStep_mod hf hmod h
-  rcases orElse hrun with hf | hrun
   · exact memory_environmentStep hf h ▸ hmod
-  rcases orElse hrun with hf | hrun
   · exact size_accountStep_mod hf hmod h
-  rcases orElse hrun with hf | hrun
   · exact memory_storageStep hf h ▸ hmod
-  rcases orElse hrun with hf | hrun
   · exact memory_transientStorageStep hf h ▸ hmod
-  rcases orElse hrun with hf | hf
   · exact size_logOpStep_mod hf hmod h
   · exact memory_selfdestructOpStep hf h ▸ hmod
 

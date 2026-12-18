@@ -386,20 +386,13 @@ theorem instruction_covers {op : Op}
     (h : run evm = .ok after) :
     op.constantGas fork ≤ GasMeter.gasLeft evm.gas ∨
       ∃ mid e, e.aborts = false ∧ after = exceptionalHalt mid e := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact .inl (stackOnlyStep_covers hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact .inl (controlFlowStep_covers hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact .inl (memoryDataStep_covers hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact .inl (returnOpStep_covers hf)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact .inl (environmentStep_covers hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact .inl (accountStep_covers hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     · left
       obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -407,7 +400,6 @@ theorem instruction_covers {op : Op}
       have := pops_covers ((gas_accessStorageKey _ _ _).trans (gas_popWord h1)) h2
       exact Nat.le_trans (sloadCost_le _ _) this
     · exact sstoreStep_covers h
-  rcases orElse_eq_some hrun with hf | hrun
   · left
     cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
@@ -418,7 +410,6 @@ theorem instruction_covers {op : Op}
       obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
       obtain ⟨_, h3, -⟩ := Base.bind_ok_iff.mp h
       exact pops_covers ((gas_popWord h2).trans (gas_popWord h1)) h3
-  rcases orElse_eq_some hrun with hf | hf
   · left
     cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

@@ -1234,17 +1234,13 @@ private theorem selfdestructOpStep_keeps {op : Op}
 private theorem instruction_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) : KeepsAgreement account slot code run := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact keepsAgreement_of_stateFree (stackOnlyStep_stateFree hf)
       fun h => (stackOnlyStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · exact keepsAgreement_of_stateFree (controlFlowStep_stateFree hf)
       fun h => (controlFlowStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · exact keepsAgreement_of_stateFree (memoryDataStep_stateFree hf)
       fun h => (memoryDataStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · refine keepsAgreement_of_stateFree (returnOpStep_stateFree hf) fun h => ?_
     cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
     · subst hf
@@ -1253,16 +1249,11 @@ private theorem instruction_keeps {op : Op}
       · cases hf
         exact (revertStep_sameContext h).state
       · cases hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact keepsAgreement_of_stateFree (environmentStep_stateFree hf)
       fun h => (environmentStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · exact accountStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact storageStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact transientStorageStep_keeps hf
-  rcases orElse_eq_some hrun with hf | hf
   · refine keepsAgreement_of_stateFree (logOpStep_stateFree hf) fun h => ?_
     cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
