@@ -5209,6 +5209,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the decoders of the parameters of `engine_getPayloadBodiesByRange` and `engine_getBlobs` return named structures instead of pairs ([#6771](https://github.com/ethereum/EthLib/pull/6771)).
+  The decoders read the same values, the lemmas state the same facts with the structures, and no Python name changes.
+  - `bodiesByRangeParams` returns `BodiesByRangeParams` with fields `start` and `count` (`Engine/PayloadBodies.lean`).
+  - `getBlobsParams` returns `GetBlobsParams` with fields `versionedHashes` and `indicesBitarray` (`Engine/GetBlobs.lean`).
 - In Lean, the answers of `engine_newPayload` and the parent of a Gloas proposal are named structures instead of tuples ([#6766](https://github.com/ethereum/EthLib/pull/6766)).
   The definitions compute the same values, the lemmas state the same facts with the structures, and no Python name changes.
   - `checkNewPayload` rejects with `RejectedPayload`, and `newPayloadWithoutState`, `Node.executeOn`, `Node.newPayloadOnParent` and `Node.newPayloadStep` answer `NewPayloadAnswer` (`Engine/NewPayload.lean`, `Engine/Node.lean`).
