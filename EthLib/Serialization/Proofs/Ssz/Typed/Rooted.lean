@@ -31,7 +31,7 @@ theorem zeroSubtree_succ (height : Nat) :
 /-- The generic Merkle node over padded nodes, at a position, is the subtree under it. -/
 theorem node_padded_eq_subtreeAt (chunks : Array Bytes) (height index : Nat) :
     (Cryptography.Merkle.node (m := Id) (fun _ => combine) (padded zeroChunk chunks)
-        ⟨height, index⟩).run
+        { level := height, index }).run
       = subtreeAt chunks height (index * 2 ^ height) := by
   rw [Cryptography.Merkle.node_const_shift, subtreeAt_eq_subtreeRoot]
   rfl
@@ -44,7 +44,7 @@ The leaves are the nodes padded with zero, and an entry past the level reads as 
 def LevelOf (chunks : Array Bytes) (height : Nat) (level : Array Bytes) : Prop :=
   ∀ index, level[index]?.getD (zeroSubtree height)
     = (Cryptography.Merkle.node (m := Id) (fun _ => combine) (padded zeroChunk chunks)
-        ⟨height, index⟩).run
+        { level := height, index }).run
 
 /-- Entry `index` of the level at a height is the subtree of that height at its first leaf. -/
 theorem LevelOf.getD_eq {chunks level : Array Bytes} {height : Nat}

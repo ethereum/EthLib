@@ -34,8 +34,8 @@ namespace EthLib.Serialization.Ssz
 The hash is SHA-256 unless another one is given. -/
 def branchMessages (index level : Nat) (node : Bytes) (proof : List Bytes)
     (hash : ByteArray → ByteArray := Cryptography.Hash.Sha256.hash) : List Bytes :=
-  (Cryptography.Merkle.climbPairs (fun _ => combineM (m := Id) hash) ⟨level, index >>> level⟩
-      node proof).map fun x => x.1 ++ x.2
+  (Cryptography.Merkle.climbPairs (fun _ => combineM (m := Id) hash)
+      { level, index := index >>> level } node proof).map fun x => x.1 ++ x.2
 
 /-- One step of the messages: the two nodes in the order the index bit gives, then the parent's. -/
 theorem branchMessages_cons (index level : Nat) (node sibling : Bytes) (rest : List Bytes) :
@@ -60,7 +60,7 @@ def findBranchCollision (index level : Nat) (left right : Bytes)
     (leftProof rightProof : List Bytes)
     (hash : ByteArray → ByteArray := Cryptography.Hash.Sha256.hash) : Option (Bytes × Bytes) :=
   (Cryptography.Merkle.findCollision (m := Id) (fun _ => combineM (m := Id) hash)
-      ⟨level, index >>> level⟩ left right leftProof rightProof).run.map
+      { level, index := index >>> level } left right leftProof rightProof).run.map
     fun c => (c.x.1 ++ c.x.2, c.y.1 ++ c.y.2)
 
 /-- One branch compared with itself gives no collision, so the search can fail. -/

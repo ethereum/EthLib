@@ -176,9 +176,13 @@ def Desc.chunkPosition (shape : Desc) (step : PathStep) : Except Err ChunkPositi
   match shape, step with
   -- A progressive container merkleizes a field at its layout position, not at its ordinal.
   | .progressiveContainer active names _, step =>
-    return ⟨← layoutPosition active (← fieldOrdinal names step), 0, width⟩
+    return { chunk := ← layoutPosition active (← fieldOrdinal names step)
+             start := 0
+             stop := width }
   -- A container: field `i` takes chunk `i`, from its first byte.
-  | .container names _, step => return ⟨← fieldOrdinal names step, 0, width⟩
+  | .container names _, step => return { chunk := ← fieldOrdinal names step
+                                         start := 0
+                                         stop := width }
   -- A sequence counts its elements, so a name is no position there.
   | _, .field _ => throw .notAPosition
   | _, .position position =>
@@ -191,13 +195,15 @@ def Desc.chunkPosition (shape : Desc) (step : PathStep) : Except Err ChunkPositi
     --
     -- One bit occupies no whole byte, so a bit reports an empty range inside its node.
     | .bitVector _ | .bitList _ | .progressiveBitList _ =>
-      return ⟨position / (8 * bytesPerChunk), 0, 0⟩
+      return { chunk := position / (8 * bytesPerChunk), start := 0, stop := 0 }
     | _ =>
       -- Element `i` of item length `L` starts at byte `s = i * L` of the packed contents.
       --
       -- It sits in chunk `floor(s / 32)`, at bytes `s mod 32` to `s mod 32 + L` of that chunk.
-      let start := position * width
-      return ⟨start / bytesPerChunk, start % bytesPerChunk, start % bytesPerChunk + width⟩
+      let offset := position * width
+      return { chunk := offset / bytesPerChunk
+               start := offset % bytesPerChunk
+               stop := offset % bytesPerChunk + width }
   | _, _ => throw .notSteppable
 
 /-- Whether a type mixes in the word a reserved step names. -/

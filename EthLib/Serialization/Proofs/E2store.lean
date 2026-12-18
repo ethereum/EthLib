@@ -33,7 +33,8 @@ open EthLib.Base
 private theorem readHeader_mk (b0 b1 b2 b3 b4 b5 b6 b7 : UInt8) :
     readHeader ⟨#[b0, b1, b2, b3, b4, b5, b6, b7]⟩ 0 =
       if b6 ≠ 0 ∨ b7 ≠ 0 then .error (.reservedNotZero b6 b7)
-      else .ok ⟨UInt16.ofNat (ByteOrder.ofBE [b0, b1]), ByteOrder.ofLE #v[b2, b3, b4, b5]⟩ :=
+      else .ok { type := UInt16.ofNat (ByteOrder.ofBE [b0, b1])
+                 length := ByteOrder.ofLE #v[b2, b3, b4, b5] } :=
   rfl
 
 /-- Eight bytes are the array of their values. -/
@@ -56,7 +57,7 @@ private theorem readHeader_extract (bytes : ByteArray) (offset : Nat)
 
 /-- The header of a type and a length that fits reads back as that type and length. -/
 private theorem readHeader_encodeHeader (type : UInt16) (length : Nat) (h : length < 2 ^ 32) :
-    readHeader (encodeHeader type length) 0 = .ok ⟨type, length⟩ := by
+    readHeader (encodeHeader type length) 0 = .ok { type, length } := by
   have ht : ByteOrder.ofBE (ByteOrder.toBE 2 type.toNat).toList = type.toNat :=
     ByteOrder.ofBE_toBE_of_lt type.toNat_lt
   have hl : ByteOrder.ofLE (ByteOrder.toLE 4 length) = length := by
@@ -110,7 +111,7 @@ private theorem eq_encodeHeader_of_readHeader {b0 b1 b2 b3 b4 b5 b6 b7 : UInt8} 
 The record may sit anywhere in the bytes, after any prefix. -/
 theorem readHeader_append_encodeHeader (pre rest : ByteArray) (type : UInt16) (length : Nat)
     (h : length < 2 ^ 32) :
-    readHeader (pre ++ encodeHeader type length ++ rest) pre.size = .ok ⟨type, length⟩ := by
+    readHeader (pre ++ encodeHeader type length ++ rest) pre.size = .ok { type, length } := by
   have hx := @ByteArray.extract_append_size_add pre (encodeHeader type length ++ rest) 0 8
   rw [Nat.add_zero, ByteArray.extract_append_eq_left (size_encodeHeader type length).symm,
     ← ByteArray.append_assoc] at hx
@@ -213,7 +214,7 @@ theorem encode_append (left right : List Record) :
 /-- A record after a prefix has its header at the end of the prefix, and its data after it. -/
 private theorem record_after (pre post : ByteArray) (r : Record) (h : r.data.size < 2 ^ 32) :
     readHeader (pre ++ (encodeHeader r.type r.data.size ++ r.data ++ post)) pre.size =
-        .ok ⟨r.type, r.data.size⟩ ∧
+        .ok { type := r.type, length := r.data.size } ∧
       (pre ++ (encodeHeader r.type r.data.size ++ r.data ++ post)).extract
         (pre.size + 8) (pre.size + 8 + r.data.size) = r.data := by
   refine ⟨?_, ?_⟩
@@ -385,7 +386,7 @@ private theorem record_at_foldr (records : List Record) (pre : ByteArray)
     readHeader (pre ++ records.foldr (fun record out =>
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty)
         ((recordStarts pre.size records).getD k 0) =
-        .ok ⟨records[k].type, records[k].data.size⟩ ∧
+        .ok { type := records[k].type, length := records[k].data.size } ∧
       -- The bytes after the 8-byte header at that position are the data of record `k`.
       (pre ++ records.foldr (fun record out =>
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty).extract
@@ -532,7 +533,7 @@ Its header reads there, and its data follows the header. -/
 theorem record_at {bytes : ByteArray} {records : List Record} (h : decode bytes = .ok records)
     {k : Nat} (hk : k < records.length) :
     readHeader bytes ((recordStarts 0 records).getD k 0) =
-        .ok ⟨records[k].type, records[k].data.size⟩ ∧
+        .ok { type := records[k].type, length := records[k].data.size } ∧
       bytes.extract ((recordStarts 0 records).getD k 0 + 8)
         ((recordStarts 0 records).getD k 0 + 8 + records[k].data.size) = records[k].data := by
   obtain ⟨hs, he⟩ := encode_eq_ok_iff.mp (encode_decode h)
@@ -620,7 +621,7 @@ Its header reads at the position, and its data follows the header. -/
 theorem record_at_mem {bytes : ByteArray} {records : List Record}
     (h : decode bytes = .ok records) {pos : Nat} {r : Record}
     (hm : (pos, r) ∈ (recordStarts 0 records).zip records) :
-    readHeader bytes pos = .ok ⟨r.type, r.data.size⟩ ∧
+    readHeader bytes pos = .ok { type := r.type, length := r.data.size } ∧
       bytes.extract (pos + 8) (pos + 8 + r.data.size) = r.data := by
   obtain ⟨k, hk, he⟩ := List.getElem_of_mem hm
   rw [List.getElem_zip, Prod.mk.injEq] at he

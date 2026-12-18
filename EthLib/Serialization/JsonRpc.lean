@@ -290,7 +290,7 @@ def rpcErrorOfJson : Json → Read RpcError
     -- Section 5.1: data, a Primitive or Structured value that may be omitted.
     --
     -- A data member set to null holds the value null, so it is kept rather than dropped.
-    return ⟨code, message, members.lookup "data"⟩
+    return { code, message, data := members.lookup "data" }
   | _ => reject "error: not an object"
 
 end EthLib.Serialization.JsonRpc

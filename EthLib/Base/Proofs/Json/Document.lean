@@ -374,7 +374,7 @@ def toValue (j : Lean.Json) : Value :=
   | .null => .null
   | .bool b => .bool b
   -- Lean holds a number as its mantissa times ten to the power of minus its exponent.
-  | .num n => .num ⟨n.mantissa, -(n.exponent : Int)⟩
+  | .num n => .num { mantissa := n.mantissa, exponent := -(n.exponent : Int) }
   | .str s => .str s
   | .arr ⟨items⟩ => .arr (toValueItems items)
   | .obj ⟨⟨t⟩⟩ => .obj (toValueMembers t)

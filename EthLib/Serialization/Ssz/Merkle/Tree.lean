@@ -83,12 +83,12 @@ structure Hasher (m : Type → Type) where
 
 /-- SHA-256, with the roots of the all-zero subtrees read from the table. -/
 def sha256Hasher : Hasher Id :=
-  ⟨Cryptography.Hash.Sha256.hash, zeroSubtree⟩
+  { hash := Cryptography.Hash.Sha256.hash, zeroSubtree }
 
 /-- A hasher that computes the roots of the all-zero subtrees with its own hash, one per level. -/
 def Hasher.ofHash {m : Type → Type} [Monad m] (hash : ByteArray → m ByteArray) : Hasher m :=
   -- The root of an all-zero subtree is itself a hash of zero nodes.
-  ⟨hash, zeroRootM (combineM hash) zeroChunk⟩
+  { hash, zeroSubtree := zeroRootM (combineM hash) zeroChunk }
 
 /-- Bytes right-padded to a node boundary and split into nodes. -/
 def packBytes (data : Bytes) : Array Bytes :=

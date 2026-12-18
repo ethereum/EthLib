@@ -167,7 +167,11 @@ def decodeItemsLoop (input : ByteArray) (pos : Nat) (current : OpenList input.si
       decodeItemsLoop input next { current with done := .bytes value :: current.done } outer
     -- A list `x[i]` opens, and its own payload is read before the rest of this one.
     | .ok (.list start next after ordered within) =>
-      decodeItemsLoop input start ⟨next, by have := current.bounded; omega, []⟩ (current :: outer)
+      decodeItemsLoop input start
+        { stop := next
+          bounded := by have := current.bounded; omega
+          done := [] }
+        (current :: outer)
   else
     -- The payload of `current` ends at `pos`, so the list is whole.
     match outer with
@@ -185,7 +189,7 @@ decreasing_by
 /-- The items read so far, in reverse order, then the items from `pos` to `stop`. -/
 def decodeItemsFrom (input : ByteArray) (pos stop : Nat) (done : List Item)
     (bounded : stop ≤ input.size := by omega) : Except RlpError (List Item) :=
-  decodeItemsLoop input pos ⟨stop, bounded, done⟩ []
+  decodeItemsLoop input pos { stop, bounded, done } []
 
 /-- The items whose encodings, one after another, are exactly the bytes from `pos` to `stop`. -/
 def decodeItems (input : ByteArray) (pos stop : Nat)

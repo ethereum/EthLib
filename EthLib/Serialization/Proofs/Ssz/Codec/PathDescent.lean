@@ -87,11 +87,17 @@ theorem gindexBit_append (outer combined extra position : Nat)
 
 /-- Appended turns stay inside the same progressive level after its left turn has been taken. -/
 theorem spineWalk_append_left (count outer combined extra : Nat)
+    -- The combined index is the outer index followed by `extra` more turns.
     (shifted : combined >>> extra = outer) :
+    -- Take a walk of the outer index that stops after a left turn.
     ∀ depth start capacity stop,
       spineWalk count outer depth start capacity = .ok stop → stop.turnedLeft = true →
+      -- The walk of the combined index stops after the same left turn, with `extra` more turns.
       spineWalk count combined (depth + extra) start capacity =
-        .ok ⟨stop.depth + extra, stop.leavesFrom, stop.capacity, true⟩ := by
+        .ok { depth := stop.depth + extra
+              leavesFrom := stop.leavesFrom
+              capacity := stop.capacity
+              turnedLeft := true } := by
   -- Right turns follow the unchanged spine prefix until the same left turn enters a level.
   intro depth
   induction depth with

@@ -81,12 +81,12 @@ structure MerkleLayout where
 /-- A layout whose leaves are packed data. -/
 def MerkleLayout.packing (chunks : Array Bytes) (limit : Option Nat)
     (mixin : Option Bytes := none) : MerkleLayout :=
-  ⟨.packed chunks, limit, mixin⟩
+  { leaves := .packed chunks, limit, mixin }
 
 /-- A layout whose leaves are the roots of nested values. -/
 def MerkleLayout.nesting (values : List (Option (Desc × Value))) (limit : Option Nat)
     (mixin : Option Bytes := none) : MerkleLayout :=
-  ⟨.nested values, limit, mixin⟩
+  { leaves := .nested values, limit, mixin }
 
 /-- The option selector a compatible union mixes in, as one little-endian node. -/
 def selectorWord (selector : Nat) : Except Err Bytes := do

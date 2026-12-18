@@ -75,7 +75,7 @@ def extract (shape : Desc) (first second : Value) : OracleComp HashOracle Outcom
     let _ ← rehash firstTree
     let _ ← rehash secondTree
   | _, _ => pure ()
-  return ⟨first, second, firstRoot, secondRoot⟩
+  return { first, second, firstRoot, secondRoot }
 
 /-- The experiment: the adversary picks two values of the type, then the extraction runs. -/
 def experiment (shape : Desc) (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) :
@@ -652,9 +652,15 @@ theorem collision_or_eq_of_queryHash {cache : HashOracle.QueryCache}
 The roots are computed with that table, and the rehash of each computation is dropped. -/
 theorem evalWithAnswerFn_extract (f : QueryImpl HashOracle Id) (shape : Desc)
     (first second : Value) :
+    -- The extraction run against the table `f` gives this outcome.
     evalWithAnswerFn f (extract shape first second) =
-      ⟨first, second, (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape first).run,
-        (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape second).run⟩ := by
+      -- It reports both values.
+      { first
+        second
+        -- It reports the root of each value, computed with the table.
+        firstRoot := (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape first).run
+        secondRoot :=
+          (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape second).run } := by
   simp only [extract, evalWithAnswerFn_bind, evalWithAnswerFn_hashTreeRootM]
   split <;> simp only [evalWithAnswerFn_bind, evalWithAnswerFn_pure]
 

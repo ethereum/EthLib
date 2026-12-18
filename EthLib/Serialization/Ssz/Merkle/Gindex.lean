@@ -172,7 +172,7 @@ def gindexPosition (height index : Nat) : Cryptography.Merkle.Position :=
   -- In a tree of height `h`, node `k` is at level `h - depth(k)` from the bottom.
   --
   -- It is node `k - 2^depth(k)` of that level, counted from the left.
-  ⟨height - Nat.log2 index, index - 2 ^ Nat.log2 index⟩
+  { level := height - Nat.log2 index, index := index - 2 ^ Nat.log2 index }
 
 /-- The index of the node at a position, in a tree of the given height. -/
 def positionGindex (height : Nat) (p : Cryptography.Merkle.Position) : Nat :=
