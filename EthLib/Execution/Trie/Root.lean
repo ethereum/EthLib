@@ -44,7 +44,9 @@ inductive TrieError where
 
   The trie stores an absent key as no entry at all, so no value is empty. -/
   | emptyValue
-  /-- The RLP encoding of a node failed, because a payload has `2^64` bytes or more. -/
+  /-- The RLP encoding of a node, or of a key or a value of an entry, failed.
+
+  A payload of the encoding has `2^64` bytes or more. -/
   | rlp (error : RlpError)
   deriving Repr, DecidableEq
 
