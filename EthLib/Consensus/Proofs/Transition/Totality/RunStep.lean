@@ -445,7 +445,7 @@ theorem processEpoch_exists_ok_of_run
       exact processEpoch_total_of_electra electra conditions.positive conditions.configPositive
         conditions.roots conditions.bands fitted conditions.half
         conditions.lookahead conditions.members (fun _ => conditions.rounds) last room (by omega)
-        (by omega)
+        (by omega) (fun _ => by omega)
         (loadLe.trans load.1) shaped.balancesMatch shaped.participationMatches
         shaped.inactivityScoresMatch shaped.capped summedLe tripled funded (holds.scores _)
         scoreRoom active (fun flagIndex => ⟨indices flagIndex, listed flagIndex, weighed flagIndex⟩)

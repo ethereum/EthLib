@@ -122,6 +122,10 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     -- The first slot of the epoch two past the seed lookahead is at most `2^64`.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
       preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    -- From Gloas, that slot fits in 64 bits as the end of the drawn epoch.
+    (ptcSlotRoom : .glamsterdam ≤ fork →
+      ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The validators plus the pending deposits are within the limit of the registry.
     (loaded : registryLoad state ≤ preset.VALIDATOR_REGISTRY_LIMIT.toNat)
     -- There is one balance, one flag set and one score per validator.
@@ -654,7 +658,7 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
     by_cases gloas : Fork.glamsterdam ≤ fork
     · obtain ⟨windowed, ok, -⟩ := processPtcWindow_ok gloas
         (by rw [currentEpochMoved]; exact seedRoom) lookahead
-        (by rw [currentEpochMoved]; exact slotRoom) positive.slotsPerEpoch
+        (by rw [currentEpochMoved]; exact ptcSlotRoom gloas) positive.slotsPerEpoch
         (by
           rw [currentEpochMoved]
           have size : moved.validators.data.size ≤ registryLoad state := by
