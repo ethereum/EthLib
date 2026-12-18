@@ -141,8 +141,8 @@ inductive Window where
   /-- Fourteen bits, for tables of 4096 odd multiples of a generator point. -/
   | width14
 
-/-- The number of positive odd digits for the window. -/
-@[inline] def Window.entries : Window → Nat
+/-- The size of the table of odd multiples for the window: one entry per positive odd digit. -/
+@[inline] def Window.tableSize : Window → Nat
   | .width5 => 8
   | .width14 => 4096
 
@@ -189,9 +189,9 @@ structure Recoded where
       ⟨up, h + (if up < window.pivot then 1 else 0), digit⟩
 
 /-- Select the odd multiple for a nonzero digit. -/
-@[inline] def packedIndex (window : Window) (digit : UInt64) : Fin window.entries :=
+@[inline] def packedIndex (window : Window) (digit : UInt64) : Fin window.tableSize :=
   let magnitude := if digit < window.pivot then digit else window.mask + 1 - digit
-  ⟨(magnitude >>> 1).toNat % window.entries, Nat.mod_lt _ (by cases window <;> decide)⟩
+  ⟨(magnitude >>> 1).toNat % window.tableSize, Nat.mod_lt _ (by cases window <;> decide)⟩
 
 /-- Multiply the Jacobian denominator by the shared scale. -/
 @[inline] def restoreZ (z : Montgomery) (p : Coordinates) : Coordinates :=
@@ -300,7 +300,7 @@ structure CommonEntry where
 
 /-- Add the selected fixed multiple in the original denominator. -/
 @[inline] def addPackedFixed (z : Montgomery) (p : Coordinates) (window : Window)
-    (table : Vector Coordinates window.entries) (digit : UInt64) : Coordinates :=
+    (table : Vector Coordinates window.tableSize) (digit : UInt64) : Coordinates :=
   if digit == 0 then p else
     let q := table[(packedIndex window digit).val]
     addFixed z p q (digit >= window.pivot)
@@ -527,7 +527,7 @@ The denominator `z` of the joint table stays omitted from the result.
 
 Up to three doublings combine when the digits between them are zero. -/
 @[specialize window] def packedJointChain (window : Window) (z : Montgomery)
-    (table : Vector JointEntry 6) (rt st : Vector Coordinates window.entries) :
+    (table : Vector JointEntry 6) (rt st : Vector Coordinates window.tableSize) :
     Nat → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → UInt64 → Coordinates
   | 0, _, _, _, _, _, _, _, _ => Coords.infinity
@@ -583,7 +583,7 @@ The signs of `a` and `b` are separate flags, and the denominator `z` of the tabl
 
 Up to three doublings combine when the digits between them are zero. -/
 @[specialize window] def packedCommonChain (window : Window) (z : Montgomery)
-    (table : Vector CommonEntry 8) (pn qn : Bool) (rt st : Vector Coordinates window.entries) :
+    (table : Vector CommonEntry 8) (pn qn : Bool) (rt st : Vector Coordinates window.tableSize) :
     Nat → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → UInt64 → Coordinates
   | 0, _, _, _, _, _, _, _, _ => Coords.infinity
