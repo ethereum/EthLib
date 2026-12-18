@@ -121,8 +121,8 @@ Bellatrix keeps two more of them: a payload with a transaction of no bytes, and 
 The withdrawals and the changes of BLS credentials run from Capella to Gloas.
 At Gloas the block header, the attester slashing, the sync aggregate and the change of BLS credentials keep one case each.
 At Gloas the proposer slashing keeps three cases, and the withdrawals four.
-The handlers new at Gloas are the payload attestation, the execution payload bid, and the builder deposit and exit requests.
-The parent execution payload also runs at Gloas, from a block whose payload is in its parent.
+The handlers new at Gloas are the payload attestation, the execution payload bid, the builder deposit and exit requests, and the parent execution payload.
+The parent execution payload runs from a block whose payload is in its parent.
 From Gloas a slashing also removes the pending builder payments of the slashed proposer.
 At Gloas the attestation keeps four cases.
 In the two valid cases, a builder payment gains weight, and a payload vote that does not match earns no head flag.

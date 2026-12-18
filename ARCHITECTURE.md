@@ -72,7 +72,7 @@ Each part names the EIPs that define it where they exist, and a later fork adds 
 - Genesis and upgrades: the genesis state built from the deposits of the proof-of-work chain, and the upgrade of the state at the first slot of each consensus fork.
 - Epoch processing: justification and finalization, rewards and penalties, the validator registry, slashings, and effective balances.
 - Validators: deposits, exits, withdrawals, consolidations, shuffling into committees, and the selection of proposers and sync committees.
-- The deposit contract: its Merkle tree of deposits, and the snapshot of EIP-4881 from which a node rebuilds it.
+- The deposit contract: its deposits, its Merkle tree and deposit root, and the snapshot of EIP-4881 from which a node rebuilds the tree.
 - Fork choice: LMD-GHOST with Casper FFG, proposer boost, optimistic sync, and fast confirmation.
 - The Merge: the terminal block of proof of work of EIP-3675, which the first execution payload must follow.
 - The interface to the execution layer: what the consensus layer asks of an execution engine, and what it learns back.
