@@ -68,6 +68,9 @@ attribute [instance] BeaconContainer.codec BeaconContainer.spelling
 /-- Whether EthLib holds the light client containers at a fork: from Altair, and before PQ. -/
 def lightClientAt (fork : Fork) : Bool := .altair ≤ fork && fork < .pq
 
+/-- Whether EthLib holds the Eth1 data, the Eth1 block and the deposit at a fork: all but Heze. -/
+def eth1TypesAt (fork : Fork) : Bool := fork < .hegota || .pq ≤ fork
+
 /-- The container of a name at a preset and a fork, if the fork has one. -/
 def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconContainer :=
   -- The compiler lifts out of a match each instance built only from the function's arguments.
@@ -84,7 +87,10 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   -- Altair replaces the pending attestations of a state by participation flags.
   | "PendingAttestation", preset, fork =>
     if fork < .altair then some ⟨PendingAttestation preset⟩ else none
-  | "Eth1Data", _, _ => some ⟨Eth1Data⟩
+  -- Heze drops the Eth1 data, the Eth1 block and the deposit of the contract (EIP-8015).
+  --
+  -- PQ follows a source whose build still defines them, so the lookup knows them there.
+  | "Eth1Data", _, fork => if eth1TypesAt fork then some ⟨Eth1Data⟩ else none
   -- Capella stops adding historical batches, and adds historical summaries instead.
   | "HistoricalBatch", preset, fork =>
     if fork < .shapella then some ⟨HistoricalBatch preset⟩ else none
@@ -92,9 +98,9 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "DepositData", _, _ => some ⟨DepositData⟩
   | "BeaconBlockHeader", _, _ => some ⟨BeaconBlockHeader⟩
   | "SignedBeaconBlockHeader", _, fork => some ⟨SignedBeaconBlockHeader fork⟩
-  | "Eth1Block", _, _ => some ⟨Eth1Block⟩
+  | "Eth1Block", _, fork => if eth1TypesAt fork then some ⟨Eth1Block⟩ else none
   | "ProposerSlashing", _, fork => some ⟨ProposerSlashing fork⟩
-  | "Deposit", _, _ => some ⟨Deposit⟩
+  | "Deposit", _, fork => if eth1TypesAt fork then some ⟨Deposit⟩ else none
   -- From PQ a voluntary exit is an execution request, so the exit and its signed form are gone.
   | "VoluntaryExit", _, fork => if fork < .pq then some ⟨VoluntaryExit⟩ else none
   | "SignedVoluntaryExit", _, fork => if fork < .pq then some ⟨SignedVoluntaryExit⟩ else none

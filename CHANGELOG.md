@@ -5421,6 +5421,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the consensus vectors follow the release `v1.7.0` of consensus-specs, at `2c9db45`, in place of `v1.7.0-beta.6` and the master commit `ce7e716` ([#6756](https://github.com/ethereum/EthLib/pull/6756), closes [#6751](https://github.com/ethereum/EthLib/issues/6751), part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  `Config.mainnet` schedules Gloas at epoch 505600, with one entry in its gas limit schedule: 200,000,000 gas from that epoch; `Config.minimal` keeps Gloas unscheduled.
+  At Heze, the exports that find a container by name, such as `ssz_static`, no longer know `Eth1Data`, `Eth1Block` and `Deposit`, which the release drops there.
+  PQ keeps them, as its pinned source does.
+  The Heze PQ registration cases keep their bytes and now come from the release archive, and the Heze `ssz_static` cases of the 12 containers that hold PQ registrations move to `tests/consensus/ssz_static`.
+  Two fork choice compliance cases, 22 data column configurations and four gossip cases change with the release.
+  From Fulu, `getEth1Vote` returns the Eth1 data of the state and polls no chain, as the honest validator guide of the release says.
+  `getEth1Vote_of_fulu` (new, `Consensus/Proofs/HonestProposer.lean`) states it; `getEth1Vote_of_not_done` and `getEth1Vote_most_voted` now take `fork < .fusaka`.
+
 - In Lean and Python on the PQ branch, the leanSPHINCS protocol verifier of EIP-8141 takes the 160-bit scheme of lean-sphincs at `27c690a`, with the 40-byte public key and a 40-byte message in its claim ([#6716](https://github.com/ethereum/EthLib/pull/6716), closes [#6691](https://github.com/ethereum/EthLib/issues/6691), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Its input is 6854 bytes starting with `[40, 40]`, its proof is the 6772-byte signature, and it costs 23500 gas.
   The message is signed as it is, with no padding, so a zero 40-byte message signs the 40-byte signature hash.

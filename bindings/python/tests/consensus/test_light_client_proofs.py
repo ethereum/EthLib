@@ -84,8 +84,8 @@ def test_case(preset, fork, container, case):
 
 # The release archives that hold every case, one for each preset.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.0-beta.6/minimal",
-    "mainnet": "consensus-specs/v1.7.0-beta.6/mainnet",
+    "minimal": "consensus-specs/v1.7.0/minimal",
+    "mainnet": "consensus-specs/v1.7.0/mainnet",
 }
 
 
@@ -130,8 +130,10 @@ def test_archive_case(preset, fork, container, case):
 )
 def test_vendored_cases_are_copies(preset):
     # Each vendored file is the file of the release, byte for byte.
-    base = _unpack(preset)
     vendored = [path for path in (FILES / preset).rglob("*") if path.is_file()]
     assert vendored
+    # Unpack every suite that the directory vendors, not only the proofs.
+    suites = sorted({"/".join(("tests", *path.relative_to(FILES).parts[:4])) for path in vendored})
+    base = archives.unpack(ARCHIVES[preset], *suites) / "tests"
     for path in vendored:
         assert path.read_bytes() == (base / path.relative_to(FILES)).read_bytes(), path

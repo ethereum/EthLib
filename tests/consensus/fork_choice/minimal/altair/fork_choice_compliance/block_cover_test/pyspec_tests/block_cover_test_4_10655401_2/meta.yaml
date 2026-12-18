@@ -1,0 +1,18 @@
+seed: 10655401
+model_params:
+  block_epochs: [0]
+  current_epoch: 3
+  current_justifications: [false]
+  parents: [0]
+  predicates: {block_is_leaf: true, block_vse_eq_store_je: true, 
+      block_vse_plus_two_ge_curr_e: false, store_je_eq_zero: true}
+  previous_justifications: [false]
+  store_justified_epoch: 0
+  target_block: 0
+bls_setting: 2
+mut_seed: 10655402
+mutations:
+- [shift, 5, 0]
+- [shift, 2, 21]
+- [shift, 4, -4]
+- [shift, 6, 24]
