@@ -220,7 +220,9 @@ theorem prEvent_executionWins_le_of_adversary [NeZero preset.BYTES_PER_LOGS_BLOO
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- At mainnet before Deneb, a win has probability at most `(q + 100)^2 / 2^256`. -/
+/-- At mainnet before Deneb, a win has probability at most `(q + 100)^2 / 2^256`.
+
+A header root then takes at most 23 hashes, and the adversary makes at most `q` calls. -/
 theorem prEvent_executionWins_le_mainnet_of_lt_dencun
     -- The fork of the headers is before Deneb.
     (beforeDeneb : fork < .dencun)
@@ -236,7 +238,9 @@ theorem prEvent_executionWins_le_mainnet_of_lt_dencun
   rw [headerHashBound_mainnet_of_lt_dencun beforeDeneb] at bound
   exact bound
 
-/-- At mainnet from Deneb, a win has probability at most `(q + 164)^2 / 2^256`. -/
+/-- At mainnet from Deneb, a win has probability at most `(q + 164)^2 / 2^256`.
+
+A header root then takes at most 39 hashes, and the adversary makes at most `q` calls. -/
 theorem prEvent_executionWins_le_mainnet_of_dencun_le
     -- The fork of the headers is Deneb or later.
     (deneb : .dencun ≤ fork)
@@ -456,7 +460,9 @@ theorem prEvent_executionWins_capellaClaim_le [NeZero preset.BYTES_PER_LOGS_BLOO
     rw [map_eq_bind_pure_comp]
     exact (isQueryBoundP_bind hq fun _ _ => isQueryBoundP_pure _ _ 0).mono (by omega))
 
-/-- At mainnet, a win of the claim at Capella has probability at most `(q + 100)^2 / 2^256`. -/
+/-- At mainnet, a win of the claim at Capella has probability at most `(q + 100)^2 / 2^256`.
+
+It needs a fork from Deneb to Fulu, and the adversary to make at most `q` hash queries. -/
 theorem prEvent_executionWins_capellaClaim_le_mainnet
     -- The fork of the headers is Deneb or later.
     (deneb : .dencun ≤ fork)
