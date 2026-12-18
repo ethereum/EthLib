@@ -102,16 +102,22 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
 
 The property holds of each error that halts only the frame.
 
-Then only the instructions of the environment, of another account, of storage and SELFDESTRUCT
-need their own proof. -/
+Only four groups of instructions need their own proof. -/
 theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
+    -- Each error that halts only the frame meets the property.
     (noAbort : ∀ e : EvmError, e.aborts = false → P e) {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The instruction of the opcode is `run`.
     (hrun : instruction fork op = some run) {evm : Evm fork Meter}
+    -- Each instruction of the environment meets the property at `evm`.
     (environment : ∀ {run}, environmentStep fork op = some run → ErrorsMeet P (run evm))
+    -- So does each instruction that reads another account.
     (account : ∀ {run}, accountStep fork op = some run → ErrorsMeet P (run evm))
+    -- So does each instruction of storage.
     (storage : ∀ {run}, storageStep op = some run → ErrorsMeet P (run evm))
+    -- So does SELFDESTRUCT.
     (selfdestruct : ∀ {run}, selfdestructOpStep fork op = some run → ErrorsMeet P (run evm)) :
+    -- Then the instruction meets it at `evm`.
     ErrorsMeet P (run evm) := by
   -- Each other instruction halts only the frame.
   have halts {r : Except EvmError (Evm fork Meter)} (h : ErrorsMeet (·.aborts = false) r) :
@@ -142,10 +148,14 @@ theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
 The property holds of each error that halts only the frame, such as an invalid opcode.
 
 Every opcode of a fork has an instruction there, so no step fails for an unspecified opcode. -/
-theorem errorsMeet_step {P : EvmError → Prop} (noAbort : ∀ e : EvmError, e.aborts = false → P e)
-    {evm : Evm fork Meter}
+theorem errorsMeet_step {P : EvmError → Prop}
+    -- Each error that halts only the frame meets the property.
+    (noAbort : ∀ e : EvmError, e.aborts = false → P e) {evm : Evm fork Meter}
+    -- Each instruction that gives the next frame meets it at `evm`.
     (next : ∀ {op run}, instruction fork op = some run → ErrorsMeet P (run evm))
+    -- So does each instruction that may send a message.
     (message : ∀ {op run}, messageInstruction fork op = some run → ErrorsMeet P (run evm)) :
+    -- Then the step meets it.
     ErrorsMeet P (step fork evm) := by
   by_cases inCode : evm.pc < evm.code.size
   · cases decoded : Op.ofByte fork evm.code[evm.pc] with
