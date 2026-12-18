@@ -81,7 +81,7 @@ private theorem data_size_of_verifierInputParts {env : FrameTxEnv} {frame : Fram
   have hshape : env.resolvedClaim frame.data = frame.data.extract 0 (claimLength frame.data) ∨
       ((claimMessageLength frame.data = 32 ∨ claimMessageLength frame.data = 40) ∧
         env.resolvedClaim frame.data = frame.data.extract 0 (2 + claimKeyLength frame.data) ++
-          (bytesOfVector env.signatureHash).extract 0 (claimMessageLength frame.data)) := by
+          (bytesOfVector env.signatureHash40).extract 0 (claimMessageLength frame.data)) := by
     unfold FrameTxEnv.resolvedClaim resolveClaim
     dsimp only
     split
@@ -106,7 +106,7 @@ private theorem data_size_of_verifierInputParts {env : FrameTxEnv} {frame : Fram
     have hsecond : frame.data[1]? = some 32 := by
       have hinner : 1 < (frame.data.extract 0 (2 + claimKeyLength frame.data)).size := by omega
       have houter : 1 < (frame.data.extract 0 (2 + claimKeyLength frame.data) ++
-          (bytesOfVector env.signatureHash).extract 0 (claimMessageLength frame.data)).size := by
+          (bytesOfVector env.signatureHash40).extract 0 (claimMessageLength frame.data)).size := by
         rw [ByteArray.size_append]
         omega
       rw [← h1, hzero, byteArray_getElem?_append, byteArray_getElem?_append]
@@ -116,7 +116,7 @@ private theorem data_size_of_verifierInputParts {env : FrameTxEnv} {frame : Fram
       omega
     have hm32 : claimMessageLength frame.data = 32 := by
       simp [claimMessageLength, hsecond]
-    have hhash : (bytesOfVector env.signatureHash).size = 32 := by simp [bytesOfVector]
+    have hhash : (bytesOfVector env.signatureHash40).size = 40 := by simp [bytesOfVector]
     rw [hzero, ByteArray.size_append, ByteArray.size_extract, ByteArray.size_extract, hhash,
       hm32] at hsize hlong ⊢
     unfold claimLength at hproof

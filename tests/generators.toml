@@ -757,7 +757,7 @@ generator = "EIP-8253 asset"
 [[directories."bindings/python/tests/eth/frame_hashes"]]
 cases = ["**"]
 generator = "not established"
-checked = "the Test Cases sections of EIP-8141 and EIP-8250, which describe the vectors but name no program, and ethereum/EIPs commit 17e50434, which regenerates them with no script"
+checked = "the Test Cases sections of EIP-8141 and EIP-8250, which describe the vectors but name no program, and ethereum/EIPs commit e20631d9, which regenerates them with no script"
 
 [[directories."bindings/python/tests/state/dao"]]
 cases = ["**"]

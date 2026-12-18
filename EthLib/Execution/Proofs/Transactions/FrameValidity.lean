@@ -166,8 +166,8 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
       tx.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION ∧
       -- The gas limits of the frames sum below `2^64`.
       executionLimits tx + stateLimits tx < 2 ^ 64 ∧
-      -- The canonical hash and the intrinsic gas of the transaction.
-      frameSignatureHash tx = .ok v.signatureHash ∧
+      -- The 40-byte signature hash and the intrinsic gas of the transaction.
+      frameSignatureHash40 tx = .ok v.signatureHash40 ∧
       frameIntrinsicGas fork tx = .ok v.intrinsic ∧
       -- The execution dimension is within the cap of EIP-7825.
       max (v.intrinsic.execution + executionLimits tx) v.intrinsic.calldataFloor ≤
@@ -201,7 +201,7 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
   | error e => rw [hvf] at h; cases h
   | ok u =>
     simp only [hvf, bind, Except.bind] at h
-    cases hsh : frameSignatureHash tx with
+    cases hsh : frameSignatureHash40 tx with
     | error e => simp [hsh, Except.mapError] at h
     | ok sh =>
       simp only [hsh, Except.mapError] at h
@@ -221,6 +221,13 @@ theorem validateFrameTransaction_ok {fork : Fork} {tx : FrameTransaction} {v : F
             (fun f => f.limits.state.toNat)] at htot
           unfold executionLimits stateLimits
           omega
+
+/-- The canonical signature hash of a valid frame transaction is the prefix of its 40-byte one. -/
+theorem frameSignatureHash_of_validate {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}
+    (h : validateFrameTransaction fork tx = .ok v) :
+    frameSignatureHash tx = .ok v.signatureHash := by
+  rw [frameSignatureHash, (validateFrameTransaction_ok h).2.2.2.2.2.2.2.1]
+  rfl
 
 /-- The settlement anchor is at most the inclusion anchor. -/
 theorem standardGasLimit_le_maxGas {fork : Fork} {tx : FrameTransaction} {v : FrameValidation}

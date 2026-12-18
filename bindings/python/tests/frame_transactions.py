@@ -1,10 +1,10 @@
 """The frames, the verifiers and the signature hash of EIP-8141 frame transactions."""
 
+import hashlib
 from collections.abc import Sequence
 from enum import IntEnum
 from typing import Final
 
-from ethlib.cryptography.keccak import keccak256
 from ethlib.serialization import rlp
 from ethlib.serialization.rlp import Item
 from rlp_items import as_bytes, as_int, as_list
@@ -67,8 +67,8 @@ def frame(
     ]
 
 
-def signature_hash(fields: Sequence[Item]) -> bytes:
-    """EIP-8141, Signature Hash: the hash of the fields, each proof giving way to its length."""
+def signature_hash_40(fields: Sequence[Item]) -> bytes:
+    """EIP-8141, Signature Hash: SHAKE256 of the fields, each proof giving way to its length."""
     frames: list[Item] = []
     for item in as_list(fields[4]):
         entry = list(as_list(item))
@@ -77,4 +77,11 @@ def signature_hash(fields: Sequence[Item]) -> bytes:
             end = claim_length(data)
             entry[5] = [data[:end], int_bytes(len(data) - end)]
         frames.append(entry)
-    return keccak256(bytes([FRAME_TX_TYPE]) + rlp.encode([*fields[:4], frames, *fields[5:]]))
+    preimage = bytes([FRAME_TX_TYPE]) + rlp.encode([*fields[:4], frames, *fields[5:]])
+    # FIPS 202 SHAKE256 with 40 bytes of output.
+    return hashlib.shake_256(preimage).digest(40)
+
+
+def signature_hash(fields: Sequence[Item]) -> bytes:
+    """EIP-8141, Signature Hash: the canonical hash, the first 32 bytes of the 40-byte one."""
+    return signature_hash_40(fields)[:32]

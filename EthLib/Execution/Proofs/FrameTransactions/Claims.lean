@@ -12,7 +12,7 @@ A claim that the static rules accept has 66 to 130 bytes.
 
 Resolution keeps the two length bytes and the key.
 
-With a 40-byte signature hash, it also keeps the length of the claim.
+With the 40-byte signature hash, it also keeps the length of the claim.
 
 Data that starts with the claim of other data reads the same claim from it.
 -/

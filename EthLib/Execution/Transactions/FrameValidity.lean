@@ -46,9 +46,13 @@ structure FrameValidation where
   standardGasLimit : Nat
   /-- The larger of that sum and the floor plus the state gas limits, for inclusion. -/
   maxGas : Nat
-  /-- The canonical signature hash. -/
-  signatureHash : Hash32
+  /-- The 40-byte signature hash. -/
+  signatureHash40 : Vector UInt8 40
   deriving DecidableEq
+
+/-- The canonical signature hash: the first 32 bytes of the 40-byte one. -/
+def FrameValidation.signatureHash (v : FrameValidation) : Hash32 :=
+  signatureHashPrefix v.signatureHash40
 
 /-- Check that each nonce key is above the one before, from the key at `index` on. -/
 def checkKeysIncreasing : List U256 → (index : Nat) → Except FrameError Unit
@@ -183,7 +187,7 @@ def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
   ensure (1 ≤ tx.frames.length ∧ tx.frames.length ≤ MAX_FRAMES) (.frameCount tx.frames.length)
   -- Each frame, in order.
   validateFrames tx tx.frames 0 0 false false
-  let sigHash ← (frameSignatureHash tx).mapError .encoding
+  let sigHash ← (frameSignatureHash40 tx).mapError .encoding
   let intrinsic ← (frameIntrinsicGas fork tx).mapError .encoding
   -- The settlement anchor: the intrinsic gas plus every frame gas limit.
   let standardGasLimit := intrinsic.execution + executionLimits tx + stateLimits tx
@@ -195,7 +199,7 @@ def validateFrameTransaction (fork : Fork) (tx : FrameTransaction) :
   -- The inclusion anchor: the larger of that sum and the floor plus the state gas limits.
   return { intrinsic, standardGasLimit
            maxGas := max standardGasLimit (intrinsic.calldataFloor + stateLimits tx)
-           signatureHash := sigHash }
+           signatureHash40 := sigHash }
 
 /-- Check a frame transaction alone, at `fork` on the chain `chainId`.
 

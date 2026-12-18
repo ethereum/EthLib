@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
+public import EthLib.Cryptography.Hash.Keccak.Shake
 public import EthLib.Execution.FrameTransactions.Codec
 public import EthLib.Execution.Transactions.Types
 public import EthLib.Serialization.Rlp.Codec
@@ -21,8 +22,10 @@ So the first byte tells the two forms apart.
 
 The hashes split the data of a proof frame at the end of its claim ([EIP-8141][claims]).
 
+The signature hash of a frame transaction is SHAKE256 with 40 bytes of output.
+
 [eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#transactions
-[claims]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#signature-hash
+[claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#signature-hash
 -/
 
 @[expose] public section
@@ -334,13 +337,28 @@ def elidedFrameItem (f : Frame) : Item :=
     f.itemWith (.list [Codec.toItem f.claim, .scalar f.proof.size])
   else f.toItem
 
-/-- The canonical signature hash of a frame transaction, with the proofs elided.
+/-- The 40-byte signature hash of the bytes that a frame transaction signs. -/
+def frameSigningHash40 (preimage : ByteArray) : Vector UInt8 40 :=
+  -- EIP-8141, Signature Hash: `shake256(preimage, 40)`, as in FIPS 202.
+  Cryptography.Hash.Keccak.shake256Vector preimage 40
+
+/-- The 32-byte signature hash of the bytes that a frame transaction signs. -/
+def frameSigningHash (preimage : ByteArray) : Hash32 :=
+  signatureHashPrefix (frameSigningHash40 preimage)
+
+/-- The 40-byte signature hash of a frame transaction, with the proofs elided.
 
 It fails only when the transaction has no RLP encoding. -/
-def frameSignatureHash (tx : FrameTransaction) : Except RlpError Hash32 := do
-  -- EIP-8141, Signature Hash: `keccak256(0x06 || RLP(tx))`, each proof frame elided.
+def frameSignatureHash40 (tx : FrameTransaction) : Except RlpError (Vector UInt8 40) := do
+  -- EIP-8141, Signature Hash: the hash of `0x06 || RLP(tx)`, each proof frame elided.
   let payload ← EthLib.Serialization.Rlp.encode (tx.itemWith elidedFrameItem)
-  return Cryptography.Hash.Keccak.keccak256 (typedBytes FRAME_TX_TYPE payload)
+  return frameSigningHash40 (typedBytes FRAME_TX_TYPE payload)
+
+/-- The canonical signature hash of a frame transaction: the first 32 bytes of the 40-byte one.
+
+It fails only when the transaction has no RLP encoding. -/
+def frameSignatureHash (tx : FrameTransaction) : Except RlpError Hash32 :=
+  signatureHashPrefix <$> frameSignatureHash40 tx
 
 /-- The witness hash of a frame transaction: the hash of the digests of its proofs, in order. -/
 def frameWitnessHash (tx : FrameTransaction) : Hash32 :=

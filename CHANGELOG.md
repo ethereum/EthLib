@@ -5421,6 +5421,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the signature hash of an EIP-8141 frame transaction is SHAKE256 with 40 bytes of output, and the canonical hash is its first 32 bytes, in place of Keccak-256 ([#6706](https://github.com/ethereum/EthLib/pull/6706), closes [#6686](https://github.com/ethereum/EthLib/issues/6686), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  A zero message of 40 bytes in a claim now resolves to all 40 bytes of that hash.
+  The transaction hash binds the 32-byte hash, so every frame transaction hash changes.
+  In Lean, `frameSignatureHash40` (new, `Execution/Transactions/Envelope.lean`) gives the 40-byte hash, and `frameSignatureHash` its prefix, `signatureHashPrefix`.
+  `FrameValidation` and `FrameTxEnv` hold `signatureHash40` in place of `signatureHash`, which each now derives.
+  `validateFrameTransaction_ok` states the 40-byte hash, and `frameSignatureHash_replaceProofData` becomes `frameSignatureHash40_replaceProofData`.
+  `frameSignatureHash_binding` and `FrameHashCollision` name a collision of `frameSigningHash`, the 32-byte SHAKE256 hash, for the signature hash.
+  `frameSignatureHash40_binding` (new) binds the 40-byte hash, which a zero 40-byte message signs, to the elided transaction.
+  `frameSignatureHash_of_validate` (new) gives the canonical hash of a valid transaction.
+  `FrameTxEnv.size_resolvedClaim` (new) shows that resolution keeps the length of a claim that the data holds.
+  The hash vectors follow EIP-8141 at e20631d9, and their 40-byte hashes check the signature hash of the Python tests.
+
 - In Lean and Python on the PQ branch, a Heze validator PQ registration request whose first 32 bytes of data are zero is a consolidation, as EIP-8483 for devnet-1 specifies ([#6708](https://github.com/ethereum/EthLib/pull/6708), closes [#6689](https://github.com/ethereum/EthLib/issues/6689)).
   Its last 48 bytes name the target, another validator, active at the current epoch, that has registered for itself.
   Its sweep threshold must be zero, and the validator then registers zero data with that target.

@@ -69,14 +69,18 @@ structure FrameReceipt where
 structure FrameTxEnv where
   /-- The transaction. -/
   tx : FrameTransaction
-  /-- The canonical signature hash. -/
-  signatureHash : Hash32
+  /-- The 40-byte signature hash. -/
+  signatureHash40 : Vector UInt8 40
   /-- The account nonce of the sender before any frame runs, which no later change updates. -/
   legacyNonce : Nat
   /-- The intrinsic gas plus every frame gas limit, the anchor of settlement. -/
   standardGasLimit : Nat
   /-- The escrow that a payment approval collects. -/
   maxCost : Nat
+
+/-- The canonical signature hash: the first 32 bytes of the 40-byte one. -/
+def FrameTxEnv.signatureHash (env : FrameTxEnv) : Hash32 :=
+  signatureHashPrefix env.signatureHash40
 
 /-- What a frame transaction changes while its frames run, beside the state.
 
@@ -205,11 +209,7 @@ def frameParam (view : FrameView) (st : FrameTxState) (index param : U256) :
 It keeps both length bytes. -/
 def resolvedClaim (env : FrameTxEnv) (data : ByteArray) : ByteArray :=
   -- EIP-8141, Behavior: the claim is resolved against the 40-byte signature hash.
-  --
-  -- The environment holds only the 32-byte Keccak-256 hash, which stands in for it for now.
-  --
-  -- So a zero message of 40 bytes resolves to those 32 bytes, 8 fewer than its length byte.
-  resolveClaim data (bytesOfVector env.signatureHash)
+  resolveClaim data (bytesOfVector env.signatureHash40)
 
 /-- Whether a proof frame of the transaction proves the encoded `claim` by `verifier`.
 

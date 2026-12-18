@@ -21,7 +21,7 @@ The transaction hash and the proof verification still read the proof bytes.
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8141.md#signature-hash
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#signature-hash
 -/
 
 @[expose] public section
@@ -88,14 +88,14 @@ private theorem map_replaceProofData_congr {α : Type} {data : Frame → ByteArr
   rw [List.map_map]
   exact List.map_congr_left h
 
-/-- New proof bytes of the same length and claim keep the signature hash. -/
-theorem frameSignatureHash_replaceProofData {tx : FrameTransaction} {data : Frame → ByteArray}
+/-- New proof bytes of the same length and claim keep the 40-byte signature hash. -/
+theorem frameSignatureHash40_replaceProofData {tx : FrameTransaction} {data : Frame → ByteArray}
     (hshape : ProofDataKeepsClaim data tx.frames) :
-    frameSignatureHash { tx with frames := tx.frames.map (replaceProofData data) } =
-      frameSignatureHash tx := by
+    frameSignatureHash40 { tx with frames := tx.frames.map (replaceProofData data) } =
+      frameSignatureHash40 tx := by
   have hframes := map_replaceProofData_congr (read := elidedFrameItem)
     (fun f hf => replaceProofData_elided (hshape f hf))
-  unfold frameSignatureHash FrameTransaction.itemWith
+  unfold frameSignatureHash40 FrameTransaction.itemWith
   rw [hframes]
 
 private theorem frameIntrinsicGas_replaceProofData (fork : Fork) {tx : FrameTransaction}
@@ -241,7 +241,7 @@ private theorem validateFrameTransaction_replaceProofData (fork : Fork)
     rw [hany]
   unfold validateFrameTransaction
   simp only [ensure, List.length_map, hfork, validateFrames_replaceProofData hshape,
-    frameSignatureHash_replaceProofData hshape,
+    frameSignatureHash40_replaceProofData hshape,
     frameIntrinsicGas_replaceProofData fork hshape, hexec, hstate]
 
 /-- New proof bytes of the same length and claim keep the static checks. -/
@@ -325,7 +325,7 @@ theorem txParam_replaceProofData (fork : Fork) (view : FrameView) (data : Frame 
           tx := { view.env.tx with frames := view.env.tx.frames.map (replaceProofData data) } } }
         pool param =
       FrameTxEnv.txParam fork view pool param := by
-  simp only [FrameTxEnv.txParam, List.length_map]
+  simp only [FrameTxEnv.txParam, FrameTxEnv.signatureHash, List.length_map]
 
 /-- New proof bytes of the same length and claim keep every answer of `FRAMEPARAM`. -/
 theorem frameParam_replaceProofData (view : FrameView) {data : Frame → ByteArray}
