@@ -2448,10 +2448,8 @@ Not yet released.
 - In Lean on the PQ branch, a builder deposit is written out with each check in the order that it makes them ([#6300](https://github.com/ethereum/EthLib/pull/6300)).
   `Consensus/Proofs/Transition/BuilderRequests.lean`: `processBuilderDepositRequest_spec` (new) gives the state or the error of each case.
   The cases are a deposit that changes nothing, a new key, the exit of a new builder with a legacy key from PQ, a top-up, and each overflow.
-  The preregistration, the signature and the lookups stay as calls.
+  The signature and the lookups stay as calls.
   `initiateBuilderExit_eq_of_pq` (new) states that from PQ a builder exit sets the withdrawable epoch of a builder in the registry, or overflows.
-  `Consensus/Proofs/Transition/PreregistrationContracts.lean`: `processBuilderDepositRequest_preregistrations` (new) shows that from PQ a successful builder deposit removes every preregistration of its key, or none.
-  It removes them when the credentials carry the builder prefix and match the first record of the key.
 
 - In Lean on the PQ branch, from PQ, reading an aggregation committee from the window of the state fails exactly when a step fails, with the error of the first ([#6289](https://github.com/ethereum/EthLib/pull/6289)).
   `Consensus/Proofs/AggregationWindowContracts.lean`: `getAggregationCommittee_eq_error_iff` and `windowAggregationCommittee_eq_error_iff` (new) pair with the `_eq_ok_iff` theorems.
@@ -2569,12 +2567,6 @@ Not yet released.
 
 - In Lean on the PQ branch, the two counts of the gas of a block, by EIP-7778 and EIP-8037, get exact forms.
 
-- In Lean on the PQ branch, the expiry of the preregistrations before a validator deposit changes its outcome exactly when an expired record would reject it (`Consensus/Proofs/Transition/PreregistrationContracts.lean`).
-  The comparison needs at most one record per key.
-  `usePreregistration_processPreregistrationExpiry_of_lt`: a deposit meets a live record the same way in both orders.
-  `usePreregistration_processPreregistrationExpiry_of_le`: once the expiry removes the only record of the key, the deposit passes and changes no record.
-  `usePreregistration_processPreregistrationExpiry_ne_iff`: with at most one record per key, the two orders differ exactly when the record has expired and rejects the deposit.
-
 - In Lean on the PQ branch, LOG0 to LOG4 get their step behavior from their stack operands, for any gas meter, in `Execution/Proofs/Evm/Instructions/LogData.lean`.
 
 - In Lean on the PQ branch, from eth/70, a node keeps receipts that arrive in several parts cut short exactly when there is no part, or the last list it holds passes.
@@ -2627,10 +2619,9 @@ Not yet released.
   `Consensus/Proofs/HonestPqContracts.lean`: the leaves, nodes and node hash of the VRF tree of a seed, and when a node has a value.
   `Consensus/Proofs/DepositTreeParts.lean`: the root of a deposit snapshot, accepted exactly when its count and roots fit the tree.
 
-- In Lean on the PQ branch, sixteen more consensus rules get their contract, and the builders of the upgrade to PQ get a full one, mostly in four new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
-  Three claims use existing theorems: the VRF root of a seed, a builder registration removed from PQ, and the preregistration requests before PQ.
+- In Lean on the PQ branch, twelve more consensus rules get their contract, and the builders of the upgrade to PQ get a full one, mostly in three new leaf files (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
+  Two claims use existing theorems: the VRF root of a seed and a builder registration removed from PQ.
   `Consensus/Proofs/Transition/UpgradePq/Contract.lean`: the upgrade of a Heze state to PQ, field by field, with the conditions under which it succeeds, and the builders it computes.
-  `Consensus/Proofs/Transition/PreregistrationContracts.lean`: the expiry of the preregistrations, a validator or builder deposit that meets one, and the preregistration requests of a payload in closed form.
   `Consensus/Proofs/Transition/PqRegistrationRemovals.lean`: the swap-remove of a list, the removal of a PQ registration of a validator or builder, the PQ registration requests of a payload from PQ, and the count of the requests that PQ adds.
   `Consensus/Proofs/HonestPqContracts.lean`: the VRF reveal of a slot entry by entry, the bytes that a VRF secret and the legacy keys hash, and the leanXMSS signatures that an aggregator collects.
 
@@ -2679,11 +2670,7 @@ Not yet released.
   `xmssSignAtEpoch_eq_ok_iff` (`Consensus/Proofs/HonestValidator.lean`), and `get*XmssSignature_eq_ok_iff` for blocks, attestations, aggregates, payload attestations and preferences (`Consensus/Proofs/XmssLeaves.lean`) and for bids and envelopes (`Consensus/Proofs/HonestBuilder.lean`).
   The `_signsAt` theorems are now their forward directions; `coverage/characterizes.txt` claims the new theorems.
 
-- In Lean on the PQ branch, the preregistration requests are characterized (`Consensus/Proofs/Transition/Preregistrations.lean`; part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
-  `processValidatorPreregistrationRequest_eq_ok_iff` and `processBuilderPreregistrationRequest_eq_ok_iff`: a request stores a record with its key, its credentials and, for a validator, its VRF root, expiring `PREREGISTRATION_EXPIRY_EPOCHS` after the current epoch, exactly when the list has room and the key has no record, and, for a validator, no validator holds the key and no pending deposit names it, or, for a builder, no builder holds it; a request that fails these checks leaves the state unchanged. The `_eq_error_iff` theorems give the one failure, an expiry epoch past 64 bits; `isPendingXmssKey_iff` reads the pending check.
-  `*_pubkeys_nodup`: each request, each validator or builder deposit that uses a record and the expiry keep at most one record per key.
-  `usePreregistration_eq_none_iff`: a record rejects a deposit request exactly from PQ, when the request's key derives a record's key and its credentials or the first 32 bytes of its signature differ.
-  `applyPendingDeposit_requestPubkey_of_lt_pq` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) replaces `applyPendingDeposit_hegota_requestPubkey`, at every fork before PQ.
+- In Lean on the PQ branch, `applyPendingDeposit_requestPubkey_of_lt_pq` (`Consensus/Proofs/Transition/PqDepositDivergences.lean`) replaces `applyPendingDeposit_hegota_requestPubkey`, at every fork before PQ (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
 
 - In Lean on the PQ branch, a run that reaches no frame at an account keeps the transient storage of that account, so from Hegotá ECRECOVER returns nothing for a signer that has not vouched before the run, by EIP-8151 (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `RunReaches.getTransientStorage_eq_of_away`, `RunBurns.getTransientStorage_eq_of_away`, `getTransientStorage_processMessage_of_away` and `getTransientStorage_processCreateMessage_of_away` (`Execution/Proofs/Evm/Call/TransientStorageAway.lean`, new) state it at every reached frame and at the end of a call or a creation.
@@ -2764,14 +2751,13 @@ Not yet released.
 - On the PQ branch, `tests/consensus/pq/` holds the 123 PQ cases of consensus-specs `pq` at 901d0903, up from 19.
   They add block operations, epoch steps, sanity and random blocks, and gossip of attester slashings.
   `bindings/python/tests/consensus/test_pq_vectors.py` runs them all.
-  The operation export runs the handlers `voluntary_exit_request`, `validator_preregistration_request` and `builder_preregistration_request` from PQ, and `randao` at every fork.
-  The epoch export runs `preregistration_expiry` from PQ.
+  The operation export runs the handler `voluntary_exit_request` from PQ, and `randao` at every fork.
   Gossip validation accepts the fork PQ for the topic `attester_slashing` only.
 - On the PQ branch, `tests/consensus/pq/` also holds the PQ cases of the tests of earlier forks that run at PQ, and a slice of the mainnet cases (part of [#5566](https://github.com/ethereum/EthLib/issues/5566)).
   The minimal preset holds 1,227 cases, up from 123: every case of the block operations, epoch steps, sanity, random, finality, rewards and attester slashing gossip, and the first static SSZ case of each suite of each container.
   `bindings/python/tests/consensus/test_pq_vectors.py` runs them all, and the whole epoch transition from the files `pre_epoch` to `post_epoch`.
   The epoch export takes the handler `epoch`, which runs the whole epoch transition.
-  The static SSZ export reads the containers of PQ: the preregistrations, their requests and the voluntary exit request.
+  The static SSZ export reads the voluntary exit request, a container of PQ.
   At PQ it has no sync committee containers, no voluntary exit or change of credentials, no aggregate of payload votes, no PQ registration of Heze and no light client container.
   The two rewards exports accept the fork PQ.
 - On the PQ branch, the 26 leanSPHINCS verification cases of leanVM at 7784c66c, the commit that the lakefile pins, are pinned in `tests/cryptography/leansphincs/` (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
@@ -3128,8 +3114,6 @@ Not yet released.
 - In Lean, SSTORE has a rule in any transaction with and without the gas monotonicity, and in the form that finds the new state (`Evm/Logic/Rules.lean`, [#5588](https://github.com/ethereum/EthLib/issues/5588)).
   `sstoreG_frame`, `sstore_frame` and `sstore_of_account_frame` join `sstoreStep_eq_frame` and `sstore_of_accountG_frame`: they drop the hypothesis that the fork is before Glamsterdam or the transaction is no frame transaction, and leave open the record of the frame transaction in the substate, but for its payer and the approval of the sender, which they keep.
   The forms without the suffix keep that hypothesis: from Glamsterdam, a slot charge of state gas in a frame transaction records the frame of the slot, by EIP-8141, so their exact substate fails there.
-
-- In Lean, `pq_le_of_usePreregistration_eq_none` (`Consensus/Proofs/Transition/Preregistrations.lean`) shows that a preregistration can reject a deposit request only from PQ.
 
 - In Lean, `Consensus/Proofs/Transition/ExitStep.lean` shows the facts about exits, withdrawals and slashings that every step keeps at every fork, across the upgrade to PQ.
   `ExitStep` holds the exit, withdrawal and slashing facts of a cap step, except that a set exit epoch may fall: the upgrade to PQ lowers the exit epoch of a validator without a PQ registration to the fork epoch, unless sooner, so `CapStep` fails there.
@@ -8213,7 +8197,7 @@ Not yet released.
   The clause of `BodyOutputsApart` for a transaction now covers only a transaction that is not a frame transaction (`item.1.isFrame = false`); frame transactions keep their own clause.
 
 - On the PQ branch, the list limits move into the types at PQ too, as consensus-specs `pq` at 901d0903 has them, and decoding rejects a list past its limit.
-  `ValidatorPQRegistrationRequests` and `BuilderPQRegistrationRequests` (Heze), and `ValidatorPreregistrationRequests`, `BuilderPreregistrationRequests` and `VoluntaryExitRequests` (PQ), become `LimitedProgressiveList`s and take the preset.
+  `ValidatorPQRegistrationRequests` and `BuilderPQRegistrationRequests` (Heze), and `VoluntaryExitRequests` (PQ), become `LimitedProgressiveList`s and take the preset.
   `ExecutionRequests.checkPqCounts` and `ExecutionRequests.checkPqOnlyCounts` are removed with the count checks of the block body at PQ.
   The presets `MAX_SIGNED_AGGREGATE_AND_PROOF_SIZE_PQ`, `MAX_ATTESTER_SLASHING_SIZE_PQ` and `MAX_SIGNED_EXECUTION_PAYLOAD_BID_SIZE_PQ` are removed, with their beacon API entries and the size limits of their gossip topics.
   The attester slashing topic no longer rejects an attestation for too many indices, since its type bounds them.
@@ -8761,8 +8745,8 @@ Not yet released.
   `Step.balanceEvents_epoch_slot`, `FirstUpdate.events_prefix` and `slot_epoch_events_eq` no longer take `beforePq`.
   New: `crossesPq` with `pqUncrossed_of_not_crossesPq`, `depositExtras_cases` and `Run.Contains.fork_lt_pq`.
   `SupportedWith` gains a last conjunct `y.fork < .pq`, `DerivedProducerWith` assumes an end before PQ, `SlotStepReplay` takes `_beforePq`, and `ForkContinuationConditions` gains the field `beforePq`.
-  `FrameStep` gains the constructors `preregistrations`, `pqRegistrations` and `exitRequest`.
-  `BlockReplay` holds at PQ too: from PQ a block has no sync aggregate, and the preregistrations and voluntary exit requests of its parent payload record nothing (`reservedReplay_voluntaryExitRequests`, new).
+  `FrameStep` gains the constructors `pqRegistrations` and `exitRequest`.
+  `BlockReplay` holds at PQ too: from PQ a block has no sync aggregate, and the voluntary exit requests of its parent payload record nothing (`reservedReplay_voluntaryExitRequests`, new).
   `lossCorrection_le_lossBudgetWith_of_guard` takes `beforePq : y.fork < .pq` after `room`, and the four `source_safety_of_weakSubjectivityPeriod_gloasEnvelope*` theorems take `beforePqA : a.fork < .pq` and `beforePqB : b.fork < .pq` after `gloas`.
   `Step.balanceEvents_credit_sources_any_fork`, `Step.balanceEvents_withdrawals_any_fork`, `Step.balanceEvents_withdrawals_parentEmpty`, `Step.balanceEvents_sites_any_fork`, `Step.balanceEvents_excess_cap` and `Step.consolidation_withdrawable` take `PqUncrossed x.fork y.fork` in place of `beforePq`, so they also hold for a step at PQ.
   `Step.balanceEvents_ok_any_fork`, `Run.balanceEvents_ok_any_fork`, `segment_events_cases_any_fork` and `run_cuts_le_any_fork` no longer take `beforePq`, as on master.
@@ -9414,14 +9398,12 @@ Not yet released.
   `decodeNetwork_encodeNetwork` takes `hasNetworkForm fork w.tx.type`, `decodeNetwork_eq_ok_iff` states it, `getElem?_zero_of_decodeNetwork` gives the type of the transaction, `validateNetwork_eq_ok_iff` and `validateElided_eq_ok_iff` add `checkCarriesBlobs`, and the three `validateElided_of_*` lemmas take it; `wireHash_networkForm` takes the type 3 or 6; `decodeRawTransaction_eq_ok_iff` asks a plain transaction to carry no blobs, and `ChainView.sendRawTransaction_keccak` also excludes a first byte 6 followed by a list whose first item is a list (`startsWithList`, now shared with `wireHash`).
   The Python `network_check` and `elided_check` accept the forks up to Hegotá.
 
-- In Lean, the PQ execution requests carry the validator and builder preregistrations of EIP-8205 and the voluntary exits, with request types `0x07`, `0x08` and `0x09`.
-  `ExecutionRequests` has three new fields (`validatorPreregistrations`, `builderPreregistrations`, `voluntaryExits`), ten active SSZ fields from PQ, and the parser of the honest proposer and the gossip limits read them.
-  The parent payload checks their counts, runs the preregistrations after the requests of builders, and the voluntary exits last (`processVoluntaryExitRequest`); the new module `Transition/Preregistrations.lean` holds the preregistration rules, `usePreregistration` and `processPreregistrationExpiry`.
-  `processDepositRequest` first meets the preregistration of its key from PQ, and `processEpochAltair` ends with the expiry of preregistrations.
+- In Lean, the PQ execution requests carry the voluntary exits, with request type `0x09`.
+  `ExecutionRequests` has the new field `voluntaryExits`, eight active SSZ fields from PQ, and the parser of the honest proposer and the gossip limits read it.
+  The parent payload checks the count of the voluntary exits and runs them last (`processVoluntaryExitRequest`).
   `ExecutionRequests.toGloas` is replaced by `ExecutionRequests.toFork`, which converts requests to any fork from Gloas on; `parentRequestsRoot` loses its Gloas argument and, from PQ, checks a parent before the fork against its Heze form (new error `preForkParentPqRequests`, code 92).
-  `applyParentExecutionPayload_ok` and `processParentExecutionPayload_ok` expose the PQ registration, preregistration and voluntary exit steps, in that order after the builder exits (12 witnesses); `payloadInputs_parentSteps` takes the voluntary exits from the state with the PQ registrations and preregistrations written (new implicits `validatorRecords` and `builderRecords`), `processParentExecutionPayload_counts`, `checkExecutionRequestsLimits_eq_accept` and `mem_requestTypes` add the PQ cases, `parentRequestsRoot_of_before` takes `fork < .pq` (the new `parentRequestsRoot_of_before_pq` covers PQ), and `processParentExecutionPayload_step_of` takes a voluntary exit handler.
-  `processDepositRequest_ok` now says the deposit is queued or, from PQ, the queue is unchanged, and its result may also write the validator preregistrations; `processDepositRequest_pendingDeposits_of_lt_pq` keeps the plain push before PQ, and `processDepositRequest_of_fusaka` matches on `usePreregistration`.
-  `processEpoch_randaoCut`, `EpochTrace.through_effectiveBalances` and `processEpochAltair_eq_epochBeforePayments_bind` have the expiry stage (new constructor `EpochStage.preregistrationExpiry`, last of `tailStages`), `EpochBaseLaws` a `preregistrations` law, `ExecutionRequests.NoneFrom` and `VoterStep.of_plain` also cover voluntary exit requests, and `RegistryWrites` records the validator preregistrations.
+  `applyParentExecutionPayload_ok` and `processParentExecutionPayload_ok` expose the PQ registration and voluntary exit steps, in that order after the builder exits (10 witnesses); `payloadInputs_parentSteps` takes the voluntary exits from the state with the PQ registrations written, `processParentExecutionPayload_counts`, `checkExecutionRequestsLimits_eq_accept` and `mem_requestTypes` add the PQ cases, `parentRequestsRoot_of_before` takes `fork < .pq` (the new `parentRequestsRoot_of_before_pq` covers PQ), and `processParentExecutionPayload_step_of` takes a voluntary exit handler.
+  `ExecutionRequests.NoneFrom` and `VoterStep.of_plain` also cover voluntary exit requests.
   `Proofs/Transition/RequestKeys.lean` proves that, from PQ, a legacy request key matches no validator and any other key finds the validator whose leanXMSS key is its last 32 bytes, as the legacy-key early return of the rules requires; `parentRequestsRoot_toFork_pq` proves that the requests of a Heze parent, converted to PQ, meet the root of the parent bid.
 
 - In Lean, `ChainView.Valid.exists_blockJson_eq_ok_iff` and `ChainView.Valid.exists_blockJson_of_fusaka_le` (`Rpc/Block.lean`) cover the blocks with frame transactions of EIP-8141 when the transactions are not hydrated, since a frame transaction has a hash.
@@ -9629,13 +9611,11 @@ Not yet released.
     The fields `used`, `appliedFilter`, `movedFilter` and `statusOk` of `PassPendingDepositsFacts` hold before PQ.
   - `balanceNotRaised_processPendingDeposits` and the inactivity leak theorems that read the pending deposits name each deposit by `depositRegistryKey`.
 
-- In Lean, from PQ a builder deposit names a leanXMSS key, meets the preregistration of its key, and carries no signature, as EIP-8530 and EIP-8205 specify.
-  - `processBuilderDepositRequest` checks the builder prefix, then meets the preregistration (`useBuilderPreregistration`), then applies the deposit (`applyBuilderDeposit`).
-    A request whose credentials differ from those of the preregistration changes nothing, and a matching request removes the preregistration.
+- In Lean, from PQ a builder deposit names a leanXMSS key and carries no signature, as EIP-8530 specifies.
+  - `processBuilderDepositRequest` checks the builder prefix, then applies the deposit (`applyBuilderDeposit`).
   - `applyBuilderDeposit` finds the builder by `depositRegistryKey`, so the 48-byte key field of a builder holds the request form from PQ.
     From PQ a new builder needs no signature, and the builder of a legacy deposit starts to exit at once.
   - From PQ a legacy deposit to a known key tops up its builder, whatever its execution address.
-  - `processBuilderDepositRequest_builders` and `processBuilderDepositRequest_eq` also let the preregistrations of builders change.
   - `builderBalanceSum_processBuilderDepositRequest_known` and `builderBalanceSum_processBuilderDepositRequest_new` become `builderBalanceSum_applyBuilderDeposit_known` and `builderBalanceSum_applyBuilderDeposit_new`, and `processBuilderDepositRequest_error_of_le` becomes `applyBuilderDeposit_error_of_le`.
     `processBuilderDepositRequest_of_invalid` takes that the fork is before PQ.
 
@@ -9699,7 +9679,7 @@ Not yet released.
   - A pending deposit for a validator names its leanXMSS key after 16 zero bytes (`computePendingDeposits`).
   - A builder that did not register becomes withdrawable at the fork, its payments that reached the quorum join the builder withdrawals, and the others are cleared (`computeBuilders`, `computeBuilderPendingWithdrawals`, `computeBuilderPendingPayments`).
     The 48-byte key field of each builder holds the request form of its leanXMSS key: the registered key, or the key derived from its BLS key.
-  - The window of aggregation committees is computed on the new state; the preregistrations start empty.
+  - The window of aggregation committees is computed on the new state.
   - `carryBid` carries a bid to a later fork, and `upgradeBidToHeze` is now that function at Heze.
 
 - In Lean, from PQ an attestation is included at least `MIN_ATTESTATION_INCLUSION_DELAY_PQ` slots after its slot, as EIP-8530 specifies.
@@ -9707,15 +9687,13 @@ Not yet released.
   `processAttestationAltair_eq_ok_iff`, `processAttestationAltair_reads` and `processBlock_attestation_checked` state the check with it; `minAttestationInclusionDelay_of_lt_pq` and `minAttestationInclusionDelay_of_pq_le` reduce it.
   `Preset.InclusionDelayPositive` gains the field `delayPq`, so `Preset.InclusionDelayPositive.atFork` bounds the least delay of each fork below by one slot.
 
-- In Lean, the beacon state at PQ has the layout of PQ that EIP-8530 and EIP-8205 change: the sync committees and the PQ data of Heze stop before PQ, and three fields start at PQ.
+- In Lean, the beacon state at PQ has the layout of PQ that EIP-8530 changes: the sync committees and the PQ data of Heze stop before PQ, and one field starts at PQ.
   - `currentSyncCommittee` and `nextSyncCommittee` are now fields from Altair to Heze, so their accessors take `.altair ≤ fork ∧ fork < .pq`.
     `validatorPqRegistrations` and `builderPqRegistrations` are now fields of Heze only.
     `processValidatorPqRegistrationRequest` and `processBuilderPqRegistrationRequest` take `.hegota ≤ fork ∧ fork < .pq`, and the PQ registration requests of a payload change the state only at Heze, since PQ removes their processing.
-  - `validatorPreregistrations` (EIP-8205), `builderPreregistrations` and `aggregationCommitteeWindow` (EIP-8530) are new from PQ, at places 48, 49 and 50, counting from zero, of 51.
-    The containers of the preregistrations have lawful instances (`Consensus/Proofs/Containers/Preregistration.lean`).
+  - `aggregationCommitteeWindow` is new from PQ, at place 48, counting from zero, of 49.
   - The epoch transition updates the sync committees only before PQ, and from PQ moves the window of aggregation committees on, after the window of payload committees (`processAggregationCommitteeWindow`).
     `getAggregationCommittee` reads a committee of a slot from that window.
-    EthLib does not yet model the expiry of the preregistrations, which the spec processes after the window.
   - `Invariant` gains the field `beforePq`, and `UpgradeFrame` the field of the same name: every state of a run from genesis is before PQ, since no upgrade reaches PQ yet (`Run.beforePq`, in `Proofs/Transition/Trace.lean`).
     Both fields go when the fork boundary runs the upgrade to PQ.
     `fork_lt_pq_chainStep` and `fork_lt_pq_chainSteps` move to `Proofs/Transition/Chain.lean`, out of the namespace `DirectSafety`.

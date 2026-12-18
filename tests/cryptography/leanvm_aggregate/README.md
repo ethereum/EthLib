@@ -13,7 +13,7 @@ It verifies all eight signatures and uses leanVM to prove both sets of claims.
   This proof has a nonzero deferred bytecode claim.
 - `claims.txt` lists the proof name and validator index alongside each claim, a 40-byte key and a 40-byte message.
 
-The reference state includes preregistration lists that EthLib omits.
+The reference state includes fields that the PQ state of EthLib omits.
 The [test](../../../bindings/python/tests/consensus/test_leanvm_aggregate.py) supplies just the proofs and claims to the Python verifier.
 Each proof must pass for its own claims and fail for the other vote.
 The verifier must also reject a missing claim or a change to a key, message or proof.
