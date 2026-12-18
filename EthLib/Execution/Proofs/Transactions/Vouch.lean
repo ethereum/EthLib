@@ -23,6 +23,13 @@ open State
 
 variable {fork : Fork}
 
+/-- Equal vouch maps give the same value at every address and key. -/
+private theorem getVouchStorage_of_eq {after before : TransactionState}
+    (same : after.vouchStorage = before.vouchStorage) :
+    ∀ address key, after.getVouchStorage address key = before.getVouchStorage address key := by
+  intro address key
+  simp only [TransactionState.getVouchStorage, same]
+
 namespace Evm
 
 variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
@@ -30,8 +37,8 @@ variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
   {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
   {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
 
-/-- A failed call restores every vouch for any valid starting meter, including a frame meter. -/
-theorem vouchStorage_processMessage_of_error
+/-- A failed call restores the map used by both call and frame rollback. -/
+private theorem vouchMap_processMessage_of_error
     (ran : processMessage fork message state substate meter held = .ok ended)
     (failed : ended.val.error.isSome) : ended.val.state.vouchStorage = state.vouchStorage := by
   rw [processMessage_unfold] at ran
@@ -42,6 +49,14 @@ theorem vouchStorage_processMessage_of_error
     rfl
   · change (rollbackOnError state evm.val).error.isSome = true at failed
     simp [hr, hn] at failed
+
+/-- A failed call restores each vouch for any valid starting meter, including a frame meter. -/
+theorem vouchStorage_processMessage_of_error
+    (ran : processMessage fork message state substate meter held = .ok ended)
+    (failed : ended.val.error.isSome) :
+    ∀ address key, ended.val.state.getVouchStorage address key =
+      state.getVouchStorage address key :=
+  getVouchStorage_of_eq (vouchMap_processMessage_of_error ran failed)
 
 omit [LawfulGasMeter Meter] in
 /-- A failed deposit restores every vouch from before creation, even for a pending indicator. -/
@@ -88,7 +103,10 @@ private theorem vouchStorage_depositCode_of_error {init after : Evm fork Meter}
 /-- A creation that reverts or halts exceptionally restores all vouches. -/
 theorem vouchStorage_processCreateMessage_of_error
     (ran : processCreateMessage fork message state substate meter held = .ok ended)
-    (failed : ended.val.error.isSome) : ended.val.state.vouchStorage = state.vouchStorage := by
+    (failed : ended.val.error.isSome) :
+    ∀ address key, ended.val.state.getVouchStorage address key =
+      state.getVouchStorage address key := by
+  apply getVouchStorage_of_eq
   rw [processCreateMessage_unfold] at ran
   obtain ⟨_, -, ran⟩ := bind_ok_iff.mp ran
   obtain ⟨⟨init, _⟩, -, ran⟩ := bind_ok_iff.mp ran
@@ -111,7 +129,9 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
     {index : Nat} {frame : Frame} {run : FrameRun} {outcome : FrameOutcome}
     (ran : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     (failed : outcome.receipt.status = .failure) :
-    outcome.run.state.vouchStorage = run.state.vouchStorage := by
+    ∀ address key, outcome.run.state.getVouchStorage address key =
+      run.state.getVouchStorage address key := by
+  apply getVouchStorage_of_eq
   unfold executeFrame at ran
   dsimp only at ran
   generalize env.tx.resolveTarget frame = target at ran
@@ -149,9 +169,9 @@ theorem vouchStorage_executeFrame_of_failure {blockEnv : BlockEnvironment fork}
         framePrepare_rel (R := fun a b => b.vouchStorage = a.vouchStorage)
           (fun _ => rfl) (fun ab bc => bc.trans ab) (fun _ _ => rfl) prepare
       have failedCall : evm.error.isSome := Option.isSome_iff_ne_none.mpr (by simpa using error)
-      exact (vouchStorage_processMessage_of_error call failedCall).trans (ready.trans unchanged)
+      exact (vouchMap_processMessage_of_error call failedCall).trans (ready.trans unchanged)
 
-/-- A batch failure restores the complete vouch map at entry.
+/-- A batch failure restores the value of each vouch at batch entry.
 
 The run ends at the closing frame, which can itself be the frame that failed.
 
@@ -173,7 +193,9 @@ theorem vouchStorage_runFrames_of_batch_failure {blockEnv : BlockEnvironment for
       else rest = [])
     (ran : runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop =
       .ok after) :
-    after.state.vouchStorage = point.run.state.vouchStorage := by
+    ∀ address key, after.state.getVouchStorage address key =
+      point.run.state.getVouchStorage address key := by
+  apply getVouchStorage_of_eq
   rw [runFrames.eq_2] at ran
   have openedRun : (if frame.flags.atomicBatch ∧ loop.batch.isNone then
       { loop with batch := some ⟨index, loop.run⟩ } else loop) =
@@ -220,7 +242,9 @@ theorem vouchStorage_runFrames_of_assert_failure {blockEnv : BlockEnvironment fo
     (failed : outcome.receipt.status = .failure)
     (ran : runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop =
       .ok after) :
-    after.state.vouchStorage = point.run.state.vouchStorage := by
+    ∀ address key, after.state.getVouchStorage address key =
+      point.run.state.getVouchStorage address key := by
+  apply getVouchStorage_of_eq
   rw [runFrames_rollback_after_assert_failure running assertion saved executes failed] at ran
   cases ran
   rfl

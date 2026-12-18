@@ -2502,7 +2502,7 @@ The above results assume an unvouched key at the start of the run, which may be 
 
 A successful VOUCH sets the executing account's value at the key and leaves all other keys and accounts unchanged (`vouchStep_getVouchStorage` and `vouchStep_getVouchStorage_of_ne` in `Proofs/Evm/Instructions/TransientStorage.lean`).
 TSTORE preserves every vouch, and VOUCH preserves transient storage (`tstoreStep_vouchStorage` and `vouchStep_transientStorage`).
-A failed call, creation or frame restores all vouches (`vouchStorage_processMessage_of_error`, `vouchStorage_processCreateMessage_of_error` and `vouchStorage_executeFrame_of_failure` in `Proofs/Transactions/Vouch.lean`).
+After a failed call, creation or frame, `getVouchStorage` returns its entry value at every address and key (`vouchStorage_processMessage_of_error`, `vouchStorage_processCreateMessage_of_error` and `vouchStorage_executeFrame_of_failure` in `Proofs/Transactions/Vouch.lean`).
 Clearing transient storage between frames keeps the vouches, and a rollback restores the vouches at its checkpoint (`FrameRun.vouchStorage_clearTransient` and `FrameRun.vouchStorage_rollback` in `Proofs/Transactions/FrameTransientStorage.lean`).
 At the closing frame, an unrolled batch has the vouches it had on entry (`vouchStorage_runFrames_of_batch_failure`).
 A failed ASSERT restores the vouches at the end of the validation prefix (`vouchStorage_runFrames_of_assert_failure`).

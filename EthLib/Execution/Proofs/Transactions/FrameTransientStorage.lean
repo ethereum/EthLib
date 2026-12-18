@@ -39,11 +39,14 @@ def FrameRun.clearTransient (run : FrameRun) : FrameRun :=
 [eip8565]: https://github.com/ethereum/EIPs/blob/b178fd67360d5bb959d84e14b53813dd93d3db71/EIPS/eip-8565.md#vouch-storage
 -/
 theorem FrameRun.vouchStorage_clearTransient (run : FrameRun) :
-    run.clearTransient.state.vouchStorage = run.state.vouchStorage := rfl
+    ∀ address key, run.clearTransient.state.getVouchStorage address key =
+      run.state.getVouchStorage address key := fun _ _ => rfl
 
 /-- A failed atomic batch or assertion restores exactly the vouches at the checkpoint. -/
 theorem FrameRun.vouchStorage_rollback (run : FrameRun) (point : FrameCheckpoint) :
-    (run.rollback point).state.vouchStorage = point.run.state.vouchStorage := rfl
+    ∀ address key, (run.rollback point).state.getVouchStorage address key =
+      point.run.state.getVouchStorage address key :=
+  TransactionState.getVouchStorage_restoreTxState run.state point.run.state
 
 /-- The loop state with the transient storage of its run and of its checkpoints cleared. -/
 def FrameLoop.clearTransient (loop : FrameLoop) : FrameLoop :=
