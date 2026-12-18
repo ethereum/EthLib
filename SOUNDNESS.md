@@ -2515,7 +2515,8 @@ Its message carries the value, which moves from the current account to itself.
 It pays the access of EIP-2929, the price of the value and the growth of memory.
 It pays nothing for a new account, since CALLCODE creates none.
 The frame may be static, and the message is static when the frame is.
-`Logic.callcodeValueLow` is the rule for CALLCODE when the current account holds less than the value, at every fork from Berlin, with the one-counter meter.
+`Logic.callcodeValueSkip` is the rule for CALLCODE when the current account holds less than the value, or when the depth limit stops the call.
+It holds at every fork from Berlin, with the one-counter meter.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty, and the frame may be static.
 From Pectra, it asks that the code of the address be no delegation.
@@ -2768,10 +2769,11 @@ It needs a specification under one counter of checked callee code, whose stopped
 It also needs the runner of that meter to meet, at every bound, an assumption on the messages of the callee that gives the one of the specification.
 `Logic.RunsAsMeter.lowerMeter` gives `RunsAsUpToGas` from it, when the assumption on the start of the message carries to a covering message.
 `Logic.HoareUnder.runsAsMeter` carries each rule under `RunsAsUpToGas` over checked code, such as `Logic.callWith`, `Logic.staticcallWith` and `Logic.delegatecallWith`, to the meter of EIP-8037 under `RunsAsMeter`, when the frames of its postcondition have no error or a revert.
-`Logic.callValueLow` is the rule for such a CALL when the current account holds less than the value.
+`Logic.callValueSkip` is the rule for CALL with a value, with the one-counter meter, when the current account holds less than the value, or when the depth limit stops the call.
 From Glamsterdam, with one counter, it keeps the state gas of a new account paid, which EIP-8037 refills.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty.
+A call at the greatest depth ends as a call with too little balance does (`finishCall_eq_skip`, `Proofs/Evm/Call/Instructions.lean`).
 `meets_paidNoCode` (`Logic/Callee.lean`) proves that the runner ends a message with value to no code with no error.
 Its frame ends in the state that the move of the value gives.
 
@@ -2824,6 +2826,9 @@ That price is the access to the address, the access to the delegate if any, and 
 `Logic.callStep_fails_of_missing` proves that from Pectra such a call fails when the lookup of the code of the delegate fails.
 Instead of failing, the step may halt the frame with an error.
 Each holds for every kind of call with the one-counter meter: the first two from Berlin, the third from Pectra.
+`Logic.callStep_value_fails` and `Logic.callStep_callcode_value_fails` (`Logic/Call.lean`) prove the same failure for CALL and CALLCODE with any value, to code that is no delegation.
+Their price is the access to the address, the price of the value and the growth of memory, and for CALL also any new account.
+Both hold at every fork from Berlin with the one-counter meter.
 
 A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
 `processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.

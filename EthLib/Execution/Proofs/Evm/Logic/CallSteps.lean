@@ -18,7 +18,7 @@ The outcomes are these:
 - A call at the greatest depth, with at least that price in gas, sends no message.
 - From Pectra, a call fails, or halts the frame, when the state fails to give the delegate code.
 
-Out of scope: a call that sends value, and a creation.
+Out of scope: a creation, and a call that sends value (see `Logic/Call.lean`).
 -/
 
 @[expose] public section
@@ -74,8 +74,8 @@ theorem callStep_fails_of_routes
     simp only [hG, c1, c2, and_self, and_false, ↓reduceIte]
     exact .inr ⟨_, rfl, rfl, nofun⟩
   -- Up to BPO5, the charge of the call fails and the frame halts.
-  have hle : cb + dc ≤ (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost := by
-    simp [messageCallGas, messageCallGasUsing]
+  have hle : cb + dc ≤ (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost :=
+    extraGas_le_cost
   have c3 : evm.gas <
       (messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)).cost + growth.cost := by omega
   simp only [hG, c3, false_and, ↓reduceIte]

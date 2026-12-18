@@ -423,13 +423,14 @@ So a statement of eight lines or more has a `--` comment above each hypothesis a
 The layout check flags a long statement that the branch changes and that holds no comment.
 
 ```lean
-/-- The step of CALLCODE with more value than the current account holds sends no message. -/
-theorem callStep_callcode_value_low
+/-- The step of CALLCODE that a low balance or the depth limit stops sends no message. -/
+theorem callStep_callcode_value_skip
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
     ...
-    -- The current account holds less than the value, and the frame may be static.
-    (hbal : (evm.state.getAccount evm.message.currentTarget).balance < v)
+    -- The balance is below the value, or one more frame would pass the depth limit, static or not.
+    (hskip : (evm.state.getAccount evm.message.currentTarget).balance < v ∨
+      STACK_DEPTH_LIMIT < evm.message.depth + 1)
     ...
     -- The step succeeds and the frame goes on with a state `after`.
     ∃ after, callStep .callcode evm = .ok (.next after) ∧

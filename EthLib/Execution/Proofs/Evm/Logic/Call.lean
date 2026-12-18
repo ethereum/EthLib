@@ -19,7 +19,7 @@ The rules under a specification of the callee code carry, with the gas of the ca
 
 Sources: EIP-150, EIP-161, EIP-2929, EIP-7702, EIP-8037 and EIP-8038.
 
-Out of scope: CREATE and a call out of gas.
+Out of scope: CREATE, and a call with value to a delegation of EIP-7702.
 -/
 
 @[expose] public section
@@ -329,8 +329,8 @@ theorem callStep_value
     simp at hl
     omega
 
-/-- The step of CALL with more value than the current account holds sends no message. -/
-theorem callStep_value_low
+/-- The step of CALL with a value that a low balance or the depth limit stops sends no message. -/
+theorem callStep_value_skip
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
     -- Take a frame, its operands, the rest of its stack and the code of the callee.
@@ -341,8 +341,9 @@ theorem callStep_value_low
     (hv : v ≠ 0)
     -- The frame is not static, so it may change the state.
     (hstatic : evm.message.isStatic = false)
-    -- The current account holds less than the value.
-    (hbal : (evm.state.getAccount evm.message.currentTarget).balance < v)
+    -- The current account holds less than the value, or one more frame would pass the depth limit.
+    (hskip : (evm.state.getAccount evm.message.currentTarget).balance < v ∨
+      STACK_DEPTH_LIMIT < evm.message.depth + 1)
     -- The code of the callee is in the state.
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation of EIP-7702.
@@ -392,7 +393,7 @@ theorem callStep_value_low
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hgas hstatic hbal ⊢
+  simp only at hcode hgas hstatic hskip ⊢
   have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
     split
     · exact hdel ‹_›
@@ -434,10 +435,11 @@ theorem callStep_value_low
       callNewAccountStateGas, hC, hv',
       payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, chargeStateGas,
       GasMeter.charge, GasMeter.chargeState,
-      finishCall, finishCallUsing, keepReads, GasMeter.gasLeft, GasMeter.drain, hstatic, hbal,
-      hB, hN, hM, h1, h2,
-      h3, hgas', hL, hG, skipCall, refillStateGas, GasMeter.refill, GasMeter.credit, pushWord,
-      Stack.push, hlen, advance, Functor.map, Except.map]
+      keepReads, GasMeter.gasLeft, hstatic, hB, hN, hM, h1, h2, h3, hgas', hL, hG]
+    rw [finishCall_eq_skip (by simp [hstatic]) (by simpa using hskip)]
+    simp [skipCall, refillStateGas, callerFrame, recordAccountRead, GasMeter.refill,
+      GasMeter.credit, GasMeter.drain, pushWord, Stack.push, hlen, advance, Functor.map, Except.map,
+      bind, Except.bind, pure, Except.pure]
   · simp only [callNewAccountGas_of_lt (Nat.lt_of_not_le hng)] at hgas ⊢
     have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
     generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
@@ -457,11 +459,11 @@ theorem callStep_value_low
       callExtraGas, callNewAccountExecutionGas,
       callNewAccountCost, callValueCost, hv',
       payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
-      finishCall, finishCallUsing,
-      keepReads,
-      GasMeter.gasLeft, GasMeter.drain, hstatic, hE,
-      hgas', Nat.not_lt.mpr hmin, hbal, skipCall, refillStateGas, GasMeter.refill, GasMeter.credit,
-      pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
+      keepReads, GasMeter.gasLeft, hstatic, hE, hgas', Nat.not_lt.mpr hmin]
+    rw [finishCall_eq_skip (by simp [hstatic]) (by simpa using hskip)]
+    simp [skipCall, refillStateGas, callerFrame, recordAccountRead, GasMeter.refill,
+      GasMeter.credit, GasMeter.drain, pushWord, Stack.push, hlen, advance, Functor.map, Except.map,
+      bind, Except.bind, pure, Except.pure]
 
 /-- The step of CALLCODE with any value, 0 included, sends a message to run the code of `a`. -/
 theorem callStep_callcode_value
@@ -540,15 +542,16 @@ theorem callStep_callcode_value
   simp at hl
   omega
 
-/-- The step of CALLCODE with more value than the current account holds sends no message. -/
-theorem callStep_callcode_value_low
+/-- The step of CALLCODE that a low balance or the depth limit stops sends no message. -/
+theorem callStep_callcode_value_skip
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
     {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- The stack holds the gas, the address, the value, the input range and the output range.
     (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
-    -- The current account holds less than the value, and the frame may be static.
-    (hbal : (evm.state.getAccount evm.message.currentTarget).balance < v)
+    -- The balance is below the value, or one more frame would pass the depth limit, static or not.
+    (hskip : (evm.state.getAccount evm.message.currentTarget).balance < v ∨
+      STACK_DEPTH_LIMIT < evm.message.depth + 1)
     -- The code of the callee is in the state.
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation of EIP-7702.
@@ -596,7 +599,7 @@ theorem callStep_callcode_value_low
     state, substate, error⟩
   simp only at hst
   subst hst
-  simp only at hcode hgas hbal ⊢
+  simp only at hcode hgas hskip ⊢
   have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
     split
     · exact hdel ‹_›
@@ -615,10 +618,155 @@ theorem callStep_callcode_value_low
     bindDelegation, accountCode, recordAccountRead, hcode, hdel', htw, Except.mapError,
     callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas,
     payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
-    finishCall, finishCallUsing, keepReads,
-    GasMeter.gasLeft, GasMeter.drain, hE, hM,
-    hgas, Nat.not_lt.mpr hgas, Nat.not_lt.mpr hmin, hbal, skipCall, refillStateGas, GasMeter.refill,
-    GasMeter.credit, pushWord, Stack.push, hlen, advance, Functor.map, Except.map]
+    keepReads, GasMeter.gasLeft, hE, hM, hgas, Nat.not_lt.mpr hgas, Nat.not_lt.mpr hmin]
+  rw [finishCall_eq_skip (by simp) (by simpa using hskip)]
+  simp [skipCall, refillStateGas, callerFrame, recordAccountRead, GasMeter.refill, GasMeter.credit,
+    GasMeter.drain, pushWord, Stack.push, hlen, advance, Functor.map, Except.map, bind,
+    Except.bind, pure, Except.pure]
+
+/-- The step of CALL with any value, short of its price before the gas it passes on, fails. -/
+theorem callStep_value_fails
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
+    {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
+    -- The stack holds the gas, the address, the value, the input range and the output range.
+    (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
+    -- The code of the callee is in the state.
+    (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
+    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The gas is below the sum of the access, any new account, the price of the value and memory.
+    (hgas : evm.gas <
+      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          callNewAccountGas fork evm.state (toAddressMasked a) v + callValueCost fork v) +
+        (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) :
+    -- The step fails, or halts the frame with an error.
+    StepFails (callStep .call evm) := by
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+    state, substate, error⟩
+  simp only at hst
+  subst hst
+  simp only at hcode hgas ⊢
+  have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+    split
+    · exact hdel ‹_›
+    · rfl
+  by_cases hng : fork ≥ .glamsterdam
+  · -- From Glamsterdam, CALL with a value in a static frame fails right after its pops.
+    by_cases hS : message.isStatic = true ∧ v ≠ 0
+    · exact .inl ⟨_, callStep_of_static_value_of_glamsterdam
+        (call := ⟨g, toAddressMasked a, v, i, isz, o, osz⟩) hng rfl hS.1 hS.2⟩
+    have hS' : ¬(message.isStatic = true ∧ ¬v = 0#256) := hS
+    have short : gas <
+        callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+          callNewAccountGas fork state (toAddressMasked a) v + callValueCost fork v +
+          (extendMemory memory.size [(i, isz), (o, osz)]).cost := by
+      simpa using hgas
+    generalize hB : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) =
+      B at short
+    generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M at short
+    -- The check of the access, the price of the value and memory comes first.
+    by_cases c1 : gas < B + callValueCost fork v + M
+    · have c1' : GasMeter.gasLeft gas < callBaseCost fork (accessAddress
+          ⟨pc, ⟨_, hl⟩, memory, code, valid, gas, running, message, output, returnData, state,
+            substate, error⟩ (toAddressMasked a)).1 + callValueCost fork v + M := by
+        simpa [accessAddress, GasMeter.gasLeft, hB, hfork] using c1
+      exact .inl ⟨_, (callStep_eq_error_iff rfl).mpr
+        (.inr ⟨⟨g, toAddressMasked a, v, i, isz, o, osz⟩, _, rfl,
+          .inr ⟨by simpa using hS', hng, by simpa [hM] using c1', rfl⟩⟩)⟩
+    -- Past that check, the frame pays it, and the charge of the state gas of a new account fails.
+    generalize hN : (if ¬v = 0#256 ∧ state.isAccountAlive (toAddressMasked a) = false then
+      NEW_ACCOUNT_STATE_GAS else 0) = N
+    have hnew : callNewAccountGas fork state (toAddressMasked a) v = N := by
+      rw [← hN]
+      simp [callNewAccountGas, callNewAccountCost, callNewAccountStateGas, hng]
+    have c2 : gas - (B + callValueCost fork v + M) < N := by omega
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
+      bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hS', hB, hM, c1,
+      accessDelegation, bindDelegation, accountCode, recordAccountRead, hcode, hdel',
+      Except.mapError, callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
+      callNewAccountStateGas, payCall_eq, chargeGas, chargeStateGas, GasMeter.charge,
+      GasMeter.chargeState, keepReads, GasMeter.gasLeft, hN, c2]
+    exact .inr ⟨_, rfl, rfl, nofun⟩
+  · simp only [callNewAccountGas_of_lt (Nat.lt_of_not_le hng)] at hgas
+    -- A read of the callee keeps the price of a new account.
+    have hread : callNewAccountCost fork (state.recordAccountRead (toAddressMasked a))
+        (toAddressMasked a) v = callNewAccountCost fork state (toAddressMasked a) v := by
+      have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
+      simp only [callNewAccountCost, hsd, ite_true]
+      rfl
+    generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+      callNewAccountCost fork state (toAddressMasked a) v + callValueCost fork v = E
+    generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M
+    have short : gas < E + M := by
+      rw [← hE, ← hM]
+      simpa using hgas
+    -- The one charge of the call is at least the extra price, so it fails, and the frame halts.
+    have charge : gas < (messageCallGas fork v g.toNat gas M E).cost + M := by
+      have : E ≤ (messageCallGas fork v g.toNat gas M E).cost := extraGas_le_cost
+      omega
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
+      bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
+      bindDelegation, accountCode, recordAccountRead, hcode, hdel', Except.mapError,
+      callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas, payCall_eq, chargeGas,
+      GasMeter.charge, keepReads, GasMeter.gasLeft, hread, hE, hM, charge]
+    exact .inr ⟨_, rfl, rfl, nofun⟩
+
+/-- The step of CALLCODE with any value, short of its price before the gas it passes on, fails. -/
+theorem callStep_callcode_value_fails
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- Take a frame, its operands, the rest of its stack and the code of the callee.
+    {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
+    -- The stack holds the gas, the address, the value, the input range and the output range.
+    (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
+    -- The code of the callee is in the state.
+    (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    -- From Pectra, that code is no delegation of EIP-7702.
+    (hdel : .pectra ≤ fork → delegatedAddress calleeCode = none)
+    -- The gas is below the sum of the access, the price of the value and memory.
+    (hgas : evm.gas <
+      (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
+          callValueCost fork v) +
+        (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost) :
+    -- The step fails, or halts the frame with an error.
+    StepFails (callStep .callcode evm) := by
+  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
+    state, substate, error⟩
+  simp only at hst
+  subst hst
+  simp only at hcode hgas ⊢
+  have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = none := by
+    split
+    · exact hdel ‹_›
+    · rfl
+  -- From Glamsterdam, the check of the gas before the read of the callee fails.
+  by_cases hng : fork ≥ .glamsterdam
+  · have short : GasMeter.gasLeft gas < callBaseCost fork (accessAddress
+        ⟨pc, ⟨_, hl⟩, memory, code, valid, gas, running, message, output, returnData, state,
+          substate, error⟩ (toAddressMasked a)).1 + callValueCost fork v +
+        (extendMemory memory.size [(i, isz), (o, osz)]).cost := by
+      simpa [accessAddress, GasMeter.gasLeft, hfork] using hgas
+    exact .inl ⟨_, (callStep_eq_error_iff rfl).mpr
+      (.inr ⟨⟨g, toAddressMasked a, v, i, isz, o, osz⟩, _, rfl, .inr ⟨nofun, hng, short, rfl⟩⟩)⟩
+  -- Before, the one charge of the call fails, and the frame halts.
+  · generalize hE : callBaseCost fork (!decide (toAddressMasked a ∈ substate.accessedAddresses)) +
+      callValueCost fork v = E
+    generalize hM : (extendMemory memory.size [(i, isz), (o, osz)]).cost = M
+    have short : gas < E + M := by
+      rw [← hE, ← hM]
+      simpa using hgas
+    -- The charge is at least the extra price, so it fails.
+    have charge : gas < (messageCallGas fork v g.toNat gas M E).cost + M := by
+      have : E ≤ (messageCallGas fork v g.toNat gas M E).cost := extraGas_le_cost
+      omega
+    simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop,
+      bind, Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, accessDelegation,
+      bindDelegation, accountCode, recordAccountRead, hcode, hdel', Except.mapError,
+      callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas, payCall_eq, chargeGas,
+      GasMeter.charge, keepReads, GasMeter.gasLeft, hE, hM, charge]
+    exact .inr ⟨_, rfl, rfl, nofun⟩
 
 /-- From Berlin to before Glamsterdam, a call pays 2600 for a cold address, 100 for a warm one. -/
 theorem callBaseCost_of_berlin (hfork : .berlin ≤ fork) (hglam : fork < .glamsterdam)
@@ -1608,8 +1756,8 @@ theorem callValue
   simp at this
   omega
 
-/-- CALL with more value than the current account holds sends no message, and pushes 0. -/
-theorem callValueLow
+/-- CALL with a value that a low balance or the depth limit stops sends no message, and pushes 0. -/
+theorem callValueSkip
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
@@ -1624,8 +1772,9 @@ theorem callValueLow
     (hv : v ≠ 0)
     -- The frame is not static, so it may change the state.
     (hstatic : message.isStatic = false)
-    -- The current account holds less than `v`.
-    (hbal : (state.getAccount message.currentTarget).balance < v)
+    -- The current account holds less than `v`, or one more frame would pass the depth limit.
+    (hskip : (state.getAccount message.currentTarget).balance < v ∨
+      STACK_DEPTH_LIMIT < message.depth + 1)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation of EIP-7702.
@@ -1670,7 +1819,7 @@ theorem callValueLow
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
   subst hm hg hs hss hcold hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
-    callStep_value_low hfork hst hv hstatic hbal hcode hdel hgas
+    callStep_value_skip hfork hst hv hstatic hskip hcode hdel hgas
   refine ⟨after, .next hrun ?_, by rw [a1, hc], by rw [a2, hj], a3, by rw [a4, hpc], a5, a6, a7,
     by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11, ar⟩
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
@@ -1678,8 +1827,8 @@ theorem callValueLow
     instruction_call messageInstruction_call]
   exact hstep
 
-/-- CALLCODE with more value than the current account holds sends no message, and pushes 0. -/
-theorem callcodeValueLow
+/-- CALLCODE that a low balance or the depth limit stops sends no message, and pushes 0. -/
+theorem callcodeValueSkip
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
     -- Take the gas asked for, the address, the value, the two ranges and the rest of the stack.
@@ -1690,8 +1839,9 @@ theorem callcodeValueLow
     (hlt : pc < code.size)
     -- The byte at the program counter is CALLCODE.
     (hbyte : code[pc] = 0xf2)
-    -- The current account holds less than `v`, and the frame may be static.
-    (hbal : (state.getAccount message.currentTarget).balance < v)
+    -- The balance is below `v`, or one more frame would pass the depth limit, static or not.
+    (hskip : (state.getAccount message.currentTarget).balance < v ∨
+      STACK_DEPTH_LIMIT < message.depth + 1)
     -- The callee runs the code of `to`, which the state holds.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
     -- From Pectra, that code is no delegation of EIP-7702.
@@ -1733,7 +1883,7 @@ theorem callcodeValueLow
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, -⟩
   subst hm hg hs hss hcold hmem
   obtain ⟨after, hstep, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, ar, a10, a11⟩ :=
-    callStep_callcode_value_low hfork hst hbal hcode hdel hgas
+    callStep_callcode_value_skip hfork hst hskip hcode hdel hgas
   refine ⟨after, .next hrun ?_, by rw [a1, hc], by rw [a2, hj], a3, by rw [a4, hpc], a5, a6, a7,
     by rw [a8, hrun], by rw [a9, herr], by rw [ao, hout], a10, a11, ar⟩
   rw [step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
