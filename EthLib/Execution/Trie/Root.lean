@@ -12,7 +12,7 @@ The root of the Merkle Patricia Trie.
 
 It is one 32-byte hash that commits to a map from byte keys to byte values.
 
-Source: `TRIE` in Appendix D of the Yellow Paper, Shanghai version, in `Paper.tex`:
+Source: Yellow Paper, Shanghai version, Appendix D, equations (202) to (208), in `Paper.tex`:
 <https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex>.
 
 Every fork since Frontier uses this trie.
@@ -57,11 +57,11 @@ def TrieError.code : TrieError → UInt32
   | .emptyValue => 1
   | .rlp _ => 2
 
-/-- The RLP structure of a node before it is encoded: `c` of the Yellow Paper.
+/-- The RLP structure of a node before it is encoded: `c` of the Yellow Paper, equation (208).
 
 No node is the empty byte string. -/
 def unencoded : Option InternalNode → Item
-  -- Not in Appendix D: `c(∅, i)` is undefined, so here it is `()`, as `n(∅, i)` is.
+  -- Equation (208) gives no case for `𝔍 = ∅`, so here it is `()`, as `n(∅, i)` is in (207).
   | none => .bytes .empty
   -- A leaf: `(HP(I_0[i .. (||I_0|| - 1)], 1), I_1)`, for the one pair `I` of `𝔍`.
   | some (.leaf restOfKey value) => .list [.bytes (nibbleListToCompact restOfKey true), .bytes value]
@@ -70,7 +70,7 @@ def unencoded : Option InternalNode → Item
   -- A branch: `(u(0), u(1), ..., u(15), v)`, the 16 children, then the value.
   | some (.branch subnodes value) => .list (subnodes.toList ++ [.bytes value])
 
-/-- How a parent holds a node: `n` of the Yellow Paper, with a hash that may answer in a monad.
+/-- How a parent holds a node: `n` of the Yellow Paper, equation (207), with a monadic hash.
 
 It also returns the encoding of a node held by hash.
 
@@ -88,12 +88,12 @@ def encodeChildM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
   else
     return (.bytes ⟨(← hash encoded).toArray⟩, some encoded)
 
-/-- How a parent holds a node: `n` of the Yellow Paper, with a hash that may answer in a monad. -/
+/-- How a parent holds a node: `n` of the Yellow Paper, equation (207), with a monadic hash. -/
 def encodeInternalNodeM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
     (node : Option InternalNode) : ExceptT RlpError m Item := do
   return (← encodeChildM hash node).1
 
-/-- How a parent holds a node: `n` of the Yellow Paper, with a plain hash. -/
+/-- How a parent holds a node: `n` of the Yellow Paper, equation (207), with a plain hash. -/
 def encodeInternalNode (hash : ByteArray → Hash32) (node : Option InternalNode) :
     Except RlpError Item :=
   (encodeInternalNodeM (m := Id) hash node).run
@@ -214,13 +214,13 @@ def patricializeAux (hash : ByteArray → Hash32) (fuel : Nat) (obj : List (List
 def longestPath (obj : List (List Nibble × ByteArray)) : Nat :=
   obj.foldl (fun longest (key, _) => max longest key.length) 0
 
-/-- `c` of the Yellow Paper: the node for the keys of `obj`, `level` nibbles into their paths. -/
+/-- `c` of the Yellow Paper, equation (208): the node of the keys, `level` nibbles in. -/
 def patricializeM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
     ExceptT RlpError m (Option InternalNode) :=
   patricializeAuxM hash (longestPath obj + 1) obj level
 
-/-- `c` of the Yellow Paper, with a plain hash. -/
+/-- `c` of the Yellow Paper, equation (208), with a plain hash. -/
 def patricialize (hash : ByteArray → Hash32) (obj : List (List Nibble × ByteArray)) (level : Nat) :
     Except RlpError (Option InternalNode) :=
   (patricializeM (m := Id) hash obj level).run
@@ -290,9 +290,9 @@ def trieGet (trie : Trie) (key : ByteArray) : ByteArray :=
 /-- The path of a key: its nibbles, after hashing it in a secured trie. -/
 def keyPathM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (secured : Bool)
     (key : ByteArray) : m (List Nibble) := do
-  -- A secured trie keys each value by `KEC(k)`, as `L_I` and `p(a)` of Yellow Paper §4.1 do.
+  -- A secured trie keys each value by `KEC(k)`, as `L_I` and `p(a)` of Yellow Paper (8), (11) do.
   let bytes ← if secured then do pure ⟨(← hash key).toArray⟩ else pure key
-  -- `y`: each byte as its high nibble, then its low nibble.
+  -- `y` of equations (204) and (205): each byte as its high nibble, then its low nibble.
   return bytesToNibbleList bytes
 
 /-- The path of a key, with a plain hash. -/
@@ -317,18 +317,16 @@ def prepareData (hash : ByteArray → Hash32) (data : List (ByteArray × ByteArr
     Except TrieError (List (List Nibble × ByteArray)) :=
   (prepareDataM (m := Id) hash data secured).run
 
-/-- `TRIE` of the Yellow Paper: the hash of the encoding of the root node, whatever its size.
+/-- `TRIE` of the Yellow Paper, equation (206): the hash of the encoding of the root node.
 
-The hash is an argument, and it may answer inside a monad.
-
-So a random-oracle model can run the same definitions with a hash that queries an oracle. -/
+The hash may answer inside a monad, so a random-oracle model can run the same definitions. -/
 def rootM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (trie : Trie) :
     ExceptT TrieError m Hash32 := do
-  -- `y(𝔍)`: each key as a path of nibbles, after `KEC` in a secured trie.
+  -- `y(𝔍)` of (204) and (205): each key as a path of nibbles, after `KEC` in a secured trie.
   let obj ← prepareDataM hash trie.data trie.secured
-  -- `c(𝔍, 0)`.
+  -- `c(𝔍, 0)` of equation (208): the root node.
   let rootNode ← (patricializeM hash obj 0).adapt .rlp
-  -- `TRIE(𝔍) = KEC(RLP(c(𝔍, 0)))`, whatever the size of the encoding.
+  -- `TRIE(𝔍) = KEC(RLP(c(𝔍, 0)))` of equation (206), whatever the size of the encoding.
   --
   -- So the empty map has a fixed root, the hash of `0x80`.
   --
@@ -336,7 +334,7 @@ def rootM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (trie : 
   let encoded ← ((encode (unencoded rootNode)).mapError .rlp : Except TrieError ByteArray)
   ExceptT.lift (hash encoded)
 
-/-- `TRIE` of the Yellow Paper, with a plain hash: Keccak-256 in Ethereum.
+/-- `TRIE` of the Yellow Paper, equation (206), with a plain hash: Keccak-256 in Ethereum.
 
 The specification is the monadic form in the identity monad, with a plain hash. -/
 def root (hash : ByteArray → Hash32) (trie : Trie) : Except TrieError Hash32 :=
