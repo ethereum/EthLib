@@ -5204,7 +5204,9 @@ Not yet released.
   - `BodyOutput.results` → `BodyOutput.transactionResults` (`Execution/Blocks/Transition.lean`): the result of each transaction, oldest first.
   - `BlockLosses.start` → `BlockLosses.systemCallBurns` (`Execution/Proofs/Blocks/Burn.lean`): the surviving burns of the system calls before the transactions.
   - The lemmas `applyTransaction_results` and `applyTransactions_results_length` (`Execution/Proofs/Blocks/Transition.lean`) become `applyTransaction_transactionResults` and `applyTransactions_transactionResults_length`.
+
 - In Lean, the input of a message is its calldata, and a system call returns its post state and return data by name ([#6735](https://github.com/ethereum/EthLib/pull/6735)).
+  The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `Evm.Message.data` → `Evm.Message.calldata` (`Execution/Evm/Machine/Frame.lean`): the input of the call, empty for a creation; `Transaction.data` and `Log.data` keep their names.
   - `SystemCallOutput.state` and `output` → `postState` and `returnData` (`Execution/Blocks/SystemCall/Call.lean`); `error` keeps its name.
   - The arguments of `systemCallWith`, `systemCall`, `checkedSystemCallWith` and `checkedSystemCall` are `blockEnv`, `preState`, `target` and `calldata`, after the observer of the `With` variants, for callers that name them.
