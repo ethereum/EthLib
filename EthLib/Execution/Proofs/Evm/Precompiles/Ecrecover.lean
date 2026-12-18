@@ -11,18 +11,18 @@ A nonempty output is the address of a key that verifies the signature.
 
 Conversely, a signature made with a private key returns that key's address.
 
-A call fails exactly when the gas is below 3000.
+A call fails exactly when the gas is below its price, and else returns the output.
 
-With 3000 gas or more, it returns the output of the operation.
+From Hegotá, a recovery with the check of its signer costs 3000 in all if warm, and 5900 if cold.
 
-The price of an authorization of EIP-8037 is the sum of its parts, ECRECOVER among them.
+The price of an authorization of EIP-8037 is the sum of its parts, a recovery at 3000 among them.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Evm.Precompiles.Ecrecover
 
-open EthLib.Base (byteAtOrZero byteAtOrZero_eq_getD ByteOrder.ofBE_toBE ByteOrder.toBE
+open EthLib.Base (Fork byteAtOrZero byteAtOrZero_eq_getD ByteOrder.ofBE_toBE ByteOrder.toBE
   ByteOrder.length_toList_toBE)
 open EthLib.Cryptography.Secp256k1
 open EthLib.Cryptography.Secp256k1.Ecdsa
@@ -202,27 +202,47 @@ theorem compute_congr {d1 d2 : ByteArray} (h : ∀ i < 128, byteAtOrZero d1 i = 
   unfold compute
   rw [hw 0 (by omega), hw 32 (by omega), hw 64 (by omega), hw 96 (by omega)]
 
+/-- From Hegotá, the two charges of a recovery whose signer is warm add to 3000.
+
+They are the price of the call and the check of the signer's code, and 3000 was the price before. -/
+theorem ecrecoverGas_add_warm_check {fork : Fork} (h : fork ≥ .hegota) :
+    ecrecoverGas fork + externalBaseCost fork false = GAS_ECRECOVER := by
+  have hg : fork ≥ .glamsterdam :=
+    Nat.le_trans (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx) h
+  simp [ecrecoverGas, externalBaseCost, accountAccessCost, h, hg, GAS_ECRECOVER,
+    GasCosts.WARM_ACCESS]
+
+/-- From Hegotá, the two charges of a recovery whose signer is cold add to 5900. -/
+theorem ecrecoverGas_add_cold_check {fork : Fork} (h : fork ≥ .hegota) :
+    ecrecoverGas fork + externalBaseCost fork true = 5900 := by
+  have hg : fork ≥ .glamsterdam :=
+    Nat.le_trans (by decide : Fork.glamsterdam.ctorIdx ≤ Fork.hegota.ctorIdx) h
+  simp [ecrecoverGas, externalBaseCost, accountAccessCost, gasSchedule, h, hg, GAS_ECRECOVER,
+    GasCosts.WARM_ACCESS]
+
 /-- With too little gas, the call fails. -/
-theorem ecrecover_outOfGas (data : ByteArray) {gas : Nat} (h : gas < GAS_ECRECOVER) :
-    ecrecover data gas = .error (.outOfGas GAS_ECRECOVER gas) := by
+theorem ecrecover_outOfGas (fork : Fork) (data : ByteArray) {gas : Nat}
+    (h : gas < ecrecoverGas fork) :
+    ecrecover fork data gas = .error (.outOfGas (ecrecoverGas fork) gas) := by
   rw [ecrecover, ite_eq_left h]
 
 /-- With enough gas, the call succeeds, with the output of the operation. -/
-theorem ecrecover_ok (data : ByteArray) {gas : Nat} (h : GAS_ECRECOVER ≤ gas) :
-    ecrecover data gas = .ok (compute data) := by
+theorem ecrecover_ok (fork : Fork) (data : ByteArray) {gas : Nat}
+    (h : ecrecoverGas fork ≤ gas) :
+    ecrecover fork data gas = .ok (compute data) := by
   rw [ecrecover, ite_eq_right (by omega)]
 
 /-- A call succeeds exactly when the gas covers the price, and then returns the output. -/
-theorem ecrecover_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
-    ecrecover data gas = .ok out ↔ GAS_ECRECOVER ≤ gas ∧ out = compute data := by
-  by_cases short : gas < GAS_ECRECOVER
-  · rw [ecrecover_outOfGas data short]
+theorem ecrecover_eq_ok_iff (fork : Fork) (data : ByteArray) (gas : Nat) (out : ByteArray) :
+    ecrecover fork data gas = .ok out ↔ ecrecoverGas fork ≤ gas ∧ out = compute data := by
+  by_cases short : gas < ecrecoverGas fork
+  · rw [ecrecover_outOfGas fork data short]
     constructor
     · intro wrong
       simp at wrong
     · intro ⟨enough, _⟩
       omega
-  · rw [ecrecover_ok data (by omega)]
+  · rw [ecrecover_ok fork data (by omega)]
     constructor
     · intro same
       exact ⟨by omega, (Except.ok.inj same).symm⟩
@@ -230,16 +250,17 @@ theorem ecrecover_eq_ok_iff (data : ByteArray) (gas : Nat) (out : ByteArray) :
       rw [same]
 
 /-- A call fails exactly when the gas is below the price, and the error carries both. -/
-theorem ecrecover_eq_error_iff (data : ByteArray) (gas : Nat) (e : EcrecoverError) :
-    ecrecover data gas = .error e ↔ gas < GAS_ECRECOVER ∧ e = .outOfGas GAS_ECRECOVER gas := by
-  by_cases short : gas < GAS_ECRECOVER
-  · rw [ecrecover_outOfGas data short]
+theorem ecrecover_eq_error_iff (fork : Fork) (data : ByteArray) (gas : Nat) (e : EcrecoverError) :
+    ecrecover fork data gas = .error e ↔
+      gas < ecrecoverGas fork ∧ e = .outOfGas (ecrecoverGas fork) gas := by
+  by_cases short : gas < ecrecoverGas fork
+  · rw [ecrecover_outOfGas fork data short]
     constructor
     · intro same
       exact ⟨short, (Except.error.inj same).symm⟩
     · intro ⟨_, same⟩
       rw [same]
-  · rw [ecrecover_ok data (by omega)]
+  · rw [ecrecover_ok fork data (by omega)]
     constructor
     · intro wrong
       simp at wrong
@@ -315,13 +336,16 @@ namespace EthLib.Execution.Evm
 
 open GasCosts
 
-/-- The price of an authorization is the sum that EIP-8037 gives.
+/-- From Glamsterdam, the price of an authorization is the sum that EIP-8037 gives.
 
-It adds 101 bytes of call data at 16 gas each, ECRECOVER, a cold access and two warm accesses. -/
-theorem executionPerAuthBaseCost_eq :
-    EXECUTION_PER_AUTH_BASE_COST =
+It adds 101 bytes of call data at 16 gas each, a recovery, a cold access and two warm accesses.
+
+The recovery keeps 3000 from Hegotá, where the precompile charges 2800. -/
+theorem txAuthorization_eq {fork : Base.Fork} (h : fork ≥ .glamsterdam) :
+    (gasSchedule fork).TX_AUTHORIZATION =
       101 * 16 + Precompiles.Ecrecover.GAS_ECRECOVER +
-        (gasSchedule .glamsterdam).COLD_ACCOUNT_ACCESS + 2 * WARM_ACCESS := by
-  decide
+        (gasSchedule fork).COLD_ACCOUNT_ACCESS + 2 * WARM_ACCESS := by
+  simp [gasSchedule, h, EXECUTION_PER_AUTH_BASE_COST, Precompiles.Ecrecover.GAS_ECRECOVER,
+    GasCosts.WARM_ACCESS]
 
 end EthLib.Execution.Evm

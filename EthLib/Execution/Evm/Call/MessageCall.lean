@@ -29,7 +29,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp] of the Yellow Paper.
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
 [eip7708]: https://eips.ethereum.org/EIPS/eip-7708#specification
-[eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#specification
+[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#specification
 -/
 
 @[expose] public section
@@ -85,7 +85,7 @@ It keeps it too when the account vouches for the call in its own transient stora
 
 [EIP-8151][eip8151] adds the check and the vouch.
 
-[eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#modified-ecrecover-behavior
+[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#modified-ecrecover-behavior
 -/
 def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :=
   -- Step 3: cold or warm comes from the accessed addresses, before the account is read.

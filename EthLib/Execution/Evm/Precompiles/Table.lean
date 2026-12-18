@@ -126,7 +126,7 @@ def run (fork : Fork) (address : Nat) (data : ByteArray) (gas : Nat) :
   -- A fork adds precompiles, so a call runs a precompile only from the fork that adds it.
   if !isPrecompile fork address then none else
   match address with
-  | 0x01 => some ((Ecrecover.ecrecover data gas).mapError .ecrecover)
+  | 0x01 => some ((Ecrecover.ecrecover fork data gas).mapError .ecrecover)
   | 0x02 => some ((Sha256.sha256 data gas).mapError .sha256)
   | 0x03 => some ((Ripemd160.ripemd160 data gas).mapError .ripemd160)
   | 0x04 => some ((Identity.identity data gas).mapError .identity)
@@ -156,7 +156,7 @@ Some precompiles check the call data before the charge, and such a check can fai
 def price (fork : Fork) (address : Nat) (data : ByteArray) : Option Nat :=
   if !isPrecompile fork address then none else
   match address with
-  | 0x01 => some Ecrecover.GAS_ECRECOVER
+  | 0x01 => some (Ecrecover.ecrecoverGas fork)
   | 0x02 => some (Sha256.gasCost data.size)
   | 0x03 => some (Ripemd160.gasCost data.size)
   | 0x04 => some (Identity.gasCost data.size)

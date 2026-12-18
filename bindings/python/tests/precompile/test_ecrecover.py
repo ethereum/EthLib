@@ -13,7 +13,8 @@ from .forks import FORKS, ends
 
 ADDRESS = 0x01
 
-# The price of every call, from Appendix E of the Yellow Paper, at every fork.
+# The price of every call, from Appendix E of the Yellow Paper, at every fork of the suite.
+# EIP-8151 lowers it at Hegotá, which tests/transactions/test_eip8151.py checks.
 GAS = 3000
 
 # Every case of `test_precompiles`: the 128-byte input `hash || v || r || s`, and the output.

@@ -179,11 +179,13 @@ def TX_VALUE_COST : Nat := 6000
 EIP-8037 defines it as a sum of four parts:
 
 - 1616 for the 101 bytes of an authorization of EIP-7702, at 16 gas per byte
-- 3000 for ECRECOVER, which recovers the authority
+- 3000 for the signature recovery of ECRECOVER, which recovers the authority
 - 3000 for a cold access to the authority, the price of EIP-8038
 - 200 for two warm accesses to store values in the authority
 
-The price of ECRECOVER is in the precompiles, and this file does not import them.
+The price of that recovery is in the precompiles, and this file does not import them.
+
+It stays 3000 from Hegotá, where EIP-8151 lowers the price of the precompile to 2800.
 
 So the definition keeps the number, and a proof checks the sum. -/
 def EXECUTION_PER_AUTH_BASE_COST : Nat := 7816

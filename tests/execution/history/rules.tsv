@@ -371,6 +371,37 @@ Execution.Evm.Precompiles.Bls12381.LENGTH_PER_PAIR_G2	-	288
 Execution.Evm.Precompiles.Bls12381.MULTIPLIER	-	1000
 Execution.Evm.Precompiles.Bls12381.PAD_BYTES	-	16
 Execution.Evm.Precompiles.Ecrecover.GAS_ECRECOVER	-	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	frontier	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	homestead	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	daoFork	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	tangerineWhistle	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	spuriousDragon	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	byzantium	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	constantinople	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	petersburg	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	istanbul	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	muirGlacier	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	phase0	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	berlin	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	london	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	altair	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	arrowGlacier	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	grayGlacier	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	bellatrix	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	paris	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	shapella	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	dencun	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	pectra	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	fusaka	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	bpo1	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	bpo2	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	bpo3	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	bpo4	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	bpo5	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	glamsterdam	3000
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	hegota	2800
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	pq	2800
+Execution.Evm.Precompiles.Ecrecover.ecrecoverGas ·	provisional	2800
 Execution.Evm.Precompiles.Identity.GAS_BASE	-	15
 Execution.Evm.Precompiles.Identity.GAS_PER_WORD	-	3
 Execution.Evm.Precompiles.Modexp.BASE_OFFSET	-	96

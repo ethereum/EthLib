@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.ErrorFormat
+public import EthLib.Execution.Evm.Gas.Prices
 public import EthLib.Cryptography.Secp256k1.Recovery
 public import EthLib.Cryptography.Secp256k1.Address
 public import EthLib.Execution.Evm.Machine.Memory
@@ -27,7 +28,7 @@ A signer whose code fails the check may vouch for a call at a slot of its transi
 namespace EthLib.Execution.Evm.Precompiles.Ecrecover
 
 open EthLib.Cryptography.Secp256k1
-open EthLib.Base (byteAtOrZero)
+open EthLib.Base (Fork byteAtOrZero)
 
 /-- Why an ECRECOVER call fails: only a lack of gas, which consumes all the gas given. -/
 inductive EcrecoverError where
@@ -54,8 +55,18 @@ A new constructor takes a new code, so that each code keeps its meaning. -/
 def EcrecoverError.code : EcrecoverError → UInt32
   | .outOfGas .. => 1
 
-/-- The gas of a call, from Appendix E of the Yellow Paper. -/
+/-- The price of a call in Appendix E of the Yellow Paper, and the price of a signature recovery. -/
 def GAS_ECRECOVER : Nat := 3000
+
+/-- The gas that a call charges before the recovery: 3000, and 2800 from Hegotá.
+
+From Hegotá, it is 3000 less two warm accesses, by [EIP-8151][eip8151].
+
+[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#gas-cost
+-/
+def ecrecoverGas (fork : Fork) : Nat :=
+  -- EIP-8151, Rationale: `3000 - 2 * WARM_ACCESS = 2800`, so a warm signer costs 3000 in all.
+  if fork ≥ .hegota then GAS_ECRECOVER - 2 * GasCosts.WARM_ACCESS else GAS_ECRECOVER
 
 /-- 32 bytes of the call data from `start`, zero-padded on the right. -/
 def word (data : ByteArray) (start : Nat) : Vector UInt8 32 :=
@@ -93,7 +104,7 @@ def compute (data : ByteArray) : ByteArray :=
 
 [EIP-8151][eip8151] gives it, from Hegotá.
 
-[eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures
+[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#vouched-signatures
 -/
 def VOUCH_PREFIX : Vector UInt8 32 :=
   -- `VOUCH_PREFIX = keccak256(b"EIP-8151 vouch")`.
@@ -105,7 +116,7 @@ The slot covers the four words that the recovery reads, so a vouch holds for one
 
 [EIP-8151][eip8151] defines it.
 
-[eip8151]: https://github.com/ethereum/EIPs/blob/78597b809ff30dec636687e60885710b3d227972/EIPS/eip-8151.md#vouched-signatures
+[eip8151]: https://github.com/ethereum/EIPs/blob/aa898f9d7fb96663cb153d90f97319749a0bffa0/EIPS/eip-8151.md#vouched-signatures
 -/
 def vouchSlot (data : ByteArray) : Vector UInt8 32 :=
   -- `slot = keccak256(VOUCH_PREFIX + hash + v + r + s)`, with the words zero-padded as read.
@@ -113,13 +124,16 @@ def vouchSlot (data : ByteArray) : Vector UInt8 32 :=
     ⟨VOUCH_PREFIX.toArray ++ (word data 0).toArray ++ (word data 32).toArray ++
       (word data 64).toArray ++ (word data 96).toArray⟩
 
-/-- Run the precompile on `data` with `gas` available.
+/-- Run the precompile at `fork` on `data` with `gas` available.
 
 Returns the output, or the lack of gas that ends the call and consumes it all.
 
 The gas is charged first, then the operation runs. -/
-def ecrecover (data : ByteArray) (gas : Nat) : Except EcrecoverError ByteArray :=
+def ecrecover (fork : Fork) (data : ByteArray) (gas : Nat) : Except EcrecoverError ByteArray :=
   -- `Xi_PRE`: the call fails if `g < g_r`, with `g_r = 3000`; else it returns `o`.
-  if gas < GAS_ECRECOVER then .error (.outOfGas GAS_ECRECOVER gas) else .ok (compute data)
+  --
+  -- EIP-8151, step 1: from Hegotá, `g_r = 2800`.
+  if gas < ecrecoverGas fork then .error (.outOfGas (ecrecoverGas fork) gas)
+  else .ok (compute data)
 
 end EthLib.Execution.Evm.Precompiles.Ecrecover
