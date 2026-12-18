@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
+from typing import Literal
 
 from git_files import GitError, added_lines, git, untracked_lines
 
@@ -35,12 +36,41 @@ RULES = ("length", "statement", "touching", "wrap")
 
 # A statement of at least this many lines carries comments that say its parts in words.
 STATEMENT_LINES = 8
-# The start of a theorem, after its modifiers and attributes.
-THEOREM = re.compile(
-    r"(?:@\[[^\]\n]*\]\s*)*(?:(?:private|protected|nonrec)\s+)*(?:theorem|lemma)\s"
+# The attributes and modifiers before the keyword of a declaration.
+MODIFIERS = (
+    r"(?:@\[[^\]\n]*\]\s*)*"
+    r"(?:(?:private|protected|public|nonrec|noncomputable|partial|unsafe|meta)\s+)*"
 )
-# The end of a statement at the end of a line: `:=`, alone or before `by`, or `where`.
-STATEMENT_END = re.compile(r"(?::=(?:\s+by)?|\swhere)\s*$")
+# The start of a theorem.
+THEOREM = re.compile(MODIFIERS + r"(?:theorem|lemma)\s")
+# A line that starts a new command, past the end of any statement above it.
+DECLARATION = re.compile(
+    MODIFIERS
+    + r"(?:@\[|theorem|lemma|def|abbrev|instance|structure|inductive|class|example|opaque|axiom"
+    r"|end|namespace|section|variable|open|set_option|mutual|attribute|universe)\b"
+)
+OPENERS = "([{⟨⦃"
+CLOSERS = ")]}⟩⦄"
+# The tokens that delimit the parts of a statement, in code with its comments blanked out.
+STATEMENT_TOKEN = re.compile(
+    r":=|::|:|←|->|[|λ→∀∃]|(?<![\w'.!?])(?:letI?|haveI?|match|fun)(?![\w'!?])|[([{⟨⦃)\]}⟩⦄]"
+)
+# `where` at the end of a line, which ends the statement of a structure instance.
+WHERE = re.compile(r"\swhere\s*$")
+# A match arm at the start of a line, which ends a statement whose proof matches on patterns.
+ARM = re.compile(r"\|(?:\s|$)")
+# The operators at the end of a line that join two parts of a conclusion.
+JOINS = ("∧", "∨", "↔")
+# Joins nested deeper than this, inside brackets, join terms rather than parts.
+JOIN_DEPTH = 1
+# A sign that a binder type is a proposition; `=>`, `->`, `<-`, `<|` and `|>` are not.
+# A `∀` alone is not one, since `∀ i, Fin (k i)` is a type of functions.
+PROPOSITION = re.compile(r"=(?!>)|[≠≤≥∈∉∧∨¬↔∃⊆]|<(?![-|])|(?<![-=|])>")
+# A subtype `{x // p x}` and the types `ℝ≥0` and `ℝ≥0∞` name types, whatever signs they hold.
+VALUE_TYPE = re.compile(r"\{[^{}]*//[^{}]*\}|ℝ≥0∞?")
+# An operator after a joined line that makes that line a premise, a side of an iff or a condition.
+# A binder before it takes the rest of the line as its body.
+PREMISE = re.compile(r"→|->|↔|[∀∃λ]|(?<![\w'.])(?:then|else|fun)(?![\w'!?])|[([{⟨⦃)\]}⟩⦄]")
 
 
 @dataclass(frozen=True)
@@ -87,15 +117,8 @@ def comments(text: str) -> list[list[tuple[int, str]]]:
         if text.startswith("/-", index):
             flush()
             opener = 3 if text.startswith(("/--", "/-!"), index) else 2
-            cursor, depth = index + 2, 1
-            while cursor < length and depth:
-                if text.startswith("/-", cursor):
-                    depth, cursor = depth + 1, cursor + 2
-                elif text.startswith("-/", cursor):
-                    depth, cursor = depth - 1, cursor + 2
-                else:
-                    cursor += 1
-            body = text[index + opener : cursor - 2 if depth == 0 else cursor]
+            cursor, closed = block_comment_end(text, index)
+            body = text[index + opener : cursor - 2 if closed else cursor]
             found.append([(line + k, part) for k, part in enumerate(body.split("\n"))])
             line += text.count("\n", index, cursor)
             index = cursor
@@ -118,28 +141,73 @@ def comments(text: str) -> list[list[tuple[int, str]]]:
             continue
         if run and run[-1][0] != line:
             flush()
-        previous = text[index - 1] if index else ""
-        raw = RAW_STRING.match(text, index)
-        if raw and not is_ident(previous):
-            close = '"' + raw.group(1)
-            end = text.find(close, raw.end())
-            end = length if end < 0 else end + len(close)
-        elif char == '"':
-            end = index + 1
-            while end < length and text[end] != '"':
-                end += 2 if text[end] == "\\" else 1
-            end = min(end + 1, length)
-        elif (
-            char == "'" and not is_ident(previous) and (literal := CHAR_LITERAL.match(text, index))
-        ):
-            end = literal.end()
-        else:
+        end = literal_end(text, index)
+        if end is None:
             index += 1
             continue
         line += text.count("\n", index, end)
         index = end
     flush()
     return found
+
+
+def literal_end(text: str, index: int) -> int | None:
+    """The end of the string, raw string or character literal at an index, if one starts there."""
+    length = len(text)
+    previous = text[index - 1] if index else ""
+    raw = RAW_STRING.match(text, index)
+    if raw and not is_ident(previous):
+        close = '"' + raw.group(1)
+        end = text.find(close, raw.end())
+        return length if end < 0 else end + len(close)
+    if text[index] == '"':
+        end = index + 1
+        while end < length and text[end] != '"':
+            end += 2 if text[end] == "\\" else 1
+        return min(end + 1, length)
+    if text[index] == "'" and not is_ident(previous):
+        literal = CHAR_LITERAL.match(text, index)
+        return literal.end() if literal else None
+    return None
+
+
+def block_comment_end(text: str, index: int) -> tuple[int, bool]:
+    """The end of the block comment that opens at an index, and whether it closes; they nest."""
+    cursor, depth = index + 2, 1
+    while cursor < len(text) and depth:
+        if text.startswith("/-", cursor):
+            depth, cursor = depth + 1, cursor + 2
+        elif text.startswith("-/", cursor):
+            depth, cursor = depth - 1, cursor + 2
+        else:
+            cursor += 1
+    return cursor, depth == 0
+
+
+def code_lines(text: str) -> list[str]:
+    """
+    The lines of a Lean file with each comment, string and character literal blanked out.
+
+    Every blanked character becomes a space, so columns and line numbers stay the same.
+    """
+    out = list(text)
+    index, length = 0, len(text)
+    while index < length:
+        if text.startswith("/-", index):
+            end, _ = block_comment_end(text, index)
+        elif text.startswith("--", index):
+            end = text.find("\n", index)
+            end = length if end < 0 else end
+        else:
+            end = literal_end(text, index)
+            if end is None:
+                index += 1
+                continue
+        for k in range(index, end):
+            if out[k] != "\n":
+                out[k] = " "
+        index = end
+    return "".join(out).split("\n")
 
 
 def indentation(content: str) -> int:
@@ -270,28 +338,277 @@ def check_text(
     return sorted(found, key=lambda f: f.line)
 
 
+# The kind of a part of a statement: a hypothesis, or a part of the conclusion.
+type Part = Literal["hypothesis", "conclusion"]
+
+
+@dataclass(frozen=True, slots=True)
+class Statement:
+    """The lines of a theorem statement, from the theorem line to the line that ends it."""
+
+    # The first and the last line, counted from 0.
+    start: int
+    end: int
+    # The top-level colon before the conclusion, as (line, column), if the statement has one.
+    colon: tuple[int, int] | None
+    # The bracket depth at the start and at the end of each line.
+    depth_before: dict[int, int]
+    depth_after: dict[int, int]
+    # The lines that end in a negated bracket, or in one with a binder, an arrow or a set-builder.
+    # A join at the end of such a line stays inside one fact.
+    in_term: frozenset[int]
+
+
+def parse_statement(code: list[str], start: int) -> Statement | None:
+    """
+    The statement of the theorem at a line, or `None` when its end is not found.
+
+    It ends at the first top-level `:=` that no `let` or `have` of the statement takes.
+    It also ends at a `where` at the end of a line.
+    Without a top-level `match` in the statement, it ends before the first match arm of a proof.
+    """
+    depth = 0
+    colon: tuple[int, int] | None = None
+    # The depths of the `let` and `have` that wait for their `:=`.
+    pending: list[int] = []
+    matches = 0
+    # Each open bracket as (opener, index).
+    # A bracket that holds a function, a quantifier, an implication or a set is marked.
+    # A negated bracket is marked too.
+    stack: list[tuple[str, int]] = []
+    marked: set[int] = set()
+    brackets = 0
+    before: dict[int, int] = {}
+    after: dict[int, int] = {}
+    innermost: dict[int, int] = {}
+
+    def finish(end: int) -> Statement:
+        in_term = frozenset(line for line, bracket in innermost.items() if bracket in marked)
+        return Statement(start, end, colon, before, after, in_term)
+
+    for number in range(start, len(code)):
+        line = code[number]
+        if number > start:
+            if DECLARATION.match(line):
+                return None
+            if depth == 0 and not matches and ARM.match(line.lstrip()):
+                end = number - 1
+                while not code[end].strip():
+                    end -= 1
+                return finish(end)
+        before[number] = depth
+        for token in STATEMENT_TOKEN.finditer(line):
+            text = token.group()
+            if text in OPENERS:
+                stack.append((text, brackets))
+                # A join inside a negated bracket stays inside one fact.
+                if line[: token.start()].rstrip().endswith("¬"):
+                    marked.add(brackets)
+                brackets += 1
+                depth += 1
+            elif text in CLOSERS:
+                if stack:
+                    stack.pop()
+                depth -= 1
+            elif text in ("fun", "λ", "∀", "∃", "→", "->"):
+                marked.update(bracket for _, bracket in stack)
+            elif text == "|":
+                marked.update(bracket for opener, bracket in stack if opener == "{")
+            elif text in ("let", "have", "letI", "haveI"):
+                # `let x ← e` in a `do` block or a probability takes no `:=`.
+                rest = re.search(r":=|←", line[token.end() :])
+                if not (rest and rest.group() == "←"):
+                    pending.append(depth)
+            elif text == "match" and depth == 0:
+                matches += 1
+            elif text == ":" and depth == 0 and colon is None and not pending:
+                colon = (number, token.start())
+            elif text == ":=":
+                if pending and pending[-1] == depth:
+                    pending.pop()
+                elif depth == 0:
+                    after[number] = depth
+                    return finish(number)
+        after[number] = depth
+        if stack:
+            innermost[number] = stack[-1][1]
+        if depth == 0 and not pending and WHERE.search(line):
+            return finish(number)
+    return None
+
+
+def binder_groups(code: list[str], number: int, stop: int) -> list[tuple[str, str]]:
+    """
+    The bracketed binders that open on a line before a column, each as (opener, contents).
+
+    A binder that goes on over the next lines is read to its closing bracket.
+    """
+    groups: list[tuple[str, str]] = []
+    depth, opener = 0, ""
+    contents: list[str] = []
+    for line in range(number, len(code)):
+        text = code[line][:stop] if line == number else code[line]
+        for char in text:
+            if depth == 0:
+                if char in OPENERS:
+                    depth, opener, contents = 1, char, []
+                continue
+            if char in OPENERS:
+                depth += 1
+            elif char in CLOSERS:
+                depth -= 1
+                if depth == 0:
+                    groups.append((opener, "".join(contents)))
+                    # A binder of the first line closes on a later line, whose rest is not read.
+                    if line > number:
+                        return groups
+                    continue
+            contents.append(char)
+        if depth == 0:
+            return groups
+        contents.append(" ")
+    return groups
+
+
+def assumes(opener: str, contents: str) -> bool:
+    """Whether a binder assumes a proposition, rather than naming a value or an instance."""
+    if opener not in "({⦃":
+        return False
+    _, colon, kind = contents.partition(":")
+    if not colon:
+        return False
+    # A default value follows the type after `:=`.
+    kind = kind.split(":=")[0]
+    return bool(PROPOSITION.search(VALUE_TYPE.sub("", kind)))
+
+
+def premise(line: str) -> bool:
+    """Whether a joined line holds, outside its own brackets, an operator that binds looser."""
+    depth = 0
+    for token in PREMISE.finditer(line):
+        text = token.group()
+        if text in OPENERS:
+            depth += 1
+        elif text in CLOSERS:
+            depth -= 1
+        elif depth <= 0:
+            return text not in ("∀", "∃", "λ", "fun")
+    return False
+
+
+def statement_parts(code: list[str], statement: Statement) -> dict[int, Part]:
+    """
+    The lines of a statement that start a part, each with its kind: "hypothesis" or "conclusion".
+
+    A hypothesis line opens a binder that assumes a proposition; the theorem line is exempt.
+    A conclusion part starts the conclusion on its own line, or follows a line ending with a join.
+    """
+    parts: dict[int, Part] = {}
+    colon = statement.colon
+    previous = statement.start
+    for number in range(statement.start + 1, statement.end + 1):
+        line = code[number]
+        stripped = line.lstrip()
+        if not stripped:
+            continue
+        column = len(line) - len(stripped)
+        top = statement.depth_before[number] == 0
+        if colon is None or (number, column) < colon:
+            stop = colon[1] if colon and colon[0] == number else len(line)
+            groups = binder_groups(code, number, stop)
+            if top and stripped[0] in "({⦃" and any(assumes(*group) for group in groups):
+                parts[number] = "hypothesis"
+        else:
+            joined = (
+                previous >= colon[0]
+                and code[previous].rstrip().endswith(JOINS)
+                and statement.depth_after[previous] <= JOIN_DEPTH
+                and previous not in statement.in_term
+                and not premise(line)
+            )
+            first = (number, column) == colon or (
+                previous == colon[0] and not code[previous][colon[1] + 1 :].strip()
+            )
+            if joined or first:
+                parts[number] = "conclusion"
+        previous = number
+    return parts
+
+
+PART_MESSAGES: dict[Part, str] = {
+    "hypothesis": (
+        "hypothesis has no comment above it; put a one-line comment above each hypothesis"
+    ),
+    "conclusion": (
+        "part of the conclusion has no comment above it; "
+        "put a one-line comment above each part of the conclusion"
+    ),
+}
+
+
 def uncommented_statements(
     path: str, source: list[str], is_changed: Callable[[int], bool]
 ) -> list[Finding]:
-    """The new or changed long theorem statements that hold no comment line."""
+    """
+    The new or changed long theorem statements that hold no comment line, or a part without one.
+
+    A part has a comment line directly above it, blank lines skipped.
+    A part of the conclusion may instead follow a commented one, in a tight group.
+    """
     found = []
-    for index, content in enumerate(source):
+    code = code_lines("\n".join(source))
+    for index, content in enumerate(code):
         if not THEOREM.match(content.lstrip()):
             continue
-        # The statement runs to the first line that ends with `:=` or `:= by`, outside a comment.
-        end = index
-        while end < len(source) and not STATEMENT_END.search(source[end].split("--")[0]):
-            end += 1
-        lines = source[index : end + 1]
-        changed = any(is_changed(number) for number in range(index + 1, end + 2))
-        commented = any(line.lstrip().startswith("--") for line in lines)
-        if len(lines) >= STATEMENT_LINES and changed and not commented:
+        statement = parse_statement(code, index)
+        if statement is None:
+            continue
+        lines = source[index : statement.end + 1]
+        changed = any(is_changed(number) for number in range(index + 1, statement.end + 2))
+        if len(lines) < STATEMENT_LINES or not changed:
+            continue
+        if not any(line.lstrip().startswith("--") for line in lines):
             message = (
                 f"statement has {len(lines)} lines and no comment; "
                 "put a comment above each hypothesis and each part of the conclusion"
             )
             found.append(Finding(path, index + 1, message))
+            continue
+        parts = statement_parts(code, statement)
+        satisfied: set[int] = set()
+        for number, kind in parts.items():
+            if commented_part(source, parts, satisfied, statement, number):
+                satisfied.add(number)
+            elif is_changed(number + 1):
+                found.append(Finding(path, number + 1, PART_MESSAGES[kind]))
     return found
+
+
+def commented_part(
+    source: list[str],
+    parts: dict[int, Part],
+    satisfied: set[int],
+    statement: Statement,
+    number: int,
+) -> bool:
+    """Whether a part of a statement has a comment above it, or joins a commented tight group."""
+    above = number - 1
+    while above > statement.start and not source[above].strip():
+        above -= 1
+    if source[above].lstrip().startswith("--"):
+        return True
+    if parts[number] != "conclusion" or statement.colon is None:
+        return False
+    # A tight group: the nearest part above, past continuation lines, is a commented conclusion.
+    # The parts are checked in line order, so that part is already in `satisfied`.
+    # A comment above a continuation line of the conclusion also keeps the group.
+    while above >= statement.colon[0] and above > statement.start:
+        if source[above].lstrip().startswith("--"):
+            return True
+        if above in parts:
+            return parts[above] == "conclusion" and above in satisfied
+        above -= 1
+    return False
 
 
 def is_lean(path: str) -> bool:

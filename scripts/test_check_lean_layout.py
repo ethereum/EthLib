@@ -29,7 +29,9 @@ def wraps(text: str, changed: set[int] | None = None) -> list[int]:
 
 
 def statements(text: str, changed: set[int] | None = None) -> list[int]:
-    return [f.line for f in layout.check_text("T.lean", text, changed) if "no comment" in f.message]
+    return [
+        f.line for f in layout.check_text("T.lean", text, changed) if "no comment;" in f.message
+    ]
 
 
 LONG = "theorem t\n" + "    (h : True)\n" * 6 + "    : True := by\n  trivial\n"
@@ -53,6 +55,7 @@ class StatementComments(unittest.TestCase):
     def test_only_changed_statements(self):
         self.assertEqual(statements(LONG, {10}), [])
         self.assertEqual(statements(LONG, {4}), [1])
+        self.assertEqual(statements(LONG, {8}), [1])
 
     def test_proof_lines_do_not_count(self):
         text = "theorem t (h : True) : True := by\n" + "  trivial\n" * 10
@@ -61,6 +64,315 @@ class StatementComments(unittest.TestCase):
     def test_structure_instance_fields_do_not_count(self):
         text = "theorem t : S where\n" + "  f := trivial\n" * 10
         self.assertEqual(statements(text), [])
+
+
+def parts(text: str, changed: set[int] | None = None) -> list[int]:
+    found = layout.check_text("T.lean", text, changed, ("statement",))
+    return [f.line for f in found if "above it" in f.message]
+
+
+def statement(*lines: str) -> str:
+    """A theorem with these lines between its first line and the end of its statement."""
+    return "theorem t\n" + "".join(f"    {line}\n" for line in lines) + "    := by\n  trivial\n"
+
+
+class StatementParts(unittest.TestCase):
+    def test_uncommented_hypothesis_of_a_partly_commented_statement(self):
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5)",
+            "(large : 3 < x)",
+            "(other : x ≠ 4)",
+            "-- The conclusion.",
+            ": x = 4 ∨",
+            "  x = 3 ∨ x = 2 ∨",
+            "  x = 1",
+        )
+        found = layout.check_text("T.lean", text, None, ("statement",))
+        self.assertEqual([f.line for f in found], [4, 5])
+        self.assertIn("hypothesis has no comment above it", found[0].message)
+
+    def test_plain_binders_and_instances_need_no_comment(self):
+        # The last hypothesis has no comment, so a parse that failed would show.
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5)",
+            "{α : Type} (x y : ℕ) [positive : Fact (0 < x)] (k : ℕ := 0)",
+            "[inst : Fintype α] {ε : ℕ → ℝ≥0∞} (δ : ℝ≥0)",
+            "(f : ℕ → ℕ) (g : ℕ -> ℕ) (F : (fun _ => Type) 0)",
+            "(v : {n : ℕ // n > 0}) (w : Fin <| x + 1) (z : Fin (x |>.succ))",
+            "(h : ∀ {a b : ℕ}, List.Sublist [a] [b] → List ℕ)",
+            "(large : 3 < x)",
+            ": x = x",
+        )
+        self.assertEqual(parts(text), [9, 10])
+        # A hypothesis on the theorem line has no room for a comment above it.
+        self.assertEqual(parts(text.replace("theorem t", "theorem t (early : x < 4)")), [9, 10])
+
+    def test_a_binder_over_several_lines_is_read_to_its_end(self):
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5)",
+            "(large :",
+            "  3 < x)",
+            "(a : ℕ) (b : ℕ)",
+            "-- The conclusion.",
+            ": x = x",
+            "",
+        )
+        self.assertEqual(parts(text), [4])
+        # Only the binders that open on the line count, not a bracket of the conclusion after them.
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5)",
+            "(a :",
+            "  ℕ) : ((a : ℤ) = 1 ∧",
+            "  -- The second fact.",
+            "  True)",
+            "",
+            "",
+        )
+        self.assertEqual(parts(text), [])
+
+    def test_only_a_line_that_opens_a_binder_is_a_hypothesis(self):
+        # A continuation line, or a bracket of the conclusion after the colon, opens no binder.
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5 ∧",
+            "  (fun y : ℕ => y = x) 0)",
+            "(a : ℕ) : (∃ y : ℕ, y = a) ∧",
+            "  x = x",
+            "",
+            "",
+            "",
+        )
+        self.assertEqual(parts(text), [6])
+
+    def test_a_comment_above_a_blank_line(self):
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5)",
+            "-- The value is large.",
+            "",
+            "(large : 3 < x)",
+            "(a : ℕ)",
+            "-- The conclusion.",
+            ": x = x",
+        )
+        self.assertEqual(parts(text), [])
+
+    def test_only_changed_hypotheses(self):
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5)",
+            "(large : 3 < x)",
+            "(other : x ≠ 4)",
+            "(more : x ≠ 6)",
+            "-- The conclusion.",
+            ": x = 4",
+        )
+        self.assertEqual(parts(text, {5}), [5])
+        self.assertEqual(parts(text, {2, 9}), [])
+
+    def test_conclusion_parts_and_a_tight_group(self):
+        loose = statement(
+            "-- The value is small.",
+            "(small : x < 5) :",
+            "x < 6 ∧",
+            "  x < 7 ∧",
+            "  -- The last fact.",
+            "  x < 8",
+        )
+        found = layout.check_text("T.lean", loose, None, ("statement",))
+        self.assertEqual([f.line for f in found], [4, 5])
+        self.assertIn("part of the conclusion has no comment above it", found[0].message)
+        # One comment over a run of short facts: each follows a commented part.
+        tight = statement(
+            "-- The value is small.",
+            "(small : x < 5) :",
+            "-- The bounds above the value.",
+            "x < 6 ∧",
+            "  x < 7 ∧",
+            "  x < 8 ∧",
+            "  x < 9",
+        )
+        self.assertEqual(parts(tight), [])
+        # A comment above a line inside a fact also keeps the group.
+        inside = statement(
+            "-- The value is small.",
+            "(small : x < 5) :",
+            "∀ y,",
+            "  -- The bound of each value.",
+            "  y < x →",
+            "  y < 6 ∧",
+            "  y < 7",
+        )
+        self.assertEqual(parts(inside), [4])
+
+    def test_each_join_starts_a_part(self):
+        for join in ("∧", "∨", "↔"):
+            with self.subTest(join=join):
+                text = statement(
+                    "-- A.", "(small : x < 5) :", f"x < 6 {join}", "  x < 7", "", "", ""
+                )
+                self.assertEqual(parts(text), [4, 5])
+
+    def test_the_first_line_of_the_conclusion_after_the_theorem_line(self):
+        text = "theorem t (small : x < 5) :\n" + statement(
+            "x < 6 ∧", "  -- B.", "  x < 7", "", "", ""
+        )
+        text = text.replace("theorem t\n", "", 1)
+        self.assertEqual(parts(text), [2])
+
+    def test_a_join_inside_brackets(self):
+        # A bracket at depth 1 holds parts; one at depth 2 holds a term.
+        one = statement("-- A.", "(small : x < 5) :", "(x = 1 ∨", "  x = 2) ∧", "  x = 3", "", "")
+        self.assertEqual(parts(one), [4, 5, 6])
+        two = statement("-- A.", "(small : x < 5) :", "((x = 1 ∨", "  x = 2)) ∧", "  x < 7", "", "")
+        self.assertEqual(parts(two), [4, 6])
+
+    def test_a_join_inside_a_term_is_not_a_part(self):
+        # The first part of the conclusion has no comment, so a part after it would fail too.
+        for opener in (
+            "(fun y => y = x ∧",
+            "(λ y => y = x ∧",
+            "{y | y = x ∧",
+            "(∀ y, y = x ∨",
+            "(∃ y, y = x ∨",
+            "(x = 1 → x = 2 ∧",
+            "(x = 1 -> x = 2 ∧",
+            "¬(x = 2 ∧",
+        ):
+            with self.subTest(opener=opener):
+                text = statement(
+                    "-- The value is small.",
+                    "(small : x < 5)",
+                    "-- The bounds above the value.",
+                    "(large : 3 < x) :",
+                    opener,
+                    "  y < 5) = s",
+                    "",
+                    "",
+                )
+                self.assertEqual(parts(text), [6])
+
+    def test_a_joined_premise_is_not_a_part(self):
+        for first, second in (
+            ("∀ y, y = 1 ∨", "  y = 2 → y < 3"),
+            ("x = 1 ∧", "  x = 2 ↔ False"),
+            ("(x = 1 ∨", "  x = 2) → x < 3"),
+            ("f x = if x = 1 ∧", "  x = 2 then 0 else 1"),
+        ):
+            with self.subTest(first=first):
+                text = statement("-- A.", "(small : x < 5) :", first, second, "", "", "")
+                self.assertEqual(parts(text), [4])
+        # An arrow inside a quantifier of the next part leaves it a part.
+        text = statement(
+            "-- A.", "(small : x < 5) :", "x < 6 ∧", "  ∀ y, y < x → y < 6", "", "", ""
+        )
+        self.assertEqual(parts(text), [4, 5])
+
+    def test_a_colon_of_the_conclusion_is_not_the_top_level_colon(self):
+        text = statement(
+            "-- The value is small.",
+            "(small : x < 5)",
+            "(large : 3 < x)",
+            ": ∃ y : ℕ, y = x ∧",
+            "  ∃ z : ℕ, z = y",
+            "",
+            "",
+        )
+        self.assertEqual(parts(text), [4, 5, 6])
+
+    def test_a_let_of_the_statement_does_not_end_it(self):
+        # The statement is long only when it runs past the `:=` of its `let`.
+        for let in ("let y :=", "letI y :=", "have y :=", "haveI y :="):
+            with self.subTest(let=let):
+                text = statement("(small : x < 5) :", let, "  2 * x", "y < 10 ∧", "  y < 11", "")
+                self.assertEqual(statements(text), [1])
+        # A word that starts with `let` is no `let`.
+        text = statement("(small : x < 5) :", "x.letters :=", "  2 * x", "y < 10 ∧", "  y < 11", "")
+        self.assertEqual(statements(text), [])
+
+    def test_a_bind_in_a_probability_is_no_let(self):
+        # A `let` that waits for a `:=` would hide the top-level colon after it.
+        text = statement(
+            "-- The draw is small.",
+            "(small : Pr{let z ← draw x",
+            "  return z = 0} ≤ 1) :",
+            "x < 6 ∧",
+            "  x < 7",
+            "",
+            "",
+        )
+        self.assertEqual(parts(text), [5, 6])
+
+    def test_a_pattern_matching_proof_is_not_part_of_the_statement(self):
+        text = (
+            "theorem t :\n    ∀ (xs : List ℕ),\n      xs.sum = xs.sum ∧\n"
+            "      xs.length = xs.length\n  | [] => by simp\n  | x :: xs => by\n" + "    simp\n" * 5
+        )
+        self.assertEqual(statements(text), [])
+        # The arms end a long statement, whose parts are then checked.
+        text = (
+            "theorem t :\n    ∀ (xs : List ℕ),\n      xs.sum = xs.sum ∧\n"
+            "      xs.length = xs.length ∧\n      -- C.\n      xs = xs ∧\n      -- D.\n"
+            "      xs = xs\n  | [] => by simp\n  | x :: xs => by\n" + "    simp\n" * 5
+        )
+        self.assertEqual(parts(text), [2, 4])
+        # The arms of a `match` in the statement belong to it.
+        text = "theorem t (n : ℕ) :\n    match n with\n" + "    | 0 => True\n" * 5 + "    := by\n"
+        self.assertEqual(statements(text), [1])
+
+    def test_a_colon_equals_in_the_middle_of_a_line_ends_the_statement(self):
+        text = (
+            "theorem t\n    (small : x < 5) :\n    x < 6 := Nat.lt_succ_of_lt small\n\n"
+            "theorem u\n" + "    (h : True)\n" * 6 + "    : True := by\n  trivial\n"
+        )
+        self.assertEqual(statements(text), [5])
+
+    def test_where_ends_the_statement(self):
+        text = "theorem t\n" + "    (h : True)\n" * 5 + "    : P where\n" + "  foo := 1\n" * 3
+        self.assertEqual(statements(text), [])
+        text = statement(
+            "-- A.", "(small : x < 5)", "(large : 3 < x)", "(a : ℕ)", "(b : ℕ)", ": P x"
+        )
+        text = text.replace("    := by\n  trivial\n", "    where\n  foo := x < 3\n")
+        self.assertEqual(parts(text), [4, 7])
+
+    def test_a_statement_without_an_end_is_skipped(self):
+        text = "theorem t\n    (h : x < 5)\ndef f\n" + "    -- A.\n    (h : x < 5)\n" * 3
+        text += "    (big : x < 9)\n    : Nat := 0\n"
+        self.assertEqual(parts(text), [])
+        self.assertEqual(statements(text), [])
+
+    def test_a_theorem_in_a_comment_is_no_statement(self):
+        text = "/-\ntheorem old\n    (h : x < 5)\n-/\npartial def f\n" + "    (h : True)\n" * 8
+        text += "    : Nat := 0\n"
+        self.assertEqual(statements(text), [])
+
+    def test_a_character_literal_does_not_open_a_bracket(self):
+        text = statement(
+            "-- The value is small.",
+            "(small : c ≠ '(')",
+            "(large : c ≠ ')')",
+            "-- The conclusion.",
+            ": c = c",
+            "",
+            "",
+            "",
+        )
+        self.assertEqual(parts(text), [4])
+
+
+class CodeLines(unittest.TestCase):
+    def test_blanks_comments_strings_and_characters(self):
+        text = 'def s := "(-- x" -- (\n/- ( /- ) -/ -/ \'(\' x\' \nr#"("#'
+        blank = " " * len('"(-- x" -- (')
+        self.assertEqual(
+            layout.code_lines(text),
+            ["def s := " + blank, " " * len("/- ( /- ) -/ -/ '(' ") + "x' ", " " * len('r#"("#')],
+        )
 
 
 class LineLength(unittest.TestCase):
