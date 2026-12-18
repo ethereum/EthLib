@@ -103,7 +103,7 @@ def defaultVerifyCode (fork : Fork) (state : TransactionState) (view : FrameView
   -- The transaction must prove, by the secp256k1 verifier, the 66-byte claim of the target.
   --
   -- Both lengths are 32: the key is the target, left-padded, and the message the signature hash.
-  else if env.hasClaim SECP256K1_VERIFIER.toU256 target.toU256
+  else if env.provesWordClaim SECP256K1_VERIFIER.toU256 target.toU256
       (U256.fromBeBytes env.signatureHash) then
     attemptApproval fork state view pool st scope
   else .refused
@@ -260,7 +260,7 @@ It gives the sender an indicator of EIP-7851, from `gasLeft` execution gas and `
 
 [EIP-8141][eip-8141] defines it.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#set-delegate-operation -/
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#set-delegate-operation -/
 def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTxEnv)
     (frame : Frame) (gasLeft pool : Nat) : SetDelegateOutcome :=
   let sender := env.tx.sender
@@ -269,7 +269,7 @@ def setDelegateOperation (fork : Fork) (state : TransactionState) (env : FrameTx
     let delegate := setDelegateAddress frame.data h
     if delegate = NULL_ADDRESS then .reverted
     -- Step 2: the 66-byte secp256k1 claim of the sender, left-padded, on the signature hash.
-    else if !env.hasClaim SECP256K1_VERIFIER.toU256 sender.toU256
+    else if !env.provesWordClaim SECP256K1_VERIFIER.toU256 sender.toU256
         (U256.fromBeBytes env.signatureHash) then .reverted
     else
       -- Step 3: a new account when the sender does not exist, from the state gas.

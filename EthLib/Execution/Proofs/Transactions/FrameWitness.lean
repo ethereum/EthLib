@@ -315,9 +315,9 @@ theorem provesClaim_replaceProofData (env : FrameTxEnv) {data : Frame → ByteAr
     rfl
   rw [Function.comp_apply, htest]
 
-/-- New data in proof frames keeps every answer of `TXPARAM`, at one signature hash.
+/-- New data in proof frames keeps every answer of `TXPARAM`.
 
-`TXPARAM` reads the number of frames and the signature hash, never the data of a frame. -/
+`TXPARAM` reads the number of frames, never the data of a frame. -/
 theorem txParam_replaceProofData (fork : Fork) (view : FrameView) (data : Frame → ByteArray)
     (pool : Nat) (param : U256) :
     FrameTxEnv.txParam fork
@@ -325,7 +325,7 @@ theorem txParam_replaceProofData (fork : Fork) (view : FrameView) (data : Frame 
           tx := { view.env.tx with frames := view.env.tx.frames.map (replaceProofData data) } } }
         pool param =
       FrameTxEnv.txParam fork view pool param := by
-  simp only [FrameTxEnv.txParam, FrameTxEnv.signatureHash, List.length_map]
+  simp only [FrameTxEnv.txParam, List.length_map]
 
 /-- New proof bytes of the same length and claim keep every answer of `FRAMEPARAM`. -/
 theorem frameParam_replaceProofData (view : FrameView) {data : Frame → ByteArray}

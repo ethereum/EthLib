@@ -5421,6 +5421,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, EIP-8141 `HASCLAIM` pops a verifier, then the offset and the length of a claim in memory, and the TXPARAM index `0x08`, the signature hash, is gone ([#6710](https://github.com/ethereum/EthLib/pull/6710), closes [#6687](https://github.com/ethereum/EthLib/issues/6687), part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `HASCLAIM` resolves the claim in memory and the claim of each proof frame against the 40-byte signature hash, and compares them.
+  A length outside 66 to 130 costs 3 gas and pushes 0 without a read of memory.
+  Any other length costs `3 + 3 * ceil(length / 32)` and the growth of memory, even when no proof frame has the claim.
+  TXPARAM `0x08` now halts exceptionally, as any undefined index does.
+  In Lean, `FrameTxEnv.hasClaim` takes the slice of memory, and the 66-byte query of the default code and the set-delegate operation becomes `FrameTxEnv.provesWordClaim`.
+  `OPCODE_HASCLAIM_PER_WORD` (new, `Execution/Evm/Gas/Prices.lean`), with `hasClaimReads` and `hasClaimCost` (new, `Execution/Evm/Instructions/FrameData.lean`), gives the price.
+  `checkFrameInclusion_hasClaim_secp256k1`, `defaultVerifyCode_refused_of_hasClaim_eq_false` and `setDelegateOperation_eq_reverted_of_hasClaim_eq_false` become `checkFrameInclusion_provesWordClaim_secp256k1`, `defaultVerifyCode_refused_of_provesWordClaim_eq_false` and `setDelegateOperation_eq_reverted_of_provesWordClaim_eq_false`.
+  `memory_hasclaimStep` is replaced by `size_hasclaimStep_mod`, since `HASCLAIM` can grow memory.
+  `FrameTxEnv.hasClaim_eq_true_iff` (new) states when `HASCLAIM` finds a claim in memory.
+  `FrameTxEnv.hasClaim_wordClaim_zero` and `FrameTxEnv.hasClaim_wordClaim_of_ne` (new) reduce `HASCLAIM` on the claim of a 32-byte key to `provesWordClaim`, so `checkFrameInclusion_provesWordClaim_secp256k1` applies to it.
+  `claimLength_wordClaim`, `validClaim_wordClaim`, `resolveClaim_wordClaim_zero` and `resolveClaim_wordClaim_of_ne` (new, `Execution/Proofs/FrameTransactions/Claims.lean`) state how that claim is checked and resolved.
 - In Lean and Python on the PQ branch, the contracts of EIP-8483 follow hegota-devnet-1 ([#6714](https://github.com/ethereum/EthLib/pull/6714), closes [#6692](https://github.com/ethereum/EthLib/issues/6692)).
   The runtime code of both PQ registration contracts comes from [sys-asm at 38c6ece0](https://github.com/ethereum/sys-asm/tree/38c6ece09e771256d8b7d6bef545c100f5d2a792/bytecode), as EIP-8483 still gives an older code and [EIPs#12962](https://github.com/ethereum/EIPs/pull/12962) is open.
   The contract of validators has 570 bytes instead of 1,297, and the contract of builders 504 instead of 1,275.

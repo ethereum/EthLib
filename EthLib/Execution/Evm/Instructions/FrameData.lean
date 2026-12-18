@@ -21,7 +21,7 @@ Each one halts too on a value that the transaction lacks, such as the data of a 
 
 The last two halt so too outside an assertion frame.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#introspection
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#introspection
 [eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#transaction-trace-opcode
 -/
 
@@ -94,15 +94,31 @@ def frameparamStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := 
   let evm ← pushWord evm value
   return advance evm
 
-/-- HASCLAIM: push 1 if a proof frame proves the claim of a key on a message by a verifier. -/
+/-- Whether HASCLAIM reads a slice of `length` bytes: from 66 to 130, the sizes of a claim. -/
+def hasClaimReads (length : U256) : Bool :=
+  decide (66 ≤ length.toNat ∧ length.toNat ≤ 130)
+
+/-- The price of HASCLAIM on a slice of `length` bytes, besides the growth of memory. -/
+def hasClaimCost (length : U256) : Nat :=
+  -- EIP-8141, `HASCLAIM`: `3 + 3 * ceil(length / 32)` for a slice that it reads, else 3.
+  if hasClaimReads length then wordPrice OPCODE_HASCLAIM OPCODE_HASCLAIM_PER_WORD length.toNat
+  else OPCODE_HASCLAIM
+
+/-- HASCLAIM: push 1 if a proof frame proves the claim in a slice of memory by a verifier. -/
 def hasclaimStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
   let (verifier, evm) ← popWord evm
-  let (key, evm) ← popWord evm
-  let (msg, evm) ← popWord evm
-  let evm ← chargeGas evm OPCODE_HASCLAIM
+  let (offset, evm) ← popWord evm
+  let (length, evm) ← popWord evm
+  let reads := hasClaimReads length
+  -- Memory grows to hold a slice that it reads, even when no proof frame proves it.
+  let ranges := if reads then [(offset, length)] else []
+  let evm ← chargeGasAndMemory evm (hasClaimCost length) ranges
   -- EIP-8141, `HASCLAIM`: an exceptional halt outside a frame transaction.
   let view ← available evm.message.txEnv.frame
-  let evm ← pushWord evm (if view.env.hasClaim verifier key msg then 1 else 0)
+  -- Any other length pushes 0 without a read of memory.
+  let found := reads && view.env.hasClaim verifier
+    (memoryReadBytes evm.memory offset.toNat length.toNat)
+  let evm ← pushWord evm (if found then 1 else 0)
   return advance evm
 
 /-- The frame that runs, when it is an assertion frame, or the halt of an instruction elsewhere. -/

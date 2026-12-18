@@ -273,7 +273,8 @@ theorem hasclaimStep_moves {evm after : Evm fork Meter} (h : hasclaimStep evm = 
   obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact ((((((popWord_moves h1).trans (popWord_moves h2)).trans (popWord_moves h3)).trans
-    (chargeGas_moves h4)).trans (pushWord_moves h5)).trans (advance_moves _ _)).weaken
+    (chargeGasAndMemory_moves h4)).trans (pushWord_moves h5)).trans (advance_moves _ _)).weaken
+    (hp := by simp only [hasClaimCost, wordPrice]; split <;> omega)
 
 /-- A copy of the bytes of a frame transaction takes four words and pays at least its price. -/
 theorem frameCopy_moves {base : Nat} {source : FrameView → U256 → Option ByteArray}

@@ -71,7 +71,7 @@ theorem defaultVerifyCode_eq_refused_iff {state : TransactionState} {view : Fram
     defaultVerifyCode fork state view pool st frame = .refused ↔
       frame.flags.toNat % 4 = 0 ∨
       frame.data.size ≠ 0 ∨
-      view.env.hasClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
+      view.env.provesWordClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
         (U256.fromBeBytes view.env.signatureHash) = false ∨
       attemptApproval fork state view pool st (frame.flags.toNat % 4) = .refused := by
   unfold defaultVerifyCode
@@ -80,7 +80,7 @@ theorem defaultVerifyCode_eq_refused_iff {state : TransactionState} {view : Fram
   · simp [hscope]
   by_cases hdata : frame.data.size ≠ 0
   · simp [hscope, hdata]
-  cases view.env.hasClaim SECP256K1_VERIFIER.toU256
+  cases view.env.provesWordClaim SECP256K1_VERIFIER.toU256
       (view.env.tx.resolveTarget frame).toU256 (U256.fromBeBytes view.env.signatureHash) <;>
     simp [hscope, hdata]
 
@@ -102,7 +102,7 @@ theorem defaultVerifyCode_eq_halted_iff {state : TransactionState} {view : Frame
     defaultVerifyCode fork state view pool st frame = .halted ↔
       frame.flags.toNat % 4 ≠ 0 ∧
       frame.data.size = 0 ∧
-      view.env.hasClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
+      view.env.provesWordClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
         (U256.fromBeBytes view.env.signatureHash) = true ∧
       attemptApproval fork state view pool st (frame.flags.toNat % 4) = .halted := by
   unfold defaultVerifyCode
@@ -111,7 +111,7 @@ theorem defaultVerifyCode_eq_halted_iff {state : TransactionState} {view : Frame
   · simp [hscope]
   by_cases hdata : frame.data.size ≠ 0
   · simp [hscope, hdata]
-  cases hclaim : view.env.hasClaim SECP256K1_VERIFIER.toU256
+  cases hclaim : view.env.provesWordClaim SECP256K1_VERIFIER.toU256
       (view.env.tx.resolveTarget frame).toU256 (U256.fromBeBytes view.env.signatureHash)
   · simp [hscope, hdata]
   · have hzero : frame.data.size = 0 := by omega
@@ -123,7 +123,7 @@ theorem defaultVerifyCode_eq_approved_iff {state state' : TransactionState} {vie
     defaultVerifyCode fork state view pool st frame = .approved state' pool' st' ↔
       frame.flags.toNat % 4 ≠ 0 ∧
       frame.data.size = 0 ∧
-      view.env.hasClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
+      view.env.provesWordClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
         (U256.fromBeBytes view.env.signatureHash) = true ∧
       attemptApproval fork state view pool st (frame.flags.toNat % 4) =
         .approved state' pool' st' := by
@@ -133,7 +133,7 @@ theorem defaultVerifyCode_eq_approved_iff {state state' : TransactionState} {vie
   · simp [hscope]
   by_cases hdata : frame.data.size ≠ 0
   · simp [hscope, hdata]
-  cases hclaim : view.env.hasClaim SECP256K1_VERIFIER.toU256
+  cases hclaim : view.env.provesWordClaim SECP256K1_VERIFIER.toU256
       (view.env.tx.resolveTarget frame).toU256 (U256.fromBeBytes view.env.signatureHash)
   · simp [hscope, hdata]
   · have hzero : frame.data.size = 0 := by omega
@@ -146,8 +146,8 @@ theorem defaultVerifyCode_eq_approved_of_noPayment {state : TransactionState} {v
     (hnoPay : frame.flags.approvePayment = false)
     (hexec : frame.flags.approveExecution = true)
     (hdata : frame.data.size = 0)
-    (hclaim : view.env.hasClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
-      (U256.fromBeBytes view.env.signatureHash) = true)
+    (hclaim : view.env.provesWordClaim SECP256K1_VERIFIER.toU256
+      (view.env.tx.resolveTarget frame).toU256 (U256.fromBeBytes view.env.signatureHash) = true)
     (hnot : st.senderApproved = false)
     (hsender : view.env.tx.resolveTarget frame = view.env.tx.sender) :
     defaultVerifyCode fork state view pool st frame =
@@ -168,8 +168,8 @@ theorem defaultVerifyCode_eq_approved_of_payment {state state1 state2 : Transact
     (hframe : view.frame? = some frame)
     (hpay : frame.flags.approvePayment = true)
     (hdata : frame.data.size = 0)
-    (hclaim : view.env.hasClaim SECP256K1_VERIFIER.toU256 (view.env.tx.resolveTarget frame).toU256
-      (U256.fromBeBytes view.env.signatureHash) = true)
+    (hclaim : view.env.provesWordClaim SECP256K1_VERIFIER.toU256
+      (view.env.tx.resolveTarget frame).toU256 (U256.fromBeBytes view.env.signatureHash) = true)
     (hexec : frame.flags.approveExecution = true →
       st.senderApproved = false ∧ view.env.tx.resolveTarget frame = view.env.tx.sender)
     (hpayer : st.payer = none)
@@ -319,7 +319,7 @@ theorem executeFrame_defaultVerify_approved_execution {blockEnv : BlockEnvironme
     (hnoPay : frame.flags.approvePayment = false)
     (hexec : frame.flags.approveExecution = true)
     (hdata : frame.data.size = 0)
-    (hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 (env.tx.resolveTarget frame).toU256
+    (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 (env.tx.resolveTarget frame).toU256
       (U256.fromBeBytes env.signatureHash) = true)
     (hnot : run.st.senderApproved = false)
     (hsender : env.tx.resolveTarget frame = env.tx.sender) :
@@ -358,7 +358,7 @@ theorem executeFrame_defaultVerify_approved_payment {blockEnv : BlockEnvironment
     (hframe : env.tx.frames[index]? = some frame)
     (hpay : frame.flags.approvePayment = true)
     (hdata : frame.data.size = 0)
-    (hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 (env.tx.resolveTarget frame).toU256
+    (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 (env.tx.resolveTarget frame).toU256
       (U256.fromBeBytes env.signatureHash) = true)
     (hexec : frame.flags.approveExecution = true →
       run.st.senderApproved = false ∧ env.tx.resolveTarget frame = env.tx.sender)

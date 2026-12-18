@@ -18,7 +18,7 @@ It leaves the key of the sender disabled, and never runs once that key is disabl
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#set-delegate-operation
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#set-delegate-operation
 -/
 
 @[expose] public section
@@ -46,7 +46,7 @@ theorem setDelegateOperation_eq_written {state state' : TransactionState} {env :
     (h : setDelegateOperation fork state env frame gasLeft pool = .written state' gasLeft' pool') :
     ∃ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
       setDelegateAddress frame.data hsize ≠ NULL_ADDRESS ∧
-      env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+      env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
         (U256.fromBeBytes env.signatureHash) = true ∧
       SETSELFDELEGATE_WRITE_GAS ≤ gasLeft ∧ gasLeft' = gasLeft - SETSELFDELEGATE_WRITE_GAS ∧
       (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
@@ -67,7 +67,7 @@ theorem setDelegateOperation_eq_written {state state' : TransactionState} {env :
   · rw [ite_eq_left hzero] at h
     cases h
   rw [ite_eq_right hzero] at h
-  cases hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+  cases hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash)
   · simp only [hclaim, Bool.not_false, ↓reduceIte, reduceCtorEq] at h
   simp only [hclaim, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
@@ -102,7 +102,7 @@ theorem setDelegateOperation_ne_aborted (state : TransactionState) (env : FrameT
   · rw [ite_eq_left hzero] at h
     cases h
   rw [ite_eq_right hzero] at h
-  cases hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+  cases hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash)
   · simp only [hclaim, Bool.not_false, ↓reduceIte, reduceCtorEq] at h
   simp only [hclaim, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
@@ -127,7 +127,7 @@ theorem setDelegateOperation_eq_reverted_iff {state : TransactionState} {env : F
     setDelegateOperation fork state env frame gasLeft pool = .reverted ↔
       (∀ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
         setDelegateAddress frame.data hsize = NULL_ADDRESS ∨
-        env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+        env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
           (U256.fromBeBytes env.signatureHash) = false) := by
   unfold setDelegateOperation
   dsimp only
@@ -148,9 +148,9 @@ theorem setDelegateOperation_eq_reverted_of_zero {state : TransactionState} {env
   setDelegateOperation_eq_reverted_iff.mpr fun _ => .inl hzero
 
 /-- The set-delegate operation reverts when the transaction lacks the claim. -/
-theorem setDelegateOperation_eq_reverted_of_hasClaim_eq_false {state : TransactionState}
+theorem setDelegateOperation_eq_reverted_of_provesWordClaim_eq_false {state : TransactionState}
     {env : FrameTxEnv} {frame : Frame} {gasLeft pool : Nat}
-    (hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+    (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash) = false) :
     setDelegateOperation fork state env frame gasLeft pool = .reverted :=
   setDelegateOperation_eq_reverted_iff.mpr fun _ => .inr hclaim
@@ -165,7 +165,7 @@ theorem setDelegateOperation_eq_halted_iff {state : TransactionState} {env : Fra
     setDelegateOperation fork state env frame gasLeft pool = .halted ↔
       ∃ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
         setDelegateAddress frame.data hsize ≠ NULL_ADDRESS ∧
-        env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+        env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
           (U256.fromBeBytes env.signatureHash) = true ∧
         (pool < (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
             AUTH_BASE_STATE_GAS ∨
@@ -181,7 +181,7 @@ theorem setDelegateOperation_eq_written_iff {state state' : TransactionState} {e
     setDelegateOperation fork state env frame gasLeft pool = .written state' gasLeft' pool' ↔
       ∃ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
         setDelegateAddress frame.data hsize ≠ NULL_ADDRESS ∧
-        env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+        env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
           (U256.fromBeBytes env.signatureHash) = true ∧
         SETSELFDELEGATE_WRITE_GAS ≤ gasLeft ∧ gasLeft' = gasLeft - SETSELFDELEGATE_WRITE_GAS ∧
         (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
@@ -207,7 +207,7 @@ theorem setDelegateOperation_eq_written_of {state : TransactionState} {env : Fra
     {frame : Frame} {gasLeft pool : Nat}
     (hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH)
     (hzero : setDelegateAddress frame.data hsize ≠ NULL_ADDRESS)
-    (hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+    (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash) = true)
     (hgas : SETSELFDELEGATE_WRITE_GAS ≤ gasLeft)
     (hpool : (if state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
@@ -497,7 +497,7 @@ theorem executeFrame_setDelegate_reverted {blockEnv : BlockEnvironment fork} {en
       Precompiles.isPrecompile fork address.toU256.toNat = false)
     (hrev : ∀ hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH,
       setDelegateAddress frame.data hsize = NULL_ADDRESS ∨
-      env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+      env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
         (U256.fromBeBytes env.signatureHash) = false) :
     executeFrame fork blockEnv env gasPrice precompiles index frame run =
       .ok ⟨⟨.failure,
@@ -524,7 +524,7 @@ theorem executeFrame_setDelegate_halted {blockEnv : BlockEnvironment fork} {env 
     (hpending : run.state.pendingCode = ∅)
     (hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH)
     (hzero : setDelegateAddress frame.data hsize ≠ NULL_ADDRESS)
-    (hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+    (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash) = true)
     (hshort : frame.limits.state.toNat <
         (if run.state.isAccountAlive env.tx.sender then 0 else NEW_ACCOUNT_STATE_GAS) +
@@ -567,7 +567,7 @@ theorem executeFrame_setDelegate_written {blockEnv : BlockEnvironment fork} {env
     (hpending : run.state.pendingCode = ∅)
     (hsize : frame.data.size = SET_DELEGATE_DATA_LENGTH)
     (hzero : setDelegateAddress frame.data hsize ≠ NULL_ADDRESS)
-    (hclaim : env.hasClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
+    (hclaim : env.provesWordClaim SECP256K1_VERIFIER.toU256 env.tx.sender.toU256
       (U256.fromBeBytes env.signatureHash) = true)
     (hgas : SETSELFDELEGATE_WRITE_GAS ≤
       frame.limits.execution.toNat -

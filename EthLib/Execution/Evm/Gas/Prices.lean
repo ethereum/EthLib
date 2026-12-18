@@ -72,7 +72,7 @@ The blob prices are with the blob fees.
 [eip-8024]: https://eips.ethereum.org/EIPS/eip-8024#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
 [eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#introspection
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#introspection
 [eip-7906]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-7906.md#gas-cost
 -/
 
@@ -324,6 +324,8 @@ def OPCODE_FRAMEDATALOAD : Nat := VERY_LOW
 def OPCODE_FRAMEPARAM : Nat := BASE
 /-- The price of HASCLAIM, from EIP-8141. -/
 def OPCODE_HASCLAIM : Nat := VERY_LOW
+/-- The price of HASCLAIM for each word of the claim that it reads, from EIP-8141. -/
+def OPCODE_HASCLAIM_PER_WORD : Nat := 3
 /-- The price of TXTRACE, from EIP-7906, a warm access. -/
 def OPCODE_TXTRACE : Nat := WARM_ACCESS
 

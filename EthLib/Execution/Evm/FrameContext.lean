@@ -18,7 +18,7 @@ Each read gives none where the instruction halts exceptionally.
 
 A claim is resolved as [EIP-8141][claims] says.
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#txparam-instruction-0xb0
+[eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#txparam-instruction-0xb0
 [eip-8250]: https://github.com/ethereum/EIPs/blob/bdec619add117cc7d79d21a0d6551216016b4104/EIPS/eip-8250.md#transaction-introspection
 [claims]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
 -/
@@ -153,7 +153,6 @@ def txParam (fork : Fork) (view : FrameView) (pool : Nat) (param : U256) : Optio
   | 0x03 => some (BitVec.ofNat 256 tx.fees.maxPriorityFeePerGas)
   | 0x04 => some (BitVec.ofNat 256 tx.fees.maxFee)
   | 0x07 => some (BitVec.ofNat 256 tx.blobVersionedHashes.length)
-  | 0x08 => some (U256.fromBeBytes env.signatureHash)
   | 0x09 => some (BitVec.ofNat 256 tx.frames.length)
   | 0x0A => some (BitVec.ofNat 256 view.index)
   -- The state gas left in the pool of the frame.
@@ -220,13 +219,23 @@ def provesClaim (env : FrameTxEnv) (verifier : U256) (claim : ByteArray) : Bool 
     frame.mode = .proof && (env.tx.resolveTarget frame).toU256 = verifier &&
       env.resolvedClaim frame.data == claim
 
-/-- Whether a proof frame of the transaction proves the claim of `key` on `msg` by `verifier`.
+/-- Whether a proof frame of the transaction proves the 66-byte claim of `key` on `msg`.
 
-The key and the message are 32-byte words, and the message is literal.
+The message is literal: a zero message is not resolved, unlike in `HASCLAIM`.
 
-A zero message stays zero here, where EIP-8141 resolves the query too. -/
-def hasClaim (env : FrameTxEnv) (verifier key msg : U256) : Bool :=
+The default code and the set-delegate operation ask it of the secp256k1 verifier. -/
+def provesWordClaim (env : FrameTxEnv) (verifier key msg : U256) : Bool :=
+  -- EIP-8141, Default code: the claim `0x2020 || leftpad32(key) || msg`, as encoded.
   env.provesClaim verifier (wordClaim key msg)
+
+/-- The answer of `HASCLAIM` on the memory `slice`: whether a proof frame proves that claim.
+
+The slice must be exactly one valid claim, and both sides are resolved. -/
+def hasClaim (env : FrameTxEnv) (verifier : U256) (slice : ByteArray) : Bool :=
+  -- EIP-8141, `HASCLAIM`: the slice is one claim, with no byte after it, and a valid one.
+  validClaim slice && claimLength slice == slice.size &&
+    -- A proof frame has the same claim as the slice once both are resolved.
+    env.provesClaim verifier (env.resolvedClaim slice)
 
 /-- The data of the frame at `index`, for `FRAMEDATALOAD` and `FRAMEDATACOPY`.
 

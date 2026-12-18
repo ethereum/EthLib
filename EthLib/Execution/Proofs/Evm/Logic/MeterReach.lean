@@ -242,7 +242,7 @@ private theorem hasclaimStep_bridge : Bridge (fork := fork) 1 hasclaimStep hascl
   rintro ⟨y, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
   refine t.popWord.bind ?_
   rintro ⟨z, _⟩ ⟨_, _⟩ ⟨rfl, t⟩
-  refine (t.chargeGas _).bind fun _ _ t => ?_
+  refine (t.chargeGasAndMemory _ _).bind fun _ _ t => ?_
   split_tracks t
   simp only [message_withStateGas]
   refine (available_sim _).bind ?_

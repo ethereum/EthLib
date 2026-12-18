@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.FrameTransactions.Types
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.U256
 
 /-!
 # Proofs: the claim of a proof frame
@@ -15,11 +16,17 @@ Resolution keeps the two length bytes and the key.
 With the 40-byte signature hash, it also keeps the length of the claim.
 
 Data that starts with the claim of other data reads the same claim from it.
+
+The claim of a 32-byte key on a 32-byte message is valid when its key is not zero.
+
+A zero message resolves to the 32-byte signature hash, and any other message stays.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.FrameTransactions
+
+open EthLib.Base (U256 bytesOfVector)
 
 /-- The claim of a frame, then its proof, is its data. -/
 theorem Frame.claim_append_proof (frame : Frame) : frame.claim ++ frame.proof = frame.data := by
@@ -160,5 +167,114 @@ theorem Frame.proof_size_withData {f : Frame} {data : ByteArray} (hsize : data.s
   unfold Frame.claim at h
   simp only [Frame.proof, ByteArray.size_extract, Nat.min_self, hsize,
     claimLength_eq_of_extract h]
+
+/-! ## The claim of a 32-byte key on a 32-byte message -/
+
+private theorem toList_wordClaim (key msg : U256) : (wordClaim key msg).data.toList =
+    [32, 32] ++ ((U256.toBeBytes key).toList ++ (U256.toBeBytes msg).toList) := by
+  simp [wordClaim]
+  rfl
+
+private theorem eq_of_toList {a b : ByteArray} (h : a.data.toList = b.data.toList) : a = b := by
+  cases a
+  cases b
+  simp_all
+
+private theorem claimKeyLength_wordClaim (key msg : U256) :
+    claimKeyLength (wordClaim key msg) = 32 := by
+  simp [claimKeyLength, wordClaim]
+
+private theorem claimMessageLength_wordClaim (key msg : U256) :
+    claimMessageLength (wordClaim key msg) = 32 := by
+  simp [claimMessageLength, wordClaim]
+
+/-- The claim of a 32-byte key on a 32-byte message has 66 bytes. -/
+theorem claimLength_wordClaim (key msg : U256) : claimLength (wordClaim key msg) = 66 := by
+  simp [claimLength, claimKeyLength_wordClaim, claimMessageLength_wordClaim]
+
+private theorem toList_key_wordClaim (key msg : U256) :
+    ((wordClaim key msg).extract 2 34).data.toList = (U256.toBeBytes key).toList := by
+  simp only [ByteArray.data_extract, Array.toList_extract, toList_wordClaim,
+    List.extract_eq_take_drop]
+  simp
+
+private theorem toList_msg_wordClaim (key msg : U256) :
+    ((wordClaim key msg).extract 34 66).data.toList = (U256.toBeBytes msg).toList := by
+  simp only [ByteArray.data_extract, Array.toList_extract, toList_wordClaim,
+    List.extract_eq_take_drop]
+  simp [List.take_of_length_le]
+
+private theorem toList_toBeBytes_zero : (U256.toBeBytes 0).toList = List.replicate 32 0 := by
+  decide
+
+private theorem any_toBeBytes {w : U256} (hw : w ≠ 0) :
+    (U256.toBeBytes w).toList.any (· != 0) := by
+  cases h : (U256.toBeBytes w).toList.any (· != 0)
+  · exfalso
+    apply hw
+    apply U256.toBeBytes_inj
+    apply Vector.toList_inj.mp
+    rw [toList_toBeBytes_zero, List.eq_replicate_iff]
+    simp only [List.any_eq_false, bne_iff_ne, ne_eq, Decidable.not_not] at h
+    exact ⟨by simp, h⟩
+  · rfl
+
+/-- The claim of a nonzero 32-byte key on a 32-byte message is valid. -/
+theorem validClaim_wordClaim {key : U256} (msg : U256) (hkey : key ≠ 0) :
+    validClaim (wordClaim key msg) = true := by
+  have nonzero : claimKeyNonzero (wordClaim key msg) = true := by
+    unfold claimKeyNonzero
+    rw [claimKeyLength_wordClaim, ← Array.any_toList]
+    exact toList_key_wordClaim key msg ▸ any_toBeBytes hkey
+  have size : (wordClaim key msg).size = 66 := by simp [wordClaim]
+  simp [validClaim, claimKeyLength_wordClaim, claimMessageLength_wordClaim, claimLength_wordClaim,
+    size, nonzero]
+
+/-- A zero 32-byte message resolves to the first 32 bytes of the 40-byte signature hash. -/
+theorem resolveClaim_wordClaim_zero (key : U256) (hash40 : Vector UInt8 40) :
+    resolveClaim (wordClaim key 0) (bytesOfVector hash40) =
+      wordClaim key (U256.fromBeBytes (signatureHashPrefix hash40)) := by
+  unfold resolveClaim
+  simp only [claimKeyLength_wordClaim, claimMessageLength_wordClaim, claimLength_wordClaim]
+  have zero : ((wordClaim key 0).extract (2 + 32) 66).data.all (· == 0) = true := by
+    rw [← Array.all_toList, toList_msg_wordClaim, toList_toBeBytes_zero]
+    decide
+  split
+  rotate_left
+  · rename_i h
+    exact absurd ⟨by simp, zero⟩ h
+  apply eq_of_toList
+  rw [toList_wordClaim, U256.toBeBytes_fromBeBytes, ByteArray.data_append, Array.toList_append,
+    ByteArray.data_extract, ByteArray.data_extract, Array.toList_extract, Array.toList_extract,
+    toList_wordClaim]
+  simp only [List.extract_eq_take_drop, List.drop_zero]
+  have hprefix : List.take 32 hash40.toArray.toList =
+      (Vector.ofFn fun i : Fin 32 => hash40[i.val]).toList := by
+    apply List.ext_getElem
+    · simp
+    · intro i _ _
+      simp
+  simp [signatureHashPrefix, bytesOfVector, hprefix]
+
+/-- A nonzero 32-byte message stays as it is when the claim is resolved. -/
+theorem resolveClaim_wordClaim_of_ne (key : U256) {msg : U256} (hmsg : msg ≠ 0)
+    (sigHash40 : ByteArray) :
+    resolveClaim (wordClaim key msg) sigHash40 = wordClaim key msg := by
+  unfold resolveClaim
+  simp only [claimKeyLength_wordClaim, claimMessageLength_wordClaim, claimLength_wordClaim]
+  have nonzero : ((wordClaim key msg).extract (2 + 32) 66).data.all (· == 0) = false := by
+    rw [← Array.all_toList, toList_msg_wordClaim]
+    have := any_toBeBytes hmsg
+    simp only [List.any_eq_true, bne_iff_ne, ne_eq] at this
+    obtain ⟨x, hx, hne⟩ := this
+    simp only [List.all_eq_false, beq_iff_eq]
+    exact ⟨x, hx, hne⟩
+  split
+  · rename_i h
+    rw [nonzero] at h
+    exact absurd h.2 Bool.false_ne_true
+  apply eq_of_toList
+  rw [ByteArray.data_extract, Array.toList_extract, toList_wordClaim]
+  simp [List.take_of_length_le]
 
 end EthLib.Execution.FrameTransactions

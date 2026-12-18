@@ -14,7 +14,11 @@ A frame transaction runs every proof frame before any other frame, and rejects a
 
 So any query on claims that holds in an accepted transaction comes from a proved claim.
 
-A query names a verifier and an encoded claim; `HASCLAIM` asks for a 32-byte key and message.
+A query names a verifier and an encoded claim. `HASCLAIM` reads the claim from memory.
+
+The default code asks for the claim of a 32-byte key on a 32-byte message.
+
+`HASCLAIM` asks the same of that claim in memory, with a zero message for the signature hash.
 
 At a protocol verifier, the frame's limit covered the warm access, and the verifier check passed.
 
@@ -25,7 +29,7 @@ Under the checks that reject every proof, no claim of the leanSPHINCS verifier h
 Source: [EIP-8141, Proof Frames][proof-frames] and [EIP-8141, `HASCLAIM`][hasclaim].
 
 [proof-frames]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
-[hasclaim]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#hasclaim-instruction-0xb4
+[hasclaim]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#hasclaim-instruction-0xb4
 -/
 
 @[expose] public section
@@ -56,6 +60,42 @@ theorem FrameTxEnv.provesClaim_eq_true_iff {env : FrameTxEnv} {verifier : U256}
         env.resolvedClaim frame.data = claim := by
   unfold FrameTxEnv.provesClaim
   simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, and_assoc]
+
+/-- `HASCLAIM` answers true on a slice exactly when it is one valid claim that a proof frame has.
+
+Both the claim of the frame and the slice are resolved against the signature hash. -/
+theorem FrameTxEnv.hasClaim_eq_true_iff {env : FrameTxEnv} {verifier : U256}
+    {slice : ByteArray} :
+    env.hasClaim verifier slice = true ↔
+      -- The slice is a valid claim, and its length bytes cover the whole slice.
+      validClaim slice = true ∧ claimLength slice = slice.size ∧
+        -- A proof frame of the verifier has the same claim once both are resolved.
+        ∃ frame ∈ env.tx.frames, frame.mode = .proof ∧
+          (env.tx.resolveTarget frame).toU256 = verifier ∧
+          env.resolvedClaim frame.data = env.resolvedClaim slice := by
+  unfold FrameTxEnv.hasClaim
+  simp only [Bool.and_eq_true, beq_iff_eq, FrameTxEnv.provesClaim_eq_true_iff, and_assoc]
+
+/-- `HASCLAIM` on the claim of a nonzero key with a zero message asks for the signature hash.
+
+It is the 66-byte query of the default code, as the canonical paymaster makes it. -/
+theorem FrameTxEnv.hasClaim_wordClaim_zero {env : FrameTxEnv} {verifier key : U256}
+    (hkey : key ≠ 0) :
+    env.hasClaim verifier (wordClaim key 0) =
+      env.provesWordClaim verifier key (U256.fromBeBytes env.signatureHash) := by
+  simp only [FrameTxEnv.hasClaim, FrameTxEnv.provesWordClaim, validClaim_wordClaim 0 hkey,
+    claimLength_wordClaim, size_wordClaim, FrameTxEnv.resolvedClaim, resolveClaim_wordClaim_zero,
+    FrameTxEnv.signatureHash]
+  rfl
+
+/-- `HASCLAIM` on the claim of a nonzero key with a nonzero message asks for that message. -/
+theorem FrameTxEnv.hasClaim_wordClaim_of_ne {env : FrameTxEnv} {verifier key msg : U256}
+    (hkey : key ≠ 0) (hmsg : msg ≠ 0) :
+    env.hasClaim verifier (wordClaim key msg) = env.provesWordClaim verifier key msg := by
+  simp only [FrameTxEnv.hasClaim, FrameTxEnv.provesWordClaim, validClaim_wordClaim msg hkey,
+    claimLength_wordClaim, size_wordClaim, FrameTxEnv.resolvedClaim,
+    resolveClaim_wordClaim_of_ne key hmsg]
+  rfl
 
 /-! ## Leading proof frames -/
 
@@ -282,12 +322,12 @@ theorem checkFrameInclusion_provesClaim_of_isProtocolVerifier {fork : Fork} {cha
   exact processFrameTransaction_provesClaim_of_isProtocolVerifier (env := included.env tx)
     (validateFrameTransaction_of_check (checkFrameInclusion_ok hinc).1) hproc hver hclaim
 
-/-- At the secp256k1 verifier, a `HASCLAIM` match has a proof that the verifier accepts.
+/-- At the secp256k1 verifier, a proved 66-byte claim of a key on a message has an accepted proof.
 
 The frame's resolved claim is the queried key and message, with both length bytes 32.
 
 The frame's limit covers warm access and the verifier's gas. -/
-theorem checkFrameInclusion_hasClaim_secp256k1 {fork : Fork} {chainId : UInt64}
+theorem checkFrameInclusion_provesWordClaim_secp256k1 {fork : Fork} {chainId : UInt64}
     {blockEnv : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : FrameTransaction} {included : FrameIncluded fork}
     {baseFee blobBaseFee : Nat} {precompiles : Address → Option Address}
@@ -296,8 +336,8 @@ theorem checkFrameInclusion_hasClaim_secp256k1 {fork : Fork} {chainId : UInt64}
     (hinc : checkFrameInclusion chainId blockEnv used state tx = .ok included)
     (hproc : processFrameTransaction fork blockEnv included.validation (included.env tx)
       included.fees baseFee blobBaseFee included.state precompiles = .ok out)
-    -- `HASCLAIM` holds for the secp256k1 verifier.
-    (hclaim : (included.env tx).hasClaim SECP256K1_VERIFIER.toU256 key msg = true) :
+    -- A proof frame of the secp256k1 verifier has the claim of the key on the message.
+    (hclaim : (included.env tx).provesWordClaim SECP256K1_VERIFIER.toU256 key msg = true) :
     ∃ frame ∈ tx.frames,
       -- A proof frame of that verifier resolves to the 32-byte key and message.
       frame.mode = .proof ∧

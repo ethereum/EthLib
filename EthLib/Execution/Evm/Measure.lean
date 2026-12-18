@@ -897,8 +897,8 @@ theorem hasclaimStep_pays {evm after : Evm fork Meter} (h : hasclaimStep evm = .
   obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
   cases h
   exact ((((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
-    (chargeGas_pays h4)).trans (pushWord_pays h5)).mono (m := OPCODE_HASCLAIM) (by omega)).congr
-    rfl rfl
+    (chargeGasAndMemory_pays h4)).trans (pushWord_pays h5)).mono (m := OPCODE_HASCLAIM)
+      (by simp only [hasClaimCost, wordPrice]; split <;> omega)).congr rfl rfl
 
 /-- TXTRACE pays its price. -/
 theorem txtraceStep_pays {evm after : Evm fork Meter} (h : txtraceStep evm = .ok after) :
