@@ -41,7 +41,10 @@ Bytes may follow the payload, and the reader reads none past the bound on compre
 def readPayload (maxPayloadSize typeMin typeBound : UInt64) (bs : List UInt8) :
     Except ReqRespError (ByteArray × List UInt8) := do
   -- The header, within the bounds, and the bound `32 + n + n / 6` on the bytes read after it.
-  let (declared, compressedBound, rest) ← readPayloadHeader maxPayloadSize typeMin typeBound bs
+  let header ← readPayloadHeader maxPayloadSize typeMin typeBound bs
+  let declared := header.declaredLength
+  let compressedBound := header.maxCompressedLength
+  let rest := header.afterPrefix
   -- The reader reads the framed stream from those bytes alone, until they hold `n` bytes.
   --
   -- A chunk that runs past them is cut, and the reader rejects it.
