@@ -52,8 +52,11 @@ theorem isCompatible_not_transitive :
     .progressiveContainer [false, true] ["b"] [.bool],
     .progressiveContainer [true] ["a"] [.uint 1], ?_⟩
   -- The two occupied positions are zero and one, so only the outer pair shares a position.
-  have first : placedOrdinals [true] ["a"] = [(0, "a", 0)] := by simp [placedOrdinals, placedFields]
-  have second : placedOrdinals [false, true] ["b"] = [(1, "b", 0)] := by simp [placedOrdinals, placedFields]
+  have first : placedOrdinals [true] ["a"] = [{ position := 0, name := "a", ordinal := 0 }] := by
+    simp [placedOrdinals, placedFields]
+  have second :
+      placedOrdinals [false, true] ["b"] = [{ position := 1, name := "b", ordinal := 0 }] := by
+    simp [placedOrdinals, placedFields]
   refine ⟨rfl, rfl, rfl, ?_, ?_, ?_⟩
   all_goals
     change compatibleAt 4 _ _ = _
