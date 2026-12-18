@@ -387,7 +387,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
   have second := (of_data (config := config) (state := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans
     ((decreaseBalance run.loweredOk).trans
-      ((increaseBalance run.raisedOk).trans (increaseBalance run.lastOk)))
+      ((increaseBalance run.raisedOk).trans (increaseBalance run.whistleblowerPaidOk)))
   apply (first.trans second).trans
   rw [run.result_writes]
   exact of_data

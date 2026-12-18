@@ -5198,6 +5198,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two fields of runs, a definition, an argument and two lemmas of the consensus layer get names that say what they hold ([#6713](https://github.com/ethereum/EthLib/pull/6713)).
+  The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
+  - `ResponseEnvelope.next` → `ResponseEnvelope.mayFollow` (`Consensus/ReqResp/Validity.lean`): whether a payload envelope may follow another in a response by range.
+    `nextEnvelope_iff` (`Consensus/Proofs/ReqResp/Validity.lean`) becomes `envelopeMayFollow_iff`.
+  - `DepositRequestRun.start`, `startBefore` and `startOk` → `depositRequestsStartIndex`, `depositRequestsStartIndexBefore` and `depositRequestsStartIndexOk` (`Consensus/Proofs/Transition/Operations.lean`): named after the field of the state that holds the start index after the request.
+  - `SlashValidatorRun.last` and `lastOk` → `whistleblowerPaid` and `whistleblowerPaidOk` (`Consensus/Proofs/Mutators.lean`): the state after the whistleblower is paid.
+    `SlashValidatorRun.result_eq_last_of_lt_gloas` becomes `SlashValidatorRun.result_eq_whistleblowerPaid_of_lt_gloas`.
+  - The argument `start` of `lookaheadState` (`Consensus/ForkChoice/Handlers.lean`) becomes `firstSlot`, the first slot of the lookahead, for a caller that passes it by name.
 - In Lean, two functions of the execution node of the Engine API get names that say what they give ([#6705](https://github.com/ethereum/EthLib/pull/6705)).
   Their definitions and the statements of their lemmas are unchanged, and no Python name changes.
   - `Engine.Node.view` → `Engine.Node.chainView` (`Engine/Node/View.lean`): the JSON-RPC chain view of the node.

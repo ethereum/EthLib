@@ -531,11 +531,11 @@ theorem slashValidator_potential {a b : BeaconState preset fork} {i : ValidatorI
     subst writtenEq
     exact run.loweredOk) epoch
   have raised := increaseBalance_potential run.raisedOk epoch
-  have last := increaseBalance_potential run.lastOk epoch
+  have last := increaseBalance_potential run.whistleblowerPaidOk epoch
   have finalSlashings : b.slashings = run.slashings := by
     rw [done, run.result_writes]
     rw [last.2.1, raised.2.1, lowered.2.1, writtenEq]
-  have finalPotential : supplyPotential b epoch = supplyPotential run.last epoch := by
+  have finalPotential : supplyPotential b epoch = supplyPotential run.whistleblowerPaid epoch := by
     rw [done, run.result_writes]
     rfl
   have slashedB : slashedBalanceSum b = slashedBalanceSum written := by

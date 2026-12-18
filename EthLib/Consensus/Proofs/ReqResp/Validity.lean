@@ -564,9 +564,9 @@ theorem isValidDataColumnSidecarsByRootResponse_iff {preset : Preset} {config : 
 /-- An envelope may follow another exactly when its slot is higher and it builds on that payload.
 
 Building on it means that its payload names that payload as its parent. -/
-theorem nextEnvelope_iff (a b : ResponseEnvelope) :
-    ResponseEnvelope.next a b = true ↔ a.slot < b.slot ∧ b.parentHash = a.blockHash := by
-  simp [ResponseEnvelope.next]
+theorem envelopeMayFollow_iff (a b : ResponseEnvelope) :
+    ResponseEnvelope.mayFollow a b = true ↔ a.slot < b.slot ∧ b.parentHash = a.blockHash := by
+  simp [ResponseEnvelope.mayFollow]
 
 /-- The rules that a valid response for payload envelopes by range meets, and no others. -/
 theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff (config : Config) (fork : Base.Fork)
@@ -588,7 +588,7 @@ theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff (config : Config) (f
           -- Each payload names the one before it as its parent.
           envelopes[i + 1].parentHash = envelopes[i].blockHash) := by
   simp only [isValidExecutionPayloadEnvelopesByRangeResponse, Bool.and_eq_true,
-    decide_eq_true_eq, List.all_eq_true, allAdjacent_iff, nextEnvelope_iff, and_assoc]
+    decide_eq_true_eq, List.all_eq_true, allAdjacent_iff, envelopeMayFollow_iff, and_assoc]
   simp only [InCountRange]
 
 /-- In a valid response for payload envelopes by range, slots increase along the whole list. -/
@@ -599,7 +599,7 @@ theorem pairwise_of_isValidExecutionPayloadEnvelopesByRangeResponse {config : Co
     envelopes.Pairwise (fun a b => a.slot < b.slot) := by
   simp only [isValidExecutionPayloadEnvelopesByRangeResponse, Bool.and_eq_true] at valid
   exact pairwise_of_allAdjacent (s := fun (a b : ResponseEnvelope) => a.slot < b.slot)
-    (fun a b next => ((nextEnvelope_iff a b).mp next).1)
+    (fun a b next => ((envelopeMayFollow_iff a b).mp next).1)
     (fun _ _ _ => UInt64.lt_trans) valid.2
 
 /-- The rules that a valid response for payload envelopes by root meets, and no others.

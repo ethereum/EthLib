@@ -489,7 +489,7 @@ def ResponseEnvelope.ofSigned {preset : Preset} {fork : Fork} (gloas : .glamster
     payload.blockHash⟩
 
 /-- Whether a payload envelope may follow another in a response by range. -/
-def ResponseEnvelope.next (a b : ResponseEnvelope) : Bool :=
+def ResponseEnvelope.mayFollow (a b : ResponseEnvelope) : Bool :=
   -- `b` has a higher slot, and the parent hash of its payload is the hash of the payload of `a`.
   a.slot < b.slot && b.parentHash == a.blockHash
 
@@ -509,7 +509,7 @@ def isValidExecutionPayloadEnvelopesByRangeResponse (config : Config) (fork : Fo
     envelopes.all (fun envelope =>
       decide (InCountRange request.startSlot request.count envelope.slot)) &&
     -- The slots increase, and each payload names the payload before it as its parent.
-    allAdjacent ResponseEnvelope.next envelopes
+    allAdjacent ResponseEnvelope.mayFollow envelopes
 
 /-- Whether the envelopes of a response are valid for a request for payload envelopes by root. -/
 def isValidExecutionPayloadEnvelopesByRootResponse {config : Config}

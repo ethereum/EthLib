@@ -405,11 +405,11 @@ theorem slashValidator_departureQueues {fork : Fork} {s t : BeaconState preset f
     ∃ exited, initiateValidatorExit config s index = .ok exited ∧
       departureQueues electra t = departureQueues electra exited := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
-  have cancelled : departureQueues electra t = departureQueues electra run.last := by
+  have cancelled : departureQueues electra t = departureQueues electra run.whistleblowerPaid := by
     rw [done, run.result_writes]
     rfl
   refine ⟨run.exited, run.exitedOk, ?_⟩
-  rw [cancelled, departureQueues_increase electra run.lastOk,
+  rw [cancelled, departureQueues_increase electra run.whistleblowerPaidOk,
     departureQueues_increase electra run.raisedOk, departureQueues_decrease electra run.loweredOk]
   obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
   rw [marked]

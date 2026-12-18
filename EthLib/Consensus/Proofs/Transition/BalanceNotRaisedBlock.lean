@@ -411,14 +411,14 @@ private theorem fixed_slashValidator {slashedIndex : ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
     FixedZ state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  have cancelled : FixedZ run.last after := by
+  have cancelled : FixedZ run.whistleblowerPaid after := by
     rw [done, run.result_writes]
     exact FixedZ.of_eq
   refine (fixed_initiateValidatorExit run.exitedOk).trans <|
     ((fixed_setValidator run.markedOk).trans ?_).trans <|
     (fixed_decreaseBalance run.loweredOk).trans <|
     (fixed_increaseBalance run.raisedOk).trans <|
-    (fixed_increaseBalance run.lastOk).trans cancelled
+    (fixed_increaseBalance run.whistleblowerPaidOk).trans cancelled
   exact FixedZ.of_eq
 
 /-- A deposit request keeps the fields. -/
@@ -680,15 +680,16 @@ private theorem down_slashValidator {slashedIndex proposer : ValidatorIndex}
     (other : proposer.toNat ≠ index) : BalanceDown index state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The proposer read in the slashing is the one after it, since the rest keeps it.
-  have cancelled : Steady run.last after := by
+  have cancelled : Steady run.whistleblowerPaid after := by
     rw [done, run.result_writes]
     exact Steady.of_validators BlockFixed.of_eq rfl
   have same : run.proposer = proposer := by
-    rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance run.lastOk,
+    rw [Steady.proposer apart cancelled,
+      getBeaconProposerIndex_increaseBalance run.whistleblowerPaidOk,
       getBeaconProposerIndex_increaseBalance run.raisedOk, run.proposerOk] at read
     exact Except.ok.inj read
   subst same
-  have lastOk := run.lastOk
+  have lastOk := run.whistleblowerPaidOk
   simp only [Option.getD_none] at lastOk
   refine (down_initiateValidatorExit run.exitedOk index).trans <|
     ((down_setValidator run.markedOk index).trans (BalanceDown.of_balances rfl)).trans <|
@@ -1713,12 +1714,13 @@ theorem balance_slashValidator_proposer {slashedIndex proposer : ValidatorIndex}
       paid.toNat = balance.toNat + (whistleblowerReward preset fork validator).toNat := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The slashing reads the proposer of the slot, since the steps after that read keep it.
-  have cancelled : Steady run.last after := by
+  have cancelled : Steady run.whistleblowerPaid after := by
     rw [done, run.result_writes]
     exact Steady.of_validators BlockFixed.of_eq rfl
   have same : run.proposer = proposer := by
     have kept := (Steady.proposer apart (steady_slashValidator computed)).trans read
-    rw [Steady.proposer apart cancelled, getBeaconProposerIndex_increaseBalance run.lastOk,
+    rw [Steady.proposer apart cancelled,
+      getBeaconProposerIndex_increaseBalance run.whistleblowerPaidOk,
       getBeaconProposerIndex_increaseBalance run.raisedOk, run.proposerOk] at kept
     exact Except.ok.inj kept
   -- The penalty falls on the slashed validator, and the proposer earns its share, then the rest.

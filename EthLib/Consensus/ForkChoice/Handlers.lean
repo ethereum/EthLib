@@ -260,9 +260,9 @@ def setPtcVotes {n : Nat} (votes : Vector (Option Bool) n) (positions : List (Fi
 
 A state at or after that slot is kept as it is. -/
 def lookaheadState (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
-    (start : Slot) : Except ForkChoiceError (BeaconState preset fork) :=
+    (firstSlot : Slot) : Except ForkChoiceError (BeaconState preset fork) :=
   -- A state before the first slot of the lookahead advances to it.
-  if state.slot < start then (processSlots config checks state start).mapError .transition
+  if state.slot < firstSlot then (processSlots config checks state firstSlot).mapError .transition
   else pure state
 
 namespace Store

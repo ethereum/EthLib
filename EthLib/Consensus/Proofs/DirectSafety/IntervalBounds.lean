@@ -3261,9 +3261,9 @@ private theorem slashValidator_balance_le {fork : Fork} {s t : BeaconState prese
     obtain ⟨inside, lowered⟩ := decreaseBalance_eq_ok_iff.mp run.loweredOk
     simp [lowered, actualBalanceAt, BeaconState.putBalance, different, first]
   have one := intervalLoss_increase run.raisedOk i
-  have two := intervalLoss_increase run.lastOk i
+  have two := intervalLoss_increase run.whistleblowerPaidOk i
   -- From Gloas the result also cancels builder payments, which leaves every balance.
-  have last : actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, run.last⟩ i := by
+  have last : actualBalanceAt ⟨fork, t⟩ i = actualBalanceAt ⟨fork, run.whistleblowerPaid⟩ i := by
     simp only [final, actualBalanceAt, run.balances_result]
   omega
 

@@ -704,7 +704,7 @@ private theorem keeps_slashValidator {slashedIndex : ValidatorIndex}
     (Keeps.of_eq rfl rfl rfl rfl rfl :
       Keeps run.marked { run.marked with slashings := run.slashings }).trans <|
     (keeps_decreaseBalance run.loweredOk).trans <| (keeps_increaseBalance run.raisedOk).trans <|
-    (keeps_increaseBalance run.lastOk).trans ?_
+    (keeps_increaseBalance run.whistleblowerPaidOk).trans ?_
   rw [done, run.result_writes]
   exact Keeps.refl _
 

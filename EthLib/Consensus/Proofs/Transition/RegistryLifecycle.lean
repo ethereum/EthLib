@@ -447,7 +447,7 @@ theorem registryLifecycle_slashValidator {slashedIndex : ValidatorIndex}
     RegistryLifecycle state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The writes after the whistleblower is paid keep the registry.
-  have cancelled : after.validators = run.last.validators := by
+  have cancelled : after.validators = run.whistleblowerPaid.validators := by
     rw [done, run.validators_result]
   -- Marking the validator slashed does not change its activation or exit epoch.
   exact (registryLifecycle_initiateValidatorExit run.exitedOk).trans <|
@@ -455,7 +455,7 @@ theorem registryLifecycle_slashValidator {slashedIndex : ValidatorIndex}
       ⟨fun _ => rfl, fun _ => rfl⟩).trans (by exact .of_data rfl)).trans <|
     (RegistryLifecycle.decreaseBalance run.loweredOk).trans <|
     (RegistryLifecycle.increaseBalance run.raisedOk).trans <|
-    (RegistryLifecycle.increaseBalance run.lastOk).trans (.of_data (by rw [cancelled]))
+    (RegistryLifecycle.increaseBalance run.whistleblowerPaidOk).trans (.of_data (by rw [cancelled]))
 
 /-! ## The steps of a block -/
 

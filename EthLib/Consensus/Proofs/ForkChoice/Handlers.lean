@@ -27,15 +27,15 @@ open Base Uint64 Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-/-- From a state before the start, a lookahead ends where processing slots to the start ends.
+/-- From a state before the first slot, a lookahead ends where processing slots to that slot ends.
 
-From a state at or after the start, it ends at that state. -/
+From a state at or after the first slot, it ends at that state. -/
 theorem lookaheadState_eq_ok_iff {config : Config} {checks : SignatureChecks}
-    {base state : BeaconState preset fork} {start : Slot} :
-    lookaheadState config checks base start = .ok state ↔
-      (base.slot < start ∧ processSlots config checks base start = .ok state) ∨
-        (start ≤ base.slot ∧ state = base) := by
-  by_cases below : base.slot < start
+    {base state : BeaconState preset fork} {firstSlot : Slot} :
+    lookaheadState config checks base firstSlot = .ok state ↔
+      (base.slot < firstSlot ∧ processSlots config checks base firstSlot = .ok state) ∨
+        (firstSlot ≤ base.slot ∧ state = base) := by
+  by_cases below : base.slot < firstSlot
   · simp only [lookaheadState, below, ↓reduceIte, mapError_ok_iff, true_and,
       UInt64.not_le.mpr below, false_and, or_false]
   · simp only [lookaheadState, below, ↓reduceIte, false_and, false_or, UInt64.not_lt.mp below,
@@ -43,8 +43,9 @@ theorem lookaheadState_eq_ok_iff {config : Config} {checks : SignatureChecks}
 
 /-- A lookahead state from a state at or before a slot is at that slot. -/
 theorem lookaheadState_slot {config : Config} {checks : SignatureChecks}
-    {base state : BeaconState preset fork} {start : Slot} (early : base.slot ≤ start)
-    (computed : lookaheadState config checks base start = .ok state) : state.slot = start := by
+    {base state : BeaconState preset fork} {firstSlot : Slot} (early : base.slot ≤ firstSlot)
+    (computed : lookaheadState config checks base firstSlot = .ok state) :
+    state.slot = firstSlot := by
   rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, computed⟩ | ⟨late, rfl⟩
   · exact (processSlots_slot computed).2
   · exact UInt64.le_antisymm early late

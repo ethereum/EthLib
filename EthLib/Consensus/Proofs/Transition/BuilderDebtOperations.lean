@@ -196,11 +196,12 @@ theorem slashValidator_eq_cancelProposerPayments {gloas : .glamsterdam ≤ fork}
   have loweredFrame : BuilderFrame run.marked run.lowered := by
     refine BuilderFrame.trans ?_ (builderFrame_decreaseBalance run.loweredOk)
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have frame : BuilderFrame state run.last :=
+  have frame : BuilderFrame state run.whistleblowerPaid :=
     (builderFrame_initiateValidatorExit run.exitedOk).trans <|
       (builderFrame_setValidator run.markedOk).trans <|
       loweredFrame.trans <|
-      (builderFrame_increaseBalance run.raisedOk).trans (builderFrame_increaseBalance run.lastOk)
+      (builderFrame_increaseBalance run.raisedOk).trans
+        (builderFrame_increaseBalance run.whistleblowerPaidOk)
   -- The witness is the result with the payments from before the slashing.
   refine ⟨{ after with builderPendingPayments := state.builderPendingPayments }, slashedIndex,
     ?_, ?_⟩

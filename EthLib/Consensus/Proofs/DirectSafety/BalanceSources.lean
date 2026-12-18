@@ -187,7 +187,7 @@ theorem initial_slashing_bounds
     proposerShare_le run.rewardOk
   have lo := debits_decrease run.loweredOk
   have up := credits_increase run.raisedOk
-  have tail := credits_increase run.lastOk
+  have tail := credits_increase run.whistleblowerPaidOk
   have firstCredits :=
     credits_triangle { run.marked with slashings := run.slashings } run.lowered run.raised
       (sameSizes_increaseBalance run.raisedOk).2
@@ -195,10 +195,10 @@ theorem initial_slashing_bounds
     debits_triangle { run.marked with slashings := run.slashings } run.lowered run.raised
       (sameSizes_decreaseBalance run.loweredOk).2.symm
   have secondCredits :=
-    credits_triangle { run.marked with slashings := run.slashings } run.raised run.last
-      (sameSizes_increaseBalance run.lastOk).2
+    credits_triangle { run.marked with slashings := run.slashings } run.raised run.whistleblowerPaid
+      (sameSizes_increaseBalance run.whistleblowerPaidOk).2
   have secondDebits :=
-    debits_triangle { run.marked with slashings := run.slashings } run.raised run.last
+    debits_triangle { run.marked with slashings := run.slashings } run.raised run.whistleblowerPaid
       ((sameSizes_increaseBalance run.raisedOk).2.trans
         (sameSizes_decreaseBalance run.loweredOk).2).symm
   have leftReward : (run.validator.effectiveBalance /
@@ -206,15 +206,15 @@ theorem initial_slashing_bounds
         (run.validator.effectiveBalance /
           (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat -
             run.reward.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
-  have bound : balanceDebits { run.marked with slashings := run.slashings } run.last ≤
+  have bound : balanceDebits { run.marked with slashings := run.slashings } run.whistleblowerPaid ≤
       (run.validator.effectiveBalance /
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT).toNat ∧
-      balanceCredits { run.marked with slashings := run.slashings } run.last ≤
+      balanceCredits { run.marked with slashings := run.slashings } run.whistleblowerPaid ≤
       (run.validator.effectiveBalance /
         (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat := by
     dsimp only at firstCredits firstDebits secondCredits secondDebits ⊢
     omega
-  have finalBalance : t.balances = run.last.balances := by
+  have finalBalance : t.balances = run.whistleblowerPaid.balances := by
     rw [final, run.balances_result]
   simpa only [balanceDebits, balanceCredits, actualBalanceAt, finalBalance, markedBalance,
     UInt64.toNat_div, exitFacts.2] using bound

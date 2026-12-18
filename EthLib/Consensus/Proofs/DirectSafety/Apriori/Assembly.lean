@@ -2520,18 +2520,19 @@ private theorem SlashStep.slashValidator {fork : Fork} {electra : .pectra ≤ fo
   have orderedM := mark.1.2.2.2.2.2.2
   obtain ⟨_, loweredSet⟩ := decreaseBalance_ok run.loweredOk
   obtain ⟨_, raisedSet⟩ := increaseBalance_ok run.raisedOk
-  obtain ⟨_, lastSet⟩ := increaseBalance_ok run.lastOk
+  obtain ⟨_, lastSet⟩ := increaseBalance_ok run.whistleblowerPaidOk
   have slashed : SlashStep electra run.marked { run.marked with slashings := run.slashings } :=
     ⟨.of_validators rfl rfl orderedM, rfl, rfl, rfl, rfl⟩
   have lower : SlashStep electra { run.marked with slashings := run.slashings } run.lowered :=
     .setBalance loweredSet orderedM
   have raise : SlashStep electra run.lowered run.raised :=
     .setBalance raisedSet lower.1.2.2.2.2.2.2
-  have pay : SlashStep electra run.raised run.last := .setBalance lastSet raise.1.2.2.2.2.2.2
+  have pay : SlashStep electra run.raised run.whistleblowerPaid :=
+    .setBalance lastSet raise.1.2.2.2.2.2.2
   -- From Gloas the slashing then cancels the builder payments of the slashed proposer.
-  have cancel : SlashStep electra run.last (run.writes.apply run.last) :=
+  have cancel : SlashStep electra run.whistleblowerPaid (run.writes.apply run.whistleblowerPaid) :=
     ⟨.of_validators rfl rfl pay.1.2.2.2.2.2.2, rfl, rfl, rfl, rfl⟩
-  have final : t = run.writes.apply run.last := done.trans run.result_writes
+  have final : t = run.writes.apply run.whistleblowerPaid := done.trans run.result_writes
   subst final
   exact (SlashStep.trans ⟨quiet.1, quiet.2.2.1, quiet.2.2.2.1, quiet.2.2.2.2.1,
     by rw [quiet.2.1]⟩ mark).trans (slashed.trans (lower.trans (raise.trans (pay.trans cancel))))
