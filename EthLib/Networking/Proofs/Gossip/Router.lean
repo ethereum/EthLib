@@ -30,8 +30,7 @@ theorem foldl_inv {α β : Type} (l : List α) (P : β → Prop) (f : β → α 
 /-- Looking a topic up after another topic is filtered out of a map. -/
 theorem peersOf_filter_ne (m : List (String × List PeerId)) {t t' : String} (hne : t' ≠ t) :
     peersOf (m.filter (·.1 != t)) t' = peersOf m t' := by
-  unfold peersOf
-  rw [List.lookup_filter_bne_of_ne m hne]
+  simp only [peersOf, List.lookup_filter_bne_of_ne m hne]
 
 /-- Looking a topic up after its peers are replaced. -/
 theorem peersOf_setPeers (m : List (String × List PeerId)) (t t' : String)
@@ -64,9 +63,7 @@ theorem countOf_setCount_self {α : Type} [BEq α] [LawfulBEq α] (l : List (α 
 theorem countOf_setCount_ne {α : Type} [BEq α] [LawfulBEq α] (l : List (α × Nat)) {k k' : α}
     (n : Nat) (h : k' ≠ k) : countOf (setCount l k n) k' = countOf l k' := by
   have hne : (k' == k) = false := by simpa using h
-  unfold countOf setCount
-  simp only [List.lookup, hne]
-  rw [List.lookup_filter_bne_of_ne l h]
+  simp only [countOf, setCount, List.lookup, hne, List.lookup_filter_bne_of_ne l h]
 
 /-- Looking a count up after the keys outside a set are dropped. -/
 theorem countOf_filter {α : Type} [BEq α] [LawfulBEq α] (l : List (α × Nat)) (keep : α → Bool)
