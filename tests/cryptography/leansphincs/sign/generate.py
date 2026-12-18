@@ -4,7 +4,7 @@ import sys
 
 # `sphincs.py` of lean-sphincs, from the `evm` directory that the first argument names.
 if len(sys.argv) != 3:
-    raise SystemExit("usage: generate.py <evm directory of lean-sphincs> <36-byte message in hex>")
+    raise SystemExit("usage: generate.py <evm directory of lean-sphincs> <40-byte message in hex>")
 sys.path.insert(0, sys.argv[1])
 import sphincs  # noqa: E402
 

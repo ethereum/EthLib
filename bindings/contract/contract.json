@@ -2726,7 +2726,7 @@
    "docstring":
    "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`.\n\nIt is the verifying operation of SEC 1 v2 §4.1.4, that of every curve of cofactor 1.\n\n`e` acts mod `n`, like every scalar.\n\nThe signature is valid when `R = (e / s) G + (r / s) q` is not `O` and its `x` is `r` mod `n`."},
   {"summary":
-   "leanSPHINCS verification of a 36-byte message, with no claim key and no padding.",
+   "leanSPHINCS verification of a 40-byte message under a 40-byte public key, with no claim.",
    "signature": "(public_key: bytes, message: bytes, signature: bytes) -> bool",
    "sequence_reader": null,
    "operation": "EthLib.Execution.Evm.Exports.leanSphincsVerifyExport",
@@ -2734,7 +2734,7 @@
    "errors": [],
    "error_class": "BindingError",
    "docstring":
-   "leanSPHINCS verification of a 36-byte message, with no claim key and no padding.\n\nThe public key and the message are 36 bytes each, and the signature is 5646 bytes.\n\nIt returns 1 for a valid signature and 0 for an invalid one.\n\nBytes of any other length are rejected with code 0."},
+   "leanSPHINCS verification of a 40-byte message under a 40-byte public key, with no claim.\n\nThe public key and the message are 40 bytes each, and the signature is 6772 bytes.\n\nIt returns 1 for a valid signature and 0 for an invalid one.\n\nBytes of any other length are rejected with code 0."},
   {"summary": "The record of a text form.",
    "signature": "(text: str) -> bytes",
    "sequence_reader": null,

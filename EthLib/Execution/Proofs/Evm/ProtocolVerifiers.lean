@@ -49,26 +49,35 @@ theorem simulateQ_permutationImpl_verify_eq_verifyLeanSphincs
       pure (Exports.verifyLeanSphincs publicKey message signature) :=
   simulateQ_verify_eq_verifyLeanSphincs _ (fun _ => rfl) _ _ _
 
-/-- The exported checks prove a leanSPHINCS claim exactly when:
+/-- The public key of the verifier has the length of a key of the pinned scheme. -/
+theorem LEANSPHINCS_PUBLIC_KEY_LENGTH_eq : LEANSPHINCS_PUBLIC_KEY_LENGTH = 2 * leanSphincs.Spec.N :=
+  rfl
+
+/-- The message of the verifier has the length that the pinned scheme signs. -/
+theorem LEANSPHINCS_MESSAGE_LENGTH_eq : LEANSPHINCS_MESSAGE_LENGTH = leanSphincs.Spec.MSG_LEN :=
+  rfl
+
+/-- The signature of the verifier has the length of a signature of the pinned scheme. -/
+theorem LEANSPHINCS_SIGNATURE_LENGTH_eq : LEANSPHINCS_SIGNATURE_LENGTH = leanSphincs.Spec.SIG := by
+  decide
+
+/-- The exported checks accept an input of the leanSPHINCS verifier exactly when:
 
 - the gas covers the price of the verifier;
-- the proof is a 36-byte public key and a 5646-byte signature;
-- the key is the Keccak-256 hash of that public key;
-- the scheme accepts the signature of the message and four zero bytes. -/
-theorem proveWithProtocolVerifier_leanSphincsChecks_iff (key message : Bytes32)
-    (proof : ByteArray) (gas : Nat) :
-    proveWithProtocolVerifier Exports.leanSphincsChecks LEANSPHINCS_VERIFIER
-      key message proof gas = true ↔
-    LEANSPHINCS_VERIFIER_GAS ≤ gas ∧ proof.size = LEANSPHINCS_PROOF_LENGTH ∧
-    key = Cryptography.Hash.Keccak.keccak256 (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) ∧
-    Exports.verifyLeanSphincs (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH)
-      (leanSphincsMessage message)
-      (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
+- the input is 6854 bytes, and both its length bytes are 40;
+- the scheme accepts bytes 82 on as a signature of bytes 42 to 82 under bytes 2 to 42. -/
+theorem proveProtocolInput_leanSphincsChecks_iff (input : ByteArray) (gas : Nat) :
+    proveProtocolInput Exports.leanSphincsChecks LEANSPHINCS_VERIFIER input gas = true ↔
+      -- The gas covers the price.
+      LEANSPHINCS_VERIFIER_GAS ≤ gas ∧
+      -- The input has its length, and a 40-byte key and a 40-byte message.
+      input.size = LEANSPHINCS_INPUT_LENGTH ∧ input[0]? = some 40 ∧ input[1]? = some 40 ∧
+      -- The scheme accepts the signature.
+      Exports.verifyLeanSphincs (input.extract 2 42) (input.extract 42 82)
+        (input.extract 82 input.size) = true := by
   have h1 : LEANSPHINCS_VERIFIER ≠ SECP256K1_VERIFIER := by decide
-  simp [proveWithProtocolVerifier, protocolVerifierGas, h1, leanSphincsVerifier,
+  simp [proveProtocolInput, protocolVerifierGas, h1, leanSphincsVerifier,
     Exports.leanSphincsChecks, and_assoc]
-  intro _ _ _
-  exact beq_iff_eq
 
 /-- An input of the wrong length is rejected with code 0. -/
 theorem leanSphincsVerifyExport_error_of_size (publicKey message signature : ByteArray)

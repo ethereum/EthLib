@@ -461,7 +461,7 @@ def secp256r1_verify(public_key: bytes, msg_hash: bytes, signature: bytes, /) ->
     ...
 
 def leansphincs_verify(public_key: bytes, message: bytes, signature: bytes, /) -> bool:
-    """leanSPHINCS verification of a 36-byte message, with no claim key and no padding."""
+    """leanSPHINCS verification of a 40-byte message under a 40-byte public key, with no claim."""
     ...
 
 def enr_from_text(text: str, /) -> bytes:

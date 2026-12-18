@@ -284,11 +284,11 @@ Execution.Evm.GasCosts.TX_VALUE_COST	-	6000
 Execution.Evm.GasCosts.VERY_LOW	-	3
 Execution.Evm.GasCosts.WARM_ACCESS	-	100
 Execution.Evm.GasCosts.ZERO	-	0
-Execution.Evm.LEANSPHINCS_MESSAGE_LENGTH	-	36
-Execution.Evm.LEANSPHINCS_PROOF_LENGTH	-	5682
-Execution.Evm.LEANSPHINCS_PUBLIC_KEY_LENGTH	-	36
-Execution.Evm.LEANSPHINCS_SIGNATURE_LENGTH	-	5646
-Execution.Evm.LEANSPHINCS_VERIFIER_GAS	-	21200
+Execution.Evm.LEANSPHINCS_INPUT_LENGTH	-	6854
+Execution.Evm.LEANSPHINCS_MESSAGE_LENGTH	-	40
+Execution.Evm.LEANSPHINCS_PUBLIC_KEY_LENGTH	-	40
+Execution.Evm.LEANSPHINCS_SIGNATURE_LENGTH	-	6772
+Execution.Evm.LEANSPHINCS_VERIFIER_GAS	-	23500
 Execution.Evm.MAX_NONCE	-	18446744073709551615
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	frontier	500
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	homestead	500

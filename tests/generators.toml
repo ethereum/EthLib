@@ -182,8 +182,8 @@ version = "py-lean-pq 0.23.0, protocol 6, with python-snappy 0.7.3 for the input
 source = "tests/cryptography/leanvm_aggregate/README.md"
 imports = ["py_lean_pq", "snappy"]
 
-[generators."sphincs.py at lean-sphincs e03316d"]
-computes = "evm/sphincs.py of ethereum/lean-sphincs at e03316dff00781c6e11a9ddaba15d3f6b63a87d5, the Python reference of the scheme of formal/Scheme/Spec.lean"
+[generators."sphincs.py at lean-sphincs 27c690a"]
+computes = "evm/sphincs.py of ethereum/lean-sphincs at 27c690a43fef4df2077002ab50bbbd0fd5c79f49, the Python reference of the scheme of formal/Scheme/Spec.lean"
 version = "the file at that commit, run with the Python standard library alone"
 source = "tests/cryptography/leansphincs/verify/format.md"
 imports = ["sphincs"]
@@ -568,7 +568,7 @@ generator = "py-lean-pq 0.23.0"
 
 [[directories."tests/cryptography/leansphincs"]]
 cases = ["verify/**", "sign/**"]
-generator = "sphincs.py at lean-sphincs e03316d"
+generator = "sphincs.py at lean-sphincs 27c690a"
 
 [[directories."tests/cryptography/hash_to_curve"]]
 cases = ["**"]
@@ -771,6 +771,11 @@ checked = "the Name of each case, and ethereum/EIPs#9833, which adds the asset w
 [[directories."bindings/python/tests/chain/eip8253"]]
 cases = ["**"]
 generator = "EIP-8253 asset"
+
+[[directories."bindings/python/tests/transactions/eip8141_mixed_signatures"]]
+cases = ["**"]
+generator = "not established"
+checked = "the Test Cases section of EIP-8141 at ethereum/EIPs commit 4cebdca7, which describes the vector but names no program"
 
 [[directories."bindings/python/tests/eth/frame_hashes"]]
 cases = ["**"]

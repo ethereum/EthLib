@@ -2,24 +2,19 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Secp256k1Verifier
 public import EthLib.Execution.Proofs.Transactions.ProofFrame
-import EthLib.Base.Proofs.Address
-import EthLib.Base.Proofs.U256
 
 /-!
 # Proofs: scheme separation of the EIP-8141 protocol verifiers
 
-The two protocol verifiers accept proofs of two distinct lengths, so a proof fixes its verifier.
+The two protocol verifiers accept inputs of two distinct lengths, so an input fixes its verifier.
 
-The secp256k1 verifier takes only left-padded addresses as keys.
+The secp256k1 verifier takes 131 bytes that start with `[32, 32]`.
 
-So a proved claim whose key is `2^160` or more is a claim of the leanSPHINCS verifier.
+The leanSPHINCS verifier takes 6854 bytes that start with `[40, 40]`.
 
-Sources: [EIP-8141 at 2a8d5a46][eip-8141-2a8d5a46] for the two verifiers.
+Source: [EIP-8141][eip-8141].
 
-The lengths of their proofs follow [EIP-8141 at 4ac9c0fd][eip-8141].
-
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#protocol-verifiers
-[eip-8141-2a8d5a46]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141]: https://github.com/ethereum/EIPs/blob/4cebdca7c381465dfe83f761be46786e8c63489c/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
@@ -28,47 +23,44 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base EthLib.Execution.FrameTransactions
 
-/-- A proved claim fixes the length of its proof: 65 or 5682 bytes, by verifier. -/
-theorem proveWithProtocolVerifier_size {verifiers : ProofVerifiers} {address : Address}
-    {key msg : Bytes32} {proof : ByteArray} {gas : Nat}
-    (h : proveWithProtocolVerifier verifiers address key msg proof gas = true) :
-    (address = SECP256K1_VERIFIER ∧ proof.size = 65) ∨
-      (address = LEANSPHINCS_VERIFIER ∧ proof.size = LEANSPHINCS_PROOF_LENGTH) := by
-  rcases proveWithProtocolVerifier_eq_true_iff.mp h with ⟨ha, -, hv⟩ | ⟨ha, -, hv⟩
-  · exact .inl ⟨ha, (secp256k1Verifier_size_key hv).1⟩
-  · exact .inr ⟨ha, (leanSphincsVerifier_eq_true_iff.mp hv).1⟩
+/-- An accepted input fixes its length and both length bytes, by verifier:
 
-/-- Two proved claims with the same proof bytes name the same verifier address.
+- 131 bytes that start with `[32, 32]` for the secp256k1 verifier;
+- 6854 bytes that start with `[40, 40]` for the leanSPHINCS verifier. -/
+theorem proveProtocolInput_size {verifiers : ProofVerifiers} {address : Address}
+    {input : ByteArray} {gas : Nat}
+    (h : proveProtocolInput verifiers address input gas = true) :
+    (address = SECP256K1_VERIFIER ∧ input.size = 131 ∧
+        input[0]? = some 32 ∧ input[1]? = some 32) ∨
+      (address = LEANSPHINCS_VERIFIER ∧ input.size = LEANSPHINCS_INPUT_LENGTH ∧
+        input[0]? = some 40 ∧ input[1]? = some 40) := by
+  rcases proveProtocolInput_eq_true_iff.mp h with
+    ⟨ha, -, key, msg, proof, hparts, hv⟩ | ⟨ha, -, hv⟩
+  · -- The split leaves a proof of 65 bytes after the first 66.
+    have hproof := (secp256k1Verifier_size_key hv).1
+    unfold secp256k1InputParts at hparts
+    split at hparts
+    · cases hparts
+    rename_i hlong
+    simp only [not_or, Decidable.not_not, Nat.not_lt] at hlong
+    simp only [Option.some.injEq, Prod.mk.injEq] at hparts
+    obtain ⟨-, -, rfl⟩ := hparts
+    rw [ByteArray.size_extract, Nat.min_self] at hproof
+    exact .inl ⟨ha, by omega, hlong.2.1, hlong.2.2⟩
+  · obtain ⟨hsize, h0, h1, -⟩ := leanSphincsVerifier_eq_true_iff.mp hv
+    exact .inr ⟨ha, hsize, h0, h1⟩
 
-The keys, messages, gas and block checks of the two claims may all differ. -/
-theorem eq_of_proveWithProtocolVerifier {verifiers others : ProofVerifiers}
-    {address other : Address} {key otherKey msg otherMsg : Bytes32} {proof : ByteArray}
-    {gas otherGas : Nat}
-    (h : proveWithProtocolVerifier verifiers address key msg proof gas = true)
-    (h' : proveWithProtocolVerifier others other otherKey otherMsg proof otherGas = true) :
+/-- Two verifiers that accept the same input are the same address.
+
+The gas and the block checks of the two may differ. -/
+theorem eq_of_proveProtocolInput {verifiers others : ProofVerifiers} {address other : Address}
+    {input : ByteArray} {gas otherGas : Nat}
+    (h : proveProtocolInput verifiers address input gas = true)
+    (h' : proveProtocolInput others other input otherGas = true) :
     address = other := by
-  have hlen : LEANSPHINCS_PROOF_LENGTH = 5682 := rfl
-  -- The two lengths differ, so both claims are of the same case.
-  rcases proveWithProtocolVerifier_size h with ⟨ha, hs⟩ | ⟨ha, hs⟩ <;>
-    rcases proveWithProtocolVerifier_size h' with ⟨ho, hs'⟩ | ⟨ho, hs'⟩ <;>
-    first
-      | (exfalso; omega)
-      | rw [ha, ho]
-
-/-- A proved claim whose key is `2^160` or more is a claim of the leanSPHINCS verifier. -/
-theorem eq_leanSphincs_of_proveWithProtocolVerifier {verifiers : ProofVerifiers}
-    {address : Address} {key msg : Bytes32} {proof : ByteArray} {gas : Nat}
-    (h : proveWithProtocolVerifier verifiers address key msg proof gas = true)
-    (large : 2 ^ 160 ≤ (U256.fromBeBytes key).toNat) :
-    address = LEANSPHINCS_VERIFIER := by
-  -- The key of the secp256k1 verifier is a left-padded address, below `2^160`.
-  have small : ∀ owner : Address, key = U256.toBeBytes owner.toU256 → False := by
-    intro owner hk
-    rw [hk, U256.fromBeBytes_toBeBytes] at large
-    exact Nat.not_le.mpr (Address.toNat_toU256_lt owner) large
-  rcases proveWithProtocolVerifier_eq_true_iff.mp h with ⟨-, -, hv⟩ | ⟨ha, -⟩
-  · obtain ⟨-, owner, hk⟩ := secp256k1Verifier_size_key hv
-    exact (small owner hk).elim
-  · exact ha
+  rcases proveProtocolInput_size h with ⟨ha, hs, -⟩ | ⟨ha, hs, -⟩ <;>
+    rcases proveProtocolInput_size h' with ⟨ho, hs', -⟩ | ⟨ho, hs', -⟩ <;>
+    simp_all [LEANSPHINCS_INPUT_LENGTH, LEANSPHINCS_PUBLIC_KEY_LENGTH,
+      LEANSPHINCS_MESSAGE_LENGTH, LEANSPHINCS_SIGNATURE_LENGTH]
 
 end EthLib.Execution.Evm

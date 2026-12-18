@@ -18,10 +18,10 @@ A frame transaction of proof frames alone sets no payer, so it never succeeds.
 
 The pure context of a contract verifier runs only the opcodes that the EIP admits.
 
-Source: [EIP-8141][eip-8141], and [EIP-8141 at 2a8d5a46][eip-8141-2a8d5a46] for the two verifiers.
+Source: [EIP-8141][eip-8141], and [EIP-8141 at 4cebdca7][eip-8141-verifiers] for the two verifiers.
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#proof-frames
-[eip-8141-2a8d5a46]: https://github.com/ethereum/EIPs/blob/2a8d5a46622e01fe04eb602965c33fdd1cc6d57f/EIPS/eip-8141.md#protocol-verifiers
+[eip-8141-verifiers]: https://github.com/ethereum/EIPs/blob/4cebdca7c381465dfe83f761be46786e8c63489c/EIPS/eip-8141.md#protocol-verifiers
 -/
 
 @[expose] public section
@@ -35,44 +35,54 @@ namespace Evm
 
 /-! ## The protocol verifiers -/
 
-/-- A protocol verifier proves a claim exactly when:
+/-- A protocol verifier accepts an input exactly when:
 
 - the gas covers its price;
-- its check accepts the proof.
+- for the secp256k1 verifier, the input splits into a key, a message and a proof it accepts;
+- for the leanSPHINCS verifier, its check accepts the input.
 
-Any other address proves none. -/
-theorem proveWithProtocolVerifier_eq_true_iff {verifiers : ProofVerifiers} {address : Address}
-    {key msg : Bytes32} {proof : ByteArray} {gas : Nat} :
-    proveWithProtocolVerifier verifiers address key msg proof gas = true ↔
+Any other address accepts none. -/
+theorem proveProtocolInput_eq_true_iff {verifiers : ProofVerifiers} {address : Address}
+    {input : ByteArray} {gas : Nat} :
+    proveProtocolInput verifiers address input gas = true ↔
+      -- The secp256k1 verifier, with enough gas, accepts the split input.
       (address = SECP256K1_VERIFIER ∧ SECP256K1_VERIFIER_GAS ≤ gas ∧
-          secp256k1Verifier key msg proof = true) ∨
+          ∃ key msg proof, secp256k1InputParts input = some (key, msg, proof) ∧
+            secp256k1Verifier key msg proof = true) ∨
+        -- The leanSPHINCS verifier, with enough gas, accepts the whole input.
         (address = LEANSPHINCS_VERIFIER ∧ LEANSPHINCS_VERIFIER_GAS ≤ gas ∧
-          leanSphincsVerifier verifiers key msg proof = true) := by
+          leanSphincsVerifier verifiers input = true) := by
   -- The two addresses differ.
   have d : SECP256K1_VERIFIER ≠ LEANSPHINCS_VERIFIER := by decide
   by_cases h1 : address = SECP256K1_VERIFIER
   · subst h1
-    simp [proveWithProtocolVerifier, protocolVerifierGas, d]
+    cases hparts : secp256k1InputParts input with
+    | none => simp [proveProtocolInput, protocolVerifierGas, d, hparts]
+    | some parts =>
+      obtain ⟨key, msg, proof⟩ := parts
+      simp only [proveProtocolInput, protocolVerifierGas, d, hparts]
+      simp only [ite_true, Option.some.injEq, Prod.mk.injEq, Bool.and_eq_true, decide_eq_true_eq,
+        true_and, false_and, or_false]
+      constructor
+      · exact fun ⟨hgas, hv⟩ => ⟨hgas, key, msg, proof, ⟨rfl, rfl, rfl⟩, hv⟩
+      · rintro ⟨hgas, _, _, _, ⟨rfl, rfl, rfl⟩, hv⟩
+        exact ⟨hgas, hv⟩
   by_cases h2 : address = LEANSPHINCS_VERIFIER
   · subst h2
-    simp [proveWithProtocolVerifier, protocolVerifierGas, d.symm]
-  simp [proveWithProtocolVerifier, protocolVerifierGas, h1, h2]
+    simp [proveProtocolInput, protocolVerifierGas, d.symm]
+  simp [proveProtocolInput, protocolVerifierGas, h1, h2]
 
-/-- The leanSPHINCS verifier accepts a proof exactly when:
+/-- The leanSPHINCS verifier accepts an input exactly when:
 
-- the proof is 5682 bytes, a 36-byte public key then a signature;
-- the claim key is the Keccak-256 hash of that public key;
-- the block's check accepts the signature of the message and four zero bytes. -/
-theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
-    {proof : ByteArray} :
-    leanSphincsVerifier verifiers key msg proof = true ↔
-      proof.size = LEANSPHINCS_PROOF_LENGTH ∧
-      key = Cryptography.Hash.Keccak.keccak256 (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) ∧
-      verifiers.leanSphincs (proof.extract 0 LEANSPHINCS_PUBLIC_KEY_LENGTH) (leanSphincsMessage msg)
-        (proof.extract LEANSPHINCS_PUBLIC_KEY_LENGTH proof.size) = true := by
+- the input is 6854 bytes;
+- both length bytes are 40;
+- the block's check accepts bytes 82 on as a signature of bytes 42 to 82 under bytes 2 to 42. -/
+theorem leanSphincsVerifier_eq_true_iff {verifiers : ProofVerifiers} {input : ByteArray} :
+    leanSphincsVerifier verifiers input = true ↔
+      input.size = LEANSPHINCS_INPUT_LENGTH ∧ input[0]? = some 40 ∧ input[1]? = some 40 ∧
+      verifiers.leanSphincs (input.extract 2 42) (input.extract 42 82)
+        (input.extract 82 input.size) = true := by
   simp [leanSphincsVerifier, and_assoc]
-  intro _ _
-  exact beq_iff_eq
 
 /-- An address is a protocol verifier exactly from Hegotá, and only for the two addresses. -/
 theorem isProtocolVerifier_eq_true_iff {fork : Fork} {address : Address} :
@@ -96,59 +106,41 @@ theorem isProtocolVerifier_LEANSPHINCS_VERIFIER {fork : Fork} (hegota : .hegota 
     isProtocolVerifier fork LEANSPHINCS_VERIFIER = true :=
   isProtocolVerifier_eq_true_iff.mpr ⟨hegota, by simp [protocolVerifierAddresses]⟩
 
-/-- A claim that a protocol verifier proves with some gas, it proves with more gas. -/
-theorem proveWithProtocolVerifier_of_le {verifiers : ProofVerifiers} {address : Address}
-    {key msg : Bytes32} {proof : ByteArray} {gas more : Nat} (hle : gas ≤ more)
-    (h : proveWithProtocolVerifier verifiers address key msg proof gas = true) :
-    proveWithProtocolVerifier verifiers address key msg proof more = true := by
-  rw [proveWithProtocolVerifier_eq_true_iff] at h ⊢
+/-- An input that a protocol verifier accepts with some gas, it accepts with more gas. -/
+theorem proveProtocolInput_of_le {verifiers : ProofVerifiers} {address : Address}
+    {input : ByteArray} {gas more : Nat} (hle : gas ≤ more)
+    (h : proveProtocolInput verifiers address input gas = true) :
+    proveProtocolInput verifiers address input more = true := by
+  rw [proveProtocolInput_eq_true_iff] at h ⊢
   rcases h with ⟨ha, hg, hv⟩ | ⟨ha, hg, hv⟩
   · exact .inl ⟨ha, Nat.le_trans hg hle, hv⟩
   · exact .inr ⟨ha, Nat.le_trans hg hle, hv⟩
 
-/-- Away from the leanSPHINCS verifier, a claim does not depend on the checks of the block. -/
-theorem proveWithProtocolVerifier_verifiers {address : Address} {key msg : Bytes32}
-    {proof : ByteArray} {gas : Nat} (verifiers others : ProofVerifiers)
-    (hne : address ≠ LEANSPHINCS_VERIFIER) :
-    proveWithProtocolVerifier verifiers address key msg proof gas =
-      proveWithProtocolVerifier others address key msg proof gas := by
-  rw [Bool.eq_iff_iff, proveWithProtocolVerifier_eq_true_iff,
-    proveWithProtocolVerifier_eq_true_iff]
+/-- Away from the leanSPHINCS verifier, an input does not depend on the checks of the block. -/
+theorem proveProtocolInput_verifiers {address : Address} {input : ByteArray} {gas : Nat}
+    (verifiers others : ProofVerifiers) (hne : address ≠ LEANSPHINCS_VERIFIER) :
+    proveProtocolInput verifiers address input gas =
+      proveProtocolInput others address input gas := by
+  rw [Bool.eq_iff_iff, proveProtocolInput_eq_true_iff, proveProtocolInput_eq_true_iff]
   simp [hne]
 
-/-- The secp256k1 verifier proves a claim exactly when the gas covers its price and it accepts. -/
-theorem proveWithProtocolVerifier_secp256k1_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
-    {proof : ByteArray} {gas : Nat} :
-    proveWithProtocolVerifier verifiers SECP256K1_VERIFIER key msg proof gas = true ↔
-      SECP256K1_VERIFIER_GAS ≤ gas ∧ secp256k1Verifier key msg proof = true := by
-  rw [proveWithProtocolVerifier_eq_true_iff]
-  constructor
-  · rintro (⟨-, accepted⟩ | ⟨other, -⟩)
-    · exact accepted
-    · exact absurd other (by decide)
-  · exact fun accepted => .inl ⟨rfl, accepted⟩
-
-/-- The leanSPHINCS verifier proves a claim exactly when the gas covers its price and it accepts. -/
-theorem proveWithProtocolVerifier_leanSphincs_iff {verifiers : ProofVerifiers} {key msg : Bytes32}
-    {proof : ByteArray} {gas : Nat} :
-    proveWithProtocolVerifier verifiers LEANSPHINCS_VERIFIER key msg proof gas = true ↔
-      LEANSPHINCS_VERIFIER_GAS ≤ gas ∧ leanSphincsVerifier verifiers key msg proof = true := by
-  rw [proveWithProtocolVerifier_eq_true_iff]
+/-- The leanSPHINCS verifier accepts an input exactly when the gas covers its price and it does. -/
+theorem proveProtocolInput_leanSphincs_iff {verifiers : ProofVerifiers} {input : ByteArray}
+    {gas : Nat} :
+    proveProtocolInput verifiers LEANSPHINCS_VERIFIER input gas = true ↔
+      LEANSPHINCS_VERIFIER_GAS ≤ gas ∧ leanSphincsVerifier verifiers input = true := by
+  rw [proveProtocolInput_eq_true_iff]
   constructor
   · rintro (⟨other, -⟩ | ⟨-, accepted⟩)
     · exact absurd other (by decide)
     · exact accepted
   · exact fun accepted => .inr ⟨rfl, accepted⟩
 
-/-- The checks that reject every proof prove no claim of the leanSPHINCS verifier. -/
-theorem proveWithProtocolVerifier_rejectAll_leanSphincs (key message : Bytes32)
-    (proof : ByteArray) (gas : Nat) :
-    proveWithProtocolVerifier .rejectAll LEANSPHINCS_VERIFIER key message proof gas = false := by
-  have hgas : protocolVerifierGas LEANSPHINCS_VERIFIER = some LEANSPHINCS_VERIFIER_GAS := by
-    decide
-  have h1 : ¬LEANSPHINCS_VERIFIER = SECP256K1_VERIFIER := by decide
-  simp only [proveWithProtocolVerifier, hgas, h1, ite_false, leanSphincsVerifier,
-    ProofVerifiers.rejectAll, Bool.and_false]
+/-- The checks that reject every proof accept no input of the leanSPHINCS verifier. -/
+theorem proveProtocolInput_rejectAll_leanSphincs (input : ByteArray) (gas : Nat) :
+    proveProtocolInput .rejectAll LEANSPHINCS_VERIFIER input gas = false := by
+  rw [← Bool.not_eq_true, proveProtocolInput_leanSphincs_iff, leanSphincsVerifier_eq_true_iff]
+  simp [ProofVerifiers.rejectAll]
 
 /-! ## The input of a protocol verifier -/
 
@@ -157,8 +149,8 @@ theorem size_wordClaim (key msg : U256) : (wordClaim key msg).size = 66 := by
   simp [wordClaim]
 
 /-- A word claim, then a proof, splits back into its key, its message and its proof. -/
-theorem verifierInputParts_wordClaim (key msg : U256) (proof : ByteArray) :
-    verifierInputParts (wordClaim key msg ++ proof) =
+theorem secp256k1InputParts_wordClaim (key msg : U256) (proof : ByteArray) :
+    secp256k1InputParts (wordClaim key msg ++ proof) =
       some (key.toBeBytes, msg.toBeBytes, proof) := by
   have hsize : ¬(wordClaim key msg ++ proof).size < 66 := by
     rw [ByteArray.size_append, size_wordClaim]
@@ -188,23 +180,25 @@ theorem verifierInputParts_wordClaim (key msg : U256) (proof : ByteArray) :
     unfold claimWord
     rw [hmsg]
     exact U256.fromBeBytes_toBeBytes msg
-  simp only [verifierInputParts, hsize, hlengths.1, hlengths.2, ne_eq, not_true_eq_false,
+  simp only [secp256k1InputParts, hsize, hlengths.1, hlengths.2, ne_eq, not_true_eq_false,
     or_self, ite_false, hkeyWord, hmsgWord, hproof]
 
-/-- A protocol verifier accepts a word claim and a proof exactly when it proves that claim. -/
-theorem proveProtocolInput_wordClaim {verifiers : ProofVerifiers} {address : Address}
-    (key msg : U256) (proof : ByteArray) (gas : Nat) :
-    proveProtocolInput verifiers address (wordClaim key msg ++ proof) gas =
-      proveWithProtocolVerifier verifiers address key.toBeBytes msg.toBeBytes proof gas := by
-  simp only [proveProtocolInput, verifierInputParts_wordClaim]
+/-- The secp256k1 verifier accepts a word claim and a proof exactly when:
 
-/-- The checks that reject every proof accept no input of the leanSPHINCS verifier. -/
-theorem proveProtocolInput_rejectAll_leanSphincs (input : ByteArray) (gas : Nat) :
-    proveProtocolInput .rejectAll LEANSPHINCS_VERIFIER input gas = false := by
-  unfold proveProtocolInput
-  split
-  · exact proveWithProtocolVerifier_rejectAll_leanSphincs _ _ _ _
-  · rfl
+- the gas covers its price;
+- it accepts the proof for the key and the message. -/
+theorem proveProtocolInput_wordClaim_secp256k1_iff {verifiers : ProofVerifiers}
+    {key msg : U256} {proof : ByteArray} {gas : Nat} :
+    proveProtocolInput verifiers SECP256K1_VERIFIER (wordClaim key msg ++ proof) gas = true ↔
+      SECP256K1_VERIFIER_GAS ≤ gas ∧
+        secp256k1Verifier key.toBeBytes msg.toBeBytes proof = true := by
+  rw [proveProtocolInput_eq_true_iff, secp256k1InputParts_wordClaim]
+  constructor
+  · rintro (⟨-, hgas, _, _, _, hparts, accepted⟩ | ⟨other, -⟩)
+    · cases hparts
+      exact ⟨hgas, accepted⟩
+    · exact absurd other (by decide)
+  · exact fun ⟨hgas, accepted⟩ => .inl ⟨rfl, hgas, _, _, _, rfl, accepted⟩
 
 /-! ## The pure context -/
 

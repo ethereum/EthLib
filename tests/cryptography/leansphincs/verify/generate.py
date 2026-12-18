@@ -11,9 +11,9 @@ import sphincs  # noqa: E402
 
 # The known answer of `formal/Tests/Spec.lean`: the standard profile, the seed 80 81 … 9f.
 SEED = bytes(range(0x80, 0xA0))
-MESSAGE = bytes(range(0xA0, 0xC4))
+MESSAGE = bytes(range(0xA0, 0xC8))
 PUBLIC_KEY = bytes.fromhex(
-    "44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3"
+    "4b63438300850703518aa350eae47e8f786ec3f6759fa3bee2fadfab29a18c6a067d5ec9a48c4e48"
 )
 
 # Where each part of a signature starts: the randomizer, the FORS openings, then three layers.
@@ -70,7 +70,7 @@ def main() -> None:
     for name, index in tampered.items():
         write(f"tampered_{name}", public_key, MESSAGE, flip(signature, index))
     write("wrong_message", public_key, flip(MESSAGE, 0), signature)
-    write("wrong_padding", public_key, flip(MESSAGE, sphincs.MSG_LEN - 1), signature)
+    write("wrong_last_message_byte", public_key, flip(MESSAGE, sphincs.MSG_LEN - 1), signature)
     write("wrong_pk_seed", flip(public_key, 0), MESSAGE, signature)
     write("wrong_root", flip(public_key, N), MESSAGE, signature)
     write("short_public_key", public_key[:-1], MESSAGE, signature)

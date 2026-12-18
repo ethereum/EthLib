@@ -303,7 +303,7 @@
   "Whether `(r, s)` is a valid signature on the hash integer `e` under the public key `q`."
 
 #define DOC_leansphincs_verify \
-  "leanSPHINCS verification of a 36-byte message, with no claim key and no padding."
+  "leanSPHINCS verification of a 40-byte message under a 40-byte public key, with no claim."
 
 #define DOC_enr_from_text \
   "The record of a text form."
