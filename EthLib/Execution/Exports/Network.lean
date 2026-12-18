@@ -137,7 +137,7 @@ def checkPooledExport (version : UInt64) (request response : ByteArray) : Result
 def wireHashExport (tx : ByteArray) : Result ByteArray := do
   match Serialization.Rlp.decode tx with
   | .error _ => rejectArgument none "transaction is not one RLP item"
-  | .ok item => return ⟨(wireHash ⟨item, tx⟩).toArray⟩
+  | .ok item => return ⟨(wireHash { item, bytes := tx }).toArray⟩
 
 /-- Whether the receipts of a block, as a version sends them, match a receipts root.
 
@@ -237,7 +237,7 @@ def checkBodyExport (fork header body : ByteArray) : Result Bool := do
     fun e => UnreadArgument.mk s!"header does not decode at this fork: {reprStr e}")
   let .ok item := Serialization.Rlp.decode body
     | rejectArgument none "body is not RLP"
-  toResult none ((checkBody h ⟨item, body⟩).map fun _ => true)
+  toResult none ((checkBody h { item, bytes := body }).map fun _ => true)
 
 /-- A message for a response of cells of the wrong shape, phrased for a Python traceback. -/
 def cellsMessage : CellsError → String

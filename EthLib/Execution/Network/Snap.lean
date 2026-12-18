@@ -66,7 +66,8 @@ end SnapVersion
 def SNAP_NAME : ByteArray := ⟨#[0x73, 0x6e, 0x61, 0x70]⟩
 
 /-- The capability of a version, as a node lists it in Hello. -/
-def SnapVersion.capability (v : SnapVersion) : Networking.Devp2p.Capability := ⟨SNAP_NAME, v.number⟩
+def SnapVersion.capability (v : SnapVersion) : Networking.Devp2p.Capability :=
+  { name := SNAP_NAME, version := v.number }
 
 /-- The number of message IDs of a capability, for the multiplexing of RLPx.
 
@@ -111,7 +112,7 @@ def ofSlimAccount (item : Item) : Except RlpError (State.Account × Hash32) := d
       else r.field 2
     -- The empty string also stands for the hash of empty code.
     let code ← if c = .bytes .empty then pure State.EMPTY_CODE_HASH else c.field 3
-    return (⟨← n.field 0, ← b.field 1, code⟩, root)
+    return ({ nonce := ← n.field 0, balance := ← b.field 1, codeHash := code }, root)
   | items => throw (.wrongFieldCount 4 items.length)
 
 /-- The value of an account in the state trie, from its body in slim form.
@@ -155,7 +156,7 @@ def RangeEntry.toItem {α : Type} [Codec α] (e : RangeEntry α) : Item :=
 /-- The entry in the RLP list `[hash, data]`. -/
 def RangeEntry.ofItem {α : Type} [Codec α] (item : Item) : Except RlpError (RangeEntry α) := do
   match ← item.fields 2 with
-  | [h, d] => return ⟨← h.field 0, ← d.field 1⟩
+  | [h, d] => return { hash := ← h.field 0, data := ← d.field 1 }
   | items => throw (.wrongFieldCount 2 items.length)
 
 instance {α : Type} [Codec α] : Codec (RangeEntry α) := ⟨RangeEntry.toItem, RangeEntry.ofItem⟩

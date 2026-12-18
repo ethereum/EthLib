@@ -89,7 +89,7 @@ end EthVersion
 def ETH_NAME : ByteArray := ⟨#[0x65, 0x74, 0x68]⟩
 
 /-- The capability of a version, as a node lists it in Hello. -/
-def EthVersion.capability (v : EthVersion) : Capability := ⟨ETH_NAME, v.number⟩
+def EthVersion.capability (v : EthVersion) : Capability := { name := ETH_NAME, version := v.number }
 
 /-- The number of message IDs of a capability, for the multiplexing of RLPx.
 

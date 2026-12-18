@@ -84,7 +84,8 @@ theorem changes_eq_ok {f : Filter} {old new : ChainView} {cs : List LogChange}
     (h : f.changes old new = .ok cs) :
     ∃ removed added, old.matchingLogs f ((old.leftBlocks new).filter (f.reads new)) = .ok removed ∧
       new.matchingLogs f ((old.enteredBlocks new).filter (f.reads new)) = .ok added ∧
-      cs = removed.map (⟨·, true⟩) ++ added.map (⟨·, false⟩) := by
+      cs = removed.map ({ log := ·, removed := true }) ++
+        added.map ({ log := ·, removed := false }) := by
   unfold changes at h
   obtain ⟨removed, hr, h⟩ := bind_ok_iff.mp h
   obtain ⟨added, ha, h⟩ := bind_ok_iff.mp h
@@ -135,7 +136,8 @@ theorem changes_removed_complete {f : Filter} {old new : ChainView} {cs : List L
     (h : f.changes old new = .ok cs) {r : BlockRecord} (hr : r ∈ old.leftBlocks new)
     (hf : f.reads new r = true) {infos : List ReceiptInfo}
     (hi : r.receiptInfos old.config = .ok infos) {info : ReceiptInfo} (hinfo : info ∈ infos)
-    {l : LogInfo} (hl : l ∈ info.logs) (hs : f.selects l.log = true) : ⟨l, true⟩ ∈ cs := by
+    {l : LogInfo} (hl : l ∈ info.logs) (hs : f.selects l.log = true) :
+        { log := l, removed := true } ∈ cs := by
   obtain ⟨removed, added, hrm, -, rfl⟩ := changes_eq_ok h
   exact List.mem_append_left _ (List.mem_map_of_mem
     (ChainView.matchingLogs_complete hrm (List.mem_filter.mpr ⟨hr, hf⟩) hi hinfo hl hs))
@@ -147,7 +149,8 @@ theorem changes_added_complete {f : Filter} {old new : ChainView} {cs : List Log
     (h : f.changes old new = .ok cs) {r : BlockRecord} (hr : r ∈ old.enteredBlocks new)
     (hf : f.reads new r = true) {infos : List ReceiptInfo}
     (hi : r.receiptInfos new.config = .ok infos) {info : ReceiptInfo} (hinfo : info ∈ infos)
-    {l : LogInfo} (hl : l ∈ info.logs) (hs : f.selects l.log = true) : ⟨l, false⟩ ∈ cs := by
+    {l : LogInfo} (hl : l ∈ info.logs) (hs : f.selects l.log = true) :
+        { log := l, removed := false } ∈ cs := by
   obtain ⟨removed, added, -, ha, rfl⟩ := changes_eq_ok h
   exact List.mem_append_right _ (List.mem_map_of_mem
     (ChainView.matchingLogs_complete ha (List.mem_filter.mpr ⟨hr, hf⟩) hi hinfo hl hs))
@@ -203,7 +206,7 @@ theorem find_install_eq_none {s : FilterTable} (hs : s.Fresh) (kind : FilterKind
 theorem find_install (s : FilterTable) (kind : FilterKind) (v : ChainView)
     (arrivals : List Hash32) :
     (s.install kind v arrivals).2.find (s.install kind v arrivals).1 =
-      some ⟨kind, v, arrivals.length⟩ := by
+      some { kind, seen := v, seenArrivals := arrivals.length } := by
   simp [find, install]
 
 /-- After an uninstall, the identifier names no filter. -/

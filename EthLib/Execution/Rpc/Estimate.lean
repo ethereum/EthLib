@@ -168,7 +168,7 @@ def accessedList (s : CallSetup) (o : CallOutput) : List Access :=
   -- So do the contracts that the code of the call creates.
   addresses.toList.filterMap fun address =>
     let slots := (keys.getD address ∅).toList
-    if slots.isEmpty && anyway address then none else some ⟨address, slots⟩
+    if slots.isEmpty && anyway address then none else some { account := address, slots }
 
 /-- The gas that the call `s` uses, after its refund, when its message gave `o`. -/
 def callGasUsed (s : CallSetup) (o : CallOutput) : Nat :=

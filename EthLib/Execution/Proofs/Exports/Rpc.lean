@@ -43,7 +43,8 @@ private theorem nextRecord_eq (config : ChainConfig) (checkSeal : Bool) (lowest 
       -- The block is read from its fork name and its RLP form.
       let ⟨_, block⟩ ← blockOf config block.1 block.2
       -- The chain has the state of the previous record and the recent blocks of all the records.
-      let chain : BlockChain := ⟨config, prev.state, records.map BlockRecord.recent⟩
+      let chain : BlockChain :=
+        { config, state := prev.state, recent := records.map BlockRecord.recent }
       -- The state transition runs the block on that chain.
       let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
       -- The hash of the header is computed.
@@ -113,7 +114,8 @@ theorem recordsOf_eq (config : ChainConfig) (checkSeal : Bool) (lowest : BlockRe
         -- The block is read from its fork name and its RLP form.
         let ⟨_, block⟩ ← blockOf config block.1 block.2
         -- The chain has the state of the previous record and the recent blocks of all the records.
-        let chain : BlockChain := ⟨config, prev.state, records.map BlockRecord.recent⟩
+        let chain : BlockChain :=
+          { config, state := prev.state, recent := records.map BlockRecord.recent }
         -- The state transition runs the block on that chain.
         let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
         -- The hash of the header is computed.

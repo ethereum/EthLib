@@ -162,7 +162,12 @@ def ereAccumulatorRootOf (blocks : List (ByteArray × Option Nat)) : Result Byte
       ((ereRlpItem i header).bind fun item =>
         (Execution.Network.headerDifficulty item).mapError (.rlp i))
     let block : EreBlock :=
-      ⟨header, .empty, none, some totalDifficulty, none, difficulty⟩
+      { header
+        body := .empty
+        receipts := none
+        totalDifficulty := some totalDifficulty
+        proof := none
+        difficulty }
     return block
   toResult "accumulator root not computed" (preMergeRoot blocks)
 

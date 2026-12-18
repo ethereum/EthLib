@@ -120,7 +120,8 @@ instance : ExportError SnapRangeError where
   message := oneLine
 
 /-- A slot of a range from a pair of a key hash and its data. -/
-def toRangeEntry (pair : Base.Hash32 × ByteArray) : RangeEntry ByteArray := ⟨pair.1, pair.2⟩
+def toRangeEntry (pair : Base.Hash32 × ByteArray) : RangeEntry ByteArray :=
+  { hash := pair.1, data := pair.2 }
 
 /-- An account of a range from a pair of a key hash and the RLP encoding of its body.
 
@@ -128,7 +129,7 @@ Bytes that are not RLP stay a byte string, which is never the body of an account
 
 So the check reports the first account whose body is not the slim form, in order. -/
 def toAccountEntry (pair : Base.Hash32 × ByteArray) : RangeEntry Serialization.Rlp.Item :=
-  ⟨pair.1, (Serialization.Rlp.decode pair.2).toOption.getD (.bytes pair.2)⟩
+  { hash := pair.1, data := (Serialization.Rlp.decode pair.2).toOption.getD (.bytes pair.2) }
 
 /-- Check the accounts of an AccountRange answer, from a root and a start of 32 bytes each.
 

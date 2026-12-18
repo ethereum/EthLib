@@ -92,7 +92,7 @@ def changes (f : Filter) (old new : ChainView) : Except RpcError (List LogChange
   let removed ← old.matchingLogs f ((old.leftBlocks new).filter (f.reads new))
   -- The logs of the blocks that entered come as logs of the chain.
   let added ← new.matchingLogs f ((old.enteredBlocks new).filter (f.reads new))
-  return removed.map (⟨·, true⟩) ++ added.map (⟨·, false⟩)
+  return removed.map ({ log := ·, removed := true }) ++ added.map ({ log := ·, removed := false })
 
 end Filter
 
@@ -153,7 +153,8 @@ def install (s : FilterTable) (kind : FilterKind) (v : ChainView) (arrivals : Li
     Nat × FilterTable :=
   -- The next identifier is above every installed one, when the table started empty.
   (s.next,
-    { next := s.next + 1, installed := (s.next, ⟨kind, v, arrivals.length⟩) :: s.installed })
+    { next := s.next + 1
+      installed := (s.next, { kind, seen := v, seenArrivals := arrivals.length }) :: s.installed })
 
 /-- The table after an uninstall, with whether the filter was installed. -/
 def uninstall (s : FilterTable) (id : Nat) : Bool × FilterTable :=

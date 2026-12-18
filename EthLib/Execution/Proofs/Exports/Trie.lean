@@ -32,7 +32,7 @@ private theorem rootExport_eq {secured : UInt8} {input : ByteArray} {items : Lis
     rootExport secured input =
       match root Cryptography.Hash.Keccak.keccak256
           -- The trie hashes each key when `secured` is not 0.
-          (⟨secured != 0, setPairs pairs⟩ : Trie) with
+          ({ secured := secured != 0, data := setPairs pairs } : Trie) with
       -- A root gives its 32 bytes.
       | .ok hash => return ⟨hash.toArray⟩
       -- An error gives its code and a message that names it.
@@ -69,7 +69,7 @@ theorem root_of_rootExport {secured : UInt8} {input out : ByteArray} {items : Li
     (hitems : readList input "pairs" = .ok items) (hpairs : items.mapM ofPairItem = .ok pairs)
     (h : rootExport secured input = .ok out) :
     root Cryptography.Hash.Keccak.keccak256
-        (⟨secured != 0, setPairs pairs⟩ : Trie) =
+        ({ secured := secured != 0, data := setPairs pairs } : Trie) =
       .ok ⟨out.data, size_of_rootExport h⟩ := by
   rw [rootExport_eq hitems hpairs] at h
   split at h
@@ -83,7 +83,7 @@ theorem rootExport_of_root {secured : UInt8} {input : ByteArray} {items : List I
     {pairs : List (ByteArray × ByteArray)} {hash : Hash32}
     (hitems : readList input "pairs" = .ok items) (hpairs : items.mapM ofPairItem = .ok pairs)
     (hroot : root Cryptography.Hash.Keccak.keccak256
-        (⟨secured != 0, setPairs pairs⟩ : Trie) =
+        ({ secured := secured != 0, data := setPairs pairs } : Trie) =
       .ok hash) :
     rootExport secured input = .ok ⟨hash.toArray⟩ := by
   rw [rootExport_eq hitems hpairs, hroot]

@@ -28,7 +28,9 @@ instance : ExportError HeaderProofError where
 
 /-- The trusted roots that three lists give: epoch, historical and block summary roots. -/
 def rootsOf (epochRoots historicalRoots blockSummaryRoots : List Bytes32) : HistoryRoots :=
-  ⟨epochRoots.toArray, historicalRoots.toArray, blockSummaryRoots.toArray⟩
+  { epochRoots := epochRoots.toArray
+    historicalRoots := historicalRoots.toArray
+    blockSummaryRoots := blockSummaryRoots.toArray }
 
 /-- The root of the frozen accumulator whose closed epochs have the given roots.
 
@@ -125,7 +127,9 @@ def verifyE2hsProofExport (args : PyValue) : Result PyValue :=
 def checkEpochRootOf (args : List Bytes32 × Nat × Bytes32) : Result Unit := do
   let (epochRoots, startingNumber, accumulator) := args
   toResult "accumulator rejected"
-    (checkEpochRoot ⟨epochRoots.toArray, #[], #[]⟩ startingNumber accumulator)
+    (checkEpochRoot
+      { epochRoots := epochRoots.toArray, historicalRoots := #[], blockSummaryRoots := #[] }
+      startingNumber accumulator)
 
 /-- Check the accumulator root of a file that starts at a block against the trusted epoch roots.
 

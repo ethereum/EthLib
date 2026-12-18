@@ -43,7 +43,7 @@ structure HistoricalHashesAccumulator where
 instance : Ssz.SszType HistoricalHashesAccumulator :=
   .container ["historical_epochs", "current_epoch"]
     (fun a => (a.historicalEpochs, a.currentEpoch))
-    (fun (historicalEpochs, currentEpoch) => ⟨historicalEpochs, currentEpoch⟩)
+    (fun (historicalEpochs, currentEpoch) => { historicalEpochs, currentEpoch })
 
 /-- The root of the mainnet accumulator, frozen at the last block before the Merge.
 
@@ -59,7 +59,9 @@ At most 2048 roots fit. -/
 def frozenAccumulatorRoot (epochs : Array Bytes32) : Except Ssz.Err Bytes32 :=
   -- Frozen at the Merge, the root of the last epoch joins the others, so the open epoch is empty.
   if bound : epochs.size ≤ MAX_HISTORICAL_EPOCHS then
-    Ssz.SszType.hashTreeRoot (⟨⟨epochs, bound⟩, ⟨#[], by simp⟩⟩ : HistoricalHashesAccumulator)
+    Ssz.SszType.hashTreeRoot
+        ({ historicalEpochs := ⟨epochs, bound⟩
+           currentEpoch := ⟨#[], by simp⟩ } : HistoricalHashesAccumulator)
   else
     throw (.overLimit MAX_HISTORICAL_EPOCHS epochs.size)
 
@@ -129,7 +131,8 @@ structure BlockProofHistoricalRoots where
 instance : Ssz.SszType BlockProofHistoricalRoots :=
   .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
     (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
-    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
+    (fun (beaconBlockProof, beaconBlockRoot, executionBlockProof, slot) =>
+      { beaconBlockProof, beaconBlockRoot, executionBlockProof, slot })
 
 /-- The proof of a header from Capella, through a beacon block.
 
@@ -147,7 +150,8 @@ structure BlockProofHistoricalSummaries (depth : Nat) where
 instance {depth : Nat} : Ssz.SszType (BlockProofHistoricalSummaries depth) :=
   .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
     (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
-    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
+    (fun (beaconBlockProof, beaconBlockRoot, executionBlockProof, slot) =>
+      { beaconBlockProof, beaconBlockRoot, executionBlockProof, slot })
 
 /-- The proof of a header from Capella, as the Portal text of e2hs files writes it.
 
@@ -165,7 +169,8 @@ structure E2hsBlockProofHistoricalSummaries where
 instance : Ssz.SszType E2hsBlockProofHistoricalSummaries :=
   .container ["beaconBlockProof", "beaconBlockRoot", "executionBlockProof", "slot"]
     (fun p => (p.beaconBlockProof, p.beaconBlockRoot, p.executionBlockProof, p.slot))
-    (fun (b, r, e, s) => ⟨b, r, e, s⟩)
+    (fun (beaconBlockProof, beaconBlockRoot, executionBlockProof, slot) =>
+      { beaconBlockProof, beaconBlockRoot, executionBlockProof, slot })
 
 /-! ## The trusted roots and the errors -/
 
@@ -391,7 +396,7 @@ def verifyEreProof (config : ChainConfig) (roots : HistoryRoots) (header : ByteA
     -- Its genesis block must be checked instead.
     unless expected = .historicalHashesAccumulator do throw .genesis
     -- Before the Merge, block 0 is in the accumulator, and its record holds a typed proof.
-    match ← (readProof 0 ⟨PROOF, data⟩).mapError .proofRecord with
+    match ← (readProof 0 { type := PROOF, data }).mapError .proofRecord with
     | .typed proofType object => verifyHeaderProof config roots header proofType object
     -- The reader of a proof record gives only a typed proof, so this case does not arise.
     | .genesis _ => throw .genesis

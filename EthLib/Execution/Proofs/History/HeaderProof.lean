@@ -469,7 +469,7 @@ theorem verifyEreProof_genesis_eq_ok_iff {config : ChainConfig} {roots : History
         headerFacts config header =
           .ok { blockHash, number, proofType := .historicalHashesAccumulator } ∧
         -- The record reads as a typed proof.
-        readProof 0 ⟨PROOF, data⟩ = .ok (.typed proofType object) ∧
+        readProof 0 { type := PROOF, data } = .ok (.typed proofType object) ∧
         -- That typed proof passes for the header.
         verifyHeaderProof config roots header proofType object = .ok () := by
   unfold verifyEreProof
