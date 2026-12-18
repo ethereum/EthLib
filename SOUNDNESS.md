@@ -2557,9 +2557,9 @@ An account changes its code when it is new or when its code hash changes; a code
 `sstoreStep_halts` proves that SSTORE never completes in a static frame, or when the current address has no account.
 In that second case the write fails and aborts the run.
 `Logic.running_eq_false_of_log_of_isStatic` proves the same for LOG0 to LOG4.
-`Logic.running_eq_false_of_tstore_of_isStatic`, `Logic.running_eq_false_of_create_of_isStatic`, `Logic.running_eq_false_of_create2_of_isStatic` and `Logic.running_eq_false_of_callValue_of_isStatic` prove that in a static frame, a step at TSTORE, CREATE, CREATE2 or a CALL that sends a value stops the frame, at every fork with the one-counter meter.
-Before the fork that adds TSTORE or CREATE2, its byte is no opcode, and the step stops the frame too.
-A step that completes SELFDESTRUCT stops any frame, so `Logic.running_eq_false_and_error_ne_none_of_selfdestruct_of_isStatic` proves more: in a static frame, the step halts it with an error.
+`Logic.tstore_halts_of_isStatic`, `Logic.selfdestruct_halts_of_isStatic`, `Logic.create_halts_of_isStatic`, `Logic.create2_halts_of_isStatic` and `Logic.callValue_halts_of_isStatic` prove more for TSTORE, SELFDESTRUCT, CREATE, CREATE2 and a CALL that sends a value.
+In a static frame, a step at one of them halts the frame with an error, as EIP-214 asks, at every fork with the one-counter meter.
+Static frames exist from Byzantium; before the fork that adds TSTORE or CREATE2, its byte is no opcode, and the step halts the frame too.
 EIP-214 lets CALLCODE with a value run in a static frame, so no theorem here stops it.
 `memoryReadBytes_memoryWrite_of_disjoint` proves that a write within memory leaves a read of a disjoint range unchanged.
 `memoryReadBytes_memoryWrite_memoryWrite` proves that a read across two adjacent writes gives both values in order.

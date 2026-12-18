@@ -11,7 +11,7 @@ EIP-214 forbids SSTORE, LOG0 to LOG4, SELFDESTRUCT, CREATE, CREATE2 and CALL wit
 
 EIP-1153 forbids TSTORE there too.
 
-In a static frame, a step at each of these opcodes stops the frame.
+In a static frame, a step at SSTORE or LOGn stops the frame; at the others, it halts with an error.
 
 A failed step that aborts the run gives no step at all, so it is not covered here.
 
@@ -44,19 +44,19 @@ private theorem ofByte_eq_none_of_decode {byte : UInt8} {op : Op} (h : Op.decode
     (before : ¬op.since ≤ fork) : Op.ofByte fork byte = none := by
   simp [Op.ofByte, h, Option.filter, before]
 
-/-- A step at a byte that is no opcode at the fork stops the frame. -/
-private theorem running_eq_false_of_ofByte_eq_none {byte : UInt8} (hlt : pc < code.size)
+/-- A step at a byte that is no opcode at the fork halts the frame with an error. -/
+private theorem halts_of_ofByte_eq_none {byte : UInt8} (hlt : pc < code.size)
     (hbyte : code[pc] = byte) (undecoded : Op.ofByte fork byte = none) {evm after : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData evm)
     (hs : Step fork evm after) :
-    after.running = false := by
+    after.running = false ∧ after.error.isSome := by
   cases hs with
   | next _ hstep =>
     obtain ⟨hc, -, -, hpc, -⟩ := hat
     subst hc hpc
     rw [step_of_ofByte_eq_none hlt (by rw [hbyte]; exact undecoded)] at hstep
     cases hstep
-  | halt => rfl
+  | halt => exact ⟨rfl, rfl⟩
 
 /-- In a static frame, a step at SSTORE stops the frame. -/
 theorem running_eq_false_of_sstore_of_isStatic (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
@@ -93,14 +93,13 @@ theorem running_eq_false_of_log_of_isStatic {n : Fin 5} {byte : UInt8} (hlt : pc
     · exact absurd hls (logStep_ne_ok_of_isStatic (by rw [hat.2.2.1]; exact hstatic))
   | halt => rfl
 
-/-- In a static frame, a step at TSTORE stops the frame.
-
-Before Dencun, the byte is no opcode, so the step stops the frame too. -/
-theorem running_eq_false_of_tstore_of_isStatic (hlt : pc < code.size) (hbyte : code[pc] = 0x5d)
+/-- In a static frame, a step at TSTORE halts the frame with an error. -/
+theorem tstore_halts_of_isStatic (hlt : pc < code.size) (hbyte : code[pc] = 0x5d)
     (hstatic : message.isStatic = true) {evm after : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData evm)
     (hs : Step fork evm after) :
-    after.running = false := by
+    after.running = false ∧ after.error.isSome := by
+  -- Before Dencun, the byte is no opcode, so the step halts the frame too.
   by_cases hfork : .dencun ≤ fork
   · obtain ⟨hin, hdec⟩ := At.decoded hlt hbyte (ofByte_of_decode rfl hfork) hat
     cases hs with
@@ -110,18 +109,16 @@ theorem running_eq_false_of_tstore_of_isStatic (hlt : pc < code.size) (hbyte : c
       · rw [hts] at hstep
         cases hstep
       · exact absurd hts (tstoreStep_ne_ok_of_isStatic (by rw [hat.2.2.1]; exact hstatic))
-    | halt => rfl
-  · exact running_eq_false_of_ofByte_eq_none hlt hbyte
+    | halt => exact ⟨rfl, rfl⟩
+  · exact halts_of_ofByte_eq_none hlt hbyte
       (ofByte_eq_none_of_decode (op := .tstore) rfl hfork) hat hs
 
-/-- In a static frame, a step at SELFDESTRUCT halts the frame with an error.
-
-A step that completes SELFDESTRUCT stops any frame, so the rule also gives the error. -/
-theorem running_eq_false_and_error_ne_none_of_selfdestruct_of_isStatic (hlt : pc < code.size)
+/-- In a static frame, a step at SELFDESTRUCT halts the frame with an error. -/
+theorem selfdestruct_halts_of_isStatic (hlt : pc < code.size)
     (hbyte : code[pc] = 0xff) (hstatic : message.isStatic = true) {evm after : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData evm)
     (hs : Step fork evm after) :
-    after.running = false ∧ after.error ≠ none := by
+    after.running = false ∧ after.error.isSome := by
   obtain ⟨hin, hdec⟩ := At.decoded hlt hbyte (ofByte_of_decode rfl (Fork.frontier_le _)) hat
   cases hs with
   | next _ hstep =>
@@ -136,11 +133,11 @@ theorem running_eq_false_and_error_ne_none_of_selfdestruct_of_isStatic (hlt : pc
       · have dynamic := isStatic_eq_false_of_finishSelfdestruct finished
         rw [hpaid.message, hat.2.2.1, hstatic] at dynamic
         cases dynamic
-      · exact ⟨rfl, by simp [exceptionalHalt]⟩
-  | halt => exact ⟨rfl, by simp [exceptionalHalt]⟩
+      · exact ⟨rfl, rfl⟩
+  | halt => exact ⟨rfl, rfl⟩
 
-/-- In a static frame, a step at an opcode that runs the step of a creation stops the frame. -/
-private theorem running_eq_false_of_createStep_of_isStatic {create2 : Bool} {byte : UInt8}
+/-- In a static frame, a step at an opcode that runs a creation halts the frame with an error. -/
+private theorem halts_of_createStep_of_isStatic {create2 : Bool} {byte : UInt8}
     {op : Op}
     -- The program counter is within the code, and the byte there is `byte`.
     (hlt : pc < code.size) (hbyte : code[pc] = byte)
@@ -157,42 +154,41 @@ private theorem running_eq_false_of_createStep_of_isStatic {create2 : Bool} {byt
     (hat : At code message pc stack memory gas state substate returnData evm)
     -- The frame `after` is the frame of its next step.
     (hs : Step fork evm after) :
-    -- The frame stops.
-    after.running = false := by
+    -- The frame stops, with an error.
+    after.running = false ∧ after.error.isSome := by
   obtain ⟨hin, hdec⟩ := At.decoded hlt hbyte decoded hat
   cases hs with
   | next _ hstep =>
     rw [step_of_messageInstruction hin hdec hnone hrun] at hstep
     exact absurd hstep (createStep_ne_ok_of_isStatic (by rw [hat.2.2.1]; exact hstatic))
-  | halt => rfl
+  | halt => exact ⟨rfl, rfl⟩
 
-/-- In a static frame, a step at CREATE stops the frame. -/
-theorem running_eq_false_of_create_of_isStatic (hlt : pc < code.size)
+/-- In a static frame, a step at CREATE halts the frame with an error. -/
+theorem create_halts_of_isStatic (hlt : pc < code.size)
     (hbyte : code[pc] = 0xf0) (hstatic : message.isStatic = true) {evm after : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData evm)
     (hs : Step fork evm after) :
-    after.running = false :=
-  running_eq_false_of_createStep_of_isStatic hlt hbyte
+    after.running = false ∧ after.error.isSome :=
+  halts_of_createStep_of_isStatic hlt hbyte
     (ofByte_of_decode (op := .create) rfl (Fork.frontier_le _)) instruction_create
     messageInstruction_create hstatic hat hs
 
-/-- In a static frame, a step at CREATE2 stops the frame.
-
-Before Constantinople, the byte is no opcode, so the step stops the frame too. -/
-theorem running_eq_false_of_create2_of_isStatic (hlt : pc < code.size)
+/-- In a static frame, a step at CREATE2 halts the frame with an error. -/
+theorem create2_halts_of_isStatic (hlt : pc < code.size)
     (hbyte : code[pc] = 0xf5) (hstatic : message.isStatic = true) {evm after : Evm fork Nat}
     (hat : At code message pc stack memory gas state substate returnData evm)
     (hs : Step fork evm after) :
-    after.running = false := by
+    after.running = false ∧ after.error.isSome := by
+  -- Before Constantinople, the byte is no opcode, so the step halts the frame too.
   by_cases hfork : .constantinople ≤ fork
-  · exact running_eq_false_of_createStep_of_isStatic hlt hbyte
+  · exact halts_of_createStep_of_isStatic hlt hbyte
       (ofByte_of_decode (op := .create2) rfl hfork) instruction_create2
       (messageInstruction_create2 hfork) hstatic hat hs
-  · exact running_eq_false_of_ofByte_eq_none hlt hbyte
+  · exact halts_of_ofByte_eq_none hlt hbyte
       (ofByte_eq_none_of_decode (op := .create2) rfl hfork) hat hs
 
-/-- In a static frame, a step at CALL that sends a value stops the frame. -/
-theorem running_eq_false_of_callValue_of_isStatic
+/-- In a static frame, a step at CALL that sends a value halts the frame with an error. -/
+theorem callValue_halts_of_isStatic
     -- The operands of the call, and the stack below them.
     {callGas to value inputStart inputSize outputStart outputSize : U256} {rest : List U256}
     -- The program counter is within the code, and the byte there is CALL.
@@ -208,8 +204,8 @@ theorem running_eq_false_of_callValue_of_isStatic
       memory gas state substate returnData evm)
     -- The frame `after` is the frame of its next step.
     (hs : Step fork evm after) :
-    -- The frame stops.
-    after.running = false := by
+    -- The frame stops, with an error.
+    after.running = false ∧ after.error.isSome := by
   obtain ⟨hin, hdec⟩ := At.decoded hlt hbyte (ofByte_of_decode rfl (Fork.frontier_le _)) hat
   obtain ⟨-, -, hm, -, hst, -⟩ := hat
   cases hs with
@@ -227,7 +223,7 @@ theorem running_eq_false_of_callValue_of_isStatic
       callStep_of_static_value hp (by rw [hm]; exact hstatic) hvalue hstep
     injection heq with heq
     rw [heq]
-    rfl
-  | halt => rfl
+    exact ⟨rfl, rfl⟩
+  | halt => exact ⟨rfl, rfl⟩
 
 end EthLib.Execution.Evm.Logic
