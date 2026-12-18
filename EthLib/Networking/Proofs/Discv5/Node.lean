@@ -554,6 +554,37 @@ theorem receiveHandshake_replay {node : LocalNode} {rand rand' : Randoms} {now l
   apply receiveHandshake_unchallenged
   simp [NodeState.challenge?, next, getElem?_challenges_receiveHandshake stored known opens]
 
+/-- While a challenge is pending, a handshake packet changes nothing exactly when it fails to open.
+
+So a replay that comes after a new challenge is ignored unless it opens under that challenge. -/
+theorem receiveHandshake_eq_self_iff {node : LocalNode} {rand : Randoms} {now : Nat}
+    -- The state, the peer at an endpoint, and the record and bytes of the handshake packet.
+    {state : NodeState} {key : SessionCacheKey} {record bytes : ByteArray}
+    -- The pending challenge and the peer's public key.
+    {challenge : SentChallenge} {srcKey : Point}
+    -- The challenge `challenge` is pending for the peer at this endpoint at `now`.
+    (stored : state.challenge? now key = some challenge)
+    -- The node has the peer's public key `srcKey`, or else the record of the packet gives it.
+    (known : (node.publicKeyOf key.nodeId <|> recordKey key.nodeId record) = some srcKey) :
+    -- The step keeps the state and sends nothing exactly when the packet fails to open.
+    receiveHandshake node rand now state key record bytes = (state, []) ↔
+      ∃ error, openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes =
+        .error error := by
+  constructor
+  · intro same
+    cases opens : openHandshake node.staticKey challenge.challengeData node.nodeId srcKey bytes with
+    | error error => exact ⟨error, rfl⟩
+    | ok received =>
+      -- An opened packet removes the challenge, which the state still holds.
+      have gone := getElem?_challenges_receiveHandshake (rand := rand) stored known opens
+      have held : (state.challenges[key]?).isSome := by
+        unfold NodeState.challenge? at stored
+        split at stored <;> simp_all
+      simp only [same] at gone
+      simp [gone] at held
+  · rintro ⟨error, fails⟩
+    simp only [receiveHandshake, stored, known, fails]
+
 /-! ## Steps -/
 
 /-- While a challenge is pending, a message packet that no session opens gets that WHOAREYOU. -/

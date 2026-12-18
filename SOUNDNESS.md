@@ -3844,7 +3844,8 @@ Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an
 `receiveHandshake_replay` follows from it.
 In the state right after such a handshake, any handshake packet under the same session key changes nothing and gets no answer.
 So the same packet, sent again as the next packet, opens no second session.
-A replay that comes after a new challenge for that key is rejected only if it fails to open under that challenge, which no theorem shows.
+A replay that comes after a new challenge for that key is rejected only if it fails to open under that challenge.
+`receiveHandshake_eq_self_iff` states that while a challenge is pending, a handshake packet keeps the state and gets no answer exactly when it fails to open.
 `handshake_agree` states that after a handshake run by both nodes through their steps, each opens what the other seals.
 `seal_nonce_distinct` states that two packets sealed at two counters of a session carry two different nonces.
 `counter_add_ne` states that the counters of `2^32` messages in a row differ.
