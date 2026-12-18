@@ -8,7 +8,7 @@ public import EthLib.Cryptography.Hash.Keccak.Shake
 Parametric stateless hash-based signature verification covering:
 
 - NIST FIPS 205 pure `SLH-DSA-SHAKE` (`128s`, `128f`, `192s`, `192f`, `256s`, `256f`), and
-- Ethereum `leanSPHINCS-160-v1` (WOTS+C over Keccak-256).
+- Ethereum `leanSPHINCS` (WOTS+C over Keccak-256).
 
 Sources:
 - [NIST FIPS 205](https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.205.pdf)
@@ -73,16 +73,16 @@ def shake256f : Params := ⟨32, 68, 17, 9, 35, 4⟩
 /-- Standardized FIPS 205 SHAKE parameter set predicate. -/
 def Params.valid (p : Params) : Prop := p ∈ standard
 
-/-- Verification profile: either a standardized FIPS 205 SHAKE set or `leanSPHINCS-160-v1`. -/
+/-- Verification profile: either a standardized FIPS 205 SHAKE set or `leanSPHINCS`. -/
 inductive Profile where
   | fips (p : Params) (valid : p.valid)
-  | lean160
+  | leanSphincs
 
 /-- All seven supported verification profiles. -/
 def profiles : List Profile :=
-  (standard.attach.map fun p => Profile.fips p.1 p.2) ++ [.lean160]
+  (standard.attach.map fun p => Profile.fips p.1 p.2) ++ [.leanSphincs]
 
-/-- Unified verification traversal parameters shared across FIPS 205 SHAKE and `leanSPHINCS-160`. -/
+/-- Unified verification traversal parameters shared across FIPS 205 SHAKE and `leanSPHINCS`. -/
 structure Plan where
   n : Nat
   hs : List Nat
@@ -101,14 +101,14 @@ def plan : Profile → Plan
   | .fips p _ =>
     ⟨p.n, List.replicate p.d p.hp, p.a, p.k, p.len, p.m,
      p.h - p.hp, p.hp, p.sigBytes, false⟩
-  | .lean160 =>
+  | .leanSphincs =>
     ⟨20, [5, 5, 20], 10, 17, 40, 32, 25, 5, 6772, true⟩
 
 /-- Domain-separation prefix (`0x00`, context length byte, and context bytes). -/
 def Plan.frame (p : Plan) : List UInt8 :=
   if p.plusC then [0, 18] ++ "leanSPHINCS:160-v1".toUTF8.toList else [0, 0]
 
-/-- Address width in bytes: 22 for `leanSPHINCS-160`, 32 for FIPS 205 SHAKE. -/
+/-- Address width in bytes: 22 for `leanSPHINCS`, 32 for FIPS 205 SHAKE. -/
 def Plan.aw (p : Plan) : Nat := if p.plusC then 22 else 32
 
 abbrev Bytes := List UInt8
@@ -127,7 +127,7 @@ def slice (s : Bytes) (off n : Nat) : Bytes := (s.drop off).take n
 def baseDigit (s : Bytes) (bits i : Nat) : Nat :=
   (num s >>> (8 * s.length - (i + 1) * bits)) % 2 ^ bits
 
-/-- Underlying hash primitive: truncated Keccak-256 for `leanSPHINCS-160`, SHAKE256 for FIPS 205. -/
+/-- Underlying hash primitive: truncated Keccak-256 for `leanSPHINCS`, SHAKE256 for FIPS 205. -/
 def hashBytes (p : Plan) (s : Bytes) (n : Nat) : Bytes :=
   if p.plusC then (keccak256 s.toByteArray).toList.take n
   else (shake256 s.toByteArray n).toList
@@ -190,7 +190,7 @@ def hypertree (p : Plan) (seed sig value : Bytes) (index : Nat) : Option Bytes :
     pure (root, u.tree, off + w + height * p.n)) (value, index, 0)
   return v
 
-/-- Pure SLH-DSA verification (FIPS 205 Algorithms 20 and 24) or `leanSPHINCS-160-v1`. -/
+/-- Pure SLH-DSA verification (FIPS 205 Algorithms 20 and 24) or `leanSPHINCS`. -/
 def verify (v : Profile) (pk msg sig : Bytes) : Bool :=
   let p := plan v
   if pk.length != 2 * p.n || sig.length != p.sigBytes || (p.plusC && msg.length != 40)
