@@ -881,7 +881,7 @@ theorem NewCohortCuts.allocation_electra_of_ceiling
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The first ceiling `T_plus_0` holds at least one increment of effective balance.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0)
-    -- A pre-Gloas run from `x` by epoch `high + 1` credits at most `Omega` past rewards and sync.
+    -- A pre-Gloas run from `x` by epoch `high + 1` credits at most `Omega` beyond rewards and sync.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       u.fork < .glamsterdam → (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ found,
         head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
@@ -1083,7 +1083,7 @@ theorem epoch_penalty_envelopeWith
     -- Each position of the registry of `state` fits a 64-bit validator index.
     (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
-    -- The rewards pass, replayed from `state`, gives `rewarded`.
+    -- The rewards pass, replayed from `state` after the update of the scores, gives `rewarded`.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
     -- The total active balance of `state` is `total`, and `S` is a set of keys.
     (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
@@ -1102,7 +1102,7 @@ theorem epoch_penalty_envelopeWith
     (totalLe : total.toNat ≤ stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
     -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAtWith config gloas x high t)
-    -- The divisor of the inactivity penalty envelope is positive.
+    -- The score bias times the least inactivity penalty quotient is positive.
     (divisor : 0 < inactivityPenaltyDivisor preset config)
     -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
     {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :
@@ -1155,7 +1155,7 @@ theorem epoch_penalty_envelope
     -- Each position of the registry of `state` fits a 64-bit validator index.
     (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
-    -- The rewards pass, replayed from `state`, gives `rewarded`.
+    -- The rewards pass, replayed from `state` after the update of the scores, gives `rewarded`.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
     -- The total active balance of `state` is `total`, and `S` is a set of keys.
     (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
@@ -1174,7 +1174,7 @@ theorem epoch_penalty_envelope
     (totalLe : total.toNat ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
     -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAt config x high t)
-    -- The divisor of the inactivity penalty envelope is positive.
+    -- The score bias times the least inactivity penalty quotient is positive.
     (divisor : 0 < inactivityPenaltyDivisor preset config)
     -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
     {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :

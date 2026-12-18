@@ -132,9 +132,7 @@ private theorem contains_epochs {g a u w : ForkedBeaconState preset} (run : Run 
   exact ⟨currentEpoch_le_of_chainSteps pre.chainSteps,
     UInt64.le_trans step.chainStep.currentEpoch_le (currentEpoch_le_of_chainSteps post.chainSteps)⟩
 
-/-- A segment of a branch that starts in an epoch either stays in it or ends it with one slot.
-
-It holds at every fork. -/
+/-- At any fork, a segment that starts in an epoch either stays in it or ends it with one slot. -/
 theorem segment_events_cases_any_fork {m n : ForkedBeaconState preset}
     -- The segment `mid` runs from `m` to `n`.
     (mid : Run config checks m n)
@@ -177,7 +175,7 @@ theorem segment_events_cases_any_fork {m n : ForkedBeaconState preset}
             EpochStage.Edge config checks .inactivity just pass ∧
             -- The rewards pass, replayed from `pass` with no events yet, gives `rewarded`.
             replayRewards (config := config) (pass, []) = .ok rewarded ∧
-            -- The events are `during`, the rewards pass, the events `later`, then `crossings`.
+            -- The events are `during`, the events of the rewards pass, `later`, then `crossings`.
             found = during ++ ((rewarded.2 ++ later) ++ crossings) ∧
             -- The events `later` are slashing, deposit and consolidation events only.
             (∀ e ∈ later,
@@ -267,7 +265,7 @@ theorem segment_events_cases {m n : ForkedBeaconState preset}
             EpochStage.Edge config checks .inactivity just pass ∧
             -- The rewards pass, replayed from `pass` with no events yet, gives `rewarded`.
             replayRewards (config := config) (pass, []) = .ok rewarded ∧
-            -- The events are `during`, the rewards pass, the events `later`, then `crossings`.
+            -- The events are `during`, the events of the rewards pass, `later`, then `crossings`.
             found = during ++ ((rewarded.2 ++ later) ++ crossings) ∧
             -- The events `later` are slashing, deposit and consolidation events only.
             (∀ e ∈ later,
@@ -313,7 +311,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch n.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
-    -- The cohort's eligible stake is at most `T_plus + Y` at the states of `mid` before that epoch.
+    -- The cohort's eligible stake fits `T_plus + Y` at the states of `mid` before the epoch of `n`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks m z)
       -- Each such state `z` splits the segment into the runs `pre` and `post`.
       (post : Run config checks z n), mid = pre.append post →
@@ -327,19 +325,6 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAtWith config gloas x high (ix x m) + slashedUnwithdrawnStake x)
         (stakeFloorAtWith config gloas x high (ix x m)) (ix x m) := by
-  -- A segment runs inside its epoch, and its last step may be the slot that ends the epoch.
-  --
-  -- The blocks of the segment pay the sync debits of the epoch.
-  --
-  -- That slot pays its rewards pass.
-  --
-  -- The blocks read the total of `m`, and so does the rewards pass, if the segment has one.
-  --
-  -- The floor of the ceiling reads only earlier epochs.
-  --
-  -- The floor is read only when the segment ends the epoch: only then does it run a pass.
-  --
-  -- The eligible states are read through a split, so their runs are prefixes of the branch.
   have mFlag : gloas = false → m.fork < .glamsterdam := fun unset =>
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps mid.chainSteps) (flag unset)
   have mAltair : .altair ≤ m.fork := Nat.le_trans altairX (fork_le_of_chainSteps toM.chainSteps)
@@ -353,6 +338,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
   obtain ⟨-, -, -, -, -, -, divisor, -, -, -, -, positiveFloor, -, -⟩ := id guard
   have floorPositive : 0 < stakeFloorAtWith config gloas x high (ix x m) :=
     positiveFloor _ (by unfold ix driftHorizon; omega)
+  -- The blocks of the segment pay the sync debits of the epoch.
   have syncOnly {z : ForkedBeaconState preset} (inner : Run config checks m z)
       (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
       {during : List (BalanceEvent preset)} (duringOk : inner.balanceEvents high = .ok during) :
@@ -371,6 +357,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     · exact sync_penalty_envelopeWith (syncCredits total totalOk) (totalBound total totalOk)
         floorCeiling floorPositive
     · exact quiet ▸ Nat.zero_le _
+  -- A segment runs inside its epoch, and its last step may be the slot that ends the epoch.
   rcases segment_events_cases_any_fork mid mAltair high endEpoch starts replayed with same |
     ⟨u, inner, boundary, during, crossings, cached, rfl, uEpoch, crossing, duringOk,
       cachedOk, crossingsFree, crossingsQuiet, kind⟩
@@ -380,6 +367,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     exact debits.trans syncBound
   -- The blocks inside the epoch pay its sync debits and no penalty.
   obtain ⟨effective, free, syncBound, syncCredits⟩ := syncOnly inner uEpoch duringOk
+  -- The slot that ends the epoch pays its rewards pass.
   rcases kind with rfl | ⟨just, pass, rewarded, later, justified, scored, rewardedOk, rfl,
     laterSources, rewardSources⟩
   · -- Without epoch passes, the slot records only fork crossings.
@@ -426,6 +414,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     ⟨total, perIncrement, passTotal, per⟩ | quiet
   swap
   · omega
+  -- The blocks read the total of `m`, and so does the rewards pass.
   have totalOk : getTotalActiveBalance m.state = .ok total := totalSame.symm.trans passTotal
   have syncLe := syncCredits total perIncrement totalOk per
   have uIndex : ix x u = ix x m := by
@@ -433,11 +422,13 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
     rw [uEpoch]
   have weights : ∑ j ∈ penaltyCohort x, eligibleWeight pass j ≤
       stakeCeilingAtWith config gloas x high (ix x m) + slashedUnwithdrawnStake x := by
+    -- The eligible states are read through a split, so their runs are prefixes of the branch.
     have bound := eligible inner (.snoc .nil (.slot boundary)) rfl
       (UInt64.lt_iff_toNat_lt.mp crossing)
     rw [uIndex] at bound
     refine le_of_eq_of_le (Finset.sum_congr rfl fun j _ => ?_) bound
     simp only [eligibleWeight, getPreviousEpoch, getCurrentEpoch, registry.1, registry.2]
+  -- The floor is read only when the segment ends the epoch: only then does it run a pass.
   have envelope := epoch_penalty_envelopeWith (x := x) (high := high) (t := ix x m) altair
     passIndexable rewardedOk passTotal (penaltyCohort x)
     (fun j member => Nat.lt_of_lt_of_le (penaltyCohort_inside member) sizes)
@@ -449,6 +440,7 @@ private theorem segment_penalties_core {g x m n : ForkedBeaconState preset}
       rw [show (getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat = ix x m by
         rw [← uIndex]] at bound
       exact bound)
+    -- The floor of the ceiling reads only earlier epochs.
     weights (floor toM (inner.snoc (.slot boundary)) mFlag
       (by rw [← uEpoch]; exact UInt64.lt_iff_toNat_lt.mp crossing) total totalOk)
     (totalBound total totalOk) floorPositive divisor syncLe
@@ -485,7 +477,7 @@ private theorem segment_penalties_le {g x m n : ForkedBeaconState preset}
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch n.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high (ix x u) ≤ total.toNat)
-    -- The cohort's eligible stake is at most `T_plus + Y` at the states of `mid` before that epoch.
+    -- The cohort's eligible stake fits `T_plus + Y` at the states of `mid` before the epoch of `n`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks m z)
       (post : Run config checks z n), mid = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat →
@@ -937,7 +929,7 @@ private theorem penaltyProducer_of_floor {g x y : ForkedBeaconState preset}
         stakeCeilingAtWith config gloas x high (ix x z) + slashedUnwithdrawnStake x)
     -- The branch replays to the events `events`.
     (events : List (BalanceEvent preset)) (replayed : tail.balanceEvents high = .ok events) :
-    -- The debits of the active unslashed keys of `x` fit the penalties of its epochs through `y`.
+    -- The debits of unslashed keys active at `x` fit the penalties from `x` through `y`'s epoch.
     (events.map fun e => ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
       fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
@@ -1076,7 +1068,7 @@ private theorem retained_pass_consolidations {fork : Fork} {next : Epoch}
     -- The minimum withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     {queue : List PendingConsolidation} {s : BeaconState preset fork} {result}
-    -- The pass over the pending consolidations `queue` of `s`, at `next`, gives `result`.
+    -- The pass over the pending consolidations `queue`, from `s` at `next`, gives `result`.
     (ok : passPendingConsolidations next s queue = .ok result)
     -- The cutoff `next` is the epoch after the epoch of `s`.
     (nextEq : next.toNat = (getCurrentEpoch s).toNat + 1)
@@ -1089,7 +1081,7 @@ private theorem retained_pass_consolidations {fork : Fork} {next : Epoch}
       -- Its withdrawable epoch is at least its exit epoch plus the minimum withdrawability delay.
       v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
         v.withdrawableEpoch.toNat)
-    -- The registry of `s` has at most `2^64` entries.
+    -- Each position of the registry at `s` fits a 64-bit index.
     (indexable : s.RegistryIndexable) :
     -- The retained potential after the pass, with the unread rest of the queue, is at most before.
     retainedFundingPotential x result.1 (queue.drop result.2) next ≤
@@ -2080,9 +2072,7 @@ theorem list_map_sum_range {α : Type} (l : List α) (g : α → Nat) :
   rw [← Fin.sum_univ_fun_getElem, ← Fin.sum_univ_eq_sum_range]
   exact Finset.sum_congr rfl fun i _ => by simp
 
-/-- Let `r` be the first state of an epoch, at any fork.
-
-Given the budgets of its keys, the total active balance at `r` is at least the floor there. -/
+/-- Given the budgets of the cohort, the total active balance at `r` is at least its floor. -/
 private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat}
     -- The run `shared` leads from `g` to the start `x`, and the run `pre` from `x` to `r`.
     (shared : Run config checks g x) (pre : Run config checks x r)
@@ -2122,21 +2112,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
     {total : Gwei} (computed : getTotalActiveBalance r.state = .ok total) :
     -- The floor `T_minus` at the epoch of `r` is at most that total.
     stakeFloorAtWith config gloas x high (ix x r) ≤ total.toNat := by
-  -- The floor starts from the unslashed active stake at `x` and subtracts every way it can leave.
-  --
-  -- Each key of the cohort that is not scheduled to exit at `x` falls in one of two cases.
-  --
-  -- Take a key whose exit at `r` is after the window.
-  --
-  -- At `r` it keeps its stake less its slack, debits, any slashing penalty and one increment.
-  --
-  -- This follows from the balance floor of one key over the branch to `r`.
-  --
-  -- A key whose exit at `r` is within the window was given that exit on the branch.
-  --
-  -- The step that set it charged the departure queue its effective balance then.
-  --
-  -- That balance meets the same bound by the balance floor of one key over the branch to that step.
+  -- The caller takes `r` as the first state of an epoch, at any fork.
   have support := supported
   obtain ⟨genesis, parameters, caps, aligned, flag, endEpoch, guard, small⟩ := supported
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
@@ -2156,6 +2132,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
     decide (v.exitEpoch.toNat ≤ horizonEnd x high)
   let R := (penaltyCohort x).filter fun i => ¬ (x.state.validators.data[i]?).any fun v =>
     decide (v.exitEpoch.toNat ≤ horizonEnd x high)
+  -- The floor starts from the unslashed active stake at `x` and subtracts every way it can leave.
   have cohort : ∀ i ∈ penaltyCohort x, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true ∧ v.slashed = false := by
     intro i member
@@ -2165,7 +2142,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
     | some v =>
       simp only [found, Option.any_some, Bool.and_eq_true, Bool.not_eq_true'] at chosen
       exact ⟨v, rfl, chosen⟩
-  -- Each other key meets the bound of `FloorProducer`, at `r` or at the step that set its exit.
+  -- Each key not scheduled to exit at `x` meets the bound at `r` or at the step that set its exit.
   have key : ∀ i, ∃ (part : List (BalanceEvent preset)) (kept charged : Nat) (flag : Bool),
       i ∈ R → part <+: events ∧
         effectiveAt x i ≤ kept + charged + (effectiveAt x i - actualBalanceAt x i) +
@@ -2195,7 +2172,8 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat := by
       split <;> omega
     by_cases later : high + 1 < w.exitEpoch.toNat
-    · -- The key is still active at `r`.
+    · -- A key whose exit at `r` is after the window is still active at `r`.
+      -- Its balance floor is its stake less slack, debits, any slashing penalty and an increment.
       have bound := producer shared pre high support twoSlots events replayed i v w found foundR
         unslashed set later
       have activeR : isActiveValidator w (getCurrentEpoch r.state) = true := by
@@ -2207,7 +2185,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
       have once := round pre i
       refine ⟨events, effectiveAt r i, 0, w.slashed, fun _ =>
         ⟨List.prefix_refl _, by unfold base; omega, .inr ⟨w, foundR, activeR, rfl⟩, .inl rfl⟩⟩
-    · -- The exit of the key was set on the branch, within the window.
+    · -- A key whose exit at `r` is within the window was given that exit on the branch.
       have unset : v.exitEpoch = FAR_FUTURE_EPOCH := by
         by_contra assigned
         rw [life.exitEpoch assigned] at later
@@ -2216,6 +2194,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
       have assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH := fun far' => by
         rw [far'] at later
         omega
+      -- The step that set it charged the departure queue its effective balance then.
       obtain ⟨c, chosen, amount⟩ := (stops i).charge_of_new_exit found foundR unset assigned
       have cutoff := (stops i).charge_cutoff chosen (high + 1) ⟨w, foundR, by omega⟩
       have actual := (stops i).selected
@@ -2226,6 +2205,7 @@ private theorem anchor_floor_core {g x r : ForkedBeaconState preset} {high : Nat
         exact replayed
       obtain ⟨part, partOk, included⟩ :=
         (stops i).pre.balanceEvents_prefix (stops i).post high events replay
+      -- That balance meets the same bound by the balance floor over the branch to that step.
       have bound := producer shared (stops i).pre high (prefixSupported _ (stops i).post)
         twoSlots part partOk i v vs found atStop unslashed set (by rw [unsetStop]; exact far)
       have once : (if FirstDown (stops i).pre i then
@@ -2465,8 +2445,10 @@ private theorem endpoint_floor_core {g x u : ForkedBeaconState preset} {high : N
         -- The first budget fits the charges with the partial withdrawals.
         (∀ (keys carrier : Finset Nat) (charge : Nat → Nat)
             (parts : Nat → List (BalanceEvent preset)), keys ⊆ penaltyCohort x →
+          -- The charges are those of the stops, made by the epoch `high + 1`.
           (∀ i ∈ carrier, ∃ c, (stops i).charge = some c ∧ charge i = c.amount ∧
             c.epoch ≤ high + 1) →
+          -- The partial withdrawals are read in prefixes of the events.
           (∀ i ∈ keys, parts i <+: events) →
           (∑ i ∈ carrier, charge i) +
             (∑ i ∈ keys, ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
@@ -2625,14 +2607,15 @@ private theorem floor_bound_of_guards {g x y : ForkedBeaconState preset}
     -- The slashing base covers the lesser of the effective balance and balance, plus the slack.
     (start : min (effectiveAt x i) (actualBalanceAt x i) +
       (effectiveAt x i - actualBalanceAt x i) ≤ base x i) :
-    -- The key's effective balance at `x` is at most that at `y`, its slack and the terms below.
+    -- The effective balance at `x` is at most the sum of that at `y`, the slack and these terms.
     effectiveAt x i ≤ effectiveAt y i + (effectiveAt x i - actualBalanceAt x i) +
       -- One term is the penalty and sync debits of the key over the events.
       (events.map (floorPenaltyDebit i)).sum +
       -- One term is the partial withdrawal debits of the key over the events.
       (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
-      -- One term is the initial slashing penalty of the base, if the key is slashed at `y`.
+      -- If the key ends slashed, one term is its larger balance at `x` over the least quotient.
       (if w.slashed then
+        -- Before Electra, that larger balance is capped at the maximum effective balance.
         (if x.fork < .pectra then min (max (effectiveAt x i) (actualBalanceAt x i))
           preset.MAX_EFFECTIVE_BALANCE.toNat else max (effectiveAt x i) (actualBalanceAt x i)) /
         minSlashingPenaltyQuotient preset (preElectraEpochs config x high) else 0) +
@@ -3638,7 +3621,7 @@ private theorem pre_segment_penalties_le
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch n.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high (ix x u) ≤ total.toNat)
-    -- The cohort's eligible stake is at most `T_plus + Y` at the states of `mid` before that epoch.
+    -- The cohort's eligible stake fits `T_plus + Y` at the states of `mid` before the epoch of `n`.
     (eligible : ∀ {z : ForkedBeaconState preset} (pre : Run config checks m z)
       (post : Run config checks z n), mid = pre.append post →
       (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat →

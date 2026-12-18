@@ -951,7 +951,7 @@ private theorem FloorTrace.run_of_le_cap_with_potential
           (∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
             (step : Step config checks m n) (post : Run config checks n y),
             (pre.snoc step).append post = tail → effectiveAt m i.toNat ≤ bound) →
-          -- The high-water mark is then at most the bound or the effective balance at `y`.
+          -- The high-water mark is at most the larger of the bound and `y`'s effective balance.
           last.high ≤ max bound (effectiveAt y i.toNat) ∧
             -- Any slash mark is at most the bound.
             ∀ h, last.slashedHigh = some h → h ≤ bound) ∧
@@ -1349,7 +1349,7 @@ theorem FloorTrace.run_of_le_cap_general_any_fork
           (∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
             (step : Step config checks m n) (post : Run config checks n y),
             (pre.snoc step).append post = tail → effectiveAt m i.toNat ≤ bound) →
-          -- The high-water mark is then at most the bound or the effective balance at `y`.
+          -- The high-water mark is at most the larger of the bound and `y`'s effective balance.
           last.high ≤ max bound (effectiveAt y i.toNat) ∧
             -- Any slash mark is at most the bound.
             ∀ h, last.slashedHigh = some h → h ≤ bound) ∧
@@ -1434,7 +1434,7 @@ theorem FloorTrace.run_of_le_cap_general
           (∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
             (step : Step config checks m n) (post : Run config checks n y),
             (pre.snoc step).append post = tail → effectiveAt m i.toNat ≤ bound) →
-          -- The high-water mark is then at most the bound or the effective balance at `y`.
+          -- The high-water mark is at most the larger of the bound and `y`'s effective balance.
           last.high ≤ max bound (effectiveAt y i.toNat) ∧
             -- Any slash mark is at most the bound.
             ∀ h, last.slashedHigh = some h → h ≤ bound) ∧
@@ -1647,7 +1647,7 @@ theorem FloorTrace.run_potential_floor_once_any_fork
           -- It scales the balance at `x`, capped at the key's largest effective balance, plus band.
           (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat +
             preset.downwardBand) ≤
-        -- The product is at most `ρd` times the balance at `y`, `D` and band, plus `ρn * slack`.
+        -- The product is at most `ρd * (b + D + band) + ρn * slack`, with `b` the balance at `y`.
         ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack := by
   have unslashed : v.slashed = false := by
     cases flag : v.slashed
@@ -1731,7 +1731,7 @@ theorem FloorTrace.run_potential_floor_once
           -- It scales the balance at `x`, capped at the key's largest effective balance, plus band.
           (min (actualBalanceAt x i.toNat) (maxEffectiveBalanceAtFork preset x.fork v).toNat +
             preset.downwardBand) ≤
-        -- The product is at most `ρd` times the balance at `y`, `D` and band, plus `ρn * slack`.
+        -- The product is at most `ρd * (b + D + band) + ρn * slack`, with `b` the balance at `y`.
         ρd * (actualBalanceAt y i.toNat + D + preset.downwardBand) + ρn * slack :=
   FloorTrace.run_potential_floor_once_any_fork shared tail genesis caps delay
     (registry_small_of_early early) route bands high
@@ -1790,7 +1790,7 @@ theorem FloorTrace.run_potential_floor_slash_any_fork
     -- Some `D` plus the pass penalties of `events` equals their penalty, sync and partial debits.
     ∃ D, D + (events.map (penaltyDebit i.toNat)).sum =
           (events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum ∧
-      -- The factor is `quotient - 1` times `ρd` less `ρn` per epoch from `x` to `y` and one more.
+      -- The factor is `quotient - 1` times `ρd` less `ρn` per epoch from `x` through `y` inclusive.
       (quotient - 1) * ((ρd - ρn * ((getCurrentEpoch y.state).toNat -
             (getCurrentEpoch x.state).toNat + 1)) *
           -- It scales the balance at `x`, capped at the key's largest effective balance, plus band.
@@ -1884,7 +1884,7 @@ theorem FloorTrace.run_potential_floor_slash
     -- Some `D` plus the pass penalties of `events` equals their penalty, sync and partial debits.
     ∃ D, D + (events.map (penaltyDebit i.toNat)).sum =
           (events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum ∧
-      -- The factor is `quotient - 1` times `ρd` less `ρn` per epoch from `x` to `y` and one more.
+      -- The factor is `quotient - 1` times `ρd` less `ρn` per epoch from `x` through `y` inclusive.
       (quotient - 1) * ((ρd - ρn * ((getCurrentEpoch y.state).toNat -
             (getCurrentEpoch x.state).toNat + 1)) *
           -- It scales the balance at `x`, capped at the key's largest effective balance, plus band.

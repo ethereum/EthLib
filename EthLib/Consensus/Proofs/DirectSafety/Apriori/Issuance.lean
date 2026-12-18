@@ -135,7 +135,7 @@ theorem issuance_certificate {I a T n perInc p q F G Y : Nat}
     (ratio : 2 * a ≤ 3 * T)
     -- The total is at most the ceiling `a`.
     (bounded : T ≤ a)
-    -- The rate `perInc`, times the square root of `T`, is at most `I` times the base reward factor.
+    -- The base reward per increment `perInc`, times `sqrt T`, is at most `I * BASE_REWARD_FACTOR`.
     (rate : perInc * T.sqrt ≤ I * preset.BASE_REWARD_FACTOR.toNat)
     -- `p` bounds the increments that set a flag over two epochs, which weigh at most `a`.
     (part : p * I ≤ a)
@@ -679,19 +679,7 @@ theorem passPenalties_le
           -- It is divided by the score bias times the inactivity penalty quotient of the fork.
           (config.INACTIVITY_SCORE_BIAS.toNat *
             (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
-  -- A missing source or target flag costs the base reward times its weight, over the denominator.
-  --
-  -- A missing target flag also costs the effective balance times the new score.
-  --
-  -- That penalty is divided by the score bias times the inactivity penalty quotient.
-  --
-  -- A missing head flag costs nothing, and the rewards only raise the balance.
-  --
-  -- Each block applies the sync committee penalties, which are not part of this pass.
-  --
-  -- Each key rounds down on its own.
-  --
-  -- The sum of those quotients is at most the quotient of the sum.
+  -- Each block applies the sync penalties; here a missing head flag and the rewards add no debit.
   rcases replayRewards_penalty_entries altair replayed with quiet |
     ⟨_, source, target, head, inactivity, _, sourceOk, targetOk, headOk,
       inactivityOk, entries⟩
@@ -716,6 +704,7 @@ theorem passPenalties_le
         weight j * maxScore / quotient := by
     intro j member
     have position := inside j member
+    -- A missing source or target flag costs the base reward times its weight, over the denominator.
     rcases penaltyEntries_le altair indexable active sourceOk targetOk headOk inactivityOk
       position with zero | ⟨base, eligible, baseOk, bound⟩
     · exact (entries j).trans ((Nat.le_of_eq zero).trans (Nat.zero_le _))
@@ -723,6 +712,7 @@ theorem passPenalties_le
         (by
           rw [toNat_toUInt64_of_indexable indexable position]
           exact Array.getElem?_eq_getElem position)
+      -- A missing target flag also costs the effective balance times the new score over `quotient`.
       have scoreLe : ((state.inactivityScores altair).data[j]?.map UInt64.toNat).getD 0 ≤
           maxScore := by
         rcases found : (state.inactivityScores altair).data[j]? with _ | score
@@ -740,6 +730,7 @@ theorem passPenalties_le
   change _ ≤ weights * factor * (∑ j ∈ S, weight j) / (denominator * root) +
     (∑ j ∈ S, weight j) * maxScore / quotient
   generalize hsum : ∑ j ∈ S, weight j = eligible at increments ⊢
+  -- Each key rounds down on its own, and the sum of quotients is at most the quotient of the sum.
   have rewardsPart : ∑ j ∈ S,
       weight j / increment * (increment * factor / root) * weights / denominator ≤
         weights * factor * eligible / (denominator * root) := by

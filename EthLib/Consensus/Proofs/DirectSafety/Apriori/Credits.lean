@@ -1091,10 +1091,10 @@ private theorem epoch_credits_generic {r s : ForkedBeaconState preset}
       (_per : getBaseRewardPerIncrement preset total = .ok perIncrement),
     -- The proposer credits, times `448`, are at most `54` base rewards for each increment.
     sourceCredits .rewards events * 448 ≤ 54 * perIncrement.toNat *
-      -- One sum takes the effective balances at `r` of the keys active at its previous epoch.
+      -- One term counts in increments the stake at `r` of the keys active at its previous epoch.
       ((∑ i ∈ (getActiveValidatorIndices r.state (getPreviousEpoch r.state)).toFinset,
           effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
-        -- The other takes those of the keys active at the current epoch of `r`.
+        -- The other counts that of the keys active at the current epoch of `r`.
         (∑ i ∈ (getActiveValidatorIndices r.state (getCurrentEpoch r.state)).toFinset,
           effectiveAt r i.toNat) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
       -- The sync credits, times `28`, are at most the issuance envelope of `total`.

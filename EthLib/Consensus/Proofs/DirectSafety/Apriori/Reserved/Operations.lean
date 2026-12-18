@@ -929,16 +929,8 @@ private theorem reserveCut_balance_hidden_append {x u v : ForkedBeaconState pres
     (reserve : ReserveCut x high u epoch suffix before) :
     -- It holds at `v` with the ownership `after`.
     ReserveCut x high v epoch suffix after := by
-  -- Each appended validator meets its clauses through the explicit obligations.
-  --
-  -- Indices below the old registry size keep their validators, so their clauses transport.
-  --
-  -- Such an index may grow without tokens if no clause that reads a balance can see its validator.
-  --
-  -- That is, the validator is not funding-relevant and never supported again.
-  --
-  -- It is also not waiting to activate.
   obtain ⟨added, registry⟩ := registry
+  -- Indices below the old registry size keep their validators, so their clauses transport.
   have lookup : ∀ i, i < u.state.validators.data.size →
       v.state.validators.data[i]? = u.state.validators.data[i]? := by
     intro i inside
@@ -955,6 +947,7 @@ private theorem reserveCut_balance_hidden_append {x u v : ForkedBeaconState pres
       v.state.validators.data[i]? = some w → ¬ NewReference x i := by
     intro i w outside found reference
     simp [NewReference, appendedFresh i w (Nat.le_of_not_lt outside) found] at reference
+  -- An old index may grow without tokens if no clause that reads a balance can see its validator.
   have capped : ∀ i validator, actualBalanceAt v i ≤ actualBalanceAt u i + growth i →
       min (actualBalanceAt v i) (maxEffectiveBalanceAtFork preset v.fork validator).toNat ≤
       min (actualBalanceAt u i) (maxEffectiveBalanceAtFork preset u.fork validator).toNat +
@@ -962,8 +955,10 @@ private theorem reserveCut_balance_hidden_append {x u v : ForkedBeaconState pres
     intro i validator increase
     rw [fork]
     omega
+  -- Such a hidden validator is not funding-relevant, never supported again, nor pending activation.
   obtain ⟨_, wasRetired, wasOriginal, reference, scheduled, pending, due, idle,
     activePending, endpoint⟩ := reserve
+  -- Each appended validator meets its clauses through the explicit obligations.
   refine ⟨valid, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i member validator found
     by_cases inside : i < u.state.validators.data.size
@@ -1271,10 +1266,6 @@ private theorem reserveCut_credit_hidden_append {x : ForkedBeaconState preset}
     (reserve : ReserveCut x high e.before epoch suffix before) :
     -- The reserve cut holds after the event with the minted tokens.
     ReserveCut x high e.after epoch suffix (creditOwnership position e before) := by
-  -- A deposit to a validator already withdrawable at the start epoch mints nothing.
-  --
-  -- That deposit is the exception to the tokens that cover the minted units.
-  --
   -- Tokens cover the minted units: one per unit of balance growth.
   have heldGrowth : ∀ i, (held before i).card + eventCreditUnits e i ≤
       (held (creditOwnership position e before) i).card := by
@@ -1302,6 +1293,7 @@ private theorem reserveCut_credit_hidden_append {x : ForkedBeaconState preset}
           ¬ (epoch < w.activationEpoch ∧ epoch < w.exitEpoch) := by
     intro i
     simp only [eventCreditUnits]
+    -- The exception is a deposit to a target withdrawable at the start epoch, which mints nothing.
     split_ifs with due
     · by_cases grew : actualBalanceAt e.before i < actualBalanceAt e.after i
       · exact Or.inr (dueHidden i due.1 due.2 grew)
@@ -1366,7 +1358,7 @@ theorem reserveCut_credit_non_deposit {x : ForkedBeaconState preset}
     (matched : e.after.state.validators.data.size = e.after.state.balances.data.size)
     -- No credit token of this event position is issued yet.
     (fresh : ∀ i unit, TokenOrigin.credit position i unit ∉ before.issued)
-    -- The credit mints one token per unit of balance growth, as an owned credit.
+    -- Minting the credit tokens is an owned credit, with none for a withdrawable deposit target.
     (credit : OwnedCredit position e before (creditOwnership position e before))
     -- The reserve cut holds before the event with the ownership `before`.
     (reserve : ReserveCut x high e.before epoch suffix before) :
@@ -1459,7 +1451,7 @@ private theorem reservedEvent_credit_non_deposit {x : ForkedBeaconState preset}
     (matched : e.after.state.validators.data.size = e.after.state.balances.data.size)
     -- No credit token of this event position is issued yet.
     (fresh : ∀ i unit, TokenOrigin.credit eventPosition i unit ∉ before.issued)
-    -- The credit mints one token per unit of balance growth, as an owned credit.
+    -- Minting the credit tokens is an owned credit, with none for a withdrawable deposit target.
     (credit : OwnedCredit eventPosition e before (creditOwnership eventPosition e before))
     -- Before the event the reserve cut holds at its epoch, for the queue and `before`.
     (reserve : ReserveCut x high e.before (getCurrentEpoch e.before.state)
@@ -2404,24 +2396,16 @@ private theorem endpointCover_credit {x : ForkedBeaconState preset} {e : Balance
       v.exitEpoch < getCurrentEpoch e.before.state)
     -- No credit token of this event position is issued yet.
     (fresh : ∀ i unit, TokenOrigin.credit position i unit ∉ before.issued)
-    -- The credit mints one token per unit of balance growth, as an owned credit.
+    -- Minting the credit tokens is an owned credit, with none for a withdrawable deposit target.
     (credit : OwnedCredit position e before (creditOwnership position e before))
     -- The endpoint cover holds before the event.
     (cover : EndpointCoverAll x e.before before) :
     -- It holds after the event with the minted tokens.
     EndpointCoverAll x e.after (creditOwnership position e before) := by
-  -- A deposit to a validator already withdrawable mints nothing.
-  --
-  -- It is the exception to every grown validator minting its growth at the endpoint.
-  --
-  -- The exit hypothesis shows that this validator has exited, so it is not covered.
-  --
-  -- Every grown validator mints its growth at the endpoint.
-  --
-  -- An appended validator had no balance before, so its whole balance is minted.
   obtain ⟨added, registry⟩ := registry
   intro i w found clean notExited current
   have inside : i < e.after.state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
+  -- Every grown validator mints its growth at the endpoint, except a withdrawable deposit target.
   have tokens := creditOwnership_endpoint fresh credit inside
   have capped := Nat.min_le_left (actualBalanceAt e.after i)
     (maxEffectiveBalanceAtFork preset e.after.fork w).toNat
@@ -2437,6 +2421,7 @@ private theorem endpointCover_credit {x : ForkedBeaconState preset} {e : Balance
       split_ifs with due
       · have flag := due.2
         simp only [foundBefore, Option.map_some, Option.getD_some, decide_eq_true_eq] at flag
+        -- The exit hypothesis shows that this validator has exited, so it is not covered.
         have exited := dueExited due.1 i w foundBefore flag
         exact absurd currentBefore (UInt64.not_le.mpr exited)
       · omega
@@ -2504,7 +2489,7 @@ theorem endpointCover_nonDeposit {x : ForkedBeaconState preset}
     (matchedBefore : BalancesMatch e.before.state)
     -- No credit token of this event position is issued yet.
     (fresh : ∀ i unit, TokenOrigin.credit position i unit ∉ before.issued)
-    -- The credit mints one token per unit of balance growth, as an owned credit.
+    -- Minting the credit tokens is an owned credit, with none for a withdrawable deposit target.
     (credit : OwnedCredit position e before (creditOwnership position e before))
     -- The endpoint cover holds before the event.
     (cover : EndpointCoverAll x e.before before) :
@@ -2591,11 +2576,11 @@ private theorem endpointCover_transfer {x u v : ForkedBeaconState preset} {posit
 
 /-- A step from `u` to `v` keeps the endpoint cover under two conditions. -/
 theorem endpointCover_mono {x u v : ForkedBeaconState preset} {before after : Ownership}
-    -- Take an unslashed validator `w` of `v`, not exited at the window start nor at `v`.
+    -- Take an unslashed `w` of `v` exiting after the epoch of `x` and no earlier than that of `v`.
     (lookup : ∀ (i : Nat) (w : Validator), v.state.validators.data[i]? = some w →
       w.slashed = false → getCurrentEpoch x.state < w.exitEpoch →
       getCurrentEpoch v.state ≤ w.exitEpoch → ∃ w₀,
-        -- At `u` the key holds an unslashed `w₀`, not exited at the window start nor at `u`.
+        -- At `u` it is an unslashed `w₀`, exiting after the epoch of `x`, no earlier than `u`'s.
         u.state.validators.data[i]? = some w₀ ∧ w₀.slashed = false ∧
         getCurrentEpoch x.state < w₀.exitEpoch ∧ getCurrentEpoch u.state ≤ w₀.exitEpoch ∧
         -- The two validators have the same public key.
@@ -2610,17 +2595,12 @@ theorem endpointCover_mono {x u v : ForkedBeaconState preset} {before after : Ow
     (cover : EndpointCoverAll x u before) :
     -- It holds at `v` for `after`.
     EndpointCoverAll x v after := by
-  -- An ownership frame alone does not give the endpoint hypothesis.
-  --
-  -- It may erase an owner or drop an endpoint token.
-  --
-  -- So each frame of the history must supply it.
-  --
   intro i w found clean notExited current
   obtain ⟨w₀, foundU, clean₀, notExited₀, current₀, key, capped⟩ :=
     lookup i w found clean notExited current
   have was := cover i w₀ foundU clean₀ notExited₀ current₀
   rw [key] at was
+  -- A frame may erase an owner or drop an endpoint token, so the history supplies this hypothesis.
   have kept := endpointKept i
   omega
 
@@ -2698,7 +2678,7 @@ private theorem processPendingDeposits_reserve_covers {fork : Fork}
     (fresh : ∀ i unit, TokenOrigin.credit position i unit ∉ before.issued)
     -- The reserve cut holds at `s` with the ownership `before`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) suffix before) :
-    -- The event is a deposit credit from `s` to `t`, with the consumed deposits and debit limit 0.
+    -- The event is a deposit from `s` to `t`, credit limit the consumed deposits, debit limit `0`.
     let event : BalanceEvent preset :=
       ⟨.deposits, ⟨fork, s⟩, ⟨fork, t⟩, consumedDeposits s t electra, 0⟩
     -- The reserve cut holds at `t` with the minted credit.
@@ -4127,9 +4107,6 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
     -- The reserve cut holds at `v` for the current epoch of `u`, `suffix` and `o`.
     ReserveCut x high ⟨fork, v⟩ (getCurrentEpoch u) suffix o := by
   -- The step may assign an activation, an exit and a withdrawable epoch, or set a slashed flag.
-  --
-  -- Besides the kept entries, the hypotheses are what the registry updates need for the cut.
-  --
   have far : ∀ e : Epoch, e ≤ FAR_FUTURE_EPOCH := fun e => by
     rw [UInt64.le_iff_toNat_le]
     have := e.toNat_lt
@@ -4146,6 +4123,7 @@ theorem reserveCut_of_kept {x : ForkedBeaconState preset} {high : Nat} {fork : F
           (getCurrentEpoch u < w₀.withdrawableEpoch ∧
             getCurrentEpoch u < w.withdrawableEpoch)) := by
     intro i w found
+    -- Besides the kept entries, the hypotheses are what the registry updates need for the cut.
     obtain ⟨w₀, foundU, key, effective, credentials, slashed, life⟩ := kept i w found
     exact ⟨w₀, foundU, key, effective, credentials, slashed, life,
       withdrawable i w₀ w foundU found⟩
@@ -4320,26 +4298,19 @@ private theorem reserveCut_registry {x : ForkedBeaconState preset} {high : Nat} 
     -- The reserve cut holds at `v` for the current epoch of `u`, `suffix` and `o`.
     ReserveCut x high ⟨fork, v⟩ (getCurrentEpoch u) suffix o := by
   -- The updates may assign an activation, an exit and a withdrawable epoch.
-  --
-  -- A retired key or a key active at the start was already activated.
-  --
-  -- So an assigned activation cannot make it supported later.
-  --
-  -- With activity unchanged, support at the demand epoch and the one before it is unchanged.
-  --
-  -- The updates keep the balances.
-  --
-  -- They keep each validator's key, effective balance, credentials and slashed flag.
-  --
-  -- So every clause transports once its guard does.
-  --
-  -- An assigned exit keeps its withdrawable epoch.
-  apply reserveCut_of_kept retiredActivated startActivated activity
+  apply reserveCut_of_kept
+    -- A retired key or one active at the start was activated, so no new activation supports it.
+    retiredActivated startActivated
+    -- With activity unchanged, support at the demand epoch and the one before it is unchanged.
+    activity
+    -- The updates keep each validator's key, effective balance, credentials and slashed flag.
     (registryKept_of_lookup (processRegistryUpdates_lookup ok)) ?_
+    -- The updates keep the balances, so every clause transports once its guard does.
     (processRegistryUpdates_balances ok) reserve
   intro i w₀ w foundU found
   by_cases assigned : w₀.exitEpoch = FAR_FUTURE_EPOCH
   · exact ejected i w₀ w foundU assigned found
+  -- An assigned exit keeps its withdrawable epoch.
   · obtain ⟨w', found', exact⟩ :=
       processRegistryUpdates_withdrawableEpoch_of_assigned electra ok i w₀ foundU assigned
     rw [found] at found'
@@ -4795,22 +4766,16 @@ private theorem endpointCover_queueConsolidation {x : ForkedBeaconState preset} 
     (cover : EndpointCoverAll x ⟨fork, u⟩ o) :
     -- It holds at `v` for `o`.
     EndpointCoverAll x ⟨fork, v⟩ o := by
-  -- Only the source changes: the step sets its exit epoch, which was the far future.
-  --
-  -- Its key, credentials, slashed flag and balance stay.
-  --
-  -- A source covered after the step was covered before it.
-  --
-  -- That holds since every epoch is at most the far future.
-  --
-  -- No balance changes.
   have slot := (frame_queueConsolidation found ok).slot
   have epoch : getCurrentEpoch v = getCurrentEpoch u := by simp only [getCurrentEpoch, slot]
+  -- Only the source changes: the step sets its exit epoch, which was the far future.
   obtain ⟨run, rfl⟩ := queueConsolidation_steps ok
+  -- The source keeps its key, credentials and slashed flag, and no balance changes.
   obtain ⟨-, -, balances⟩ := computeConsolidationEpochAndUpdateChurn_earliest run.churned
   obtain ⟨inside, written⟩ := setValidator_ok run.writtenOk
   unfold ConsolidationRun.result
   rw [written]
+  -- A source covered after the step was covered before, as every epoch is at most the far future.
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   apply endpointCover_mono (u := ⟨fork, u⟩) ?_ (fun _ => Nat.le_refl _) cover
   intro i w foundV clean notExited current
@@ -4920,14 +4885,10 @@ theorem endpointCover_pendingTransfer {x : ForkedBeaconState preset} {fork : For
     (cover : EndpointCoverAll x ⟨fork, u⟩ before) :
     -- It holds at `t` for `after`.
     EndpointCoverAll x ⟨fork, t⟩ after := by
-  -- A source that can withdraw by the next epoch exited before the current one, so it is uncovered.
-  --
-  -- The paid step keeps the registry and the slot.
-  --
-  -- It gives the target at most the amount, and raises no other balance.
   have foundU := getValidator_eq_ok_iff.mp found
   have apartNat : c.sourceIndex.toNat ≠ c.targetIndex.toNat :=
     fun same => apart (UInt64.toNat_inj.mp same)
+  -- The paid step keeps the registry and the slot, and credits only the target, the amount at most.
   obtain ⟨validators, slot, target, others⟩ := pendingTransfer_balances debited credited apartNat
   refine endpointCover_transfer (u := ⟨fork, u⟩) transfer apartNat rfl
     (congrArg (·.data) validators) (by simp only [getCurrentEpoch, slot]) target others ?_ cover
@@ -4935,6 +4896,7 @@ theorem endpointCover_pendingTransfer {x : ForkedBeaconState preset} {fork : For
   change u.validators.data[c.sourceIndex.toNat]? = some v at foundV
   rw [foundU] at foundV
   cases foundV
+  -- A source that can withdraw by the next epoch exited before the current one, so it is uncovered.
   exact consolidation_sourceGone twoSlots nextOk (exits w (Array.mem_of_getElem? foundU))
     (delay _ w foundU) due covered
 
