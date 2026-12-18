@@ -5204,6 +5204,7 @@ Not yet released.
   Each hypothesis `codeAt block target = .ok code` becomes `(TransactionState.ofBlock block).getAccountCode target = .ok code`, and each `accountCode evm address` becomes `(evm.state.getAccountCode address).mapError EvmError.state`.
   `Evm.aborts_of_accountCode`, `Evm.extcodesizeStep_of_accountCode`, `Evm.extcodecopyStep_of_accountCode` and `Evm.Logic.Tracks.accountCode` become `Evm.aborts_of_getAccountCode`, `Evm.extcodesizeStep_of_getAccountCode`, `Evm.extcodecopyStep_of_getAccountCode` and `Evm.Logic.Tracks.getAccountCode`.
   No definition computes anything new.
+
 - In Lean, a block body observer now runs the frames of this specification by construction ([#6724](https://github.com/ethereum/EthLib/pull/6724)).
   `BodyObserver` (`Execution/Blocks/SystemCall/Observer.lean`) took any run of a system call and of a transaction, and nothing checked that they were the runs of this specification.
   It now holds two observers of the events of the frames: `observeSystemCall` and `observeTransaction`.
