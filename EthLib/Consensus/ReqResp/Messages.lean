@@ -138,7 +138,7 @@ def ReqRespProtocol.versions (fork : Fork) : ReqRespProtocol → List Nat
 def protocolIds (fork : Fork) : List ProtocolId :=
   -- Each protocol in the order of the list, with each version of the fork, oldest first.
   ReqRespProtocol.all.flatMap fun protocol =>
-    (protocol.versions fork).map fun version => ⟨protocol, version⟩
+    (protocol.versions fork).map fun version => { protocol, version }
 
 /-- The protocol and the version that an ID names, if it names one.
 
@@ -157,7 +157,7 @@ def ProtocolId.parse? (text : String) : Option ProtocolId := do
   -- It is below `2^64`, a bound of EthLib.
   let version ← Networking.Gossip.parseSubnetId (body.drop (protocol.name.length + 1))
   -- The version is positive.
-  if version = 0 then none else some ⟨protocol, version.toNat⟩
+  if version = 0 then none else some { protocol, version := version.toNat }
 
 /-- The status of a node, which each peer sends when it connects; Fulu adds a field. -/
 structure Status (fork : Fork) where
@@ -180,7 +180,13 @@ instance {fork : Fork} : SszType (Status fork) :=
       sinceNames .fusaka fork ["earliest_available_slot"])
     (fun s => (s.forkDigest, s.finalizedRoot, s.finalizedEpoch, s.headRoot, s.headSlot,
       s.earliestAvailableSlot))
-    (fun (d, fr, fe, hr, hs, e) => ⟨d, fr, fe, hr, hs, e⟩)
+    (fun (d, fr, fe, hr, hs, e) =>
+      { forkDigest := d
+        finalizedRoot := fr
+        finalizedEpoch := fe
+        headRoot := hr
+        headSlot := hs
+        earliestAvailableSlot := e })
 
 /-- The fork whose status a version of the status protocol carries. -/
 def statusForkOfVersion : Nat → Option Fork
@@ -205,7 +211,7 @@ instance {config : Config} {fork : Fork} : SszType (MetaData config fork) :=
     (["seq_number", "attnets"] ++ sinceNames .altair fork ["syncnets"] ++
       sinceNames .fusaka fork ["custody_group_count"])
     (fun m => (m.seqNumber, m.attnets, m.syncnets, m.custodyGroupCount))
-    (fun (s, a, y, c) => ⟨s, a, y, c⟩)
+    (fun (s, a, y, c) => { seqNumber := s, attnets := a, syncnets := y, custodyGroupCount := c })
 
 /-- The fork whose metadata a version of the metadata protocol carries. -/
 def metadataForkOfVersion : Nat → Option Fork
@@ -275,7 +281,7 @@ structure BeaconBlocksByRangeRequest where
 
 instance : SszType BeaconBlocksByRangeRequest :=
   .container ["start_slot", "count", "step"] (fun r => (r.startSlot, r.count, r.step))
-    (fun (s, c, t) => ⟨s, c, t⟩)
+    (fun (s, c, t) => { startSlot := s, count := c, step := t })
 
 /-- The most blocks in one request: Deneb lowers the limit. -/
 def Config.maxRequestBlocks (config : Config) (fork : Fork) : UInt64 :=
@@ -296,7 +302,7 @@ structure LightClientUpdatesByRangeRequest where
 
 instance : SszType LightClientUpdatesByRangeRequest :=
   .container ["start_period", "count"] (fun r => (r.startPeriod, r.count))
-    (fun (s, c) => ⟨s, c⟩)
+    (fun (s, c) => { startPeriod := s, count := c })
 
 /-- The most light client updates that a request of a count of periods allows.
 
@@ -314,7 +320,8 @@ structure BlobSidecarsByRangeRequest where
   deriving DecidableEq, Repr
 
 instance : SszType BlobSidecarsByRangeRequest :=
-  .container ["start_slot", "count"] (fun r => (r.startSlot, r.count)) (fun (s, c) => ⟨s, c⟩)
+  .container ["start_slot", "count"] (fun r => (r.startSlot, r.count))
+    (fun (s, c) => { startSlot := s, count := c })
 
 /-- A request for blob sidecars by the root of their block and their index.
 
@@ -334,7 +341,7 @@ structure DataColumnSidecarsByRangeRequest (preset : Preset) where
 
 instance {preset : Preset} : SszType (DataColumnSidecarsByRangeRequest preset) :=
   .container ["start_slot", "count", "columns"] (fun r => (r.startSlot, r.count, r.columns))
-    (fun (s, c, l) => ⟨s, c, l⟩)
+    (fun (s, c, l) => { startSlot := s, count := c, columns := l })
 
 /-- A request for the sidecars of some columns of some blocks, each block named by its root. -/
 abbrev DataColumnSidecarsByRootRequest (preset : Preset) (config : Config) :=
@@ -349,7 +356,8 @@ structure BeaconBlocksByHeadRequest where
   deriving DecidableEq, Repr
 
 instance : SszType BeaconBlocksByHeadRequest :=
-  .container ["beacon_root", "count"] (fun r => (r.beaconRoot, r.count)) (fun (b, c) => ⟨b, c⟩)
+  .container ["beacon_root", "count"] (fun r => (r.beaconRoot, r.count))
+    (fun (b, c) => { beaconRoot := b, count := c })
 
 /-- From Gloas: a request for the payload envelopes of the blocks in a range of slots. -/
 structure ExecutionPayloadEnvelopesByRangeRequest where
@@ -360,7 +368,8 @@ structure ExecutionPayloadEnvelopesByRangeRequest where
   deriving DecidableEq, Repr
 
 instance : SszType ExecutionPayloadEnvelopesByRangeRequest :=
-  .container ["start_slot", "count"] (fun r => (r.startSlot, r.count)) (fun (s, c) => ⟨s, c⟩)
+  .container ["start_slot", "count"] (fun r => (r.startSlot, r.count))
+    (fun (s, c) => { startSlot := s, count := c })
 
 /-- From Gloas: a request for payload envelopes by the roots of their blocks. -/
 abbrev ExecutionPayloadEnvelopesByRootRequest (config : Config) :=

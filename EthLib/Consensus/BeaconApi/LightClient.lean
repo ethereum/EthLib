@@ -68,7 +68,8 @@ def bootstrapFor (config : Config) (store : Store preset fork) (root : Root) :
       -- It reads only the message of the block, so the signature is left at zero.
       --
       -- The source: a bootstrap that cannot be produced gives code 404.
-      (createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩).mapError
+      (createLightClientBootstrap config state
+          { message := block, signature := Vector.replicate 96 0 }).mapError
         fun _ => noBootstrap root
   -- A block or a post state that the store lacks gives code 404 too.
   | _, _ => .error (noBootstrap root)
@@ -315,7 +316,7 @@ def latestUpdateEvent {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
     -- The source shows, by example only, the view under a data key beside a version.
     --
     -- EthLib's choice: the answer of the endpoint of that view, with the version of its fork.
-    else return some ⟨topic, (← answer (some latest.2)).toJson⟩
+    else return some { topic, data := (← answer (some latest.2)).toJson }
 
 /-- The finality update event of a change of the latest update that the node knows, if any.
 

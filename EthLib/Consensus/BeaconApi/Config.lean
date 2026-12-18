@@ -323,7 +323,7 @@ structure DepositContract where
 
 instance : SszType DepositContract :=
   .container ["chain_id", "address"] (fun d => (d.chainId, d.address))
-    (fun (chainId, address) => ⟨chainId, address⟩)
+    (fun (chainId, address) => { chainId, address })
 
 instance : ApiSpelling DepositContract := .unmarked
 
@@ -346,7 +346,7 @@ instance : SszType GenesisInfo :=
   .container ["genesis_time", "genesis_validators_root", "genesis_fork_version"]
     (fun g => (g.genesisTime, g.genesisValidatorsRoot, g.genesisForkVersion))
     (fun (genesisTime, genesisValidatorsRoot, genesisForkVersion) =>
-      ⟨genesisTime, genesisValidatorsRoot, genesisForkVersion⟩)
+      { genesisTime, genesisValidatorsRoot, genesisForkVersion })
 
 instance : ApiSpelling GenesisInfo := .unmarked
 

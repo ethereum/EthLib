@@ -120,7 +120,7 @@ instance {preset : Preset} {fork : Fork} : SszType (LightClientHeader preset for
   .container (names fork)
     (fun h => (h.beacon, h.execution, h.executionBlockHash, h.executionBranch))
     (fun (beacon, execution, executionBlockHash, executionBranch) =>
-      ⟨beacon, execution, executionBlockHash, executionBranch⟩)
+      { beacon, execution, executionBlockHash, executionBranch })
 
 end LightClientHeader
 
@@ -137,7 +137,7 @@ instance {preset : Preset} {fork : Fork} : SszType (LightClientBootstrap preset 
   .container ["header", "current_sync_committee", "current_sync_committee_branch"]
     (fun b => (b.header, b.currentSyncCommittee, b.currentSyncCommitteeBranch))
     (fun (header, currentSyncCommittee, currentSyncCommitteeBranch) =>
-      ⟨header, currentSyncCommittee, currentSyncCommitteeBranch⟩)
+      { header, currentSyncCommittee, currentSyncCommitteeBranch })
 
 /-- A header signed by the sync committee, with what its state proves.
 
@@ -167,8 +167,13 @@ instance {preset : Preset} {fork : Fork} : SszType (LightClientUpdate preset for
       u.finalizedHeader, u.finalityBranch, u.syncAggregate, u.signatureSlot))
     (fun (attestedHeader, nextSyncCommittee, nextSyncCommitteeBranch, finalizedHeader,
         finalityBranch, syncAggregate, signatureSlot) =>
-      ⟨attestedHeader, nextSyncCommittee, nextSyncCommitteeBranch, finalizedHeader,
-        finalityBranch, syncAggregate, signatureSlot⟩)
+      { attestedHeader
+        nextSyncCommittee
+        nextSyncCommitteeBranch
+        finalizedHeader
+        finalityBranch
+        syncAggregate
+        signatureSlot })
 
 /-- An update that carries only the finality proof. -/
 structure LightClientFinalityUpdate (preset : Preset) (fork : Fork) where
@@ -190,7 +195,7 @@ instance {preset : Preset} {fork : Fork} : SszType (LightClientFinalityUpdate pr
     (fun u => (u.attestedHeader, u.finalizedHeader, u.finalityBranch, u.syncAggregate,
       u.signatureSlot))
     (fun (attestedHeader, finalizedHeader, finalityBranch, syncAggregate, signatureSlot) =>
-      ⟨attestedHeader, finalizedHeader, finalityBranch, syncAggregate, signatureSlot⟩)
+      { attestedHeader, finalizedHeader, finalityBranch, syncAggregate, signatureSlot })
 
 /-- An update that carries only the signed header. -/
 structure LightClientOptimisticUpdate (preset : Preset) (fork : Fork) where
@@ -206,7 +211,7 @@ instance {preset : Preset} {fork : Fork} : SszType (LightClientOptimisticUpdate 
   .container ["attested_header", "sync_aggregate", "signature_slot"]
     (fun u => (u.attestedHeader, u.syncAggregate, u.signatureSlot))
     (fun (attestedHeader, syncAggregate, signatureSlot) =>
-      ⟨attestedHeader, syncAggregate, signatureSlot⟩)
+      { attestedHeader, syncAggregate, signatureSlot })
 
 /-- What a light client keeps between updates. -/
 structure LightClientStore (preset : Preset) (fork : Fork) where

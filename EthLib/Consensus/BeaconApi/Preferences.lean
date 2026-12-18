@@ -66,7 +66,7 @@ def submitBuilderPreferences (preset : Preset) (fork : Fork) (answer : BuilderAn
     --
     -- EthLib's choice: the formula for both, and code 400 with no index over it.
     if maxBuilderPreferencesEntries preset < entries.length then
-      .error ⟨400, "too many builder preferences entries", none⟩
+      .error { code := 400, message := "too many builder preferences entries", stacktraces := none }
     -- The source: each entry is sent on its own, even when another fails.
     --
     -- It answers code 200 when every builder accepted, else code 400 with the failed entries.
@@ -74,7 +74,7 @@ def submitBuilderPreferences (preset : Preset) (fork : Fork) (answer : BuilderAn
   -- The source names no error for an earlier fork.
   --
   -- EthLib's choice: code 400.
-  else .error ⟨400, "builder preferences start at Gloas", none⟩
+  else .error { code := 400, message := "builder preferences start at Gloas", stacktraces := none }
 
 /-! ## Proposer preferences -/
 
@@ -115,6 +115,6 @@ def proposerPreferencesResponse (fork : Fork) (known : List SignedProposerPrefer
   -- The source names no error for an earlier fork.
   --
   -- EthLib's choice: code 400.
-  else .error ⟨400, "proposer preferences start at Gloas", none⟩
+  else .error { code := 400, message := "proposer preferences start at Gloas", stacktraces := none }
 
 end EthLib.Consensus.BeaconApi

@@ -58,7 +58,7 @@ def set (setting : Setting α) (state : KeyState) (pubkey : BLSPubkey) (value : 
 /-- The response with HTTP 404 for a key that the client does not manage. -/
 def notManaged : Response :=
   -- The source: HTTP 404 means that the key was not found on the server.
-  ⟨404, errorResponseJson ⟨"The key was not found on the server"⟩⟩
+  { status := 404, body := errorResponseJson ⟨"The key was not found on the server"⟩ }
 
 /-- The state after a delete, which removes the mapping of a key that the client manages. -/
 def delete (setting : Setting α) (state : KeyState) (pubkey : BLSPubkey) :
@@ -93,7 +93,7 @@ def graffitiSetting : Setting String where
 /-- The answer of a get with HTTP 200, whose data is the given JSON. -/
 def dataResponse (data : Json) : Response :=
   -- The response schema of each get: the value under data.
-  ⟨200, Json.mkObj [("data", data)]⟩
+  { status := 200, body := Json.mkObj [("data", data)] }
 
 /-- The calls on one setting at the path of a key: a get, a set and a delete.
 
@@ -130,14 +130,14 @@ def SettingCalls.handle {α : Type} (calls : SettingCalls α) (config : ClientCo
       -- A value that the source forbids gets HTTP 400, with the message of the check.
       | some message => (badRequest message, state)
       -- The source: a set answers HTTP 202, with no body.
-      | none => (⟨202, .null⟩, calls.setting.set state pubkey value)
+      | none => ({ status := 202, body := .null }, calls.setting.set state pubkey value)
   -- The source: a delete answers HTTP 204, with no body.
   | "DELETE" =>
     match calls.setting.delete state pubkey with
-    | .ok state => (⟨204, .null⟩, state)
+    | .ok state => ({ status := 204, body := .null }, state)
     | .error response => (response, state)
   -- EthLib's choice: any other method on the path gets HTTP 404.
-  | _ => (⟨404, errorResponseJson ⟨"Path not found"⟩⟩, state)
+  | _ => ({ status := 404, body := errorResponseJson ⟨"Path not found"⟩ }, state)
 
 /-- The calls on the fee recipient, which refuse the zero address. -/
 def feeRecipientCalls : SettingCalls ExecutionAddress where
@@ -152,7 +152,8 @@ def feeRecipientCalls : SettingCalls ExecutionAddress where
       some "Cannot specify the 0x00 fee recipient address through the API"
     else none
   -- The response schema: the key and its address.
-  answer _ pubkey address := dataResponse (feeRecipientJson ⟨some pubkey, address⟩)
+  answer _ pubkey address :=
+    dataResponse (feeRecipientJson { pubkey := some pubkey, ethaddress := address })
 
 /-- The calls on the gas limit. -/
 def gasLimitCalls : SettingCalls UInt64 where
@@ -162,7 +163,7 @@ def gasLimitCalls : SettingCalls UInt64 where
   -- The source lets a client refuse when no external builder is configured; EthLib refuses none.
   refuse _ := none
   -- The response schema: the key and its gas limit.
-  answer _ pubkey limit := dataResponse (gasLimitJson ⟨some pubkey, limit⟩)
+  answer _ pubkey limit := dataResponse (gasLimitJson { pubkey := some pubkey, gasLimit := limit })
 
 /-- The calls on the graffiti. -/
 def graffitiCalls : SettingCalls String where
@@ -197,7 +198,8 @@ def builderConfigGet (config : ClientConfig) (value : BuilderConfigSetting) : Re
   -- The source: the configuration in effect for the key, with omitted values resolved.
   | .ok resolved => dataResponse (resolvedBuilderConfigJson resolved)
   -- EthLib's choice: a fault of the configuration of the client is an internal error.
-  | .error _ => ⟨500, errorResponseJson ⟨"the builder configuration does not resolve"⟩⟩
+  | .error _ =>
+    { status := 500, body := errorResponseJson ⟨"the builder configuration does not resolve"⟩ }
 
 /-- The calls on the builder configuration of a key. -/
 def builderConfigCalls : SettingCalls BuilderConfigSetting where

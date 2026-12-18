@@ -65,7 +65,9 @@ def storeRead {preset : Preset} {fork : Fork} (config : Config) (store : Store p
       let leaves ← viableLeaves config store
       let tally := store.justifiedTally
       some <$> leaves.mapM fun leaf => do
-        return ⟨leaf.root, ← store.getWeight config tally leaf, leaf.payloadStatus.code⟩
+        return { root := leaf.root
+                 weight := ← store.getWeight config tally leaf
+                 payloadStatus := leaf.payloadStatus.code }
     else pure none
   let votes ← match read.root with
     | none => pure (none, none)
@@ -76,7 +78,7 @@ def storeRead {preset : Preset} {fork : Fork} (config : Config) (store : Store p
         pure (some timeliness.toList, some availability.toList)
       else throw (.forkNotYetSpecified fork)
   return {
-    head := ⟨headBlock.slot, head.root, head.payloadStatus.code⟩
+    head := { slot := headBlock.slot, root := head.root, payloadStatus := head.payloadStatus.code }
     timeMs := store.timeMs
     genesisTimeMs := store.genesisTimeMs
     justifiedCheckpoint := .of store.justifiedCheckpoint

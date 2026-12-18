@@ -105,8 +105,11 @@ def LightClientHeader.toGloas (config : Config) {post : Fork} (gloas : .glamster
     do
     let branch ← branchVector _ (normalizeMerkleBranch
       (proof ++ (header.executionBranch (by decide)).toList) EXECUTION_BLOCK_HASH_GINDEX_GLOAS)
-    return ⟨header.beacon, fun during => absurd gloas (Nat.not_le_of_lt during.2),
-      fun _ => execution.blockHash, fun _ => branch⟩
+    return {
+      beacon := header.beacon
+      execution := fun during => absurd gloas (Nat.not_le_of_lt during.2)
+      executionBlockHash := fun _ => execution.blockHash
+      executionBranch := fun _ => branch }
   -- For `DENEB_FORK_EPOCH ≤ e`, the proof is at generalized index 44 of the execution header.
   if config.DENEB_FORK_EPOCH ≤ epoch then
     withProof (← liftRoot (computeMerkleProof execution (payloadHeaderBlockHashGindex .pectra)))
@@ -118,8 +121,11 @@ def LightClientHeader.toGloas (config : Config) {post : Fork} (gloas : .glamster
       (payloadHeaderBlockHashGindex .shapella)))
   else
     -- For `e < CAPELLA_FORK_EPOCH`, the block hash and every node of the branch are zero.
-    return ⟨header.beacon, fun during => absurd gloas (Nat.not_le_of_lt during.2),
-      fun _ => ZERO_HASH, fun _ => Vector.replicate _ ZERO_HASH⟩
+    return {
+      beacon := header.beacon
+      execution := fun during => absurd gloas (Nat.not_le_of_lt during.2)
+      executionBlockHash := fun _ => ZERO_HASH
+      executionBranch := fun _ => Vector.replicate _ ZERO_HASH }
 
 /-- A light client header of a later fork, with the beacon header of an earlier one. -/
 def LightClientHeader.upgrade (config : Config) {pre : Fork} (post : Fork) (later : pre ≤ post)

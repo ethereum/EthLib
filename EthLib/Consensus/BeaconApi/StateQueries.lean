@@ -39,7 +39,7 @@ instance : SszType FinalityCheckpoints :=
   .container ["previous_justified", "current_justified", "finalized"]
     (fun c => (c.previousJustified, c.currentJustified, c.finalized))
     (fun (previousJustified, currentJustified, finalized) =>
-      ⟨previousJustified, currentJustified, finalized⟩)
+      { previousJustified, currentJustified, finalized })
 
 instance : ApiSpelling FinalityCheckpoints := .unmarked
 instance : ApiSpelling (PendingDeposits preset fork) := .unmarked

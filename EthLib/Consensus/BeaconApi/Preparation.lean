@@ -139,7 +139,11 @@ def aggregationSubnets (preset : Preset) (config : Config)
     match subscription.subnet preset config with
     | .ok subnet => .ok (subnet, subscription)
     -- EthLib's choice: the source gives no rule for a subnet that cannot be computed.
-    | .error _ => .error ⟨400, "the subnet of a subscription cannot be computed", none⟩
+    | .error _ =>
+      .error {
+        code := 400
+        message := "the subnet of a subscription cannot be computed"
+        stacktraces := none }
   -- Only the entries of aggregators.
   return (subnets.filter (·.2.isAggregator)).map fun (subnet, subscription) =>
     (subnet, subscription.slot)
@@ -187,7 +191,9 @@ def SyncCommitteeSubscription.subnetsAt (preset : Preset)
     Except ErrorMessage (List SubnetID) :=
   -- Each seat must be below the size of the committee.
   if subscription.syncCommitteeIndices.any (preset.SYNC_COMMITTEE_SIZE ≤ ·) then
-    .error ⟨400, "a sync committee index is outside the committee", none⟩
+    .error { code := 400
+             message := "a sync committee index is outside the committee"
+             stacktraces := none }
   -- None from the last epoch on.
   else if subscription.untilEpoch ≤ epoch then .ok []
   -- Each seat gives the subnet of its subcommittee, as in the sync committee gossip.

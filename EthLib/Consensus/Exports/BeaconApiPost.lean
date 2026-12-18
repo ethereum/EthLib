@@ -80,9 +80,18 @@ structure PostInput where
 -/
 instance : FromPy PostInput := ⟨fun v => do
   match (← v.sequence).toList with
-  | [time, endpoint, items] => return ⟨← fromPy time, ← fromPy endpoint, ← fromPy items, none⟩
+  | [time, endpoint, items] =>
+    return {
+      currentTimeMs := ← fromPy time
+      endpoint := ← fromPy endpoint
+      items := ← fromPy items
+      level := none }
   | [time, endpoint, items, level] =>
-    return ⟨← fromPy time, ← fromPy endpoint, ← fromPy items, ← fromPy level⟩
+    return {
+      currentTimeMs := ← fromPy time
+      endpoint := ← fromPy endpoint
+      items := ← fromPy items
+      level := ← fromPy level }
   | _ => throw "a request is (time, endpoint, items, level)"⟩
 
 /-- Decode each item of a request as a value of one SSZ type. -/
@@ -287,7 +296,8 @@ def apiGossipEventOf (args : String × String × String × ByteArray) :
   let (name, fork, topic, data) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8
-  let message ← decodeGossipInput (preset := preset) (fork := fork) topic ⟨0, 0, topic, data⟩
+  let message ← decodeGossipInput (preset := preset) (fork := fork) topic
+      { currentTimeMs := 0, subnetId := 0, topic, data }
   let events ← toResult "fork choice"
     ((eventsOfGossip .accept message).mapError ForkChoiceError.ssz)
   return (← eventRecords events).head?

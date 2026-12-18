@@ -40,7 +40,7 @@ structure ForkInfo where
 instance : SszType ForkInfo :=
   .container ["fork", "genesis_validators_root"]
     (fun i => (i.fork, i.genesisValidatorsRoot))
-    (fun (fork, genesisValidatorsRoot) => ⟨fork, genesisValidatorsRoot⟩)
+    (fun (fork, genesisValidatorsRoot) => { fork, genesisValidatorsRoot })
 
 instance : ApiSpelling ForkInfo := .unmarked
 
@@ -80,7 +80,7 @@ structure SyncCommitteeMessageData where
 
 instance : SszType SyncCommitteeMessageData :=
   .container ["beacon_block_root", "slot"] (fun m => (m.beaconBlockRoot, m.slot))
-    (fun (beaconBlockRoot, slot) => ⟨beaconBlockRoot, slot⟩)
+    (fun (beaconBlockRoot, slot) => { beaconBlockRoot, slot })
 
 instance : ApiSpelling SyncCommitteeMessageData := .unmarked
 
@@ -104,7 +104,7 @@ instance : SszType DepositSigningData :=
   .container ["pubkey", "withdrawal_credentials", "amount", "genesis_fork_version"]
     (fun d => (d.pubkey, d.withdrawalCredentials, d.amount, d.genesisForkVersion))
     (fun (pubkey, withdrawalCredentials, amount, genesisForkVersion) =>
-      ⟨pubkey, withdrawalCredentials, amount, genesisForkVersion⟩)
+      { pubkey, withdrawalCredentials, amount, genesisForkVersion })
 
 instance : ApiSpelling DepositSigningData := .unmarked
 
@@ -474,7 +474,8 @@ def readSigningRoot (document : Json) : Except RequestError (Option Root) :=
 /-- The shared part of a request: the fork info, which must be present, and the signing root. -/
 def readSigning (document : Json) : Except RequestError Signing := do
   -- The schemas: the shared part that most kinds of request carry.
-  return ⟨← readValue ForkInfo document "fork_info", ← readSigningRoot document⟩
+  return { forkInfo := ← readValue ForkInfo document "fork_info"
+           signingRoot := ← readSigningRoot document }
 
 /-- The object under a key, which must be an object. -/
 def readObject (document : Json) (key : String) : Except RequestError Json := do

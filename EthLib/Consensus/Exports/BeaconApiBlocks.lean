@@ -214,7 +214,7 @@ def apiPayloadEnvelopeSszExport (args : PyValue) : Result PyValue :=
 def cachedEnvelopeInput (preset : Preset) (fork : Fork) (cached : Option (UInt64 × ByteArray)) :
     Result (Option (BeaconApi.CachedEnvelope preset fork)) :=
   cached.mapM fun (slot, bytes) => do
-    return ⟨slot, ← decodeInput (ExecutionPayloadEnvelope preset fork) bytes⟩
+    return { slot, envelope := ← decodeInput (ExecutionPayloadEnvelope preset fork) bytes }
 
 /-- The JSON response of the endpoint that gives a proposer the envelope that its node built. -/
 def apiCachedEnvelopeOf (args : String × String × Option (UInt64 × ByteArray) × UInt64 × Root) :

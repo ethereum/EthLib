@@ -287,6 +287,6 @@ def fastConfirmationEvent (store : Store preset fork) (fcr : FastConfirmationSto
   -- The source: the root and the slot of the most recent confirmed block.
   --
   -- The source: the slot of the clock at which the rule ran.
-  return ⟨fcr.confirmedRoot, (← store.block fcr.confirmedRoot).slot, currentSlot⟩
+  return { block := fcr.confirmedRoot, slot := (← store.block fcr.confirmedRoot).slot, currentSlot }
 
 end EthLib.Consensus.BeaconApi
