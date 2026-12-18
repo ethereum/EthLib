@@ -139,7 +139,7 @@ def _typed(type_: int, fields: list[rlp.Item]) -> tuple[bytes, dict[str, str]]:
     signature = secp256k1.sign(POOL_KEY, keccak256(bytes([type_]) + rlp.encode(fields)))
     r, s, v = signature[:32], signature[32:64], signature[64]
     raw = bytes([type_]) + rlp.encode(fields + [scalar(v), r.lstrip(b"\0"), s.lstrip(b"\0")])
-    r_hex, s_hex = hex(int.from_bytes(r)), hex(int.from_bytes(s))
+    r_hex, s_hex = hex(int.from_bytes(r, "big")), hex(int.from_bytes(s, "big"))
     return raw, {"yParity": hex(v), "v": hex(v), "r": r_hex, "s": s_hex}
 
 
