@@ -327,7 +327,7 @@ private theorem CountCohortStep.slash {f : Fork} {s t : BeaconState preset f}
     (CountCohortStep.setExitUnchanged bound found set rfl)
   have second := (CountCohortStep.decrease (config := config) bound run.loweredOk).trans
     ((CountCohortStep.increase bound run.raisedOk).trans
-      (CountCohortStep.increase bound run.lastOk))
+      (CountCohortStep.increase bound run.whistleblowerPaidOk))
   have total := first.trans ((CountCohortStep.data bound (s := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans second)
   rw [run.result_writes]

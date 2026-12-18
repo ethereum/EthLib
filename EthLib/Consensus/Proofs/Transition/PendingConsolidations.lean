@@ -161,9 +161,10 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     QueueKept state after := by
   obtain ⟨run, rfl⟩ := slashValidator_ok ok
   have first := (exit run.exitedOk).trans (setValidator run.markedOk)
-  have second : QueueKept run.marked run.last :=
+  have second : QueueKept run.marked run.whistleblowerPaid :=
     (show QueueKept run.marked { run.marked with slashings := run.slashings } from rfl).trans
-      ((decrease run.loweredOk).trans ((increase run.raisedOk).trans (increase run.lastOk)))
+      ((decrease run.loweredOk).trans
+        ((increase run.raisedOk).trans (increase run.whistleblowerPaidOk)))
   apply (first.trans second).trans
   rw [run.result_writes]
   rfl
@@ -624,8 +625,9 @@ private theorem slash {i : ValidatorIndex} {whistleblower : Option ValidatorInde
     (ok : slashValidator config state i whistleblower = .ok after) :
     WithdrawalKept state after := by
   obtain ⟨run, done⟩ := slashValidator_ok ok
-  have kept : after.validators = run.last.validators := by rw [done, run.validators_result]
-  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
+  have kept : after.validators = run.whistleblowerPaid.validators := by
+    rw [done, run.validators_result]
+  have same := kept.trans ((increaseBalance_validators run.whistleblowerPaidOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   exact (exit run.exitedOk).trans
     ((set run.validatorOk run.markedOk (fun _ => ⟨by

@@ -3432,11 +3432,12 @@ private theorem preKeyCharge_slash {f : Fork} {s t : BeaconState preset f}
   have second := preKeyCharge_increase_assigned candidate (by
     intro v read
     apply assigned v
-    simpa only [increaseBalance_validators run.raisedOk, Option.getD_none] using read) run.lastOk
+    simpa only [increaseBalance_validators run.raisedOk, Option.getD_none] using read)
+    run.whistleblowerPaidOk
   -- From Gloas the result also cancels payments of builders, which no charge reads.
   rw [result, run.result_writes]
   intro i
-  change preKeyCharge candidate run.last i ≤ _
+  change preKeyCharge candidate run.whistleblowerPaid i ≤ _
   have down := preKeyCharge_decrease candidate run.loweredOk i
   have markedCharge := markCharge i
   have exitedCharge := (CapStepR.exit run.exitedOk).2.2.2.1 candidate i

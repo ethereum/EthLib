@@ -342,7 +342,7 @@ private theorem blockKeeps_slashValidator {slashedIndex : ValidatorIndex}
       BlockKeeps run.marked { run.marked with slashings := run.slashings }).trans <|
     (blockKeeps_decreaseBalance run.loweredOk).trans <|
     (blockKeeps_increaseBalance run.raisedOk).trans <|
-    (blockKeeps_increaseBalance run.lastOk).trans ?_
+    (blockKeeps_increaseBalance run.whistleblowerPaidOk).trans ?_
   rw [done, run.result_writes]
   exact BlockKeeps.refl _
 

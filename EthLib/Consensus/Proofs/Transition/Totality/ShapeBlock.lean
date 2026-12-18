@@ -144,11 +144,11 @@ private theorem Kept.slash {i : ValidatorIndex} {whistleblower : Option Validato
     (ok : slashValidator config s i whistleblower = .ok t) : Kept s t := by
   obtain ⟨run, rfl⟩ := slashValidator_ok ok
   have first := (Kept.exit run.exitedOk).trans (Kept.setValidator run.markedOk)
-  have second : Kept run.marked run.last :=
+  have second : Kept run.marked run.whistleblowerPaid :=
     (show Kept run.marked { run.marked with slashings := run.slashings } from
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans
       ((Kept.decrease run.loweredOk).trans
-        ((Kept.increase run.raisedOk).trans (Kept.increase run.lastOk)))
+        ((Kept.increase run.raisedOk).trans (Kept.increase run.whistleblowerPaidOk)))
   refine (first.trans second).trans ?_
   rw [run.result_writes]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

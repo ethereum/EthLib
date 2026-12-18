@@ -687,7 +687,7 @@ theorem frame_slashValidator {slashedIndex : ValidatorIndex}
     MutatorFrame state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
   -- The writes after the whistleblower is paid keep every field of a mutator frame.
-  have tail : MutatorFrame run.last after := by
+  have tail : MutatorFrame run.whistleblowerPaid after := by
     rw [done, run.result_writes]
     exact ⟨EpochFrame.of_validators ⟨rfl, rfl⟩, .of_eq rfl rfl⟩
   refine (frame_initiateValidatorExit run.exitedOk).trans <|
@@ -695,7 +695,7 @@ theorem frame_slashValidator {slashedIndex : ValidatorIndex}
       fun ordered => ?_).trans
       (frame_slashings _ _)).trans <|
     (frame_decreaseBalance run.loweredOk).trans <| (frame_increaseBalance run.raisedOk).trans <|
-    (frame_increaseBalance run.lastOk).trans tail
+    (frame_increaseBalance run.whistleblowerPaidOk).trans tail
   refine UInt64.le_trans (ordered run.validator (mem_of_getValidator run.validatorOk)) ?_
   rw [UInt64.max_def]
   split

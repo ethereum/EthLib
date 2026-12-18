@@ -568,10 +568,12 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
   -- From Gloas the result also cancels builder payments, which no queue reads.
   rw [run.result_writes] at done
   subst t
-  have registry := (increaseBalance_validators run.lastOk).trans
+  have registry := (increaseBalance_validators run.whistleblowerPaidOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk))
-  have frame : departureQueues electra run.last = departureQueues electra run.exited := by
-    rw [departureQueues_increase electra run.lastOk, departureQueues_increase electra run.raisedOk,
+  have frame :
+      departureQueues electra run.whistleblowerPaid = departureQueues electra run.exited := by
+    rw [departureQueues_increase electra run.whistleblowerPaidOk,
+      departureQueues_increase electra run.raisedOk,
       departureQueues_decrease electra run.loweredOk]
     obtain ⟨_, marked⟩ := setValidator_ok run.markedOk
     rw [marked]
@@ -580,8 +582,10 @@ private theorem slashing_exit_site {fork : Fork} {s t : BeaconState preset fork}
     appended.kept_right (congrArg (fun q => q.2.2.2.2) frame), sites⟩
   · have epoch := congrArg Prod.fst frame
     have balance := congrArg (fun q => q.2.1) frame
-    change run.last.earliestExitEpoch electra = run.exited.earliestExitEpoch electra at epoch
-    change run.last.exitBalanceToConsume electra = run.exited.exitBalanceToConsume electra
+    change run.whistleblowerPaid.earliestExitEpoch electra = run.exited.earliestExitEpoch electra
+      at epoch
+    change
+      run.whistleblowerPaid.exitBalanceToConsume electra = run.exited.exitBalanceToConsume electra
       at balance
     rw [epoch, balance]
     exact trace

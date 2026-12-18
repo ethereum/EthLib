@@ -2165,15 +2165,16 @@ Before Fulu the request may record the start index, then its deposit joins the p
 structure DepositRequestRun (state : BeaconState preset fork) (electra : .pectra ≤ fork)
     (request : DepositRequest) where
   /-- The start index of the deposit requests after the request, from Electra to Gloas. -/
-  start : During .pectra .hegota fork UInt64
+  depositRequestsStartIndex : During .pectra .hegota fork UInt64
   /-- Before Fulu, an unset start index becomes the index of the request, and a set one stays. -/
-  startBefore : fork < .fusaka → ∀ during,
-    start during =
+  depositRequestsStartIndexBefore : fork < .fusaka → ∀ during,
+    depositRequestsStartIndex during =
       if state.depositRequestsStartIndex during = UNSET_DEPOSIT_REQUESTS_START_INDEX then
         request.index
       else state.depositRequestsStartIndex during
   /-- From Fulu, the start index stays. -/
-  startOk : .fusaka ≤ fork → start = state.depositRequestsStartIndex
+  depositRequestsStartIndexOk : .fusaka ≤ fork →
+    depositRequestsStartIndex = state.depositRequestsStartIndex
   /-- The pending deposits after the request. -/
   pending : PendingDeposits preset fork
   /-- The deposit of the request joins the end of the pending deposits, at the current slot. -/
@@ -2184,7 +2185,9 @@ structure DepositRequestRun (state : BeaconState preset fork) (electra : .pectra
 abbrev DepositRequestRun.result {electra : .pectra ≤ fork} {request : DepositRequest}
     (run : DepositRequestRun state electra request) : BeaconState preset fork :=
   -- The start index exists from Electra to Gloas, and the pending deposits from Electra.
-  { state with depositRequestsStartIndex := run.start, pendingDeposits := fun _ => run.pending }
+  { state with
+    depositRequestsStartIndex := run.depositRequestsStartIndex
+    pendingDeposits := fun _ => run.pending }
 
 /-- From Electra, a deposit request gives a run whose result is the state it returns. -/
 theorem processDepositRequest_ok {electra : .pectra ≤ fork} {request : DepositRequest}
@@ -2268,7 +2271,7 @@ theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pe
     (computed : processDepositRequest state electra request = .ok after) :
     after.depositRequestsStartIndex = state.depositRequestsStartIndex := by
   obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
-  exact run.startOk fulu
+  exact run.depositRequestsStartIndexOk fulu
 
 /-- A deposit succeeds exactly when its data has a root and its Merkle branch checks. -/
 theorem processDeposit_eq_ok_iff

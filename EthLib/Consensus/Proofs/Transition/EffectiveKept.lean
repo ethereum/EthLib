@@ -470,7 +470,8 @@ theorem effectiveKept_slash {f : Fork} {s t : BeaconState preset f}
     (effectiveKept_setValidator run.validatorOk run.markedOk rfl)
     (frame_initiateValidatorExit run.exitedOk).registryGrows
   have second := EffectiveKept.trans (effectiveKept_decrease run.loweredOk)
-    (EffectiveKept.trans (effectiveKept_increase run.raisedOk) (effectiveKept_increase run.lastOk)
+    (EffectiveKept.trans (effectiveKept_increase run.raisedOk)
+      (effectiveKept_increase run.whistleblowerPaidOk)
       (frame_increaseBalance run.raisedOk).registryGrows)
     (frame_decreaseBalance run.loweredOk).registryGrows
   have middle := EffectiveKept.trans (effectiveKept_data (s := run.marked)

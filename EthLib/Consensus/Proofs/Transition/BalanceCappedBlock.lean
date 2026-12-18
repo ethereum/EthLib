@@ -241,7 +241,7 @@ private theorem rise_slashValidator {slashedIndex : ValidatorIndex}
     (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after)
     {index : Nat} (other : slashedIndex.toNat ≠ index) : Rise index state after := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  have cancelled : Rise index run.last after := by
+  have cancelled : Rise index run.whistleblowerPaid after := by
     rw [done, run.result_writes]
     exact Rise.of_eq rfl rfl index
   exact (rise_initiateValidatorExit run.exitedOk index).trans <|
@@ -249,7 +249,7 @@ private theorem rise_slashValidator {slashedIndex : ValidatorIndex}
       (Rise.of_eq rfl rfl index)).trans <|
     (rise_decreaseBalance run.loweredOk other).trans <|
     (rise_increaseBalance run.raisedOk index).trans <|
-    (rise_increaseBalance run.lastOk index).trans cancelled
+    (rise_increaseBalance run.whistleblowerPaidOk index).trans cancelled
 
 /-- A proposer slashing of another validator keeps the balance of this one from falling. -/
 private theorem rise_processProposerSlashing {slashing : ProposerSlashing}

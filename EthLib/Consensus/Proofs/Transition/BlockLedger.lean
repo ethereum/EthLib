@@ -468,8 +468,8 @@ private theorem lives_slashValidator {slashedIndex : ValidatorIndex}
     {whistleblowerIndex : Option ValidatorIndex}
     (computed : slashValidator config s slashedIndex whistleblowerIndex = .ok t) : Lives s t := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  have kept : t.validators = run.last.validators := by rw [done, run.validators_result]
-  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
+  have kept : t.validators = run.whistleblowerPaid.validators := by rw [done, run.validators_result]
+  have same := kept.trans ((increaseBalance_validators run.whistleblowerPaidOk).trans
     ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   have later :
       run.validator.withdrawableEpoch ≤ max run.validator.withdrawableEpoch run.withdrawable := by
@@ -928,7 +928,7 @@ private theorem credentials_slashValidator {u w : BeaconState preset fork}
   obtain ⟨later, laterRead, laterSame⟩ :=
     credentials_setValidator run.validatorOk run.markedOk rfl j middle middleRead
   have registry : w.validators = run.marked.validators := by
-    rw [done, run.validators_result, increaseBalance_validators run.lastOk,
+    rw [done, run.validators_result, increaseBalance_validators run.whistleblowerPaidOk,
       increaseBalance_validators run.raisedOk, decreaseBalance_validators run.loweredOk]
   refine ⟨later, ?_, laterSame.trans middleSame⟩
   rw [registry]
@@ -991,7 +991,7 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
         (run.validator.effectiveBalance /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat - run.reward.toNat :=
     UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
-  have cancelled : w.balances = run.last.balances := by rw [final, run.balances_result]
+  have cancelled : w.balances = run.whistleblowerPaid.balances := by rw [final, run.balances_result]
   have point (v : ValidatorIndex) :
       actualBalanceAt ⟨fork, w⟩ v.toNat =
         (actualBalanceAt ⟨fork, u⟩ v.toNat - if v = index then
@@ -1001,9 +1001,11 @@ private theorem ledger_slashValidator {r u w : BeaconState preset fork} {index :
           (if v = run.proposer then validator.effectiveBalance.toNat /
             (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - run.reward.toNat
             else 0) := by
-    rw [show actualBalanceAt ⟨fork, w⟩ v.toNat = actualBalanceAt ⟨fork, run.last⟩ v.toNat by
+    rw [show actualBalanceAt ⟨fork, w⟩ v.toNat =
+          actualBalanceAt ⟨fork, run.whistleblowerPaid⟩ v.toNat by
         simp only [actualBalanceAt, cancelled],
-      actualBalanceAt_increaseBalance run.lastOk, actualBalanceAt_increaseBalance run.raisedOk,
+      actualBalanceAt_increaseBalance run.whistleblowerPaidOk,
+      actualBalanceAt_increaseBalance run.raisedOk,
       actualBalanceAt_decreaseBalance run.loweredOk, leftReward]
     have start : actualBalanceAt ⟨fork, { run.marked with slashings := run.slashings }⟩ v.toNat =
         actualBalanceAt ⟨fork, u⟩ v.toNat := by
@@ -1928,14 +1930,14 @@ private theorem indexKept_slashValidator {slashedIndex : ValidatorIndex}
     (computed : slashValidator config s slashedIndex whistleblowerIndex = .ok t) :
     IndexKept s t := by
   obtain ⟨run, done⟩ := slashValidator_ok computed
-  have cancelled : IndexKept run.last t := by
+  have cancelled : IndexKept run.whistleblowerPaid t := by
     rw [done, run.result_writes]
     rfl
   refine (indexKept_initiateValidatorExit run.exitedOk).trans <|
     ((indexKept_setValidator run.markedOk).trans ?_).trans <|
     (indexKept_decreaseBalance run.loweredOk).trans <|
     (indexKept_increaseBalance run.raisedOk).trans <|
-    (indexKept_increaseBalance run.lastOk).trans cancelled
+    (indexKept_increaseBalance run.whistleblowerPaidOk).trans cancelled
   rfl
 
 theorem indexKept_processProposerSlashing {slashing : ProposerSlashing}
