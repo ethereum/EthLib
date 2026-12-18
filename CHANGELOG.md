@@ -5198,6 +5198,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the input of a message is its calldata, and a system call returns its post state and return data by name ([#6735](https://github.com/ethereum/EthLib/pull/6735)).
+  The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
+  - `Evm.Message.data` → `Evm.Message.calldata` (`Execution/Evm/Machine/Frame.lean`): the input of the call, empty for a creation; `Transaction.data` and `Log.data` keep their names.
+  - `SystemCallOutput.state` and `output` → `postState` and `returnData` (`Execution/Blocks/SystemCall/Call.lean`); `error` keeps its name.
+  - The arguments of `systemCallWith`, `systemCall`, `checkedSystemCallWith` and `checkedSystemCall` are `blockEnv`, `preState`, `target` and `calldata`, after the observer of the `With` variants, for callers that name them.
+  - `systemMessage` takes `blockEnv`, `target` and `calldata`, and `systemSubstate` takes `blockEnv` and `target`.
+  - The lemma `data_callMessage` (`Execution/Proofs/Evm/Call/Instructions.lean`) becomes `calldata_callMessage`.
+
 - In Lean, two SSZ results come as structures with named fields in place of tuples ([#6730](https://github.com/ethereum/EthLib/pull/6730)).
   `PlacedField` (new, `Serialization/Ssz/Type/Valid.lean`) holds the `position`, `name` and `ordinal` of a field of a progressive container; `placedOrdinals` returns a list of them, and `layoutPairAgree` takes two.
   `UnionChoice` (new, `Serialization/Ssz/Typed/Union.lean`) holds the `position` and `value` of the option that a union value holds, which `SszOptions.toChoice` returns.

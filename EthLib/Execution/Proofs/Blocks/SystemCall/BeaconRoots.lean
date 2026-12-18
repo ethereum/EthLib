@@ -130,7 +130,7 @@ private theorem set_tail
       evm.output = .empty ∧
       -- The slot 8191 above `idx` of the contract holds the word of the input.
       evm.state.getStorage message.currentTarget (U256.toBeBytes (add 8191#256 idx)) =
-        inputWord message.data ∧
+        inputWord message.calldata ∧
       -- Every other slot of every account keeps its word.
       (∀ other slot, other ≠ message.currentTarget ∨ slot ≠ U256.toBeBytes (add 8191#256 idx) →
         evm.state.getStorage other slot = state.getStorage other slot) ∧
@@ -145,7 +145,7 @@ private theorem set_tail
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
   obtain ⟨s', hs', ho', -, ha', hc', -, h'⟩ := sstore_of_account (code := CODE) (pc := 95)
-    (gas := gas - 14) (rest := []) (key := add 8191#256 idx) (new := loadWord message.data 0 32)
+    (gas := gas - 14) (rest := []) (key := add 8191#256 idx) (new := loadWord message.calldata 0 32)
     (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER])
     (by evm_code [CODE, CODE_NUMBER]) hstatic rfl (by simp only [CALL_STIPEND]; omega)
     (Nat.le_trans (sstoreTotalCost_le (Nat.le_trans (by decide) hfork) _ _ _ _)
@@ -177,7 +177,8 @@ theorem spec_set
       evm.output = .empty ∧
       -- The contract holds the storage after the timestamp and the input are set; the rest stays.
       WritesStorage message.currentTarget
-        (setRoot message.blockEnv.timestamp message.data (storageOf state message.currentTarget))
+        (setRoot message.blockEnv.timestamp message.calldata
+          (storageOf state message.currentTarget))
         state evm.state := by
   have hscale := one_le_storageGasScale fork
   evm_step [CODE, CODE_NUMBER]
@@ -281,10 +282,10 @@ It then compares the word in the slot of `t` with `t`, and returns the root of `
 It reverts otherwise. -/
 private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas) :
     SpecG fork (At CODE message 36 [] .empty gas state substate returnData)
-      (Answer state (if inputWord message.data = 0 then none
-        else if storageOf state message.currentTarget (timestampSlot (inputWord message.data)) =
-          inputWord message.data then
-          some (storageOf state message.currentTarget (rootSlot (inputWord message.data)))
+      (Answer state (if inputWord message.calldata = 0 then none
+        else if storageOf state message.currentTarget (timestampSlot (inputWord message.calldata)) =
+          inputWord message.calldata then
+          some (storageOf state message.currentTarget (rootSlot (inputWord message.calldata)))
         else none)) := by
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
@@ -292,15 +293,15 @@ private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas) :
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
-  by_cases h : inputWord message.data = 0
-  · have h' : loadWord message.data 0 32 = 0 := h
-    have hc : isZero (loadWord message.data 0 32) ≠ 0 := by simp [isZero, h']
+  by_cases h : inputWord message.calldata = 0
+  · have h' : loadWord message.calldata 0 32 = 0 := h
+    have hc : isZero (loadWord message.calldata 0 32) ≠ 0 := by simp [isZero, h']
     evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
     simp only [h, ite_true]
     exact get_revertG hfork (by decide) (by simp) (by omega)
-  · have h' : loadWord message.data 0 32 ≠ 0 := h
-    have hc : isZero (loadWord message.data 0 32) = 0 := by
+  · have h' : loadWord message.calldata 0 32 ≠ 0 := h
+    have hc : isZero (loadWord message.calldata 0 32) = 0 := by
       rw [isZero, ite_eq_right_iff]
       exact fun e => absurd e h'
     evm_stepG [CODE, CODE_NUMBER]
@@ -310,8 +311,8 @@ private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas) :
     evm_stepG [CODE, CODE_NUMBER]
     evm_stepG [CODE, CODE_NUMBER]
     refine SpecG.seq (sloadG (code := CODE) (pc := 52) (gas := gas - 42)
-      (key := mod (loadWord message.data 0 32) 8191#256)
-      (rest := [loadWord message.data 0 32, mod (loadWord message.data 0 32) 8191#256])
+      (key := mod (loadWord message.calldata 0 32) 8191#256)
+      (rest := [loadWord message.calldata 0 32, mod (loadWord message.calldata 0 32) 8191#256])
       (Nat.le_trans (by decide) hfork)
       (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER]) rfl
       (Nat.le_trans (sloadPrice_le _) (by omega))) ?_
@@ -342,14 +343,14 @@ theorem specG_get
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input has fewer than `2^256` bytes.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The frame has at least 5,100 gas.
     (hgas : 5100 ≤ gas) :
     -- Over the steps that are monotone in gas, the run from byte 0 ends as below.
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
       -- It returns the stored root or reverts with no output, and its state reads as at the start.
       (Answer state (getRoot (storageOf state message.currentTarget)
-        message.data)) := by
+        message.calldata)) := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
@@ -361,12 +362,12 @@ theorem specG_get
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   rw [getRoot_eq]
-  by_cases h : message.data.size = 32
-  · have hs : equal (BitVec.ofNat 256 message.data.size) 32#256 ≠ 0 := by simp [equal, h]
+  by_cases h : message.calldata.size = 32
+  · have hs : equal (BitVec.ofNat 256 message.calldata.size) 32#256 ≠ 0 := by simp [equal, h]
     evm_stepG [CODE, CODE_NUMBER]
     simp only [h, ite_true]
     exact get_lookupG hfork (by omega)
-  · have hs : equal (BitVec.ofNat 256 message.data.size) 32#256 = 0 := by
+  · have hs : equal (BitVec.ofNat 256 message.calldata.size) 32#256 = 0 := by
       rw [equal, ite_eq_right_iff]
       intro e
       have := congrArg BitVec.toNat e
@@ -383,13 +384,13 @@ theorem spec_get
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- It assumes fewer than 2^256 bytes of input, which the size word of the EVM can hold.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The frame has at least 5,100 gas.
     (hgas : 5100 ≤ gas) :
     -- From Glamsterdam, a run of this one-counter frame with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- It returns the stored root or reverts with no output, and its state reads as at the start.
-      (Answer state (getRoot (storageOf state message.currentTarget) message.data)) :=
+      (Answer state (getRoot (storageOf state message.currentTarget) message.calldata)) :=
   (specG_get hfork hcaller hsize hgas).toSpec
 
 /-! ## The system call -/
@@ -419,11 +420,11 @@ theorem systemCall_set
       -- It ends with no error.
       out.error = none ∧
       -- It has no output.
-      out.output = .empty ∧
+      out.returnData = .empty ∧
       -- The contract storage gets the timestamp and the first data word as root; the rest stays.
       WritesStorage BEACON_ROOTS_ADDRESS
         (setRoot env.timestamp data (storageOf (.ofBlock block) BEACON_ROOTS_ADDRESS))
-        (.ofBlock block) out.state :=
+        (.ofBlock block) out.postState :=
   systemCall_of_writesStorage (P := fun _ => True) (fun _ => .empty) _
     (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_CODE) hcode
     (by simp [CODE, NatCode.size_ofNat])
@@ -455,7 +456,7 @@ theorem startSystemCalls_of_empty
         -- The history storage call runs with the parent hash as its input and gives `out`.
         let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
         -- The state of `out` joins the body; a failed join gives its state error as an EVM error.
-        (mid.joinCall out.state).mapError EvmError.state
+        (mid.joinCall out.postState).mapError EvmError.state
       -- Before Pectra, the start calls end there.
       else pure mid) := by
   simp only [startSystemCalls_unfold, BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, hfork,
@@ -763,19 +764,19 @@ theorem systemCall_writeTrace
         writeTrace initial (events ++ [(env.timestamp, data)]) := by
   obtain ⟨out, hrun, -, -, hwrites⟩ := systemCall_set (env := env) (data := data) hfork hcode
   refine ⟨out, hrun, ?_, ?_⟩
-  · have ha : out.state.getAccount BEACON_ROOTS_ADDRESS =
+  · have ha : out.postState.getAccount BEACON_ROOTS_ADDRESS =
         (TransactionState.ofBlock block).getAccount BEACON_ROOTS_ADDRESS := by
       unfold TransactionState.getAccount
       rw [hwrites.2.2.1]
     unfold TransactionState.getAccountCode SystemCallOutput.block
     rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    change out.state.incorporateTxIntoBlock.getCode
-      (out.state.getAccount BEACON_ROOTS_ADDRESS).codeHash = _
+    change out.postState.incorporateTxIntoBlock.getCode
+      (out.postState.getAccount BEACON_ROOTS_ADDRESS).codeHash = _
     rw [TransactionState.getCode_incorporateTxIntoBlock, ha, hwrites.2.2.2]
     exact hcode
   · funext slot
     unfold storageOf SystemCallOutput.block
-    change out.state.incorporateTxIntoBlock.getStorage BEACON_ROOTS_ADDRESS
+    change out.postState.incorporateTxIntoBlock.getStorage BEACON_ROOTS_ADDRESS
       (U256.toBeBytes slot) = _
     rw [TransactionState.getStorage_incorporateTxIntoBlock]
     refine (hwrites.1 slot).trans ?_
@@ -807,7 +808,7 @@ private theorem processMessage_query
     -- The message sends no value.
     (hvalue : message.value = 0)
     -- The input has fewer than `2^256` bytes.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The message has at least 5,100 gas.
     (hgas : 5100 ≤ message.gas)
     -- The gas fits in a word.
@@ -818,7 +819,7 @@ private theorem processMessage_query
         (fun ended => (ended.val.error, ended.val.output)) =
       -- They are the root that the storage holds for the input, or a revert with no output.
       .ok (queryResult
-        (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.data)) := by
+        (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
   have hshap : .shapella ≤ fork := Nat.le_trans (by decide) hfork
   have hspec := spec_get (state := state) (substate := substate)
     (returnData := .empty) hshap hcaller hsize hgas
@@ -829,7 +830,7 @@ private theorem processMessage_query
     processMessage_answer hfork supportedCode_CODE hcode hpre hvalue hfits hspec
   rw [hrun, ← htarget]
   revert hanswer
-  cases getRoot (storageOf state message.currentTarget) message.data <;>
+  cases getRoot (storageOf state message.currentTarget) message.calldata <;>
     exact fun hanswer => by simp [Except.map, queryResult, hanswer.1, hanswer.2]
 
 -- The first frame is a large structure: checking its fields by unfolding needs a deeper recursion.
@@ -859,7 +860,7 @@ theorem processMessageCall_query
     -- The call sends no value.
     (hvalue : message.value = 0)
     -- The input has fewer than `2^256` bytes.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The call has at least 5,100 gas.
     (hgas : 5100 ≤ message.gas)
     -- The gas fits in a word.
@@ -869,7 +870,7 @@ theorem processMessageCall_query
         [] paid).map (fun ended => (ended.error, ended.output)) =
       -- They are the root that the storage holds for the input, or a revert with no output.
       .ok (queryResult
-        (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.data)) := by
+        (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
   let first := Transactions.FirstFrame.ofMeter (Meter := StateGasMeter)
     { message with code := CODE } (state.recordAccountRead BEACON_ROOTS_ADDRESS)
     substate 0 (StateGasMeter.commit (StateGasMeter.start message.gas message.reservoir))
@@ -883,7 +884,7 @@ theorem processMessageCall_query
   have hq' : (processMessage fork first.message first.state first.substate
       first.meter first.held).map (fun ended => (ended.val.error, ended.val.output)) =
       .ok (queryResult
-        (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.data)) := by
+        (getRoot (storageOf state BEACON_ROOTS_ADDRESS) message.calldata)) := by
     exact hq
   change _ = Except.ok first at hp
   rw [Transactions.processMessageCall_unfold, hp, hto]

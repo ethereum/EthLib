@@ -322,9 +322,9 @@ theorem spec_getFee
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input is not 56 bytes.
-    (hsize : message.data.size ≠ 56)
+    (hsize : message.calldata.size ≠ 56)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
-    (hbound : message.data.size < 2 ^ 256)
+    (hbound : message.calldata.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_WITHDRAWAL_REQUEST_FEE WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION
@@ -334,7 +334,7 @@ theorem spec_getFee
     -- One counter meters the run; from Glamsterdam, a run with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- It returns the fee as a word or reverts with no output; its state reads as at the start.
-      (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
+      (Answer state (getFeeResult (storageOf state message.currentTarget) message.calldata
         message.value)) :=
   WITHDRAWAL_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound
     hfits (by omega)
@@ -354,7 +354,7 @@ theorem spec_add
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the validator, then the amount as 8 bytes, big-endian.
-    (hsize : message.data.size = 56)
+    (hsize : message.calldata.size = 56)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_WITHDRAWAL_REQUEST_FEE WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION
@@ -366,8 +366,8 @@ theorem spec_add
       -- When the value pays the fee, the frame adds the request of the caller and the input.
       if pays (storageOf state message.currentTarget) message.value then
         -- It queues and logs the caller and the input, the amount big-endian unlike the pseudocode.
-        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
-          (logData message.caller message.data) state substate evm
+        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.calldata)
+          (logData message.caller message.calldata) state substate evm
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
       else Answer state none evm := by
   have hscale := one_le_storageGasScale fork
@@ -392,7 +392,7 @@ theorem spec_add_covered
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the validator, then the amount as 8 bytes, big-endian.
-    (hsize : message.data.size = 56)
+    (hsize : message.calldata.size = 56)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_WITHDRAWAL_REQUEST_FEE WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION
@@ -408,8 +408,9 @@ theorem spec_add_covered
         -- When the value pays the fee, that frame adds the request.
         if pays (storageOf state message.currentTarget) message.value then
           -- It queues the request words and logs the caller and the input.
-          Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
-            (logData message.caller message.data) state substate evm
+          Added SLOTS_PER_REQUEST message.currentTarget
+            (requestWords message.caller message.calldata)
+            (logData message.caller message.calldata) state substate evm
         -- Otherwise it reverts with no output, and its state reads as the start.
         else Answer state none evm) :=
   (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
@@ -428,7 +429,7 @@ theorem costs_add
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the validator, then the amount as 8 bytes, big-endian.
-    (hsize : message.data.size = 56)
+    (hsize : message.calldata.size = 56)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_WITHDRAWAL_REQUEST_FEE WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION
@@ -442,8 +443,8 @@ theorem costs_add
       -- The frame stops.
       (fun evm => evm.running = false ∧
         -- It holds the request words at the tail of the queue, and the log.
-        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
-          (logData message.caller message.data) state substate evm)
+        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.calldata)
+          (logData message.caller message.calldata) state substate evm)
       -- The bound is 2,266 plus 87 per step plus 150,000 for storage, 750,000 from Glamsterdam.
       (2266 + 87 * m + 150000 * storageGasScale fork) := by
   -- The request has two input words: five writes and one budget for the reads and the log.
@@ -464,7 +465,7 @@ theorem costs_add_covered
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the validator, then the amount as 8 bytes, big-endian.
-    (hsize : message.data.size = 56)
+    (hsize : message.calldata.size = 56)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_WITHDRAWAL_REQUEST_FEE WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION
@@ -483,8 +484,8 @@ theorem costs_add_covered
       after.running = false ∧
       -- It covers a frame with the request words at the tail of the queue and the log.
       Covered (Added SLOTS_PER_REQUEST message.currentTarget
-        (requestWords message.caller message.data) (logData message.caller message.data) state
-        substate) after ∧
+        (requestWords message.caller message.calldata) (logData message.caller message.calldata)
+        state substate) after ∧
       -- The execution gas and the reservoir of state gas drop, in sum, by at most the bound.
       high.gas.gasLeft + high.gas.reservoir ≤
         after.gas.gasLeft + after.gas.reservoir +
@@ -804,13 +805,13 @@ theorem systemCall_dequeue
       -- The call ends with no error.
       out.error = none ∧
       -- It returns the records of at most 16 requests from the head.
-      out.output = dequeued MAX_WITHDRAWAL_REQUESTS_PER_BLOCK record
+      out.returnData = dequeued MAX_WITHDRAWAL_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) ∧
       -- The contract holds the storage after the take; other storage, accounts and codes stay.
       WritesStorage WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS
         (afterDequeue MAX_WITHDRAWAL_REQUESTS_PER_BLOCK TARGET_WITHDRAWAL_REQUESTS_PER_BLOCK
           (storageOf (.ofBlock block) WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS))
-        (.ofBlock block) out.state :=
+        (.ofBlock block) out.postState :=
   WITHDRAWAL_REQUEST.systemCall_dequeue (Nat.le_trans (by decide) hfork)
     (dequeues (Nat.le_trans (by decide) hfork))
     (by have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)

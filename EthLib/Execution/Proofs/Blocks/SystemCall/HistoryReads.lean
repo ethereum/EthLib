@@ -58,7 +58,7 @@ theorem systemCall_set_hash
       -- The call ends with no error.
       out.error = none ∧
       -- The call returns no data.
-      out.output = .empty ∧
+      out.returnData = .empty ∧
       -- The contract keeps its code.
       (TransactionState.ofBlock out.block).getAccountCode HISTORY_STORAGE_ADDRESS = .ok CODE ∧
       -- The slot of the parent number holds the word of the hash, and every other slot is kept.
@@ -68,18 +68,18 @@ theorem systemCall_set_hash
   obtain ⟨out, hrun, herr, houtput, hwrites⟩ :=
     systemCall_set (data := ⟨hash.toArray⟩) hfork hcode hnumber hbound
   refine ⟨out, hrun, herr, houtput, ?_, fun s => ?_⟩
-  · have ha : out.state.getAccount HISTORY_STORAGE_ADDRESS =
+  · have ha : out.postState.getAccount HISTORY_STORAGE_ADDRESS =
         (TransactionState.ofBlock block).getAccount HISTORY_STORAGE_ADDRESS := by
       unfold TransactionState.getAccount
       rw [hwrites.2.2.1]
     unfold TransactionState.getAccountCode SystemCallOutput.block
     rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-    change out.state.incorporateTxIntoBlock.getCode
-      (out.state.getAccount HISTORY_STORAGE_ADDRESS).codeHash = _
+    change out.postState.incorporateTxIntoBlock.getCode
+      (out.postState.getAccount HISTORY_STORAGE_ADDRESS).codeHash = _
     rw [TransactionState.getCode_incorporateTxIntoBlock, ha, hwrites.2.2.2]
     exact hcode
   · unfold storageOf SystemCallOutput.block
-    change out.state.incorporateTxIntoBlock.getStorage HISTORY_STORAGE_ADDRESS
+    change out.postState.incorporateTxIntoBlock.getStorage HISTORY_STORAGE_ADDRESS
       (U256.toBeBytes s) = _
     rw [TransactionState.getStorage_incorporateTxIntoBlock]
     refine (hwrites.1 s).trans ?_
@@ -199,7 +199,7 @@ private theorem processMessage_getHash
     -- The block number is less than `2^256`.
     (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The call has at least 5,000 gas.
     (hgas : 5000 ≤ message.gas)
     -- The gas of the call fits in a word.
@@ -211,7 +211,8 @@ private theorem processMessage_getHash
       TransactionState.ReadsAs ended.val.state state ∧
       -- The answer follows the read of EIP-2935 on the storage of the current target.
       match (generalizing := false)
-        getHash message.blockEnv.number (storageOf state message.currentTarget) message.data with
+        getHash message.blockEnv.number (storageOf state message.currentTarget)
+          message.calldata with
       -- A read that gives a word returns that word with no error.
       | some word => ended.val.error = none ∧ ended.val.output = wordBytes word
       -- A read that gives nothing reverts with no output.
@@ -256,11 +257,11 @@ theorem processMessage_get_of_writes
     -- That number is less than `2^256`.
     (hbound : base + count < 2 ^ 256)
     -- The input is 32 bytes.
-    (hsize : message.data.size = 32)
+    (hsize : message.calldata.size = 32)
     -- A block number `height`.
     {height : Nat}
     -- The input, read as a big-endian word, is the number `height`.
-    (hinput : (inputWord message.data).toNat = height)
+    (hinput : (inputWord message.calldata).toNat = height)
     -- The number `height` is less than the block number `base + count`.
     (hlt : height < base + count)
     -- The block number `base + count` is at most `height + 8191`.
@@ -281,7 +282,7 @@ theorem processMessage_get_of_writes
     (substate := substate) hfork hcaller haddress hprecompiles hcode hvalue (by omega)
     (by omega) (by rw [hsize]; decide) hgas hfits
   have hget : getHash message.blockEnv.number (storageOf state message.currentTarget)
-      message.data = some (read count (slot height)) := by
+      message.calldata = some (read count (slot height)) := by
     simp [getHash, hnumber, htarget, hstate, hinput, hsize, hlt, hwindow]
   rw [hget] at hanswer
   refine ⟨ended, hrun, hreads, hanswer.1, hanswer.2.trans ?_⟩
@@ -314,11 +315,11 @@ theorem processMessage_revert_of_invalid
     -- The block number is less than `2^256`.
     (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes, which the size word of the EVM can hold.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
     -- The input is not 32 bytes, or its number is not one of the last 8191 before the block.
-    (hinvalid : ¬(message.data.size = 32 ∧
-      (inputWord message.data).toNat < message.blockEnv.number ∧
-      message.blockEnv.number ≤ (inputWord message.data).toNat + HISTORY_SERVE_WINDOW)) :
+    (hinvalid : ¬(message.calldata.size = 32 ∧
+      (inputWord message.calldata).toNat < message.blockEnv.number ∧
+      message.blockEnv.number ≤ (inputWord message.calldata).toNat + HISTORY_SERVE_WINDOW)) :
     -- The message ends with a result `ended`.
     ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
       -- The state after the message reads as the state before it.
@@ -331,7 +332,7 @@ theorem processMessage_revert_of_invalid
     (substate := substate) hfork hcaller haddress hprecompiles hcode hvalue hnumber hbound
     hsize hgas hfits
   have hget : getHash message.blockEnv.number (storageOf state message.currentTarget)
-      message.data = none := by simp [getHash, hinvalid]
+      message.calldata = none := by simp [getHash, hinvalid]
   rw [hget] at hanswer
   exact ⟨ended, hrun, hreads, hanswer⟩
 

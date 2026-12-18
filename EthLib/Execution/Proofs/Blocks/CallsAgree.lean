@@ -95,7 +95,7 @@ private theorem mem_accountReads_processMessageCall {Meter : Type} [GasMeter Met
 /-- A system call that succeeds has read its contract. -/
 theorem mem_accountReads_systemCall {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (h : systemCall env block target data = .ok out) : target ∈ out.state.accountReads := by
+    (h : systemCall env block target data = .ok out) : target ∈ out.postState.accountReads := by
   rw [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
@@ -114,13 +114,13 @@ theorem systemCall_agrees
     -- The call on `block` gives `out`.
     {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
     -- Every account and storage read that the state of `out` records is in the sets.
-    (hreads : ReadsIn account slot out.state) :
+    (hreads : ReadsIn account slot out.postState) :
     -- The same call on `other` gives an output `out'`, as follows.
     ∃ out', systemCall env other target data = .ok out' ∧
       -- The output `out'` is `out` with the state of `out'`.
-      out' = { out with state := out'.state } ∧
+      out' = { out with postState := out'.postState } ∧
       -- The two final states agree on the three sets.
-      AgreesOn account slot code out.state out'.state := by
+      AgreesOn account slot code out.postState out'.postState := by
   rw [systemCall_unfold] at h ⊢
   split at h <;>
   · rename_i hfork
@@ -147,13 +147,13 @@ theorem checkedSystemCall_agrees
     -- The call on `block` gives `out`.
     {out : SystemCallOutput} (h : checkedSystemCall env block target data = .ok out)
     -- Every account and storage read that the state of `out` records is in the sets.
-    (hreads : ReadsIn account slot out.state) :
+    (hreads : ReadsIn account slot out.postState) :
     -- The same call on `other` gives an output `out'`, as follows.
     ∃ out', checkedSystemCall env other target data = .ok out' ∧
       -- The output `out'` is `out` with the state of `out'`.
-      out' = { out with state := out'.state } ∧
+      out' = { out with postState := out'.postState } ∧
       -- The two final states agree on the three sets.
-      AgreesOn account slot code out.state out'.state := by
+      AgreesOn account slot code out.postState out'.postState := by
   rw [checkedSystemCall_unfold] at h ⊢
   obtain ⟨c, hc, h⟩ := bind_ok_iff.mp h
   dsimp only at h

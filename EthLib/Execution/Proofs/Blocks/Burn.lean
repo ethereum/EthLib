@@ -188,10 +188,10 @@ def SystemCallBurns (env : BlockEnvironment fork) (block : BlockState) (target :
     (data : ByteArray) (out : SystemCallOutput) (log : BurnLog) : Prop :=
   if .glamsterdam ≤ fork then
     MessageCallBurns (Meter := StateGasMeter) env.chainId.toNat (systemMessage env target data)
-      (.ofBlock block) (systemSubstate env target) [] ∅ out.state log
+      (.ofBlock block) (systemSubstate env target) [] ∅ out.postState log
   else
     MessageCallBurns (Meter := Nat) env.chainId.toNat (systemMessage env target data)
-      (.ofBlock block) (systemSubstate env target) [] ∅ out.state log
+      (.ofBlock block) (systemSubstate env target) [] ∅ out.postState log
 
 /-- Each system call that runs has a certificate of the surviving burns of its message. -/
 theorem systemCall_systemCallBurns {env : BlockEnvironment fork} {block : BlockState}
@@ -211,7 +211,7 @@ theorem systemCall_systemCallBurns {env : BlockEnvironment fork} {block : BlockS
 theorem SystemCallBurns.supply_eq {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput} {log : BurnLog}
     (h : SystemCallBurns env block target data out log) :
-    out.state.supply + log.total = (TransactionState.ofBlock block).supply := by
+    out.postState.supply + log.total = (TransactionState.ofBlock block).supply := by
   unfold SystemCallBurns at h
   split at h <;> exact h.supply
 
@@ -231,13 +231,13 @@ def StartSystemCallsBurns (env : BlockEnvironment fork) (parentHash : Hash32)
     (if h : .dencun ≤ fork then ∃ out,
       systemCall env body.blockState BEACON_ROOTS_ADDRESS
         ⟨(env.parentBeaconBlockRoot h).toArray⟩ = .ok out ∧
-      body.joinCall out.state = .ok mid ∧
+      body.joinCall out.postState = .ok mid ∧
       SystemCallBurns env body.blockState BEACON_ROOTS_ADDRESS
         ⟨(env.parentBeaconBlockRoot h).toArray⟩ out first
     else mid = body ∧ first = .empty) ∧
     (if .pectra ≤ fork then ∃ out,
       systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
-      mid.joinCall out.state = .ok after ∧
+      mid.joinCall out.postState = .ok after ∧
       SystemCallBurns env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ out second
     else after = mid ∧ second = .empty) ∧
     log = .append first second
@@ -251,7 +251,7 @@ theorem startSystemCalls_startSystemCallsBurns {env : BlockEnvironment fork} {pa
       (if h : .dencun ≤ fork then ∃ out,
         systemCall env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot h).toArray⟩ = .ok out ∧
-        body.joinCall out.state = .ok mid ∧
+        body.joinCall out.postState = .ok mid ∧
         SystemCallBurns env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot h).toArray⟩ out log
       else mid = body ∧ log = .empty) := by

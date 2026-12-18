@@ -276,7 +276,7 @@ It holds over the steps from frames that are monotone in gas and never abort wit
 theorem calldataloadGA {start : U256} {rest : List U256} (hlt : pc < code.size)
     (hbyte : code[pc] = 0x35) (hgas : 3 ≤ gas) :
     HoareGA fork (At code message pc (start :: rest) memory gas state substate returnData)
-      (At code message (pc + 1) (loadWord message.data start.toNat 32 :: rest) memory
+      (At code message (pc + 1) (loadWord message.calldata start.toNat 32 :: rest) memory
         (gas - 3) state substate returnData) := by
   apply At.ruleGA hlt hbyte (ofByte_of_decode (op := .calldataload) rfl (Fork.frontier_le _))
     instruction_calldataload runMono_calldataload noAbort_calldataload
@@ -291,7 +291,7 @@ It holds over the steps from frames that are monotone in gas. -/
 theorem calldataloadG {start : U256} {rest : List U256} (hlt : pc < code.size)
     (hbyte : code[pc] = 0x35) (hgas : 3 ≤ gas) :
     HoareG fork (At code message pc (start :: rest) memory gas state substate returnData)
-      (At code message (pc + 1) (loadWord message.data start.toNat 32 :: rest) memory
+      (At code message (pc + 1) (loadWord message.calldata start.toNat 32 :: rest) memory
         (gas - 3) state substate returnData) :=
   (calldataloadGA hlt hbyte hgas).toG
 
@@ -299,7 +299,7 @@ theorem calldataloadG {start : U256} {rest : List U256} (hlt : pc < code.size)
 theorem calldataload {start : U256} {rest : List U256} (hlt : pc < code.size)
     (hbyte : code[pc] = 0x35) (hgas : 3 ≤ gas) :
     Hoare fork (At code message pc (start :: rest) memory gas state substate returnData)
-      (At code message (pc + 1) (loadWord message.data start.toNat 32 :: rest) memory
+      (At code message (pc + 1) (loadWord message.calldata start.toNat 32 :: rest) memory
         (gas - 3) state substate returnData) :=
   (calldataloadG hlt hbyte hgas).toHoare
 
@@ -594,7 +594,7 @@ It holds over the steps from frames that are monotone in gas and never abort wit
 theorem calldatasizeGA (hlt : pc < code.size) (hbyte : code[pc] = 0x36) (hgas : 2 ≤ gas)
     (hstack : stack.length < STACK_LIMIT) :
     HoareGA fork (At code message pc stack memory gas state substate returnData)
-      (At code message (pc + 1) (BitVec.ofNat 256 message.data.size :: stack) memory (gas - 2)
+      (At code message (pc + 1) (BitVec.ofNat 256 message.calldata.size :: stack) memory (gas - 2)
         state substate returnData) :=
   push_of_readFrameGA hlt hbyte (ofByte_of_decode (op := .calldatasize) rfl (Fork.frontier_le _))
     rfl (fun _ _ hm _ _ => by rw [hm]) hgas hstack
@@ -607,7 +607,7 @@ It holds over the steps from frames that are monotone in gas. -/
 theorem calldatasizeG (hlt : pc < code.size) (hbyte : code[pc] = 0x36) (hgas : 2 ≤ gas)
     (hstack : stack.length < STACK_LIMIT) :
     HoareG fork (At code message pc stack memory gas state substate returnData)
-      (At code message (pc + 1) (BitVec.ofNat 256 message.data.size :: stack) memory (gas - 2)
+      (At code message (pc + 1) (BitVec.ofNat 256 message.calldata.size :: stack) memory (gas - 2)
         state substate returnData) :=
   (calldatasizeGA hlt hbyte hgas hstack).toG
 
@@ -617,7 +617,7 @@ The word is the size modulo `2 ^ 256`. -/
 theorem calldatasize (hlt : pc < code.size) (hbyte : code[pc] = 0x36) (hgas : 2 ≤ gas)
     (hstack : stack.length < STACK_LIMIT) :
     Hoare fork (At code message pc stack memory gas state substate returnData)
-      (At code message (pc + 1) (BitVec.ofNat 256 message.data.size :: stack) memory (gas - 2)
+      (At code message (pc + 1) (BitVec.ofNat 256 message.calldata.size :: stack) memory (gas - 2)
         state substate returnData) :=
   (calldatasizeG hlt hbyte hgas hstack).toHoare
 

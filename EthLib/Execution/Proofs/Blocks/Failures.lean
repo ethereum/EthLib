@@ -224,11 +224,11 @@ structure BodyLeaves (config : ChainConfig) (env : BlockEnvironment fork)
     ∀ e, out.error = some e → P (.systemCallFailed target e)
   /-- A call to a request contract ends on a state of the third invariant. -/
   call_out : ∀ s target data out, Inv' s → systemCall env s target data = .ok out →
-    Out out.state := by
+    Out out.postState := by
     intros; trivial
   /-- A call to a request contract, once it joins the body, keeps the second invariant. -/
   call_inv : ∀ (b b' : BodyState) target data out, Inv' b.blockState →
-    systemCall env b.blockState target data = .ok out → b.joinCall out.state = .ok b' → Inv'
+    systemCall env b.blockState target data = .ok out → b.joinCall out.postState = .ok b' → Inv'
       b'.blockState := by
     intros; trivial
   /-- The rewards fail in the property. -/
@@ -598,10 +598,10 @@ theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Ha
     (call : ∀ block target data, Inv block → systemCall env block target data ≠ .error (.state e))
     -- No join of the state after such a call fails with the error.
     (join : ∀ (b : BodyState) target data out, Inv b.blockState →
-      systemCall env b.blockState target data = .ok out → b.joinCall out.state ≠ .error e)
+      systemCall env b.blockState target data = .ok out → b.joinCall out.postState ≠ .error e)
     -- Each such call, followed by its join, keeps the invariant.
     (keep : ∀ (b b' : BodyState) target data out, Inv b.blockState →
-      systemCall env b.blockState target data = .ok out → b.joinCall out.state = .ok b' → Inv
+      systemCall env b.blockState target data = .ok out → b.joinCall out.postState = .ok b' → Inv
         b'.blockState)
     -- The block state of the body before the calls holds the invariant.
     (start : Inv body.blockState) :
@@ -611,7 +611,7 @@ theorem startSystemCalls_ne_error {env : BlockEnvironment fork} {parentHash : Ha
   have second : ∀ mid : BodyState, Inv mid.blockState →
       (if Fork.pectra ≤ fork then do
         let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
-        Except.mapError EvmError.state (mid.joinCall out.state)
+        Except.mapError EvmError.state (mid.joinCall out.postState)
       else pure mid) ≠ .error (.state e) := by
     intro mid hm h
     split at h

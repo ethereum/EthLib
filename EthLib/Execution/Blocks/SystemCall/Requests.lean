@@ -40,11 +40,7 @@ A list with no data is left out, as [EIP-7685][eip-7685] leaves it out of its ha
 
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header -/
 def requestList (type : UInt8) (data : ByteArray) : List ByteArray :=
-  -- EIP-7685: a request list is its type byte, then its data.
-  --
-  -- An empty list is dropped here.
-  --
-  -- EIP-7685 leaves a list of only 1 byte out of the hash.
+  -- EIP-7685: a list is its type byte, then its data; one with no data stays out of the hash.
   if data.size = 0 then [] else [⟨#[type]⟩ ++ data]
 
 /-- Call a request contract after the body and the requests so far, and add its requests.
@@ -58,17 +54,11 @@ def readRequestWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
     (env : BlockEnvironment fork) (state : BodyState × List ByteArray)
     (contract : UInt8 × Address) : N (BodyState × List ByteArray) := do
-  -- EIP-7002: a call to `WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS` as `SYSTEM_ADDRESS`, with no data.
-  --
-  -- EIP-7251 and EIP-8282 call their contracts the same way.
-  let out ← checkedSystemCallWith obs env state.1.blockState contract.2 .empty
-  let body ← liftExcept ((state.1.joinCall out.state).mapError BlockError.state)
-  -- EIP-7002: the requests come in the exact order in which the contract dequeues them.
-  --
-  -- EIP-7251 and EIP-8282 say the same of their queues.
-  --
-  -- From Pectra, each contract returns the data of its requests, which follow its type byte.
-  return (body, state.2 ++ requestList contract.1 out.output)
+  -- EIP-7002, EIP-7251, EIP-8282: a call to the contract as `SYSTEM_ADDRESS`, with no data.
+  let callOutput ← checkedSystemCallWith obs env state.1.blockState contract.2 .empty
+  let body ← liftExcept ((state.1.joinCall callOutput.postState).mapError BlockError.state)
+  -- EIP-7002, EIP-7251, EIP-8282: the data of the requests, in the order of the queue.
+  return (body, state.2 ++ requestList contract.1 callOutput.returnData)
 
 /-- Call a request contract after the body and the requests so far, and add its requests.
 
@@ -88,11 +78,7 @@ Before Pectra, there is no request contract, so there is no request. -/
 def readRequestsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
     (env : BlockEnvironment fork) (body : BodyState) : N (BodyState × List ByteArray) :=
-  -- EIP-7002 and EIP-7251: at the end of each execution block, one call per contract.
-  --
-  -- EIP-7685: the lists come by ascending request type.
-  --
-  -- Each call joins the body at the current position.
+  -- EIP-7002, EIP-7251: one call per contract at the end of the block; EIP-7685: by type.
   (requestContracts fork).foldlM (readRequestWith obs env) (body, [])
 
 /-- The withdrawal and consolidation requests of a block at `fork`, after its withdrawals.

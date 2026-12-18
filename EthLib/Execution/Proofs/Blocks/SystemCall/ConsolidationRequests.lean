@@ -289,9 +289,9 @@ theorem spec_getFee
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input is not 96 bytes.
-    (hsize : message.data.size ≠ 96)
+    (hsize : message.calldata.size ≠ 96)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
-    (hbound : message.data.size < 2 ^ 256)
+    (hbound : message.calldata.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_CONSOLIDATION_REQUEST_FEE CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION
@@ -301,7 +301,7 @@ theorem spec_getFee
     -- One counter meters the run; from Glamsterdam, a run with no error carries to the state meter.
     Spec fork (At CODE message 0 [] .empty gas state substate returnData)
       -- It returns the fee as a word or reverts with no output; its state reads as at the start.
-      (Answer state (getFeeResult (storageOf state message.currentTarget) message.data
+      (Answer state (getFeeResult (storageOf state message.currentTarget) message.calldata
         message.value)) :=
   CONSOLIDATION_REQUEST.spec_getFee feePathCode_CODE (fun _ => rfl) rfl hfork hcaller hsize hbound
     hfits (by omega)
@@ -321,7 +321,7 @@ theorem spec_add
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the source validator, then that of the target validator.
-    (hsize : message.data.size = 96)
+    (hsize : message.calldata.size = 96)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_CONSOLIDATION_REQUEST_FEE CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION
@@ -333,8 +333,8 @@ theorem spec_add
       -- When the value pays the fee, the frame adds the request of the caller and the input.
       if pays (storageOf state message.currentTarget) message.value then
         -- It stores the request words at the tail of the queue, and logs the caller and the input.
-        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
-          (logData message.caller message.data) state substate evm
+        Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.calldata)
+          (logData message.caller message.calldata) state substate evm
       -- Otherwise it reverts with no output, and its state reads as the state it starts from.
       else Answer state none evm := by
   have hscale := one_le_storageGasScale fork
@@ -359,7 +359,7 @@ theorem spec_add_covered
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input is the public key of the source validator, then that of the target validator.
-    (hsize : message.data.size = 96)
+    (hsize : message.calldata.size = 96)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits MIN_CONSOLIDATION_REQUEST_FEE CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION
@@ -375,8 +375,9 @@ theorem spec_add_covered
         -- When the value pays the fee, the frame adds the request of the caller and the input.
         if pays (storageOf state message.currentTarget) message.value then
           -- It stores the request at the tail of the queue, and logs the caller and the input.
-          Added SLOTS_PER_REQUEST message.currentTarget (requestWords message.caller message.data)
-            (logData message.caller message.data) state substate evm
+          Added SLOTS_PER_REQUEST message.currentTarget
+            (requestWords message.caller message.calldata)
+            (logData message.caller message.calldata) state substate evm
         -- Otherwise it reverts with no output, and its state reads as the state it starts from.
         else Answer state none evm) :=
   (spec_add (returnData := returnData) hfork hcaller hstatic hacc hsize hfits hgas).covered
@@ -715,13 +716,13 @@ theorem systemCall_dequeue
       -- The call ends with no error.
       out.error = none ∧
       -- It returns the records of at most 2 requests from the head.
-      out.output = dequeued MAX_CONSOLIDATION_REQUESTS_PER_BLOCK record
+      out.returnData = dequeued MAX_CONSOLIDATION_REQUESTS_PER_BLOCK record
         (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) ∧
       -- The contract holds the storage after the take; other storage, accounts and codes stay.
       WritesStorage CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS
         (afterDequeue MAX_CONSOLIDATION_REQUESTS_PER_BLOCK TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK
           (storageOf (.ofBlock block) CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS))
-        (.ofBlock block) out.state :=
+        (.ofBlock block) out.postState :=
   CONSOLIDATION_REQUEST.systemCall_dequeue (Nat.le_trans (by decide) hfork)
     (dequeues (Nat.le_trans (by decide) hfork))
     (by have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)

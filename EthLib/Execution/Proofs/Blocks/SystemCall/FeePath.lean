@@ -226,9 +226,9 @@ theorem spec_getFee {m : Nat}
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input is not a request: its size is not that of a request.
-    (hsize : message.data.size ≠ c.inputSize)
+    (hsize : message.calldata.size ≠ c.inputSize)
     -- It assumes fewer than `2^256` bytes of input, which the size word of the EVM can hold.
-    (hbound : message.data.size < 2 ^ 256)
+    (hbound : message.calldata.size < 2 ^ 256)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits c.minFee c.feeFraction (storageOf state message.currentTarget 0).toNat m)
@@ -237,12 +237,12 @@ theorem spec_getFee {m : Nat}
     -- The frame from byte 0 ends with the answer of the code to its input and value.
     Spec fork (At c.code message 0 [] .empty gas state substate returnData)
       -- Its state reads as the start state, and it returns the fee word or reverts with no output.
-      (Answer state (c.getFeeResult (storageOf state message.currentTarget) message.data
+      (Answer state (c.getFeeResult (storageOf state message.currentTarget) message.calldata
         message.value)) := by
   have hb := hc.byte
   have hl : ∀ i, i < 143 → i < c.code.size := fun _ h => hc.lt_size h
   have hsz := hc.size_lt
-  have hs : equal (BitVec.ofNat 256 c.inputSize) (BitVec.ofNat 256 message.data.size) = 0 := by
+  have hs : equal (BitVec.ofNat 256 c.inputSize) (BitVec.ofNat 256 message.calldata.size) = 0 := by
     rw [equal, ite_eq_right_iff]
     intro e
     have := congrArg BitVec.toNat e
@@ -270,8 +270,8 @@ theorem spec_getFee {m : Nat}
       FEE_PATH_NUMBER]
     evm_step [hb, hl, hc.push121, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
     evm_step [hb, hl, hc.push121, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
-    by_cases h0 : message.data.size = 0
-    · have hz : BitVec.ofNat 256 message.data.size = 0 := by rw [h0]; rfl
+    by_cases h0 : message.calldata.size = 0
+    · have hz : BitVec.ofNat 256 message.calldata.size = 0 := by rw [h0]; rfl
       evm_step [hb, hl, hc.push126, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
       evm_step [hb, hl, hc.push126, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
       evm_step [hb, hl, hc.push126, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
@@ -295,7 +295,7 @@ theorem spec_getFee {m : Nat}
           (by simp) (by omega)) (fun _ h => h) fun evm h => ?_
         simp only [getFeeResult, feeResult, hv, and_false, ite_false]
         exact hread _ _ h
-    · have hnz : BitVec.ofNat 256 message.data.size ≠ 0 := by
+    · have hnz : BitVec.ofNat 256 message.calldata.size ≠ 0 := by
         intro e
         have := congrArg BitVec.toNat e
         simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbound] at this
@@ -319,7 +319,7 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
     -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input is a request: its size is that of a request.
-    (hsize : message.data.size = c.inputSize)
+    (hsize : message.calldata.size = c.inputSize)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits c.minFee c.feeFraction (storageOf state message.currentTarget 0).toNat m)
@@ -343,7 +343,7 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
       else Answer state none evm := by
   have hb := hc.byte
   have hl : ∀ i, i < 143 → i < c.code.size := fun _ h => hc.lt_size h
-  have hz : equal (BitVec.ofNat 256 c.inputSize) (BitVec.ofNat 256 message.data.size) ≠ 0 := by
+  have hz : equal (BitVec.ofNat 256 c.inputSize) (BitVec.ofNat 256 message.calldata.size) ≠ 0 := by
     rw [hsize]
     simp [equal]
   rw [hmin] at hfits

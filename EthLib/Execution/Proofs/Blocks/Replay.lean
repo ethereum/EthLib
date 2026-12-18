@@ -190,7 +190,7 @@ theorem systemCall_nonceAbove {env : BlockEnvironment fork} {block : BlockState}
     -- The system calls run code, but only from Cancun, where no nonce above 0 drops.
     (hd : .dencun ≤ fork) (h : systemCall env block target data = .ok out)
     (above : NonceAbove fork n ((TransactionState.ofBlock block).getAccount address)) :
-    NonceAbove fork n (out.state.getAccount address) := by
+    NonceAbove fork n (out.postState.getAccount address) := by
   have before : fork < .dencun → False := fun hlt => absurd hd (Nat.not_le.mpr hlt)
   -- The call runs one message, with either gas meter.
   have keeps : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {call : CallOutput},
@@ -214,7 +214,7 @@ private theorem joinCall_systemCall_keepsNonces {env : BlockEnvironment fork}
     {body body' : BodyState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (hd : .dencun ≤ fork)
     (hcall : systemCall env body.blockState target data = .ok out)
-    (hjoin : body.joinCall out.state = .ok body') :
+    (hjoin : body.joinCall out.postState = .ok body') :
     KeepsNonces fork body.blockState body'.blockState := by
   intro address n above
   rw [BodyState.getAccount_joinCall hjoin]

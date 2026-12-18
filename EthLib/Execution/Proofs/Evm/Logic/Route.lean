@@ -316,7 +316,7 @@ def CallSends (kind : CallKind) (message : Message fork) (memory : ByteArray) (g
     msg.codeAddress = some (routeAddr (toAddressMasked to) route) ∧
     -- It runs no precompile when the route is a delegate.
     msg.code = routeCode calleeCode route ∧ msg.disablePrecompiles = route.isSome ∧
-    msg.data = memoryReadBytes (memoryExtend memory
+    msg.calldata = memoryReadBytes (memoryExtend memory
       (extendMemory memory.size [(i, isz), (o, osz)]).expandBy) i.toNat isz.toNat ∧
     -- DELEGATECALL also keeps the value of the current message, and moves no value.
     msg.value = (if kind = .delegatecall then message.value else 0) ∧

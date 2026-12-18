@@ -209,14 +209,14 @@ private theorem precompileEnd_startFrame_ok {msg : Message fork} {entry : Transa
     -- The message runs precompiles.
     (enabled : msg.disablePrecompiles = false)
     -- The precompile returns `output` on the data and the gas of the message.
-    (runs : Precompiles.run fork address msg.data msg.gas = some (.ok output)) :
+    (runs : Precompiles.run fork address msg.calldata msg.gas = some (.ok output)) :
     -- The frame stops with that output, and its gas loses the price of the precompile.
     precompileEnd fork address (startFrame msg entry entrySubstate msg.gas) =
       { startFrame msg entry entrySubstate msg.gas with
-        gas := msg.gas - (Precompiles.price fork address msg.data).getD 0, output,
+        gas := msg.gas - (Precompiles.price fork address msg.calldata).getD 0, output,
         running := false } := by
   -- The gas covers the price, since a precompile with less gas fails.
-  have room : ¬msg.gas < (Precompiles.price fork address msg.data).getD 0 := by
+  have room : ¬msg.gas < (Precompiles.price fork address msg.calldata).getD 0 := by
     obtain ⟨cost, hcost, enough⟩ := Precompiles.run_ok_price runs
     simpa [hcost] using enough
   simp [runPrecompile, startFrame, enabled, GasMeter.gasLeft, GasMeter.charge, runs, room]
@@ -225,7 +225,7 @@ private theorem precompileEnd_startFrame_ok {msg : Message fork} {entry : Transa
 private theorem precompileEnd_startFrame_error {msg : Message fork} {entry : TransactionState}
     {entrySubstate : Substate} {address : Nat} {e : Precompiles.PrecompileError}
     (enabled : msg.disablePrecompiles = false)
-    (runs : Precompiles.run fork address msg.data msg.gas = some (.error e)) :
+    (runs : Precompiles.run fork address msg.calldata msg.gas = some (.error e)) :
     precompileEnd fork address (startFrame msg entry entrySubstate msg.gas) =
       exceptionalHalt (startFrame msg entry entrySubstate msg.gas) (.precompile address) := by
   simp [runPrecompile, enabled, startFrame, GasMeter.gasLeft, runs]
@@ -324,7 +324,8 @@ theorem callKindPrecompile
   obtain ⟨-, -, msgGas, -, -, -, -, -, -, msgDisabled, msgData, -⟩ := sends
   simp only [routeCost, Nat.add_zero] at msgGas
   -- The message carries the data and the gas of the call.
-  have runs : Precompiles.run fork mapped.toU256.toNat msg.data msg.gas = some (.ok output) := by
+  have runs :
+      Precompiles.run fork mapped.toU256.toNat msg.calldata msg.gas = some (.ok output) := by
     rw [msgData, msgGas]
     exact ran
   -- So the precompile charges its price, and the frame has no error to roll back.
@@ -418,7 +419,7 @@ theorem callKindPrecompile_fails
   obtain ⟨-, -, msgGas, -, -, -, -, -, -, msgDisabled, msgData, -⟩ := sends
   simp only [routeCost, Nat.add_zero] at msgGas
   -- The message carries the data and the gas of the call, so the precompile fails on it.
-  have runs : Precompiles.run fork mapped.toU256.toNat msg.data msg.gas = some (.error e) := by
+  have runs : Precompiles.run fork mapped.toU256.toNat msg.calldata msg.gas = some (.error e) := by
     rw [msgData, msgGas]
     exact ran
   -- The frame halts exceptionally, which leaves no gas and no output.
@@ -652,7 +653,7 @@ private theorem callValuePrecompile_route
           -- It runs the code of `to`.
           msg.code = calleeCode ∧
           -- Its data is the input range of memory.
-          msg.data = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
+          msg.calldata = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
             inputSize.toNat ∧
           -- It carries the value `v`, and its flag to transfer the value is set.
           msg.value = v ∧ msg.shouldTransferValue = true ∧
@@ -786,7 +787,7 @@ theorem callValuePrecompile
           -- Its target and its code address are `to`.
           msg.target = some (toAddressMasked to) ∧ msg.codeAddress = some (toAddressMasked to) ∧
           -- It runs the code of `to`, on the input range of memory.
-          msg.code = calleeCode ∧ msg.data = data ∧
+          msg.code = calleeCode ∧ msg.calldata = data ∧
           -- It carries the value `v`, and its flag to transfer the value is set.
           msg.value = v ∧ msg.shouldTransferValue = true ∧
           -- It runs one frame deeper.
@@ -821,7 +822,8 @@ theorem callValuePrecompile
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends
   -- The message carries the data and the gas of the call.
-  have runs : Precompiles.run fork mapped.toU256.toNat msg.data msg.gas = some (.ok output) := by
+  have runs :
+      Precompiles.run fork mapped.toU256.toNat msg.calldata msg.gas = some (.ok output) := by
     rw [hmd, hmg]
     exact ran
   -- So the precompile charges its price, and the frame has no error to roll back.
@@ -906,7 +908,7 @@ theorem callValuePrecompile_fails
           -- Its target and its code address are `to`.
           msg.target = some (toAddressMasked to) ∧ msg.codeAddress = some (toAddressMasked to) ∧
           -- It runs the code of `to`, on the input range of memory.
-          msg.code = calleeCode ∧ msg.data = data ∧
+          msg.code = calleeCode ∧ msg.calldata = data ∧
           -- It carries the value `v`, and its flag to transfer the value is set.
           msg.value = v ∧ msg.shouldTransferValue = true ∧
           -- It runs one frame deeper.
@@ -941,7 +943,7 @@ theorem callValuePrecompile_fails
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends
   -- The message carries the data and the gas of the call, so the precompile fails on it.
-  have runs : Precompiles.run fork mapped.toU256.toNat msg.data msg.gas = some (.error e) := by
+  have runs : Precompiles.run fork mapped.toU256.toNat msg.calldata msg.gas = some (.error e) := by
     rw [hmd, hmg]
     exact ran
   -- The frame halts exceptionally, which leaves no gas and no output.
@@ -1018,7 +1020,7 @@ private theorem callcodeValuePrecompile_route
           -- Its code address is `to`, and it runs the code of `to`.
           msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧
           -- Its data is the input range of memory.
-          msg.data = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
+          msg.calldata = memoryReadBytes (memoryExtend memory expand.expandBy) inputStart.toNat
             inputSize.toNat ∧
           -- It carries the value `v`, and its flag to transfer the value is set.
           msg.value = v ∧ msg.shouldTransferValue = true ∧
@@ -1138,7 +1140,7 @@ theorem callcodeValuePrecompile
           -- Its code address is `to`, and it runs the code of `to`.
           msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧
           -- Its data is the input range of memory.
-          msg.data = data ∧
+          msg.calldata = data ∧
           -- It carries the value `v`, and its flag to transfer the value is set.
           msg.value = v ∧ msg.shouldTransferValue = true ∧
           -- It runs one frame deeper.
@@ -1171,7 +1173,8 @@ theorem callcodeValuePrecompile
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends
   -- The message carries the data and the gas of the call.
-  have runs : Precompiles.run fork mapped.toU256.toNat msg.data msg.gas = some (.ok output) := by
+  have runs :
+      Precompiles.run fork mapped.toU256.toNat msg.calldata msg.gas = some (.ok output) := by
     rw [hmd, hmg]
     exact ran
   -- So the precompile charges its price, and the frame has no error to roll back.
@@ -1251,7 +1254,7 @@ theorem callcodeValuePrecompile_fails
           -- Its code address is `to`, and it runs the code of `to`.
           msg.codeAddress = some (toAddressMasked to) ∧ msg.code = calleeCode ∧
           -- Its data is the input range of memory.
-          msg.data = data ∧
+          msg.calldata = data ∧
           -- It carries the value `v`, and its flag to transfer the value is set.
           msg.value = v ∧ msg.shouldTransferValue = true ∧
           -- It runs one frame deeper.
@@ -1284,7 +1287,7 @@ theorem callcodeValuePrecompile_fails
   refine ⟨caller, msg, entry, entrySubstate, sends, entered, ?_⟩
   obtain ⟨-, -, hmg, -, -, -, -, -, hmd, -, -, -, -, hmdis, -, -⟩ := sends
   -- The message carries the data and the gas of the call, so the precompile fails on it.
-  have runs : Precompiles.run fork mapped.toU256.toNat msg.data msg.gas = some (.error e) := by
+  have runs : Precompiles.run fork mapped.toU256.toNat msg.calldata msg.gas = some (.error e) := by
     rw [hmd, hmg]
     exact ran
   -- The frame halts exceptionally, which leaves no gas and no output.

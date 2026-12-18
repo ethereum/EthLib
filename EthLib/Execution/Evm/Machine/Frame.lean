@@ -263,8 +263,8 @@ structure Message (fork : Fork) where
   reservoir : Nat := 0
   /-- The wei that the message sends. -/
   value : U256
-  /-- The call data. -/
-  data : ByteArray
+  /-- The calldata, the input of the call, which is empty for a creation. -/
+  calldata : ByteArray
   /-- The account whose code runs, or none for a creation. -/
   codeAddress : Option Address
   /-- The code that runs.

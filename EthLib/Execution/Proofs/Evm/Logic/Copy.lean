@@ -43,7 +43,7 @@ theorem instruction_mcopy : instruction (Meter := Nat) fork .mcopy = some mcopyS
 
 /-- CALLDATACOPY runs the copy of the call data to memory. -/
 theorem instruction_calldatacopy : instruction (Meter := Nat) fork .calldatacopy =
-    some fun evm => copyToMemory OPCODE_CALLDATACOPY_BASE evm.message.data evm := by
+    some fun evm => copyToMemory OPCODE_CALLDATACOPY_BASE evm.message.calldata evm := by
   simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, HOrElse.hOrElse,
     OrElse.orElse, Option.orElse]
 
@@ -188,7 +188,7 @@ theorem calldatacopy {start offset size : U256} {rest : List U256}
       (At code message (pc + 1) rest
         -- Memory grows to hold the range, which gets the call data from `offset`, with zeros.
         (memoryWrite (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
-          start.toNat ⟨(bufferRead message.data offset.toNat size.toNat).toArray⟩)
+          start.toNat ⟨(bufferRead message.calldata offset.toNat size.toNat).toArray⟩)
         -- The frame pays 3, 3 gas a word and the growth of memory.
         (gas - (3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
         -- The state, the substate and the return data stay.

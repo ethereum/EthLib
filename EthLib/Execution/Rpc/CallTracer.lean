@@ -273,7 +273,7 @@ def openedFrame {fork : Fork} {Meter : Type} [GasMeter Meter] (kind : FrameKind)
       { kind, sender := evm.message.currentTarget, to
         value := if kind = .staticcall then none else some message.value
         gas := message.gas, gasUsed := 0
-        input := if creates then message.code else message.data
+        input := if creates then message.code else message.calldata
         output := .empty, error := none, logs := [], calls := [] }
     -- The logs of the message follow those that its caller holds when the message starts.
     firstLogIndex := firstLogIndex + caller.substate.logs.size }

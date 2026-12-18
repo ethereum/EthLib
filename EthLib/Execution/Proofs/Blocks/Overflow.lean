@@ -118,7 +118,7 @@ private theorem systemCall_ne_balanceOverflow {env : BlockEnvironment fork} {blo
 private theorem supply_systemCall_le {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
-    out.state.supply ≤ (TransactionState.ofBlock block).supply := by
+    out.postState.supply ≤ (TransactionState.ofBlock block).supply := by
   obtain ⟨log, burns⟩ := systemCall_systemCallBurns h
   have := burns.supply_eq
   omega
@@ -169,7 +169,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     startSystemCalls_ne_error (fun s => SupplyRoom fork (TransactionState.ofBlock s).supply)
       (fun _ _ _ hroom => systemCall_ne_balanceOverflow hroom a)
       (fun b _ _ out _ _ => b.joinCall_ne_error
-        (Transactions.getCode_ne_balanceOverflow out.state · a))
+        (Transactions.getCode_ne_balanceOverflow out.postState · a))
       (fun _ _ _ _ _ hroom hout hjoin => hroom.mono (by
         rw [BodyState.supply_joinCall hjoin]
         exact supply_systemCall_le hout))

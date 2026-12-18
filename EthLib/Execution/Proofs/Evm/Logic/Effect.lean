@@ -456,7 +456,7 @@ def CallMessage (kind : CallKind) (message : Message fork) (to : Address) (code 
     msg.target = some (if kind = .call ∨ kind = .staticcall then to
       else message.currentTarget) ∧
     -- It runs the code `code` of the address `to`, with the data `data`.
-    msg.codeAddress = some to ∧ msg.code = code ∧ msg.data = data ∧
+    msg.codeAddress = some to ∧ msg.code = code ∧ msg.calldata = data ∧
     -- DELEGATECALL keeps the value of the current message, and the others send no value.
     msg.value = (if kind = .delegatecall then message.value else 0) ∧
     -- The message is one deeper than the frame, and static for STATICCALL or when the frame is.
@@ -731,7 +731,7 @@ theorem callKind_stored
   · refine ⟨final, hreach, .inl ?_⟩
     obtain ⟨caller, msg, child, hc, hle, hcs, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd, hmv,
       hmdep, hmst, hat'⟩ := hq
-    have hdata : msg.data = data := by
+    have hdata : msg.calldata = data := by
       rw [hmd, memoryExtend_zero, ← hlen, hold.2]
     obtain ⟨hpre_slots, hpre_agree⟩ := stored_recordAccountRead hslots hagree hcs hcss
     obtain ⟨heff, hsure, hout, hfail⟩ := heffect caller msg child
@@ -998,7 +998,7 @@ The message is one deeper than the frame, and not static. -/
 def ValueMessage (message : Message fork) (to : Address) (code data : ByteArray) (value : U256)
     (gas : Nat) (msg : Message fork) : Prop :=
   msg.gas = gas ∧ msg.caller = message.currentTarget ∧ msg.currentTarget = to ∧
-    msg.target = some to ∧ msg.codeAddress = some to ∧ msg.code = code ∧ msg.data = data ∧
+    msg.target = some to ∧ msg.codeAddress = some to ∧ msg.code = code ∧ msg.calldata = data ∧
     msg.value = value ∧ msg.shouldTransferValue = true ∧ msg.depth = message.depth + 1 ∧
     msg.isStatic = false
 
@@ -1101,7 +1101,7 @@ theorem callValue_stored
   · refine ⟨final, hreach, .inl ?_⟩
     obtain ⟨caller, msg, child, hc, hle, hcs, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd, hmv,
       hmtr, hmdep, hmst, -, -, -, hat'⟩ := hq
-    have hdata : msg.data = data := by
+    have hdata : msg.calldata = data := by
       rw [hmd, memoryExtend_zero, ← hlen, hold.2]
     obtain ⟨hpre_slots, hpre_agree⟩ := stored_recordAccountRead hslots hagree hcs hcss
     obtain ⟨heff, hsure, hout, hfail⟩ := heffect caller msg child

@@ -257,8 +257,8 @@ variable {kind : CallKind} {call : CallOperands} {callee : Callee} {subCall rese
     (callMessage kind call callee subCall reservoir evm).value =
       if kind = .delegatecall then evm.message.value else call.value := rfl
 
-@[simp] theorem data_callMessage :
-    (callMessage kind call callee subCall reservoir evm).data =
+@[simp] theorem calldata_callMessage :
+    (callMessage kind call callee subCall reservoir evm).calldata =
       memoryReadBytes evm.memory call.inputStart.toNat call.inputSize.toNat := rfl
 
 @[simp] theorem codeAddress_callMessage :

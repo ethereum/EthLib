@@ -383,7 +383,7 @@ theorem staticcall_returnsWord
       msg.gas = (messageCallGas fork 0 asked.toNat gas
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
         (callBaseCost fork cold)).subCall →
-      msg.data = memoryReadBytes (memoryExtend memory
+      msg.calldata = memoryReadBytes (memoryExtend memory
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
         inputStart.toNat inputSize.toNat →
       -- The message keeps the block and the transaction, carries no value, and runs that code.
@@ -548,7 +548,7 @@ theorem staticcall_returnsWord_meter
       msg.gas = (messageCallGas fork 0 asked.toNat gas
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).cost
         (callBaseCost fork cold)).subCall →
-      msg.data = memoryReadBytes (memoryExtend memory
+      msg.calldata = memoryReadBytes (memoryExtend memory
         (extendMemory memory.size [(inputStart, inputSize), (outputStart, 32)]).expandBy)
         inputStart.toNat inputSize.toNat →
       -- The message keeps the block and the transaction, carries no value, and runs that code.

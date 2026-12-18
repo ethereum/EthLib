@@ -60,15 +60,19 @@ private theorem systemCall_eq_error {env : BlockEnvironment fork} {block : Block
 
 /-- A system call that joins a body within the bound aborts only with an error of the state. -/
 private theorem systemCall_joinCall_eq_error {env : BlockEnvironment fork} {body : BodyState}
-    {target : Address} {data : ByteArray} {e : EvmError} (hfit : body.blockState.NoncesFit)
-    (hwords : env.WordsFit)
+    {target : Address} {data : ByteArray} {e : EvmError}
+    -- The nonces of the body fit, and so do the words of the block environment.
+    (hfit : body.blockState.NoncesFit) (hwords : env.WordsFit)
+    -- The call to `target`, then the join of its state to the body, fails with `e`.
     (h : (do
       let out ← systemCall env body.blockState target data
-      (body.joinCall out.state).mapError EvmError.state : Except EvmError BodyState) = .error e) :
+      (body.joinCall out.postState).mapError EvmError.state : Except EvmError BodyState) =
+        .error e) :
+    -- The error is one of the state.
     ∃ error, e = .state error := by
   rcases Base.bind_eq_error h with h | ⟨out, -, h⟩
   · exact systemCall_eq_error hfit hwords h
-  · cases hj : body.joinCall out.state with
+  · cases hj : body.joinCall out.postState with
     | error e' => rw [hj] at h; cases h; exact ⟨e', rfl⟩
     | ok _ => rw [hj] at h; cases h
 
@@ -79,7 +83,7 @@ private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentH
   have second : ∀ mid : BodyState, mid.blockState.NoncesFit →
       (if Fork.pectra ≤ fork then do
         let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
-        Except.mapError EvmError.state (mid.joinCall out.state)
+        Except.mapError EvmError.state (mid.joinCall out.postState)
       else pure mid) = .error e → ∃ error, e = .state error := by
     intro mid fit h
     split at h
@@ -91,7 +95,7 @@ private theorem startSystemCalls_eq_error {env : BlockEnvironment fork} {parentH
   · rcases Base.bind_eq_error h with h | ⟨out, hout, h⟩
     · exact systemCall_eq_error hfit hwords h
     · rcases Base.bind_eq_error h with h | ⟨mid, hmid, h⟩
-      · cases hj : body.joinCall out.state with
+      · cases hj : body.joinCall out.postState with
         | error e' => rw [hj] at h; cases h; exact ⟨e', rfl⟩
         | ok _ => rw [hj] at h; cases h
       · exact second mid (BodyState.noncesFit_joinCall (mapError_ok_iff.mp hmid)

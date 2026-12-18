@@ -227,25 +227,25 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body body' : BodyState}
         systemCall env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         -- That call joins the body to give the body between.
-        body.joinCall out.state = .ok mid) ∧
+        body.joinCall out.postState = .ok mid) ∧
       -- Before Dencun, the body between is the body at the start.
       (¬.dencun ≤ fork → mid = body) ∧
       -- From Pectra, the call to the history storage contract on the body between gives `out`.
       (.pectra ≤ fork → ∃ out,
         systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
         -- That call joins the body between to give the body at the end.
-        mid.joinCall out.state = .ok body') ∧
+        mid.joinCall out.postState = .ok body') ∧
       -- Before Pectra, the body at the end is the body between.
       (¬.pectra ≤ fork → body' = mid) := by
   -- The second call, from the body after the first.
   have second : ∀ mid : BodyState,
       (if Fork.pectra ≤ fork then do
           let out ← systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
-          (mid.joinCall out.state).mapError EvmError.state
+          (mid.joinCall out.postState).mapError EvmError.state
         else pure mid) = .ok body' →
       (.pectra ≤ fork → ∃ out,
         systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out ∧
-        mid.joinCall out.state = .ok body') ∧
+        mid.joinCall out.postState = .ok body') ∧
       (¬.pectra ≤ fork → body' = mid) := by
     intro mid h
     split at h
@@ -281,8 +281,8 @@ Its requests follow those read so far. -/
 theorem readRequest_eq_ok {state state' : BodyState × List ByteArray}
     {contract : UInt8 × Address} (h : readRequest env state contract = .ok state') :
     ∃ out, checkedSystemCall env state.1.blockState contract.2 .empty = .ok out ∧
-      state.1.joinCall out.state = .ok state'.1 ∧
-      state'.2 = state.2 ++ requestList contract.1 out.output := by
+      state.1.joinCall out.postState = .ok state'.1 ∧
+      state'.2 = state.2 ++ requestList contract.1 out.returnData := by
   rw [readRequest_unfold] at h
   obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
   obtain ⟨body, hBody, h⟩ := bind_ok_iff.mp h
@@ -320,7 +320,7 @@ theorem foldlM_requests {contracts : List (UInt8 × Address)} {start : BodyState
     obtain ⟨next, hNext, hRest⟩ := bind_ok_iff.mp h
     obtain ⟨out, -, -, hNext⟩ := readRequest_eq_ok hNext
     obtain ⟨added, hAdded, hSize, hSub⟩ := ih hRest
-    refine ⟨requestList contract.1 out.output ++ added, by simp [hAdded, hNext], ?_, ?_⟩
+    refine ⟨requestList contract.1 out.returnData ++ added, by simp [hAdded, hNext], ?_, ?_⟩
     · intro r hr
       rcases List.mem_append.mp hr with hr | hr
       · exact (mem_requestList hr).1
@@ -330,7 +330,7 @@ theorem foldlM_requests {contracts : List (UInt8 × Address)} {start : BodyState
       split
       · exact hSub.cons _
       · simp only [List.map_cons, List.map_nil, List.singleton_append]
-        have : (⟨#[contract.1]⟩ ++ out.output : ByteArray).data[0]? = some contract.1 := rfl
+        have : (⟨#[contract.1]⟩ ++ out.returnData : ByteArray).data[0]? = some contract.1 := rfl
         rw [this]
         exact hSub.cons_cons _
 

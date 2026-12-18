@@ -120,21 +120,21 @@ theorem startSystemCalls_covers
         systemCall env body.blockState BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         -- That call joins `body` and gives `mid`.
-        body.joinCall out.state = .ok mid ∧
+        body.joinCall out.postState = .ok mid ∧
         -- The builder of `body'` covers the final state of that call.
-        body'.accessListBuilder.Covers out.state ∧
+        body'.accessListBuilder.Covers out.postState ∧
         -- From Pectra, there is a call `out'`, as follows.
         (.pectra ≤ fork → ∃ out',
           -- The history storage call with the parent hash runs on the block state of `mid`.
           systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
           -- The builder of `body'` covers the final state of that call.
-          body'.accessListBuilder.Covers out'.state) := by
+          body'.accessListBuilder.Covers out'.postState) := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
   -- The second call, from the body after the first.
   have second : mid.accessListBuilder.Extends body'.accessListBuilder ∧
       (.pectra ≤ fork → ∃ out',
         systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩ = .ok out' ∧
-        body'.accessListBuilder.Covers out'.state) := by
+        body'.accessListBuilder.Covers out'.postState) := by
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out', hOut', hJoin⟩ := hSecond hPectra
       obtain ⟨hExt, hCovers⟩ := BodyState.joinCall_covers hJoin
@@ -154,7 +154,7 @@ theorem readRequest_covers {env : BlockEnvironment fork}
     (h : readRequest env state contract = .ok state') :
     state.1.accessListBuilder.Extends state'.1.accessListBuilder ∧ ∃ out,
       checkedSystemCall env state.1.blockState contract.2 .empty = .ok out ∧
-      state'.1.accessListBuilder.Covers out.state := by
+      state'.1.accessListBuilder.Covers out.postState := by
   obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok h
   obtain ⟨hExt, hCovers⟩ := BodyState.joinCall_covers hJoin
   exact ⟨hExt, out, hOut, hCovers⟩
@@ -168,7 +168,7 @@ theorem readRequests_covers {env : BlockEnvironment fork} {body body' : BodyStat
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         ((requestContracts fork).take j).foldlM (readRequest env) (body, []) = .ok mid ∧
         checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
-        body'.accessListBuilder.Covers out.state) := by
+        body'.accessListBuilder.Covers out.postState) := by
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at h
     obtain ⟨hExt, hSteps⟩ := foldlM_ok_steps
@@ -199,7 +199,7 @@ theorem blockRequests_covers
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
         checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
         -- The builder of `body'` covers the final state of that call.
-        body'.accessListBuilder.Covers out.state) := by
+        body'.accessListBuilder.Covers out.postState) := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, ⟨mid, read⟩, -, hRead, hResult⟩ := hPectra hp
@@ -231,16 +231,16 @@ theorem applyBody_covers
         systemCall env state BEACON_ROOTS_ADDRESS
           ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ = .ok out ∧
         -- That call joins the body at the start and gives `mid`.
-        (BodyState.init state).joinCall out.state = .ok mid ∧
+        (BodyState.init state).joinCall out.postState = .ok mid ∧
         -- The builder of the output covers the final state of that call.
-        output.body.accessListBuilder.Covers out.state ∧
+        output.body.accessListBuilder.Covers out.postState ∧
         -- From Pectra, there is a call `out'`, as follows.
         (.pectra ≤ fork → ∃ out',
           -- The history storage call with the parent hash runs on the block state of `mid`.
           systemCall env mid.blockState HISTORY_STORAGE_ADDRESS
             ⟨block.header.parentHash.toArray⟩ = .ok out' ∧
           -- The builder of the output covers the final state of that call.
-          output.body.accessListBuilder.Covers out'.state)) ∧
+          output.body.accessListBuilder.Covers out'.postState)) ∧
       -- The transactions then run.
       applyTransactions env body block.transactions = .ok txOutput ∧
       -- The builder after them keeps every record to the end.
@@ -264,7 +264,7 @@ theorem applyBody_covers
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
         checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
         -- The builder of the output covers the final state of that call.
-        output.body.accessListBuilder.Covers out.state) := by
+        output.body.accessListBuilder.Covers out.postState) := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The requests extend the builder after the withdrawals to the builder of the output.
   obtain ⟨hReqExt, hReqCovers⟩ := blockRequests_covers run.requestedOk
@@ -461,14 +461,14 @@ theorem stateTransition_accessList_covers
           ⟨(block.header.parentBeaconBlockRoot (Nat.le_trans (by decide) hFork)).toArray⟩ =
           .ok out ∧
         -- That call joins the body at the start and gives `mid`.
-        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).joinCall out.state = .ok mid ∧
+        (BodyState.init ⟨chain.state, ∅, ∅, ∅, ∅⟩).joinCall out.postState = .ok mid ∧
         -- The history storage call with the parent hash runs on the block state of `mid`.
         systemCall env mid.blockState HISTORY_STORAGE_ADDRESS ⟨block.header.parentHash.toArray⟩ =
           .ok out' ∧
         -- The list covers the beacon roots call.
-        output.body.accessListBuilder.build.Covers out.state ∧
+        output.body.accessListBuilder.build.Covers out.postState ∧
         -- The list covers the history storage call after it.
-        output.body.accessListBuilder.build.Covers out'.state) ∧
+        output.body.accessListBuilder.build.Covers out'.postState) ∧
       -- The system calls at the start run on the state of the chain and give `body`.
       startSystemCalls env block.header.parentHash (.init ⟨chain.state, ∅, ∅, ∅, ∅⟩) = .ok body ∧
       -- The transactions then run from `body` and give `txOutput`.
@@ -501,7 +501,7 @@ theorem stateTransition_accessList_covers
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
         checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
         -- The list covers the final state of that call.
-        output.body.accessListBuilder.build.Covers out.state := by
+        output.body.accessListBuilder.build.Covers out.postState := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h
   have hShapella : Fork.shapella ≤ fork := Nat.le_trans (by decide) hFork
   have hDencun : Fork.dencun ≤ fork := Nat.le_trans (by decide) hFork

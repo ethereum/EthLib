@@ -45,7 +45,7 @@ theorem costs_add {system revert n m : Nat}
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
     -- The input has the size of a request.
-    (hsize : message.data.size = c.inputSize)
+    (hsize : message.calldata.size = c.inputSize)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits c.minFee c.feeFraction (storageOf state message.currentTarget 0).toNat m)
@@ -60,15 +60,15 @@ theorem costs_add {system revert n m : Nat}
       -- The run ends in a stopped frame.
       (fun evm => evm.running = false ∧
         -- The frame has no error or output, the storage after the add, and the log of the request.
-        Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
-          (requestLog message.caller message.data) state substate evm)
+        Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.calldata)
+          (requestLog message.caller message.calldata) state substate evm)
       -- The bound is the fee path, for a loop of `m` steps, then the reads and writes of storage.
       (2266 + 87 * m + 25000 * storageGasScale fork * (n + 4)) := by
   -- The storage part of the bound, as one term for `omega`.
   generalize hK : 25000 * storageGasScale fork * (n + 4) = K at hgas ⊢
   have hspec := c.spec_pay (m := m) (returnData := returnData) (P := fun evm =>
-      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
-        (requestLog message.caller message.data) state substate evm ∧
+      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.calldata)
+        (requestLog message.caller message.calldata) state substate evm ∧
       gas ≤ evm.gas + (2266 + 87 * m + K)) hfee hexcess hmin hfork hcaller hsize hfits (by omega)
     fun _ g ss (hg : gas - (2266 + 87 * m) ≤ g) hlogs => by
       refine Spec.consequence (hadd.spec_add

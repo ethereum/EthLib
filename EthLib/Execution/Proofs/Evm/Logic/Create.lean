@@ -117,7 +117,7 @@ theorem createStep_child
       msg.code = memoryReadBytes (memoryExtend evm.memory
         (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat ∧
       -- The message has no data, and carries the value.
-      msg.data = .empty ∧ msg.value = value ∧
+      msg.calldata = .empty ∧ msg.value = value ∧
       -- It is one frame deeper, and is not static.
       msg.depth = evm.message.depth + 1 ∧
       msg.isStatic = false := by
@@ -474,7 +474,7 @@ theorem createKindWith
         msg.code = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat ∧
         -- The message has no data, and carries the value.
-        msg.data = .empty ∧ msg.value = value ∧
+        msg.calldata = .empty ∧ msg.value = value ∧
         -- It is one frame deeper, and is not static.
         msg.depth = message.depth + 1 ∧ msg.isStatic = false ∧
         -- The creator pushes the new address when that frame ends with no error, and 0 otherwise.
@@ -583,7 +583,7 @@ theorem createWith
         msg.code = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat ∧
         -- The message has no data, and carries the value.
-        msg.data = .empty ∧ msg.value = value ∧
+        msg.calldata = .empty ∧ msg.value = value ∧
         -- It is one frame deeper, and is not static.
         msg.depth = message.depth + 1 ∧ msg.isStatic = false ∧
         -- The creator pushes the new address when that frame ends with no error, and 0 otherwise.
@@ -673,7 +673,7 @@ theorem create2With
         msg.code = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat ∧
         -- The message has no data, and carries the value.
-        msg.data = .empty ∧ msg.value = value ∧
+        msg.calldata = .empty ∧ msg.value = value ∧
         -- It is one frame deeper, and is not static.
         msg.depth = message.depth + 1 ∧ msg.isStatic = false ∧
         -- The creator pushes the new address when that frame ends with no error, and 0 otherwise.

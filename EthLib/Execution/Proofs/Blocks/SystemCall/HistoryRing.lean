@@ -156,7 +156,7 @@ private theorem hoare_frame
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
-      by_cases hs : sub (BitVec.ofNat 256 message.data.size) 32#256 = 0
+      by_cases hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 = 0
       · -- An input of 32 bytes reads the number.
         evm_stepG [CODE, CODE_NUMBER]
         evm_stepG [CODE, CODE_NUMBER]

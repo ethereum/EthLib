@@ -501,7 +501,7 @@ private theorem memoryDataStep_keeps {op : Op}
     | with_reducible exact calldataloadStep_keeps
     | with_reducible exact returndatacopyStep_keeps
     | with_reducible exact readFrame_keeps _ _ fun _ _ => rfl
-    | with_reducible exact copyToMemory_keeps _ (fun evm => evm.message.data) fun _ _ => rfl
+    | with_reducible exact copyToMemory_keeps _ (fun evm => evm.message.calldata) fun _ _ => rfl
     | with_reducible exact copyToMemory_keeps _ (fun evm => evm.code) fun _ _ => rfl
 
 private theorem returnOpStep_keeps {op : Op}

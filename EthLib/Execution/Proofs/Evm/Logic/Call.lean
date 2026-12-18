@@ -863,7 +863,7 @@ theorem callKindWith
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- The message carries the bytes of the input range, in the grown memory, as its data.
-        msg.data = memoryReadBytes (memoryExtend memory
+        msg.calldata = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
         -- DELEGATECALL keeps the value of the current message, and the others carry 0.
@@ -957,7 +957,7 @@ theorem callWith
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- The message carries the bytes of the input range, in the grown memory, as its data.
-        msg.data = memoryReadBytes (memoryExtend memory
+        msg.calldata = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
         -- The message carries no value.
@@ -1106,7 +1106,7 @@ theorem call
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- With empty ranges, the message has no data.
-        msg.data = .empty ∧
+        msg.calldata = .empty ∧
         -- The message carries no value.
         msg.value = 0 ∧
         -- The message is one level deeper than the frame.
@@ -1207,7 +1207,7 @@ theorem staticcallWith
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- The message carries the bytes of the input range, in the grown memory, as its data.
-        msg.data = memoryReadBytes (memoryExtend memory
+        msg.calldata = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
         -- The message carries no value.
@@ -1290,7 +1290,7 @@ theorem staticcall
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- With empty ranges, the message has no data.
-        msg.data = .empty ∧
+        msg.calldata = .empty ∧
         -- The message carries no value.
         msg.value = 0 ∧
         -- The message is one level deeper than the frame.
@@ -1391,7 +1391,7 @@ theorem delegatecallWith
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- The message carries the bytes of the input range, in the grown memory, as its data.
-        msg.data = memoryReadBytes (memoryExtend memory
+        msg.calldata = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
         -- The message keeps the value of the current message.
@@ -1491,7 +1491,7 @@ theorem callcodeWith
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- The message carries the bytes of the input range, in the grown memory, as its data.
-        msg.data = memoryReadBytes (memoryExtend memory
+        msg.calldata = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
         -- The message carries no value.
@@ -1581,7 +1581,7 @@ theorem callcodeValue
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- The message carries the bytes of the input range, in the grown memory, as its data.
-        msg.data = memoryReadBytes (memoryExtend memory
+        msg.calldata = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
         -- It carries the value `v`.
@@ -1704,7 +1704,7 @@ theorem callValue
         -- The message runs the code `calleeCode`.
         msg.code = calleeCode ∧
         -- The message carries the bytes of the input range, in the grown memory, as its data.
-        msg.data = memoryReadBytes (memoryExtend memory
+        msg.calldata = memoryReadBytes (memoryExtend memory
           (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
           inputStart.toNat inputSize.toNat ∧
         -- The message carries the value `v`.

@@ -49,7 +49,7 @@ def CreateMessage (message : Message fork) (address : Address) (init : ByteArray
     (gas : Nat) (msg : Message fork) : Prop :=
   msg.gas = gas ∧ msg.caller = message.currentTarget ∧ msg.target = none ∧
     msg.currentTarget = address ∧ msg.codeAddress = none ∧ msg.code = init ∧
-    msg.data = .empty ∧ msg.value = value ∧ msg.depth = message.depth + 1 ∧
+    msg.calldata = .empty ∧ msg.value = value ∧ msg.depth = message.depth + 1 ∧
     msg.isStatic = false
 
 /-- A frame of a creation that paid `cost`, after its message, with a gas, its facts and a base.

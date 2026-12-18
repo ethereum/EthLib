@@ -176,7 +176,8 @@ def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (add
             gas
             reservoir
             value
-            data := .empty
+            -- A creation has empty calldata: its init code runs as code.
+            calldata := .empty
             codeAddress := none
             code := initCode
             depth := evm.message.depth + 1
