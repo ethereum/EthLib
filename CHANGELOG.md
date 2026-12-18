@@ -5209,6 +5209,8 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `placeInChurnQueue` returns the new structure `ChurnQueue`, with the fields `epoch` and `churnLeft`, instead of the pair `Epoch × Gwei` (`Consensus/Churn.lean`, [#6763](https://github.com/ethereum/EthLib/pull/6763)).
+  The lemmas on the function and its folds state the same facts with the structure, and no Python name changes.
 - In Lean, the filters, subscriptions, pool, calls, call tracer and block simulation of JSON-RPC get names that say what they hold ([#6753](https://github.com/ethereum/EthLib/pull/6753)).
   The definitions and the statements of the lemmas are unchanged up to these names, and no Python name changes.
   - `InstalledFilter.seen` and `seenArrivals` → `viewAtLastPoll` and `arrivalCountAtLastPoll` (`Execution/Rpc/FilterChanges.lean`).

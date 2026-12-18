@@ -71,8 +71,8 @@ theorem placeInChurnQueue_spend
     UInt64}
     -- The queue places the amount at `epoch` and leaves the churn `left`.
     (computed :
-      placeInChurnQueue earliestEpoch firstEpoch perEpochChurn churnLeft amount = .ok
-        (epoch, left)) :
+      placeInChurnQueue earliestEpoch firstEpoch perEpochChurn churnLeft amount =
+        .ok { epoch := epoch, churnLeft := left }) :
     -- The epoch is no earlier than the earliest open epoch and the first epoch.
     max earliestEpoch firstEpoch ≤ epoch ∧
       -- The churn left plus the amount is the sum of the two terms below.
@@ -89,7 +89,7 @@ theorem placeInChurnQueue_spend
   generalize (if earliestEpoch < first then perEpochChurn else churnLeft) = available at computed ⊢
   split at computed
   · rename_i fits
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
+    simp only [pure, Except.pure, Except.ok.injEq, ChurnQueue.mk.injEq] at computed
     obtain ⟨rfl, rfl⟩ := computed
     have fits := UInt64.le_iff_toNat_le.mp fits
     refine ⟨UInt64.le_refl _, ?_, .inl rfl⟩
@@ -100,7 +100,7 @@ theorem placeInChurnQueue_spend
     have over : available.toNat < amount.toNat := by
       rw [UInt64.le_iff_toNat_le] at over
       omega
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq, ChurnQueue.mk.injEq] at computed
     obtain ⟨quotient, divided, later, added, product, multiplied, total, summed, rfl, rfl⟩ :=
       computed
     obtain ⟨nonzero, quotientValue⟩ := divChecked_ok_iff.mp divided
@@ -142,12 +142,17 @@ theorem placeInChurnQueue_spend
 
 /-- An amount that fits the churn available takes the first open epoch, and leaves the rest. -/
 theorem placeInChurnQueue_of_le {earliestEpoch firstEpoch perEpochChurn churnLeft amount : UInt64}
+    -- The amount fits the churn available at the first open epoch.
     (fits :
       amount ≤ if earliestEpoch < max earliestEpoch firstEpoch then perEpochChurn else churnLeft) :
     placeInChurnQueue earliestEpoch firstEpoch perEpochChurn churnLeft amount =
-      .ok (max earliestEpoch firstEpoch,
-        (if earliestEpoch < max earliestEpoch firstEpoch then perEpochChurn else churnLeft) -
-          amount) := by
+      .ok
+        -- The queue places it at the first open epoch.
+        { epoch := max earliestEpoch firstEpoch
+          -- The churn left is the churn available minus the amount.
+          churnLeft :=
+            (if earliestEpoch < max earliestEpoch firstEpoch then perEpochChurn else churnLeft) -
+              amount } := by
   simp only [placeInChurnQueue, fits, ↓reduceIte, pure, Except.pure]
 
 /-- The exact outcomes for a queue with a named opening epoch and available churn. -/
@@ -167,7 +172,8 @@ private theorem placeInChurnQueue_exact_aux {earliest first C left x e0 a : UInt
         placeInChurnQueue earliest first C left x = .error .overflow) ∧
     -- Otherwise, when both fit, the queue gives an epoch and a churn `rest` left.
     ((C ≠ 0 ∨ x.toNat ≤ a.toNat) → e0.toNat + K < 2 ^ 64 → a.toNat + K * C.toNat < 2 ^ 64 →
-      ∃ epoch rest : UInt64, placeInChurnQueue earliest first C left x = .ok (epoch, rest) ∧
+      ∃ epoch rest : UInt64, placeInChurnQueue earliest first C left x =
+          .ok { epoch := epoch, churnLeft := rest } ∧
         -- The epoch is `e0 + K`.
         epoch.toNat = e0.toNat + K ∧
         -- The churn left plus the amount is the churn available after the `K` added epochs.
@@ -308,7 +314,8 @@ theorem placeInChurnQueue_eq_ok {earliest first churn left amount : UInt64} :
       -- The churn up to the new epoch stays below `2 ^ 64`.
       capacity < 2 ^ 64 →
       -- The queue then places the amount at an epoch `out` and leaves the churn `rest`.
-      ∃ out rest : UInt64, placeInChurnQueue earliest first churn left amount = .ok (out, rest) ∧
+      ∃ out rest : UInt64, placeInChurnQueue earliest first churn left amount =
+          .ok { epoch := out, churnLeft := rest } ∧
         -- The epoch is the first open epoch plus the added epochs.
         out.toNat = epoch.toNat + added ∧
         -- The churn left plus the amount is the churn up to the new epoch.
@@ -341,16 +348,17 @@ private theorem placeInChurnQueue_foldlM {firstEpoch perEpochChurn : UInt64} :
       -- The open epoch at the start is no earlier than the first epoch allowed.
       firstEpoch ≤ earliestEpoch →
       -- The amounts, queued in turn, end at `epoch` with the churn `left`.
-      amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-          placeInChurnQueue queue.1 firstEpoch perEpochChurn queue.2 amount)
-        (earliestEpoch, churnLeft) = .ok (epoch, left) →
+      amounts.foldlM (fun (queue : ChurnQueue) amount =>
+          placeInChurnQueue queue.epoch firstEpoch perEpochChurn queue.churnLeft amount)
+        { epoch := earliestEpoch, churnLeft := churnLeft } =
+          .ok { epoch := epoch, churnLeft := left } →
       -- The queue never moves back.
       earliestEpoch ≤ epoch ∧
         -- The churn left plus the amounts is the start churn plus a full churn per added epoch.
         left.toNat + (amounts.map UInt64.toNat).sum =
           churnLeft.toNat + (epoch.toNat - earliestEpoch.toNat) * perEpochChurn.toNat
   | [], earliestEpoch, churnLeft, epoch, left, _, computed => by
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, ChurnQueue.mk.injEq] at computed
     obtain ⟨rfl, rfl⟩ := computed
     simp
   | amount :: rest, earliestEpoch, churnLeft, epoch, left, first, computed => by
@@ -382,10 +390,15 @@ private theorem placeInChurnQueue_foldlM {firstEpoch perEpochChurn : UInt64} :
 The last amount takes an epoch no earlier than the open epoch at the start. -/
 theorem placeInChurnQueue_foldlM_epoch
     {firstEpoch perEpochChurn earliestEpoch churnLeft epoch left :
-    UInt64} {amounts : List UInt64} (first : firstEpoch ≤ earliestEpoch)
-    (computed : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-        placeInChurnQueue queue.1 firstEpoch perEpochChurn queue.2 amount)
-      (earliestEpoch, churnLeft) = .ok (epoch, left)) :
+    UInt64} {amounts : List UInt64}
+    -- The queue is open no earlier than the first epoch.
+    (first : firstEpoch ≤ earliestEpoch)
+    -- The amounts, queued in turn, end at the epoch `epoch` with the churn `left` left.
+    (computed : amounts.foldlM (fun (queue : ChurnQueue) amount =>
+        placeInChurnQueue queue.epoch firstEpoch perEpochChurn queue.churnLeft amount)
+      { epoch := earliestEpoch, churnLeft := churnLeft } =
+        .ok { epoch := epoch, churnLeft := left }) :
+    -- That epoch is no earlier than the open epoch at the start.
     earliestEpoch ≤ epoch :=
   (placeInChurnQueue_foldlM first computed).1
 
@@ -396,9 +409,10 @@ theorem placeInChurnQueue_foldlM_spend
     -- The open epoch at the start is no earlier than the first epoch allowed.
     (first : firstEpoch ≤ earliestEpoch)
     -- The amounts, queued in turn, end at `epoch` with the churn `left`.
-    (computed : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-        placeInChurnQueue queue.1 firstEpoch perEpochChurn queue.2 amount)
-      (earliestEpoch, churnLeft) = .ok (epoch, left)) :
+    (computed : amounts.foldlM (fun (queue : ChurnQueue) amount =>
+        placeInChurnQueue queue.epoch firstEpoch perEpochChurn queue.churnLeft amount)
+      { epoch := earliestEpoch, churnLeft := churnLeft } =
+        .ok { epoch := epoch, churnLeft := left }) :
     -- The churn left plus the amounts is the churn at the start plus a full churn per epoch passed.
     left.toNat + (amounts.map UInt64.toNat).sum =
       churnLeft.toNat + (epoch.toNat - earliestEpoch.toNat) * perEpochChurn.toNat :=
@@ -411,9 +425,10 @@ theorem placeInChurnQueue_window_le (cap : Nat) :
       -- The churn per epoch of each call is at most `cap`.
       (∀ call ∈ calls, call.2.1.toNat ≤ cap) →
       -- The calls, queued in turn from `earliest` with `available` left, end at `epoch` and `left`.
-      calls.foldlM (fun (queue : UInt64 × UInt64) call =>
-        placeInChurnQueue queue.1 call.1 call.2.1 queue.2 call.2.2) (earliest, available) =
-          .ok (epoch, left) →
+      calls.foldlM (fun (queue : ChurnQueue) call =>
+        placeInChurnQueue queue.epoch call.1 call.2.1 queue.churnLeft call.2.2)
+          { epoch := earliest, churnLeft := available } =
+          .ok { epoch := epoch, churnLeft := left } →
       -- The queue epoch never moves back.
       earliest.toNat ≤ epoch.toNat ∧
         -- The churn left plus the amounts is bounded; a later first epoch resets the queue.
@@ -471,9 +486,12 @@ So the balance placed up to an epoch is at most the churn left, plus a full chur
 -/
 theorem placeInChurnQueue_foldlM_le {firstEpoch perEpochChurn earliestEpoch churnLeft epoch left :
     UInt64} {amounts : List UInt64}
-    (computed : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-        placeInChurnQueue queue.1 firstEpoch perEpochChurn queue.2 amount)
-      (earliestEpoch, churnLeft) = .ok (epoch, left)) :
+    -- The amounts, queued in turn, end at the epoch `epoch` with the churn `left` left.
+    (computed : amounts.foldlM (fun (queue : ChurnQueue) amount =>
+        placeInChurnQueue queue.epoch firstEpoch perEpochChurn queue.churnLeft amount)
+      { epoch := earliestEpoch, churnLeft := churnLeft } =
+        .ok { epoch := epoch, churnLeft := left }) :
+    -- Their sum is at most the churn left at the start, plus a full churn per added epoch.
     (amounts.map UInt64.toNat).sum ≤
       churnLeft.toNat + (epoch.toNat - earliestEpoch.toNat) * perEpochChurn.toNat := by
   have calls := placeInChurnQueue_window_le perEpochChurn.toNat
@@ -561,11 +579,18 @@ Both ways end at the same epoch, with the same churn left.
 
 The sum must stay below `2^64`. -/
 theorem placeInChurnQueue_split_of_add {earliest first churn left x y out rest : UInt64}
+    -- The sum of the two amounts is below `2^64`.
     (small : x.toNat + y.toNat < 2 ^ 64)
-    (placed : placeInChurnQueue earliest first churn left (x + y) = .ok (out, rest)) :
+    -- The queue places the sum at the epoch `out` and leaves the churn `rest`.
+    (placed : placeInChurnQueue earliest first churn left (x + y) =
+        .ok { epoch := out, churnLeft := rest }) :
+    -- The queue places `x` at some epoch, with some churn left.
     ∃ epoch remaining : UInt64,
-      placeInChurnQueue earliest first churn left x = .ok (epoch, remaining) ∧
-        placeInChurnQueue epoch first churn remaining y = .ok (out, rest) := by
+      placeInChurnQueue earliest first churn left x =
+          .ok { epoch := epoch, churnLeft := remaining } ∧
+        -- From there it places `y` at the same epoch `out`, with the same churn `rest` left.
+        placeInChurnQueue epoch first churn remaining y =
+            .ok { epoch := out, churnLeft := rest } := by
   have sum : (x + y).toNat = x.toNat + y.toNat := toNat_add_of_lt small
   obtain ⟨e0, openEq⟩ : ∃ e0, max earliest first = e0 := ⟨_, rfl⟩
   obtain ⟨a, availableEq⟩ : ∃ a,
@@ -593,7 +618,7 @@ theorem placeInChurnQueue_split_of_add {earliest first churn left x y out rest :
     · omega
   obtain ⟨out', rest', sumPlaced, outValue, restValue, -, -⟩ :=
     sumOk sumNonzero sumFits.1 sumFits.2
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (sumPlaced.symm.trans placed))
+  obtain ⟨rfl, rfl⟩ := ChurnQueue.mk.inj (Except.ok.inj (sumPlaced.symm.trans placed))
   -- The first part needs no more epochs than the sum, so it is placed too.
   have fewer := placeInChurnQueue_count_mono count (Nat.le_add_right x.toNat y.toNat)
   have fewerChurn := Nat.mul_le_mul_right churn.toNat fewer
@@ -649,16 +674,17 @@ theorem placeInChurnQueue_split_of_add {earliest first churn left x y out rest :
 /-- If the queue places a sum of amounts and one more, placing them in turn gives that result. -/
 theorem placeInChurnQueue_foldlM_of_add {first churn : UInt64} :
     -- The claim holds for any amounts, any start of the queue and any result `placed`.
-    ∀ {amounts : List UInt64} {earliest left amount : UInt64} {placed : UInt64 × UInt64},
+    ∀ {amounts : List UInt64} {earliest left amount : UInt64} {placed : ChurnQueue},
       -- The sum of the amounts and `amount` is less than `2^64`.
       (amounts.map UInt64.toNat).sum + amount.toNat < 2 ^ 64 →
       -- Placing that sum at once, from `earliest` with the churn `left`, gives `placed`.
       placeInChurnQueue earliest first churn left
           (UInt64.ofNat ((amounts.map UInt64.toNat).sum + amount.toNat)) = .ok placed →
       -- Placing the amounts in turn from the same start, then `amount`, also gives `placed`.
-      (amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-          placeInChurnQueue queue.1 first churn queue.2 amount) (earliest, left) >>= fun queue =>
-        placeInChurnQueue queue.1 first churn queue.2 amount) = .ok placed
+      (amounts.foldlM (fun (queue : ChurnQueue) amount =>
+          placeInChurnQueue queue.epoch first churn queue.churnLeft amount)
+          { epoch := earliest, churnLeft := left } >>= fun queue =>
+        placeInChurnQueue queue.epoch first churn queue.churnLeft amount) = .ok placed
   | [], earliest, left, amount, placed, _, computed => by
     simp only [List.map_nil, List.sum_nil, Nat.zero_add, UInt64.ofNat_toNat] at computed
     exact computed
@@ -682,14 +708,19 @@ theorem placeInChurnQueue_foldlM_of_add {first churn : UInt64} :
 
 It needs the same at the start: the epoch is the starting one, or less than one churn is left. -/
 private theorem placeInChurnQueue_foldlM_moved {first churn start : UInt64} :
+    -- The queue is open no earlier than the first epoch.
     ∀ {amounts : List UInt64} {earliest left epoch rest : UInt64}, first ≤ earliest →
+      -- It is at the starting epoch, or less than one churn is left.
       (earliest = start ∨ left.toNat < churn.toNat) →
-      amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-          placeInChurnQueue queue.1 first churn queue.2 amount) (earliest, left) =
-        .ok (epoch, rest) →
+      -- The amounts, queued in turn, end at the epoch `epoch` with the churn `rest` left.
+      amounts.foldlM (fun (queue : ChurnQueue) amount =>
+          placeInChurnQueue queue.epoch first churn queue.churnLeft amount)
+        { epoch := earliest, churnLeft := left } =
+        .ok { epoch := epoch, churnLeft := rest } →
+      -- That end is at the starting epoch, or less than one churn is left.
       epoch = start ∨ rest.toNat < churn.toNat
   | [], earliest, left, epoch, rest, _, before, computed => by
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj computed)
+    obtain ⟨rfl, rfl⟩ := ChurnQueue.mk.inj (Except.ok.inj computed)
     exact before
   | amount :: amounts, earliest, left, epoch, rest, opened, before, computed => by
     rw [List.foldlM_cons, bind_ok_iff] at computed
@@ -717,9 +748,10 @@ theorem placeInChurnQueue_foldlM_eq_count {earliest first churn left epoch rest 
     -- At least one amount is queued.
     (nonempty : amounts ≠ [])
     -- The amounts, queued in turn, end at `epoch` with the churn `rest`.
-    (computed : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-        placeInChurnQueue queue.1 first churn queue.2 amount) (earliest, left) =
-      .ok (epoch, rest)) :
+    (computed : amounts.foldlM (fun (queue : ChurnQueue) amount =>
+        placeInChurnQueue queue.epoch first churn queue.churnLeft amount)
+      { epoch := earliest, churnLeft := left } =
+      .ok { epoch := epoch, churnLeft := rest }) :
     -- The first open epoch is the later of the earliest open epoch and the first epoch.
     let start := max earliest first
     -- The churn available there is the full churn in a new epoch, and else the churn left.
@@ -735,9 +767,10 @@ theorem placeInChurnQueue_foldlM_eq_count {earliest first churn left epoch rest 
       rest.toNat + total = available.toNat + added * churn.toNat := by
   intro start available total added
   -- The first amount reads the queue only through its open epoch and the churn available there.
-  have normalized : amounts.foldlM (fun (queue : UInt64 × UInt64) amount =>
-      placeInChurnQueue queue.1 first churn queue.2 amount) (start, available) =
-        .ok (epoch, rest) := by
+  have normalized : amounts.foldlM (fun (queue : ChurnQueue) amount =>
+      placeInChurnQueue queue.epoch first churn queue.churnLeft amount)
+      { epoch := start, churnLeft := available } =
+        .ok { epoch := epoch, churnLeft := rest } := by
     obtain ⟨amount, amounts, rfl⟩ := List.exists_cons_of_ne_nil nonempty
     rw [List.foldlM_cons] at computed ⊢
     rw [placeInChurnQueue_normalize] at computed
@@ -961,7 +994,7 @@ structure ExitChurnRun (config : Config) (state : BeaconState preset fork)
   left : Gwei
   /-- The queue of exits places the balance at the epoch, with the churn left. -/
   placed : placeInChurnQueue (state.earliestExitEpoch electra) firstEpoch perEpochChurn
-    (state.exitBalanceToConsume electra) exitBalance = .ok (epoch, left)
+    (state.exitBalanceToConsume electra) exitBalance = .ok { epoch := epoch, churnLeft := left }
 
 /-- From Electra: the state with the churn of an exit spent, and the epoch of the exit. -/
 abbrev ExitChurnRun.result {config : Config} {state : BeaconState preset fork}
@@ -999,10 +1032,10 @@ theorem computeExitEpochAndUpdateChurn_eq_queue {config : Config}
     computeExitEpochAndUpdateChurn config state electra amount =
       -- The queue starts from its earliest epoch and its churn left, with `first` and `churn`.
       liftArith ((placeInChurnQueue (state.earliestExitEpoch electra) first churn
-        (state.exitBalanceToConsume electra) amount).map fun (epoch, left) =>
+        (state.exitBalanceToConsume electra) amount).map fun queue =>
           -- A success records the epoch and the churn left in the state, and returns the epoch.
-          ({ state with exitBalanceToConsume := fun _ => left
-                        earliestExitEpoch := fun _ => epoch }, epoch)) := by
+          ({ state with exitBalanceToConsume := fun _ => queue.churnLeft
+                        earliestExitEpoch := fun _ => queue.epoch }, queue.epoch)) := by
   cases placed : placeInChurnQueue (state.earliestExitEpoch electra) first churn
       (state.exitBalanceToConsume electra) amount with
   | error error =>
@@ -1040,7 +1073,8 @@ structure ConsolidationChurnRun (config : Config) (state : BeaconState preset fo
   left : Gwei
   /-- The queue of consolidations places the balance at the epoch, with the churn left. -/
   placed : placeInChurnQueue (state.earliestConsolidationEpoch electra) firstEpoch perEpochChurn
-    (state.consolidationBalanceToConsume electra) consolidationBalance = .ok (epoch, left)
+    (state.consolidationBalanceToConsume electra) consolidationBalance =
+        .ok { epoch := epoch, churnLeft := left }
 
 /-- From Electra: the state with the churn of a consolidation spent, and its epoch. -/
 abbrev ConsolidationChurnRun.result {config : Config} {state : BeaconState preset fork}
@@ -1081,10 +1115,10 @@ theorem computeConsolidationEpochAndUpdateChurn_eq_queue {config : Config}
     computeConsolidationEpochAndUpdateChurn config state electra amount =
       -- The queue starts from its earliest epoch and its churn left, with `first` and `churn`.
       liftArith ((placeInChurnQueue (state.earliestConsolidationEpoch electra) first churn
-        (state.consolidationBalanceToConsume electra) amount).map fun (epoch, left) =>
+        (state.consolidationBalanceToConsume electra) amount).map fun queue =>
           -- A success records the epoch and the churn left in the state, and returns the epoch.
-          ({ state with consolidationBalanceToConsume := fun _ => left
-                        earliestConsolidationEpoch := fun _ => epoch }, epoch)) := by
+          ({ state with consolidationBalanceToConsume := fun _ => queue.churnLeft
+                        earliestConsolidationEpoch := fun _ => queue.epoch }, queue.epoch)) := by
   cases placed : placeInChurnQueue (state.earliestConsolidationEpoch electra) first churn
       (state.consolidationBalanceToConsume electra) amount with
   | error error =>
