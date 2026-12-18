@@ -174,9 +174,9 @@ def readEnvelope {α : Type} [Codec α] (item : Item) : Except RlpError (UInt64 
 
 /-- The fields of an envelope that may carry a part: its request ID, its part and its payload. -/
 structure EnvelopeWithPart (α β : Type) where
-  /-- The request ID that the response echoes. -/
+  /-- The request ID, which a response copies from its request. -/
   requestId : UInt64
-  /-- The part between the request ID and the payload, present from eth/70 on. -/
+  /-- From eth/70, the first receipt index of a request or the incomplete flag of a response. -/
   part : Option α
   /-- The payload of the message. -/
   payload : β
@@ -278,13 +278,13 @@ def ofItem (version : EthVersion) (id : Nat) (item : Item) (data : ByteArray) :
     return pooledTransactions i (← Encoded.zip txs (← payloadEncodings data))
   -- GetReceipts (0x0f) and Receipts (0x10); from eth/70, the forms of EIP-7975.
   else if id = GET_RECEIPTS_ID then
-    Except.mapError .rlp
-      ((fun read => getReceipts read.requestId read.part read.payload) <$>
-        readWithPart version item)
+    Except.mapError .rlp do
+      let fields ← readWithPart version item
+      return getReceipts fields.requestId fields.part fields.payload
   else if id = RECEIPTS_ID then
-    Except.mapError .rlp
-      ((fun read => receipts read.requestId read.part read.payload) <$>
-        readWithPart version item)
+    Except.mapError .rlp do
+      let fields ← readWithPart version item
+      return receipts fields.requestId fields.part fields.payload
   -- GetBlockAccessLists (0x12) and BlockAccessLists (0x13), from eth/71 by EIP-8159.
   else if id = GET_BLOCK_ACCESS_LISTS_ID ∧ EthVersion.eth71 ≤ version then
     ((fun (i, hs) => getBlockAccessLists i hs) <$> readEnvelope item).mapError .rlp

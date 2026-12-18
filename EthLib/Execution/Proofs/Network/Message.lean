@@ -74,10 +74,10 @@ theorem lists_eq_toItem (lists : List (List Item)) :
 
 This needs the part to be present exactly from eth/70 on. -/
 theorem readWithPart_withPart {α β : Type} [Codec α] [LawfulCodec α] [Codec β] [LawfulCodec β]
-    {version : EthVersion} (i : UInt64) (part : Option α) (x : β)
+    {version : EthVersion} (requestId : UInt64) (part : Option α) (payload : β)
     (h : part.isSome ↔ EthVersion.eth70 ≤ version) :
-    readWithPart version (withPart i part (Codec.toItem x)) =
-      .ok { requestId := i, part, payload := x } := by
+    readWithPart version (withPart requestId part (Codec.toItem payload)) =
+      .ok { requestId, part, payload } := by
   cases part with
   | none =>
     have hv : version < .eth70 := by
@@ -95,9 +95,10 @@ theorem readWithPart_withPart {α β : Type} [Codec α] [LawfulCodec α] [Codec 
 
 The part is present exactly from eth/70 on. -/
 theorem readWithPart_eq_ok_iff {α β : Type} [Codec α] [LawfulCodec α] [Codec β] [LawfulCodec β]
-    {version : EthVersion} {item : Item} {i : UInt64} {part : Option α} {x : β} :
-    readWithPart version item = .ok { requestId := i, part, payload := x } ↔
-      (part.isSome ↔ EthVersion.eth70 ≤ version) ∧ item = withPart i part (Codec.toItem x) := by
+    {version : EthVersion} {item : Item} {requestId : UInt64} {part : Option α} {payload : β} :
+    readWithPart version item = .ok { requestId, part, payload } ↔
+      (part.isSome ↔ EthVersion.eth70 ≤ version) ∧
+        item = withPart requestId part (Codec.toItem payload) := by
   constructor
   · intro h
     unfold readWithPart at h
@@ -117,7 +118,7 @@ theorem readWithPart_eq_ok_iff {α β : Type} [Codec α] [LawfulCodec α] [Codec
       cases h₃
       exact ⟨iff_of_true rfl (Nat.le_of_not_lt hv), rfl⟩
   · rintro ⟨hv, rfl⟩
-    exact readWithPart_withPart i part x hv
+    exact readWithPart_withPart requestId part payload hv
 
 /-- A message has the form of a version. -/
 def FitsVersion (version : EthVersion) : Message → Prop
