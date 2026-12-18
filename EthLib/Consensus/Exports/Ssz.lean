@@ -11,7 +11,6 @@ public import EthLib.Consensus.Containers.Execution
 public import EthLib.Consensus.Containers.Operations
 public import EthLib.Consensus.Containers.PayloadAttestation
 public import EthLib.Consensus.Containers.PowBlock
-public import EthLib.Consensus.Containers.Preregistration
 public import EthLib.Consensus.Containers.ProposerPreferences
 public import EthLib.Consensus.Containers.RelayApi
 public import EthLib.Consensus.Containers.Requests
@@ -194,21 +193,13 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
   | "BuilderExitRequest", _, fork => if .glamsterdam ≤ fork then some ⟨BuilderExitRequest⟩ else none
   | "ValidatorPQRegistrationRequest", _, fork =>
     if .hegota ≤ fork then some ⟨ValidatorPQRegistrationRequest⟩ else none
-  -- From PQ the state holds preregistrations instead of the registrations of Heze.
+  -- From PQ the state no longer holds the registrations of Heze.
   | "ValidatorPQRegistration", _, fork =>
     if .hegota ≤ fork ∧ fork < .pq then some ⟨ValidatorPQRegistration⟩ else none
   | "BuilderPQRegistrationRequest", _, fork =>
     if .hegota ≤ fork then some ⟨BuilderPQRegistrationRequest⟩ else none
   | "BuilderPQRegistration", _, fork =>
     if .hegota ≤ fork ∧ fork < .pq then some ⟨BuilderPQRegistration⟩ else none
-  | "ValidatorPreregistrationRequest", _, fork =>
-    if .pq ≤ fork then some ⟨ValidatorPreregistrationRequest⟩ else none
-  | "ValidatorPreregistration", _, fork =>
-    if .pq ≤ fork then some ⟨ValidatorPreregistration⟩ else none
-  | "BuilderPreregistrationRequest", _, fork =>
-    if .pq ≤ fork then some ⟨BuilderPreregistrationRequest⟩ else none
-  | "BuilderPreregistration", _, fork =>
-    if .pq ≤ fork then some ⟨BuilderPreregistration⟩ else none
   | "VoluntaryExitRequest", _, fork => if .pq ≤ fork then some ⟨VoluntaryExitRequest⟩ else none
   | "PayloadAttestationData", _, fork =>
     if .glamsterdam ≤ fork then some ⟨PayloadAttestationData⟩ else none
@@ -284,8 +275,7 @@ def specifiedFromGlamsterdam : List String := [
   "ConsolidationRequest", "Withdrawal", "PowBlock", "Builder", "BuilderPendingPayment",
   "BuilderPendingWithdrawal", "BuilderDepositRequest", "BuilderExitRequest",
   "ValidatorPQRegistrationRequest", "ValidatorPQRegistration", "BuilderPQRegistrationRequest",
-  "BuilderPQRegistration", "ValidatorPreregistrationRequest", "ValidatorPreregistration",
-  "BuilderPreregistrationRequest", "BuilderPreregistration", "VoluntaryExitRequest",
+  "BuilderPQRegistration", "VoluntaryExitRequest",
   "PayloadAttestationData", "PayloadAttestationMessage", "ProposerPreferences",
   "SignedProposerPreferences",
   "Attestation", "IndexedAttestation", "AttesterSlashing", "AggregateAndProof",

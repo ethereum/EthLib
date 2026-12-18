@@ -924,9 +924,9 @@ private theorem moves_parentPayload (rates : Rates preset config)
     (ok : processParentExecutionPayload config checks a gloas body = .ok b) :
     Moves config start ceiling (partialExitCost preset cap body) a b := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, requested, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, recorded⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, requested, _,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk,
+      -, recorded⟩
   · exact (Moves.refl _).mono (Nat.zero_le _)
   have cost : partialExitCost preset cap body =
       ((body.parentExecutionRequests gloas).withdrawals.data.toList.map fun request =>
@@ -940,17 +940,15 @@ private theorem moves_parentPayload (rates : Rates preset config)
     rw [settleParentPayment_eq settledOk]
     exact capped
   have builders := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
       exact Plain.of_validators) buildersOk
   have exits := foldlM_ok_rel Plain Plain.refl Plain.trans (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact Plain.of_validators) exitsOk
-  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
   have registered : Plain exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := Plain.of_validators
+      builderPqRegistrations := builderRegistrations } := Plain.of_validators
   have voluntary := processParentVoluntaryExits_rel (Moves config start ceiling 0) Moves.refl
     (fun one two => one.trans₀ two) (moves_voluntaryExitRequest rates) requestedOk
   have last : Plain requested b := by

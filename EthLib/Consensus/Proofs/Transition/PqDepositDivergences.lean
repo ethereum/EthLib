@@ -8,21 +8,16 @@ public import EthLib.Consensus.Proofs.Signing
 public import EthLib.Cryptography.Proofs.Bls.Signatures
 
 /-!
-# Proofs: two deposits that the PQ rules treat apart from the rules around them
-
-Both follow the rules as they stand, and `SOUNDNESS.md` records each one.
+# Proofs: deposits that the PQ rules treat apart from the rules around them
 
 - A Heze deposit whose key field starts with the zero prefix fails the BLS check at Heze.
   The upgrade keeps it, and at PQ it adds a validator with no signature check.
-- A legacy deposit meets the preregistration of its derived key through its signature field.
-  Its validator still takes the derived VRF root, so the preregistered root is not used.
+  It follows the rules as they stand, and `SOUNDNESS.md` records it.
+- From PQ the validator of a legacy deposit takes the VRF root derived from its key.
 
 [EIP-8530, Execution Requests][requests] specifies the key formats and the VRF root.
 
-[EIP-8205, Consensus Layer][prereg] specifies the preregistrations.
-
 [requests]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
-[prereg]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
 
 @[expose] public section
@@ -177,14 +172,7 @@ theorem pendingDeposit_requestPubkey_diverges {pre : BeaconState preset .hegota}
     fun checks state fresh notBls => ?_⟩
   exact applyPendingDeposit_pq_requestPubkey (by decide) (kept ▸ named) fresh notBls
 
-/-! ## A legacy deposit and the preregistration of its derived key -/
-
-/-- The first 36 bytes of a signature field that starts with a root are that root. -/
-private theorem ofFn_append_prefix (root : Bytes36) (rest : Vector UInt8 60) :
-    (Vector.ofFn fun i : Fin 36 => (root ++ rest)[i.val]) = root := by
-  ext i inside
-  simp only [Vector.getElem_ofFn]
-  exact Vector.getElem_append_left inside
+/-! ## The VRF root of a legacy deposit -/
 
 /-- From PQ, the validator of a legacy deposit takes the root derived from its key.
 
@@ -196,38 +184,5 @@ theorem getValidatorFromDeposit_vrfRoot_legacy (pq : .pq ≤ fork) (state : Beac
       computeLegacyVrfRoot deposit.pubkey.bytes := by
   rw [getValidatorFromDeposit_vrfRoot config state pq deposit]
   simp only [computeDepositVrfRoot, legacy, ↓reduceIte]
-
-/-- From PQ, a legacy deposit request can use up the preregistration of its derived key.
-
-Yet its validator does not take the preregistered root, unless that root is the derived one.
-
-The request has the credentials of the record, and its signature field starts with its root.
-
-The request then removes every record of its derived key.
-
-A validator built from its pending deposit, at any later state, holds the derived root instead. -/
-theorem legacyDeposit_preregistration_diverges (pq : .pq ≤ fork)
-    {state later : BeaconState preset fork} {pubkey : BLSPubkey}
-    {record : ValidatorPreregistration} (amount : Gwei) (rest : Vector UInt8 60)
-    (index : UInt64) (slot : Slot) (legacy : isLegacyPubkey pubkey.bytes = true)
-    (found : (state.validatorPreregistrations pq).data.find?
-      (·.pubkey == computeDepositPubkey pubkey.bytes) = some record)
-    (other : record.vrfRoot ≠ computeLegacyVrfRoot pubkey.bytes) :
-    usePreregistration state
-        ⟨pubkey, record.withdrawalCredentials, amount, record.vrfRoot ++ rest, index⟩ =
-      some { state with validatorPreregistrations := fun _ =>
-        ⟨(state.validatorPreregistrations pq).data.filter
-          (·.pubkey != computeDepositPubkey pubkey.bytes)⟩ } ∧
-    (getValidatorFromDeposit preset fork pubkey record.withdrawalCredentials amount
-      (depositExtras config later
-        ⟨pubkey, record.withdrawalCredentials, amount, record.vrfRoot ++ rest, slot⟩)).vrfRoot ≠
-      record.vrfRoot := by
-  refine ⟨?_, ?_⟩
-  · have root := ofFn_append_prefix record.vrfRoot rest
-    simp only [usePreregistration, pq, ↓reduceDIte, found]
-    simp [root]
-  · rw [getValidatorFromDeposit_vrfRoot_legacy (deposit :=
-      ⟨pubkey, record.withdrawalCredentials, amount, record.vrfRoot ++ rest, slot⟩) pq later legacy]
-    exact fun same => other same.symm
 
 end EthLib.Consensus

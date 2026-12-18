@@ -480,7 +480,7 @@ private theorem withdrawableEpoch_ne_of_isReusableBuilder {epoch : Epoch} {build
   have fits := epoch.toNat_lt
   exact epochFar (UInt64.toNat_inj.mp (by omega))
 
-/-- Before PQ, a builder deposit whose preregistration is met keeps the property.
+/-- Before PQ, a builder deposit with the builder prefix keeps the property.
 
 The current epoch must not be the far future. -/
 private theorem pqRegistrationsLive_applyBuilderDeposit {gloas : .glamsterdam ≤ fork}
@@ -546,12 +546,9 @@ theorem pqRegistrationsLive_processBuilderDepositRequest {gloas : .glamsterdam �
     (computed : processBuilderDepositRequest config checks state gloas request = .ok after) :
     PqRegistrationsLive after := by
   by_cases heze : .hegota ≤ fork ∧ fork < .pq
-  · rcases processBuilderDepositRequest_cases computed with rfl | ⟨records, applied⟩
+  · rcases processBuilderDepositRequest_cases computed with rfl | applied
     · exact live
-    -- The use of a preregistration writes only the preregistrations.
-    exact pqRegistrationsLive_applyBuilderDeposit (state := { state with
-      builderPreregistrations := records }) heze.2 (live.of_validators_eq rfl rfl rfl rfl) epoch
-      applied
+    exact pqRegistrationsLive_applyBuilderDeposit heze.2 live epoch applied
   · exact PqRegistrationsLive.of_not_heze heze
 
 /-- A withdrawal keeps the property: it lowers the balance of a validator or of a builder. -/

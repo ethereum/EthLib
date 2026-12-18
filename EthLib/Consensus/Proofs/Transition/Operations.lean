@@ -4,7 +4,6 @@ public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Proofs.Transition.BuilderRequests
-public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Transition.Operations
 import EthLib.Consensus.Proofs.PayloadTimeliness
@@ -2390,24 +2389,18 @@ theorem recordDepositRequestsStart_of_fusaka (fulu : .fusaka ≤ fork) {index : 
   unfold recordDepositRequestsStart
   rw [dite_eq_right fun electra => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le electra.2 fulu)]
 
-/-- From Fulu, a deposit request only meets the preregistration of its key, then joins the queue.
-
-The deposit takes the current slot; a deposit that a preregistration rejects changes nothing. -/
+/-- From Fulu, a deposit request only joins the queue, at the current slot. -/
 theorem processDepositRequest_of_fusaka {electra : .pectra ≤ fork} (fulu : .fusaka ≤ fork)
     {request : DepositRequest} :
     processDepositRequest state electra request =
-      match usePreregistration state request with
-      | none => .ok state
-      | some used => liftAccessor (addPendingDeposit used electra ⟨request.pubkey,
-          request.withdrawalCredentials, request.amount, request.signature, used.slot⟩) := by
+      liftAccessor (addPendingDeposit state electra ⟨request.pubkey,
+        request.withdrawalCredentials, request.amount, request.signature, state.slot⟩) := by
   rw [processDepositRequest, recordDepositRequestsStart_of_fusaka fulu]
-  rfl
 
 /-- From Electra: the values of a successful deposit request, each value with its fact.
 
 Before Fulu the request may record the start index, then its deposit joins the pending deposits.
-
-From PQ the deposit first meets the preregistration of its key. -/
+-/
 structure DepositRequestRun (state : BeaconState preset fork) (electra : .pectra ≤ fork)
     (request : DepositRequest) where
   /-- The start index of the deposit requests after the request, from Electra to Gloas. -/
@@ -2420,27 +2413,19 @@ structure DepositRequestRun (state : BeaconState preset fork) (electra : .pectra
       else state.depositRequestsStartIndex during
   /-- From Fulu, the start index stays. -/
   startOk : .fusaka ≤ fork → start = state.depositRequestsStartIndex
-  /-- From PQ, the preregistrations of validators after the request. -/
-  records : Since .pq fork ValidatorPreregistrations
   /-- The pending deposits after the request. -/
   pending : PendingDeposits preset fork
-  /-- The deposit of the request joins the end of the pending deposits, at the current slot.
-
-  From PQ a deposit that its preregistration rejects keeps the pending deposits instead. -/
+  /-- The deposit of the request joins the end of the pending deposits, at the current slot. -/
   pendingOk : pending.data = (state.pendingDeposits electra).data.push
       ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
-        state.slot⟩ ∨
-    .pq ≤ fork ∧ pending = state.pendingDeposits electra
+        state.slot⟩
 
-/-- The state after the deposit request: the state before it, with the three values of the run. -/
+/-- The state after the deposit request: the state before it, with the two values of the run. -/
 abbrev DepositRequestRun.result {electra : .pectra ≤ fork} {request : DepositRequest}
     (run : DepositRequestRun state electra request) : BeaconState preset fork :=
-  -- The start index exists from Electra to Gloas, the preregistrations from PQ.
-  --
-  -- The pending deposits exist from Electra.
+  -- The start index exists from Electra to Gloas, and the pending deposits from Electra.
   { state with
     depositRequestsStartIndex := run.start
-    validatorPreregistrations := run.records
     pendingDeposits := fun _ => run.pending }
 
 /-- From Electra, a deposit request gives a run whose result is the state it returns. -/
@@ -2467,33 +2452,17 @@ theorem processDepositRequest_ok {electra : .pectra ≤ fork} {request : Deposit
   have startOk : .fusaka ≤ fork → start = state.depositRequestsStartIndex := by
     intro fulu
     rw [startEq, recordDepositRequestsStart_of_fusaka fulu]
-  simp only [processDepositRequest, recorded] at computed
-  split at computed
-  · -- From PQ a rejected deposit keeps the recorded state.
-    rename_i rejected
-    cases computed
-    exact ⟨⟨start, startBefore, startOk, state.validatorPreregistrations,
-      state.pendingDeposits electra, .inr ⟨pq_le_of_usePreregistration_eq_none rejected, rfl⟩⟩,
-      rfl⟩
-  · -- Otherwise the step appends the deposit to the state with the preregistration used.
-    rename_i used
-    obtain ⟨records, rfl⟩ := usePreregistration_eq used
-    simp only [liftAccessor_ok, addPendingDeposit, bind_ok_iff, pure, Except.pure,
-      Except.ok.injEq] at computed
-    obtain ⟨pending, appended, rfl⟩ := computed
-    exact ⟨⟨start, startBefore, startOk, records, pending,
-      .inl (appendWithinLimit_data appended)⟩, rfl⟩
+  -- The step appends the deposit to the recorded state.
+  simp only [processDepositRequest, recorded, liftAccessor_ok, addPendingDeposit, bind_ok_iff,
+    pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨pending, appended, rfl⟩ := computed
+  exact ⟨⟨start, startBefore, startOk, pending, appendWithinLimit_data appended⟩, rfl⟩
 
-/-- Before PQ, given a run, a deposit request succeeds and returns the result of the run. -/
-theorem processDepositRequest_eq_result (early : fork < .pq) {electra : .pectra ≤ fork}
+/-- Given a run, a deposit request succeeds and returns the result of the run. -/
+theorem processDepositRequest_eq_result {electra : .pectra ≤ fork}
     {request : DepositRequest} (run : DepositRequestRun state electra request) :
     processDepositRequest state electra request = .ok run.result := by
-  obtain ⟨start, startBefore, startOk, records, pending, pendingOk⟩ := run
-  -- Before PQ the deposit joins the pending deposits, and there is no preregistration.
-  replace pendingOk := pendingOk.resolve_right fun ⟨pq, _⟩ => Nat.not_le_of_lt early pq
-  have kept : records = state.validatorPreregistrations :=
-    funext fun pq => absurd pq (Nat.not_le_of_lt early)
-  subst kept
+  obtain ⟨start, startBefore, startOk, pending, pendingOk⟩ := run
   -- The record gives the start index of the run.
   have recorded : recordDepositRequestsStart state request.index =
       { state with depositRequestsStartIndex := start } := by
@@ -2523,7 +2492,7 @@ theorem processDepositRequest_eq_result (early : fork < .pq) {electra : .pectra 
     -- The append pushes the deposit, which gives the list of the run.
     exact appendWithinLimit_of_fits fits _
   -- The record and the append give the values of the run, so the step returns its result.
-  simp only [processDepositRequest, recorded, usePreregistration_of_lt_pq early, liftAccessor,
+  simp only [processDepositRequest, recorded, liftAccessor,
     addPendingDeposit, appended, bind, Except.bind, pure, Except.pure, Except.mapError]
 
 /-- From Electra, a deposit request keeps the registry. -/
@@ -2550,18 +2519,15 @@ theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pe
   obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
   exact run.startOk fulu
 
-/-- Before PQ, a deposit request joins the end of the pending deposits, at the current slot. -/
-theorem processDepositRequest_pendingDeposits_of_lt_pq (early : fork < .pq)
-    {electra : .pectra ≤ fork} {request : DepositRequest}
+/-- A deposit request joins the end of the pending deposits, at the current slot. -/
+theorem processDepositRequest_pendingDeposits {electra : .pectra ≤ fork}
+    {request : DepositRequest}
     (computed : processDepositRequest state electra request = .ok after) :
     (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
       ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
         state.slot⟩ := by
   obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
-  -- From PQ alone a rejected deposit keeps the pending deposits.
-  rcases run.pendingOk with pushed | ⟨pq, -⟩
-  · exact pushed
-  · exact absurd pq (Nat.not_le_of_lt early)
+  exact run.pendingOk
 
 /-- A deposit succeeds exactly when its data has a root and its Merkle branch checks.
 

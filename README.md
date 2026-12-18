@@ -84,7 +84,7 @@ At PQ, an attestation step of fork choice carries neither a signature nor a proo
 Check the proof that came with the attestation before passing it as a step.
 The reward calculations in `api_block_rewards` and `api_consensus_block_value` assume an imported block and skip signature checks altogether.
 
-Building with `ETHLIB_TEST_EXPORTS=1` adds separate exports for the [PQ test vectors](tests/consensus/pq/README.md#the-test).
+Building with `ETHLIB_TEST_EXPORTS=1` adds separate exports with the STARK stand-in of the consensus-specs `pq` branch, which no test runs a vector through until the PQ vectors are pinned again.
 With verification on, those exports check concatenated leanXMSS signatures in place of a STARK proof.
 The public functions keep the same checks in both builds.
 

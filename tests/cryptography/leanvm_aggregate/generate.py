@@ -1,6 +1,7 @@
 """Prove the two indexed attestations of the minimal PQ surround vote with leanVM."""
 
 import struct
+import sys
 from hashlib import sha256
 from pathlib import Path
 
@@ -9,10 +10,6 @@ import py_lean_pq as pq
 import snappy
 
 HERE = Path(__file__).resolve().parent
-CASE = (
-    HERE.parents[1]
-    / "consensus/pq/minimal/pq/operations/attester_slashing/pyspec_tests/basic_surround"
-)
 
 
 def root(*fields: bytes) -> bytes:
@@ -40,8 +37,8 @@ def message(state: bytes, data: bytes) -> bytes:
     return root(vote, domain) + bytes(4)
 
 
-def prove(state: bytes, vote: bytes, *, recursive: bool) -> bytes:
-    """Aggregate the four original signatures and check the proof against the same claims."""
+def prove(state: bytes, vote: bytes, *, recursive: bool) -> tuple[bytes, list[str]]:
+    """Aggregate the four original signatures, check the proof, and give it with its claims."""
     # Two offsets surround the 128 bytes of attestation data.
     indices, proof = struct.unpack_from("<I128xI", vote)
     attesters = struct.unpack("<4Q", vote[indices:proof])
@@ -64,18 +61,32 @@ def prove(state: bytes, vote: bytes, *, recursive: bool) -> bytes:
     encoded = aggregate.to_bytes()
     claims = [(key, msg) for key, msg, _ in inputs]
     pq.Aggregate.from_bytes(encoded, claims)
-    return encoded
+    lines = [
+        f"{index} {key.hex()} {msg.hex()}"
+        for index, (key, msg) in zip(attesters, claims, strict=True)
+    ]
+    return encoded, lines
 
 
-def main() -> None:
-    """Write one direct proof and one proof of a child aggregate."""
+def main(case: Path) -> None:
+    """Write one direct proof, one proof of a child aggregate, and the claims of both."""
     pq.setup(threads=2)
-    state = snappy.decompress((CASE / "pre.ssz_snappy").read_bytes())
-    slashing = snappy.decompress((CASE / "attester_slashing.ssz_snappy").read_bytes())
+    state = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
+    slashing = snappy.decompress((case / "attester_slashing.ssz_snappy").read_bytes())
     first, second = struct.unpack_from("<II", slashing)
-    (HERE / "first.bin").write_bytes(prove(state, slashing[first:second], recursive=False))
-    (HERE / "second.bin").write_bytes(prove(state, slashing[second:], recursive=True))
+    claims = [
+        "# The claims of each proof: its name, the validator index, the leanXMSS key and the"
+        " signed message, in hex."
+    ]
+    for name, vote, recursive in (
+        ("first", slashing[first:second], False),
+        ("second", slashing[second:], True),
+    ):
+        encoded, lines = prove(state, vote, recursive=recursive)
+        (HERE / f"{name}.bin").write_bytes(encoded)
+        claims.extend(f"{name} {line}" for line in lines)
+    (HERE / "claims.txt").write_text("\n".join(claims) + "\n")
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]))

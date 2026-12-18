@@ -21,7 +21,7 @@ From Heze it skips the reset of the deposit votes.
 
 From PQ it skips the update of the sync committees.
 
-It also moves the window of aggregation committees and removes the expired preregistrations.
+It also moves the window of aggregation committees.
 
 The supply and the size of the registry stay bounded from the start, so the draws can succeed.
 -/
@@ -744,15 +744,9 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
       exact ⟨aggregatedState,
         action_cases.mpr (by simp only [Edge, pq, ↓reduceDIte]; exact ok)⟩
     · exact ⟨windowed, action_cases.mpr (by simp only [Edge, pq, ↓reduceDIte])⟩
-  -- From PQ the expired preregistrations leave, which cannot fail.
-  obtain ⟨expiredState, expired⟩ : ∃ expiredState,
-      action config checks .preregistrationExpiry aggregatedState = .ok expiredState := by
-    simp only [action]
-    split <;> exact ⟨_, rfl⟩
-  refine ⟨expiredState, ?_⟩
+  refine ⟨aggregatedState, ?_⟩
   have whole : epochStages =
-      readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow,
-        .preregistrationExpiry] :=
+      readyStages ++ [.syncCommittees, .proposerLookahead, .ptcWindow, .aggregationWindow] :=
     rfl
   rw [processEpoch_eq_run, whole]
   obtain ⟨middle, ready, last⟩ := append_iff.mp movedTrace
@@ -760,6 +754,6 @@ theorem processEpoch_total_of_electra {config : Config} {checks : SignatureCheck
   obtain _ | ⟨second, rest⟩ := rest
   cases rest
   exact run_ok_iff.mpr (append_iff.mpr ⟨middle, ready,
-    .cons first (.cons second (.cons windowedOk (.cons aggregated (.cons expired .nil))))⟩)
+    .cons first (.cons second (.cons windowedOk (.cons aggregated .nil)))⟩)
 
 end EthLib.Consensus

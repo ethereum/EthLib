@@ -14,7 +14,6 @@ public import EthLib.Consensus.Transition.Execution
 public import EthLib.Consensus.Transition.ForkBoundary
 public import EthLib.Consensus.Transition.Operations
 public import EthLib.Consensus.Transition.ParentPayload
-public import EthLib.Consensus.Transition.Preregistrations
 public import EthLib.Consensus.Transition.Payload
 public import EthLib.Consensus.Transition.Requests
 public import EthLib.Consensus.Transition.SyncAggregate
@@ -180,16 +179,6 @@ def runOperation {preset : Preset} {fork : Fork} (config : Config) (checks : Sig
       toResult none (processVoluntaryExitRequest config state pq
         (← decodeInput VoluntaryExitRequest operation))
     else rejectArgument none s!"no operation voluntary_exit_request at {fork.name}"
-  | "validator_preregistration_request" =>
-    if pq : .pq ≤ fork then do
-      toResult none (processValidatorPreregistrationRequest state pq
-        (← decodeInput ValidatorPreregistrationRequest operation))
-    else rejectArgument none s!"no operation validator_preregistration_request at {fork.name}"
-  | "builder_preregistration_request" =>
-    if pq : .pq ≤ fork then do
-      toResult none (processBuilderPreregistrationRequest state pq
-        (← decodeInput BuilderPreregistrationRequest operation))
-    else rejectArgument none s!"no operation builder_preregistration_request at {fork.name}"
   | "randao" => do
     -- The operation is the body of a block, and the step reads only its reveal.
     toResult none (processRandao config checks state
@@ -215,9 +204,8 @@ def gloasOperations : List String :=
     "deposit_request", "parent_execution_payload", "attestation", "sync_aggregate",
     "bls_to_execution_change", "validator_pq_registration_request",
     "builder_pq_registration_request", "randao",
-    -- The voluntary exit requests and the two preregistration requests run from PQ.
-    "voluntary_exit_request", "validator_preregistration_request",
-    "builder_preregistration_request"]
+    -- The voluntary exit requests run from PQ.
+    "voluntary_exit_request"]
 
 /-- The preset and the fork that UTF-8 names name, at a fork up to `last`, Heze by default. -/
 def transitionPresetAndFork (name fork : ByteArray) (last : Fork := .hegota) :
@@ -284,9 +272,6 @@ def runEpochStep {preset : Preset} {fork : Fork} (config : Config) (handler : St
   | "pending_consolidations" =>
     if electra : .pectra ≤ fork then toResult none (processPendingConsolidations state electra)
     else rejectArgument none s!"no epoch step pending_consolidations at {fork.name}"
-  | "preregistration_expiry" =>
-    if .pq ≤ fork then pure (processPreregistrationExpiry state)
-    else rejectArgument none s!"no epoch step preregistration_expiry at {fork.name}"
   | "proposer_lookahead" =>
     if fulu : .fusaka ≤ fork then
       toResult none (liftAccessor (processProposerLookahead state fulu))

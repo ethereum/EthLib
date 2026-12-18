@@ -1,8 +1,0 @@
-topic: beacon_aggregate_and_proof
-blocks:
-- {block: 
-    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
-messages:
-- {current_time_ms: 6000, message: 
-    aggregate_0x9f6ea81c4a8d8ad97d34c40e3e5a4172ec74ed8af2e0d1999ffcee93bab73f9d,
-  expected: ignore, reason: aggregate slot is from a future slot}

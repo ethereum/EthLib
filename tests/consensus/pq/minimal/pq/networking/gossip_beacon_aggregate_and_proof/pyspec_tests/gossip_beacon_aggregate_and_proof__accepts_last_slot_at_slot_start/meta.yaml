@@ -1,8 +1,0 @@
-topic: beacon_aggregate_and_proof
-blocks:
-- {block: 
-    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
-messages:
-- {current_time_ms: 138000, message: 
-    aggregate_0x5a6668a156b805bf411f93e14ca6dac1f93ee8cb9ddf57788da3cd75102a733b,
-  expected: valid}

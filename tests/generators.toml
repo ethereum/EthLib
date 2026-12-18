@@ -172,7 +172,7 @@ version = "not recorded, the file from 2016"
 source = "https://github.com/rweather/noise-c/blob/cfe25410979a87391bb9ac8d4d4bef64e9f268c6/tests/vector-gen/README"
 
 [generators."py-lean-pq 0.23.0"]
-computes = "leanVM proves the signatures of both indexed attestations in the basic_surround case"
+computes = "leanVM proves the signatures of both indexed attestations in the basic_surround case, and the claims of each proof"
 version = "py-lean-pq 0.23.0, protocol 6, with python-snappy 0.7.3 for the input"
 source = "tests/cryptography/leanvm_aggregate/README.md"
 imports = ["py_lean_pq", "snappy"]
@@ -558,7 +558,7 @@ subset = "Wycheproof tcId 253 to 262"
 generator = "Wycheproof, David Benjamin's scripts"
 
 [[directories."tests/cryptography/leanvm_aggregate"]]
-cases = ["*.bin"]
+cases = ["*.bin", "claims.txt"]
 generator = "py-lean-pq 0.23.0"
 
 [[directories."tests/cryptography/leansphincs"]]
@@ -914,11 +914,6 @@ tomli = "reads TOML on Python 3.10, which has no tomllib"
 package = "py-ecc"
 version = "8.0.0"
 computes = "BLS12-381 signatures and points, alt_bn128 points and pairings, secp256k1 points"
-
-[runtime.oracles.py_lean_pq]
-package = "py-lean-pq"
-version = "0.23.0"
-computes = "validity of the original leanXMSS signatures on the aggregate claims and on a block header, and a second signature on that header at another leaf"
 
 [runtime.oracles.hashlib]
 package = "python"

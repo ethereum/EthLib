@@ -1,6 +1,0 @@
-preset: minimal
-fork: pq
-runner: ssz_static
-handler: BeaconBlockBody
-suite: ssz_limit
-case: attestations_over_limit

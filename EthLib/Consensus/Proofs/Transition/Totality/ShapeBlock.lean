@@ -354,9 +354,8 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t)
     (listed : Listed s) : Listed t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact listed
   have settled : Kept s settled := by
     rw [settleParentPayment_eq settledOk]
@@ -366,17 +365,16 @@ private theorem listed_parentPayload {gloas : .glamsterdam ≤ fork}
     (Kept.foldlM (fun _ _ _ => Kept.withdrawalRequest) withdrawalsOk).listed <|
     (Kept.foldlM (fun _ _ _ => Kept.depositRequest) depositsOk).listed (settled.listed listed)
   have builders := Kept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) buildersOk
   have exits := Kept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) exitsOk
-  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
   have registered : Kept exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      builderPqRegistrations := builderRegistrations } :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have voluntary := processParentVoluntaryExits_rel Kept Kept.refl (fun one two => one.trans two)
     Kept.voluntaryExitRequest requestedOk
   have tail : Kept _ _ := ((builders.trans exits).trans (registered.trans voluntary)).trans
@@ -486,23 +484,20 @@ private theorem kept_parentPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) : BlockKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact BlockKept.refl _
   have settled : BlockKept s settled := by
     rw [settleParentPayment_eq settledOk]
     exact BlockKept.of_eq
-  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
   have registered : BlockKept exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := BlockKept.of_eq
+      builderPqRegistrations := builderRegistrations } := BlockKept.of_eq
   have voluntary := processParentVoluntaryExits_rel Kept Kept.refl (fun one two => one.trans two)
     Kept.voluntaryExitRequest requestedOk
   have builders := BlockKept.foldlM (fun _ _ _ ok => by
-    obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
     exact BlockKept.of_eq) buildersOk
   have exits := BlockKept.foldlM (fun _ _ _ ok => by
     obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok

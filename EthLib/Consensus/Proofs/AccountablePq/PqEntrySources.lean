@@ -247,9 +247,9 @@ private theorem SizeBounded.block {f : Fork} {s t : BeaconState preset f}
         run.input.parented := by
       rcases processParentExecutionPayload_ok (run.input.parentedOk gloas) with
         ⟨-, -, emptyEq⟩ |
-        ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-          validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-          consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, fullEq⟩
+        ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _,
+          settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -,
+          requestedOk, -, fullEq⟩
       · rw [emptyEq]
         exact holds.mono (Nat.le_add_right _ _)
       · have settledEq := settleParentPayment_eq settledOk
@@ -262,7 +262,7 @@ private theorem SizeBounded.block {f : Fork} {s t : BeaconState preset f}
           (withdrawals _ (deposits _ (first _ holds))) consolidationsOk
         -- The builder requests write only the builders and their records.
         have builders := folds (fun _ _ _ ok => by
-          obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+          obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
           exact same rfl) buildersOk
         have exits := folds (fun _ _ _ ok => by
           obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok

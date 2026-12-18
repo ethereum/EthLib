@@ -1196,7 +1196,6 @@ private theorem partialsEpochFrameLaws : EpochFrameLaws (@PartialsSame preset fo
   proposerLookahead _ _ := fun _ => rfl
   ptcWindow _ _ := fun _ => rfl
   aggregationWindow _ _ := fun _ => rfl
-  preregistrations _ _ _ := fun _ => rfl
 
 /-- From Altair, the epoch transition keeps the queue. -/
 private theorem partialsSame_processEpoch (altair : .altair ≤ fork)
@@ -1506,8 +1505,8 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     QueueAppend s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
     ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited,
-      validatorRegistrations, builderRegistrations, validatorRecords, builderRecords, requested,
-      bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, -,
+      validatorRegistrations, builderRegistrations, requested,
+      bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -,
       requestedOk, -, rfl⟩
   · exact .of_same (PartialsSame.refl _)
   have settledEq := settleParentPayment_eq settledOk
@@ -1524,21 +1523,19 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     (fun _ _ _ called => consolidationRequest_partialsSame called) consolidationsOk
   have builders : PartialsSame consolidated builderDeposited :=
     PartialsSame.foldlM (fun _ _ _ called => by
-      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders called
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders called
       exact PartialsSame.refl _) buildersOk
   have exits : PartialsSame builderDeposited exited :=
     PartialsSame.foldlM (fun _ _ _ called => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders called
       exact PartialsSame.refl _) exitsOk
-  -- The PQ registrations and preregistrations change only their records.
+  -- The PQ registrations change only their records.
   --
   -- From PQ a voluntary exit request starts an exit, which keeps the queue.
   have voluntary : PartialsSame exited requested :=
     PartialsSame.trans (fun _ => rfl) <| processParentVoluntaryExits_rel (state := { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords }) PartialsSame PartialsSame.refl
+      builderPqRegistrations := builderRegistrations }) PartialsSame PartialsSame.refl
       (fun one two => one.trans two) (fun called => by
         rcases voluntaryExitRequest_cases called with rfl | ⟨_, _, _, exitOk⟩
         · exact PartialsSame.refl _

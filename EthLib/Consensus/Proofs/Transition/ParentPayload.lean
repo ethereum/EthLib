@@ -3,7 +3,6 @@ module
 public import EthLib.Consensus.Containers.Forked
 public import EthLib.Consensus.Proofs.Builders
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
-public import EthLib.Consensus.Proofs.Transition.Preregistrations
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Proofs.Transition.Payload
 public import EthLib.Consensus.Transition.ParentPayload
@@ -37,7 +36,7 @@ theorem ExecutionRequests.isEmpty_iff {requests : ExecutionRequests preset fork}
       requests.deposits.data = #[] ∧ requests.withdrawals.data = #[] ∧
         requests.consolidations.data = #[] ∧ (requests.builderDeposits gloas).data = #[] ∧
         (requests.builderExits gloas).data = #[] ∧ requests.pqCount = 0 ∧
-        requests.pqOnlyCount = 0 := by
+        requests.voluntaryExitRequestCount = 0 := by
   simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff, beq_iff_eq,
     and_assoc]
 
@@ -75,15 +74,15 @@ theorem parentRequestsRoot_of_before {parentBid : ExecutionPayloadBid preset for
 
 /-- From PQ, the requests for a full parent of a slot before the fork take the Heze root.
 
-They must hold no preregistration and no voluntary exit, or the step fails with their number. -/
+They must hold no voluntary exit, or the step fails with their number. -/
 theorem parentRequestsRoot_of_before_pq {parentBid : ExecutionPayloadBid preset fork}
     {requests : ExecutionRequests preset fork} (pq : .pq ≤ fork)
     (before : computeEpochAtSlot preset parentBid.slot < config.PQ_FORK_EPOCH) :
     parentRequestsRoot config parentBid requests =
-      if requests.pqOnlyCount = 0 then
+      if requests.voluntaryExitRequestCount = 0 then
         liftSsz (Serialization.Ssz.SszType.hashTreeRoot (requests.toFork .hegota (by decide)))
-      else .error (.preForkParentPqRequests requests.pqOnlyCount) := by
-  by_cases none : requests.pqOnlyCount = 0 <;>
+      else .error (.preForkParentPqRequests requests.voluntaryExitRequestCount) := by
+  by_cases none : requests.voluntaryExitRequestCount = 0 <;>
     simp [parentRequestsRoot, pq, before, none, ensure, bind, Except.bind]
 
 /-- The requests for any other full parent take their own root. -/
@@ -118,8 +117,8 @@ theorem parentRequestsRoot_toFork_pq {parentBid : ExecutionPayloadBid preset .pq
     parentRequestsRoot config parentBid (requests.toFork .pq (by decide)) =
       liftSsz (Serialization.Ssz.SszType.hashTreeRoot requests) := by
   rw [parentRequestsRoot_of_before_pq (by decide) before]
-  have none : (requests.toFork .pq (by decide)).pqOnlyCount = 0 := by
-    simp [ExecutionRequests.pqOnlyCount, ExecutionRequests.toFork,
+  have none : (requests.toFork .pq (by decide)).voluntaryExitRequestCount = 0 := by
+    simp [ExecutionRequests.voluntaryExitRequestCount, ExecutionRequests.toFork,
       (by decide : ¬Fork.pq ≤ Fork.hegota)]
   simp only [none, ↓reduceIte, ExecutionRequests.toFork_pq_toFork_hegota]
 
@@ -179,10 +178,8 @@ theorem ExecutionRequests.toFork_of_glamsterdam (requests : ExecutionRequests pr
       -- From Heze the two lists of PQ registrations are empty.
       (∀ heze, (converted.validatorPqRegistrations heze).data = #[] ∧
         (converted.builderPqRegistrations heze).data = #[]) ∧
-      -- From PQ the lists of preregistrations and voluntary exits are empty too.
-      ∀ pq, (converted.validatorPreregistrations pq).data = #[] ∧
-        (converted.builderPreregistrations pq).data = #[] ∧
-        (converted.voluntaryExits pq).data = #[] := by
+      -- From PQ the list of voluntary exits is empty too.
+      ∀ pq, (converted.voluntaryExits pq).data = #[] := by
   simp [ExecutionRequests.toFork, (by decide : Fork.glamsterdam ≤ Fork.glamsterdam),
     (by decide : ¬Fork.hegota ≤ Fork.glamsterdam), (by decide : ¬Fork.pq ≤ Fork.glamsterdam)]
 
@@ -194,42 +191,6 @@ theorem ForkedExecutionPayloadEnvelope.executionRequestsAt_glamsterdam
       envelope.executionRequests.toFork target gloas := by
   simp [ForkedExecutionPayloadEnvelope.executionRequestsAt,
     (by decide : Fork.glamsterdam ≤ Fork.glamsterdam)]
-
-/-- The preregistration requests of a payload change only the two lists of records. -/
-theorem processParentPreregistrations_eq {requests : ExecutionRequests preset fork}
-    (computed : processParentPreregistrations state requests = .ok after) :
-    ∃ validatorRecords builderRecords, after = { state with
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } := by
-  -- The writes of the records form a frame that each request keeps.
-  let Writes : BeaconState preset fork → BeaconState preset fork → Prop := fun s t =>
-    ∃ v b, t = { s with validatorPreregistrations := v, builderPreregistrations := b }
-  have refl : ∀ s, Writes s s := fun s =>
-    ⟨s.validatorPreregistrations, s.builderPreregistrations, rfl⟩
-  have trans : ∀ {s t u}, Writes s t → Writes t u → Writes s u := by
-    rintro _ _ _ ⟨_, _, rfl⟩ ⟨v, b, rfl⟩
-    exact ⟨v, b, rfl⟩
-  unfold processParentPreregistrations at computed
-  split at computed
-  · obtain ⟨middle, validators, builders⟩ := bind_ok_iff.mp computed
-    rw [← Array.foldlM_toList] at validators builders
-    have first : Writes state middle := foldlM_ok_rel Writes refl trans (fun s _ t step => by
-      obtain ⟨v, rfl⟩ := processValidatorPreregistrationRequest_eq step
-      exact ⟨v, s.builderPreregistrations, rfl⟩) validators
-    have second : Writes middle after := foldlM_ok_rel Writes refl trans (fun s _ t step => by
-      obtain ⟨b, rfl⟩ := processBuilderPreregistrationRequest_eq step
-      exact ⟨s.validatorPreregistrations, b, rfl⟩) builders
-    exact trans first second
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact refl _
-
-/-- Before PQ no preregistration request runs. -/
-theorem processParentPreregistrations_of_lt_pq (early : fork < .pq)
-    (requests : ExecutionRequests preset fork) :
-    processParentPreregistrations state requests = .ok state := by
-  have notPq : ¬Fork.pq ≤ fork := Nat.not_le_of_lt early
-  simp only [processParentPreregistrations, notPq, ↓reduceDIte, pure, Except.pure]
 
 /-- Before PQ no voluntary exit request runs. -/
 theorem processParentVoluntaryExits_of_lt_pq (early : fork < .pq)
@@ -260,7 +221,7 @@ The types of the requests bound their counts, so no step checks them. -/
 theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     ∃ settled deposited withdrawn consolidated builderDeposited exited validatorRegistrations
-      builderRegistrations validatorRecords builderRecords requested bits,
+      builderRegistrations requested bits,
       settleParentPayment state gloas = .ok settled ∧
       -- The deposits run first, then the withdrawals and the consolidations.
       requests.deposits.data.toList.foldlM
@@ -281,21 +242,10 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
       processParentPqRegistrations exited requests = .ok { exited with
         validatorPqRegistrations := validatorRegistrations
         builderPqRegistrations := builderRegistrations } ∧
-      -- From PQ the preregistrations follow, and change only their records.
-      processParentPreregistrations { exited with
-          validatorPqRegistrations := validatorRegistrations
-          builderPqRegistrations := builderRegistrations } requests =
-        .ok { exited with
-          validatorPqRegistrations := validatorRegistrations
-          builderPqRegistrations := builderRegistrations
-          validatorPreregistrations := validatorRecords
-          builderPreregistrations := builderRecords } ∧
       -- From PQ the voluntary exits run last.
       processParentVoluntaryExits config { exited with
           validatorPqRegistrations := validatorRegistrations
-          builderPqRegistrations := builderRegistrations
-          validatorPreregistrations := validatorRecords
-          builderPreregistrations := builderRecords } requests = .ok requested ∧
+          builderPqRegistrations := builderRegistrations } requests = .ok requested ∧
       -- It then marks the slot of the parent as having a payload.
       writeCircular (requested.executionPayloadAvailability gloas).bits
         state.latestBlockHeader.slot true = .ok bits ∧
@@ -307,15 +257,13 @@ theorem applyParentExecutionPayload_ok {requests : ExecutionRequests preset fork
     Except.ok.injEq, ← Array.foldlM_toList] at computed
   obtain ⟨settled, settledOk, _, ⟨deposited, depositsOk, withdrawn, withdrawalsOk, consolidated,
     consolidationsOk, builderDeposited, buildersOk, exited, exitsOk, registeredState, registered,
-    preregisteredState, preregisteredOk, requestedOk⟩, bits, written, rfl⟩ := computed
+    requestedOk⟩, bits, written, rfl⟩ := computed
   obtain ⟨validatorRegistrations, builderRegistrations, rfl⟩ :=
     processParentPqRegistrations_eq registered
-  obtain ⟨validatorRecords, builderRecords, rfl⟩ :=
-    processParentPreregistrations_eq preregisteredOk
   exact ⟨settled, deposited, withdrawn, consolidated, builderDeposited, exited,
-    validatorRegistrations, builderRegistrations, validatorRecords, builderRecords, _, bits,
-    settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, registered,
-    preregisteredOk, requestedOk, liftAccessor_ok.mp written, rfl⟩
+    validatorRegistrations, builderRegistrations, _, bits, settledOk, depositsOk, withdrawalsOk,
+    consolidationsOk, buildersOk, exitsOk, registered, requestedOk, liftAccessor_ok.mp written,
+    rfl⟩
 
 /-- A parent payload step that succeeds finds the parent empty or full.
 
@@ -332,7 +280,7 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
     ((body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (state.latestExecutionPayloadBid gloas).blockHash ∧
       ∃ settled deposited withdrawn consolidated builderDeposited exited validatorRegistrations
-        builderRegistrations validatorRecords builderRecords requested bits,
+        builderRegistrations requested bits,
         settleParentPayment state gloas = .ok settled ∧
         -- The deposits run first, then the withdrawals and the consolidations.
         (body.parentExecutionRequests gloas).deposits.data.toList.foldlM
@@ -353,21 +301,10 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
         processParentPqRegistrations exited (body.parentExecutionRequests gloas) = .ok { exited with
           validatorPqRegistrations := validatorRegistrations
           builderPqRegistrations := builderRegistrations } ∧
-        -- From PQ the preregistrations follow, and change only their records.
-        processParentPreregistrations { exited with
-            validatorPqRegistrations := validatorRegistrations
-            builderPqRegistrations := builderRegistrations } (body.parentExecutionRequests gloas) =
-          .ok { exited with
-            validatorPqRegistrations := validatorRegistrations
-            builderPqRegistrations := builderRegistrations
-            validatorPreregistrations := validatorRecords
-            builderPreregistrations := builderRecords } ∧
         -- From PQ the voluntary exits run last.
         processParentVoluntaryExits config { exited with
             validatorPqRegistrations := validatorRegistrations
-            builderPqRegistrations := builderRegistrations
-            validatorPreregistrations := validatorRecords
-            builderPreregistrations := builderRecords } (body.parentExecutionRequests gloas) =
+            builderPqRegistrations := builderRegistrations } (body.parentExecutionRequests gloas) =
           .ok requested ∧
         -- It then marks the slot of the parent as having a payload.
         writeCircular (requested.executionPayloadAvailability gloas).bits
@@ -390,7 +327,7 @@ theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
 
 /-- From PQ, a full parent of a slot before the fork gives the state of its payload.
 
-Its requests hold no preregistration and no voluntary exit.
+Its requests hold no voluntary exit.
 
 Their Heze root is the root in the parent bid, and the payload of the parent applies. -/
 theorem processParentExecutionPayload_of_full_before_pq {body : BeaconBlockBody preset fork}
@@ -399,7 +336,7 @@ theorem processParentExecutionPayload_of_full_before_pq {body : BeaconBlockBody 
       (state.latestExecutionPayloadBid gloas).blockHash)
     (early : computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot <
       config.PQ_FORK_EPOCH)
-    (none : (body.parentExecutionRequests gloas).pqOnlyCount = 0)
+    (none : (body.parentExecutionRequests gloas).voluntaryExitRequestCount = 0)
     (rooted : Serialization.Ssz.SszType.hashTreeRoot
         ((body.parentExecutionRequests gloas).toFork .hegota (by decide)) =
       .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot)
@@ -550,7 +487,7 @@ theorem parentRequestsRoot_of_verifyExecutionPayloadEnvelope {engine : Execution
 theorem applyParentExecutionPayload_latestBlockHash {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     after.latestBlockHash gloas = (state.latestExecutionPayloadBid gloas).blockHash := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ :=
     applyParentExecutionPayload_ok computed
   rfl
 
@@ -561,7 +498,7 @@ theorem applyParentExecutionPayload_available {requests : ExecutionRequests pres
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     (after.executionPayloadAvailability gloas).bits[
       (state.latestBlockHeader.slot % preset.SLOTS_PER_HISTORICAL_ROOT).toNat]? = some true := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, written, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, written, rfl⟩ :=
     applyParentExecutionPayload_ok computed
   exact getElem?_writeCircular written
 

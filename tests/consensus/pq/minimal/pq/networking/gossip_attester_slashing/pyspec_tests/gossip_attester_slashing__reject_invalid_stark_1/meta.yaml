@@ -1,9 +1,0 @@
-topic: attester_slashing
-blocks:
-- {block: 
-    block_0x8fe147f1ec2f0b44921472f7c9cad9e28eaba71d366891d8414191b43426f68c}
-messages:
-- {message: 
-    attester_slashing_0xf5f9a8e550cb2bbf2b01aea7595553688f5ce657720037cff7ec957806982243,
-  expected: reject, reason: invalid indexed attestation 1 stark}
-bls_setting: 1

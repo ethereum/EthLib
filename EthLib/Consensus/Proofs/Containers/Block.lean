@@ -162,6 +162,21 @@ theorem BeaconBlockBody.fieldPlace_proof_pq :
       (BeaconBlockBody.activeFields .glamsterdam).length = 13 := by
   decide
 
+/-- Every field of the requests at Heze sits at the place it has at PQ. -/
+theorem ExecutionRequests.fieldPlace_pq :
+    ∀ name ∈ ExecutionRequests.names .hegota,
+      fieldPlace (ExecutionRequests.activeFields .pq) (ExecutionRequests.names .pq) name =
+        fieldPlace (ExecutionRequests.activeFields .hegota) (ExecutionRequests.names .hegota)
+          name := by
+  decide
+
+/-- At PQ, the voluntary exit requests sit at place 7, of 8 places. -/
+theorem ExecutionRequests.fieldPlace_voluntaryExits_pq :
+    fieldPlace (ExecutionRequests.activeFields .pq) (ExecutionRequests.names .pq)
+        "voluntary_exits" = some 7 ∧
+      (ExecutionRequests.activeFields .pq).length = 8 := by
+  decide
+
 /-- Two progressive containers that put a named field at one place address it at one node.
 
 Each container has as many field types as names. -/

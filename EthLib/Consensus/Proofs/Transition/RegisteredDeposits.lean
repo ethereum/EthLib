@@ -258,18 +258,14 @@ private theorem Kept.processDepositRequest {electra : .pectra ≤ fork} {request
     (computed : Consensus.processDepositRequest state electra request = .ok after)
     (source : inputs request.depositData) : Kept config checks inputs state after := by
   obtain ⟨run, shape⟩ := processDepositRequest_ok computed
-  -- The deposit joins the queue, or from PQ a rejected one keeps it.
-  have added : (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
-        ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
-          state.slot⟩ ∨
-      .pq ≤ fork ∧ after.pendingDeposits = state.pendingDeposits := by
+  -- The deposit joins the queue.
+  have pushed : (after.pendingDeposits electra).data = (state.pendingDeposits electra).data.push
+      ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+        state.slot⟩ := by
     subst shape
-    exact run.pendingOk.imp id fun ⟨pq, kept⟩ => ⟨pq, funext fun _ => kept⟩
+    exact run.pendingOk
   have validators : after.validators = state.validators := by rw [shape]
-  rcases added with pushed | ⟨-, kept⟩
-  · exact .push (by unfold validatorKeys; rw [validators]) electra pushed (.inl source)
-  -- From PQ a deposit that its preregistration rejects keeps the queue.
-  · exact .of_same (by unfold validatorKeys; rw [validators]) kept
+  exact .push (by unfold validatorKeys; rw [validators]) electra pushed (.inl source)
 
 /-- The excess balance of a validator waits as a deposit for its key. -/
 private theorem Kept.queueExcessActiveBalance {electra : .pectra ≤ fork} {index : ValidatorIndex}
@@ -363,9 +359,8 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
     (sub : ∀ data, BlockDeposit body data → inputs data) :
     Kept config checks inputs state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, final⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, final⟩
   · exact .refl _
   have zero : Kept config checks inputs state settled := by
     rw [settleParentPayment_eq settledOk]
@@ -379,20 +374,18 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
     (fun _ _ _ _ ok => .processConsolidationRequest ok) consolidationsOk
   have four := Kept.foldlM (inputs := inputs) (config := config) (checks := checks)
     (fun _ _ _ _ ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_builders ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
       exact .of_validators) buildersOk
   have five := Kept.foldlM (inputs := inputs) (config := config) (checks := checks)
     (fun _ _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact .of_validators) exitsOk
-  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
   have six : Kept config checks inputs exited after := by
     rw [final]
     refine (Kept.of_validators (after := { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords })).trans
+      builderPqRegistrations := builderRegistrations })).trans
       ((processParentVoluntaryExits_rel (Kept config checks inputs) Kept.refl
         (fun one two => one.trans two) Kept.processVoluntaryExitRequest requestedOk).trans ?_)
     exact .of_validators

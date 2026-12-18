@@ -655,13 +655,12 @@ theorem potentialRise_depositRequest {epoch : Nat} {s t : BeaconState preset for
     (ok : processDepositRequest s electra request = .ok t) :
     PotentialRise epoch request.amount.toNat s t := by
   obtain ⟨run, shape⟩ := processDepositRequest_ok ok
-  -- The deposit joins the queue, or from PQ a rejected one keeps it.
-  have added : (t.pendingDeposits electra).data = (s.pendingDeposits electra).data.push
-        ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
-          s.slot⟩ ∨
-      .pq ≤ fork ∧ t.pendingDeposits = s.pendingDeposits := by
+  -- The deposit joins the queue.
+  have pushed : (t.pendingDeposits electra).data = (s.pendingDeposits electra).data.push
+      ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
+        s.slot⟩ := by
     subst shape
-    exact run.pendingOk.imp id fun ⟨pq, kept⟩ => ⟨pq, funext fun _ => kept⟩
+    exact run.pendingOk
   have balances : t.balances = s.balances := by rw [shape]
   have validators : t.validators = s.validators := by rw [shape]
   have slashings : t.slashings = s.slashings := by rw [shape]
@@ -671,14 +670,10 @@ theorem potentialRise_depositRequest {epoch : Nat} {s t : BeaconState preset for
     unfold potentialShareAt
     rw [validators, balances]
   have sameSlashed := slashedBalanceSum_eq_of_slashings slashings
-  rcases added with pushed | ⟨-, kept⟩
-  · rw [supplyPotential_eq, supplyPotential_eq, pendingDepositSum_of_push electra pushed]
-    rw [sameShares, sameSlashed, validators]
-    dsimp only
-    omega
-  -- From PQ a deposit that its preregistration rejects keeps the queue.
-  · rw [supplyPotential_congr validators balances slashings kept]
-    exact Nat.le_add_right _ _
+  rw [supplyPotential_eq, supplyPotential_eq, pendingDepositSum_of_push electra pushed]
+  rw [sameShares, sameSlashed, validators]
+  dsimp only
+  omega
 
 /-- A partial withdrawal only joins its queue, so it keeps the potential. -/
 theorem requestPartialWithdrawal_potential {s t : BeaconState preset fork}
@@ -933,9 +928,8 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     PotentialRise epoch (((body.parentExecutionRequests gloas).deposits.data.toList.map
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations,
-      validatorRecords, builderRecords, _, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, -, requestedOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, validatorRegistrations, builderRegistrations, _, _, settledOk,
+      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
   · exact (PotentialRiseOn.refl epoch _).mono (Nat.zero_le _)
   have settle : PotentialRise epoch 0 s settled := by
     rw [settleParentPayment_eq settledOk]
@@ -950,18 +944,16 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     consolidationsOk
   have builders := PotentialRiseOn.foldlM_zero (P := PotentialShape epoch) (epoch := epoch)
     (fun _ _ _ ok => by
-      obtain ⟨_, _, rfl⟩ := processBuilderDepositRequest_eq ok
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_eq ok
       exact PotentialRise.of_same rfl rfl rfl rfl rfl) buildersOk
   have exits := PotentialRiseOn.foldlM_zero (P := PotentialShape epoch) (epoch := epoch)
     (fun _ _ _ ok => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders ok
       exact PotentialRise.of_same rfl rfl rfl rfl rfl) exitsOk
-  -- From PQ the voluntary exits of validators follow the PQ registrations and preregistrations.
+  -- From PQ the voluntary exits of validators follow the PQ registrations.
   have registered : PotentialRise epoch 0 exited { exited with
       validatorPqRegistrations := validatorRegistrations
-      builderPqRegistrations := builderRegistrations
-      validatorPreregistrations := validatorRecords
-      builderPreregistrations := builderRecords } :=
+      builderPqRegistrations := builderRegistrations } :=
     PotentialRise.of_same rfl rfl rfl rfl rfl
   have voluntary := processParentVoluntaryExits_rel (PotentialRise epoch 0)
     (PotentialRiseOn.refl epoch) (fun one two => (one.trans two).mono (by simp))
