@@ -5204,6 +5204,7 @@ Not yet released.
   `StateGasMeter.CallMeters` (new, `Execution/Evm/Gas/StateGas.lean`) holds the `caller` and `child` meters that `StateGasMeter.enter` returns.
   A caller reads their fields by name instead of matching a tuple or reading `.1` and `.2`.
   `readWithPart_withPart`, `readWithPart_eq_ok_iff` (`Execution/Proofs/Network/Message.lean`), `compactToNibbleList_nibbleListToCompact`, `nibbleListToCompact_of_compactToNibbleList`, `compactToNibbleList_eq_ok_iff` (`Execution/Proofs/Trie/HexPrefix.lean`), `cancel_enter` and `stateGasUsed_absorb` (`Execution/Proofs/Evm/Gas/StateGas.lean`) state them as these structures; their meaning does not change.
+
 - In Lean, five consensus results come as structures with named fields in place of tuples ([#6741](https://github.com/ethereum/EthLib/pull/6741)).
   `WeightedNode` (`Consensus/ForkChoice/Head.lean`) is now a structure with `node`, `weight` and `tiebreaker`, in place of a triple.
   `CommitteeAssignment` (new, `Consensus/HonestValidator.lean`) holds the `committee`, its `committeeIndex` and its `slot`, which `findCommitteeOf` and `getCommitteeAssignment` return.
