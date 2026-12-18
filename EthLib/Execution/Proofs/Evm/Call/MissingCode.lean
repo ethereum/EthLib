@@ -260,26 +260,9 @@ private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run)
     {evm : Evm fork Meter} (available : HasCodes evm.state) : NoMiss (run evm) := by
-  unfold Evm.instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (errorsMeet_stackOnlyStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (errorsMeet_controlFlowStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (errorsMeet_memoryDataStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (errorsMeet_returnOpStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_environmentStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_accountStep hf available
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_storageStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact NoMiss.of_noAbort (errorsMeet_transientStorageStep hf evm)
-  rcases orElse_eq_some hrun with hf | hf
-  · exact NoMiss.of_noAbort (errorsMeet_logOpStep hf evm)
-  · exact noMiss_selfdestructOpStep hf evm
+  exact errorsMeet_instruction (fun _ h c he => by cases he; cases h) hrun
+    (noMiss_environmentStep · evm) (noMiss_accountStep · available) (noMiss_storageStep · evm)
+    (noMiss_selfdestructOpStep · evm)
 
 /-! ## The calls and the creations -/
 
@@ -319,19 +302,9 @@ private theorem noMiss_messageInstruction [LawfulGasMeter Meter] {op : Op}
 /-- A step from a frame whose state holds every code never aborts for a missing code. -/
 theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) (codeHash : Hash32) :
-    step fork evm ≠ .error (.state (.missingCode codeHash)) := by
-  unfold step stepWith
-  dsimp (config := { zeta := false }) only [id]
-  split
-  · dsimp only
-    split
-    · nofun
-    · split
-      · exact NoMiss.ne (ErrorsMeet.map _ (noMiss_instruction (by assumption) available)) codeHash
-      · split
-        · exact (noMiss_messageInstruction (by assumption) available).ne codeHash
-        · nofun
-  · exact NoMiss.ne (ErrorsMeet.map _ (ErrorsMeet.ok _)) codeHash
+    step fork evm ≠ .error (.state (.missingCode codeHash)) :=
+  NoMiss.ne (errorsMeet_step (fun _ h c he => by cases he; cases h)
+    (noMiss_instruction · available) (noMiss_messageInstruction · available)) codeHash
 
 /-! ## A run of a frame -/
 

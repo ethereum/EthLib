@@ -1,6 +1,8 @@
 module
 
+public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Evm.Interpreter
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: `Evm.Interpreter`
@@ -16,7 +18,7 @@ No opcode lacks an instruction, so a step never fails at its dispatch for want o
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork)
+open EthLib.Base (ErrorsMeet Fork)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -93,6 +95,71 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
     | none =>
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
+
+/-! ## A property of the errors of a step -/
+
+/-- An instruction that gives the next frame meets a property of its errors.
+
+The property holds of each error that halts only the frame.
+
+Then only the instructions of the environment, of another account, of storage and SELFDESTRUCT
+need their own proof. -/
+theorem errorsMeet_instruction [LawfulGasMeter Meter] {P : EvmError → Prop}
+    (noAbort : ∀ e : EvmError, e.aborts = false → P e) {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hrun : instruction fork op = some run) {evm : Evm fork Meter}
+    (environment : ∀ {run}, environmentStep fork op = some run → ErrorsMeet P (run evm))
+    (account : ∀ {run}, accountStep fork op = some run → ErrorsMeet P (run evm))
+    (storage : ∀ {run}, storageStep op = some run → ErrorsMeet P (run evm))
+    (selfdestruct : ∀ {run}, selfdestructOpStep fork op = some run → ErrorsMeet P (run evm)) :
+    ErrorsMeet P (run evm) := by
+  -- Each other instruction halts only the frame.
+  have halts {r : Except EvmError (Evm fork Meter)} (h : ErrorsMeet (·.aborts = false) r) :
+      ErrorsMeet P r := fun e he => noAbort e (h e he)
+  unfold Evm.instruction at hrun
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact halts (errorsMeet_stackOnlyStep hf evm)
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact halts (errorsMeet_controlFlowStep hf evm)
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact halts (errorsMeet_memoryDataStep hf evm)
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact halts (errorsMeet_returnOpStep hf evm)
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact environment hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact account hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact storage hf
+  rcases orElse_eq_some hrun with hf | hrun
+  · exact halts (errorsMeet_transientStorageStep hf evm)
+  rcases orElse_eq_some hrun with hf | hf
+  · exact halts (errorsMeet_logOpStep hf evm)
+  · exact selfdestruct hf
+
+/-- A step meets a property of its errors when each instruction it may run meets it.
+
+The property holds of each error that halts only the frame, such as an invalid opcode.
+
+Every opcode of a fork has an instruction there, so no step fails for an unspecified opcode. -/
+theorem errorsMeet_step {P : EvmError → Prop} (noAbort : ∀ e : EvmError, e.aborts = false → P e)
+    {evm : Evm fork Meter}
+    (next : ∀ {op run}, instruction fork op = some run → ErrorsMeet P (run evm))
+    (message : ∀ {op run}, messageInstruction fork op = some run → ErrorsMeet P (run evm)) :
+    ErrorsMeet P (step fork evm) := by
+  by_cases inCode : evm.pc < evm.code.size
+  · cases decoded : Op.ofByte fork evm.code[evm.pc] with
+    | none =>
+      rw [step_of_ofByte_eq_none inCode decoded]
+      exact ErrorsMeet.error (noAbort _ rfl)
+    | some op =>
+      rcases step_of_ofByte_eq_some inCode decoded with ⟨run, hrun, h⟩ | ⟨run, -, hrun, h⟩
+      · rw [h]
+        exact ErrorsMeet.map _ (next hrun)
+      · rw [h]
+        exact message hrun
+  · rw [step_of_size_le (Nat.le_of_not_lt inCode)]
+    exact ErrorsMeet.ok _
 
 /-- A step that gives charges ran the message instruction of the opcode at the program counter.
 -/

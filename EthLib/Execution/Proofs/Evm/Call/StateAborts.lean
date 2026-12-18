@@ -162,27 +162,10 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (evm : Evm fork Meter)
     (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) : Fine (run evm) := by
-  unfold Evm.instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (errorsMeet_stackOnlyStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (errorsMeet_controlFlowStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (errorsMeet_memoryDataStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (errorsMeet_returnOpStep hf evm)
-  rcases orElse_eq_some hrun with hf | hrun
   -- An instruction aborts on a number from its environment that no word holds.
-  · exact fine_environmentStep hf hwords
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_accountStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_storageStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact Fine.of_noAbort (errorsMeet_transientStorageStep hf evm)
-  rcases orElse_eq_some hrun with hf | hf
-  · exact Fine.of_noAbort (errorsMeet_logOpStep hf evm)
-  · exact fine_selfdestructOpStep hf evm
+  exact errorsMeet_instruction (fun e h => by cases e <;> first | trivial | cases h) hrun
+    (fine_environmentStep · hwords) (fine_accountStep · evm) (fine_storageStep · evm)
+    (fine_selfdestructOpStep · evm)
 
 /-! ## The calls and the creations -/
 
@@ -264,30 +247,9 @@ private theorem fine_messageInstruction [LawfulGasMeter Meter] {op : Op}
 /-- A step from a frame whose nonces fit is fine when the numbers it pushes fit a word. -/
 private theorem fine_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) :
-    Fine (step fork evm) := by
-  unfold step stepWith
-  dsimp (config := { zeta := false }) only [id]
-  split
-  · dsimp only
-    split
-    · exact ErrorsMeet.throw trivial
-    · rename_i op decoded
-      split
-      · exact ErrorsMeet.map _ (fine_instruction (by assumption) evm hwords)
-      · rename_i hi
-        split
-        · exact fine_messageInstruction (by assumption) hfit
-        · rename_i hm
-          -- Every opcode of a fork has an instruction there.
-          --
-          -- So no step fails for an unspecified opcode.
-          rcases instruction_or_messageInstruction_isSome (Meter := Meter)
-            (since_le_of_ofByte_eq_some decoded) with h | h
-          · rw [hi] at h
-            cases h
-          · rw [hm] at h
-            cases h
-  · exact ErrorsMeet.map _ (ErrorsMeet.ok _)
+    Fine (step fork evm) :=
+  errorsMeet_step (fun e h => by cases e <;> first | trivial | cases h)
+    (fine_instruction · evm hwords) (fine_messageInstruction · hfit)
 
 /-- A step from a frame whose nonces fit aborts only with an error of the state.
 
