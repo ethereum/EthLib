@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `instruction_rec` (new, `Execution/Evm/Interpreter.lean`) holds once the split of `instruction` into its ten groups ([#6757](https://github.com/ethereum/EthLib/pull/6757), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  It takes `instruction fork op = some run` and one case for each group that gives `run`, and gives the goal of the cases.
+  Seventeen proofs read it in place of their own split.
+  They are `instruction_measure_lt`, `errorsMeet_instruction`, `size_instruction_mod`, `staticStep_instruction_of_isStatic`, `instruction_swapsCode`, `reads_instruction`, `instruction_covers`, `instruction_fails`, `instruction_follows`, `FrameStepRules.instruction`, `potential_instruction`, `MeterRules.instruction_keeps` and `paysSlots_instruction`, and four private lemmas in `Noninterference.lean`, `SimulatedLogsErase.lean`, `MemoryPaid.lean` and `Halts.lean`.
+  The proof of `size_instruction_mod` drops its private copy of `orElse_eq_some`.
+  No existing statement changes.
+
 - In Lean, the proofs about the errors of a step share one walk of its dispatch ([#6732](https://github.com/ethereum/EthLib/pull/6732), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   `errorsMeet_instruction` (new, `Execution/Proofs/Evm/Interpreter.lean`) shows that, with a lawful gas meter, an instruction meets a property of its errors.
   Every error that does not abort the run must meet it.
