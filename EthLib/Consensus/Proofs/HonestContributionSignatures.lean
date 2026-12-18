@@ -262,7 +262,9 @@ theorem validateContributionAndProof_eq_accept_of_construct
     {config : Config} {state : BeaconState preset fork} {committee : SyncCommittee preset}
     {blockRoot : Root} {subcommitteeIndex : UInt64} {messages : List SyncCommitteeMessage}
     {signed : SignedContributionAndProof preset} {domain : Domain} {signingRoot : Root}
-    {seen : Seen} {store : Store preset fork} {altair : .altair ≤ fork}
+    {seen : Seen} {store : Store preset fork}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {currentTimeMs : UInt64} {current selected signedByAggregator : Bool} {aggregator : Validator}
     -- The secret key behind each public key.
     (secret : BLSPubkey → Signatures.SecretKey)
@@ -345,7 +347,9 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     {config : Config} {state : BeaconState preset fork} {committee : SyncCommittee preset}
     {blockRoot : Root} {subcommitteeIndex : UInt64} {messages : List SyncCommitteeMessage}
     {signed : SignedContributionAndProof preset} {domain : Domain} {signingRoot : Root}
-    {seen : Seen} {store : Store preset fork} {altair : .altair ≤ fork}
+    {seen : Seen} {store : Store preset fork}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {currentTimeMs : UInt64} {current : Bool} {aggregator : Validator}
     -- The secret key of the aggregator, and the secret key behind each public key.
     {key : Signatures.SecretKey} (secret : BLSPubkey → Signatures.SecretKey)

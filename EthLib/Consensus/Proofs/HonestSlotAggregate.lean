@@ -113,8 +113,8 @@ private theorem attestationCommitteesSize_honest
         getBeaconCommittee state data.slot pair.1.toUInt64 = .ok pair.2 ∧
         -- The committee has an honest member.
         honestSigners honest pair.2 ≠ [])
-    -- From the offset, the bits give each committee in turn one bit per member, set when honest.
     {before : List Bool}
+    -- From the offset, the bits give each committee in turn one bit per member, set when honest.
     (split : bits.toList = before ++ selected.flatMap fun pair =>
       List.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) :
     -- The total size of the committees, from the offset, is the size of the bits.
@@ -153,8 +153,8 @@ private theorem committeesAttestersOf_honest {honest : Finset ValidatorIndex} {s
     {bits : Array Bool} (selected : List (Nat × Array ValidatorIndex))
     -- Each committee is read at its position.
     (good : ∀ pair ∈ selected, getBeaconCommittee state slot pair.1.toUInt64 = .ok pair.2)
-    -- From the offset, the bits give each committee in turn one bit per member, set when honest.
     {before : List Bool}
+    -- From the offset, the bits give each committee in turn one bit per member, set when honest.
     (split : bits.toList = before ++ selected.flatMap fun pair =>
       List.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) :
     -- The attesters of the committees, from the offset, have a value.

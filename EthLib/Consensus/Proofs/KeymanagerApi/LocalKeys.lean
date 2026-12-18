@@ -533,9 +533,11 @@ theorem exists_loadProtection_of_importKeystorePairs
     {data : Interchange}
     -- If the property holds after the data is loaded for a key, it held on the record before.
     (back : ∀ owner held, accepts (loadProtection (some data) owner held) → accepts held)
-    -- The state of the keys, the keystores, and the keystore at position `i`.
+    -- The state of the keys, the keystores, a position `i`, a keystore and a key.
     {state : KeyState} {pairs : List (String × String)} {i : Nat} {pair : String × String}
-    {key : LocalKey} (found : pairs[i]? = some pair)
+    {key : LocalKey}
+    -- The keystore at position `i` is `pair`.
+    (found : pairs[i]? = some pair)
     -- That keystore gets the status imported.
     (imported : (importKeystorePairs text limits (some data) state pairs).1[i]? = some .imported)
     -- It decodes to the key `key`.

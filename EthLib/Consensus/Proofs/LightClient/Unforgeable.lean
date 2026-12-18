@@ -209,29 +209,24 @@ theorem hashCallBound_iff (adversary : Adversary preset fork) (q qK : ℕ) :
   forall_mem_support_snd_iff (snd_map_experiment adversary)
     fun s => s.msg.calls ≤ q ∧ s.key.calls ≤ qK
 
-/-- **A light client rarely accepts a forged signature, when every signer proves possession.**
-
-This holds in the random oracle model, when every signer carries a proof of possession.
-
-Its advantage is at most `q` times that of a co-CDH solver built from it, plus `(q + qK - 1) / r`.
-
-Ethereum keys carry deposit signatures, not these proofs, so this does not cover them. -/
-theorem forgeAdvantage_le (adversary : Adversary preset fork) {q qK : ℕ} (hq0 : 0 < q)
-    -- The forger makes at most `q` message hash calls and `qK` key hash calls.
-    --
-    -- This needs `qK` at most `r`.
-    (hchar : qK ≤ Fr.modulus) (hq : HashCallBound adversary q qK) :
-    -- Both hashes to `G2` are random oracles.
-    --
+/-- **A light client rarely accepts a forged signature, when every signer proves possession.** -/
+theorem forgeAdvantage_le
+    -- A forger whose signers prove possession, which Ethereum's deposit-signed keys do not.
+    (adversary : Adversary preset fork)
+    {q qK : ℕ}
+    -- The forger makes at least one message hash call.
+    (hq0 : 0 < q)
+    -- The count `qK` is at most `r`, the order of the groups.
+    (hchar : qK ≤ Fr.modulus)
+    -- The forger makes at most `q` message and `qK` key hash calls, to random oracles into `G2`.
+    (hq : HashCallBound adversary q qK) :
     -- The bound is small when co-CDH is hard, if the solver runs in about the forger's time.
-    --
-    -- That running time is not proved.
     forgeAdvantage adversary ≤
-      -- Here `r` is the order of the groups.
-      --
-      -- Co-CDH is the variant that the aggregate game uses.
+      -- The first term is `q` times the advantage of a co-CDH solver, the aggregate game's variant.
       q * coCdhAdvantage Scalar g1 g2
+          -- The solver is built from the forger, and its running time is not proved.
           (Pop.reduction (F := Scalar) g2 adversary.toAggregate.toGroup q) +
+        -- The second term is `(q + qK - 1) / r`.
         ((q + qK - 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹ :=
   (forgeAdvantage_le_byteForgeAdvantage adversary).trans
     (Pop.byteForgeAdvantage_le_coCdhAdvantage adversary.toAggregate hq0 hchar
@@ -282,21 +277,24 @@ def MultiAdversary.toAggregate (adversary : MultiAdversary preset fork n) :
     Pop.MultiByteAdversary n where
   main pks proofs := Forgery.toAggregate <$> adversary.main pks proofs
 
-/-- **A light client rarely accepts a forged signature of any of `n` honest members.**
-
-This holds in the random oracle model, when every signer carries a proof of possession.
-
-The advantage is at most `n` times the bound for one member, for the guessing forger.
-
-Ethereum keys carry deposit signatures, not these proofs, so this does not cover them. -/
-theorem multiForgeAdvantage_le [NeZero n] (adversary : MultiAdversary preset fork n) {q qK : ℕ}
-    (hq0 : 0 < q) (hchar : qK ≤ Fr.modulus) (hq : MultiHashCallBound adversary q qK) :
+/-- **A light client rarely accepts a forged signature of any of `n` honest members.** -/
+theorem multiForgeAdvantage_le [NeZero n]
+    -- A forger whose signers prove possession, which Ethereum's deposit-signed keys do not.
+    (adversary : MultiAdversary preset fork n)
+    {q qK : ℕ}
+    -- The forger makes at least one message hash call.
+    (hq0 : 0 < q)
+    -- The count `qK` is at most `r`, the order of the groups.
+    (hchar : qK ≤ Fr.modulus)
+    -- The forger makes at most `q` message and `qK` key hash calls, to random oracles.
+    (hq : MultiHashCallBound adversary q qK) :
     -- The bound is small when co-CDH is hard, if the solver runs in about the forger's time.
-    --
-    -- That running time is not proved.
     multiForgeAdvantage adversary ≤
+      -- It is `n` times the bound for one member, for the guessing forger.
       n * (q * coCdhAdvantage Scalar g1 g2
+          -- The solver is built from the guessing forger, and its running time is not proved.
           (Pop.reduction (F := Scalar) g2 (adversary.toAggregate.toGroup.guess Scalar g1) q) +
+        -- The second term of that bound is `(q + qK - 1) / r`.
         ((q + qK - 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
   (Pop.prEvent_multiByteRunAt_le adversary.main Forgery.toAggregate multiWins
       fun ⟨j, hj⟩ => ⟨j, byteWins_of_wins hj⟩).trans

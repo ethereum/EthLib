@@ -59,7 +59,9 @@ theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
   simp only [committees, signature]
 
 /-- From Electra, the honest aggregate of a recent slot is the same on two states. -/
-theorem honestSlotAggregate_eq_of_kept (electra : .pectra ≤ fork)
+theorem honestSlotAggregate_eq_of_kept
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     -- The states `state` and `input` agree on what the attestations read.
     {state input : BeaconState preset fork} (kept : AttestationReadsKept state input)
     -- The honest set `honest` and the secret key `key` of each validator index.
@@ -101,8 +103,10 @@ private theorem syncParticipantReward_exists {budget scoreBound : Nat}
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- The increment is at most the largest cap of an effective balance.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
-    -- An epoch has a slot, and the sync committee has a member.
-    (slots : preset.SLOTS_PER_EPOCH ≠ 0) (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
+    -- An epoch has a slot.
+    (slots : preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The sync committee has a member.
+    (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
     -- The registry is not empty.
     (positive : 0 < state.validators.data.size)
     -- The budget plus 64 base reward bounds per validator fits in 64 bits.
@@ -255,8 +259,10 @@ private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toN
     -- Each key of the current sync committee is the key of a validator of the registry.
     (keys : ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey)
-    -- The registry is within its limit, with one balance for each validator.
-    (within : state.RegistryWithinLimit) (matched : BalancesMatch state) :
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The state has one balance for each validator.
+    (matched : BalancesMatch state) :
     -- The sync aggregate step with the BLS checks passes.
     ∃ after, processSyncAggregate config .bls state altair aggregate = .ok after := by
   obtain ⟨root, rootOk⟩ := rooted

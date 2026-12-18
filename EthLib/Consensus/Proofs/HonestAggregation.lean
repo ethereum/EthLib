@@ -470,7 +470,9 @@ theorem mem_getAttestingIndices_of_lt_electra {state : BeaconState preset fork}
 /-! ## The aggregate of attestations -/
 
 /-- Before Electra, the aggregate of attestations, from what it is built of. -/
-theorem constructAggregate_spec {state : BeaconState preset fork} {before : fork < .pectra}
+theorem constructAggregate_spec {state : BeaconState preset fork}
+    -- The fork is before Electra.
+    {before : fork < .pectra}
     -- The data `data` and attestations `attestations`.
     {data : AttestationData} {attestations : List (Attestation preset fork)}
     -- The aggregate `aggregate`.

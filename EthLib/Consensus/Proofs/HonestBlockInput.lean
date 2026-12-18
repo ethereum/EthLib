@@ -348,8 +348,9 @@ private theorem processBlockHeader_honest
     (proposer : getBeaconProposerIndex state = .ok block.proposerIndex)
     -- The block names the root of the latest block header as its parent.
     (parent : hashTreeRoot state.latestBlockHeader = .ok block.parentRoot)
-    -- The proposer is a validator of the registry, and is not slashed.
+    -- The proposer is the validator `validator` of the registry.
     {validator : Validator} (found : getValidator state block.proposerIndex = .ok validator)
+    -- The proposer is not slashed.
     (notSlashed : validator.slashed = false)
     -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
@@ -372,9 +373,11 @@ private theorem processExecutionPayloadBid_honest
     {block : BeaconBlock preset fork} (honest : HonestBlock config state key block)
     -- The state `state` holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
-    -- The state `current` keeps the slot, the block roots and the mixes of `state`.
+    -- The state `current` keeps the slot of `state`.
     (slot : current.slot = state.slot)
+    -- The state `current` keeps the block roots of `state`.
     (roots : current.blockRoots = state.blockRoots)
+    -- The state `current` keeps the mixes of `state`.
     (mixes : current.randaoMixes = state.randaoMixes)
     -- The latest block hash of `current` is the parent hash of the bid.
     (hash : current.latestBlockHash gloas =
@@ -415,8 +418,9 @@ private theorem processRandao_honest {state : BeaconState preset fork}
     {proposerIndex : ValidatorIndex} {proposer : Validator}
     -- The ring of mixes is not empty.
     (nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0)
-    -- The proposer of the state is a validator of the registry.
+    -- The proposer of the state is the validator index `proposerIndex`.
     (proposes : getBeaconProposerIndex state = .ok proposerIndex)
+    -- The registry holds the validator `proposer` at that index.
     (registered : getValidator state proposerIndex = .ok proposer)
     -- The proposer has the public key of the secret key.
     (owned : proposer.pubkey = Signatures.skToPk key)
@@ -490,12 +494,15 @@ private theorem withinBudget_kept {state input : BeaconState preset fork} {budge
     (matching : BalancesMatch state → BalancesMatch input)
     -- The step keeps a balance at each position, and raises none.
     (down : ∀ index, BalanceDown index state input)
-    -- The step keeps the pending deposits, the slashings and the inactivity scores.
+    -- The step keeps the pending deposits.
     (pendingI : input.pendingDeposits = state.pendingDeposits)
+    -- The step keeps the slashings.
     (slashingsI : input.slashings = state.slashings)
+    -- The step keeps the inactivity scores.
     (scoresI : input.inactivityScores = state.inactivityScores)
-    -- The step keeps the deposit and the exit balances left to consume.
+    -- The step keeps the deposit balance left to consume.
     (depositI : input.depositBalanceToConsume = state.depositBalanceToConsume)
+    -- The step keeps the exit balance left to consume.
     (exitI : input.exitBalanceToConsume = state.exitBalanceToConsume)
     -- The budget bounds the state before the step.
     (holds : WithinBudget budget scoreBound state) :
