@@ -48,24 +48,12 @@ theorem peersOf_setPeers (m : List (String × List PeerId)) (t t' : String)
 theorem backoffEnd_setBackoff (b : List ((String × PeerId) × Nat)) (t t' : String)
     (p p' : PeerId) (e : Nat) :
     backoffEnd (setBackoff b t p e) t' p' = if t' = t ∧ p' = p then e else backoffEnd b t' p' := by
-  have key : ∀ b : List ((String × PeerId) × Nat), ¬ (t' = t ∧ p' = p) →
-      (b.filter (·.1 != (t, p))).lookup (t', p') = b.lookup (t', p') := by
-    intro b hne
-    have hne' : ((t', p') == (t, p)) = false := by simpa [Prod.ext_iff] using hne
-    induction b with
-    | nil => rfl
-    | cons x b ih =>
-      obtain ⟨k, n⟩ := x
-      by_cases hk : k = (t, p)
-      · subst hk
-        simp [List.lookup, List.filter, ih, hne']
-      · have h1 : (k != (t, p)) = true := by simpa using hk
-        simp [List.lookup, List.filter, h1, ih]
   unfold backoffEnd setBackoff
   by_cases h : t' = t ∧ p' = p
   · obtain ⟨rfl, rfl⟩ := h; simp [List.lookup]
-  · have : ((t', p') == (t, p)) = false := by simpa [Prod.ext_iff] using h
-    simp [List.lookup, h, key b h, this]
+  · have hne : (t', p') ≠ (t, p) := by simpa [Prod.ext_iff] using h
+    have : ((t', p') == (t, p)) = false := by simpa using hne
+    simp [List.lookup, h, List.lookup_filter_bne_of_ne b hne, this]
 
 /-- Looking a count up after it is replaced. -/
 theorem countOf_setCount_self {α : Type} [BEq α] [LawfulBEq α] (l : List (α × Nat)) (k : α)
@@ -78,16 +66,7 @@ theorem countOf_setCount_ne {α : Type} [BEq α] [LawfulBEq α] (l : List (α ×
   have hne : (k' == k) = false := by simpa using h
   unfold countOf setCount
   simp only [List.lookup, hne]
-  congr 1
-  induction l with
-  | nil => rfl
-  | cons x l ih =>
-    obtain ⟨a, b⟩ := x
-    by_cases ha : a = k
-    · subst ha
-      simp [List.filter, List.lookup, ih, hne]
-    · have h1 : (a != k) = true := by simpa using ha
-      simp [List.filter, List.lookup, h1, ih]
+  rw [List.lookup_filter_bne_of_ne l h]
 
 /-- Looking a count up after the keys outside a set are dropped. -/
 theorem countOf_filter {α : Type} [BEq α] [LawfulBEq α] (l : List (α × Nat)) (keep : α → Bool)
