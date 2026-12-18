@@ -242,12 +242,13 @@ theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
     · simp [gloas, capella, bodyRooted,
         LightClientError.liftRoot, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- A state gives the bootstrap of a block when it passes the checks of the bootstrap on that block.
-
-It needs the state type to be lawful, and the sizes of the preset in the block to be nonzero. -/
-theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+/-- A state gives the bootstrap of a block when it passes the checks of the bootstrap on it. -/
+theorem createLightClientBootstrap_exists
+    -- It needs the sizes of the preset in the block to be nonzero.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat]
+    -- It needs the state type to be lawful.
     [LawfulSszType (BeaconState preset fork)] {config : Config} {state : BeaconState preset fork}
     {block : SignedBeaconBlock preset fork} {header : BeaconBlockHeader}
     -- It needs the fork to be from Altair.
@@ -256,12 +257,14 @@ theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.to
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- It needs the state to sit at the slot of its latest block header.
     (atBlock : state.slot = state.latestBlockHeader.slot)
-    -- It needs that header, with the root of the state, to have the root of the block.
+    -- It needs the latest block header, with the root of the state, to be `header`.
     (headed : state.blockHeader = .ok header)
+    -- It needs that header to have the root of the block.
     (ofBlock : SszType.hashTreeRoot header = SszType.hashTreeRoot block.message)
     -- It needs the index of the current sync committee, at the slot of the state, to be the fork's.
     (layout : currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
       state.slot = .ok (currentSyncCommitteeGindex fork)) :
+    -- The state gives a bootstrap of the block.
     ∃ bootstrap, createLightClientBootstrap config state block = .ok bootstrap := by
   -- A header holds no list, so it has a root, and so does the block with the same root.
   obtain ⟨blockRoot, headerRooted⟩ := SszType.hashTreeRoot_total (SszType.AlwaysSized.sized header)
@@ -303,21 +306,23 @@ theorem currentSyncCommitteeGindex_eq_of_log2 {a b : Fork}
   unfold currentSyncCommitteeGindex at *
   split_ifs at * <;> simp_all
 
-/-- A bootstrap that the node serves for a block starts a light client that trusts that block.
-
-The store holds the block under its root, and the post state under the same root.
-
-The block gives the root of that state, as the store checks when it takes the block.
-
-The state type is lawful, and the sizes of the preset that the block and state hold are nonzero. -/
-theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+/-- A bootstrap that the node serves for a block starts a light client that trusts that block. -/
+theorem bootstrapFor_valid
+    -- The sizes of the preset that the block and state hold are nonzero.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
     [NeZero preset.PTC_SIZE.toNat]
+    -- The state type is lawful.
     [LawfulSszType (BeaconState preset fork)] {config : Config}
     {store : Store preset fork} {root : Root} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork} {bootstrap : LightClientBootstrap preset fork}
-    (held : store.blocks[root]? = some block) (heldState : store.blockStates[root]? = some state)
+    -- The store holds the block under the root `root`.
+    (held : store.blocks[root]? = some block)
+    -- The store holds the post state `state` under the same root.
+    (heldState : store.blockStates[root]? = some state)
+    -- The root of the block is `root`.
     (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The block gives the root of that state, as the store checks when it takes the block.
     (stated : SszType.hashTreeRoot state = .ok block.stateRoot)
     -- The fork schedule puts the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
@@ -325,7 +330,9 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
+    -- The node serves the bootstrap `bootstrap` for the root.
     (served : bootstrapFor config store root = .ok bootstrap) :
+    -- A light client store that trusts the root starts from that bootstrap.
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   unfold bootstrapFor at served
   simp only [held, heldState] at served

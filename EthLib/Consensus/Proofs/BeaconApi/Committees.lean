@@ -57,6 +57,7 @@ theorem epochCommittees_mem {state : BeaconState preset fork} {epoch : Epoch}
     -- The committees of the epoch that match the index and slot filters.
     (computed : epochCommittees state epoch index slot = .ok committees)
     {committee : Committee} :
+    -- The committee is in the answer exactly when the rest holds.
     committee ∈ committees ↔
       -- Its slot is in the epoch.
       computeEpochAtSlot preset committee.slot = epoch ∧
@@ -303,6 +304,7 @@ theorem committeesResponse_epoch_old {state : BeaconState preset fork} {epoch : 
 
 /-- Each seat of the answer holds the first validator whose key is the key of the seat. -/
 theorem epochSyncCommittees_validators {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {epoch : Epoch} {answer : SyncCommitteeIndices}
     {committee : SyncCommittee preset}
     -- The keys are those of the sync committee of the period of the epoch.
@@ -413,8 +415,8 @@ theorem syncCommitteesResponse_error_code_of_keys {state : BeaconState preset fo
       -- A validator of the registry holds each key of the next committee.
       (∀ key ∈ (state.nextSyncCommittee altair).value.pubkeys.toList,
         ∃ validator ∈ state.validators.data, validator.pubkey = key))
-    -- The sync committees endpoint fails, for the requested epoch or that of the state.
     {epoch : Option Epoch} {error : ErrorMessage}
+    -- The sync committees endpoint fails, for the requested epoch or that of the state.
     (failed : syncCommitteesResponse state epoch = .error error) :
     -- The error has code 400.
     error.code = 400 := by
@@ -516,6 +518,7 @@ theorem statePtc_error_iff {config : Config} {state : BeaconState preset fork} {
     -- The length of the window must fit in 64 bits.
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    -- The PTC answer is an error exactly when one of the conditions below holds.
     (∃ error, statePtc config state slot = .error error) ↔
       -- The state is before Gloas, or the epoch of the slot is before the Gloas fork epoch.
       ¬.glamsterdam ≤ fork ∨

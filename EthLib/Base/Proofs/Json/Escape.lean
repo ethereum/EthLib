@@ -151,8 +151,14 @@ theorem unicodeEscape_eq_of_pair {p q r t : text.Pos} {hi lo : Nat}
     (hq : after q = '\\' :: 'u' :: after r)
     -- Four hex digits at `r` write the number `lo` and end at `t`.
     (hl : hex4 r = some (lo, t))
-    -- The number `hi` is a high surrogate, and `lo` is a low surrogate.
-    (h1 : 0xd800 ≤ hi) (h2 : hi < 0xdc00) (h3 : 0xdc00 ≤ lo) (h4 : lo < 0xe000) :
+    -- The number `hi` is at least 0xd800.
+    (h1 : 0xd800 ≤ hi)
+    -- The number `hi` is less than 0xdc00, so it is a high surrogate.
+    (h2 : hi < 0xdc00)
+    -- The number `lo` is at least 0xdc00.
+    (h3 : 0xdc00 ≤ lo)
+    -- The number `lo` is less than 0xe000, so it is a low surrogate.
+    (h4 : lo < 0xe000) :
     -- The escape reads the character of the pair and ends at `t`, after the low half.
     unicodeEscape p
         = some (Char.ofNat (0x10000 + 1024 * (hi - 0xd800) + (lo - 0xdc00)), t) ∧
@@ -327,8 +333,10 @@ private theorem string_of_plain {fuel : Nat} {p : text.Pos} {acc : String}
 
 /-- At a character that needs an escape, the reader ends the string or reads one escape. -/
 private theorem string_of_not_plain {n : Nat} {p : text.Pos} {acc : String}
-    -- The text goes on at `p` with a character that a string may not hold as is.
-    (hp : p ≠ text.endPos) (hc : plain (p.get hp) = false) :
+    -- The text goes on at `p`.
+    (hp : p ≠ text.endPos)
+    -- The character at `p` is one that a string may not hold as is.
+    (hc : plain (p.get hp) = false) :
     -- The reader at `p`, with fuel `n + 1`, branches on that character.
     string (n + 1) p acc =
       -- A quotation mark ends the string: the reader returns what it read and the position after.
@@ -579,12 +587,15 @@ theorem exists_string_eq_some_of_chars {cs ds : List Char} (un : Rfc8259.Chars c
 
 /-- With enough fuel, a string reads exactly as what its characters stand for, RFC 8259 §7. -/
 theorem string_eq_some_iff {fuel : Nat} {p q : text.Pos} {acc s : String}
-    -- More fuel than characters after the position.
-    --
-    -- The characters read are those before the first unescaped quotation mark.
+    -- The fuel is more than the count of characters after the position `p`.
     (hfuel : (after p).length < fuel) :
+    -- The reader at `p` returns `s` and the position `q` exactly when the rest holds.
     string fuel p acc = some (s, q) ↔
-      ∃ cs ds, after p = cs ++ '"' :: after q ∧ Rfc8259.Chars cs ds ∧
+      -- The text after `p` is some characters `cs`, a quotation mark, then the text at `q`.
+      ∃ cs ds, after p = cs ++ '"' :: after q ∧
+        -- The characters `cs` stand for `ds` by RFC 8259 §7, so that quotation mark is unescaped.
+        Rfc8259.Chars cs ds ∧
+        -- The result `s` is `acc` followed by the characters `ds`.
         s = acc ++ String.ofList ds := by
   refine ⟨exists_chars_of_string_eq_some fuel, ?_⟩
   rintro ⟨cs, ds, h, un, rfl⟩

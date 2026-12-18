@@ -1504,18 +1504,16 @@ theorem mem_getActiveValidatorIndices_of_getBeaconCommittee {state : BeaconState
   obtain ⟨_, _, _, _, _, _, committeeOk⟩ := getBeaconCommittee_ok computed
   simpa using mem_of_computeCommittee committeeOk mem
 
-/-- No validator is in two committees of one epoch.
-
-Two committees of slots of one epoch that hold one validator have equal slots and equal indices.
--/
+/-- No validator is in two committees of one epoch. -/
 theorem eq_of_mem_getBeaconCommittee {state : BeaconState preset fork}
     -- The registry must stay within its limit.
     (within : state.RegistryWithinLimit) {firstSlot secondSlot : Slot}
     {firstIndex secondIndex : CommitteeIndex}
     -- The two slots are in one epoch.
     (sameEpoch : computeEpochAtSlot preset firstSlot = computeEpochAtSlot preset secondSlot)
-    -- Each committee has an index below the committees of a slot.
+    -- The first index is less than the committee count per slot of the epoch of its slot.
     (firstLt : firstIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot))
+    -- The second index is less than the committee count per slot of the epoch of its slot.
     (secondLt :
       secondIndex < getCommitteeCountPerSlot state (computeEpochAtSlot preset secondSlot))
     -- The number of active validators times the committees of the epoch must fit in 64 bits.
@@ -1523,10 +1521,15 @@ theorem eq_of_mem_getBeaconCommittee {state : BeaconState preset fork}
       ((getCommitteeCountPerSlot state (computeEpochAtSlot preset firstSlot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {firstCommittee secondCommittee : Array ValidatorIndex}
+    -- The first slot and the first index give the committee `firstCommittee`.
     (first : getBeaconCommittee state firstSlot firstIndex = .ok firstCommittee)
+    -- The second slot and the second index give the committee `secondCommittee`.
     (second : getBeaconCommittee state secondSlot secondIndex = .ok secondCommittee)
+    -- The validator `member` is in the first committee.
     {member : ValidatorIndex} (firstMem : member ∈ firstCommittee)
+    -- The validator `member` is also in the second committee.
     (secondMem : member ∈ secondCommittee) :
+    -- The two slots are equal, and the two indices are equal.
     firstSlot = secondSlot ∧ firstIndex = secondIndex := by
   obtain ⟨firstSeed, firstPosition, firstCount, firstSeedOk, firstPositionEq, firstCountEq,
     firstOk⟩ := getBeaconCommittee_ok first
@@ -1800,9 +1803,7 @@ theorem exists_getBeaconCommittee_eq {state : BeaconState preset fork} {epoch : 
   simp only [liftArith, Except.mapError, bind, Except.bind, positionEq]
 
 
-/-- Every active validator is in a committee of its epoch.
-
-The committee has a slot of the epoch and an index below the committees of a slot. -/
+/-- Every active validator is in a committee of its epoch. -/
 theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch : Epoch}
     -- The checked read of the active indices of the epoch must succeed.
     (indicesFit : getActiveValidatorIndicesChecked state epoch =
@@ -1818,15 +1819,19 @@ theorem exists_mem_getBeaconCommittee {state : BeaconState preset fork} {epoch :
       (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40)
     -- The shuffle must have at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
-    -- The number of active validators times the number of committees of the epoch must fit.
-    --
-    -- The product must be below `2^64`.
+    -- The number of active validators times the committees of the epoch must be less than `2^64`.
     (fits : (getActiveValidatorIndices state epoch).length *
       ((getCommitteeCountPerSlot state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The validator `member` is active in the epoch.
     {member : ValidatorIndex} (active : member ∈ getActiveValidatorIndices state epoch) :
+    -- Some slot, index and committee exist, and the slot is in the epoch.
     ∃ slot index committee, computeEpochAtSlot preset slot = epoch ∧
+      -- The index is less than the committee count per slot of the epoch.
       index < getCommitteeCountPerSlot state epoch ∧
-      getBeaconCommittee state slot index = .ok committee ∧ member ∈ committee := by
+      -- The slot and the index give that committee.
+      getBeaconCommittee state slot index = .ok committee ∧
+      -- The validator `member` is in that committee.
+      member ∈ committee := by
   have lengthPos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
     Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
   have perPos : 0 < (getCommitteeCountPerSlot state epoch).toNat :=
@@ -3102,6 +3107,7 @@ theorem getBeaconProposerIndex_congr_of_seed {fork : Fork} {s w : BeaconState pr
     (effective : fork < .fusaka → ∀ j < s.validators.data.size,
       (s.validators.data[j]?).map (·.effectiveBalance) =
         (w.validators.data[j]?).map (·.effectiveBalance)) :
+    -- The proposer reads of `w` and `s` give the same result.
     getBeaconProposerIndex w = getBeaconProposerIndex s := by
   have epoch : getCurrentEpoch w = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   unfold getBeaconProposerIndex

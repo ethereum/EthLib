@@ -57,19 +57,18 @@ theorem find?_prepare (store : PreparationStore) (epoch : Epoch)
     | some entry => simp
     | none => by_cases same : head.validatorIndex = index <;> simp [same]
 
-/-- The fee recipient of an index after a request at an epoch.
-
-When the request names the index, its last entry for it holds from that epoch through two more.
-
-Otherwise the store answers as before. -/
+/-- The fee recipient of an index after a request at an epoch. -/
 theorem feeRecipient?_prepare (store : PreparationStore) (epoch : Epoch)
     (request : List ProposerPreparation) (index : ValidatorIndex) (current : Epoch) :
+    -- After the request, the store answers the index at the epoch `current` as below.
     (store.prepare epoch request).feeRecipient? index current =
       match request.reverse.find? (·.validatorIndex = index) with
+      -- The last entry of the request for the index holds from `epoch` through two more epochs.
       | some entry =>
         if epoch.toNat ≤ current.toNat ∧ current.toNat ≤ epoch.toNat + preparationEpochs then
           some entry.feeRecipient
         else none
+      -- When the request does not name the index, the store answers as before.
       | none => store.feeRecipient? index current := by
   unfold feeRecipient?
   rw [find?_prepare]
@@ -82,16 +81,20 @@ theorem feeRecipient?_prepare (store : PreparationStore) (epoch : Epoch)
 
 end PreparationStore
 
-/-- A node drops a registration exactly when its key is unknown or its validator exited.
-
-The source asks the node to filter out the registrations of unknown or exited validators. -/
+/-- A node drops a registration exactly when its key is unknown or its validator exited. -/
 theorem notMem_registrationsToForward_iff {state : BeaconState preset fork}
     {registrations : List SignedValidatorRegistrationV1} {signed : SignedValidatorRegistrationV1}
+    -- The registration is one of those that the node receives.
     (mem : signed ∈ registrations) :
+    -- The node does not forward it exactly when one of the cases below holds, as the source asks.
     signed ∉ registrationsToForward state registrations ↔
+      -- No validator of the state has the key of the registration.
       BuilderApi.validatorOfPubkey? state signed.message.pubkey = none ∨
+        -- Or the first validator of the state with that key is `validator`.
         ∃ validator, BuilderApi.validatorOfPubkey? state signed.message.pubkey = some validator ∧
+          -- Its activation epoch is at most the current epoch.
           validator.activationEpoch ≤ getCurrentEpoch state ∧
+            -- Its exit epoch is at most the current epoch, so it exited.
             validator.exitEpoch ≤ getCurrentEpoch state := by
   simp only [registrationsToForward, List.mem_filter, mem, true_and]
   unfold BuilderApi.checkRegistrationState

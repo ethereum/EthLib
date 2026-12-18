@@ -93,6 +93,7 @@ theorem stateRoot_resolveStateId_root
 /-- The genesis state from deposits has each finality checkpoint at epoch 0 with the zero root. -/
 theorem finalityCheckpoints_genesis {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {state : BeaconState preset fork}
+    -- The fork of the state is Phase 0.
     {phase0 : fork = .phase0}
     -- The state is the genesis state that the deposits build, which only Phase 0 has.
     (computed :
@@ -244,6 +245,7 @@ theorem GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 {eth1BlockHash :
 theorem finalityCheckpoints_of_genesis_chainSteps {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The fork of the genesis state is Phase 0.
     {phase0 : fork = .phase0}
     -- The genesis state is the one that the deposits build, in Phase 0.
     (computed :

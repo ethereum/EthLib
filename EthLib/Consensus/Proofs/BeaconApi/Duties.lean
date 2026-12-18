@@ -212,31 +212,30 @@ theorem ptcDuties_epoch_bound {config : Config} {state : BeaconState preset fork
 
 /-- From Gloas, the PTC duties of a request, against the current epoch of the state. -/
 theorem ptcDuties_eq {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex} :
+    -- The PTC duties of the request are the answer below.
     ptcDuties config state gloas epoch indices =
       -- An empty request gets the error of an empty request, code 400.
       if indices = [] then .error emptyIndicesError
-      -- The epoch must be from the previous epoch to the next one.
+      -- The epoch must not be before the previous epoch.
       else if (getCurrentEpoch state).toNat ≤ epoch.toNat + 1 ∧
+          -- It must be at most the next epoch.
           epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 ∧
           -- It must not be before the Gloas fork epoch.
           config.GLOAS_FORK_EPOCH.toNat ≤ epoch.toNat ∧
           -- The mixes of the state must also still hold the seed of the epoch.
-          --
-          -- In that window, the mixes hold it whenever they outlast the seed lookahead.
-          --
-          -- They must outlast it by more than two epochs.
           (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
             epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat then
+        -- The requested indices must be distinct.
         if indices.Nodup then
-          -- The answer runs the duty of each requested validator in turn, in request order.
-          --
-          -- It keeps the validators in the PTC; the first index that fails ends the answer.
+          -- It lists the PTC duties of the requested validators in order; a failing index ends it.
           (·.filterMap id) <$> indices.mapM (ptcDuty config state gloas epoch)
         -- For an epoch in that range, a repeated index gets code 400 too.
         else .error { code := 400, message := "Repeated validator index" }
       -- Any other epoch gets the error of an invalid epoch, code 400.
       else .error (invalidEpoch epoch) := by
+  -- Near the current epoch, the mixes keep the seed if they outlast the lookahead by over 2 epochs.
   unfold ptcDuties checkDutyEpoch
   by_cases empty : indices = []
   · simp [empty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
@@ -464,7 +463,9 @@ theorem proposerDuties_current_slot {state : BeaconState preset fork}
   (proposerDuties_current computed mem).2 state now.symm rfl rfl rfl
 
 /-- Each seat of a sync duty holds the key of the validator, in the committee of the period. -/
-theorem syncDuties_seats {state : BeaconState preset fork} {altair : .altair ≤ fork}
+theorem syncDuties_seats {state : BeaconState preset fork}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {duties : List SyncDuty}
     -- The sync duties of the requested validators in the epoch.
     (computed : syncDuties state altair epoch indices = .ok duties) {duty : SyncDuty}
@@ -723,6 +724,7 @@ theorem dutiesResponse_attester_too_old {config : Config} {state : BeaconState p
     -- The slot of the state is at least that start plus the length of the buffer of roots.
     (old : (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat +
       preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ state.slot.toNat) :
+    -- The attester answer is the error of an invalid epoch.
     dutiesResponse config state .attester epoch (index :: rest) genesisRoot =
       .error (invalidEpoch epoch) := by
   rcases checkDutyEpoch_cases state epoch with checked | refused
@@ -921,11 +923,14 @@ theorem dutiesResponse_ptc_unknown {config : Config} {state : BeaconState preset
         epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- It needs no repeated index.
     (distinct : (before ++ index :: after).Nodup)
-    -- Each earlier index names a validator whose PTC assignment succeeds.
+    -- Each earlier index names a validator of the state.
     (known : ∀ member ∈ before, ∃ validator, getValidator state member = .ok validator)
+    -- The PTC assignment of each earlier index succeeds.
     (assigned : ∀ member ∈ before, ∃ slot,
       getPtcAssignment config state gloas epoch member = .ok slot)
+    -- The index names no validator: it is at least the size of the registry.
     (unknown : state.validators.data.size ≤ index.toNat) :
+    -- The PTC answer is the error of an invalid index.
     dutiesResponse config state .ptc epoch (before ++ index :: after) genesisRoot =
       .error (invalidIndex index) := by
   obtain ⟨found, mapped⟩ := mapM_exists_ok (f := ptcDuty config state gloas epoch)
@@ -992,7 +997,7 @@ private theorem dutiesResponse_proposer_eq_exists {config : Config}
     {indices : List ValidatorIndex} {genesisRoot : Root}
     -- The answer is the first one at the current epoch, or the second one at any epoch.
     (version : kind = .proposerV1 ∧ epoch = getCurrentEpoch state ∨ kind = .proposerV2) :
-    -- For some lag, the answer is the following.
+    -- For some lag, the answer reads the duties of the epoch, then the root at that lag.
     ∃ lag, dutiesResponse config state kind epoch indices genesisRoot =
       (do
         -- The proposer duties of the epoch.
@@ -1010,6 +1015,7 @@ theorem dutiesResponse_proposerV2_of_le_fulu {config : Config}
     {genesisRoot : Root}
     -- The epoch is at most the Fulu fork epoch.
     (early : epoch ≤ config.FULU_FORK_EPOCH) :
+    -- The second proposer answer reads the duties of the epoch, then the root at lag 0.
     dutiesResponse config state .proposerV2 epoch indices genesisRoot =
       (do
         -- The proposer duties of the epoch.
@@ -1025,6 +1031,7 @@ theorem dutiesResponse_proposerV2_of_fulu_lt {config : Config}
     {genesisRoot : Root}
     -- The epoch is after the Fulu fork epoch.
     (late : config.FULU_FORK_EPOCH < epoch) :
+    -- The second proposer answer reads the duties of the epoch, then the root at lag 1.
     dutiesResponse config state .proposerV2 epoch indices genesisRoot =
       (do
         -- The proposer duties of the epoch.
@@ -1149,9 +1156,12 @@ private theorem dutiesResponse_proposer_drawn_error {config : Config}
     (early : fork < .fusaka)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
+    -- The draw of the proposers of the current epoch succeeds with `proposers`.
     (drawn : getBeaconProposerIndices state (getCurrentEpoch state) = .ok proposers)
+    -- The proposer answer at the current epoch fails with `error`.
     (failed : dutiesResponse config state kind (getCurrentEpoch state) indices genesisRoot =
       .error error) :
+    -- The error is that of an invalid epoch, for the current epoch.
     error = invalidEpoch (getCurrentEpoch state) := by
   obtain ⟨lag, answer⟩ := dutiesResponse_proposer_eq_exists (config := config)
     (epoch := getCurrentEpoch state) (indices := indices) (genesisRoot := genesisRoot)
@@ -1180,8 +1190,10 @@ theorem dutiesResponse_proposer_internal_iff_of_lt_fulu {config : Config}
     (early : fork < .fusaka)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64) :
+    -- The proposer answer at the current epoch fails with an error of code 500.
     (∃ error, dutiesResponse config state kind (getCurrentEpoch state) indices genesisRoot =
         .error error ∧ error.code = 500) ↔
+      -- That holds exactly when the draw of the proposers of the current epoch fails.
       ∃ fault, getBeaconProposerIndices state (getCurrentEpoch state) = .error fault := by
   constructor
   · rintro ⟨error, failed, code⟩
@@ -1221,9 +1233,9 @@ theorem dutiesResponse_proposer_error_of_lt_fulu {config : Config}
     {state : BeaconState preset fork} {kind : DutyKind} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
     -- It needs one of the two proposer answers.
-    --
+    (version : kind = .proposerV1 ∨ kind = .proposerV2)
     -- It needs a fork before Fulu, where the answers draw the proposers of the current epoch.
-    (version : kind = .proposerV1 ∨ kind = .proposerV2) (early : fork < .fusaka)
+    (early : fork < .fusaka)
     -- The current epoch plus the length of the history of mixes stays below `2^64`.
     (seedRoom :
       (getCurrentEpoch state).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
@@ -1235,7 +1247,9 @@ theorem dutiesResponse_proposer_error_of_lt_fulu {config : Config}
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
     -- It needs at most `2^40` validators, and the draws of the current epoch to end.
     (drawable : ProposersDrawable state (getCurrentEpoch state))
+    -- The proposer answer at the epoch fails with `error`.
     (failed : dutiesResponse config state kind epoch indices genesisRoot = .error error) :
+    -- The error is that of an invalid epoch.
     error = invalidEpoch epoch := by
   by_cases current : epoch = getCurrentEpoch state
   · subst current
@@ -1250,9 +1264,9 @@ theorem dutiesResponse_proposer_error_code_of_lt_fulu {config : Config}
     {state : BeaconState preset fork} {kind : DutyKind} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
     -- It needs one of the two proposer answers.
-    --
+    (version : kind = .proposerV1 ∨ kind = .proposerV2)
     -- It needs a fork before Fulu, where the answers draw the proposers of the current epoch.
-    (version : kind = .proposerV1 ∨ kind = .proposerV2) (early : fork < .fusaka)
+    (early : fork < .fusaka)
     -- The current epoch plus the length of the history of mixes stays below `2^64`.
     (seedRoom :
       (getCurrentEpoch state).toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
@@ -1264,7 +1278,9 @@ theorem dutiesResponse_proposer_error_code_of_lt_fulu {config : Config}
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
     -- It needs at most `2^40` validators, and the draws of the current epoch to end.
     (drawable : ProposersDrawable state (getCurrentEpoch state))
+    -- The proposer answer at the epoch fails with `error`.
     (failed : dutiesResponse config state kind epoch indices genesisRoot = .error error) :
+    -- The error has code 400.
     error.code = 400 := by
   rw [dutiesResponse_proposer_error_of_lt_fulu version early seedRoom lookahead slotsFit room
     drawable failed]
@@ -1319,14 +1335,19 @@ private theorem dutiesResponse_proposer_lag_exists {config : Config}
         epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The slots of the epoch fit in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64) :
+    -- For some lag, the answer reads the duties of the epoch, then the root at that lag.
     ∃ lag, dutiesResponse config state kind epoch indices genesisRoot =
         (do
+          -- It reads the proposer duties of the epoch.
           let duties ← proposerDuties state epoch
+          -- It returns the dependent root at that lag and the duties as JSON.
           return { dependentRoot := some (← dependentRoot state lag epoch genesisRoot),
                    data := .arr (duties.map ProposerDuty.toJson).toArray }) ∧
+      -- The proposers of the epoch are the entries of the lookahead at the slots of that epoch.
       epochProposers state epoch = .ok (((state.proposerLookahead fulu).toList.drop
         ((epoch.toNat - (getCurrentEpoch state).toNat) * preset.SLOTS_PER_EPOCH.toNat)).take
         preset.SLOTS_PER_EPOCH.toNat) ∧
+      -- The first slot of the epoch is less than `2^64`.
       epoch.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
   have window : (getCurrentEpoch state).toNat ≤ epoch.toNat ∧
       epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat := by
@@ -1358,11 +1379,16 @@ theorem dutiesResponse_proposer_internal_iff {config : Config} {state : BeaconSt
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64) :
+    -- The proposer answer at the epoch fails with an error.
     (∃ error, dutiesResponse config state kind epoch indices genesisRoot = .error error ∧
+        -- That error has code 500.
         error.code = 500) ↔
+      -- That holds exactly when some offset, less than the slots of an epoch, and a proposer exist.
       ∃ offset < preset.SLOTS_PER_EPOCH.toNat, ∃ proposer,
+        -- The lookahead holds that proposer at that offset among the slots of the epoch.
         (state.proposerLookahead fulu)[(epoch.toNat - (getCurrentEpoch state).toNat) *
           preset.SLOTS_PER_EPOCH.toNat + offset]? = some proposer ∧
+        -- The proposer index is at least the size of the registry.
         state.validators.data.size ≤ proposer.toNat := by
   -- Both answers read the proposer duties, then a dependent root.
   obtain ⟨lag, answer, read, startFits⟩ := dutiesResponse_proposer_lag_exists (config := config)
@@ -1449,16 +1475,14 @@ theorem dutiesResponse_proposer_internal_iff {config : Config} {state : BeaconSt
       rw [mapError_ok_iff, getValidator_eq_ok_iff, Array.getElem?_eq_none past] at named
       cases named
 
-/-- A proposer answer fails only with the error of an invalid epoch, code 400.
-
-It holds even with no active validator, unlike an answer before Fulu. -/
+/-- A proposer answer fails only with the error of an invalid epoch, code 400. -/
 theorem dutiesResponse_proposer_error {config : Config}
     {state : BeaconState preset fork} {kind : DutyKind} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
-    -- It needs a fork from Fulu, where the answers read the proposers from the lookahead.
-    --
+    -- It needs a fork from Fulu, where the lookahead names proposers even with no active validator.
+    (fulu : .fusaka ≤ fork)
     -- It needs one of the two proposer answers.
-    (fulu : .fusaka ≤ fork) (version : kind = .proposerV1 ∨ kind = .proposerV2)
+    (version : kind = .proposerV1 ∨ kind = .proposerV2)
     -- The slots of the epoch fit in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
@@ -1466,7 +1490,9 @@ theorem dutiesResponse_proposer_error {config : Config}
     -- The lookahead names only validators of the state.
     (known : ∀ proposer ∈ state.proposerLookahead fulu,
       proposer.toNat < state.validators.data.size)
+    -- The proposer answer at the epoch fails with `error`.
     (failed : dutiesResponse config state kind epoch indices genesisRoot = .error error) :
+    -- The error is that of an invalid epoch.
     error = invalidEpoch epoch := by
   by_cases served : kind = .proposerV1 ∧ epoch = getCurrentEpoch state ∨
       kind = .proposerV2 ∧ (getCurrentEpoch state).toNat ≤ epoch.toNat ∧
@@ -1506,9 +1532,9 @@ theorem dutiesResponse_proposer_error_code {config : Config}
     {state : BeaconState preset fork} {kind : DutyKind} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
     -- It needs a fork from Fulu, where the answers read the proposers from the lookahead.
-    --
+    (fulu : .fusaka ≤ fork)
     -- It needs one of the two proposer answers.
-    (fulu : .fusaka ≤ fork) (version : kind = .proposerV1 ∨ kind = .proposerV2)
+    (version : kind = .proposerV1 ∨ kind = .proposerV2)
     -- The slots of the epoch fit in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
@@ -1516,7 +1542,9 @@ theorem dutiesResponse_proposer_error_code {config : Config}
     -- The lookahead names only validators of the state.
     (known : ∀ proposer ∈ state.proposerLookahead fulu,
       proposer.toNat < state.validators.data.size)
+    -- The proposer answer at the epoch fails with `error`.
     (failed : dutiesResponse config state kind epoch indices genesisRoot = .error error) :
+    -- The error has code 400.
     error.code = 400 := by
   rw [dutiesResponse_proposer_error fulu version slotsFit room known failed]
   rfl
@@ -1652,9 +1680,7 @@ theorem dutiesResponse_attester_internal_iff {config : Config} {state : BeaconSt
         · rfl
         · omega
 
-/-- Each refusal of the attester answer is one of three errors, all with code 400.
-
-They are the errors of an empty request, of an invalid epoch and of an invalid index. -/
+/-- Each refusal of the attester answer is one of three errors, all with code 400. -/
 theorem dutiesResponse_attester_error {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
     -- The first slot after the epoch fits in 64 bits.
@@ -1666,14 +1692,19 @@ theorem dutiesResponse_attester_error {config : Config} {state : BeaconState pre
     -- It needs at most `2^40` validators in the registry.
     (few : state.validators.data.size ≤ 2 ^ 40)
     -- Their number times a bound on the committees of an epoch is below `2^64`.
-    --
-    -- The bound is one more than the most committees of a slot, times the slots of an epoch.
-    (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
-      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (committeeRoom :
+      -- The bound is one more than the most committees of a slot, times the slots of an epoch.
+      state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
+    -- The attester answer at the epoch fails with `error`.
     (failed : dutiesResponse config state .attester epoch indices genesisRoot = .error error) :
-    error = emptyIndicesError ∨ error = invalidEpoch epoch ∨
+    -- The error is that of an empty request.
+    error = emptyIndicesError ∨
+      -- Or it is that of an invalid epoch.
+      error = invalidEpoch epoch ∨
+      -- Or it is that of an invalid index, for one of the requested indices.
       ∃ index ∈ indices, error = invalidIndex index := by
   simp only [dutiesResponse] at failed
   rcases bind_eq_error failed with refused | ⟨_, dutiesOk, failed⟩
@@ -1705,13 +1736,15 @@ theorem dutiesResponse_attester_error_code {config : Config} {state : BeaconStat
     -- It needs at most `2^40` validators in the registry.
     (few : state.validators.data.size ≤ 2 ^ 40)
     -- Their number times a bound on the committees of an epoch is below `2^64`.
-    --
-    -- The bound is one more than the most committees of a slot, times the slots of an epoch.
-    (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
-      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    (committeeRoom :
+      -- The bound is one more than the most committees of a slot, times the slots of an epoch.
+      state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
+    -- The attester answer at the epoch fails with `error`.
     (failed : dutiesResponse config state .attester epoch indices genesisRoot = .error error) :
+    -- The error has code 400.
     error.code = 400 := by
   rcases dutiesResponse_attester_error slotsFit seedRoom room few committeeRoom rounds failed with
     rfl | rfl | ⟨_, -, rfl⟩ <;> rfl
@@ -1762,6 +1795,7 @@ private theorem ptcDuties_ok_fits {config : Config} {state : BeaconState preset 
 
 /-- The dependent root of a PTC answer that computed its duties fails only with code 400. -/
 private theorem dependentRoot_ptc_error {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex}
     {duties : List PtcDuty} {genesisRoot : Root} {error : ErrorMessage}
     -- The PTC duties of the requested validators in the epoch are computed.
@@ -1795,6 +1829,7 @@ private theorem ptcDuty_error {config : Config} {state : BeaconState preset fork
 
 /-- From Gloas, PTC duties fail at an empty request, at the epoch window or at a repeated index. -/
 private theorem ptcDuties_error {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex}
     -- The PTC duties of the requested validators in the epoch fail.
     {error : ErrorMessage} (failed : ptcDuties config state gloas epoch indices = .error error) :
@@ -1835,13 +1870,7 @@ private theorem ptcDuties_error {config : Config} {state : BeaconState preset fo
   · cases failed
     exact .inr (.inl rfl)
 
-/-- A PTC answer gets code 500 exactly when a requested PTC assignment fails.
-
-The epoch must also lie from the previous epoch to the next, from the Gloas fork epoch on.
-
-Its seed must still be in the mixes of the state, and the request must repeat no index.
-
-The epoch must also be at most the last epoch of the seed lookahead. -/
+/-- A PTC answer gets code 500 exactly when a requested PTC assignment fails. -/
 theorem dutiesResponse_ptc_internal_iff {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root}
     -- It needs a fork from Gloas.
@@ -1850,14 +1879,23 @@ theorem dutiesResponse_ptc_internal_iff {config : Config} {state : BeaconState p
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64) :
+    -- The PTC answer at the epoch fails with an error.
     (∃ error, dutiesResponse config state .ptc epoch indices genesisRoot = .error error ∧
+        -- That error has code 500.
         error.code = 500) ↔
+      -- That holds exactly when the epoch is from the previous epoch to the next one.
       ((getCurrentEpoch state).toNat ≤ epoch.toNat + 1 ∧
         epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 ∧
+        -- It is not before the Gloas fork epoch.
         config.GLOAS_FORK_EPOCH.toNat ≤ epoch.toNat ∧
+        -- Its seed is still in the mixes of the state.
         (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
-          epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) ∧ indices.Nodup ∧
+          epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) ∧
+        -- No index repeats.
+        indices.Nodup ∧
+        -- The epoch is at most the last epoch of the seed lookahead.
         epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat ∧
+        -- The PTC assignment of some requested index fails.
         ∃ index ∈ indices, ∃ fault,
           getPtcAssignment config state gloas epoch index = .error fault := by
   constructor
@@ -1908,13 +1946,7 @@ theorem dutiesResponse_ptc_internal_iff {config : Config} {state : BeaconState p
       · rfl
       · omega
 
-/-- Each refusal of the PTC answer is one of five errors, all with code 400.
-
-Two are the errors of a state before Gloas and of an empty request.
-
-The others are the errors of an invalid epoch, of a repeated index and of an invalid index.
-
-It holds past the seed lookahead too, where the answer gets the error of an invalid epoch. -/
+/-- Each refusal of the PTC answer is one of five errors, all with code 400. -/
 theorem dutiesResponse_ptc_error {config : Config} {state : BeaconState preset fork}
     {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
     -- The last epoch of the seed lookahead fits in 64 bits.
@@ -1926,10 +1958,17 @@ theorem dutiesResponse_ptc_error {config : Config} {state : BeaconState preset f
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
+    -- The PTC answer at the epoch fails with `error`.
     (failed : dutiesResponse config state .ptc epoch indices genesisRoot = .error error) :
-    error = beforeForkError "PTC duties" .glamsterdam ∨ error = emptyIndicesError ∨
+    -- The error is that of a state before Gloas.
+    error = beforeForkError "PTC duties" .glamsterdam ∨
+      -- Or it is that of an empty request.
+      error = emptyIndicesError ∨
+      -- Or it is that of an invalid epoch.
       error = invalidEpoch epoch ∨
+      -- Or it is that of a repeated index.
       error = { code := 400, message := "Repeated validator index" } ∨
+      -- Or it is that of an invalid index, for one of the requested indices.
       ∃ index ∈ indices, error = invalidIndex index := by
   by_cases gloas : .glamsterdam ≤ fork
   case neg =>
@@ -1945,6 +1984,7 @@ theorem dutiesResponse_ptc_error {config : Config} {state : BeaconState preset f
     rcases ptcDuty_error step with ⟨-, rfl⟩ | ⟨fault, assigned, rfl⟩
     · exact .inr (.inr (.inr (.inr ⟨index, member, rfl⟩)))
     obtain ⟨recent, -, forkLe, -⟩ := window
+    -- Past the seed lookahead, the answer gets the error of an invalid epoch.
     by_cases late : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < epoch.toNat
     · rw [getPtcAssignment_too_far late] at assigned
       cases assigned
@@ -1970,7 +2010,9 @@ theorem dutiesResponse_ptc_error_code {config : Config} {state : BeaconState pre
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
+    -- The PTC answer at the epoch fails with `error`.
     (failed : dutiesResponse config state .ptc epoch indices genesisRoot = .error error) :
+    -- The error has code 400.
     error.code = 400 := by
   rcases dutiesResponse_ptc_error fits windowFits slotsFit room failed with
     rfl | rfl | rfl | rfl | ⟨_, -, rfl⟩ <;> rfl

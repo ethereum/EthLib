@@ -801,15 +801,22 @@ private theorem idxOf?_push {α : Type} [BEq α] [LawfulBEq α] (d : Array α) (
 /-- From a tree that agrees with the search, the one pass gives what the search gives. -/
 private theorem distinctPlaces_foldl {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α]
     [BEq α] [LawfulBEq α] (l : List α) (distinct : Array α) (places : Array Nat)
+    -- The tree `seen` gives each element the index that a search of `distinct` gives.
     (seen : Std.TreeMap α Nat) (h : ∀ y, seen.get? y = distinct.idxOf? y) :
+    -- The pass over `l` that looks each element up in the tree gives elements and places.
     (fun r => (r.1, r.2.1)) (l.foldl (init := (distinct, places, seen))
       fun (distinct, places, seen) x =>
         match seen.get? x with
+        -- An element the tree holds at `j` adds `j` to the places.
         | some j => (distinct, places.push j, seen)
+        -- A new element joins the elements, its index joins the places, and the tree records it.
         | none => (distinct.push x, places.push distinct.size, seen.insert x distinct.size)) =
+    -- They are those of the pass that searches the array of elements instead.
     l.foldl (fun acc x =>
       match acc.1.idxOf? x with
+      -- An element found at `j` adds `j` to the places.
       | some j => (acc.1, acc.2.push j)
+      -- A new element joins the elements, and its index joins the places.
       | none => (acc.1.push x, acc.2.push acc.1.size)) (distinct, places) := by
   induction l generalizing distinct places seen with
   | nil => rfl
