@@ -41,13 +41,13 @@ def getBuilderPqRegistrations (pre : BeaconState preset .hegota) :
     Array BuilderPQRegistration :=
   let legacy := (pre.builders (by decide)).data.map (computeLegacyXmssPubkey ·.pubkey.bytes)
   (pre.builderPqRegistrations (by decide)).data.filter fun registration =>
-    !legacy.contains ⟨registration.pqData⟩
+    !legacy.contains ⟨pqKey registration.pqData⟩
 
 /-- The PQ data that each registered validator of a Heze state takes, by validator index.
 
 A later registration of the same validator takes the place of an earlier one. -/
 def validatorPqData (pre : BeaconState preset .hegota) :
-    Std.TreeMap ValidatorIndex (Vector UInt8 72) :=
+    Std.TreeMap ValidatorIndex (Vector UInt8 80) :=
   (getValidatorPqRegistrations pre).foldl (fun map r => map.insert r.validatorIndex r.pqData) {}
 
 /-- The validators of a Heze state, with their PQ keys. -/
@@ -119,9 +119,10 @@ def computeBuilders (pre : BeaconState preset .hegota) : Builders .pq :=
     -- A later registration of the same key takes the place of an earlier one.
     match registrations.findRev? (·.builderPubkey == builder.pubkey) with
     | some registration =>
+      -- Heze keeps all 40 bytes distinct, so two builders can still share these 36 bytes.
       { builder with
-        pubkey := requestPubkey ⟨registration.pqData⟩
-        xmssPubkey := ⟨registration.pqData⟩ }
+        pubkey := requestPubkey ⟨pqKey registration.pqData⟩
+        xmssPubkey := ⟨pqKey registration.pqData⟩ }
     | none =>
       { builder with
         pubkey := requestPubkey (computeLegacyXmssPubkey builder.pubkey.bytes)

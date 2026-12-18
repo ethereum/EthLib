@@ -54,36 +54,36 @@ instance : LawfulSszType BuilderPQRegistrationRequest :=
 instance : LawfulSszType BuilderPQRegistration :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-/-- A validator PQ registration request serializes to 140 bytes: `20 + 48 + 72`. -/
+/-- A validator PQ registration request serializes to 150 bytes: `20 + 48 + 80 + 2`. -/
 theorem ValidatorPQRegistrationRequest.size_serialize (request : ValidatorPQRegistrationRequest) :
-    ByteArray.size <$> SszType.serialize request = .ok 140 :=
+    ByteArray.size <$> SszType.serialize request = .ok 150 :=
   SszType.size_serialize_of_fixedSize request (by decide) (by decide)
 
-/-- The PQ data of a validator PQ registration request serializes to 72 bytes. -/
+/-- The PQ data of a validator PQ registration request serializes to 80 bytes. -/
 theorem ValidatorPQRegistrationRequest.size_serialize_pqData
     (request : ValidatorPQRegistrationRequest) :
-    ByteArray.size <$> SszType.serialize request.pqData = .ok 72 :=
+    ByteArray.size <$> SszType.serialize request.pqData = .ok 80 :=
   SszType.size_serialize_of_fixedSize request.pqData (by decide) (by decide)
 
-/-- The PQ registration of a validator in the state serializes to 80 bytes: `8 + 72`. -/
+/-- A validator PQ registration in the state serializes to 106 bytes: `8 + 80 + 8 + 2 + 8`. -/
 theorem ValidatorPQRegistration.size_serialize (registration : ValidatorPQRegistration) :
-    ByteArray.size <$> SszType.serialize registration = .ok 80 :=
+    ByteArray.size <$> SszType.serialize registration = .ok 106 :=
   SszType.size_serialize_of_fixedSize registration (by decide) (by decide)
 
-/-- A builder PQ registration request serializes to 104 bytes: `20 + 48 + 36`. -/
+/-- A builder PQ registration request serializes to 108 bytes: `20 + 48 + 40`. -/
 theorem BuilderPQRegistrationRequest.size_serialize (request : BuilderPQRegistrationRequest) :
-    ByteArray.size <$> SszType.serialize request = .ok 104 :=
+    ByteArray.size <$> SszType.serialize request = .ok 108 :=
   SszType.size_serialize_of_fixedSize request (by decide) (by decide)
 
-/-- The PQ data of a builder PQ registration request serializes to 36 bytes. -/
+/-- The PQ data of a builder PQ registration request serializes to 40 bytes. -/
 theorem BuilderPQRegistrationRequest.size_serialize_pqData
     (request : BuilderPQRegistrationRequest) :
-    ByteArray.size <$> SszType.serialize request.pqData = .ok 36 :=
+    ByteArray.size <$> SszType.serialize request.pqData = .ok 40 :=
   SszType.size_serialize_of_fixedSize request.pqData (by decide) (by decide)
 
-/-- The PQ registration of a builder in the state serializes to 84 bytes: `48 + 36`. -/
+/-- The PQ registration of a builder in the state serializes to 96 bytes: `48 + 40 + 8`. -/
 theorem BuilderPQRegistration.size_serialize (registration : BuilderPQRegistration) :
-    ByteArray.size <$> SszType.serialize registration = .ok 84 :=
+    ByteArray.size <$> SszType.serialize registration = .ok 96 :=
   SszType.size_serialize_of_fixedSize registration (by decide) (by decide)
 
 namespace ExecutionRequests

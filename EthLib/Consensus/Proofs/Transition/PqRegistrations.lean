@@ -323,7 +323,9 @@ theorem removeBuilderPqRegistration_nodup {heze : .hegota ≤ fork ∧ fork < .p
 
 /-- The registrations from Heze hold distinct keys and distinct owners.
 
-For validators the key is the first 36 bytes of the data, and for builders it is all of it. -/
+For validators the key is the first 36 bytes of the data, and for builders it is all 40 bytes.
+
+The PQ fork keeps only the first 36 bytes of a builder's data, so two builders can share a key. -/
 def PqRegistrationsDistinct (state : BeaconState preset fork)
     (heze : .hegota ≤ fork ∧ fork < .pq) : Prop :=
   ((state.validatorPqRegistrations heze).data.toList.map (pqKey ·.pqData)).Nodup ∧
@@ -375,13 +377,14 @@ theorem processValidatorPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧
           credentialAddress state.validators.data[pos].withdrawalCredentials =
             request.sourceAddress ∧
           (after = { state with validatorPqRegistrations := fun _ =>
-              ⟨(state.validatorPqRegistrations heze).data.push ⟨index, request.pqData⟩⟩ } ∨
+              ⟨(state.validatorPqRegistrations heze).data.push
+                ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩⟩ } ∨
             ∃ f : Fin (state.validatorPqRegistrations heze).data.size,
               (state.validatorPqRegistrations heze).data.findFinIdx?
                   (·.validatorIndex == index) = some f ∧
                 after = { state with validatorPqRegistrations := fun _ =>
                   ⟨(state.validatorPqRegistrations heze).data.set f
-                    ⟨index, request.pqData⟩⟩ }) := by
+                    ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩⟩ }) := by
   dsimp only [processValidatorPqRegistrationRequest] at h
   cases hfind : findValidatorByPubkey state request.validatorPubkey with
   | none =>
@@ -470,13 +473,13 @@ theorem processBuilderPqRegistrationRequest_cases {heze : .hegota ≤ fork ∧ f
       (state.builderPqRegistrations heze).data.any (·.pqData == request.pqData) = false ∧
         (after = { state with builderPqRegistrations := fun _ =>
             ⟨(state.builderPqRegistrations heze).data.push
-              ⟨request.builderPubkey, request.pqData⟩⟩ } ∨
+              ⟨request.builderPubkey, request.pqData, state.slot⟩⟩ } ∨
           ∃ f : Fin (state.builderPqRegistrations heze).data.size,
             (state.builderPqRegistrations heze).data.findFinIdx?
                 (·.builderPubkey == request.builderPubkey) = some f ∧
               after = { state with builderPqRegistrations := fun _ =>
                 ⟨(state.builderPqRegistrations heze).data.set f
-                  ⟨request.builderPubkey, request.pqData⟩⟩ }) := by
+                  ⟨request.builderPubkey, request.pqData, state.slot⟩⟩ }) := by
   dsimp only [processBuilderPqRegistrationRequest] at h
   have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze.1
   cases hfind : findBuilderByPubkey state gloas request.builderPubkey with
@@ -604,7 +607,8 @@ theorem processValidatorPqRegistrationRequest_provenance {heze : .hegota ≤ for
   · exact ⟨fun _ he => .inl he, fun _ he => .inl he⟩
   have hidxNat : index.toNat = pos.val := (Uint64.ofNatChecked_ok_iff.mp hidx).2
   -- The written registration is the one of the validator that the key finds.
-  have from_ : ValidatorPqRegistrationFrom state request ⟨index, request.pqData⟩ :=
+  have from_ : ValidatorPqRegistrationFrom state request
+      ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩ :=
     ⟨rfl, by rw [found, hidxNat]; rfl, state.validators.data[pos],
       by rw [hidxNat]; exact Array.getElem?_eq_getElem pos.isLt, exit, execution, source⟩
   rcases written with rfl | ⟨f, slot, rfl⟩
@@ -636,7 +640,7 @@ theorem processBuilderPqRegistrationRequest_provenance {heze : .hegota ≤ fork 
     (computed : processBuilderPqRegistrationRequest state heze request = .ok after) :
     (∀ e ∈ (after.builderPqRegistrations heze).data,
         e ∈ (state.builderPqRegistrations heze).data ∨
-          e = (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration)) ∧
+          e = (⟨request.builderPubkey, request.pqData, state.slot⟩ : BuilderPQRegistration)) ∧
       (∀ e ∈ (state.builderPqRegistrations heze).data,
         e ∈ (after.builderPqRegistrations heze).data ∨
           e.builderPubkey = request.builderPubkey) := by
@@ -665,7 +669,7 @@ private theorem foldlM_processValidatorPqRegistrationRequest_provenance
     {heze : .hegota ≤ fork ∧ fork < .pq} {requests : List ValidatorPQRegistrationRequest}
     (computed : requests.foldlM (processValidatorPqRegistrationRequest · heze ·) state =
       .ok after) :
-    after.validators = state.validators ∧
+    after.slot = state.slot ∧ after.validators = state.validators ∧
       after.builderPqRegistrations = state.builderPqRegistrations ∧
       (∀ e ∈ (after.validatorPqRegistrations heze).data,
         e ∈ (state.validatorPqRegistrations heze).data ∨
@@ -675,7 +679,7 @@ private theorem foldlM_processValidatorPqRegistrationRequest_provenance
           ∃ r ∈ requests, (findValidatorByPubkey state r.validatorPubkey).map (·.val) =
             some e.validatorIndex.toNat) := by
   refine foldlM_ok_invariant_of_mem (fun t : BeaconState preset fork =>
-    t.validators = state.validators ∧
+    t.slot = state.slot ∧ t.validators = state.validators ∧
       t.builderPqRegistrations = state.builderPqRegistrations ∧
       (∀ e ∈ (t.validatorPqRegistrations heze).data,
         e ∈ (state.validatorPqRegistrations heze).data ∨
@@ -685,12 +689,12 @@ private theorem foldlM_processValidatorPqRegistrationRequest_provenance
           ∃ r ∈ requests, (findValidatorByPubkey state r.validatorPubkey).map (·.val) =
             some e.validatorIndex.toNat))
     (fun s r t member held step => ?_)
-    ⟨rfl, rfl, fun _ he => .inl he, fun _ he => .inl he⟩ computed
-  obtain ⟨same, builders, fresh, kept⟩ := held
+    ⟨rfl, rfl, rfl, fun _ he => .inl he, fun _ he => .inl he⟩ computed
+  obtain ⟨slot, same, builders, fresh, kept⟩ := held
   obtain ⟨stepFresh, stepKept⟩ := processValidatorPqRegistrationRequest_provenance step
   -- The request writes only the validator registrations.
   obtain ⟨_, rfl⟩ := processValidatorPqRegistrationRequest_eq step
-  refine ⟨same, builders, fun e he => ?_, fun e he => ?_⟩
+  refine ⟨slot, same, builders, fun e he => ?_, fun e he => ?_⟩
   · rcases stepFresh e he with he | written
     · exact fresh e he
     · exact .inr ⟨r, member, written.of_validators_eq same⟩
@@ -710,28 +714,31 @@ private theorem foldlM_processBuilderPqRegistrationRequest_provenance
     after.validatorPqRegistrations = state.validatorPqRegistrations ∧
       (∀ e ∈ (after.builderPqRegistrations heze).data,
         e ∈ (state.builderPqRegistrations heze).data ∨
-          ∃ r ∈ requests, e = (⟨r.builderPubkey, r.pqData⟩ : BuilderPQRegistration)) ∧
+          ∃ r ∈ requests,
+            e = (⟨r.builderPubkey, r.pqData, state.slot⟩ : BuilderPQRegistration)) ∧
       (∀ e ∈ (state.builderPqRegistrations heze).data,
         e ∈ (after.builderPqRegistrations heze).data ∨
           ∃ r ∈ requests, e.builderPubkey = r.builderPubkey) := by
-  refine foldlM_ok_invariant_of_mem (fun t : BeaconState preset fork =>
+  refine (foldlM_ok_invariant_of_mem (fun t : BeaconState preset fork =>
+    t.slot = state.slot ∧
     t.validatorPqRegistrations = state.validatorPqRegistrations ∧
       (∀ e ∈ (t.builderPqRegistrations heze).data,
         e ∈ (state.builderPqRegistrations heze).data ∨
-          ∃ r ∈ requests, e = (⟨r.builderPubkey, r.pqData⟩ : BuilderPQRegistration)) ∧
+          ∃ r ∈ requests,
+            e = (⟨r.builderPubkey, r.pqData, state.slot⟩ : BuilderPQRegistration)) ∧
       (∀ e ∈ (state.builderPqRegistrations heze).data,
         e ∈ (t.builderPqRegistrations heze).data ∨
           ∃ r ∈ requests, e.builderPubkey = r.builderPubkey))
     (fun s r t member held step => ?_)
-    ⟨rfl, fun _ he => .inl he, fun _ he => .inl he⟩ computed
-  obtain ⟨validators, fresh, kept⟩ := held
+    ⟨rfl, rfl, fun _ he => .inl he, fun _ he => .inl he⟩ computed).2
+  obtain ⟨slot, validators, fresh, kept⟩ := held
   obtain ⟨stepFresh, stepKept⟩ := processBuilderPqRegistrationRequest_provenance step
-  -- The request writes only the builder registrations.
+  -- The request writes only the builder registrations, so the slot stays.
   obtain ⟨_, rfl⟩ := processBuilderPqRegistrationRequest_eq step
-  refine ⟨validators, fun e he => ?_, fun e he => ?_⟩
+  refine ⟨slot, validators, fun e he => ?_, fun e he => ?_⟩
   · rcases stepFresh e he with he | written
     · exact fresh e he
-    · exact .inr ⟨r, member, written⟩
+    · exact .inr ⟨r, member, slot ▸ written⟩
   · rcases kept e he with he | named
     · rcases stepKept e he with he | same
       · exact .inl he
@@ -758,7 +765,7 @@ theorem processParentPqRegistrations_provenance {requests : ExecutionRequests pr
       (∀ e ∈ (after.builderPqRegistrations heze).data,
         e ∈ (state.builderPqRegistrations heze).data ∨
           ∃ r ∈ (requests.builderPqRegistrations heze.1).data,
-            e = (⟨r.builderPubkey, r.pqData⟩ : BuilderPQRegistration)) ∧
+            e = (⟨r.builderPubkey, r.pqData, state.slot⟩ : BuilderPQRegistration)) ∧
       (∀ e ∈ (state.builderPqRegistrations heze).data,
         e ∈ (after.builderPqRegistrations heze).data ∨
           ∃ r ∈ (requests.builderPqRegistrations heze.1).data,
@@ -767,41 +774,35 @@ theorem processParentPqRegistrations_provenance {requests : ExecutionRequests pr
   simp only [heze, and_self, ↓reduceDIte] at computed
   obtain ⟨middle, validators, builders⟩ := bind_ok_iff.mp computed
   rw [← Array.foldlM_toList] at validators builders
-  obtain ⟨-, kept, fresh, old⟩ := foldlM_processValidatorPqRegistrationRequest_provenance validators
+  obtain ⟨slot, -, kept, fresh, old⟩ :=
+    foldlM_processValidatorPqRegistrationRequest_provenance validators
   obtain ⟨same, bfresh, bold⟩ := foldlM_processBuilderPqRegistrationRequest_provenance builders
   -- The builder requests keep the validator registrations, and the validator requests the others.
   rw [same]
   rw [kept] at bfresh bold
+  rw [slot] at bfresh
   exact ⟨fun e he => (fresh e he).imp id fun ⟨r, hr, w⟩ => ⟨r, Array.mem_toList_iff.mp hr, w⟩,
     fun e he => (old e he).imp id fun ⟨r, hr, w⟩ => ⟨r, Array.mem_toList_iff.mp hr, w⟩,
     fun e he => (bfresh e he).imp id fun ⟨r, hr, w⟩ => ⟨r, Array.mem_toList_iff.mp hr, w⟩,
     fun e he => (bold e he).imp id fun ⟨r, hr, w⟩ => ⟨r, Array.mem_toList_iff.mp hr, w⟩⟩
 
-/-! ## The two halves of the PQ data -/
+/-! ## The key and the VRF root in the PQ data -/
 
-/-- The PQ key of a key followed by a root is that key. -/
-theorem pqKey_append (key : Bytes36) (root : Cryptography.Vrf.VRFRoot) :
-    pqKey (key ++ root) = key := by
+/-- The PQ key of a key followed by the rest of the PQ data is that key. -/
+theorem pqKey_append {m : Nat} (key : Bytes36) (rest : Vector UInt8 m) :
+    pqKey (key ++ rest) (by omega) = key := by
   ext i inside
   simp only [pqKey, Vector.getElem_ofFn]
-  exact (Vector.getElem_append_left' inside root).symm
+  exact (Vector.getElem_append_left' inside rest).symm
 
-/-- The VRF root of a key followed by a root is that root. -/
-theorem pqVrfRoot_append (key : Bytes36) (root : Cryptography.Vrf.VRFRoot) :
-    pqVrfRoot (key ++ root) = root := by
+/-- The VRF root of a 40-byte key slot, a root, then 4 more bytes, is that root. -/
+theorem pqVrfRoot_append (keySlot : Bytes40) (root : Cryptography.Vrf.VRFRoot)
+    (tail : Vector UInt8 4) : pqVrfRoot (keySlot ++ (root ++ tail)) = root := by
   ext i inside
-  simp only [pqVrfRoot, Vector.getElem_ofFn, Nat.add_comm 36 i]
-  exact (Vector.getElem_append_right' key inside).symm
-
-/-- Any 72 bytes of PQ data are its PQ key, then its VRF root. -/
-theorem pqKey_append_pqVrfRoot (pqData : Vector UInt8 72) :
-    pqKey pqData ++ pqVrfRoot pqData = pqData := by
-  ext i inside
-  simp only [pqKey, pqVrfRoot, Vector.getElem_append, Vector.getElem_ofFn]
-  split
-  · rfl
-  · congr 1
-    omega
+  simp only [pqVrfRoot, Vector.getElem_ofFn, Nat.add_comm 40 i]
+  -- Byte `40 + i` is byte `i` of the rest, which is in the root.
+  rw [← Vector.getElem_append_right' keySlot (by omega : i < 36 + 4)]
+  exact (Vector.getElem_append_left' inside tail).symm
 
 /-- A builder PQ registration request changes the registration at one position at most.
 
@@ -825,9 +826,10 @@ theorem processBuilderPqRegistrationRequest_exists_getElem?_eq {heze : .hegota �
         obtain ⟨n, inside, rfl⟩ := Array.mem_iff_getElem.mp mem
         exact absent n inside (by simp [same])
   · refine ⟨(state.builderPqRegistrations heze).data.size, fun n other => ?_,
-      .inr ⟨⟨request.builderPubkey, request.pqData⟩, by simp, fresh⟩⟩
+      .inr ⟨⟨request.builderPubkey, request.pqData, state.slot⟩, by simp, fresh⟩⟩
     simp [Array.getElem?_push, other]
-  · refine ⟨f, fun n other => ?_, .inr ⟨⟨request.builderPubkey, request.pqData⟩, by simp, fresh⟩⟩
+  · refine ⟨f, fun n other => ?_,
+      .inr ⟨⟨request.builderPubkey, request.pqData, state.slot⟩, by simp, fresh⟩⟩
     simp [Ne.symm other]
 
 /-- Two builder PQ registration requests cannot exchange the different PQ data of two registrations.
@@ -899,7 +901,7 @@ private theorem processBuilderPqRegistrationRequest_of_counts {heze : .hegota �
       (·.builderPubkey == request.builderPubkey) = some slot) :
     processBuilderPqRegistrationRequest state heze request = .ok { state with
       builderPqRegistrations := fun _ => ⟨(state.builderPqRegistrations heze).data.setIfInBounds
-        slot ⟨request.builderPubkey, request.pqData⟩⟩ } := by
+        slot ⟨request.builderPubkey, request.pqData, state.slot⟩⟩ } := by
   unfold processBuilderPqRegistrationRequest
   simp only [found, Uint64.ofNatChecked_of_lt fits, liftAccessor, liftArith, Except.mapError,
     bind, Except.bind, pure, Except.pure, active, sent, beq_self_eq_true, fresh, ite_true,
@@ -921,7 +923,8 @@ Builder `B` then takes the data `a` that `A` held at first, and `A` takes the da
 
 So the bound of two requests above is sharp. -/
 theorem processBuilderPqRegistrationRequest_thrice_swap {heze : .hegota ≤ fork ∧ fork < .pq}
-    {pA pB : Cryptography.Bls.BLSPubkey} {a b c : Bytes36} {addrA addrB : ExecutionAddress}
+    {pA pB : Cryptography.Bls.BLSPubkey} {a b c : Bytes40} {sA sB : Slot}
+    {addrA addrB : ExecutionAddress}
     {iA iB : Fin (state.builders (Nat.le_trans (by decide) heze.1)).data.size}
     (foundA : findBuilderByPubkey state (Nat.le_trans (by decide) heze.1) pA = some iA)
     (foundB : findBuilderByPubkey state (Nat.le_trans (by decide) heze.1) pB = some iB)
@@ -933,37 +936,35 @@ theorem processBuilderPqRegistrationRequest_thrice_swap {heze : .hegota ≤ fork
     (sentA : (state.builders (Nat.le_trans (by decide) heze.1)).data[iA].executionAddress = addrA)
     (sentB : (state.builders (Nat.le_trans (by decide) heze.1)).data[iB].executionAddress = addrB)
     (keys : pA ≠ pB) (apart : a ≠ b) (newA : c ≠ a) (newB : c ≠ b)
-    (registered : (state.builderPqRegistrations heze).data = #[⟨pA, a⟩, ⟨pB, b⟩]) :
+    (registered : (state.builderPqRegistrations heze).data = #[⟨pA, a, sA⟩, ⟨pB, b, sB⟩]) :
     ∃ first second third : BeaconState preset fork,
       processBuilderPqRegistrationRequest state heze ⟨addrA, pA, c⟩ = .ok first ∧
       processBuilderPqRegistrationRequest first heze ⟨addrB, pB, a⟩ = .ok second ∧
       processBuilderPqRegistrationRequest second heze ⟨addrA, pA, b⟩ = .ok third ∧
-      (third.builderPqRegistrations heze).data = #[⟨pA, b⟩, ⟨pB, a⟩] := by
-  -- The registration of `A` is first and that of `B` second, whatever their data.
-  have ownA : ∀ x y : Bytes36, (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).findIdx?
-      (·.builderPubkey == pA) = some 0 := fun _ _ => by simp [List.findIdx?_cons]
-  have ownB : ∀ x y : Bytes36, (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).findIdx?
-      (·.builderPubkey == pB) = some 1 := fun _ _ => by simp [List.findIdx?_cons, keys]
-  -- Each request writes over the registration of its builder.
-  have write : ∀ x y z : Bytes36,
-      (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).setIfInBounds 0 ⟨pA, z⟩ =
-          #[⟨pA, z⟩, ⟨pB, y⟩] ∧
-        (#[⟨pA, x⟩, ⟨pB, y⟩] : Array BuilderPQRegistration).setIfInBounds 1 ⟨pB, z⟩ =
-          #[⟨pA, x⟩, ⟨pB, z⟩] := fun _ _ _ => ⟨rfl, rfl⟩
+      (third.builderPqRegistrations heze).data =
+        #[⟨pA, b, state.slot⟩, ⟨pB, a, state.slot⟩] := by
+  -- The registration of `A` is first and that of `B` second, whatever their data and slots.
+  have ownA : ∀ (x y : Bytes40) (s t : Slot),
+      (#[⟨pA, x, s⟩, ⟨pB, y, t⟩] : Array BuilderPQRegistration).findIdx?
+        (·.builderPubkey == pA) = some 0 := fun _ _ _ _ => by simp [List.findIdx?_cons]
+  have ownB : ∀ (x y : Bytes40) (s t : Slot),
+      (#[⟨pA, x, s⟩, ⟨pB, y, t⟩] : Array BuilderPQRegistration).findIdx?
+        (·.builderPubkey == pB) = some 1 := fun _ _ _ _ => by simp [List.findIdx?_cons, keys]
   have step₁ := processBuilderPqRegistrationRequest_of_counts (request := ⟨addrA, pA, c⟩)
     foundA fitsA activeA sentA (by simp [registered, Ne.symm newA, Ne.symm newB])
-    (by rw [registered]; exact ownA a b)
-  rw [registered, (write a b c).1] at step₁
+    (by rw [registered]; exact ownA a b sA sB)
+  rw [registered] at step₁
+  -- Each request writes over the registration of its builder, at the slot of the state.
   have step₂ := processBuilderPqRegistrationRequest_of_counts (heze := heze)
     (request := ⟨addrB, pB, a⟩)
-    (state := { state with builderPqRegistrations := fun _ => ⟨#[⟨pA, c⟩, ⟨pB, b⟩]⟩ })
-    foundB fitsB activeB sentB (by simp [newA, Ne.symm apart]) (ownB c b)
-  rw [(write c b a).2] at step₂
+    (state := { state with
+      builderPqRegistrations := fun _ => ⟨#[⟨pA, c, state.slot⟩, ⟨pB, b, sB⟩]⟩ })
+    foundB fitsB activeB sentB (by simp [newA, Ne.symm apart]) (ownB c b state.slot sB)
   have step₃ := processBuilderPqRegistrationRequest_of_counts (heze := heze)
     (request := ⟨addrA, pA, b⟩)
-    (state := { state with builderPqRegistrations := fun _ => ⟨#[⟨pA, c⟩, ⟨pB, a⟩]⟩ })
-    foundA fitsA activeA sentA (by simp [newB, apart]) (ownA c a)
-  rw [(write c a b).1] at step₃
+    (state := { state with
+      builderPqRegistrations := fun _ => ⟨#[⟨pA, c, state.slot⟩, ⟨pB, a, state.slot⟩]⟩ })
+    foundA fitsA activeA sentA (by simp [newB, apart]) (ownA c a state.slot state.slot)
   exact ⟨_, _, _, step₁, step₂, step₃, rfl⟩
 
 end EthLib.Consensus

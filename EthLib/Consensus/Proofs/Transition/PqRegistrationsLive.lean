@@ -404,7 +404,7 @@ private theorem pqRegistrationsLive_processBuilderPqRegistrationRequest
           processBuilderPqRegistrationRequest_pubkeys_nodup computed pubkeys⟩)
       -- A registration is an old one, or the new one of the key of the request.
       have : r ∈ (state.builderPqRegistrations heze).data ∨
-          r = ⟨request.builderPubkey, request.pqData⟩ := by
+          r = ⟨request.builderPubkey, request.pqData, state.slot⟩ := by
         dsimp only at member
         split at member
         · exact Array.mem_or_eq_of_mem_set member

@@ -46,8 +46,8 @@ theorem computeBuilders_getElem (pre : BeaconState preset .hegota) (i : Nat)
           (·.builderPubkey == ((pre.builders (by decide)).data[i]).pubkey) with
       | some registration =>
         { (pre.builders (by decide)).data[i] with
-          pubkey := requestPubkey ⟨registration.pqData⟩
-          xmssPubkey := ⟨registration.pqData⟩ }
+          pubkey := requestPubkey ⟨pqKey registration.pqData⟩
+          xmssPubkey := ⟨pqKey registration.pqData⟩ }
       | none =>
         { (pre.builders (by decide)).data[i] with
           pubkey := requestPubkey

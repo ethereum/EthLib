@@ -5421,6 +5421,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, the Heze PQ registration containers follow EIP-8483 for devnet-1 ([#6701](https://github.com/ethereum/EthLib/pull/6701), closes [#6688](https://github.com/ethereum/EthLib/issues/6688)).
+  A validator request carries 80 bytes of PQ data and a 2-byte sweep threshold, so it has 150 bytes instead of 140.
+  A validator registration carries the same data, a target index, the sweep threshold and the slot of its write: 106 bytes instead of 80.
+  A builder request carries 40 bytes of PQ data (108 bytes instead of 104), and a builder registration adds the slot of its write (96 bytes instead of 84).
+  `Bytes40` (new, `Base/Bytes.lean`) is the type of the builder data.
+  A validator registration names itself as its target and takes the threshold of its request; consolidation requests are not modeled yet.
+  The leanXMSS key is still the first 36 bytes of the 40-byte key slot, and the VRF root is read from byte 40.
+  `pqKey_append` and `pqVrfRoot_append` are restated for this layout, and `pqKey_append_pqVrfRoot` is removed, as 8 bytes of the data are now unused.
+  The size theorems of `Consensus/Proofs/Containers/Requests.lean`, `processBuilderPqRegistrationRequest_thrice_swap` and the provenance theorems of the registration lists state the new fields.
+  The Heze vectors come from the consensus specifications at a pinned commit in `tests/consensus/heze_pq_registration`.
+  The release cases of the changed Heze containers and the PQ fork, transition and static SSZ cases that embed the old layout are removed.
+
 - From Hegotá on the PQ branch, SELFDESTRUCT in a frame transaction reverts the current call with no output, at any depth, by [EIP-8141](https://github.com/ethereum/EIPs/blob/e20631d9bdb1971a07c4670519237f5477c8d6cf/EIPS/eip-8141.md#selfdestruct) ([#6698](https://github.com/ethereum/EthLib/pull/6698), closes [#6683](https://github.com/ethereum/EthLib/issues/6683)).
   It reverts before it reads the stack or charges gas, and before the static check, so no ether moves.
   A frame transaction deletes no account at its end, and other transactions are unaffected.

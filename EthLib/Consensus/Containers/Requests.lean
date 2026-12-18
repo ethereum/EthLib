@@ -34,7 +34,7 @@ The beacon chain asks the execution layer to check a payload with a new payload 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
 [EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
-[EIP-8483]: https://github.com/ethereum/EIPs/blob/03b1c726e1f3c8a2a3ad3a9793e7253c110bb811/EIPS/eip-8483.md#consensus-layer
+[EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer
 [EIP-8205]: https://github.com/ethereum/EIPs/blob/26eb9245919439fad389fc6802a34f9589aa1929/EIPS/eip-8205.md#consensus-layer
 -/
 
@@ -146,45 +146,62 @@ instance : SszType ConsolidationRequest :=
 
 /-- From Heze: a request, sent from the withdrawal address, to register PQ data for a validator.
 
-The data has 72 bytes, room for a post-quantum public key and a RANDAO commitment.
+The data has 80 bytes: a 40-byte slot for a leanXMSS key, then 40 bytes that Heze gives no meaning.
 
-The PQ fork reads a 36-byte leanXMSS key, then a 36-byte VRF root. -/
+If its first 32 bytes are zero, the request is a consolidation instead.
+
+Its last 48 bytes are then the key of the validator to consolidate into. -/
 structure ValidatorPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress
   /-- The key of the validator. -/
   validatorPubkey : BLSPubkey
   /-- The PQ data to register. -/
-  pqData : Vector UInt8 72
+  pqData : Vector UInt8 80
+  /-- The sweep threshold of the validator, that a later fork will interpret. -/
+  sweepThreshold : UInt16
   deriving DecidableEq, Repr
 
 instance : SszType ValidatorPQRegistrationRequest :=
-  .container ["source_address", "validator_pubkey", "pq_data"]
-    (fun r => (r.sourceAddress, r.validatorPubkey, r.pqData))
-    (fun (sourceAddress, validatorPubkey, pqData) => ⟨sourceAddress, validatorPubkey, pqData⟩)
+  .container ["source_address", "validator_pubkey", "pq_data", "sweep_threshold"]
+    (fun r => (r.sourceAddress, r.validatorPubkey, r.pqData, r.sweepThreshold))
+    (fun (sourceAddress, validatorPubkey, pqData, sweepThreshold) =>
+      ⟨sourceAddress, validatorPubkey, pqData, sweepThreshold⟩)
 
-/-- From Heze: the PQ data that the state holds for a validator. -/
+/-- From Heze: the PQ data that the state holds for a validator.
+
+A registration whose target is another validator is a consolidation into it, with zero data.
+
+EthLib does not write such a registration yet. -/
 structure ValidatorPQRegistration where
   /-- The validator. -/
   validatorIndex : ValidatorIndex
   /-- The registered PQ data. -/
-  pqData : Vector UInt8 72
+  pqData : Vector UInt8 80
+  /-- The validator itself, or the target of a consolidation. -/
+  targetIndex : ValidatorIndex
+  /-- The registered sweep threshold. -/
+  sweepThreshold : UInt16
+  /-- The slot of the latest write to the registration. -/
+  slot : Slot
   deriving DecidableEq, Repr
 
 instance : SszType ValidatorPQRegistration :=
-  .container ["validator_index", "pq_data"] (fun r => (r.validatorIndex, r.pqData))
-    (fun (validatorIndex, pqData) => ⟨validatorIndex, pqData⟩)
+  .container ["validator_index", "pq_data", "target_index", "sweep_threshold", "slot"]
+    (fun r => (r.validatorIndex, r.pqData, r.targetIndex, r.sweepThreshold, r.slot))
+    (fun (validatorIndex, pqData, targetIndex, sweepThreshold, slot) =>
+      ⟨validatorIndex, pqData, targetIndex, sweepThreshold, slot⟩)
 
 /-- From Heze: a request, sent from the address of a builder, to register PQ data for it.
 
-The data has 36 bytes, room for a post-quantum public key, since builders give no RANDAO. -/
+The data has 40 bytes: a slot for a leanXMSS key. -/
 structure BuilderPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress
   /-- The key of the builder. -/
   builderPubkey : BLSPubkey
   /-- The PQ data to register. -/
-  pqData : Bytes36
+  pqData : Bytes40
   deriving DecidableEq, Repr
 
 instance : SszType BuilderPQRegistrationRequest :=
@@ -199,12 +216,14 @@ structure BuilderPQRegistration where
   /-- The key of the builder. -/
   builderPubkey : BLSPubkey
   /-- The registered PQ data. -/
-  pqData : Bytes36
+  pqData : Bytes40
+  /-- The slot of the latest write to the registration. -/
+  slot : Slot
   deriving DecidableEq, Repr
 
 instance : SszType BuilderPQRegistration :=
-  .container ["builder_pubkey", "pq_data"] (fun r => (r.builderPubkey, r.pqData))
-    (fun (builderPubkey, pqData) => ⟨builderPubkey, pqData⟩)
+  .container ["builder_pubkey", "pq_data", "slot"] (fun r => (r.builderPubkey, r.pqData, r.slot))
+    (fun (builderPubkey, pqData, slot) => ⟨builderPubkey, pqData, slot⟩)
 
 /-- From Heze: the validator PQ registration requests of one execution payload, with a limit. -/
 abbrev ValidatorPQRegistrationRequests (preset : Preset) :=

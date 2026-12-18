@@ -60,7 +60,7 @@ private def refreshReplace (s : BeaconState preset fork)
     (forkRange : .hegota ≤ fork ∧ fork < .pq) (item : Refresh) : BeaconState preset fork :=
   { s with validatorPqRegistrations := fun _ =>
     ⟨(s.validatorPqRegistrations forkRange).data.setIfInBounds item.1
-      ⟨item.2.1, item.2.2.pqData⟩⟩ }
+      ⟨item.2.1, item.2.2.pqData, item.2.1, item.2.2.sweepThreshold, s.slot⟩⟩ }
 
 /-- A ready refresh writes its registration and nothing else. -/
 private theorem refreshReplace_of_ready {s : BeaconState preset fork}
@@ -127,7 +127,7 @@ private theorem refreshReady_after_replace {s : BeaconState preset fork}
     simpa only [Array.findIdx?_map, Function.comp_def, hb.2.1] using same
   · intro entry member
     change entry ∈ (s.validatorPqRegistrations forkRange).data.setIfInBounds a.1
-      ⟨a.2.1, a.2.2.pqData⟩ at member
+      ⟨a.2.1, a.2.2.pqData, a.2.1, a.2.2.sweepThreshold, s.slot⟩ at member
     rcases Array.mem_or_eq_of_mem_setIfInBounds member with old | new
     · exact hb.2.2 entry old
     · cases new
@@ -141,8 +141,9 @@ private theorem refreshReplace_comm {s : BeaconState preset fork}
   unfold refreshReplace
   have arrays := Array.setIfInBounds_comm
     (xs := (s.validatorPqRegistrations forkRange).data)
-    (a := (⟨a.2.1, a.2.2.pqData⟩ : ValidatorPQRegistration))
-    (b := (⟨b.2.1, b.2.2.pqData⟩ : ValidatorPQRegistration)) apart.1
+    (a := (⟨a.2.1, a.2.2.pqData, a.2.1, a.2.2.sweepThreshold, s.slot⟩ : ValidatorPQRegistration))
+    (b := (⟨b.2.1, b.2.2.pqData, b.2.1, b.2.2.sweepThreshold, s.slot⟩ : ValidatorPQRegistration))
+    apart.1
   simp only [arrays]
 
 /-- Two different refreshes of an independent batch are independent. -/
@@ -218,7 +219,8 @@ theorem foldlM_processValidatorPqRegistrationRequest_perm
         (reordered.map (·.2.2)).foldlM
           (fun t r => processValidatorPqRegistrationRequest t heze r) s = .ok after ∧
         ∀ a ∈ schedule,
-          (after.validatorPqRegistrations heze).data[a.1]? = some ⟨a.2.1, a.2.2.pqData⟩ := by
+          (after.validatorPqRegistrations heze).data[a.1]? =
+            some ⟨a.2.1, a.2.2.pqData, a.2.1, a.2.2.sweepThreshold, s.slot⟩ := by
   have readyRe : ∀ a ∈ reordered, refreshReady s heze a :=
     fun a mem => ready a (perm.mem_iff.mpr mem)
   have apartRe := (perm.pairwise_iff refreshIndependent_symm).mp distinct
@@ -235,16 +237,18 @@ theorem foldlM_processValidatorPqRegistrationRequest_perm
     have inside := (Array.findIdx?_eq_some_iff_getElem.mp (ready a mem).2.1).1
     refine (foldl_pointwise (refreshReplace · heze)
       (fun t => (t.validatorPqRegistrations heze).data.size =
-        (s.validatorPqRegistrations heze).data.size)
+        (s.validatorPqRegistrations heze).data.size ∧ t.slot = s.slot)
       (fun t => (t.validatorPqRegistrations heze).data[a.1]?) Prod.fst a.1
-      (fun x _ => some ⟨x.2.1, x.2.2.pqData⟩)
+      (fun x _ => some ⟨x.2.1, x.2.2.pqData, x.2.1, x.2.2.sweepThreshold, s.slot⟩)
       (List.pairwise_map.mpr (distinct.imp fun h => h.1))
-      (fun _ _ _ size => by simpa [refreshReplace] using size)
+      (fun _ _ _ kept => by simpa [refreshReplace] using kept)
       (fun _ _ _ _ other => by simp [refreshReplace, other])
-      (fun x hx t size here => ?_) rfl).2.2 a mem rfl
+      (fun x hx t kept here => ?_) ⟨rfl, rfl⟩).2.2 a mem rfl
     have bound := (Array.findIdx?_eq_some_iff_getElem.mp (ready x hx).2.1).1
     simp only [refreshReplace, here]
-    exact Array.getElem?_setIfInBounds_self_of_lt (by rw [size, ← here]; exact bound)
+    -- Each refresh keeps the slot, so it writes the slot of the first state.
+    rw [← kept.2]
+    exact Array.getElem?_setIfInBounds_self_of_lt (by rw [kept.1, ← here]; exact bound)
 
 /-! ## A key handed from one validator to another -/
 
@@ -297,13 +301,14 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
     (held : ∀ j (inside : j < (s.validatorPqRegistrations heze).data.size),
       pqKey (s.validatorPqRegistrations heze).data[j].pqData = pqKey acquire.pqData ↔ j = slotA) :
     let refreshed : BeaconState preset fork := { s with validatorPqRegistrations := fun _ =>
-      ⟨(s.validatorPqRegistrations heze).data.setIfInBounds slotA ⟨a, release.pqData⟩⟩ }
+      ⟨(s.validatorPqRegistrations heze).data.setIfInBounds slotA
+        ⟨a, release.pqData, a, release.sweepThreshold, s.slot⟩⟩ }
     (do
       let next ← processValidatorPqRegistrationRequest s heze release
       processValidatorPqRegistrationRequest next heze acquire) =
         .ok { refreshed with validatorPqRegistrations := fun _ =>
           ⟨(refreshed.validatorPqRegistrations heze).data.setIfInBounds slotB
-            ⟨b, acquire.pqData⟩⟩ } ∧
+            ⟨b, acquire.pqData, b, acquire.sweepThreshold, s.slot⟩⟩ } ∧
     (do
       let next ← processValidatorPqRegistrationRequest s heze acquire
       processValidatorPqRegistrationRequest next heze release) = .ok refreshed := by
@@ -325,7 +330,7 @@ theorem processValidatorPqRegistrationRequest_handoff {s : BeaconState preset fo
         (indices_after_refreshReplace (item := (slotA, a, release)) ready)
       simpa only [Array.findIdx?_map, Function.comp_def, slotted] using same
     · change entry ∈ (s.validatorPqRegistrations heze).data.setIfInBounds slotA
-        ⟨a, release.pqData⟩ at member
+        ⟨a, release.pqData, a, release.sweepThreshold, s.slot⟩ at member
       obtain ⟨j, inside, rfl⟩ := Array.mem_iff_getElem.mp member
       have within : j < (s.validatorPqRegistrations heze).data.size := by simpa using inside
       rw [Array.getElem_setIfInBounds within]

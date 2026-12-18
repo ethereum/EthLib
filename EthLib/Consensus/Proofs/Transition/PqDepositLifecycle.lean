@@ -109,7 +109,8 @@ theorem processValidatorPqRegistrationRequest_registrations_ok
       (·.validatorIndex == index) = none) :
     processValidatorPqRegistrationRequest state heze request = .ok
       { state with validatorPqRegistrations := fun _ =>
-        ⟨(state.validatorPqRegistrations heze).data.push ⟨index, request.pqData⟩⟩ } := by
+        ⟨(state.validatorPqRegistrations heze).data.push
+          ⟨index, request.pqData, index, request.sweepThreshold, state.slot⟩⟩ } := by
   have posNat : pos.val = index.toNat := ((ofNatChecked_ok_iff.mp convert).2).symm
   have atPosEq : state.validators.data[pos.val]? = some validator := by
     rw [posNat]; exact hv
@@ -248,12 +249,14 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
     (computedDeposit : applyPendingDeposit config checks state deposit = .ok afterDeposit)
     (computedExit : initiateValidatorExit config
       { afterDeposit with validatorPqRegistrations := fun _ =>
-          ⟨(afterDeposit.validatorPqRegistrations heze).data.push ⟨index, request.pqData⟩⟩ }
+          ⟨(afterDeposit.validatorPqRegistrations heze).data.push
+            ⟨index, request.pqData, index, request.sweepThreshold, afterDeposit.slot⟩⟩ }
       index = .ok exited) :
     afterDeposit.validatorPqRegistrations = state.validatorPqRegistrations ∧
     processValidatorPqRegistrationRequest afterDeposit heze request = .ok
       { afterDeposit with validatorPqRegistrations := fun _ =>
-          ⟨(afterDeposit.validatorPqRegistrations heze).data.push ⟨index, request.pqData⟩⟩ } ∧
+          ⟨(afterDeposit.validatorPqRegistrations heze).data.push
+            ⟨index, request.pqData, index, request.sweepThreshold, afterDeposit.slot⟩⟩ } ∧
     index.toNat = state.validators.data.size ∧
     (exited.validatorPqRegistrations heze).data =
       (state.validatorPqRegistrations heze).data := by
@@ -336,7 +339,8 @@ theorem pq_registration_deposit_lifecycle {config : Config} {checks : SignatureC
     -- The exit removes the entry that the registration appended.
     have foundExit : getValidator
         { afterDeposit with validatorPqRegistrations := fun _ =>
-          ⟨(afterDeposit.validatorPqRegistrations heze).data.push ⟨index, request.pqData⟩⟩ }
+          ⟨(afterDeposit.validatorPqRegistrations heze).data.push
+            ⟨index, request.pqData, index, request.sweepThreshold, afterDeposit.slot⟩⟩ }
         index = .ok (getValidatorFromDeposit preset fork deposit.pubkey
           deposit.withdrawalCredentials deposit.amount DepositExtras.none) := by
       unfold getValidator

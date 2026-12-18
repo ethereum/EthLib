@@ -10238,7 +10238,7 @@ It reads the clause of `epochProposers` that bounds the epoch from Fulu by the l
 `dutiesResponse_ptc_of_lt_gloas` shows that before Gloas the PTC answer is the error with code 400 that names Gloas.
 They read the fork branches of `dutiesResponse`, which come before any check of the request, so a request with no index gets these errors too.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_duties.py`) reads the minimal states of the committee tests.
-It also uses the Heze and PQ states of the [pinned upgrade](tests/consensus/pq/README.md) `fork_all_registered`, whose validators have distinct keys.
+It also uses a Heze state and a PQ state of the [PQ vectors](tests/consensus/pq/README.md), `fork_no_registrations` and `empty_epoch`, whose validators have distinct keys.
 For attesters, both proposer versions and PTC members it checks that the key matches the registry.
 It checks that lookup by key and by index returns the same record.
 It checks code 0 for a sync request to the PQ state.

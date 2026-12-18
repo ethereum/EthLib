@@ -421,8 +421,8 @@ theorem computeBuilders_eq_iff {pre : BeaconState preset .hegota} {builders : Bu
                   (·.builderPubkey == builder.pubkey) with
               | some registration =>
                 { builder with
-                  pubkey := requestPubkey ⟨registration.pqData⟩
-                  xmssPubkey := ⟨registration.pqData⟩ }
+                  pubkey := requestPubkey ⟨pqKey registration.pqData⟩
+                  xmssPubkey := ⟨pqKey registration.pqData⟩ }
               | none =>
                 { builder with
                   pubkey := requestPubkey (computeLegacyXmssPubkey builder.pubkey.bytes)
@@ -435,8 +435,8 @@ theorem computeBuilders_eq_iff {pre : BeaconState preset .hegota} {builders : Bu
               (·.builderPubkey == builder.pubkey) with
           | some registration =>
             { builder with
-              pubkey := requestPubkey ⟨registration.pqData⟩
-              xmssPubkey := ⟨registration.pqData⟩ }
+              pubkey := requestPubkey ⟨pqKey registration.pqData⟩
+              xmssPubkey := ⟨pqKey registration.pqData⟩ }
           | none =>
             { builder with
               pubkey := requestPubkey (computeLegacyXmssPubkey builder.pubkey.bytes)
@@ -649,8 +649,8 @@ structure UpgradedToPq (config : Config) (pre : BeaconState preset .hegota)
         (match (getBuilderPqRegistrations pre).findRev? (·.builderPubkey == builder.pubkey) with
         | some registration =>
           { builder with
-            pubkey := requestPubkey ⟨registration.pqData⟩
-            xmssPubkey := ⟨registration.pqData⟩ }
+            pubkey := requestPubkey ⟨pqKey registration.pqData⟩
+            xmssPubkey := ⟨pqKey registration.pqData⟩ }
         | none =>
           { builder with
             pubkey := requestPubkey (computeLegacyXmssPubkey builder.pubkey.bytes)

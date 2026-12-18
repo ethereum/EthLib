@@ -68,17 +68,18 @@ def _root_at(fork: str, slot: int) -> str:
     return as_str(_rooted(fork), "block_roots", slot % SLOTS_PER_HISTORICAL_ROOT)
 
 
-# The Heze and PQ states of one upgrade at epoch 0, pinned in tests/consensus/pq/README.md.
-PQ_UPGRADE = (
-    Path(__file__).resolve().parents[4]
-    / "tests/consensus/pq/minimal/pq/fork/fork/pyspec_tests/fork_all_registered"
-)
+# A Heze state and a PQ state at epoch 0, pinned in tests/consensus/pq/README.md.
+PQ_CASES = Path(__file__).resolve().parents[4] / "tests/consensus/pq/minimal/pq"
+STATES = {
+    "hegota": PQ_CASES / "fork/fork/pyspec_tests/fork_no_registrations/pre.ssz_snappy",
+    "pq": PQ_CASES / "sanity/slots/pyspec_tests/empty_epoch/pre.ssz_snappy",
+}
 
 
-@pytest.mark.parametrize(("fork", "part", "width"), [("hegota", "pre", 48), ("pq", "post", 36)])
+@pytest.mark.parametrize(("fork", "width"), [("hegota", 48), ("pq", 36)])
 @pytest.mark.parametrize("kind", ["attester", "proposer", "proposer_v2", "ptc"])
-def test_duty_keys_match_the_registry(fork: str, part: str, width: int, kind: str) -> None:
-    state = snappy.decompress((PQ_UPGRADE / f"{part}.ssz_snappy").read_bytes())
+def test_duty_keys_match_the_registry(fork: str, width: int, kind: str) -> None:
+    state = snappy.decompress(STATES[fork].read_bytes())
     # The first three validators include two PTC members on both sides of the fork.
     indices = [0, 1, 2] if kind in ("attester", "ptc") else []
     answer = consensus.api_duties(
@@ -99,7 +100,7 @@ def test_duty_keys_match_the_registry(fork: str, part: str, width: int, kind: st
 
 
 def test_pq_removes_sync_duties() -> None:
-    state = snappy.decompress((PQ_UPGRADE / "post.ssz_snappy").read_bytes())
+    state = snappy.decompress(STATES["pq"].read_bytes())
     with raises(consensus.ConsensusError, "pq removes the sync duties") as error:
         consensus.api_duties("minimal", "pq", state, "sync", 0, GENESIS, indices=[1])
     assert error.value.code == 0

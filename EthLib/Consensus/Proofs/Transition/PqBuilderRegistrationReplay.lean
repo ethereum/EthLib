@@ -38,7 +38,7 @@ theorem processBuilderPqRegistrationRequest_step
       (((state.builderPqRegistrations heze).data.any
         (·.pqData == request.pqData)) = false ∧
         after.builders = state.builders ∧
-        (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration) ∈
+        (⟨request.builderPubkey, request.pqData, state.slot⟩ : BuilderPQRegistration) ∈
           (after.builderPqRegistrations heze).data) := by
   rcases processBuilderPqRegistrationRequest_cases step with rfl | ⟨absent, rfl | ⟨found, _, rfl⟩⟩
   · exact Or.inl rfl
@@ -64,7 +64,7 @@ private theorem builderRegistration_present_of_change
     {request : BuilderPQRegistrationRequest}
     (step : processBuilderPqRegistrationRequest state heze request = .ok after)
     (changed : after ≠ state) :
-    (⟨request.builderPubkey, request.pqData⟩ : BuilderPQRegistration) ∈
+    (⟨request.builderPubkey, request.pqData, state.slot⟩ : BuilderPQRegistration) ∈
       (after.builderPqRegistrations heze).data := by
   rcases processBuilderPqRegistrationRequest_step step with same | ⟨_, _, present⟩
   · exact (changed same).elim
@@ -75,7 +75,7 @@ private theorem builderRegistration_present_of_change
 Each request succeeds without changing the state. -/
 theorem foldlM_processBuilderPqRegistrationRequest_of_data_mem
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
-    {data : Bytes36} {requests : List BuilderPQRegistrationRequest}
+    {data : Bytes40} {requests : List BuilderPQRegistrationRequest}
     (same : ∀ request ∈ requests, request.pqData = data)
     (present : ((state.builderPqRegistrations heze).data.any (·.pqData == data)) = true)
     (folded : requests.foldlM (processBuilderPqRegistrationRequest · heze ·) state =
@@ -103,7 +103,7 @@ theorem foldlM_processBuilderPqRegistrationRequest_of_data_mem
 The requests before it keep the state, and the requests after it keep the state it writes. -/
 theorem foldlM_processBuilderPqRegistrationRequest_firstChange
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
-    {data : Bytes36} {requests : List BuilderPQRegistrationRequest}
+    {data : Bytes40} {requests : List BuilderPQRegistrationRequest}
     (same : ∀ request ∈ requests, request.pqData = data)
     (folded : requests.foldlM (processBuilderPqRegistrationRequest · heze ·) state =
       .ok after) :
@@ -114,7 +114,7 @@ theorem foldlM_processBuilderPqRegistrationRequest_firstChange
       (∀ r ∈ earlierRequests, processBuilderPqRegistrationRequest state heze r = .ok state) ∧
       after ≠ state ∧
       processBuilderPqRegistrationRequest state heze request = .ok after ∧
-      (⟨request.builderPubkey, data⟩ : BuilderPQRegistration) ∈
+      (⟨request.builderPubkey, data, state.slot⟩ : BuilderPQRegistration) ∈
         (after.builderPqRegistrations heze).data ∧
       (∀ r ∈ laterRequests, processBuilderPqRegistrationRequest after heze r = .ok after) := by
   induction requests with
@@ -220,7 +220,7 @@ private theorem builderRegistrationBatch_of_all_steps
 It runs from the state that it reached. -/
 theorem foldlM_processBuilderPqRegistrationRequest_replay
     {state after : BeaconState preset fork} {heze : .hegota ≤ fork ∧ fork < .pq}
-    {data : Bytes36} {requests : List BuilderPQRegistrationRequest}
+    {data : Bytes40} {requests : List BuilderPQRegistrationRequest}
     (same : ∀ request ∈ requests, request.pqData = data)
     (folded : requests.foldlM (processBuilderPqRegistrationRequest · heze ·) state = .ok after) :
     requests.foldlM (processBuilderPqRegistrationRequest · heze ·) after = .ok after := by
@@ -264,7 +264,7 @@ The validator batch runs first and keeps the builder registrations.
 Running the builder batch again from the final state changes nothing. -/
 theorem processParentPqRegistrations_builder_replay
     {state after : BeaconState preset fork} (heze : .hegota ≤ fork ∧ fork < .pq)
-    (requests : ExecutionRequests preset fork) (data : Bytes36)
+    (requests : ExecutionRequests preset fork) (data : Bytes40)
     (common : ∀ request ∈ (requests.builderPqRegistrations heze.1).data.toList,
       request.pqData = data)
     (computed : processParentPqRegistrations state requests = .ok after) :
@@ -284,7 +284,7 @@ theorem processParentPqRegistrations_builder_replay
             processBuilderPqRegistrationRequest middle heze request = .ok middle) ∧
           after ≠ middle ∧
           processBuilderPqRegistrationRequest middle heze winner = .ok after ∧
-          (⟨winner.builderPubkey, data⟩ : BuilderPQRegistration) ∈
+          (⟨winner.builderPubkey, data, middle.slot⟩ : BuilderPQRegistration) ∈
             (after.builderPqRegistrations heze).data ∧
           (∀ request ∈ later,
             processBuilderPqRegistrationRequest after heze request = .ok after)) := by

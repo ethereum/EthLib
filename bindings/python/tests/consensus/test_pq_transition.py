@@ -377,8 +377,8 @@ DROPPED_AT_PQ = {
     "sync_aggregate": 100,
     "bls_to_execution_change": 172,
     "payload_attestation": 140,
-    "validator_pq_registration_request": 140,
-    "builder_pq_registration_request": 104,
+    "validator_pq_registration_request": 150,
+    "builder_pq_registration_request": 108,
 }
 
 
