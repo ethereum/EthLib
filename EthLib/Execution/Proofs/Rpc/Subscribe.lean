@@ -133,29 +133,13 @@ theorem unsubscribe_fst_iff (s : SubscriptionTable) (id : Nat) :
 
 /-- After a cancel, no subscription has that identifier. -/
 theorem find_unsubscribe (s : SubscriptionTable) (id : Nat) :
-    (s.unsubscribe id).2.find id = none := by
-  simp only [find, unsubscribe]
-  rw [List.lookup_eq_none_iff]
-  intro p hp
-  have := (List.mem_filter.mp hp).2
-  simp only [bne_iff_ne, ne_eq] at this ⊢
-  exact fun h => this h.symm
+    (s.unsubscribe id).2.find id = none :=
+  List.lookup_filter_bne_self s.active id
 
 /-- A cancel leaves the subscriptions of the other identifiers as they were. -/
 theorem find_unsubscribe_of_ne (s : SubscriptionTable) {id id' : Nat} (hne : id' ≠ id) :
-    (s.unsubscribe id).2.find id' = s.find id' := by
-  simp only [find, unsubscribe]
-  induction s.active with
-  | nil => rfl
-  | cons p rest ih =>
-    obtain ⟨i, g⟩ := p
-    by_cases hi : i = id
-    · subst hi
-      have : (id' == i) = false := by simpa using hne
-      simp [List.lookup, this, ih]
-    · have hb : (i != id) = true := by simpa using hi
-      simp only [List.filter_cons, hb, ↓reduceIte, List.lookup]
-      split <;> simp_all
+    (s.unsubscribe id).2.find id' = s.find id' :=
+  List.lookup_filter_bne_of_ne s.active hne
 
 /-- A cancel keeps the identifiers fresh. -/
 theorem unsubscribe_fresh {s : SubscriptionTable} (hs : s.Fresh) (id : Nat) :
