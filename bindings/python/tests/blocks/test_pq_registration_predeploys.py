@@ -1,6 +1,5 @@
 """The contracts of EIP-8483 at genesis, against sys-asm at 38c6ece and genesis-generator#359."""
 
-import json
 from typing import Final
 
 import pytest
@@ -11,6 +10,7 @@ from ethlib.execution import blocks, transactions
 from ethlib.serialization import rlp
 from ethlib.state import state_root
 from frame_transactions import int_bytes
+from json_values import as_int, as_str, load
 from rlp_items import as_bytes, as_list
 from transactions.hegota import FUNDED_SENDER, account_of, run
 from transactions.test_amsterdam import SENDER, _fee_market
@@ -41,13 +41,13 @@ QUEUE_TAIL_SLOT: Final = 3
 QUEUE_OFFSET: Final = 4
 
 # A leanXMSS signature at leaf 0x04030201 over the proof of possession of these keys.
-_POP: Final = json.loads((_PINNED / "proof_of_possession.json").read_text())
-CHAIN_ID: Final = _POP["chain_id"]
-BLS: Final = bytes.fromhex(_POP["bls_pubkey"])
-XMSS: Final = bytes.fromhex(_POP["xmss_pubkey"])
-EXTRA: Final = bytes.fromhex(_POP["extra_pq_data"])
-SWEEP: Final = bytes.fromhex(_POP["sweep_threshold"])
-SIGNATURE: Final = bytes.fromhex(_POP["signature"])
+_POP: Final = load(_PINNED / "proof_of_possession.json")
+CHAIN_ID: Final = as_int(_POP, "chain_id")
+BLS: Final = bytes.fromhex(as_str(_POP, "bls_pubkey"))
+XMSS: Final = bytes.fromhex(as_str(_POP, "xmss_pubkey"))
+EXTRA: Final = bytes.fromhex(as_str(_POP, "extra_pq_data"))
+SWEEP: Final = bytes.fromhex(as_str(_POP, "sweep_threshold"))
+SIGNATURE: Final = bytes.fromhex(as_str(_POP, "signature"))
 
 # EIP-8483: a validator registration of 2394 bytes and a builder registration of 2352 bytes.
 VALIDATOR_REQUEST: Final = BLS + XMSS + EXTRA + SWEEP + SIGNATURE
@@ -149,7 +149,7 @@ def test_a_proof_of_possession_passes_through_the_verifier(
     to: bytes, data: bytes, record: bytes
 ) -> None:
     result = _send(to, data)
-    assert result.succeeded
+    assert result.succeeded is True
     # The contract logs the record without topics: 150 bytes for a validator, 108 for a builder.
     assert _logs(result, to) == [([], record)]
     assert len(record) == (150 if to == VALIDATOR else 108)
@@ -187,7 +187,7 @@ def test_a_registration_reverts_without_a_valid_proof(to: bytes, data: bytes) ->
 def test_a_consolidation_passes_without_a_proof() -> None:
     # Without the verifier, the consolidation still passes: it calls no verifier.
     result = _send(VALIDATOR, CONSOLIDATION, verifier=None)
-    assert result.succeeded
+    assert result.succeeded is True
     # The record gives the sweep threshold as zero.
     assert _logs(result, VALIDATOR) == [([], SENDER + CONSOLIDATION + bytes(2))]
 
@@ -203,7 +203,7 @@ def test_a_consolidation_reverts_with_pq_data_or_below_the_fee() -> None:
 def test_a_registration_with_a_consolidation_prefix_reverts() -> None:
     # Under a verifier that accepts every proof, a registration with any key passes.
     other_key = BLS + b"\x01" + VALIDATOR_REQUEST[49:]
-    assert _send(VALIDATOR, other_key, verifier=ACCEPT_ALL).succeeded
+    assert _send(VALIDATOR, other_key, verifier=ACCEPT_ALL).succeeded is True
     # PQ data that starts with 32 zero bytes marks a consolidation, never a registration.
     request = BLS + bytes(32) + VALIDATOR_REQUEST[80:]
     assert (len(VALIDATOR_REQUEST), len(BUILDER_REQUEST), len(request)) == (2394, 2352, 2394)

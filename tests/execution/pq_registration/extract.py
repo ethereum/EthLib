@@ -16,7 +16,9 @@ def literal(name: str) -> str:
     """The first hex literal that the variable `name` takes in the request."""
     found = re.search(rf"bytes memory {name} = [^;]*?hex\"([0-9a-f]*)\"", body, re.S)
     assert found is not None, name
-    return found.group(1)
+    value = found.group(1)
+    assert isinstance(value, str), name
+    return value
 
 
 signature = "".join(re.findall(r'hex"([0-9a-f]*)"', body[body.index("bytes memory sig") :]))
