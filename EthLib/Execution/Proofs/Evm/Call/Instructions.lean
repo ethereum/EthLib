@@ -555,7 +555,7 @@ theorem skipCall_eq_ok {evm after : Evm fork Meter} {gas reservoir : Nat}
   cases h1
   exact ⟨stack, (Stack.push_eq_ok_iff.mp hs).2, rfl⟩
 
-/-- A call that lacks the value, or that the depth limit stops, skips the message the same way. -/
+/-- A call that lacks the value, or that the depth limit stops, ends as one that runs no message. -/
 theorem finishCall_eq_skip {kind : CallKind} {call : CallOperands}
     -- The callee, the message gas, the state gas of a new account, the memory growth and the frame.
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
@@ -564,7 +564,7 @@ theorem finishCall_eq_skip {kind : CallKind} {call : CallOperands}
     -- The current account holds less than the value, or the call goes past the depth limit.
     (skip : (evm.state.getAccount evm.message.currentTarget).balance < call.value ∨
       STACK_DEPTH_LIMIT < evm.message.depth + 1) :
-    -- The frame skips the message, and gets back `subCall` gas and its reservoir.
+    -- The calling frame refills the state gas of a new account, then skips the message.
     finishCall kind call callee subCall newAccount expandBy evm =
       .next <$> skipCall (refillStateGas (callerFrame evm expandBy) newAccount) subCall
         (GasMeter.reservoir evm.gas) := by
