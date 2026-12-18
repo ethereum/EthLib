@@ -147,17 +147,19 @@ Its bound is the closed form of Bertoni et al., equation (6), with `r = 1088` an
 theorem keccak256Indifferentiable : Keccak256Indifferentiable :=
   keccak256_indifferentiable_spongeTightBound.mono spongeTightBound_keccak256_le
 
-/-- **A random-oracle bound on Keccak-256 holds over a uniform permutation.**
-
-A game of cost at most `N` wins with chance at most `δ` plus the closed form of Bertoni et al. -/
+/-- **A random-oracle bound on Keccak-256 holds over a uniform permutation.** -/
 theorem keccak256_realProb_le_spongeBound
+    -- The game `game` may ask the coins, the permutation and the hash, and `N` is a cost.
     {game : OracleComp (GameSpec State ByteArray (Vector UInt8 DIGEST_LEN_256)) Bool} {N : ℕ}
     -- The game costs at most `N`.
-    (hN : WithinCost keccak256Cost game N) {δ : ℝ≥0∞}
+    (hN : WithinCost keccak256Cost game N)
+    -- The value `δ` is a bound on a chance.
+    {δ : ℝ≥0∞}
     -- With each simulator that asks once per call, its random-oracle image wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec State)
       (StateT σ (OracleComp (RomSpec ByteArray (Vector UInt8 DIGEST_LEN_256))))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
+    -- In the real world the game wins with chance at most `δ` plus Bertoni et al.'s bound at `N`.
     realProb (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) game ≤
       δ + spongeBound 1088 512 N :=
   keccak256_realProb_le keccak256Indifferentiable hN hδ

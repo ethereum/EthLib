@@ -2072,12 +2072,16 @@ private theorem addWeighted_spec_of_scale
     {x y d h r X Y D H R : Montgomery} {T : curve.Point} {s : F}
     -- The scale is nonzero.
     (hs : s ≠ 0)
-    -- In the field, `X` and `Y` are `x s^2` and `y s^3`.
-    (hx : zValue X = zValue x * s^2) (hy : zValue Y = zValue y * s^3)
+    -- In the field, `X` is `x s^2`.
+    (hx : zValue X = zValue x * s^2)
+    -- In the field, `Y` is `y s^3`.
+    (hy : zValue Y = zValue y * s^3)
     -- In the field, `D` is `d s`.
     (hd : zValue D = zValue d * s)
-    -- In the field, `H` and `R` are `h s^2` and `r s^3`.
-    (hh : zValue H = zValue h * s^2) (hr : zValue R = zValue r * s^3)
+    -- In the field, `H` is `h s^2`.
+    (hh : zValue H = zValue h * s^2)
+    -- In the field, `R` is `r s^3`.
+    (hr : zValue R = zValue r * s^3)
     -- The sum from the scaled values represents `T`.
     (href : Represents (addWeighted p X Y D H R) T) :
     -- The sum from the unscaled values represents `T` too.
@@ -2146,16 +2150,22 @@ private theorem addShared_compat
     (p : Coordinates) {f g : Coordinates} {T : curve.Point} {v : F}
     -- Two sets of weighted coordinates and differences.
     {x y d h r X Y D H R : Montgomery}
-    -- The sum `f` is formed from the unscaled values, and `g` from the scaled ones.
-    (he : f = addWeighted p x y d h r) (hE : g = addWeighted p X Y D H R)
+    -- The sum `f` is formed from the unscaled values.
+    (he : f = addWeighted p x y d h r)
+    -- The sum `g` is formed from the scaled values.
+    (hE : g = addWeighted p X Y D H R)
     -- The scale is nonzero.
     (hz : v ≠ 0)
-    -- In the field, `X` and `Y` are `x v^2` and `y v^3`.
-    (hx : zValue X = zValue x * v^2) (hy : zValue Y = zValue y * v^3)
+    -- In the field, `X` is `x v^2`.
+    (hx : zValue X = zValue x * v^2)
+    -- In the field, `Y` is `y v^3`.
+    (hy : zValue Y = zValue y * v^3)
     -- In the field, `D` is `d v`.
     (hd : zValue D = zValue d * v)
-    -- In the field, `H` and `R` are `h v^2` and `r v^3`.
-    (hh : zValue H = zValue h * v^2) (hr : zValue R = zValue r * v^3)
+    -- In the field, `H` is `h v^2`.
+    (hh : zValue H = zValue h * v^2)
+    -- In the field, `R` is `r v^3`.
+    (hr : zValue R = zValue r * v^3)
     -- The sum `g` represents `T`.
     (hg : Represents g T) :
     -- The sum `f` represents `T` too.
@@ -2353,13 +2363,19 @@ private theorem coAdd_sum_eq (px py qx qy z : Montgomery) (hh : qx-px ≠ 0) :
 private theorem coAdd_spec
     -- A shared denominator `z`, two forms with it omitted, and two points.
     {z : Montgomery} {p q : Coordinates} {P Q : curve.Point}
-    -- The shared denominator is nonzero, and both forms carry the denominator 1.
-    (hz : z ≠ 0) (hpz : p.z = 1) (hqz : q.z = 1)
-    -- With the shared denominator, the forms represent `P` and `Q`.
-    (hp : Represents (restoreZ z p) P) (hq : Represents (restoreZ z q) Q)
+    -- The shared denominator is nonzero.
+    (hz : z ≠ 0)
+    -- The form `p` carries the denominator 1.
+    (hpz : p.z = 1)
+    -- The form `q` carries the denominator 1.
+    (hqz : q.z = 1)
+    -- With the shared denominator, the form `p` represents `P`.
+    (hp : Represents (restoreZ z p) P)
+    -- With the shared denominator, the form `q` represents `Q`.
+    (hq : Represents (restoreZ z q) Q)
     -- The third output, the difference of the `x` coordinates, is nonzero.
     (hh : (coAdd p q).2.2 ≠ 0) :
-    -- The outputs of the addition.
+    -- The name `out` stands for the outputs of the addition.
     let out := coAdd p q
     -- With `z` times that difference as denominator, the first output represents `P + Q`.
     Represents (restoreZ (out.2.2 * z) out.1) (P + Q) ∧
@@ -2746,7 +2762,9 @@ private noncomputable def jointStep (s : Int × Int) : Int × Int :=
   let d := jointDecoded (jointDigit s.1 s.2)
   ((s.1 - d.1) / 2, (s.2 - d.2) / 2)
 
-private theorem decode_lut : ∀ i : Fin 64,
+private theorem decode_lut :
+    -- The facts below hold at each index `i` of the 64 entries of the table.
+    ∀ i : Fin 64,
     -- The index `i` gives the low three bits `a` and `b` of the two components.
     let a : Int := (i.val % 8 : Nat)
     let b : Int := (i.val / 8 : Nat)
@@ -2757,8 +2775,10 @@ private theorem decode_lut : ∀ i : Fin 64,
     (digit = 0 ↔ a % 2 = 0 ∧ b % 2 = 0) ∧
       -- Each digit has the parity of its component.
       (a - d.1) % 2 = 0 ∧ (b - d.2) % 2 = 0 ∧
-      -- Both digits lie in `[-5, 5]`.
-      -5 ≤ d.1 ∧ d.1 ≤ 5 ∧ -5 ≤ d.2 ∧ d.2 ≤ 5 := by
+      -- The first digit lies in `[-5, 5]`.
+      -5 ≤ d.1 ∧ d.1 ≤ 5 ∧
+      -- The second digit lies in `[-5, 5]`.
+      -5 ≤ d.2 ∧ d.2 ≤ 5 := by
   decide +kernel
 
 private theorem jointDigit_valid (a b : Int) :
@@ -3613,22 +3633,30 @@ private theorem fixedRecode_model (window : Window) (c : WordPair) :
   exact ⟨rfl,rfl⟩
 
 private theorem jointChainSingle_represents
-    -- A window, and a nonzero denominator `z` of the joint table.
-    (window : Window) {z : Montgomery} (hz : z ≠ 0)
+    -- The window sets the width of the signed digits of the two fixed tables.
+    (window : Window)
+    -- The denominator `z` of the joint table is nonzero.
+    {z : Montgomery} (hz : z ≠ 0)
     -- The joint table and the two fixed tables.
     {table : Vector JointEntry 6} {rt st : Vector Coordinates window.entries}
     -- With `z`, the joint table holds the basis multiples of `P`, in each rotation and sign.
     {P G H : curve.Point} (ht : JointTableSpec z table P)
-    -- The fixed tables hold the odd multiples of `G` and `H`.
-    (hr : TableSpec rt G) (hs : TableSpec st H)
+    -- The fixed table `rt` holds the odd multiples of `G`.
+    (hr : TableSpec rt G)
+    -- The fixed table `st` holds the odd multiples of `H`.
+    (hs : TableSpec st H)
     -- The number of steps, and the four scalars in two words each.
     (fuel : Nat) (a b c d : WordPair)
-    -- The signed values of `a` and `b` lie in `[-2^127 + 8, 2^127 - 8)`.
-    (ha : signedRange (signedValue a)) (hb : signedRange (signedValue b))
+    -- The signed value of `a` lies in `[-2^127 + 8, 2^127 - 8)`.
+    (ha : signedRange (signedValue a))
+    -- The signed value of `b` lies in `[-2^127 + 8, 2^127 - 8)`.
+    (hb : signedRange (signedValue b))
     -- The joint recoding takes the pair of `a` and `b` to `(0, 0)` in that many steps.
     (hj : jointN fuel (signedValue a, signedValue b) = (0,0))
-    -- The scalars `c` and `d` are at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
-    (hc : c.toNat ≤ scalarBound fuel) (hd : d.toNat ≤ scalarBound fuel) :
+    -- The scalar `c` is at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
+    (hc : c.toNat ≤ scalarBound fuel)
+    -- The scalar `d` is at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
+    (hd : d.toNat ≤ scalarBound fuel) :
     -- With `z`, the chain represents `a P + b lambda P + c G + d H`.
     Represents (restoreZ z (jointChainSingle window z table rt st fuel a b c d))
       (jointAction P (signedValue a,signedValue b) + c.toNat • G + d.toNat • H) := by
@@ -3722,14 +3750,18 @@ private theorem jointDouble_agrees {z : Montgomery} {p q : Coordinates}
   exact PointAgreement.double h
 
 private theorem jointAdd_agrees
-    -- A window, and a nonzero denominator `z` of the joint table.
-    (window : Window) {z : Montgomery} (hz : z ≠ 0)
+    -- The window sets the width of the signed digits of the two fixed tables.
+    (window : Window)
+    -- The denominator `z` of the joint table is nonzero.
+    {z : Montgomery} (hz : z ≠ 0)
     -- The joint table and the two fixed tables.
     {t : Vector JointEntry 6} {rt st : Vector Coordinates window.entries}
     -- With `z`, the joint table holds the basis multiples of `B`, in each rotation and sign.
     {B R S : curve.Point} (ht : JointTableSpec z t B)
-    -- The fixed tables hold the odd multiples of `R` and `S`.
-    (hr : TableSpec rt R) (hs : TableSpec st S)
+    -- The fixed table `rt` holds the odd multiples of `R`.
+    (hr : TableSpec rt R)
+    -- The fixed table `st` holds the odd multiples of `S`.
+    (hs : TableSpec st S)
     -- With `z`, the forms `p` and `q` lie on the curve and give the same point.
     {p q : Coordinates} (h : PointAgreement (restoreZ z p) (restoreZ z q))
     -- The joint digit and the digits of the two fixed tables.
@@ -3883,18 +3915,23 @@ private theorem signedComponent_spec (w : WordPair × Bool)
   exact ⟨hv, hv ▸ hComp⟩
 
 private theorem packedJointWords_represents
-    -- A nonzero denominator `z` of the joint table, the joint table and a point `P`.
+    -- The value `z` is the denominator of the joint table.
     {z : Montgomery}
-    (hz : z ≠ 0) {table : Vector JointEntry 6} {P : curve.Point}
+    -- The denominator `z` is nonzero.
+    (hz : z ≠ 0)
+    -- The joint table `table` and the point `P` are given.
+    {table : Vector JointEntry 6} {P : curve.Point}
     -- With `z`, the joint table holds the basis multiples of `P`, in each rotation and sign.
     (ht : JointTableSpec z table P)
     -- The scalars `k` and `l`, and two components `a` and `b`, each a magnitude and a sign.
     (k l : Montgomery.Raw) (a b : WordPair × Bool)
-    -- The high words of both magnitudes are below `2^63 - 1`.
-    (ha : a.1.hi < 0x7fffffffffffffff) (hb : b.1.hi < 0x7fffffffffffffff)
+    -- The high word of the magnitude of `a` is less than `2^63 - 1`.
+    (ha : a.1.hi < 0x7fffffffffffffff)
+    -- The high word of the magnitude of `b` is less than `2^63 - 1`.
+    (hb : b.1.hi < 0x7fffffffffffffff)
     -- The components split `k`: `a P + b lambda P = k P`.
     (hvar : componentValue a • P + componentValue b • (lambda.val • P) = k.val • P) :
-    -- The components as signed words.
+    -- The words `aw` and `bw` are the components `a` and `b` as signed words.
     let aw := signedComponent a
     let bw := signedComponent b
     -- With `z`, the joint chain of 129 steps represents `k P + l G`.
@@ -4154,12 +4191,18 @@ private theorem collectOdd_valid
   | succ n ih => exact collectOdd_succ_spec n Q ih
 
 private theorem collectOdd_spec
-    -- The count of further entries, a shared denominator `z`, two forms and two points.
+    -- The count of further entries, a shared denominator `z`, two forms and two points are given.
     (more : Nat) {z : Montgomery} {p q : Coordinates}
-    -- The shared denominator is nonzero, and both forms carry the denominator 1.
-    {P Q : curve.Point} (hz : z ≠ 0) (hpz : p.z = 1) (hqz : q.z = 1)
-    -- With the shared denominator, the forms represent `P` and `Q`.
-    (hp : Represents (restoreZ z p) P) (hq : Represents (restoreZ z q) Q)
+    -- The shared denominator is nonzero.
+    {P Q : curve.Point} (hz : z ≠ 0)
+    -- The form `p` carries the denominator 1.
+    (hpz : p.z = 1)
+    -- The form `q` carries the denominator 1.
+    (hqz : q.z = 1)
+    -- With the shared denominator, the form `p` represents `P`.
+    (hp : Represents (restoreZ z p) P)
+    -- With the shared denominator, the form `q` represents `Q`.
+    (hq : Represents (restoreZ z q) Q)
     -- The factor that the list returns is nonzero.
     (hf : (collectOdd p q more).2 ≠ 0)
     -- A position `i` of the list.
@@ -4189,12 +4232,18 @@ private theorem commonTable_array (p : Coordinates) :
   rfl
 
 private theorem collectOdd_vector_spec
-    -- The count of further entries, a shared denominator `z`, two forms and two points.
+    -- The count of further entries, a shared denominator `z`, two forms and two points are given.
     (more : Nat) {z : Montgomery} {p q : Coordinates}
-    -- The shared denominator is nonzero, and both forms carry the denominator 1.
-    {P Q : curve.Point} (hz : z ≠ 0) (hpz : p.z = 1) (hqz : q.z = 1)
-    -- With the shared denominator, the forms represent `P` and `Q`.
-    (hp : Represents (restoreZ z p) P) (hq : Represents (restoreZ z q) Q)
+    -- The shared denominator is nonzero.
+    {P Q : curve.Point} (hz : z ≠ 0)
+    -- The form `p` carries the denominator 1.
+    (hpz : p.z = 1)
+    -- The form `q` carries the denominator 1.
+    (hqz : q.z = 1)
+    -- With the shared denominator, the form `p` represents `P`.
+    (hp : Represents (restoreZ z p) P)
+    -- With the shared denominator, the form `q` represents `Q`.
+    (hq : Represents (restoreZ z q) Q)
     -- The factor that the list returns is nonzero.
     (hf : (collectOdd p q more).2 ≠ 0)
     -- A table and a denominator `den`.
@@ -4221,11 +4270,13 @@ private theorem collectOdd_vector_spec
   exact @collectOdd_spec more z p q P Q hz hpz hqz hp hq hf i.val hi
 
 private theorem commonTable_spec_with_double
-    -- A form `p` with denominator 1, a form `d` and a point `P`.
+    -- The form `p` carries the denominator 1.
     {p d : Coordinates} {P : curve.Point} (hpz : p.z = 1)
-    -- The form `p` represents `P`, and `d` represents `2 P`.
-    (hp : Represents p P) (hd : Represents d (P + P))
-    -- A table of eight forms and a nonzero denominator `den`.
+    -- The form `p` represents `P`.
+    (hp : Represents p P)
+    -- The form `d` represents `2 P`.
+    (hd : Represents d (P + P))
+    -- The denominator `den` of a table of eight forms is nonzero.
     (table : Vector Coordinates 8) (den : Montgomery) (hz : den ≠ 0)
     -- The denominator `den` is the factor of the list below times the denominator of `d`.
     (hden :
@@ -4322,8 +4373,10 @@ private theorem packedChain_even_step
     ⟨a.lo, a.hi, 0⟩ ⟨b.lo, b.hi, 0⟩ ⟨c.lo, c.hi, 0⟩ ⟨d.lo, d.hi, 0⟩ h
 
 private theorem packedCommonChain_agrees
-    -- A window, and a nonzero shared denominator `z`.
-    (window : Window) {z : Montgomery} (hz : z ≠ 0)
+    -- The window sets the width of the signed digits of the two fixed tables.
+    (window : Window)
+    -- The shared denominator `z` is nonzero.
+    {z : Montgomery} (hz : z ≠ 0)
     -- A table of eight forms with `z` omitted.
     {t : Vector Coordinates 8}
     -- Each entry carries the denominator 1 and, with `z`, lies on the curve.
@@ -4434,16 +4487,26 @@ private theorem packedCommonChain_agrees
                     exact hsingle (ih (next + 1) (by omega) _ _ _ _ _ _ _ _)
 
 private theorem chain_spec
-    -- A window, the number of steps, and four scalars, each with its table of odd multiples.
-    (window : Window) (fuel : Nat) (p q : Stream 8) (r s : Stream window.entries)
-    -- The tables of `p` and `q` hold the odd multiples of `P` and `Q`.
-    (P Q R S : curve.Point) (hp : TableSpec p.table P) (hq : TableSpec q.table Q)
-    -- The tables of `r` and `s` hold the odd multiples of `R` and `S`.
-    (hr : TableSpec r.table R) (hs : TableSpec s.table S)
-    -- The scalars of `p` and `q` are at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
-    (hpb : p.scalar.toNat ≤ scalarBound fuel) (hqb : q.scalar.toNat ≤ scalarBound fuel)
-    -- The scalars of `r` and `s` are at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
-    (hrb : r.scalar.toNat ≤ scalarBound fuel) (hsb : s.scalar.toNat ≤ scalarBound fuel) :
+    -- The window and the number `fuel` of steps are given.
+    (window : Window) (fuel : Nat)
+    -- The streams `p`, `q`, `r` and `s` each hold a scalar with its table of odd multiples.
+    (p q : Stream 8) (r s : Stream window.entries)
+    -- The table of `p` holds the odd multiples of `P`.
+    (P Q R S : curve.Point) (hp : TableSpec p.table P)
+    -- The table of `q` holds the odd multiples of `Q`.
+    (hq : TableSpec q.table Q)
+    -- The table of `r` holds the odd multiples of `R`.
+    (hr : TableSpec r.table R)
+    -- The table of `s` holds the odd multiples of `S`.
+    (hs : TableSpec s.table S)
+    -- The scalar of `p` is at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
+    (hpb : p.scalar.toNat ≤ scalarBound fuel)
+    -- The scalar of `q` is at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
+    (hqb : q.scalar.toNat ≤ scalarBound fuel)
+    -- The scalar of `r` is at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
+    (hrb : r.scalar.toNat ≤ scalarBound fuel)
+    -- The scalar of `s` is at most `2^(fuel - 1)`, and 0 when `fuel` is 0.
+    (hsb : s.scalar.toNat ≤ scalarBound fuel) :
     -- The chain represents the sum of the four scalars times their points.
     Represents (chainFor window fuel p q r s)
       (p.scalar.toNat • P + q.scalar.toNat • Q + r.scalar.toNat • R + s.scalar.toNat • S) := by
@@ -4528,9 +4591,11 @@ private theorem packedComponents_represents
   simpa only [chainFor, Stream.scalar, component_nsmul] using h
 
 private theorem packedCommonComponents_represents
-    -- A table of eight forms, a nonzero shared denominator `z`, and a point `P`.
+    -- A table `t` of eight forms, a shared denominator `z` and a point `P` are given.
     {t : Vector Coordinates 8}
-    {z : Montgomery} {P : curve.Point} (hz : z ≠ 0)
+    {z : Montgomery} {P : curve.Point}
+    -- The shared denominator `z` is nonzero.
+    (hz : z ≠ 0)
     -- Each entry carries the denominator 1 and, with `z`, lies on the curve.
     (ht : ∀ i : Fin 8, t[i.val].z = 1 ∧ OnCurve (restoreZ z t[i.val]))
     -- With `z` restored, the table holds the odd multiples of `P`.
@@ -4623,8 +4688,12 @@ attribute [local irreducible] splitScalarWords commonTable
 private theorem mulCommon_affine_eq
     -- The scalars `k` and `l`, the form `p`, and a table `t`.
     (k l : Fn) (p : Coordinates) {t : Vector Coordinates 8}
-    -- The form is affine, its common table is `t` with denominator `z`, and `z` is nonzero.
-    {z : Montgomery} (hp : p.z = 1) (ht : commonTable p = (t,z)) (hz : z ≠ 0) :
+    -- The form `p` is affine.
+    {z : Montgomery} (hp : p.z = 1)
+    -- The common table of `p` is `t` with denominator `z`.
+    (ht : commonTable p = (t,z))
+    -- The denominator `z` is nonzero.
+    (hz : z ≠ 0) :
     -- The two components of `k` from the split, and the words of `l`.
     let a := (splitScalarWords (Montgomery.rawOfNat k.val)).1
     let b := (splitScalarWords (Montgomery.rawOfNat k.val)).2
@@ -4678,10 +4747,12 @@ attribute [local irreducible] splitScalarWords commonJointTable
 private theorem mulProjective_joint_eq
     -- The scalars `k` and `l`, the form `p`, and a joint table `t`.
     (k l : Fn) (p : Coordinates) {t : Vector JointEntry 6}
-    -- A denominator `z`, and the form is affine.
+    -- The form `p` is affine.
     {z : Montgomery} (hp : p.z = 1)
-    -- The joint table of `p` is `t` with denominator `z`, and `z` is nonzero.
-    (ht : commonJointTable p = (t,z)) (hz : z ≠ 0)
+    -- The joint table of `p` is `t` with denominator `z`.
+    (ht : commonJointTable p = (t,z))
+    -- The denominator `z` is nonzero.
+    (hz : z ≠ 0)
     -- The magnitude of the first component of `k` has its high word below `2^63 - 1`.
     (ha : (splitScalarWords (Montgomery.rawOfNat k.val)).1.1.hi < 0x7fffffffffffffff)
     -- The magnitude of the second component of `k` has its high word below `2^63 - 1`.

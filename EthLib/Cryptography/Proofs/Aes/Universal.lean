@@ -374,10 +374,14 @@ theorem ghashInput_inj {aad c aad' c' : ByteArray}
 theorem ghashInput_pad_ne
     -- Two pairs of additional data and ciphertext.
     {aad c aad' c' : ByteArray}
-    -- The bit lengths of the first pair are below `2^64`.
-    (haad : 8 * aad.size < 2 ^ 64) (hc : 8 * c.size < 2 ^ 64)
-    -- The bit lengths of the second pair are below `2^64`.
-    (haad' : 8 * aad'.size < 2 ^ 64) (hc' : 8 * c'.size < 2 ^ 64)
+    -- The bit length of the first additional data is below `2^64`.
+    (haad : 8 * aad.size < 2 ^ 64)
+    -- The bit length of the first ciphertext is below `2^64`.
+    (hc : 8 * c.size < 2 ^ 64)
+    -- The bit length of the second additional data is below `2^64`.
+    (haad' : 8 * aad'.size < 2 ^ 64)
+    -- The bit length of the second ciphertext is below `2^64`.
+    (hc' : 8 * c'.size < 2 ^ 64)
     -- The two pairs differ.
     (hne : (aad, c) ≠ (aad', c')) :
     -- Zero blocks in front grow the first list to the longer of the two lengths.

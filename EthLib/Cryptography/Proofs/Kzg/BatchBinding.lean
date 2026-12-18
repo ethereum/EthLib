@@ -316,10 +316,14 @@ theorem verifyKzgProofBatch_binding
     (hP : ∀ i < proofsG1.size, G1.Represents proofsG1[i]! (w i))
     -- The batch check accepts.
     (h : verifyKzgProofBatch s commitments commitmentsG1 zs ys proofs proofsG1 = .ok true)
-    -- Two openings `i` and `j` of the batch.
-    {i j : Nat} (hi : i < commitments.size) (hj : j < commitments.size)
-    -- Their commitments represent one scalar, and they open at one point.
-    (hc : c i = c j) (hz : zs[i]! = zs[j]!) :
+    -- The index `i` is an opening of the batch.
+    {i j : Nat} (hi : i < commitments.size)
+    -- The index `j` is an opening of the batch.
+    (hj : j < commitments.size)
+    -- The commitments of the two openings represent one scalar.
+    (hc : c i = c j)
+    -- The two openings are at one point.
+    (hz : zs[i]! = zs[j]!) :
     -- Either the two values agree.
     ys[i]! = ys[j]! ∨
       -- Or the search on the two openings returns a strong Diffie-Hellman solution for `τ`.
@@ -357,10 +361,14 @@ theorem verifyKzgProofBatch_binding_single
     (hP : ∀ i < proofsG1.size, G1.Represents proofsG1[i]! (w i))
     -- The batch check accepts.
     (h : verifyKzgProofBatch s commitments commitmentsG1 zs ys proofs proofsG1 = .ok true)
-    -- An opening `i` of the batch, and a single opening with commitment `C` and proof `P`.
-    {i : Nat} (hi : i < commitments.size) {C P : G1} {w' y : Fr}
-    -- The commitment `C` represents the scalar of commitment `i`, and `P` the scalar `w'`.
-    (hC' : G1.Represents C (c i)) (hP' : G1.Represents P w')
+    -- The index `i` is an opening of the batch.
+    {i : Nat} (hi : i < commitments.size)
+    -- A single opening has the commitment `C`, the proof `P` and the value `y`.
+    {C P : G1} {w' y : Fr}
+    -- The commitment `C` represents the scalar of commitment `i`.
+    (hC' : G1.Represents C (c i))
+    -- The proof `P` represents the scalar `w'`.
+    (hP' : G1.Represents P w')
     -- The single check accepts the opening of `C` at the point of opening `i` to `y`.
     (h' : verifyKzgProofImpl s C zs[i]! y P = true) :
     -- Either the two values agree.

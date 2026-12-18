@@ -230,8 +230,10 @@ theorem findBsdh_valid
     (hsz' : evals'.size = FIELD_ELEMENTS_PER_CELL)
     -- The values of the two cells differ, and a commitment `c` with two proof scalars.
     (hne : evals ≠ evals') {c w w' : Fr}
-    -- The proof points `P` and `P'` represent `w` and `w'`.
-    {P P' : G1} (hP : G1.Represents P w) (hP' : G1.Represents P' w')
+    -- The proof point `P` represents `w`.
+    {P P' : G1} (hP : G1.Represents P w)
+    -- The proof point `P'` represents `w'`.
+    (hP' : G1.Represents P' w')
     -- The first cell is valid for `c`, with the proof `w`.
     (hv : c - (cellInterpolant cellIndex evals).eval τ =
       w * (τ ^ FIELD_ELEMENTS_PER_CELL - cellShift cellIndex ^ FIELD_ELEMENTS_PER_CELL))
@@ -346,12 +348,16 @@ theorem verifyCellKzgProofBatchImpl_binding
     -- The batch check accepts.
     (h : verifyCellKzgProofBatchImpl s commitments commitmentIndices cellIndices cosetsEvals
       proofs = .ok true)
-    -- Two cells `k` and `k'` of the batch.
-    {k k' : Nat} (hk : k < cellIndices.size) (hk' : k' < cellIndices.size)
+    -- The index `k` is a cell of the batch.
+    {k k' : Nat} (hk : k < cellIndices.size)
+    -- The index `k'` is a cell of the batch.
+    (hk' : k' < cellIndices.size)
     -- Their commitments represent one scalar.
     (hc : c commitmentIndices[k]! = c commitmentIndices[k']!)
-    -- They have one cell index, below 128.
-    (hj : cellIndices[k]! = cellIndices[k']!) (hci : cellIndices[k]! < CELLS_PER_EXT_BLOB)
+    -- They have one cell index.
+    (hj : cellIndices[k]! = cellIndices[k']!)
+    -- That cell index is below 128.
+    (hci : cellIndices[k]! < CELLS_PER_EXT_BLOB)
     -- Cell `k` has 64 values.
     (hsz : cosetsEvals[k]!.size = FIELD_ELEMENTS_PER_CELL)
     -- Cell `k'` has 64 values.

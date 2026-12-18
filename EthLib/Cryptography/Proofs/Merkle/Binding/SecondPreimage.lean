@@ -76,12 +76,15 @@ theorem findSecondPreimage_cons [DecidableEq α]
     (p : Position) (b v : α) (t : List α) :
     -- In the identity monad, one level of the search is the step below.
     findSecondPreimage hash leaves p b (v :: t) =
-      -- The climb orders its node with its next sibling, and hashes the pair into the parent.
+      -- The climb orders its node with its next sibling into a pair.
       (let y := ordered p b v
+       -- The climb hashes the pair into the parent.
        let parent := (hash p.parent y.1 y.2).run
-       -- If the pair is not the honest children but the parent is honest, the search returns it.
+       -- The first condition is that the pair is not the honest children.
        if y ≠ ((node hash leaves p.parent.left).run, (node hash leaves p.parent.right).run) ∧
+           -- The second condition is that the parent is the honest parent.
            parent = (node hash leaves p.parent).run then
+         -- When both conditions hold, the search returns the pair at the parent.
          some ⟨p.parent, y⟩
        -- Otherwise the climb goes on from its parent.
        else findSecondPreimage hash leaves p.parent parent t :

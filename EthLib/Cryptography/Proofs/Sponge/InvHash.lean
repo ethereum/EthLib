@@ -45,25 +45,36 @@ section Walk
 
 variable [XorOp Dg] [XorOp E] [DecidableEq Dg] [DecidableEq E] [DecidableEq C]
 
-/-- **The walk follows the target pairs**, when they form a partial function covering it.
-
-It ends in the value of the whole path, keeps the old pairs, and adds every step and no other. -/
-theorem detWalk_spec (used : List (Dg × E) → Bool) (vf : List (Dg × E) → SpongeState Dg E C)
+/-- **The walk follows the target pairs**, when they form a partial function covering it. -/
+theorem detWalk_spec
+    -- The function `used` tests whether a path is used, and `vf` gives the value of each path.
+    (used : List (Dg × E) → Bool) (vf : List (Dg × E) → SpongeState Dg E C)
+    -- The relation `G` holds exactly of the target pairs.
     (G : SpongeState Dg E C × SpongeState Dg E C → Prop)
-    (hfun : ∀ x y y', G (x, y) → G (x, y') → y = y') (A₀ : PermCache (SpongeState Dg E C)) :
+    -- The target pairs form a partial function.
+    (hfun : ∀ x y y', G (x, y) → G (x, y') → y = y')
+    -- The list `A₀` holds pairs of states.
+    (A₀ : PermCache (SpongeState Dg E C)) :
+    -- The claim is for all blocks `bs`, prefix `pre`, start `s`, recorded pairs `A` and draws `us`.
     ∀ (bs pre : List (Dg × E)) (s : SpongeState Dg E C) (A : PermCache (SpongeState Dg E C))
       (us : List (SpongeState Dg E C)),
-      -- The target holds the recorded pairs, which include those of `A₀`.
-      (∀ e ∈ A, G e) → (∀ e ∈ A₀, e ∈ A) →
+      -- The target holds the recorded pairs.
+      (∀ e ∈ A, G e) →
+      -- The recorded pairs include those of `A₀`.
+      (∀ e ∈ A₀, e ∈ A) →
       -- The target holds every step of the walk.
       (∀ i (h : i < bs.length),
         G (absorb (walkState vf pre s bs i) bs[i], vf (pre ++ bs.take (i + 1)))) →
       -- The step into a used path is recorded in `A₀`.
       (∀ i (h : i < bs.length), used (pre ++ bs.take (i + 1)) = true →
         (absorb (walkState vf pre s bs i) bs[i], vf (pre ++ bs.take (i + 1))) ∈ A₀) →
+      -- The walk ends in `s` when `bs` is empty, and else in the value of the whole path.
       (detWalk used vf pre s A bs us).1 = (if bs = [] then s else vf (pre ++ bs)) ∧
+      -- The target holds every pair after the walk, so the walk adds no pair outside it.
       (∀ e ∈ (detWalk used vf pre s A bs us).2, G e) ∧
+      -- The walk keeps every recorded pair of `A`.
       (∀ e ∈ A, e ∈ (detWalk used vf pre s A bs us).2) ∧
+      -- The walk adds every step.
       (∀ i (h : i < bs.length), (absorb (walkState vf pre s bs i) bs[i],
         vf (pre ++ bs.take (i + 1))) ∈ (detWalk used vf pre s A bs us).2) := by
   intro bs

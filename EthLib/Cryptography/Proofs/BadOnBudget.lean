@@ -24,27 +24,26 @@ open OracleComp OracleSpec ENNReal
 
 variable {ι : Type} {spec : OracleSpec ι} {σ : Type}
 
-/-- **The union bound with a potential on the query budget.**
-
-Take a run within a query budget, from a good state that meets the invariant of that budget.
-
-Take a good state that meets the invariant of a budget, and a query that the budget allows.
-
-The chance that it turns the state bad, plus the potential after it, is at most the potential.
-
-A good state after the query meets the invariant of the budget after it.
-
-Then the run ends bad with chance at most the potential of its budget. -/
+/-- **The union bound on a query budget**: a run ends bad with chance at most its potential. -/
 theorem prEvent_bad_le_of_isQueryBound {B : Type} {impl : QueryImpl spec (StateT σ ProbComp)}
-    {canQuery : ι → B → Prop} {cost : ι → B → B} (inv : B → σ → Prop) (bad : σ → Prop)
-    (Φ : B → ℝ≥0∞)
     -- The invariant may read the budget, as a bound on the size of a table does.
+    {canQuery : ι → B → Prop} {cost : ι → B → B} (inv : B → σ → Prop) (bad : σ → Prop)
+    -- The potential `Φ` maps each budget to an extended nonnegative real.
+    (Φ : B → ℝ≥0∞)
+    -- A good state after a query meets the invariant of the budget after it.
     (hinv : ∀ t b s, canQuery t b → inv b s → ¬bad s →
       ∀ z ∈ support ((impl t).run s), ¬bad z.2 → inv (cost t b) z.2)
+    -- From a good state of the invariant, a query that the budget allows is charged as follows.
     (hstep : ∀ t b s, canQuery t b → inv b s → ¬bad s →
+      -- The chance that it turns the state bad, plus the potential after it, is at most `Φ b`.
       Pr{let z ← (impl t).run s}[bad z.2] + Φ (cost t b) ≤ Φ b)
+    -- The run `oa` stays within the query budget `b`.
     {α : Type} {oa : OracleComp spec α} {b : B} (hb : IsQueryBound oa b canQuery cost) {s : σ}
-    (hs : inv b s) (hbad : ¬bad s) :
+    -- The start state `s` meets the invariant of the budget `b`.
+    (hs : inv b s)
+    -- The start state `s` is good.
+    (hbad : ¬bad s) :
+    -- The run ends in a bad state with chance at most the potential `Φ b` of its budget.
     Pr{let z ← (simulateQ impl oa).run s}[bad z.2] ≤ Φ b := by
   -- Induction on the run, one query at a time.
   induction oa using OracleComp.inductionOn generalizing b s with
@@ -83,29 +82,33 @@ theorem tsum_ite_le_prEvent_add {β : Type} (oa : ProbComp β) (bad : β → Pro
       gcongr
       exact mul_le_of_le_one_left' (tsum_prEvent_le_one oa)
 
-/-- **The union bound with a potential on the budget and the state.**
-
-A run within a query budget, from a good state of the invariant, ends bad or good.
-
-Weigh a bad end one and a good end its final charge: the total is at most the starting potential. -/
+/-- **The union bound with a potential on budget and state**: weighted ends are at most `Φ b s`. -/
 theorem tsum_le_of_isQueryBound {B : Type} {impl : QueryImpl spec (StateT σ ProbComp)}
     {canQuery : ι → B → Prop} {cost : ι → B → B} (inv : B → σ → Prop) (bad : σ → Prop)
-    [DecidablePred bad] (Φ : B → σ → ℝ≥0∞) (T : σ → ℝ≥0∞)
+    [DecidablePred bad]
+    -- The potential `Φ` reads the budget and the state.
+    (Φ : B → σ → ℝ≥0∞)
+    -- The final charge `T` weighs a good end state.
+    (T : σ → ℝ≥0∞)
     -- A bad state stays bad.
     (hmono : ∀ t s, bad s → ∀ z ∈ support ((impl t).run s), bad z.2)
     -- A good state after a query meets the invariant of the budget after it.
     (hinv : ∀ t b s, canQuery t b → inv b s → ¬bad s →
       ∀ z ∈ support ((impl t).run s), ¬bad z.2 → inv (cost t b) z.2)
-    -- From a good state, a query's outcomes weigh at most the potential.
-    --
-    -- A bad outcome weighs one, and a good one its potential after the query.
+    -- From a good state of the invariant, the outcomes of an allowed query weigh at most `Φ b s`.
     (hstep : ∀ t b s, canQuery t b → inv b s → ¬bad s →
       ∑' z, Pr{let y ← (impl t).run s}[y = z] *
+        -- A bad outcome weighs one, and a good one its potential after the query.
         (if bad z.2 then 1 else Φ (cost t b) z.2) ≤ Φ b s)
     -- A good state of the invariant is charged at most its potential at the end.
     (hstop : ∀ b s, inv b s → ¬bad s → T s ≤ Φ b s)
+    -- The run `oa` stays within the query budget `b`.
     {α : Type} {oa : OracleComp spec α} {b : B} (hb : IsQueryBound oa b canQuery cost) {s : σ}
-    (hs : inv b s) (hbad : ¬bad s) :
+    -- The start state `s` meets the invariant of the budget `b`.
+    (hs : inv b s)
+    -- The start state `s` is good.
+    (hbad : ¬bad s) :
+    -- With a bad end weighing one and a good end its final charge, the ends weigh at most `Φ b s`.
     ∑' z, Pr{let y ← (simulateQ impl oa).run s}[y = z] * (if bad z.2 then 1 else T z.2) ≤
       Φ b s := by
   induction oa using OracleComp.inductionOn generalizing b s with

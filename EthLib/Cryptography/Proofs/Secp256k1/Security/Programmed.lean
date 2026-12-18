@@ -39,9 +39,11 @@ theorem simulateQ_programPermImpl_signNonceQ_run
     {k : F} (hk : k ≠ 0) (s : ProgrammedCache A × PermCache A) :
     -- The nonce run with `Π` programmed is as follows.
     (simulateQ programPermImpl (signNonceQ scheme x m k)).run s =
-      -- The answer `b` gives `t = ψ(b)`, and the signature or the failure of the nonce.
+      -- From the answer `b`, the nonce takes `t = ψ(b)`.
       (fun b => ((let t := scheme.reduce b
+          -- The nonce takes `u = H(m) + x t`.
           let u := scheme.hash m + x * t
+          -- A zero `k`, `t` or `u` fails, else the signature is `t` and the normal form of `u / k`.
           if k = 0 ∨ t = 0 ∨ u = 0 then none else some (t, scheme.normalize (u / k))),
         -- The pair of the encoding of `k g` and `b` joins the cache, tagged as programmed.
         (((scheme.encode (k • scheme.g), b), true) :: s.1, s.2))) <$>

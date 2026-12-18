@@ -37,15 +37,19 @@ theorem forgeAdvantage_curveScheme_le
     (hC : C.Laws toPoint toZMod)
     -- The field has at most `2^256` elements.
     (hp : p ≤ 2 ^ 256)
-    -- The normal form of `s` that signing applies, which keeps or negates `s`.
+    -- The function `normalize` is the normal form of `s` that signing applies.
     (normalize : ZMod n → ZMod n)
+    -- The normal form keeps or negates `s`.
     (hnorm : ∀ s, normalize s = s ∨ normalize s = -s)
-    -- The hash of a message to an integer, and the order is above 2.
-    (H : M → Nat) (h2 : 2 < n)
+    -- The function `H` hashes a message to an integer.
+    (H : M → Nat)
+    -- The order is above 2.
+    (h2 : 2 < n)
     -- Each group element is the image of a point of the curve.
     (hsurj : ∀ X : E, ∃ P : Point (Fin p), P.isOnCurve = true ∧ toPoint P = X)
-    -- The test agrees with the search over the nonzero multiples of `g`, an inefficient test.
+    -- The function `inImage` is the test of the inverse solver.
     {inImage : Bits256 → Bool}
+    -- The test agrees with the search over the nonzero multiples of `g`, an inefficient test.
     (hImage : ∀ α, inImage α = encodesPoint (curveScheme C toPoint hp normalize H) α)
     -- The signer tries at most `fuel` nonces per message.
     (fuel : ℕ)

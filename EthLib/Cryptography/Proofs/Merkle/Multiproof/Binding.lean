@@ -42,18 +42,23 @@ def findMultiproofCollision [DecidableEq α] (first second : List (Position × �
           (findMultiproofCollision first second level (2 * j + 1))
       | _, _, _, _ => none
 
-/-- What the search returns is a real collision, at a node that both rebuilds hash.
-
-Each pair is the two children that its own rebuild determines there.
-
-So a reduction knows exactly which two hash calls collide. -/
+/-- What the search returns is a real collision, at a node that both rebuilds hash. -/
 theorem findMultiproofCollision_valid [DecidableEq α] {first second : List (Position × α)} :
+    -- The search from level `l` and index `j` returns a collision `c` between two known hash calls.
     ∀ {l j : Nat} {c : Collision α}, findMultiproofCollision hash first second l j = some c →
-      c.Valid hash ∧ 1 ≤ c.position.level ∧
+      -- The two pairs of `c` are different, and they hash to one value at its node.
+      c.Valid hash ∧
+      -- The node of `c` is at level 1 or higher.
+      1 ≤ c.position.level ∧
+      -- Neither the first nor the second rebuild is given the node of `c`.
       first.lookup c.position = none ∧ second.lookup c.position = none ∧
+      -- The first rebuild computes the left child of the node as the left entry of `c.x`.
       (rebuild.go hash first c.position.left.level c.position.left.index).run = some c.x.1 ∧
+      -- The first rebuild computes the right child of the node as the right entry of `c.x`.
       (rebuild.go hash first c.position.right.level c.position.right.index).run = some c.x.2 ∧
+      -- The second rebuild computes the left child of the node as the left entry of `c.y`.
       (rebuild.go hash second c.position.left.level c.position.left.index).run = some c.y.1 ∧
+      -- The second rebuild computes the right child of the node as the right entry of `c.y`.
       (rebuild.go hash second c.position.right.level c.position.right.index).run = some c.y.2
   | 0, _, _, found => by simp [findMultiproofCollision] at found
   | l + 1, j, c, found => by
@@ -214,8 +219,10 @@ theorem multiproofRoot_binding [DecidableEq α]
     (antichain : ∀ a ∈ opened, ∀ b ∈ opened, a.IsAncestor b → a = b)
     -- Each opened node is in the tree of height `h`.
     (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p)
-    -- Each multiproof has one value per opened node.
-    (valueCount : values.length = opened.length) (valueCount' : values'.length = opened.length)
+    -- The first multiproof has one value per opened node.
+    (valueCount : values.length = opened.length)
+    -- The second multiproof has one value per opened node.
+    (valueCount' : values'.length = opened.length)
     -- The first multiproof rebuilds the root.
     (first : (multiproofRoot hash h opened values helperValues).run = some root)
     -- The second multiproof rebuilds the same root.

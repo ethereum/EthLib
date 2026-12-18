@@ -118,8 +118,10 @@ theorem multiproof_batching
     {δ : κ → F}
     -- The vanishing polynomial of `S \ S_j` takes the value `δ_j` at every node of `S_j`.
     (hδ : ∀ j ∈ T, ∀ i ∈ part j, (nodal (T.biUnion part \ part j) v).eval (v i) = δ j)
-    -- Every part is nonempty, and there is at least one part.
-    (hne : ∀ j ∈ T, (part j).Nonempty) (hT : T.Nonempty)
+    -- Every part is nonempty.
+    (hne : ∀ j ∈ T, (part j).Nonempty)
+    -- There is at least one part.
+    (hT : T.Nonempty)
     -- The values `r`, and scalars `c`, `τ` and `φ_j`.
     (r : ι → F) {c τ : F} {φ : κ → F}
     -- Part `j` has `c - I_j(τ) = φ_j V_j(τ)`, where `I_j` interpolates `r` on `S_j`.

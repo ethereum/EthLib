@@ -607,13 +607,20 @@ theorem prEvent_contextFork_le_splitAt {α : Type}
     (hk₂ : ∀ occ, cont (.found occ) = do
       let c₁ ← occ.complete
       let c₂ ← occ.complete
-      -- Both outputs have fork index `s`, and `D` holds on them.
+      -- The test checks that the first output has fork index `s`.
       pure (cf (PFunctor.FreeM.output main c₁.path) = some s ∧
+        -- The test checks that the second output has fork index `s`.
         cf (PFunctor.FreeM.output main c₂.path) = some s ∧
+        -- The test checks that `D` holds on the two outputs.
         D (PFunctor.FreeM.output main c₁.path) (PFunctor.FreeM.output main c₂.path))) :
-    -- The fork succeeds, its first output has fork index `s`, and `D` holds on its outputs.
+    -- The left side is the chance that the fork of the run meets the three conditions below.
     Pr{let r ← contextFork main qb (.inr ()) cf}[
-      ∃ x₁ x₂, r = some (x₁, x₂) ∧ cf x₁ = some s ∧ D x₁ x₂] ≤
+      -- The fork succeeds with two outputs `x₁` and `x₂`.
+      ∃ x₁ x₂, r = some (x₁, x₂) ∧
+        -- The first output has fork index `s`.
+        cf x₁ = some s ∧
+        -- The event `D` holds on the two outputs.
+        D x₁ x₂] ≤
     -- That is at most as likely as the test passing on the stopped run.
     prEvent (PFunctor.FreeM.Cursor.splitAt (P := (OutsideSpec A).toPFunctor) (.inr ()) main s >>=
       cont) := by

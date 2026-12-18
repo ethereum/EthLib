@@ -46,14 +46,16 @@ theorem enncard_le_of_mem_support_run_romImpl
 
 /-- A bad event fires with probability at most `q * ε` on runs that add at most `q` entries. -/
 theorem prEvent_run_and_enncard_le_of_fresh_bound_from
-    -- The bad event, a property of the cache.
+    -- The bad event `P` is a property of the cache.
     (P : spec.QueryCache → Prop)
-    -- The bound `ε` per fresh answer is finite.
-    (ε : ℝ≥0∞) (hε : ε ≠ ⊤)
+    -- The value `ε` serves as the bound per fresh answer.
+    (ε : ℝ≥0∞)
+    -- The bound `ε` is finite.
+    (hε : ε ≠ ⊤)
     -- From a cache without the event, a fresh answer fires it with probability at most `ε`.
     (hfresh : ∀ (t : spec.Domain) (c : spec.QueryCache), ¬ P c → c t = none →
       Pr{let u ← $ᵗ spec.Range t}[P (c.cacheQuery t u)] ≤ ε)
-    -- The computation, the number `q` of entries, and the starting cache.
+    -- The computation `oa`, a number `q` of entries, and the starting cache `c₀` are given.
     (oa : OracleComp (unifSpec + spec) α) (q : Nat) (c₀ : spec.QueryCache)
     -- The event fails on the starting cache.
     (hc₀ : ¬ P c₀)
@@ -89,17 +91,20 @@ theorem prEvent_run_and_enncard_le_of_fresh_bound_from
 
 /-- A run of at most `q` oracle calls fires a bad event with probability at most `q * ε`. -/
 theorem prEvent_run_le_of_fresh_bound_from
-    -- The bad event, a property of the cache.
+    -- The bad event `P` is a property of the cache.
     (P : spec.QueryCache → Prop)
-    -- The bound `ε` per fresh answer is finite.
-    (ε : ℝ≥0∞) (hε : ε ≠ ⊤)
+    -- The value `ε` serves as the bound per fresh answer.
+    (ε : ℝ≥0∞)
+    -- The bound `ε` is finite.
+    (hε : ε ≠ ⊤)
     -- From a cache without the event, a fresh answer fires it with probability at most `ε`.
     (hfresh : ∀ (t : spec.Domain) (c : spec.QueryCache), ¬ P c → c t = none →
       Pr{let u ← $ᵗ spec.Range t}[P (c.cacheQuery t u)] ≤ ε)
-    -- The computation, with at most `q` calls to the oracle.
+    -- The computation `oa` draws uniform values and calls the oracle.
     (oa : OracleComp (unifSpec + spec) α) {q : Nat}
+    -- The computation makes at most `q` calls to the oracle.
     (hq : IsQueryBoundP oa (fun t => t.isRight = true) q)
-    -- The starting cache, on which the event fails.
+    -- The event fails on the starting cache `c₀`.
     (c₀ : spec.QueryCache) (hc₀ : ¬ P c₀)
     -- The starting cache is finite.
     (hfin : QueryCache.enncard c₀ ≠ ⊤) :

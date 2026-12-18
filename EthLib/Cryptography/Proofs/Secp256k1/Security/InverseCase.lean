@@ -382,8 +382,9 @@ theorem of_mem_support_dlogImpl_keyOnlyRunQ
     -- The scheme, the test of the image, the forger, the key `X` and a starting state `s`.
     (scheme : Scheme F G A M) (inImage : A → Bool)
     (adversary : KeyOnlyAdversary F G A M) (X : G) (s : DLogState F A)
-    -- An outcome `z` of the run of the forger and its check, from `s`.
+    -- The value `z` is an outcome: a forgery, the result of its check, and a state.
     {z : ((M × F × F) × Bool) × DLogState F A}
+    -- The outcome `z` is possible for the run of the forger and its check, from `s`.
     (hz : z ∈ support
       ((simulateQ (dlogImpl scheme inImage) (keyOnlyRunQ scheme adversary X)).run s))
     -- The check passes.
@@ -478,10 +479,14 @@ theorem prEvent_inverse_le_dlog
     {scheme : Scheme F G A M} {inImage : A → Bool}
     -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
-    -- The base point is nonzero, and `2` is nonzero in the scalars.
-    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    -- The encoding is semi-injective, and opposite points share their encoding.
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
     -- The key-only forger.
     (adversary : KeyOnlyAdversary F G A M) :
     -- Draw the key uniformly, and run the forger with the outside oracle on it.
@@ -558,10 +563,14 @@ theorem prEvent_inverse_le_dlog_nonzero
     {scheme : Scheme F G A M} {inImage : A → Bool}
     -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
-    -- The base point is nonzero, and `2` is nonzero in the scalars.
-    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    -- The encoding is semi-injective, and opposite points share their encoding.
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
     -- The key-only forger.
     (adversary : KeyOnlyAdversary F G A M) :
     -- Draw the key uniformly, and run the forger with the outside oracle on it.

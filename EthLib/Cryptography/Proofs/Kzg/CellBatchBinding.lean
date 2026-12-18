@@ -158,18 +158,24 @@ def interpolationValue (x shift : Fr) (evals : CosetEvals) : Fr :=
   | .ok p => evalPolyAt p x
   | .error _ => 0
 
-/-- The sum of the interpolations of the check, scaled by the powers of the challenge.
-
-It keeps 64 coefficients, and its value at `x` is the sum of the scaled values. -/
+/-- The sum of the interpolations of the check, scaled by the powers of the challenge. -/
 theorem sumInterp_spec (x : Fr) :
+    -- The claim is for every list `L` of entries (shift, values, scalar), start sum and result.
     ∀ (L : List (Fr × CosetEvals × Fr)) (init acc : PolynomialCoeff),
+      -- The start sum has `FIELD_ELEMENTS_PER_CELL` coefficients, which is 64.
       init.size = FIELD_ELEMENTS_PER_CELL →
+      -- The fold that adds each scaled interpolation of `L` to the start sum returns `acc`.
       L.foldlM (fun sumInterp (e : Fr × CosetEvals × Fr) => do
+          -- The fold interpolates the values of the entry on the coset of its shift.
           let interp ← interpolateCosetEvals e.1 e.2.1
+          -- The fold multiplies that interpolation by the scalar of the entry.
           let scaled ← multiplyPolynomialcoeff #[e.2.2] interp
           pure (addPolynomialcoeff sumInterp scaled)) init = .ok acc →
+      -- The result `acc` keeps `FIELD_ELEMENTS_PER_CELL` coefficients.
       acc.size = FIELD_ELEMENTS_PER_CELL ∧
+        -- Each entry of `L` has `FIELD_ELEMENTS_PER_CELL` values.
         (∀ e ∈ L, e.2.1.size = FIELD_ELEMENTS_PER_CELL) ∧
+        -- At `x`, the result is the start sum plus each scalar times its interpolation's value.
         evalPolyAt acc x =
           evalPolyAt init x + (L.map fun e => e.2.2 * interpolationValue x e.1 e.2.1).sum
   | [], init, acc, hinit, h => by

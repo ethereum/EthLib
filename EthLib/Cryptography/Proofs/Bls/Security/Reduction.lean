@@ -278,26 +278,38 @@ theorem mem_support_hash_on
   · exact ⟨[e], by rw [hget, h]⟩
 
 omit [DecidableEq M] [SampleableType F] in
-/-- Queries that each act as one hash call answer a list with each item's scalar times `g2`.
-
-The scalars are those of the final table, which holds every item.
-
-Over the list, the table only grows, the rest of the state is kept, and each item adds one call. -/
+/-- Queries that each act as one hash call answer a list with each item's scalar times `g2`. -/
 theorem mem_support_mapM_hash {ι : Type} {spec : OracleSpec ι} {S α β γ : Type}
     [DecidableEq α]
+    -- The value `impl` implements the queries on states of type `S`.
     (impl : QueryImpl spec (StateT S ProbComp))
+    -- Each item `k` has the query `mkQuery k` and hash input `keyOf k`; `g2` is a generator.
     (mkQuery : γ → OracleComp spec G₂) (keyOf : γ → α) (g₂ : G₂)
+    -- The function `get` reads the hash part of the state, and `other` reads the rest.
     (get : S → State F α) (other : S → β)
+    -- Each query acts as one hash call of the input of its item, as follows.
     (hstep : ∀ k st w, w ∈ support ((simulateQ impl (mkQuery k)).run st) →
+      -- The final table holds the input with a scalar `s`, and the answer is `s • g2`.
       (∃ i s, lookup (keyOf k) (get w.2).table = some (i, s) ∧ w.1 = s • g₂) ∧
+        -- The table only grows.
         (∃ r, (get w.2).table = (get st).table ++ r) ∧
-        other w.2 = other st ∧ (get w.2).calls = (get st).calls + 1) :
+        -- The rest of the state is kept.
+        other w.2 = other st ∧
+        -- The call count goes up by one.
+        (get w.2).calls = (get st).calls + 1) :
+    -- The claim is for every list `l` of items, start state `st` and outcome `p` of its queries.
     ∀ (l : List γ) (st : S) (p : List G₂ × S),
       p ∈ support ((simulateQ impl (l.mapM mkQuery)).run st) →
+      -- The answers are the scalars of the inputs in the final table, times `g2`.
       p.1 = l.map (fun k => scalarLookup (keyOf k) (get p.2).table • g₂) ∧
+        -- The final table holds the input of every item of `l`.
         (∀ k ∈ l, ∃ i s, lookup (keyOf k) (get p.2).table = some (i, s)) ∧
+        -- The table only grows.
         (∃ r, (get p.2).table = (get st).table ++ r) ∧
-        other p.2 = other st ∧ (get p.2).calls = (get st).calls + l.length
+        -- The rest of the state is kept.
+        other p.2 = other st ∧
+        -- The call count goes up by the length of `l`.
+        (get p.2).calls = (get st).calls + l.length
   | [], st, p, hp => by
     simp at hp
     subst hp
@@ -588,15 +600,18 @@ theorem State.map_view_hash (g₂ : G₂) (x : M) (st : State F M) :
 theorem State.viewHash_comm
     -- A generator `g2`, two inputs, and a map from inputs to scalars with its count of calls.
     (g₂ : G₂) (x y : M) (v : (M → Option F) × ℕ) :
-    -- Hashing `x` then `y` returns both answers and the final map with its count.
+    -- The first program hashes `x` then `y`, and returns both answers and the final map and count.
     (do
       let p ← State.viewHash g₂ x v
       let q ← State.viewHash g₂ y p.2
       pure ((p.1, q.1), q.2)) =ᵈ
-    -- That law equals the law of hashing `y` then `x`, with the answers in the same order.
+    -- Its law equals the law of the second program, which hashes in the other order.
     (do
+      -- The second program hashes `y` first.
       let q ← State.viewHash g₂ y v
+      -- The second program then hashes `x` on the map after `y`.
       let p ← State.viewHash g₂ x q.2
+      -- The second program returns the answer for `x`, then for `y`, and the final map and count.
       pure ((p.1, q.1), p.2)) := by
   obtain ⟨m, c⟩ := v
   by_cases hxy : x = y

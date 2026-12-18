@@ -29,8 +29,9 @@ private theorem of_mem_support_outsideImpl_keyOnlyRunQ
     -- The scheme, the forger, the key `X` and a starting state `s`.
     (scheme : Scheme F G A M)
     (adversary : KeyOnlyAdversary F G A M) (X : G) (s : OutsideState A)
-    -- An outcome `r` of the run of the forger and its check, from `s`.
+    -- The value `r` is an outcome: a forgery, the result of its check, and a state.
     {r : ((M × F × F) × Bool) × OutsideState A}
+    -- The outcome `r` is possible for the run of the forger and its check, from `s`.
     (hr : r ∈ support ((simulateQ outsideImpl (keyOnlyRunQ scheme adversary X)).run s)) :
     -- The forger alone, from `s`, can end with a forgery `w` and a state `s₁`.
     ∃ w s₁, (w, s₁) ∈ support ((simulateQ outsideImpl (adversary.main X)).run s) ∧

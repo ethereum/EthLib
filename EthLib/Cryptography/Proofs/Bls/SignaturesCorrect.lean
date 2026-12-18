@@ -265,8 +265,9 @@ private theorem foldlM_aggregate
     {α : Type} (pt : α → G2) (sc : α → Fr)
     -- The point of each item represents its scalar.
     (hpt : ∀ x, G2.Represents (pt x) (sc x))
-    -- A list of items, and an accumulator that represents `a`.
+    -- The list `l` holds the items, and the accumulator `acc` and the scalar `a` are given.
     (l : List α) {acc : G2} {a : Fr}
+    -- The accumulator `acc` represents `a`.
     (hacc : G2.Represents acc a) :
     -- Decoding the signature of each point and adding it to `acc` succeeds with a point `R`.
     ∃ R, (l.map fun x => pointToSignature (pt x)).foldlM

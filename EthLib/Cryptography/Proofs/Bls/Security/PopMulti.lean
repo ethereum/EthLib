@@ -340,14 +340,16 @@ private theorem run_viewImpl_query_comm
     (g₂ : G₂) (a : Fin n → F) (x y : G₁) {β : Type}
     -- A continuation `k` on the two hashes, and a state `s` with the key table as a map.
     (k : G₂ → G₂ → OracleComp (MultiSpec n M G₁ G₂) β) (s : ViewState n F G₁ M) :
-    -- Hashing `x`, then `y`, then running `k` from `s`.
+    -- The first run, from `s`, hashes `x`, then `y`, then runs `k` on the two hashes.
     (simulateQ (viewImpl g₂ a) (do
       let p ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
       let q ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr y))
       k p q)).run s =ᵈ
-    -- It has the law of hashing `y`, then `x`, then running `k`.
+    -- It has the law of the second run, from `s`, in the other order.
     (simulateQ (viewImpl g₂ a) (do
+      -- This run hashes `y` first.
       let q ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr y))
+      -- This run then hashes `x`, and runs `k` on the hash of `x`, then that of `y`.
       let p ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
       k p q)).run s := by
   simp only [simulateQ_bind, StateT.run_bind, run_viewImpl_keyQuery, bind_map_left]
@@ -365,15 +367,19 @@ private theorem run_viewImpl_mapM_query_comm
     -- For every list `pre` of indices, continuation `k` and state `s`, it holds.
     ∀ (pre : List ι) (k : List G₂ → G₂ → OracleComp (MultiSpec n M G₁ G₂) β)
       (s : ViewState n F G₁ M),
-    -- Hashing each `y j` of `pre`, scaled by `c j`, then `x`, then running `k`.
+    -- The first run, from `s`, hashes the keys of `pre`, then `x`, then runs `k`.
     (simulateQ (viewImpl g₂ a) (do
+      -- This run hashes each `y j` of `pre` in order and scales the hash by `c j`.
       let hs ← pre.mapM fun j =>
         (fun z : G₂ => c j • z) <$> query (spec := MultiSpec n M G₁ G₂) (.inr (.inr (y j)))
+      -- This run then hashes `x`, and runs `k` on the scaled hashes and the hash of `x`.
       let h ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
       k hs h)).run s =ᵈ
-    -- It has the law of hashing `x` first, then the keys of `pre`.
+    -- It has the law of the second run, from `s`, that hashes `x` first.
     (simulateQ (viewImpl g₂ a) (do
+      -- This run hashes `x` first.
       let h ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
+      -- This run then hashes each `y j` of `pre` in order, scales it by `c j`, and runs `k`.
       let hs ← pre.mapM fun j =>
         (fun z : G₂ => c j • z) <$> query (spec := MultiSpec n M G₁ G₂) (.inr (.inr (y j)))
       k hs h)).run s

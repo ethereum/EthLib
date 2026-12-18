@@ -224,8 +224,10 @@ theorem toPoint_getElem!_fftG1
     (hω : IsPrimitiveRoot ω (2 ^ k))
     -- The points and the roots.
     (vals : Array G1) (roots : Array Fr)
-    -- There are `2^k` points and `2^k` roots.
-    (hn : vals.size = 2 ^ k) (hrs : roots.size = 2 ^ k)
+    -- There are `2^k` points.
+    (hn : vals.size = 2 ^ k)
+    -- There are `2^k` roots.
+    (hrs : roots.size = 2 ^ k)
     -- The roots are `roots[i] = ω^i`.
     (hroots : ∀ i, i < 2 ^ k → roots[i]! = ω ^ i)
     -- Every point is valid.

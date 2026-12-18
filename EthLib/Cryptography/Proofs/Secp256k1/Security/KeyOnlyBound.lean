@@ -32,10 +32,14 @@ theorem keyOnlyAdvantage_le_add_forkIndex
     {scheme : Scheme F G A M} {inImage : A → Bool}
     -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
-    -- The base point is nonzero, and `2` is nonzero in the scalars.
-    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    -- The encoding is semi-injective, and opposite points share their encoding.
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
     -- The key-only forger, and its query bound `q`.
     (adversary : KeyOnlyAdversary F G A M) {q : ℕ}
     -- On every key, it asks for `Π` or its inverse at most `q` times.
@@ -47,8 +51,9 @@ theorem keyOnlyAdvantage_le_add_forkIndex
         -- The advantage of the inverse solver of the discrete logarithm.
         Pr{let b ← (DiffieHellman.dlogExperiment scheme.g
           (inverseSolver scheme inImage adversary))}[b = true] +
-        -- The chance that the run has a fork index, with the key drawn uniformly.
+        -- The chance that the run has a fork index, with the key `x` drawn uniformly.
         Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+           -- The forger runs with the outside oracle on the key `x g`.
            let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
           (forkIndex scheme (x • scheme.g) q tr).isSome] := by
   have h1 := keyOnlyAdvantage_le_indep scheme adversary hq
@@ -129,10 +134,14 @@ theorem keyOnlyAdvantage_le
     {scheme : Scheme F G A M} {inImage : A → Bool}
     -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
-    -- The base point is nonzero, and `2` is nonzero in the scalars.
-    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    -- The encoding is semi-injective, and opposite points share their encoding.
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
     -- The key-only forger, and its query bound `q`.
     (adversary : KeyOnlyAdversary F G A M) {q : ℕ}
     -- On every key, it asks for `Π` or its inverse at most `q` times.

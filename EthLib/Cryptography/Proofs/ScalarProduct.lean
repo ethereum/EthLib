@@ -132,11 +132,17 @@ include hd
 
 /-- The steps from `acc` give `2^n acc`, plus the digits read so far times `p` and `q`. -/
 private theorem jointSteps_spec
-    -- The point `p` and its negation `np` are valid.
-    {p np q nq : α} (hp : valid p) (hnp : valid np)
+    -- The point `p` is valid.
+    {p np q nq : α} (hp : valid p)
+    -- The point `np` is valid.
+    (hnp : valid np)
+    -- The point `np` is the negation of `p`.
     (hneg : toPoint np = -toPoint p)
-    -- The point `q` and its negation `nq` are valid.
-    (hq : valid q) (hnq : valid nq)
+    -- The point `q` is valid.
+    (hq : valid q)
+    -- The point `nq` is valid.
+    (hnq : valid nq)
+    -- The point `nq` is the negation of `q`.
     (hnegq : toPoint nq = -toPoint q)
     -- The numbers whose bits give the digits, the count `n` of steps, and a valid accumulator.
     (k h l h' n : Nat) {acc : α} (hacc : valid acc) :

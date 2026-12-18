@@ -42,8 +42,12 @@ theorem isQueryBoundP_simulateQ_run_of_weighted_step
     [DecidablePred r] {q : ι' → Prop} [DecidablePred q]
     -- The simulation, and the program.
     {impl : QueryImpl spec (StateT σ (OracleComp spec'))} {oa : OracleComp spec α}
-    -- The program makes at most `n` queries of the first kind and `k` of the second.
-    {n k w : ℕ} (hp : IsQueryBoundP oa p n) (hr : IsQueryBoundP oa r k)
+    -- The numbers `n` and `k` are the two query bounds, and `w` is the weight.
+    {n k w : ℕ}
+    -- The program makes at most `n` queries of the first kind.
+    (hp : IsQueryBoundP oa p n)
+    -- The program makes at most `k` queries of the second kind.
+    (hr : IsQueryBoundP oa r k)
     -- A query costs at most 1 if of the first kind, plus `w` if of the second, and 0 otherwise.
     (hstep : ∀ t s, IsQueryBoundP ((impl t).run s) q
       ((if p t then 1 else 0) + (if r t then w else 0)))
