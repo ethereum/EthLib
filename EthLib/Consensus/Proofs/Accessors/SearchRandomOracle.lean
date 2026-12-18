@@ -235,9 +235,9 @@ theorem prEvent_querySearch_fails_le (preset : Preset) (fork : Base.Fork)
     (fits : DrawFits preset fork)
     -- The cap must be positive.
     (positive : 0 < drawCap preset fork)
-    -- The bound holds for every order, so the shuffle that gives the order is not modelled.
+    -- The candidates, their balances and their order are any, so the shuffle is not modelled.
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
-    -- The seed, candidates, balances and order are fixed before the draws are answered.
+    -- The seed, the member count `size` and the cache are given; all are fixed before the draws.
     (seed : Bytes32) (size : Nat) (cache : (ByteArray →ₒ Bytes32).QueryCache)
     -- There must be at least one candidate.
     (nonempty : 0 < indices.size)

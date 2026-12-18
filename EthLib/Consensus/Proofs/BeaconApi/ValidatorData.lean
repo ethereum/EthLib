@@ -326,7 +326,7 @@ theorem produceAttestationData_internal_iff {config : Config} {store : Store pre
                 ((headState.slot < slot ∧
                     -- The step of the empty slots up to the requested slot fails.
                     ∃ fault, processSlots config .bls headState slot = .error fault) ∨
-                  -- Or the head state, taken up to the requested slot, is the state `state`.
+                  -- Or the head state, taken to the requested slot, not before its own, is `state`.
                   ∃ state, stateAtSlot config headState slot = .ok state ∧
                     -- The last step, which takes the root of the target from `state`, fails.
                     ∃ fault, getEpochBoundaryBlockRoot state head.root = .error fault))) := by
@@ -781,7 +781,7 @@ theorem aggregateAttestation_error_iff_of_electra {state : BeaconState preset fo
           isNodeExecutionOptimistic config optimistic (attestationNode fork first.data) = false ∧
             -- The code is 400, for a committee index out of range.
             code = 400 ∧
-            -- The index is at least the most committees a slot can have, not those of its epoch.
+            -- The index is at least the most committees a slot can have, whatever its epoch has.
             preset.MAX_COMMITTEES_PER_SLOT ≤ committeeIndex) := by
   unfold aggregateAttestation
   have notBefore : ¬ fork < .pectra := fun h => Nat.not_le_of_lt h electra
@@ -982,7 +982,7 @@ theorem aggregateAttestation_internal_iff_faults_of_electra {state : BeaconState
 
 /-- From Altair, a contribution sets the bit of a seat exactly when its member sent a message. -/
 theorem produceSyncCommitteeContribution_bits
-    -- The state, the optimistic store, the messages and the request.
+    -- The state, the optimistic store, the messages and the request are any.
     {state : BeaconState preset fork}
     -- The fork is Altair or later.
     {altair : .altair ≤ fork} {optimistic : OptimisticStore preset fork}
@@ -1273,7 +1273,7 @@ theorem produceSyncCommitteeContribution_internal_iff {state : BeaconState prese
       slot = state.slot ∧ subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT ∧
         -- The block of the root is verified, not optimistic.
         isExecutionOptimistic config optimistic root = false ∧
-        -- The state holds no sync committee of the slot, only at the largest 64-bit slot.
+        -- The state holds no sync committee of the slot, possible only if the next slot overflows.
         (syncCommitteeAtSlot state altair slot = none ∨
           -- Or the state holds the sync committee `committee` of the slot.
           ∃ committee, syncCommitteeAtSlot state altair slot = some committee ∧

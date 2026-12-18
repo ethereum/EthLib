@@ -126,7 +126,7 @@ theorem bootstrapFor_ok_of_reachable
   refine ⟨bootstrap, ?_⟩
   simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]
 
-/-- A reachable store refuses a root that it holds exactly when its block is of another fork. -/
+/-- A reachable store answers a held root with code 404 exactly when its block has another fork. -/
 theorem bootstrapFor_error_iff_of_reachable
     -- The sizes of the preset that the block and the state hold are nonzero.
     [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
@@ -156,7 +156,7 @@ theorem bootstrapFor_error_iff_of_reachable
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot) :
     -- The store answers the root with the error with code 404 that names it.
     bootstrapFor config store root = .error (noBootstrap root) ↔
-      -- That holds exactly when the fork schedule gives the slot of the block another fork.
+      -- That holds exactly when the fork schedule gives the block slot a fork other than `fork`.
       config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) ≠ fork := by
   constructor
   · intro refused scheduled

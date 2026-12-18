@@ -412,7 +412,7 @@ theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
     ∃ chainHead ∈ heads, chainHead.root = head.root ∧
       -- Its status is the one that the API names for the head.
       chainHead.payloadStatus = viewStatus store config head := by
-  -- Otherwise the head can be the empty node of a block before Gloas that a block builds on full.
+  -- Without one of the three cases, the head can be an empty node that a full block builds on.
   obtain ⟨nodes, children, tree, childrenOk, leaf⟩ := Store.getHead_leaf found
   have nonempty : nodes ≠ [] := fun nil => viable (nil ▸ tree)
   -- The head is one of the viable nodes.

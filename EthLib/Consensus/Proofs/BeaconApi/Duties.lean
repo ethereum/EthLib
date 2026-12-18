@@ -212,7 +212,7 @@ theorem ptcDuties_epoch_bound {config : Config} {state : BeaconState preset fork
 
 /-- From Gloas, the PTC duties of a request, against the current epoch of the state. -/
 theorem ptcDuties_eq {config : Config} {state : BeaconState preset fork}
-    -- The fork is Gloas or later; the epoch and the requested indices are given.
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex} :
     -- The PTC duties of the request are the answer below.
     ptcDuties config state gloas epoch indices =
@@ -229,13 +229,13 @@ theorem ptcDuties_eq {config : Config} {state : BeaconState preset fork}
             epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat then
         -- The requested indices must be distinct.
         if indices.Nodup then
-          -- The duties of the validators in a PTC, in request order; a failing index ends it.
+          -- It lists the PTC duties of the requested validators in order; a failing index ends it.
           (·.filterMap id) <$> indices.mapM (ptcDuty config state gloas epoch)
         -- For an epoch in that range, a repeated index gets code 400 too.
         else .error { code := 400, message := "Repeated validator index" }
       -- Any other epoch gets the error of an invalid epoch, code 400.
       else .error (invalidEpoch epoch) := by
-  -- In that window, the mixes hold the seed when they outlast the lookahead by over two epochs.
+  -- Near the current epoch, the mixes keep the seed if they outlast the lookahead by over 2 epochs.
   unfold ptcDuties checkDutyEpoch
   by_cases empty : indices = []
   · simp [empty, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
@@ -1338,9 +1338,9 @@ private theorem dutiesResponse_proposer_lag_exists {config : Config}
     -- For some lag, the answer reads the duties of the epoch, then the root at that lag.
     ∃ lag, dutiesResponse config state kind epoch indices genesisRoot =
         (do
-          -- The proposer duties of the epoch.
+          -- It reads the proposer duties of the epoch.
           let duties ← proposerDuties state epoch
-          -- The dependent root at that lag, and the duties as JSON.
+          -- It returns the dependent root at that lag and the duties as JSON.
           return { dependentRoot := some (← dependentRoot state lag epoch genesisRoot),
                    data := .arr (duties.map ProposerDuty.toJson).toArray }) ∧
       -- The proposers of the epoch are the entries of the lookahead at the slots of that epoch.
@@ -1479,7 +1479,7 @@ theorem dutiesResponse_proposer_internal_iff {config : Config} {state : BeaconSt
 theorem dutiesResponse_proposer_error {config : Config}
     {state : BeaconState preset fork} {kind : DutyKind} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot : Root} {error : ErrorMessage}
-    -- It needs a fork from Fulu, where the answers read the proposers from the lookahead.
+    -- It needs a fork from Fulu, where the lookahead names proposers even with no active validator.
     (fulu : .fusaka ≤ fork)
     -- It needs one of the two proposer answers.
     (version : kind = .proposerV1 ∨ kind = .proposerV2)
@@ -1494,7 +1494,6 @@ theorem dutiesResponse_proposer_error {config : Config}
     (failed : dutiesResponse config state kind epoch indices genesisRoot = .error error) :
     -- The error is that of an invalid epoch.
     error = invalidEpoch epoch := by
-  -- It holds even with no active validator, unlike an answer before Fulu.
   by_cases served : kind = .proposerV1 ∧ epoch = getCurrentEpoch state ∨
       kind = .proposerV2 ∧ (getCurrentEpoch state).toNat ≤ epoch.toNat ∧
         epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat

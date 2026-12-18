@@ -340,7 +340,7 @@ theorem prEvent_queryDraws_of_before_pectra (preset : Preset) (fork : Base.Fork)
     (balances : ∀ i < n, (balance i).toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat)
     -- The product `M * (2^8 - 1)` is less than `2^64`.
     (fits : preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64) (outcome : Nat → Bool) :
-    -- Run on the random oracle from that cache, the chance that each draw `i` gives `outcome i`.
+    -- On the random oracle from that cache, it is the chance that every draw `i` gives `outcome i`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryDraws preset fork seed balance n)).run' cache}[
         z = (List.range n).map fun i => .ok (outcome i)] =
@@ -372,7 +372,7 @@ theorem prEvent_queryDraws_of_pectra (preset : Preset) (fork : Base.Fork)
     -- The product `M * (2^16 - 1)` is less than `2^64`.
     (fits : preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64)
     (outcome : Nat → Bool) :
-    -- Run on the random oracle from that cache, the chance that each draw `i` gives `outcome i`.
+    -- On the random oracle from that cache, it is the chance that every draw `i` gives `outcome i`.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryDraws preset fork seed balance n)).run' cache}[
         z = (List.range n).map fun i => .ok (outcome i)] =

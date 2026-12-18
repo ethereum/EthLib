@@ -845,9 +845,9 @@ theorem foldlM_ok_pointwise {γ κ : Type} {g : β → α → Except ε β} (P :
     ∀ {xs : List α}, (xs.map key).Nodup →
     -- Each successful step from a state with the invariant `P` keeps the invariant.
     (∀ x ∈ xs, ∀ b b', P b → g b x = .ok b' → P b') →
-    -- Such a step whose input has another key than `k` keeps the view.
+    -- A successful step from a state with `P` on an input of a key other than `k` keeps the view.
     (∀ x ∈ xs, ∀ b b', P b → g b x = .ok b' → key x ≠ k → view b' = view b) →
-    -- Such a step whose input has the key `k` applies `H` of that input to the view.
+    -- A successful step from a state with `P` on an input `x` of key `k` applies `H x` to the view.
     (∀ x ∈ xs, ∀ b b', P b → g b x = .ok b' → key x = k → view b' = H x (view b)) →
     -- The start holds the invariant.
     ∀ {b b' : β}, P b →

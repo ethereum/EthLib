@@ -54,8 +54,7 @@ private theorem forkChoiceResponse_exists_ok_of_nodes
   obtain ⟨views, viewsOk⟩ := views
   simp [forkChoiceResponse, viewsOk, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- Before Gloas, a forward store with its justified state never answers the fork choice with 500.
--/
+/-- Before Gloas, a forward store with its justified state gives the fork choice no code 500. -/
 theorem forkChoiceResponse_exists_ok
     -- The store is before Gloas.
     (before : fork < .glamsterdam)

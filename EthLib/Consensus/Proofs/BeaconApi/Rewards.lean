@@ -726,7 +726,7 @@ private theorem attesterInclusionRewards_getD
           getBaseReward state total index = .ok base ∧
           -- The delay of its earliest inclusion is nonzero.
           earliest.inclusionDelay ≠ 0 ∧
-          -- Its part is its base reward less the proposer share, divided by that delay.
+          -- Its part is the base reward less the proposer share, over that delay, rounded down.
           (parts.getD index.toNat 0).toNat =
             (base.toNat - base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) /
               earliest.inclusionDelay.toNat) := by
