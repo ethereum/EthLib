@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the preservation proofs of the slashings share one walk for each fork-specific penalty step and one for the fold ([#6782](https://github.com/ethereum/EthLib/pull/6782), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
-  `applySlashingPenalty_rel` and `applySlashingPenaltyElectra_rel` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) show that a penalty step keeps a reflexive relation that each successful `decreaseBalance` keeps.
+  `applySlashingPenalty_rel` and `applySlashingPenaltyElectra_rel` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) show that a penalty step keeps every reflexive relation that each successful `decreaseBalance` keeps.
   `processSlashings_rel` (new, same file) shows the same for the slashings, when the relation is also transitive.
   The proofs in `EpochUpdates.lean`, `Invariants.lean`, `BalanceNotRaised.lean`, `Committees.lean`, `SyncCommitteeProvenance.lean` and `PartialWithdrawalQueue.lean` read them.
   They replace thirteen walks of a penalty step and seven walks of the fold.

@@ -978,9 +978,7 @@ theorem sameSizes_processRegistryUpdates {config : Config}
   exact foldlM_ok_invariant (SameSizes state)
     (fun _ _ _ sizes step => sizes.trans (sameSizes_activateValidator step)) first activated
 
-/-- A penalty step used before Electra keeps any reflexive relation that a balance decrease keeps.
-
-The step lowers one balance, or it returns its state. -/
+/-- Before Electra, a penalty step keeps any reflexive relation that a balance decrease keeps. -/
 theorem applySlashingPenalty_rel
     -- The binder `R` is a relation between two states.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
@@ -996,9 +994,11 @@ theorem applySlashingPenalty_rel
     R state after := by
   simp only [applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
+  -- The step lowers one balance, or it returns the state unchanged.
   split at computed
   · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     split at computed
+    -- The penalty is due, so the step lowers the balance of the validator.
     · simp only [bind_ok_iff, liftAccessor_ok] at computed
       obtain ⟨_, _, _, _, _, _, lowered⟩ := computed
       exact decrease lowered
@@ -1009,9 +1009,7 @@ theorem applySlashingPenalty_rel
   · cases computed
     exact refl _
 
-/-- From Electra, a penalty step keeps any reflexive relation that a balance decrease keeps.
-
-The step lowers one balance, or it returns its state. -/
+/-- From Electra, a penalty step keeps any reflexive relation that a balance decrease keeps. -/
 theorem applySlashingPenaltyElectra_rel
     -- The binder `R` is a relation between two states.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
@@ -1027,9 +1025,11 @@ theorem applySlashingPenaltyElectra_rel
     R state after := by
   simp only [applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
+  -- The step lowers one balance, or it returns the state unchanged.
   split at computed
   · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     split at computed
+    -- The penalty is due, so the step lowers the balance of the validator.
     · simp only [bind_ok_iff, liftAccessor_ok] at computed
       obtain ⟨_, _, _, _, lowered⟩ := computed
       exact decrease lowered
