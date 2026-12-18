@@ -225,18 +225,21 @@ theorem stateTransition_calls_agree {fork : Fork} {chain : BlockChain}
       -- Take the request contract at index `j`, from 0.
       ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         -- The calls to the request contracts before it run after the withdrawals.
-        ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
+        ((requestContracts fork).take j).foldlM (readRequest env)
+          { body := withdrawn, requestLists := [] } = .ok mid ∧
         -- The call to it, with no data, runs after them and succeeds, with the output `out`.
-        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.body.blockState (requestContracts fork)[j].address .empty =
+          .ok out ∧
         -- Take a block state that agrees with the one of that call on what the list names.
-        ∀ other, BlockState.AgreesOnList output.body.accessListBuilder.build mid.1.blockState other
+        ∀ other,
+          BlockState.AgreesOnList output.body.accessListBuilder.build mid.body.blockState other
           →
           -- The call runs there too and succeeds, with the output `o`.
-          ∃ o, checkedSystemCall env other (requestContracts fork)[j].2 .empty = .ok o ∧
+          ∃ o, checkedSystemCall env other (requestContracts fork)[j].address .empty = .ok o ∧
             -- It returns the same data and error.
             o = { out with postState := o.postState } ∧
             -- It leaves a state that agrees on what the list names.
-            TransactionState.AgreesOnList output.body.accessListBuilder.build mid.1.blockState
+            TransactionState.AgreesOnList output.body.accessListBuilder.build mid.body.blockState
               out.postState o.postState := by
   obtain ⟨hashes, env, output, body, txOutput, withdrawn, hHashes, hEnv, hOutput, hBal,
     ⟨out, mid, out', hOut, hMid, hOut', hCovers, hCovers'⟩, hStart, hTx, -,

@@ -158,12 +158,12 @@ private theorem joinCall_systemCall_hasCodes {env : BlockEnvironment fork} {body
 
 /-- The reads of the request contracts keep the code of each account available. -/
 private theorem readRequests_hasCodes {env : BlockEnvironment fork} {body : BodyState}
-    {result : BodyState × List ByteArray} (available : HasCodes (.ofBlock body.blockState))
-    (h : readRequests env body = .ok result) : HasCodes (.ofBlock result.1.blockState) := by
+    {result : RequestsOutput} (available : HasCodes (.ofBlock body.blockState))
+    (h : readRequests env body = .ok result) : HasCodes (.ofBlock result.body.blockState) := by
   by_cases hp : .pectra ≤ fork
   · rw [readRequests_of_pectra hp] at h
     refine foldlM_ok_invariant
-      (fun st : BodyState × List ByteArray => HasCodes (.ofBlock st.1.blockState)) ?_ available h
+      (fun st : RequestsOutput => HasCodes (.ofBlock st.body.blockState)) ?_ available h
     intro st c st' fit hstep
     obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
     exact joinCall_systemCall_hasCodes fit (checkedSystemCall_ok hout).2.1 hjoin
@@ -191,10 +191,10 @@ private theorem startSystemCalls_hasCodes {env : BlockEnvironment fork} {parentH
 
 /-- The requests of a block keep the code of each account available. -/
 private theorem blockRequests_hasCodes {depositContract : Address} {env : BlockEnvironment fork}
-    {body : BodyState} {logs : List Log} {result : BodyState × List ByteArray}
+    {body : BodyState} {logs : List Log} {result : RequestsOutput}
     (available : HasCodes (.ofBlock body.blockState))
     (h : blockRequests depositContract env body logs = .ok result) :
-    HasCodes (.ofBlock result.1.blockState) := by
+    HasCodes (.ofBlock result.body.blockState) := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
@@ -255,7 +255,7 @@ theorem applyBody_hasCodes {config : ChainConfig} {env : BlockEnvironment fork}
     · rw [run.withdrawnBefore hShapella]
       exact codesTxs
   exact runAsTransaction_hasCodes (fun _ hp => payRewards_hasCodes
-    (blockRequests_hasCodes (result := (run.requested, _)) codesWithdrawn run.requestedOk) hp)
+    (blockRequests_hasCodes (result := ⟨run.requested, _⟩) codesWithdrawn run.requestedOk) hp)
     run.rewardedOk
 
 /-! ## Failures with no missing code -/

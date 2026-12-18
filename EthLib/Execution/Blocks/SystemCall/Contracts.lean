@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.RequestType
 public import EthLib.Execution.Blocks.Requests
 
 /-!
@@ -68,10 +69,10 @@ def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
 
 /-- How a block calls a system contract. -/
 inductive SystemCallKind where
-  /-- Before the transactions, unchecked: the block ignores a failure of the call. -/
-  | start
+  /-- EIP-4788 and EIP-2935: before the transactions, and a failure of the call is ignored. -/
+  | beforeTransactions
   /-- After the withdrawals, checked and with no data: the call returns requests of the type. -/
-  | requests (type : UInt8)
+  | requests (requestType : RequestType)
   deriving DecidableEq
 
 /-- A system contract: its address, the first fork whose blocks call it, and how they call it.
@@ -92,42 +93,42 @@ def BEACON_ROOTS_CONTRACT : SystemContract :=
   { name := "BEACON_ROOTS_ADDRESS"
     address := BEACON_ROOTS_ADDRESS
     since := .dencun
-    kind := .start }
+    kind := .beforeTransactions }
 
 /-- The history storage contract of EIP-2935, from Pectra. -/
 def HISTORY_STORAGE_CONTRACT : SystemContract :=
   { name := "HISTORY_STORAGE_ADDRESS"
     address := HISTORY_STORAGE_ADDRESS
     since := .pectra
-    kind := .start }
+    kind := .beforeTransactions }
 
 /-- The withdrawal request contract of EIP-7002, from Pectra. -/
 def WITHDRAWAL_REQUEST_CONTRACT : SystemContract :=
   { name := "WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS"
     address := WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS
     since := .pectra
-    kind := .requests WITHDRAWAL_REQUEST_TYPE }
+    kind := .requests .withdrawal }
 
 /-- The consolidation request contract of EIP-7251, from Pectra. -/
 def CONSOLIDATION_REQUEST_CONTRACT : SystemContract :=
   { name := "CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS"
     address := CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS
     since := .pectra
-    kind := .requests CONSOLIDATION_REQUEST_TYPE }
+    kind := .requests .consolidation }
 
 /-- The builder deposit contract of EIP-8282, from Glamsterdam. -/
 def BUILDER_DEPOSIT_CONTRACT : SystemContract :=
   { name := "BUILDER_DEPOSIT_CONTRACT_ADDRESS"
     address := BUILDER_DEPOSIT_CONTRACT_ADDRESS
     since := .glamsterdam
-    kind := .requests BUILDER_DEPOSIT_REQUEST_TYPE }
+    kind := .requests .builderDeposit }
 
 /-- The builder exit contract of EIP-8282, from Glamsterdam. -/
 def BUILDER_EXIT_CONTRACT : SystemContract :=
   { name := "BUILDER_EXIT_CONTRACT_ADDRESS"
     address := BUILDER_EXIT_CONTRACT_ADDRESS
     since := .glamsterdam
-    kind := .requests BUILDER_EXIT_REQUEST_TYPE }
+    kind := .requests .builderExit }
 
 /-- Every system contract, in the order in which a block calls them.
 
@@ -146,10 +147,18 @@ def SYSTEM_CONTRACTS : List SystemContract :=
 def systemContracts (fork : Fork) : List SystemContract :=
   SYSTEM_CONTRACTS.filter (·.since ≤ fork)
 
-/-- The type of the requests of a contract, with its address, or none for a call at the start. -/
-def SystemContract.requestContract? (contract : SystemContract) : Option (UInt8 × Address) :=
+/-- A contract that a block reads requests from, with the type of those requests. -/
+structure RequestContract where
+  /-- The type of the requests that the contract returns. -/
+  requestType : RequestType
+  /-- The address of the contract. -/
+  address : Address
+  deriving DecidableEq, Repr
+
+/-- The request contract of a system contract, or none for a call before the transactions. -/
+def SystemContract.requestContract? (contract : SystemContract) : Option RequestContract :=
   match contract.kind with
-  | .start => none
-  | .requests type => some (type, contract.address)
+  | .beforeTransactions => none
+  | .requests requestType => some { requestType, address := contract.address }
 
 end EthLib.Execution.Blocks

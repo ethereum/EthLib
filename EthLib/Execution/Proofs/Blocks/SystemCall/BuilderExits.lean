@@ -93,12 +93,12 @@ def record (read : U256 → U256) (index : U256) : ByteArray :=
   (wordBytes (read slot)).extract 12 32 ++ wordBytes (read (slot + 1)) ++
     (wordBytes (read (slot + 2))).extract 0 16
 
-/-- The contract as a request contract, with the code, the constants and the record of EIP-8282.
+/-- The contract as a queue contract, with the code, the constants and the record of EIP-8282.
 
 Its system call writes the excess of EIP-8282, which reads the input of the call. -/
-def BUILDER_EXIT_REQUEST : RequestContract where
+def BUILDER_EXIT_REQUEST : QueueContract where
   entry := BUILDER_EXIT_CONTRACT
-  type := BUILDER_EXIT_REQUEST_TYPE
+  type := Base.RequestType.builderExit
   code := CODE
   maxPerBlock := MAX_EXIT_REQUESTS_PER_BLOCK
   targetPerBlock := TARGET_EXIT_REQUESTS_PER_BLOCK
@@ -363,7 +363,7 @@ theorem spec_add
   rw [show (26 : Nat) = 0 + 26 from rfl]
   refine builderFeeCode_CODE.spec_input hfork hsize hfits (m := m) (by omega)
     (fun hinh evm h => ?_) fun hinh g ss hg hlogs => ?_
-  · simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT_REQUEST, countedFee, hinh, ite_true]
+  · simp only [QueueContract.pays, paysFee, fee_BUILDER_EXIT_REQUEST, countedFee, hinh, ite_true]
     exact h
   · rw [Nat.zero_add]
     have hF : Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
@@ -376,7 +376,7 @@ theorem spec_add
         decide (Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
           (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
           REQUEST_FEE_UPDATE_FRACTION (by decide) ≤ message.value.toNat) := by
-      simp only [RequestContract.pays, paysFee, fee_BUILDER_EXIT_REQUEST, countedFee, hinh,
+      simp only [QueueContract.pays, paysFee, fee_BUILDER_EXIT_REQUEST, countedFee, hinh,
         ite_false]
     rw [hpays]
     generalize Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE

@@ -91,18 +91,20 @@ theorem startSystemCalls_unfold {fork : Fork}
 
 /-- A call to a request contract with no observer unfolds to the checked call and its requests. -/
 theorem readRequest_unfold {fork : Fork} (env : BlockEnvironment fork)
-    (state : BodyState × List ByteArray) (contract : UInt8 × Address) :
+    (state : RequestsOutput) (contract : RequestContract) :
     readRequest env state contract = (do
-      let out ← checkedSystemCall env state.1.blockState contract.2 .empty
-      let body ← (state.1.joinCall out.postState).mapError .state
-      return (body, state.2 ++ requestList contract.1 out.returnData)) := by
+      let out ← checkedSystemCall env state.body.blockState contract.address .empty
+      let body ← (state.body.joinCall out.postState).mapError .state
+      return { body, requestLists := state.requestLists ++
+        requestList contract.requestType out.returnData }) := by
   rw [readRequest, readRequestWith]
   simp only [liftExcept_except]
   rfl
 
 /-- The calls to the request contracts with no observer unfold to one call per contract. -/
 theorem readRequests_unfold {fork : Fork} (env : BlockEnvironment fork) (body : BodyState) :
-    readRequests env body = (requestContracts fork).foldlM (readRequest env) (body, []) :=
+    readRequests env body =
+      (requestContracts fork).foldlM (readRequest env) { body, requestLists := [] } :=
   rfl
 
 /-- The requests of a block with no observer unfold to the deposits, then the calls. -/
@@ -118,11 +120,11 @@ theorem blockRequests_unfold {fork : Fork}
         -- The deposits come from the logs of the deposit contract.
         let deposits ← (depositRequests depositContract logs).mapError .deposit
         -- Then each request contract is called.
-        let (body, requests) ← readRequests env body
+        let read ← readRequests env body
         -- The list of deposits comes first, then the lists of the calls.
-        return (body, requestList DEPOSIT_REQUEST_TYPE deposits ++ requests)
+        return { read with requestLists := requestList .deposit deposits ++ read.requestLists }
       -- Before Pectra, the body stays and there is no request.
-      else return (body, [])) := by
+      else return { body, requestLists := [] }) := by
   rw [blockRequests, blockRequestsWith]
   simp only [liftExcept_except]
   rfl
@@ -197,7 +199,9 @@ theorem applyBody_unfold {fork : Fork}
           (body.joinCall tx).mapError .state
         else pure body
       -- The requests of the block are read.
-      let (body, requests) ← blockRequests config.depositContractAddress env body output.logs
+      let requestsOutput ← blockRequests config.depositContractAddress env body output.logs
+      let body := requestsOutput.body
+      let requests := requestsOutput.requestLists
       -- The ommers are given by their beneficiaries and numbers.
       let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
       -- The rewards of the block and its ommers are paid.

@@ -150,11 +150,11 @@ theorem startSystemCalls_covers
 
 /-- The call to one request contract extends the builder, which then covers the call. -/
 theorem readRequest_covers {env : BlockEnvironment fork}
-    {state state' : BodyState × List ByteArray} {contract : UInt8 × Address}
+    {state state' : RequestsOutput} {contract : RequestContract}
     (h : readRequest env state contract = .ok state') :
-    state.1.accessListBuilder.Extends state'.1.accessListBuilder ∧ ∃ out,
-      checkedSystemCall env state.1.blockState contract.2 .empty = .ok out ∧
-      state'.1.accessListBuilder.Covers out.postState := by
+    state.body.accessListBuilder.Extends state'.body.accessListBuilder ∧ ∃ out,
+      checkedSystemCall env state.body.blockState contract.address .empty = .ok out ∧
+      state'.body.accessListBuilder.Covers out.postState := by
   obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok h
   obtain ⟨hExt, hCovers⟩ := BodyState.joinCall_covers hJoin
   exact ⟨hExt, out, hOut, hCovers⟩
@@ -163,16 +163,25 @@ theorem readRequest_covers {env : BlockEnvironment fork}
 
 From Pectra, the contract at index `j` runs on the body after the calls before it. -/
 theorem readRequests_covers {env : BlockEnvironment fork} {body body' : BodyState}
-    {requests : List ByteArray} (h : readRequests env body = .ok (body', requests)) :
+    {requests : List ByteArray}
+    -- Reading the requests from `body` gives `body'` and `requests`.
+    (h : readRequests env body = .ok { body := body', requestLists := requests }) :
+    -- The builder of `body'` extends that of `body`.
     body.accessListBuilder.Extends body'.accessListBuilder ∧
+      -- From Pectra, for the contract at each index `j`:
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
-        ((requestContracts fork).take j).foldlM (readRequest env) (body, []) = .ok mid ∧
-        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
+        -- the calls to the contracts before it give `mid`,
+        ((requestContracts fork).take j).foldlM (readRequest env) { body, requestLists := [] } =
+          .ok mid ∧
+        -- its checked call on the body of `mid` gives `out`,
+        checkedSystemCall env mid.body.blockState (requestContracts fork)[j].address .empty =
+          .ok out ∧
+        -- and the builder of `body'` covers the state after that call.
         body'.accessListBuilder.Covers out.postState) := by
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at h
     obtain ⟨hExt, hSteps⟩ := foldlM_ok_steps
-      (fun a b : BodyState × List ByteArray => a.1.accessListBuilder.Extends b.1.accessListBuilder)
+      (fun a b : RequestsOutput => a.body.accessListBuilder.Extends b.body.accessListBuilder)
       (fun _ => Extends.refl _) (fun h h' => h.trans h')
       (fun _ _ _ hStep => (readRequest_covers hStep).1) h
     refine ⟨hExt, fun _ j hj => ?_⟩
@@ -189,23 +198,26 @@ theorem blockRequests_covers
     {depositContract : Address} {env : BlockEnvironment fork}
     {body body' : BodyState} {logs : List Log} {requests : List ByteArray}
     -- The requests of the block are read from `body` and give `body'` and `requests`.
-    (h : blockRequests depositContract env body logs = .ok (body', requests)) :
+    (h : blockRequests depositContract env body logs =
+      .ok { body := body', requestLists := requests }) :
     -- The builder of `body'` keeps every record of the builder of `body`.
     body.accessListBuilder.Extends body'.accessListBuilder ∧
       -- From Pectra, each index `j` of the request contracts has `mid` and `out`, as follows.
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         -- The contracts before index `j` are read in order from `body` and give `mid`.
-        ((requestContracts fork).take j).foldlM (readRequest env) (body, []) = .ok mid ∧
+        ((requestContracts fork).take j).foldlM (readRequest env)
+          { body, requestLists := [] } = .ok mid ∧
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
-        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.body.blockState (requestContracts fork)[j].address .empty =
+          .ok out ∧
         -- The builder of `body'` covers the final state of that call.
         body'.accessListBuilder.Covers out.postState) := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
-  · obtain ⟨_, ⟨mid, read⟩, -, hRead, hResult⟩ := hPectra hp
-    obtain ⟨rfl, -⟩ := Prod.mk.inj hResult
+  · obtain ⟨_, ⟨readBody, readLists⟩, -, hRead, hResult⟩ := hPectra hp
+    obtain ⟨rfl, -⟩ := RequestsOutput.mk.inj hResult
     exact readRequests_covers ((readRequests_of_pectra hp).trans hRead)
-  · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
+  · obtain ⟨rfl, -⟩ := RequestsOutput.mk.inj (hNoPectra hp)
     exact ⟨Extends.refl _, fun h => absurd h hp⟩
 
 /-! ## The body -/
@@ -260,9 +272,11 @@ theorem applyBody_covers
       -- From Pectra, each index `j` of the request contracts has `mid` and `out`, as follows.
       (.pectra ≤ fork → ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         -- The contracts before index `j` are read in order from `withdrawn` and give `mid`.
-        ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
+        ((requestContracts fork).take j).foldlM (readRequest env)
+          { body := withdrawn, requestLists := [] } = .ok mid ∧
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
-        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.body.blockState (requestContracts fork)[j].address .empty =
+          .ok out ∧
         -- The builder of the output covers the final state of that call.
         output.body.accessListBuilder.Covers out.postState) := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
@@ -343,11 +357,11 @@ theorem applyBody_namesAccount_systemContracts {config : ChainConfig}
   obtain ⟨_, _, _, _, -, -, -, hStart, -, -, -, -, hRequests⟩ := applyBody_covers h
   intro contract hContract
   cases hKind : contract.kind with
-  | start =>
+  | beforeTransactions =>
     -- At its start, the block calls the beacon roots and then the history storage contract.
     have hFirst : contract ∈
         [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT].filter (·.since ≤ fork) := by
-      rw [← systemContracts_start]
+      rw [← systemContracts_beforeTransactions]
       exact List.mem_filter.mpr ⟨hContract, by simp [hKind]⟩
     simp only [List.mem_filter, List.mem_cons, List.not_mem_nil, or_false,
       decide_eq_true_eq] at hFirst
@@ -358,9 +372,10 @@ theorem applyBody_namesAccount_systemContracts {config : ChainConfig}
     · obtain ⟨_, _, -, -, -, hSecond⟩ := hStart (Nat.le_trans (by decide) hSince)
       obtain ⟨out, hOut, hCovers⟩ := hSecond hSince
       exact hCovers.build.accountRead _ (mem_accountReads_systemCall hOut)
-  | requests type =>
+  | requests requestType =>
     -- The block reads the requests of the contract, with the type of its kind.
-    have hRequest : (type, contract.address) ∈ requestContracts fork :=
+    have hRequest :
+        ({ requestType, address := contract.address } : RequestContract) ∈ requestContracts fork :=
       List.mem_filterMap.mpr ⟨contract, hContract, by simp [SystemContract.requestContract?, hKind]⟩
     -- Before Pectra the block reads no request.
     have hPectra : .pectra ≤ fork := Nat.le_of_not_lt fun hLt => by
@@ -497,9 +512,11 @@ theorem stateTransition_accessList_covers
       -- It then covers each call to a request contract, at each index `j`.
       ∀ j (hj : j < (requestContracts fork).length), ∃ mid out,
         -- The contracts before index `j` are read in order from `withdrawn` and give `mid`.
-        ((requestContracts fork).take j).foldlM (readRequest env) (withdrawn, []) = .ok mid ∧
+        ((requestContracts fork).take j).foldlM (readRequest env)
+          { body := withdrawn, requestLists := [] } = .ok mid ∧
         -- The checked call to contract `j`, with no data, runs on the block state of `mid`.
-        checkedSystemCall env mid.1.blockState (requestContracts fork)[j].2 .empty = .ok out ∧
+        checkedSystemCall env mid.body.blockState (requestContracts fork)[j].address .empty =
+          .ok out ∧
         -- The list covers the final state of that call.
         output.body.accessListBuilder.build.Covers out.postState := by
   obtain ⟨hashes, output, hHashes, hOutput, hHash⟩ := stateTransition_accessList hFork h

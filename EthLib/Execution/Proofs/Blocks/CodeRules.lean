@@ -395,14 +395,14 @@ private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment 
 /-- The requests of a block carry the codes. -/
 private theorem Carried.blockRequests {pre : State} {depositContract : Address}
     {env : BlockEnvironment fork} {body : BodyState} {logs : List Log}
-    {result : BodyState × List ByteArray} (carried : Carried pre fork body.blockState)
+    {result : RequestsOutput} (carried : Carried pre fork body.blockState)
     (h : blockRequests depositContract env body logs = .ok result) :
-    Carried pre fork result.1.blockState := by
+    Carried pre fork result.body.blockState := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
     exact Base.foldlM_ok_invariant
-      (fun st : BodyState × List ByteArray => Carried pre fork st.1.blockState)
+      (fun st : RequestsOutput => Carried pre fork st.body.blockState)
       (fun _ _ _ fit hstep => by
         obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
         exact fit.systemCall (checkedSystemCall_ok hout).2.1 hjoin)
@@ -440,7 +440,7 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
     · rw [run.withdrawnBefore hShapella]
       exact afterTxs
   exact
-    (afterWithdrawn.blockRequests (result := (run.requested, _)) run.requestedOk).runAsTransaction
+    (afterWithdrawn.blockRequests (result := ⟨run.requested, _⟩) run.requestedOk).runAsTransaction
     (fun _ hp => keeps_payRewards hp) run.rewardedOk
 
 /-! ## The block -/

@@ -29,15 +29,15 @@ theorem size_of_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
   by_cases hp : .pectra ≤ fork
   case neg =>
     -- Before Pectra a body produces no request.
-    have hNone := congrArg Prod.snd ((blockRequests_eq_ok hRequests).1 hp)
+    have hNone := congrArg RequestsOutput.requestLists ((blockRequests_eq_ok hRequests).1 hp)
     simp only at hNone
     simp [hNone] at hr
   obtain ⟨deposits, read, _, hRead, hResult⟩ := (blockRequests_eq_ok hRequests).2 hp
   have hRead' : readRequests env withdrawn = .ok read :=
     (readRequests_of_pectra hp).trans hRead
   -- The deposits come first, then the requests that the contracts give.
-  have hOut := congrArg Prod.snd hResult
-  change output.requests = requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2 at hOut
+  have hOut := congrArg RequestsOutput.requestLists hResult
+  change output.requests = requestList RequestType.deposit deposits ++ read.requestLists at hOut
   rw [hOut] at hr
   rcases List.mem_append.mp hr with hd | hs
   · exact (mem_requestList hd).1

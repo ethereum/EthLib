@@ -126,10 +126,10 @@ def record (read : U256 → U256) (index : U256) : ByteArray :=
 theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
   simp [delegatedAddress, isValidDelegation, CODE, NatCode.size_ofNat, DELEGATION_SIZE]
 
-/-- The contract as a request contract, with the code, the constants and the record of EIP-7002. -/
-def WITHDRAWAL_REQUEST : RequestContract where
+/-- The contract as a queue contract, with the code, the constants and the record of EIP-7002. -/
+def WITHDRAWAL_REQUEST : QueueContract where
   entry := WITHDRAWAL_REQUEST_CONTRACT
-  type := WITHDRAWAL_REQUEST_TYPE
+  type := Base.RequestType.withdrawal
   code := CODE
   maxPerBlock := MAX_WITHDRAWAL_REQUESTS_PER_BLOCK
   targetPerBlock := TARGET_WITHDRAWAL_REQUESTS_PER_BLOCK
@@ -837,7 +837,7 @@ This is the rejection required by [EIP-7002][eip7002].
 
 [eip7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call -/
 theorem blockRequests_ne_ok_of_empty {env : BlockEnvironment fork} {body : BodyState}
-    {depositContract : Address} {logs : List Log} {result : BodyState × List ByteArray}
+    {depositContract : Address} {logs : List Log} {result : RequestsOutput}
     (hfork : .pectra ≤ fork)
     (hcode : (TransactionState.ofBlock body.blockState).getAccountCode
       WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS = .ok .empty) :

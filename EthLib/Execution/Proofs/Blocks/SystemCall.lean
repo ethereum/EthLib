@@ -270,19 +270,29 @@ theorem startSystemCalls_eq_ok {parentHash : Hash32} {body body' : BodyState}
 /-! ## The requests -/
 
 /-- Reading a request contract with empty code rejects the block before joining any state. -/
-theorem readRequest_of_empty {state : BodyState × List ByteArray} {contract : UInt8 × Address}
-    (hcode : (TransactionState.ofBlock state.1.blockState).getAccountCode contract.2 = .ok .empty) :
-    readRequest env state contract = .error (.systemContractEmpty contract.2) := by
+theorem readRequest_of_empty {soFar : RequestsOutput} {requestContract : RequestContract}
+    (hcode : (TransactionState.ofBlock soFar.body.blockState).getAccountCode
+      requestContract.address = .ok .empty) :
+    readRequest env soFar requestContract =
+      .error (.systemContractEmpty requestContract.address) := by
   simp [readRequest_unfold, checkedSystemCall_of_size_eq_zero hcode rfl, bind, Except.bind]
 
 /-- The call to one request contract must succeed on the body so far, and then joins it.
 
 Its requests follow those read so far. -/
-theorem readRequest_eq_ok {state state' : BodyState × List ByteArray}
-    {contract : UInt8 × Address} (h : readRequest env state contract = .ok state') :
-    ∃ out, checkedSystemCall env state.1.blockState contract.2 .empty = .ok out ∧
-      state.1.joinCall out.postState = .ok state'.1 ∧
-      state'.2 = state.2 ++ requestList contract.1 out.returnData := by
+theorem readRequest_eq_ok {soFar next : RequestsOutput} {requestContract : RequestContract}
+    -- Reading the requests of the contract after `soFar` gives `next`.
+    (h : readRequest env soFar requestContract = .ok next) :
+    -- Some output of the call to the contract satisfies the three parts below.
+    ∃ callOutput,
+      -- The checked call to the contract, on the body so far, succeeds.
+      checkedSystemCall env soFar.body.blockState requestContract.address .empty =
+        .ok callOutput ∧
+      -- Its state joins the body, which gives the body of `next`.
+      soFar.body.joinCall callOutput.postState = .ok next.body ∧
+      -- Its requests follow those read so far.
+      next.requestLists =
+        soFar.requestLists ++ requestList requestContract.requestType callOutput.returnData := by
   rw [readRequest_unfold] at h
   obtain ⟨out, hOut, h⟩ := bind_ok_iff.mp h
   obtain ⟨body, hBody, h⟩ := bind_ok_iff.mp h
@@ -290,8 +300,9 @@ theorem readRequest_eq_ok {state state' : BodyState × List ByteArray}
   exact ⟨out, hOut, mapError_ok_iff.mp hBody, rfl⟩
 
 /-- A list made by `requestList` holds its type byte first, then at least one byte. -/
-theorem mem_requestList {type : UInt8} {r : ByteArray} (h : r ∈ requestList type data) :
-    1 < r.size ∧ r.data[0]? = some type := by
+theorem mem_requestList {requestType : RequestType} {r : ByteArray}
+    (h : r ∈ requestList requestType data) :
+    1 < r.size ∧ r.data[0]? = some requestType.toByte := by
   unfold requestList at h
   split at h
   · simp at h
@@ -300,16 +311,16 @@ theorem mem_requestList {type : UInt8} {r : ByteArray} (h : r ∈ requestList ty
     subst h
     refine ⟨?_, ?_⟩
     · simp only [ByteArray.size_append]
-      have : (⟨#[type]⟩ : ByteArray).size = 1 := rfl
+      have : (ByteArray.mk #[requestType.toByte] : ByteArray).size = 1 := rfl
       omega
     · rfl
 
 /-- The requests that a fold over request contracts adds come in the order of the contracts. -/
-theorem foldlM_requests {contracts : List (UInt8 × Address)} {start : BodyState × List ByteArray}
-    {result : BodyState × List ByteArray}
+theorem foldlM_requests {contracts : List RequestContract}
+    {start result : RequestsOutput}
     (h : contracts.foldlM (readRequest env) start = .ok result) :
-    ∃ added, result.2 = start.2 ++ added ∧ (∀ r ∈ added, 1 < r.size) ∧
-      (added.map (·.data[0]?)).Sublist ((contracts.map Prod.fst).map some) := by
+    ∃ added, result.requestLists = start.requestLists ++ added ∧ (∀ r ∈ added, 1 < r.size) ∧
+      (added.map (·.data[0]?)).Sublist ((contracts.map (·.requestType.toByte)).map some) := by
   induction contracts generalizing start with
   | nil =>
     simp only [List.foldlM_nil] at h
@@ -320,7 +331,8 @@ theorem foldlM_requests {contracts : List (UInt8 × Address)} {start : BodyState
     obtain ⟨next, hNext, hRest⟩ := bind_ok_iff.mp h
     obtain ⟨out, -, -, hNext⟩ := readRequest_eq_ok hNext
     obtain ⟨added, hAdded, hSize, hSub⟩ := ih hRest
-    refine ⟨requestList contract.1 out.returnData ++ added, by simp [hAdded, hNext], ?_, ?_⟩
+    refine ⟨requestList contract.requestType out.returnData ++ added, by simp [hAdded, hNext], ?_,
+      ?_⟩
     · intro r hr
       rcases List.mem_append.mp hr with hr | hr
       · exact (mem_requestList hr).1
@@ -330,15 +342,16 @@ theorem foldlM_requests {contracts : List (UInt8 × Address)} {start : BodyState
       split
       · exact hSub.cons _
       · simp only [List.map_cons, List.map_nil, List.singleton_append]
-        have : (⟨#[contract.1]⟩ ++ out.returnData : ByteArray).data[0]? = some contract.1 := rfl
+        have : (ByteArray.mk #[contract.requestType.toByte] ++ out.returnData).data[0]? =
+            some contract.requestType.toByte := rfl
         rw [this]
         exact hSub.cons_cons _
 
 /-- The contracts that a block calls at its start are the beacon roots and history storage ones.
 
 Each comes from its own fork. -/
-theorem systemContracts_start :
-    (systemContracts fork).filter (·.kind = .start) =
+theorem systemContracts_beforeTransactions :
+    (systemContracts fork).filter (·.kind = .beforeTransactions) =
       [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT].filter (·.since ≤ fork) := by
   cases fork <;> rfl
 
@@ -353,50 +366,53 @@ theorem requestContracts_of_pectra
     -- The request contracts of the fork, each with its request type, are the list below.
     requestContracts fork =
       -- The withdrawal request contract comes first.
-      (WITHDRAWAL_REQUEST_TYPE, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS) ::
+      { requestType := .withdrawal, address := WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS } ::
         -- The consolidation request contract comes second.
-        (CONSOLIDATION_REQUEST_TYPE, CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS) ::
+        { requestType := .consolidation, address := CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS } ::
           -- From Glamsterdam, the builder deposit contract and then the builder exit one follow.
           if .glamsterdam ≤ fork then
-            [(BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_DEPOSIT_CONTRACT_ADDRESS),
-              (BUILDER_EXIT_REQUEST_TYPE, BUILDER_EXIT_CONTRACT_ADDRESS)]
+            [{ requestType := .builderDeposit, address := BUILDER_DEPOSIT_CONTRACT_ADDRESS },
+              { requestType := .builderExit, address := BUILDER_EXIT_CONTRACT_ADDRESS }]
           -- Before Glamsterdam, no other contract follows.
           else [] := by
   cases fork <;> first | rfl | exact absurd h (by decide)
 
 /-- Before Pectra, a block reads no request and its body is unchanged. -/
 theorem readRequests_of_lt_pectra {body : BodyState} (h : fork < .pectra) :
-    readRequests env body = .ok (body, []) := by
+    readRequests env body = .ok { body, requestLists := [] } := by
   rw [readRequests_unfold, requestContracts_of_lt_pectra h]
   rfl
 
 /-- A block calls each of its request contracts in turn, from no request. -/
 theorem readRequests_of_pectra {body : BodyState} (_h : .pectra ≤ fork) :
-    readRequests env body = (requestContracts fork).foldlM (readRequest env) (body, []) := rfl
+    readRequests env body =
+      (requestContracts fork).foldlM (readRequest env) { body, requestLists := [] } := rfl
 
 /-- Empty code at a request contract rejects the requests of a block. -/
-theorem readRequests_of_empty_after {body : BodyState} {pre post : List (UInt8 × Address)}
-    -- A request contract with its type, and a body with the requests read so far.
-    {contract : UInt8 × Address} {mid : BodyState × List ByteArray}
+theorem readRequests_of_empty_after {body : BodyState} {pre post : List RequestContract}
+    -- A request contract, and a body with the requests read so far.
+    {requestContract : RequestContract} {mid : RequestsOutput}
     -- The block calls the contracts `pre`, then the contract, then the contracts `post`.
-    (hsplit : requestContracts fork = pre ++ contract :: post)
+    (hsplit : requestContracts fork = pre ++ requestContract :: post)
     -- The calls to `pre` from the body with no request give `mid`, as an earlier failure would win.
-    (hpre : pre.foldlM (readRequest env) (body, []) = .ok mid)
+    (hpre : pre.foldlM (readRequest env) { body, requestLists := [] } = .ok mid)
     -- The contract has no code in the block after those calls.
-    (hcode : (TransactionState.ofBlock mid.1.blockState).getAccountCode contract.2 = .ok .empty) :
+    (hcode : (TransactionState.ofBlock mid.body.blockState).getAccountCode
+      requestContract.address = .ok .empty) :
     -- Reading the requests of the block fails with the error of empty code at that contract.
-    readRequests env body = .error (.systemContractEmpty contract.2) := by
+    readRequests env body = .error (.systemContractEmpty requestContract.address) := by
   rw [readRequests_unfold, hsplit, List.foldlM_append, hpre]
   simp [List.foldlM_cons, readRequest_of_empty hcode, bind, Except.bind]
 
 /-- The requests of a block have data, and come in the order of their types, each at most once. -/
-theorem readRequests_requests {body : BodyState} {result : BodyState × List ByteArray}
+theorem readRequests_requests {body : BodyState} {result : RequestsOutput}
     -- Reading the requests of the block from the body gives `result`.
     (h : readRequests env body = .ok result) :
     -- Each list holds its type byte and at least one byte of data.
-    (∀ r ∈ result.2, 1 < r.size) ∧
+    (∀ r ∈ result.requestLists, 1 < r.size) ∧
       -- The type bytes keep the contract order: withdrawals 1, consolidations 2, each at most once.
-      (result.2.map (·.data[0]?)).Sublist (((requestContracts fork).map Prod.fst).map some) := by
+      (result.requestLists.map (·.data[0]?)).Sublist
+        (((requestContracts fork).map (·.requestType.toByte)).map some) := by
   -- From Glamsterdam only, by EIP-8282, builder deposits (type 3) then exits (type 4) follow.
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at h
@@ -411,31 +427,33 @@ theorem readRequests_requests {body : BodyState} {result : BodyState × List Byt
 /-- From Pectra up to BPO5, a block reads the withdrawal and consolidation requests only. -/
 theorem requestContracts_types_of_lt_glamsterdam (hpectra : .pectra ≤ fork)
     (h : fork < .glamsterdam) :
-    (requestContracts fork).map Prod.fst =
-      [WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE] := by
+    (requestContracts fork).map (·.requestType) =
+      [RequestType.withdrawal, RequestType.consolidation] := by
   cases fork <;> first | rfl | exact absurd h (by decide) | exact absurd hpectra (by decide)
 
-/-- From Glamsterdam, a block reads the request types 1 to 4, in ascending order. -/
+/-- From Glamsterdam, a block reads the request types with bytes 1 to 4, in ascending order. -/
 theorem requestContracts_types_of_glamsterdam (h : .glamsterdam ≤ fork) :
-    (requestContracts fork).map Prod.fst = [1, 2, 3, 4] := by
+    (requestContracts fork).map (·.requestType) =
+      [RequestType.withdrawal, .consolidation, .builderDeposit, .builderExit] := by
   cases fork <;> first | rfl | exact absurd h (by decide)
 
 /-- The requests of a block, after its transactions and withdrawals. -/
 theorem blockRequests_eq_ok {depositContract : Address} {body : BodyState} {logs : List Log}
     -- A body with a list of requests.
-    {result : BodyState × List ByteArray}
+    {result : RequestsOutput}
     -- The requests of the block, from the body and the logs, give `result`.
     (h : blockRequests depositContract env body logs = .ok result) :
     -- Before Pectra, the body stays as it was and there is no request.
-    (¬.pectra ≤ fork → result = (body, [])) ∧
+    (¬.pectra ≤ fork → result = { body, requestLists := [] }) ∧
       -- From Pectra, some deposit data `deposits` and some read requests `read` exist.
       (.pectra ≤ fork → ∃ deposits read,
         -- The deposits come from the logs of the deposit contract.
         depositRequests depositContract logs = .ok deposits ∧
         -- Each request contract is called in turn, from the body with no request, giving `read`.
-        (requestContracts fork).foldlM (readRequest env) (body, []) = .ok read ∧
+        (requestContracts fork).foldlM (readRequest env) { body, requestLists := [] } = .ok read ∧
         -- The deposits come first, then the requests of the contracts.
-        result = (read.1, requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2)) := by
+        result =
+          { read with requestLists := requestList .deposit deposits ++ read.requestLists }) := by
   rw [blockRequests_unfold] at h
   refine ⟨fun hPectra => ?_, fun hPectra => ?_⟩
   · simp only [hPectra, ↓reduceIte] at h
@@ -450,7 +468,7 @@ theorem blockRequests_eq_ok {depositContract : Address} {body : BodyState} {logs
 
 The error returned may be another one, such as that of the deposits. -/
 theorem blockRequests_ne_ok_of_readRequests_error {depositContract : Address} {body : BodyState}
-    {logs : List Log} {result : BodyState × List ByteArray} {error : BlockError}
+    {logs : List Log} {result : RequestsOutput} {error : BlockError}
     (hfork : .pectra ≤ fork) (hread : readRequests env body = .error error) :
     blockRequests depositContract env body logs ≠ .ok result := by
   intro h

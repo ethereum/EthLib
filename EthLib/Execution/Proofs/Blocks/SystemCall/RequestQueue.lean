@@ -1236,15 +1236,15 @@ open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage)
 open EthLib.Execution.State (TransactionState)
 open EthLib.Base (Fork)
 
-/-- A request contract: a queue of requests that the system call of each block takes from. -/
+/-- A queue contract: a request contract with its code and the constants of its queue. -/
 -- The fields are data.
 --
 -- A result about a block also needs this code at the address, and a proof that it takes requests.
-structure RequestContract where
+structure QueueContract where
   /-- The entry of the contract in the table of system contracts. -/
   entry : SystemContract
   /-- The type of the requests of the contract. -/
-  type : UInt8
+  type : Base.RequestType
   /-- The code at the address of the contract. -/
   code : ByteArray
   /-- The most requests that a block takes from the queue. -/
@@ -1281,12 +1281,13 @@ structure RequestContract where
   after : ByteArray → (U256 → U256) → U256 → U256 :=
     fun _ => afterDequeue maxPerBlock targetPerBlock
 
-namespace RequestContract
+namespace QueueContract
 
-variable (c : RequestContract)
+variable (c : QueueContract)
 
 /-- The contract is a request contract, of its type and at its address. -/
-theorem requestContract? : c.entry.requestContract? = some (c.type, c.entry.address) := by
+theorem requestContract? :
+    c.entry.requestContract? = some { requestType := c.type, address := c.entry.address } := by
   simp [SystemContract.requestContract?, c.kind_eq]
 
 /-- The address of the contract is not a precompile. -/
@@ -1357,7 +1358,7 @@ theorem systemCall_dequeue
       exact hdeq message state substate _ hcaller hstatic (htarget ▸ hacc) (htarget ▸ hread)
         (hgas ▸ hbudget)
 
-end RequestContract
+end QueueContract
 
 end Contract
 

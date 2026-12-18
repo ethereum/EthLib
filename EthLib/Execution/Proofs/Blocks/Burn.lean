@@ -398,19 +398,19 @@ theorem TransactionsBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment f
 
 /-- The request calls in order, with a surviving burn log for each call. -/
 inductive RequestsBurns (env : BlockEnvironment fork) :
-    BodyState × List ByteArray → List (UInt8 × Address) → BodyState × List ByteArray →
+    RequestsOutput → List RequestContract → RequestsOutput →
       BurnLog → Prop
   | nil (body) : RequestsBurns env body [] body .empty
   | cons {before after last contract rest first later out}
       (step : readRequest env before contract = .ok after)
-      (call : checkedSystemCall env before.1.blockState contract.2 .empty = .ok out)
-      (burns : SystemCallBurns env before.1.blockState contract.2 .empty out first)
+      (call : checkedSystemCall env before.body.blockState contract.address .empty = .ok out)
+      (burns : SystemCallBurns env before.body.blockState contract.address .empty out first)
       (tail : RequestsBurns env after rest last later) :
       RequestsBurns env before (contract :: rest) last (.append first later)
 
 /-- Each successful fold over request contracts has a certificate. -/
 private theorem fold_requestsBurns {env : BlockEnvironment fork}
-    {contracts : List (UInt8 × Address)} {before after : BodyState × List ByteArray}
+    {contracts : List RequestContract} {before after : RequestsOutput}
     (h : contracts.foldlM (readRequest env) before = .ok after) :
     ∃ log, RequestsBurns env before contracts after log := by
   induction contracts generalizing before with
@@ -424,10 +424,10 @@ private theorem fold_requestsBurns {env : BlockEnvironment fork}
 
 /-- The certified request calls lose exactly the surviving burns of their messages. -/
 theorem RequestsBurns.supply_eq {env : BlockEnvironment fork}
-    {contracts : List (UInt8 × Address)} {before after : BodyState × List ByteArray}
+    {contracts : List RequestContract} {before after : RequestsOutput}
     {log : BurnLog} (h : RequestsBurns env before contracts after log) :
-    (TransactionState.ofBlock after.1.blockState).supply + log.total =
-      (TransactionState.ofBlock before.1.blockState).supply := by
+    (TransactionState.ofBlock after.body.blockState).supply + log.total =
+      (TransactionState.ofBlock before.body.blockState).supply := by
   induction h with
   | nil => rfl
   | cons step call burns tail ih =>
@@ -440,7 +440,7 @@ theorem RequestsBurns.supply_eq {env : BlockEnvironment fork}
 
 /-- From Glamsterdam, the certified request calls burn nothing. -/
 theorem RequestsBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment fork}
-    {contracts : List (UInt8 × Address)} {before after : BodyState × List ByteArray}
+    {contracts : List RequestContract} {before after : RequestsOutput}
     {log : BurnLog} (hfork : .glamsterdam ≤ fork)
     (h : RequestsBurns env before contracts after log) : log.total = 0 := by
   induction h with
@@ -452,15 +452,16 @@ theorem RequestsBurns.total_eq_zero_of_glamsterdam {env : BlockEnvironment fork}
 def BlockRequestsBurns (env : BlockEnvironment fork) (body after : BodyState)
     (log : BurnLog) : Prop :=
   if .pectra ≤ fork then ∃ requests,
-    RequestsBurns env (body, []) (requestContracts fork) (after, requests) log
+    RequestsBurns env { body, requestLists := [] } (requestContracts fork)
+      { body := after, requestLists := requests } log
   else after = body ∧ log = .empty
 
 /-- The requests of a block that run have a certificate of their surviving burns. -/
 theorem blockRequests_blockRequestsBurns {depositContract : Address}
     {env : BlockEnvironment fork} {body : BodyState} {logs : List Log}
-    {result : BodyState × List ByteArray}
+    {result : RequestsOutput}
     (h : blockRequests depositContract env body logs = .ok result) :
-    ∃ log, BlockRequestsBurns env body result.1 log := by
+    ∃ log, BlockRequestsBurns env body result.body log := by
   obtain ⟨noPectra, pectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨deposits, read, -, hread, rfl⟩ := pectra hp

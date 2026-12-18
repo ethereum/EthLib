@@ -275,23 +275,23 @@ The other requests come from their contracts. -/
 def blockRequestsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
     (depositContract : Address) (env : BlockEnvironment fork) (body : BodyState)
-    (logs : List Log) : N (BodyState × List ByteArray) := do
+    (logs : List Log) : N RequestsOutput := do
   if .pectra ≤ fork then
     -- The deposit requests, from the logs of the deposit contract.
     let deposits ← liftExcept ((depositRequests depositContract logs).mapError BlockError.deposit)
     -- A checked system call to the withdrawal contract, then to the consolidation contract.
     --
     -- From Glamsterdam, then to the builder deposit and exit contracts.
-    let (body, requests) ← readRequestsWith obs env body
+    let read ← readRequestsWith obs env body
     -- EIP-7685: the requests are in ascending order of request type, so the deposits come first.
-    return (body, requestList DEPOSIT_REQUEST_TYPE deposits ++ requests)
-  else return (body, [])
+    return { read with requestLists := requestList .deposit deposits ++ read.requestLists }
+  else return { body, requestLists := [] }
 
 /-- The requests of a block at `fork`, after its transactions and withdrawals.
 
 They are the requests with no observer, in the monad of errors. -/
 def blockRequests {fork : Fork} (depositContract : Address) (env : BlockEnvironment fork)
-    (body : BodyState) (logs : List Log) : Except BlockError (BodyState × List ByteArray) :=
+    (body : BodyState) (logs : List Log) : Except BlockError RequestsOutput :=
   blockRequestsWith .none depositContract env body logs
 
 /-- What the whole body of a block gives: the output of its transactions, and its requests. -/
@@ -360,7 +360,9 @@ def applyBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf E
       liftExcept ((body.joinCall tx).mapError BlockError.state)
     else pure body
   -- The requests of EIP-7685, from Pectra; the builder requests join at Glamsterdam.
-  let (body, requests) ← blockRequestsWith obs config.depositContractAddress env body output.logs
+  let requestsOutput ← blockRequestsWith obs config.depositContractAddress env body output.logs
+  let body := requestsOutput.body
+  let requests := requestsOutput.requestLists
   -- Before Paris, the Berlin paper's stage that applies the rewards, after the transactions.
   --
   -- The beneficiary and the ommers get their rewards here.

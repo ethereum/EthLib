@@ -73,11 +73,11 @@ private theorem joinCall_systemCall_noncesFit {env : BlockEnvironment fork} {bod
 
 /-- From Pectra, the request contracts keep every nonce within the bound. -/
 private theorem readRequests_noncesFit {env : BlockEnvironment fork} {body : BodyState}
-    {result : BodyState × List ByteArray} (hfit : body.blockState.NoncesFit)
-    (h : readRequests env body = .ok result) : result.1.blockState.NoncesFit := by
+    {result : RequestsOutput} (hfit : body.blockState.NoncesFit)
+    (h : readRequests env body = .ok result) : result.body.blockState.NoncesFit := by
   by_cases hp : .pectra ≤ fork
   · rw [readRequests_of_pectra hp] at h
-    refine foldlM_ok_invariant (fun st : BodyState × List ByteArray => st.1.blockState.NoncesFit)
+    refine foldlM_ok_invariant (fun st : RequestsOutput => st.body.blockState.NoncesFit)
       ?_ hfit h
     intro st c st' fit hstep
     obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
@@ -106,10 +106,10 @@ theorem startSystemCalls_noncesFit {env : BlockEnvironment fork} {parentHash : H
 
 /-- The requests of a block keep every nonce within the bound. -/
 theorem blockRequests_noncesFit {depositContract : Address} {env : BlockEnvironment fork}
-    {body : BodyState} {logs : List Log} {result : BodyState × List ByteArray}
+    {body : BodyState} {logs : List Log} {result : RequestsOutput}
     (hfit : body.blockState.NoncesFit)
       (h : blockRequests depositContract env body logs = .ok result) :
-    result.1.blockState.NoncesFit := by
+    result.body.blockState.NoncesFit := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
@@ -166,7 +166,7 @@ theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
       exact fitTxs
   -- The rewards change only balances.
   exact runAsTransaction_noncesFit (fun _ hp address => (payRewards_nonce_codeHash hp address).1)
-    (blockRequests_noncesFit (result := (run.requested, _)) fitWithdrawn run.requestedOk)
+    (blockRequests_noncesFit (result := ⟨run.requested, _⟩) fitWithdrawn run.requestedOk)
     run.rewardedOk
 
 /-- A block that passes its transition keeps every nonce within the bound.
@@ -393,12 +393,12 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hread, hResult⟩ := hPectra hp
-      rw [(Prod.mk.inj hResult).1]
-      refine foldlM_ok_invariant (fun st : BodyState × List ByteArray => BodyFits st.1)
+      rw [(RequestsOutput.mk.inj hResult).1]
+      refine foldlM_ok_invariant (fun st : RequestsOutput => BodyFits st.body)
         (fun st c st' fit hstep => ?_) fitWithdrawn hread
       obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
       exact BodyFits.systemCall fit (checkedSystemCall_ok hout).2.1 hjoin
-    · rw [(Prod.mk.inj (hNoPectra hp)).1]
+    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
       exact fitWithdrawn
   -- The rewards leave the builder as the requests left it.
   refine fitRequested.2 address blockAccessIndex nonce ?_

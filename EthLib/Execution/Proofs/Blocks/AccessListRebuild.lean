@@ -232,17 +232,17 @@ private theorem applyTransactions_tracks
 private theorem readRequests_tracks {env : BlockEnvironment fork} {P : BlockState → Prop}
     {W : Address → Prop} {base : BlockState} {body body' : BodyState}
     {requests : List ByteArray} (hkeep : KeepsFollowable env P W) (hP : P body.blockState)
-    (hread : readRequests env body = .ok (body', requests)) :
+    (hread : readRequests env body = .ok { body := body', requestLists := requests }) :
     P body'.blockState ∧ ClearsLe body.blockState body'.blockState ∧
       (WipesIn W body'.blockState → body.accessListBuilder.Tracks base body.blockState →
         body'.accessListBuilder.Tracks base body'.blockState) := by
   by_cases hPectra : .pectra ≤ fork
   · rw [readRequests_of_pectra hPectra] at hread
     refine foldlM_ok_invariant
-      (fun s : BodyState × List ByteArray => P s.1.blockState ∧ ClearsLe body.blockState
-        s.1.blockState ∧
-        (WipesIn W s.1.blockState → body.accessListBuilder.Tracks base body.blockState →
-          s.1.accessListBuilder.Tracks base s.1.blockState))
+      (fun s : RequestsOutput => P s.body.blockState ∧ ClearsLe body.blockState
+        s.body.blockState ∧
+        (WipesIn W s.body.blockState → body.accessListBuilder.Tracks base body.blockState →
+          s.body.accessListBuilder.Tracks base s.body.blockState))
       (fun s c s' hs hs' => ?_) ⟨hP, fun _ h => h, fun _ h => h⟩ hread
     obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hs'
     obtain ⟨h₁, h₂, h₃, -⟩ :=
@@ -332,9 +332,9 @@ theorem applyBody_tracks
     obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
-      rw [(Prod.mk.inj hResult).1]
+      rw [(RequestsOutput.mk.inj hResult).1]
       exact (readRequests_tracks hkeep hW'.1 ((readRequests_of_pectra hp).trans hRead)).2
-    · rw [(Prod.mk.inj (hNoPectra hp)).1]
+    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
       exact ⟨fun _ h => h, fun _ h => h⟩
   -- From Paris the rewards write nothing.
   have hRewards := run.rewardedOk
