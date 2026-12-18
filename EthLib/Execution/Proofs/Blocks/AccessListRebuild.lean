@@ -68,9 +68,9 @@ A wipe hides the words of storage before it, and the list records none of them. 
 structure KeepsIf (P : BlockState → Prop) (W : Address → Prop) (block : BlockState)
     (tx : TransactionState) : Prop where
   /-- The call ran on the block state. -/
-  parent : tx.parent = block
+  blockState : tx.blockState = block
   /-- The block state after the call has `P`. -/
-  keeps : P tx.incorporateTxIntoBlock.parent
+  keeps : P tx.incorporateTxIntoBlock.blockState
   /-- The builder follows the call if `W` holds at each address whose storage it wiped. -/
   follows : (∀ address ∈ tx.storageClears, W address) → Followable block tx
 
@@ -112,8 +112,8 @@ private theorem WipesIn.of_clearsLe {W : Address → Prop} {block block' : Block
 /-- The wipes of the block state after a call are those of the call and those of its block. -/
 private theorem mem_storageClears_incorporateTxIntoBlock {tx : TransactionState}
     {address : Address} :
-    address ∈ tx.incorporateTxIntoBlock.parent.storageClears ↔
-      address ∈ tx.storageClears ∨ address ∈ tx.parent.storageClears :=
+    address ∈ tx.incorporateTxIntoBlock.blockState.storageClears ↔
+      address ∈ tx.storageClears ∨ address ∈ tx.blockState.storageClears :=
   State.mem_foldl_insert _ _ _
 
 /-- A call that keeps the property joins the body and keeps it, at the same position.
@@ -129,7 +129,7 @@ private theorem BodyState.joinCall_keeps {P : BlockState → Prop} {W : Address 
   obtain ⟨builder, hrecord, rfl⟩ := BodyState.joinCall_eq_ok hjoin
   refine ⟨hstep.keeps, fun address hmem => ?_, fun hwipes h => ?_,
     (AccessListBuilder.recordCall_position hrecord).1⟩
-  · rw [← hstep.parent] at hmem
+  · rw [← hstep.blockState] at hmem
     exact mem_storageClears_incorporateTxIntoBlock.mpr (.inr hmem)
   · exact h.recordCall (hstep.follows fun address hmem =>
       hwipes address (mem_storageClears_incorporateTxIntoBlock.mpr (.inl hmem))) hrecord

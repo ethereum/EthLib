@@ -452,8 +452,8 @@ private theorem foldlM_clear_reads :
       -- The storage of a marked address reads 0, and every other storage stays.
       (∀ address key, final.getStorage address key =
         if address ∈ marked then 0 else init.getStorage address key) ∧
-      -- The parent state stays.
-      final.parent = init.parent ∧
+      -- The block state stays.
+      final.blockState = init.blockState ∧
       -- The transient storage stays.
       final.transientStorage = init.transientStorage ∧
       -- The created accounts stay.
@@ -468,7 +468,7 @@ private theorem foldlM_clear_reads :
     intro distinct init final h
     obtain ⟨notMem, distinct⟩ := List.nodup_cons.mp distinct
     obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-    obtain ⟨account, storage, parent, transient, created⟩ := ih distinct mid final h
+    obtain ⟨account, storage, sameBlockState, transient, created⟩ := ih distinct mid final h
     -- One step clears the account at `head`, and keeps every other address.
     have step : (mid.getAccountOptional head =
           if fork ≥ .glamsterdam ∧ (init.getAccount head).balance ≠ 0 then
@@ -478,7 +478,7 @@ private theorem foldlM_clear_reads :
           mid.getAccountOptional other = init.getAccountOptional other) ∧
         (∀ other key, mid.getStorage other key =
           if other = head then 0 else init.getStorage other key) ∧
-        mid.parent = init.parent ∧ mid.transientStorage = init.transientStorage ∧
+        mid.blockState = init.blockState ∧ mid.transientStorage = init.transientStorage ∧
         mid.createdAccounts = init.createdAccounts := by
       split at hmid
       · rename_i hfork
@@ -493,7 +493,7 @@ private theorem foldlM_clear_reads :
           obtain ⟨cleared, -, rfl⟩ := State.TransactionState.modifyState_eq_ok_iff.mp hmid
           split <;> exact ⟨rfl, rfl⟩
         refine ⟨?_, fun other hne => (same other (by simpa using hne)).1, fun other key => ?_,
-          State.TransactionState.parent_clearAccountPreservingBalance hmid, fields.1, fields.2⟩
+          State.TransactionState.blockState_clearAccountPreservingBalance hmid, fields.1, fields.2⟩
         · unfold State.TransactionState.accountExistsAndIsEmpty at notEmpty
           cases hopt : mid.getAccountOptional head with
           | none =>
@@ -527,8 +527,8 @@ private theorem foldlM_clear_reads :
         · simp [hfork, State.TransactionState.getAccountOptional_destroyAccount]
         · simp [hne, State.TransactionState.getAccountOptional_destroyAccount]
         · exact State.TransactionState.getStorage_destroyAccount _ _ _ _
-    obtain ⟨self, others, hstorage, hparent, htransient, hcreated⟩ := step
-    refine ⟨fun address => ?_, fun address key => ?_, parent.trans hparent,
+    obtain ⟨self, others, hstorage, hblockState, htransient, hcreated⟩ := step
+    refine ⟨fun address => ?_, fun address key => ?_, sameBlockState.trans hblockState,
       transient.trans htransient, created.trans hcreated⟩
     · rw [account]
       by_cases hne : address = head
@@ -654,11 +654,11 @@ theorem getStorage_deleteAccounts {state state' : State.TransactionState} {outpu
       rw [read]
     simp [marked, kept]
 
-/-- The deletions at the end of a transaction keep the block of the state. -/
-theorem parent_deleteAccounts {state state' : State.TransactionState} {output : CallOutput}
-    (h : deleteAccounts fork state output = .ok state') : state'.parent = state.parent := by
+/-- The deletions at the end of a transaction keep the block state. -/
+theorem blockState_deleteAccounts {state state' : State.TransactionState} {output : CallOutput}
+    (h : deleteAccounts fork state output = .ok state') : state'.blockState = state.blockState := by
   obtain ⟨cleared, hcleared, rfl⟩ := deleteAccounts_steps h
-  rw [State.TransactionState.parent_destroyTouchedEmptyAccounts]
+  rw [State.TransactionState.blockState_destroyTouchedEmptyAccounts]
   exact (foldlM_clear_reads _ (nodup_accountsToDelete output) _ _ hcleared).2.2.1
 
 /-- The deletions at the end of a transaction keep the created accounts. -/
@@ -686,7 +686,7 @@ theorem getStorageOriginal_deleteAccounts {state state' : State.TransactionState
     state'.getStorageOriginal = state.getStorageOriginal := by
   funext address key
   unfold State.TransactionState.getStorageOriginal
-  rw [createdAccounts_deleteAccounts h, parent_deleteAccounts h]
+  rw [createdAccounts_deleteAccounts h, blockState_deleteAccounts h]
 
 /-! ## Before Glamsterdam -/
 

@@ -308,12 +308,12 @@ theorem nonceOrCodeSlots_prepareCreation (hs : SlotsOf slots P) (hP : ¬P 0 0)
     obtain ⟨h1, h2⟩ := hw key
     rw [HasNonceOrCode.congr hacc, h1, h2]
 
-/-- A rollback to a snapshot on the same block counts the slots of the snapshot. -/
+/-- A rollback to a snapshot on the same block state counts the slots of the snapshot. -/
 theorem nonceOrCodeSlots_restoreTxState
     -- In every state, `slots` holds exactly the slots whose original and current words satisfy `P`.
     (hs : SlotsOf slots P) {tx snapshot : TransactionState}
-    -- The state and the snapshot are on the same block.
-    (hparent : tx.parent = snapshot.parent)
+    -- The state and the snapshot are on the same block state.
+    (hblockState : tx.blockState = snapshot.blockState)
     -- The rolled-back state keeps every account that the snapshot created.
     (hkept : ∀ address, address ∈ snapshot.createdAccounts → address ∈ tx.createdAccounts)
     -- An account created since the snapshot has no nonce or code in the snapshot.
@@ -323,16 +323,16 @@ theorem nonceOrCodeSlots_restoreTxState
     nonceOrCodeSlots slots (tx.restoreTxState snapshot) = nonceOrCodeSlots slots snapshot := by
   -- Its words before the transaction may differ, but none of its slots is counted.
   refine nonceOrCodeSlots_congr hs (fun other => HasNonceOrCode.congr ?_)
-    fun other hc key => ⟨TransactionState.getStorage_restoreTxState hparent other key, ?_⟩
+    fun other hc key => ⟨TransactionState.getStorage_restoreTxState hblockState other key, ?_⟩
   · simp only [TransactionState.getAccount,
-      TransactionState.getAccountOptional_restoreTxState hparent]
+      TransactionState.getAccountOptional_restoreTxState hblockState]
   · -- The words before the transaction agree, except at accounts created since the snapshot.
     rw [TransactionState.getStorageOriginal_restoreTxState]
     unfold TransactionState.getStorageOriginal
     by_cases hsnap : other ∈ snapshot.createdAccounts
     · simp only [hsnap, hkept other hsnap, ↓reduceIte]
     · have ht : other ∉ tx.createdAccounts := fun ht => hnew other ht hsnap hc
-      simp only [hsnap, ht, hparent, ↓reduceIte]
+      simp only [hsnap, ht, hblockState, ↓reduceIte]
 
 /-- A storage write at an account with a nonce or code changes the count as the whole set does.
 -/
@@ -484,18 +484,18 @@ theorem nonceOrCodeFreshSlots_prepareCreation {state prepared : TransactionState
     nonceOrCodeFreshSlots prepared = nonceOrCodeFreshSlots state :=
   nonceOrCodeSlots_prepareCreation slotsOf_freshSlots (fun h => h.2 rfl) hcode h
 
-/-- A rollback to a snapshot on the same block counts the slots of the snapshot.
+/-- A rollback to a snapshot on the same block state counts the slots of the snapshot.
 
 The rolled-back state must keep every account that the snapshot created.
 
 Each account that it created and the snapshot did not must have no nonce or code in the snapshot.
 -/
 theorem nonceOrCodeFreshSlots_restoreTxState {tx snapshot : TransactionState}
-    (hparent : tx.parent = snapshot.parent)
+    (hblockState : tx.blockState = snapshot.blockState)
     (hkept : ∀ address, address ∈ snapshot.createdAccounts → address ∈ tx.createdAccounts)
     (hnew : ∀ address, address ∈ tx.createdAccounts → address ∉ snapshot.createdAccounts →
       ¬HasNonceOrCode snapshot address) :
     nonceOrCodeFreshSlots (tx.restoreTxState snapshot) = nonceOrCodeFreshSlots snapshot :=
-  nonceOrCodeSlots_restoreTxState slotsOf_freshSlots hparent hkept hnew
+  nonceOrCodeSlots_restoreTxState slotsOf_freshSlots hblockState hkept hnew
 
 end EthLib.Execution.Evm

@@ -109,11 +109,11 @@ theorem KeepsOn.mono {bound : Nat} {runChild : MessageRunner fork Meter bound}
   fun caller message lt ended ran hS halted =>
     weaker _ _ (h caller message lt ended ran (smaller caller message hS) halted)
 
-/-- A runner that keeps the block of the state keeps it on every set of messages. -/
-theorem _root_.EthLib.Execution.Evm.KeepsParent.keepsOn {bound : Nat}
+/-- A runner that keeps the block state keeps it on every set of messages. -/
+theorem _root_.EthLib.Execution.Evm.KeepsBlockState.keepsOn {bound : Nat}
     {runChild : MessageRunner fork Meter bound}
-    (h : KeepsParent runChild) (S : Evm fork Meter → Message fork → Prop) :
-    KeepsOn runChild S fun tx tx' => tx'.parent = tx.parent :=
+    (h : KeepsBlockState runChild) (S : Evm fork Meter → Message fork → Prop) :
+    KeepsOn runChild S fun tx tx' => tx'.blockState = tx.blockState :=
   fun caller message lt ended ran _ _ => h caller message lt ended ran
 
 end EthLib.Execution.Evm.Logic

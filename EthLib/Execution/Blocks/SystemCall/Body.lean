@@ -44,6 +44,6 @@ def BodyState.joinCall (body : BodyState) (callState : TransactionState) :
   -- The builder records the call.
   let accessListBuilder ← body.accessListBuilder.recordCall callState
   -- Then the writes of the call join the block state.
-  return { blockState := callState.incorporateTxIntoBlock.parent, accessListBuilder }
+  return { blockState := callState.incorporateTxIntoBlock.blockState, accessListBuilder }
 
 end EthLib.Execution.Blocks

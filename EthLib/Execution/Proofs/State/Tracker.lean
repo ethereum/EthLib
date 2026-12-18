@@ -100,9 +100,10 @@ theorem setStorage_eq_ok_iff (tx tx' : TransactionState) (address : Address) (ke
     simp only [Except.ok.injEq, ne_eq, hsome, not_false_eq_true, true_and]
     exact eq_comm
 
-/-- A storage write keeps the block of the state. -/
-theorem parent_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
-    {value : U256} (h : tx.setStorage address key value = .ok tx') : tx'.parent = tx.parent := by
+/-- A storage write keeps the block state. -/
+theorem blockState_setStorage {tx tx' : TransactionState} {address : Address} {key : Bytes32}
+    {value : U256} (h : tx.setStorage address key value = .ok tx') :
+    tx'.blockState = tx.blockState := by
   obtain ⟨-, rfl⟩ := (setStorage_eq_ok_iff ..).1 h
   rfl
 
@@ -213,16 +214,16 @@ theorem getTransientStorage_incorporateTxIntoBlock (tx : TransactionState) (addr
 
 /-- After a rollback, every account reads as in the snapshot. -/
 theorem getAccountOptional_restoreTxState {tx snapshot : TransactionState}
-    (hparent : tx.parent = snapshot.parent) (address : Address) :
+    (hblockState : tx.blockState = snapshot.blockState) (address : Address) :
     (tx.restoreTxState snapshot).getAccountOptional address =
       snapshot.getAccountOptional address := by
-  simp [restoreTxState, getAccountOptional, hparent]
+  simp [restoreTxState, getAccountOptional, hblockState]
 
 /-- After a rollback, every word of storage reads as in the snapshot. -/
 theorem getStorage_restoreTxState {tx snapshot : TransactionState}
-    (hparent : tx.parent = snapshot.parent) (address : Address) (key : Bytes32) :
+    (hblockState : tx.blockState = snapshot.blockState) (address : Address) (key : Bytes32) :
     (tx.restoreTxState snapshot).getStorage address key = snapshot.getStorage address key := by
-  simp [restoreTxState, getStorage, hparent]
+  simp [restoreTxState, getStorage, hblockState]
 
 /-- A rollback keeps every word before the transaction. -/
 theorem getStorageOriginal_restoreTxState (tx snapshot : TransactionState) :
@@ -230,9 +231,9 @@ theorem getStorageOriginal_restoreTxState (tx snapshot : TransactionState) :
 
 /-- After a rollback, every code reads as in the snapshot. -/
 theorem getCode_restoreTxState {tx snapshot : TransactionState}
-    (hparent : tx.parent = snapshot.parent) (codeHash : Hash32) :
+    (hblockState : tx.blockState = snapshot.blockState) (codeHash : Hash32) :
     (tx.restoreTxState snapshot).getCode codeHash = snapshot.getCode codeHash := by
-  simp [restoreTxState, getCode, hparent]
+  simp [restoreTxState, getCode, hblockState]
 
 /-- After a rollback, every transient word reads as in the snapshot. -/
 theorem getTransientStorage_restoreTxState (tx snapshot : TransactionState) (address : Address)
@@ -2113,7 +2114,7 @@ theorem getAccountOptional_incorporateTxIntoBlock (tx : TransactionState) (addre
 
 /-- The block that a transaction joins reads each account as the transaction left it. -/
 theorem getAccount_ofBlock_incorporateTxIntoBlock (tx : TransactionState) (address : Address) :
-    (ofBlock tx.incorporateTxIntoBlock.parent).getAccount address = tx.getAccount address := by
+    (ofBlock tx.incorporateTxIntoBlock.blockState).getAccount address = tx.getAccount address := by
   unfold getAccount
   rw [← getAccountOptional_incorporateTxIntoBlock tx address]
   rfl
@@ -2121,7 +2122,7 @@ theorem getAccount_ofBlock_incorporateTxIntoBlock (tx : TransactionState) (addre
 /-- The block a transaction joins has the accounts, and the absences, that the transaction left. -/
 theorem getAccountOptional_ofBlock_incorporateTxIntoBlock (tx : TransactionState)
     (address : Address) :
-    (ofBlock tx.incorporateTxIntoBlock.parent).getAccountOptional address =
+    (ofBlock tx.incorporateTxIntoBlock.blockState).getAccountOptional address =
       tx.getAccountOptional address :=
   getAccountOptional_incorporateTxIntoBlock tx address
 
@@ -2155,7 +2156,7 @@ theorem getStorage_incorporateTxIntoBlock (tx : TransactionState) (address : Add
       | none =>
         by_cases hc : address ∈ tx.storageClears
         · simp [hc]
-        · cases tx.parent.storageWrites[address]? <;> simp [hc]
+        · cases tx.blockState.storageWrites[address]? <;> simp [hc]
   · intro acc k v k'
     by_cases hk : k = k' <;> simp_all [Std.ExtTreeMap.getElem?_insert,
       Std.ExtTreeMap.getD_eq_getD_getElem?]

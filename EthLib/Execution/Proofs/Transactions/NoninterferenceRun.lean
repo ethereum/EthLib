@@ -290,14 +290,15 @@ end Message
 
 /-! ## The purchase of gas -/
 
-/-- Buying gas keeps the block of the state and makes no created account. -/
-private theorem parent_buyGas {env : BlockEnvironment fork} {tx tx' : TransactionState}
+/-- Buying gas keeps the block state and makes no created account. -/
+private theorem blockState_buyGas {env : BlockEnvironment fork} {tx tx' : TransactionState}
     {sender : Address} {t : Transaction} (h : buyGas env tx sender t = .ok tx') :
-    tx'.parent = tx.parent ∧ tx'.createdAccounts = tx.createdAccounts := by
+    tx'.blockState = tx.blockState ∧ tx'.createdAccounts = tx.createdAccounts := by
   unfold buyGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-  exact ⟨(TransactionState.parent_modifyState h).trans (TransactionState.parent_modifyState hmid),
+  exact ⟨(TransactionState.blockState_modifyState h).trans
+    (TransactionState.blockState_modifyState hmid),
     (TransactionState.createdAccounts_modifyState h).trans
       (TransactionState.createdAccounts_modifyState hmid)⟩
 
@@ -357,9 +358,9 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter]
   let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
   have hrecipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
     recipient_of_transactionMessage (message := message) htarget hmessage
-  have ⟨hparent, hcreated⟩ := parent_buyGas hbought
+  have ⟨hblockState, hcreated⟩ := blockState_buyGas hbought
   obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
-    (by rw [hparent]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
+    (by rw [hblockState]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
       (keepsCodeOrigin_buyGas hbought))
     hrecipient hout hreadsOut
   generalize out'.state = s' at hsame hagreeO

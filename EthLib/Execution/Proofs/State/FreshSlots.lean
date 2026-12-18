@@ -33,16 +33,16 @@ namespace TransactionState
 
 A word that no layer holds reads zero, so the keys of the layers hold every such slot. -/
 def freshSlots (tx : TransactionState) : Finset (Address × Bytes32) :=
-  (StorageMap.entries tx.storageWrites ∪ StorageMap.entries tx.parent.storageWrites ∪
-      StorageMap.entries tx.parent.preState.storage).filter
+  (StorageMap.entries tx.storageWrites ∪ StorageMap.entries tx.blockState.storageWrites ∪
+      StorageMap.entries tx.blockState.preState.storage).filter
     fun slot => tx.getStorageOriginal slot.1 slot.2 = 0 ∧ tx.getStorage slot.1 slot.2 ≠ 0
 
 /-- The slots whose word was not zero before the transaction and is zero now.
 
 The keys of the layers below the transaction hold every slot with a word before it. -/
 def clearedSlots (tx : TransactionState) : Finset (Address × Bytes32) :=
-  (StorageMap.entries tx.storageWrites ∪ StorageMap.entries tx.parent.storageWrites ∪
-      StorageMap.entries tx.parent.preState.storage).filter
+  (StorageMap.entries tx.storageWrites ∪ StorageMap.entries tx.blockState.storageWrites ∪
+      StorageMap.entries tx.blockState.preState.storage).filter
     fun slot => tx.getStorageOriginal slot.1 slot.2 ≠ 0 ∧ tx.getStorage slot.1 slot.2 = 0
 
 end TransactionState
@@ -78,10 +78,10 @@ theorem mem_freshSlots {tx : TransactionState} {address : Address} {key : Bytes3
   cases hw : tx.storageWrites.slot address key with
   | some _ => exact Or.inl (Or.inl (by simp))
   | none =>
-    cases hp : tx.parent.storageWrites.slot address key with
+    cases hp : tx.blockState.storageWrites.slot address key with
     | some _ => exact Or.inl (Or.inr (by simp))
     | none =>
-      cases hs : StorageMap.slot tx.parent.preState.storage address key with
+      cases hs : StorageMap.slot tx.blockState.preState.storage address key with
       | some _ => exact Or.inr (by simp)
       | none => simp [hw, hp, State.getStorage, hs] at h1
 
@@ -162,10 +162,10 @@ theorem mem_clearedSlots {tx : TransactionState} {address : Address} {key : Byte
   -- A word before the transaction that is not zero comes from a layer below it.
   have h1 := h.1
   unfold getStorageOriginal at h1
-  cases hp : tx.parent.storageWrites.slot address key with
+  cases hp : tx.blockState.storageWrites.slot address key with
   | some _ => exact Or.inl (Or.inr (by simp))
   | none =>
-    cases hs : StorageMap.slot tx.parent.preState.storage address key with
+    cases hs : StorageMap.slot tx.blockState.preState.storage address key with
     | some _ => exact Or.inr (by simp)
     | none =>
       simp only [hp] at h1

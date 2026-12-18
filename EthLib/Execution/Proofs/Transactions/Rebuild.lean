@@ -121,8 +121,9 @@ private theorem rebuildState_delegate_of_plain {block : BlockState} {tx tx' : Tr
   have hacc : ∀ other, other ≠ authority → bumped.getAccount other = tx.getAccount other := by
     intro other hne
     simp only [TransactionState.getAccount, hother other hne]
-  have hp : bumped.parent = tx.parent :=
-    (TransactionState.parent_incrementNonce hnonce).trans (TransactionState.parent_setCode hcode)
+  have hp : bumped.blockState = tx.blockState :=
+    (TransactionState.blockState_incrementNonce hnonce).trans
+      (TransactionState.blockState_setCode hcode)
   have hcreated : bumped.createdAccounts = tx.createdAccounts :=
     (TransactionState.createdAccounts_modifyState hnonce).trans
       (TransactionState.createdAccounts_setCode hcode)
@@ -140,7 +141,7 @@ private theorem rebuildState_delegate_of_plain {block : BlockState} {tx tx' : Tr
     -- From Paris, setting the code deletes an account that it leaves empty, with its storage.
     exact (storage_setCode hcode).imp id fun hs => hs.2
   -- The authority had neither a nonce nor code, so the new code and the new nonce keep both.
-  refine ⟨⟨⟨hp.trans valid.parent, ?_, ?_, ?_, ?_⟩, ?_⟩,
+  refine ⟨⟨⟨hp.trans valid.blockState, ?_, ?_, ?_, ?_⟩, ?_⟩,
     (keepsNonceOrCode_setCode_of_not_hasNonceOrCode hplain hcode).trans
       (keepsNonceOrCode_incrementNonce hnonce)⟩
   · intro hash bytes hread
@@ -294,8 +295,9 @@ theorem prepareFirstFrame_rebuildState {block : BlockState} {chainId : Nat}
     -- Name the read of the code of the recipient, as the rest of the proof rewrites it.
     have hread := run.codeOk
     obtain ⟨vdone, kdone⟩ := applyAuthorizations_rebuildState valid run.doneOk
-    -- The read of the recipient, if the call makes one, keeps writes, parent and created accounts.
-    have hsw1 : SameWrites run.read run.done.state ∧ run.read.parent = run.done.state.parent ∧
+    -- The read of the recipient, if the call makes one, keeps writes, block state and creations.
+    have hsw1 : SameWrites run.read run.done.state ∧ run.read.blockState =
+      run.done.state.blockState ∧
         run.read.createdAccounts = run.done.state.createdAccounts :=
       run.read_of ⟨SameWrites.recordAccountRead _ _, rfl, rfl⟩ ⟨SameWrites.refl _, rfl, rfl⟩
     have v1 : RebuildState block run.read := vdone.of_sameWrites hsw1.1 hsw1.2.1 hsw1.2.2
@@ -396,8 +398,8 @@ private theorem _root_.EthLib.Execution.Evm.RebuildEnd.of_wipe
     (valid : RebuildEnd block tx)
     -- The account at `address` has neither a positive nonce nor code in the block.
     (hblock : ¬HasNonceOrCode (TransactionState.ofBlock block) address)
-    -- The wipe keeps the parent state.
-    (hp : tx'.parent = tx.parent)
+    -- The wipe keeps the block state.
+    (hp : tx'.blockState = tx.blockState)
     -- The wipe returns the same code under each hash.
     (hcode : tx'.getCode = tx.getCode)
     -- Every other account stays.
@@ -412,7 +414,7 @@ private theorem _root_.EthLib.Execution.Evm.RebuildEnd.of_wipe
       other = address ∨ other ∈ tx.storageClears) :
     -- The state after the wipe keeps what the end needs.
     RebuildEnd block tx' := by
-  refine ⟨hp.trans valid.parent, fun hash code hread => valid.code hash code (hcode ▸ hread),
+  refine ⟨hp.trans valid.blockState, fun hash code hread => valid.code hash code (hcode ▸ hread),
     fun other hempty => ?_, fun other hmem => ?_, fun other code hn hc hv => ?_⟩
   · by_cases hne : address = other
     · subst hne
@@ -455,7 +457,7 @@ private theorem _root_.EthLib.Execution.Evm.RebuildEnd.clearAccountPreservingBal
     RebuildEnd block tx' := by
   have hm : (tx.destroyStorage address).modifyState fork address
       (fun account => .ok { account with nonce := 0, codeHash := EMPTY_CODE_HASH }) = .ok tx' := h
-  refine valid.of_wipe hblock (TransactionState.parent_clearAccountPreservingBalance h)
+  refine valid.of_wipe hblock (TransactionState.blockState_clearAccountPreservingBalance h)
     (by rw [TransactionState.getCode_modifyState hm]; rfl) (fun other hne => ?_)
     (fun other key => ?_) ?_ (fun other hmem => ?_)
   · simp only [TransactionState.getAccount,

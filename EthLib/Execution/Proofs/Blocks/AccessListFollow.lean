@@ -78,7 +78,7 @@ A creation wipes no word when no account with nonce 0 and no code holds storage.
 The rebuild property keeps that invariant. -/
 structure Followable (block : BlockState) (tx : TransactionState) : Prop where
   /-- The call ran on the block state. -/
-  parent : tx.parent = block
+  blockState : tx.blockState = block
   /-- A key that the call did not write keeps its word, so a wipe hides no word.
 
   This excludes the deletion of an empty account with storage, which wipes that storage.
@@ -533,7 +533,7 @@ private theorem accountWrites_point
 /-- After a call joins the block, a written account reads as the call left it. -/
 private theorem getAccount_incorporate_some {tx : TransactionState} {address : Address}
     {written : Option Account} (hw : tx.accountWrites[address]? = some written) :
-    (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getAccount address =
+    (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getAccount address =
       written.getD EMPTY_ACCOUNT := by
   show tx.incorporateTxIntoBlock.getAccount address = _
   unfold TransactionState.getAccount
@@ -543,8 +543,8 @@ private theorem getAccount_incorporate_some {tx : TransactionState} {address : A
 /-- After a call joins the block, an account it did not write reads as in its block. -/
 private theorem getAccount_incorporate_none {tx : TransactionState} {address : Address}
     (hw : tx.accountWrites[address]? = none) :
-    (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getAccount address =
-      (TransactionState.ofBlock tx.parent).getAccount address := by
+    (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getAccount address =
+      (TransactionState.ofBlock tx.blockState).getAccount address := by
   show tx.incorporateTxIntoBlock.getAccount address = _
   unfold TransactionState.getAccount
   rw [TransactionState.getAccountOptional_incorporateTxIntoBlock]
@@ -565,7 +565,7 @@ theorem recordCall_position {b b' : AccessListBuilder} {tx : TransactionState}
 theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
     {tx : TransactionState} (h : b.Tracks base block) (hfollow : Followable block tx)
     (hrecord : b.recordCall tx = .ok b') :
-    b'.Tracks base tx.incorporateTxIntoBlock.parent := by
+    b'.Tracks base tx.incorporateTxIntoBlock.blockState := by
   obtain ⟨b₂, b₃, hkeep, h₃, hP₂, hP₃, hb'⟩ := recordCall_eq hrecord
   have hidx := recordCall_position hrecord
   -- The reads and the storage writes keep the balance, nonce and code changes.
@@ -625,7 +625,7 @@ theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
         (F ((TransactionState.ofBlock block).getAccount a)) →
       FieldTracks view ((b'.accounts[a]?.map get).getD ∅) b.blockAccessIndex old (F
         (b.positionStartAccount a))
-        (F ((TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getAccount a)) := by
+        (F ((TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getAccount a)) := by
     intro β γ _ view get F V a old hempty hget hat hV ht
     have hdata : ∀ j, ((b'.accounts[a]?.map get).getD ∅)[j]? =
         b₃.accounts[a]?.bind fun r => (get r)[j]? := fun j => by
@@ -638,7 +638,7 @@ theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
     have hpoint := accountWrites_point hP₂ h₃ get V hat a
     cases hw : tx.accountWrites[a]? with
     | none =>
-      rw [getAccount_incorporate_none hw, hfollow.parent]
+      rw [getAccount_incorporate_none hw, hfollow.blockState]
       exact ht.congr fun j => by simp only [hdata, hpoint j, hw, hold]
     | some w =>
       rw [getAccount_incorporate_some hw]
@@ -697,7 +697,7 @@ theorem Tracks.recordCall {b b' : AccessListBuilder} {base block : BlockState}
         · rfl
   · -- The word at a key.
     simp only [hidx.1, positionStartStorage, hidx.2]
-    have hnow : (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getStorage a k =
+    have hnow : (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getStorage a k =
         tx.getStorage a k := TransactionState.getStorage_incorporateTxIntoBlock tx a k
     cases hs : tx.storageWrites.slot a k with
     | none =>

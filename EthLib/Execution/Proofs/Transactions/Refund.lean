@@ -113,7 +113,7 @@ theorem clearedSlots_eq_empty {block : BlockState} {tx : TransactionState}
     simp [TransactionState.getStorageOriginal, hc] at horig
   have hblock : tx.getStorageOriginal address key =
       (TransactionState.ofBlock block).getStorage address key := by
-    rw [← valid.parent]
+    rw [← valid.blockState]
     simp only [TransactionState.getStorageOriginal, hcreated, ite_false]
     simp [TransactionState.getStorage, TransactionState.ofBlock, StorageMap.slot]
     rfl

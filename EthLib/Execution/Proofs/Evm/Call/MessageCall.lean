@@ -187,27 +187,27 @@ theorem SameWrites.withReadsOf (tx other : TransactionState) :
     SameWrites (tx.withReadsOf other) tx :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Two states with the same writes and the same block read the same optional accounts. -/
+/-- Two states with the same writes and the same block state read the same optional accounts. -/
 theorem SameWrites.getAccountOptional {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent) (address : Address) :
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState) (address : Address) :
     tx.getAccountOptional address = snapshot.getAccountOptional address := by
   simp only [TransactionState.getAccountOptional, h.accountWrites, hp]
 
-/-- Two states with the same writes and the same block read the same accounts. -/
+/-- Two states with the same writes and the same block state read the same accounts. -/
 theorem SameWrites.getAccount {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent) (address : Address) :
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState) (address : Address) :
     tx.getAccount address = snapshot.getAccount address := by
   simp only [TransactionState.getAccount, h.getAccountOptional hp address]
 
-/-- Two states with the same writes and the same block read the same code. -/
+/-- Two states with the same writes and the same block state read the same code. -/
 theorem SameWrites.getCode {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent) (hash : Hash32) :
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState) (hash : Hash32) :
     tx.getCode hash = snapshot.getCode hash := by
   simp only [TransactionState.getCode, h.codeWrites, hp]
 
-/-- Two states with the same writes and the same block read the same storage. -/
+/-- Two states with the same writes and the same block state read the same storage. -/
 theorem SameWrites.getStorage {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent)
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState)
     (address : Address) (key : Bytes32) :
     tx.getStorage address key = snapshot.getStorage address key := by
   simp only [TransactionState.getStorage, h.storageWrites, h.storageClears, hp]

@@ -117,9 +117,9 @@ theorem getCode_touchAccount (tx : TransactionState) (address : Address) (hash :
   unfold touchAccount
   split <;> rfl
 
-/-- A touch of an account keeps the block of the state. -/
-theorem parent_touchAccount (tx : TransactionState) (address : Address) :
-    (tx.touchAccount address).parent = tx.parent := by
+/-- A touch of an account keeps the block state. -/
+theorem blockState_touchAccount (tx : TransactionState) (address : Address) :
+    (tx.touchAccount address).blockState = tx.blockState := by
   unfold touchAccount
   split <;> rfl
 
@@ -346,99 +346,100 @@ theorem sameOutside_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionS
 
 /-! ## The block of the state
 
-Every write within a transaction keeps the block that it starts from.
+Every write within a transaction keeps the block state that it starts from.
 
 So a rollback after a run of writes meets the hypothesis of the rollback lemma.
 
 The storage write and the touch of an account have theirs next to their other lemmas.
 -/
 
-/-- A record of an account read keeps the block of the state. -/
-theorem parent_recordAccountRead (tx : TransactionState) (address : Address) :
-    (tx.recordAccountRead address).parent = tx.parent := rfl
+/-- A record of an account read keeps the block state. -/
+theorem blockState_recordAccountRead (tx : TransactionState) (address : Address) :
+    (tx.recordAccountRead address).blockState = tx.blockState := rfl
 
-/-- A record of a storage read keeps the block of the state. -/
-theorem parent_recordStorageRead (tx : TransactionState) (address : Address) (key : Bytes32) :
-    (tx.recordStorageRead address key).parent = tx.parent := rfl
+/-- A record of a storage read keeps the block state. -/
+theorem blockState_recordStorageRead (tx : TransactionState) (address : Address) (key : Bytes32) :
+    (tx.recordStorageRead address key).blockState = tx.blockState := rfl
 
-/-- Taking the records of reads of another state keeps the block of the state. -/
-theorem parent_withReadsOf (tx other : TransactionState) :
-    (tx.withReadsOf other).parent = tx.parent := rfl
+/-- Taking the records of reads of another state keeps the block state. -/
+theorem blockState_withReadsOf (tx other : TransactionState) :
+    (tx.withReadsOf other).blockState = tx.blockState := rfl
 
-/-- Setting an account keeps the block of the state. -/
-theorem parent_setAccount (tx : TransactionState) (address : Address) (account : Option Account) :
-    (tx.setAccount address account).parent = tx.parent := rfl
+/-- Setting an account keeps the block state. -/
+theorem blockState_setAccount (tx : TransactionState) (address : Address)
+    (account : Option Account) :
+    (tx.setAccount address account).blockState = tx.blockState := rfl
 
-/-- Wiping the storage of an address keeps the block of the state. -/
-theorem parent_destroyStorage (tx : TransactionState) (address : Address) :
-    (tx.destroyStorage address).parent = tx.parent := rfl
+/-- Wiping the storage of an address keeps the block state. -/
+theorem blockState_destroyStorage (tx : TransactionState) (address : Address) :
+    (tx.destroyStorage address).blockState = tx.blockState := rfl
 
-/-- Deleting an account keeps the block of the state. -/
-theorem parent_destroyAccount (tx : TransactionState) (address : Address) :
-    (tx.destroyAccount address).parent = tx.parent := rfl
+/-- Deleting an account keeps the block state. -/
+theorem blockState_destroyAccount (tx : TransactionState) (address : Address) :
+    (tx.destroyAccount address).blockState = tx.blockState := rfl
 
-/-- A record of the creation of an account keeps the block of the state. -/
-theorem parent_markAccountCreated (tx : TransactionState) (address : Address) :
-    (tx.markAccountCreated address).parent = tx.parent := rfl
+/-- A record of the creation of an account keeps the block state. -/
+theorem blockState_markAccountCreated (tx : TransactionState) (address : Address) :
+    (tx.markAccountCreated address).blockState = tx.blockState := rfl
 
-/-- A write of transient storage keeps the block of the state. -/
-theorem parent_setTransientStorage (tx : TransactionState) (address : Address) (key : Bytes32)
-    (value : U256) : (tx.setTransientStorage address key value).parent = tx.parent := rfl
+/-- A write of transient storage keeps the block state. -/
+theorem blockState_setTransientStorage (tx : TransactionState) (address : Address) (key : Bytes32)
+    (value : U256) : (tx.setTransientStorage address key value).blockState = tx.blockState := rfl
 
-/-- A successful change of an account keeps the block of the state. -/
-theorem parent_modifyState {fork : Fork} {tx tx' : TransactionState} {address : Address}
+/-- A successful change of an account keeps the block state. -/
+theorem blockState_modifyState {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {f : Account → Except StateError Account} (h : tx.modifyState fork address f = .ok tx') :
-    tx'.parent = tx.parent := by
+    tx'.blockState = tx.blockState := by
   obtain ⟨account, -, rfl⟩ := modifyState_eq_ok_iff.mp h
   split <;> rfl
 
-/-- A successful move of ether keeps the block of the state. -/
-theorem parent_moveEther {fork : Fork} {tx tx' : TransactionState}
+/-- A successful move of ether keeps the block state. -/
+theorem blockState_moveEther {fork : Fork} {tx tx' : TransactionState}
     {sender recipient : Address} {amount : U256}
-    (h : tx.moveEther fork sender recipient amount = .ok tx') : tx'.parent = tx.parent := by
+    (h : tx.moveEther fork sender recipient amount = .ok tx') : tx'.blockState = tx.blockState := by
   unfold moveEther at h
   cases h1 : tx.modifyState fork sender (Account.debit sender amount) with
   | error e => simp [h1, bind, Except.bind] at h
   | ok mid =>
     rw [h1] at h
-    exact (parent_modifyState h).trans (parent_modifyState h1)
+    exact (blockState_modifyState h).trans (blockState_modifyState h1)
 
-/-- A successful creation of ether keeps the block of the state. -/
-theorem parent_createEther {fork : Fork} {tx tx' : TransactionState} {address : Address}
+/-- A successful creation of ether keeps the block state. -/
+theorem blockState_createEther {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {amount : U256} (h : tx.createEther fork address amount = .ok tx') :
-    tx'.parent = tx.parent :=
-  parent_modifyState h
+    tx'.blockState = tx.blockState :=
+  blockState_modifyState h
 
-/-- A successful write of a balance keeps the block of the state. -/
-theorem parent_setAccountBalance {fork : Fork} {tx tx' : TransactionState}
+/-- A successful write of a balance keeps the block state. -/
+theorem blockState_setAccountBalance {fork : Fork} {tx tx' : TransactionState}
     {address : Address} {amount : U256} (h : tx.setAccountBalance fork address amount = .ok tx') :
-    tx'.parent = tx.parent :=
-  parent_modifyState h
+    tx'.blockState = tx.blockState :=
+  blockState_modifyState h
 
-/-- A successful increment of a nonce keeps the block of the state. -/
-theorem parent_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address : Address}
-    (h : tx.incrementNonce fork address = .ok tx') : tx'.parent = tx.parent :=
-  parent_modifyState h
+/-- A successful increment of a nonce keeps the block state. -/
+theorem blockState_incrementNonce {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    (h : tx.incrementNonce fork address = .ok tx') : tx'.blockState = tx.blockState :=
+  blockState_modifyState h
 
-/-- A successful write of the code of an address keeps the block of the state. -/
-theorem parent_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+/-- A successful write of the code of an address keeps the block state. -/
+theorem blockState_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
     {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
-    tx'.parent = tx.parent := by
+    tx'.blockState = tx.blockState := by
   dsimp only [setCode] at h
   split at h
-  · exact parent_modifyState h
-  · exact (parent_modifyState h).trans rfl
+  · exact blockState_modifyState h
+  · exact (blockState_modifyState h).trans rfl
 
-/-- A successful clear of an account keeps the block of the state. -/
-theorem parent_clearAccountPreservingBalance {fork : Fork} {tx tx' : TransactionState}
+/-- A successful clear of an account keeps the block state. -/
+theorem blockState_clearAccountPreservingBalance {fork : Fork} {tx tx' : TransactionState}
     {address : Address} (h : tx.clearAccountPreservingBalance fork address = .ok tx') :
-    tx'.parent = tx.parent :=
-  parent_modifyState (tx := tx.destroyStorage address) h
+    tx'.blockState = tx.blockState :=
+  blockState_modifyState (tx := tx.destroyStorage address) h
 
-/-- The deletion of the touched empty accounts keeps the block of the state. -/
-theorem parent_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionState)
+/-- The deletion of the touched empty accounts keeps the block state. -/
+theorem blockState_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionState)
     (touched : List Address) :
-    (tx.destroyTouchedEmptyAccounts fork touched).parent = tx.parent := by
+    (tx.destroyTouchedEmptyAccounts fork touched).blockState = tx.blockState := by
   unfold destroyTouchedEmptyAccounts
   split
   · rfl
@@ -449,22 +450,22 @@ theorem parent_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionState)
       rw [ih]
       split <;> rfl
 
-/-- A rollback keeps the block of the state it rolls back. -/
-theorem parent_restoreTxState (tx snapshot : TransactionState) :
-    (tx.restoreTxState snapshot).parent = tx.parent := rfl
+/-- A rollback keeps the block state it rolls back. -/
+theorem blockState_restoreTxState (tx snapshot : TransactionState) :
+    (tx.restoreTxState snapshot).blockState = tx.blockState := rfl
 
 /-! ## A rollback -/
 
-/-- A rollback to a snapshot of the same block gives back the snapshot's accounts and storage.
+/-- A rollback to a snapshot on the same block state gives back the snapshot's accounts and storage.
 
 That holds for the account, the storage and the transient storage at every address. -/
 theorem sameOutside_restoreTxState {tx snapshot : TransactionState}
-    -- A snapshot taken before a run of writes has the block of the state after them.
-    (hparent : tx.parent = snapshot.parent) :
+    -- A snapshot taken before a run of writes has the block state after them.
+    (hblockState : tx.blockState = snapshot.blockState) :
     SameOutside [] snapshot (tx.restoreTxState snapshot) :=
   fun address _ =>
-    ⟨getAccountOptional_restoreTxState hparent address,
-      getStorage_restoreTxState hparent address,
+    ⟨getAccountOptional_restoreTxState hblockState address,
+      getStorage_restoreTxState hblockState address,
       getTransientStorage_restoreTxState tx snapshot address⟩
 
 /-! ## A state that reads as another -/
@@ -506,11 +507,11 @@ theorem ReadsAs.recordStorageRead {tx S : TransactionState} (h : ReadsAs tx S)
   (show ReadsAs (tx.recordStorageRead address key) tx from
     ⟨sameOutside_recordStorageRead tx address key, fun _ => rfl⟩).trans h
 
-/-- A rollback to a snapshot of the same block reads as the snapshot. -/
+/-- A rollback to a snapshot on the same block state reads as the snapshot. -/
 theorem readsAs_restoreTxState {tx snapshot : TransactionState}
-    -- A snapshot taken before a run of writes has the block of the state after them.
-    (hparent : tx.parent = snapshot.parent) :
+    -- A snapshot taken before a run of writes has the block state after them.
+    (hblockState : tx.blockState = snapshot.blockState) :
     ReadsAs (tx.restoreTxState snapshot) snapshot :=
-  ⟨sameOutside_restoreTxState hparent, getCode_restoreTxState hparent⟩
+  ⟨sameOutside_restoreTxState hblockState, getCode_restoreTxState hblockState⟩
 
 end EthLib.Execution.State.TransactionState

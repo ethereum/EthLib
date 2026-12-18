@@ -2873,16 +2873,16 @@ It must hold of the rise of a nonce below `2^64 - 1`, and of a child taken in by
 `StepRules.runFrame` proves the relation for a successful run of a frame.
 `StepRules.processMessage` turns it into a fact of every call and creation, by induction on the gas of the message.
 
-The block of a transaction state is the state before the block, with the writes of the block so far.
-A rollback restores the storage of a snapshot only when both states have the same block.
-`parentResult_step` (`Execution/Proofs/Evm/Call/Parent.lean`) proves that every successful step keeps the block of the state, at every fork.
-A step that sends a message keeps it once the frame that ends the message has the block of its caller.
-`KeepsParent runChild` says that the runner ends each message that succeeds with the block of the frame that sends it.
-`parent_runFrame` proves that a successful run of a frame keeps the block, under a runner that meets `KeepsParent`.
-`parent_processMessage` proves that a successful call keeps the block of the state it is sent from, at every fork.
-`parent_processCreateMessage` proves the same for a successful creation.
-`keepsParent_processRunner` (`Logic/Message.lean`) proves that the runner of the code of a message meets `KeepsParent`, for every bound.
-`KeepsParent.keepsOn` (`Logic/Keeps.lean`) proves that such a runner keeps the block on every set of messages of `Logic.KeepsOn`.
+The block state of a transaction state is the state before the block, with the writes of the block so far.
+A rollback restores the storage of a snapshot only when both states have the same block state.
+`blockStateResult_step` (`Execution/Proofs/Evm/Call/BlockState.lean`) proves that every successful step keeps the block state, at every fork.
+A step that sends a message keeps it once the frame that ends the message has the block state of its caller.
+`KeepsBlockState runChild` says that the runner ends each message that succeeds with the block state of the frame that sends it.
+`blockState_runFrame` proves that a successful run of a frame keeps the block state, under a runner that meets `KeepsBlockState`.
+`blockState_processMessage` proves that a successful call keeps the block state of the state it is sent from, at every fork.
+`blockState_processCreateMessage` proves the same for a successful creation.
+`keepsBlockState_processRunner` (`Logic/Message.lean`) proves that the runner of the code of a message meets `KeepsBlockState`, for every bound.
+`KeepsBlockState.keepsOn` (`Logic/Keeps.lean`) proves that such a runner keeps the block state on every set of messages of `Logic.KeepsOn`.
 `processMessage_sameOutside_of_error` proves that a call that ends with an error reads as the state it is sent from at every address, at every fork.
 That covers the account, the storage and the transient storage, and `getStorage_processMessage_of_error` states it for one storage word.
 
@@ -3375,7 +3375,7 @@ The same holds from Cancun until Glamsterdam for a transaction that creates an a
 The supply after the transaction, plus the burned fees, the burns of SELFDESTRUCT and the deleted balances, is the supply before.
 The burns come from a certificate of the run of the message, `RunBurns` in `Execution/Proofs/Evm/Call/BurnRun.lean`.
 Each rule of the certificate takes one equation of the interpreter: a step from a running frame, a halt, a stop, a resume, a failed resume, the choice of a precompile, the entry of a call, its rollback, or the deposit of code.
-Its other premises are side conditions that the run implies, such as the block of the state it keeps.
+Its other premises are side conditions that the run implies, such as the block state of the state it keeps.
 So a certificate follows the run step by step.
 `RunBurns.ended_eq` proves that two certificates from the same start end in the same frame, and `RunBurns.total_eq` that they have the same total.
 The log of a certificate records each burn of SELFDESTRUCT, and a frame that rolls back, or a creation whose deposit of code fails, drops what it burned.

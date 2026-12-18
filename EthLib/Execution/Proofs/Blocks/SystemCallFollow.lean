@@ -31,7 +31,7 @@ theorem _root_.EthLib.Execution.Evm.RebuildEnd.followable {pre : State} {block :
     {tx : TransactionState} (valid : RebuildEnd block tx) (kept : PlainKept pre block)
     (hwipes : ∀ address ∈ tx.storageClears, WipeAllowed pre address) : Followable block tx :=
   -- Unwritten storage words keep their block values, and each read code hashes to its key.
-  ⟨valid.parent,
+  ⟨valid.blockState,
     fun _ _ hslot => valid.getStorage_of_slot_eq_none (valid.wipes_zero kept hwipes) hslot,
     fun _ _ code _ hread => valid.code _ code hread⟩
 
@@ -63,7 +63,7 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
   rw [hs0] at hcode
   let s1 := (TransactionState.ofBlock block).recordAccountRead target
   have hs1_sw : SameWrites s1 (.ofBlock block) := SameWrites.recordAccountRead _ _
-  have hs1_p : s1.parent = (TransactionState.ofBlock block).parent := rfl
+  have hs1_p : s1.blockState = (TransactionState.ofBlock block).blockState := rfl
   have vs1 : RebuildState block s1 := valid.of_sameWrites hs1_sw hs1_p rfl
   have hhash_of_nonempty :
       run.code ≠ .empty → (s1.getAccount target).codeHash ≠ EMPTY_CODE_HASH := by
@@ -87,7 +87,7 @@ private theorem prepareFirstFrame_systemMessage {fork : Fork} {Meter : Type} [Ga
     have hs1_nc : HasNonceOrCode s1 target := .inr (hhash_of_nonempty hcode_ne)
     let s2 := s1.recordAccountRead delegate
     have hs2_sw : SameWrites s2 s1 := SameWrites.recordAccountRead _ _
-    have hs2_p : s2.parent = s1.parent := rfl
+    have hs2_p : s2.blockState = s1.blockState := rfl
     have vs2 : RebuildState block s2 := vs1.of_sameWrites hs2_sw hs2_p rfl
     have hs2_nc : HasNonceOrCode s2 target :=
       (SameWrites.keepsNonceOrCode hs2_sw hs2_p).2 target hs1_nc

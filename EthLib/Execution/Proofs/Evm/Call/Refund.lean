@@ -334,7 +334,8 @@ theorem callRefund_rollbackOnError {message : Message fork}
   have kcall := keepsNonceOrCodeCall_rollbackOnError (meter := meter) hentry hframe
   have cplain : CreatesPlain state ended.state :=
     CreatesPlain.trans kentry (createsPlain_of_eq (createdAccounts_entered hentry)) hc
-  have hpar : ended.state.parent = state.parent := hframe.1.2.trans (parent_entered hentry)
+  have hpar : ended.state.blockState = state.blockState := hframe.1.2.trans
+    (blockState_entered hentry)
   obtain ⟨hslots, hsub⟩ := refund_entered hentry
   refine ⟨kcall, cplain.of_created (createdAccounts_rollbackOnError state ended).1, ?_, ?_⟩
   · -- A frame that succeeds keeps its state, and its surplus did not drop.
@@ -417,7 +418,7 @@ theorem createRefund_depositCode (hfork : .spuriousDragon ≤ fork)
   have kprep := keepsNonceOrCode_prepareCreation hp
   have cevm : CreatesPlain state evm.state :=
     CreatesPlain.trans kprep (createsPlain_prepareCreation hnc hp) hc
-  have pevm : evm.state.parent = state.parent := hpar.trans (parent_prepareCreation hp)
+  have pevm : evm.state.blockState = state.blockState := hpar.trans (blockState_prepareCreation hp)
   have hprep : nonceOrCodeClearedSlots prepared = nonceOrCodeClearedSlots state :=
     nonceOrCodeSlots_prepareCreation slotsOf_clearedSlots (fun h => h.1 rfl) hnc hp
   rcases depositCode_refund hd with ⟨hs, herr⟩ | ⟨hevm, herr, hsub, hs⟩

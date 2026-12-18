@@ -189,13 +189,13 @@ Its writes join the block state, and the builder after the record is the new bui
 theorem BodyState.joinCall_eq_ok {body body' : BodyState} {tx : State.TransactionState}
     (h : body.joinCall tx = .ok body') :
     ∃ builder, body.accessListBuilder.recordCall tx = .ok builder ∧
-      body' = ⟨tx.incorporateTxIntoBlock.parent, builder⟩ := by
+      body' = ⟨tx.incorporateTxIntoBlock.blockState, builder⟩ := by
   unfold BodyState.joinCall at h
   obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
   cases h
   exact ⟨b, hb, rfl⟩
 
-/-- Joining a call that only read its target keeps the block and records that address. -/
+/-- Joining a call that only read its target keeps the block state and records that address. -/
 theorem BodyState.joinCall_recordAccountRead (body : BodyState) (target : Address) :
     body.joinCall ((State.TransactionState.ofBlock body.blockState).recordAccountRead target) =
       .ok { body with accessListBuilder := body.accessListBuilder.modifyRecord target id } := by

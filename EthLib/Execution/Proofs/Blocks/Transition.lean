@@ -145,7 +145,7 @@ theorem checkBlock_paris {config : ChainConfig} {checkSeal : Bool}
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   split at h
-  · rename_i parent hparent
+  · rename_i parent hblockState
     by_cases hF : parent.fork ≤ fork
     · simp only [hF, ↓reduceDIte] at h
       have hhead : checkHeaderWithoutSeal hF parent.header block.header
@@ -705,7 +705,7 @@ theorem applyTransactions_receipts {fork : Fork} {env : Evm.BlockEnvironment for
 theorem runAsTransaction_eq_ok {block block' : BlockState}
     {step : State.TransactionState → Except State.StateError State.TransactionState}
     (h : runAsTransaction block step = .ok block') :
-    ∃ tx, step (.ofBlock block) = .ok tx ∧ block' = tx.incorporateTxIntoBlock.parent := by
+    ∃ tx, step (.ofBlock block) = .ok tx ∧ block' = tx.incorporateTxIntoBlock.blockState := by
   unfold runAsTransaction at h
   obtain ⟨tx, htx, h⟩ := bind_ok_iff.mp h
   cases h
@@ -1109,10 +1109,10 @@ theorem checkBlock_checkHeaderWithoutSeal {config : ChainConfig} {checkSeal : Bo
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, _, h⟩ := bind_ok_iff.mp h
   split at h
-  · rename_i parent hparent
+  · rename_i parent hblockState
     by_cases hF : parent.fork ≤ fork
     · simp only [hF, ↓reduceDIte] at h
-      refine ⟨parent, hparent, hF, ?_⟩
+      refine ⟨parent, hblockState, hF, ?_⟩
       cases hs : checkSeal
       · simp only [hs, Bool.false_eq_true, ↓reduceIte] at h
         cases hc : checkHeaderWithoutSeal hF parent.header block.header
