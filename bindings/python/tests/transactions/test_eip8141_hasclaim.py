@@ -51,9 +51,8 @@ def _code(memory: bytes, offset: int, length: int, *, verifier: int, check: bool
     # MSTORE each 32-byte word of the memory, padded with zeros.
     padded = memory + bytes(-len(memory) % 32)
     for start in range(0, len(padded), 32):
-        code += (
-            _push32(int.from_bytes(padded[start : start + 32], "big")) + _push32(start) + b"\x52"
-        )
+        word = int.from_bytes(padded[start : start + 32], "big")
+        code += _push32(word) + _push32(start) + b"\x52"
     # The operands go on the stack in reverse, so the verifier is on top.
     code += _push32(length) + _push32(offset) + _push32(verifier) + bytes([HASCLAIM])
     if not check:
