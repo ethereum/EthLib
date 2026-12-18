@@ -619,31 +619,34 @@ theorem Handles.tick_anchor {checks : SignatureChecks} {sources : BlockSources p
   rw [round]
   exact onTick_timeMs (getCurrentSlot_getForkchoiceStore positive anchored)
 
-/-- Honest validators that run the fork choice have an execution where a block reaches all.
-
-No message carries a signed statement here, so unforgeability asks nothing. -/
+/-- Honest validators that run the fork choice have an execution where a block reaches all. -/
 theorem exists_forkChoice_execution {ν κ : Type*} [DecidableEq ν] (checks : SignatureChecks)
     (sources : BlockSources preset fork) {store : Store preset fork}
+    -- A slot has a positive duration.
     (slots : 0 < config.SLOT_DURATION_MS)
+    -- The store `store` is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
+    -- The validator `v` is honest, and `signed` is any signed block.
     {J : Set ν} {v : ν} (honest : v ∈ J) (signed : SignedBeaconBlock preset fork) {Δ : ℕ}
+    -- The delay `Δ` is positive.
     (positive : 0 < Δ) :
+    -- Some execution has no message with a signed statement, so unforgeability asks nothing.
     ∃ e : Execution (forkChoice config checks sources (fun _ => (∅ : Set (ν × κ)))
+        -- In it, an honest validator may send only the block `signed`.
         fun _ _ _ _ m => m = .block signed) J,
-      -- Each validator starts from a store built from an anchor.
-      --
-      -- The clock starts at the time of that store.
-      e.startTime = store.timeMs.toNat ∧ e.start = (fun _ => store) ∧
-      -- An honest validator sends a block from an empty view, as the protocol allows.
-      --
-      -- Two events later every validator has the block.
-      --
-      -- The clock and the stores are then as at the start.
-      e.events 0 = .send v (.block signed) ∧ (e.world 2).time = store.timeMs.toNat ∧
-      (e.world 2).state = (fun _ => store) ∧ (∀ u, .block signed ∈ (e.world 2).view u) ∧
-      -- There the honest validator may also move to its own store.
-      --
-      -- That holds when slots last a positive time.
+      -- The clock starts at the time of the store built from the anchor.
+      e.startTime = store.timeMs.toNat ∧
+      -- Each validator starts from that store.
+      e.start = (fun _ => store) ∧
+      -- An honest validator sends the block from an empty view, as the protocol allows.
+      e.events 0 = .send v (.block signed) ∧
+      -- Two events later, the clock is as at the start.
+      (e.world 2).time = store.timeMs.toNat ∧
+      -- The stores are then as at the start.
+      (e.world 2).state = (fun _ => store) ∧
+      -- Every validator then has the block in its view.
+      (∀ u, .block signed ∈ (e.world 2).view u) ∧
+      -- There the honest validator may also move to its own store, as slots last a positive time.
       Allowed (forkChoice config checks sources (fun _ => (∅ : Set (ν × κ)))
         fun _ _ _ _ m => m = .block signed) J (e.world 2) (.move v store) ∧
       -- The execution is partially synchronous for every GST and every positive delay.

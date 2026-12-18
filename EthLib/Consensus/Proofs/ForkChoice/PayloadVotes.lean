@@ -212,16 +212,24 @@ theorem shouldExtendPayload_of_unknown_availability
     payloadDataAvailability_of_unknown missing, Except.mapError, bind, Except.bind, pure,
     Except.pure]
 
-/-- Once the votes are read, the rule is the votes, then the boosted block.
-
-The answers `timely` and `available` are those of the two votes of the committee. -/
-theorem shouldExtendPayload_of_votes {gloas : .glamsterdam ≤ fork} {root : Root}
+/-- Once the votes are read, the rule is the votes, then the boosted block. -/
+theorem shouldExtendPayload_of_votes
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {root : Root}
     {block : BeaconBlock preset fork} {next : Slot} {timely available : Bool}
-    (found : store.blocks[root]? = some block) (nextOk : addChecked block.slot 1 = .ok next)
+    -- The store holds the block `block` at `root`.
+    (found : store.blocks[root]? = some block)
+    -- The slot after the block is `next`, with no overflow.
+    (nextOk : addChecked block.slot 1 = .ok next)
+    -- The current slot is `next`, so the block is of the previous slot.
     (current : store.getCurrentSlot config = .ok next)
+    -- The store has verified the payload of the block.
     (verified : store.isPayloadVerified gloas root = true)
+    -- The timeliness vote of the committee answers `timely` on whether the payload came on time.
     (timelyOk : store.payloadTimeliness gloas root true = .ok timely)
+    -- The data availability vote answers `available` on whether its blob data is available.
     (availableOk : store.payloadDataAvailability gloas root true = .ok available) :
+    -- The rule answers by the votes first, then by the boosted block.
     store.shouldExtendPayload config gloas root =
       -- Votes that both pass, or no boosted block, extend the payload.
       if (timely && available) = true ∨ store.proposerBoostRoot = Vector.replicate 32 0 then

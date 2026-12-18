@@ -205,19 +205,16 @@ theorem getAncestor_ok_induction {slot : Slot}
   | case5 node block found above parent parentFound notLower =>
     exact absurd (getAncestor_ok_cases walk) (by simp [found, above, parentFound, notLower])
 
-/-- The ancestor of a block at the slot of its parent is the node that the block builds on.
-
-This identifies the parent node counted by arXiv 2405.00549v4, Definition 5. -/
+/-- The ancestor at the parent slot is the parent node of arXiv 2405.00549v4, Definition 5. -/
 theorem getAncestor_parent_of_slot_lt {node : ForkChoiceNode}
     {block parent : BeaconBlock preset fork}
-    -- The walk may start from any node of the block.
-    --
-    -- The store must hold that block.
+    -- The walk may start from any node of the block, and the store must hold that block.
     (found : store.blocks[node.root]? = some block)
     -- The store must hold the parent too.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     -- The parent is at an earlier slot.
     (lower : parent.slot < block.slot) :
+    -- The walk back from the node finds its ancestor at the slot of the parent.
     store.getAncestor node parent.slot =
       -- That node is the parent with the payload status that the block gives it.
       .ok ⟨block.parentRoot, parentPayloadStatus block parent⟩ := by

@@ -27,28 +27,30 @@ open Base Serialization.Ssz Cryptography.Bls
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A vote that a run of the signer signs meets the slashable clause, unless SHA-256 collides.
-
-The signer must account for each vote of the validator in its view.
-
-The collision is on the signing data of the new vote and of one vote of the view. -/
+/-- A vote that a run of the signer signs meets the slashable clause, unless SHA-256 collides. -/
 theorem maySign_notSlashable_or_collision_of_importAndSignAttestations
     {config : Config} {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {validator : ValidatorIndex}
     {view : Set (Message preset fork)}
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey} {start finish : Interchange}
     {steps : List AttestationSignerStep}
+    -- The signer runs the steps from the file `start` without error and ends with `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
+    -- One of the steps signs the new vote `data`.
     {data : AttestationData} (member : .signAttestation data ∈ steps)
     -- The signer accounts for each vote of the validator in its view.
     (covered : ∀ m ∈ view, ∀ y ∈ statements config checks anchorState anchorBlock m,
       y.1 = validator → AttestationSignerCovers signingRootOf pubkey start steps y.2)
-    -- The root that the signer takes for each vote is its signing root in a domain chosen per vote.
+    -- A domain is chosen per vote.
     (domainOf : AttestationData → Domain)
+    -- The root that the signer takes for each vote is its signing root in that domain.
     (rooted : ∀ vote, computeSigningRoot vote (domainOf vote) = .ok (signingRootOf vote)) :
+    -- Each vote of the validator in its view is not slashable with the new vote, in either order.
     (∀ m ∈ view, ∀ y ∈ statements config checks anchorState anchorBlock m, y.1 = validator →
       isSlashableAttestationData y.2 data = false ∧ isSlashableAttestationData data y.2 = false) ∨
+    -- Or some vote `y` of the validator is in a message `m` of its view.
     ∃ m ∈ view, ∃ y ∈ statements config checks anchorState anchorBlock m, y.1 = validator ∧
+      -- SHA-256 collides on a message of the signing data of `y` and one of the new vote.
       ∃ x z, findMessageCollision (signingMessages y.2 (domainOf y.2))
         (signingMessages data (domainOf data)) = some (x, z) ∧ MessageCollision x z := by
   by_cases collides : ∃ m ∈ view, ∃ y ∈ statements config checks anchorState anchorBlock m,

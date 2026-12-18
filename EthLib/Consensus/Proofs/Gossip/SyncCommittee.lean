@@ -110,25 +110,23 @@ private theorem period_succ_of_starts {slot : Slot} (fits : slot.toNat + 1 < 2 ^
   · simp [zero] at starts
   · simp [Nat.succ_div, Nat.dvd_of_mod_eq_zero starts]
 
-/-- The sync committee that signs in a slot of the period of the state.
-
-It is the next committee of the state when the slot after it starts a period.
-
-Otherwise it is the current committee of the state.
-
-This covers a head state behind the slot, as after a missed slot at the end of a period.
-
-It is none when the slot is the largest 64-bit integer. -/
+/-- The sync committee that signs in a slot of the period of the state. -/
 theorem syncCommitteeAtSlot_of_period {slot : Slot}
+    -- The epoch of the state is in the period of the slot, maybe behind it after a missed slot.
     (same : computeSyncCommitteePeriod preset (getCurrentEpoch state) =
       computeSyncCommitteePeriodAtSlot preset slot) :
+    -- The committee that signs in the slot is given by the cases below.
     syncCommitteeAtSlot state altair slot =
+      -- When the slot after it fits in 64 bits, a committee of the state signs.
       if slot.toNat + 1 < 2 ^ 64 then
         -- A period is the slots of a fixed number of epochs.
         some (if (slot.toNat + 1) %
             (preset.SLOTS_PER_EPOCH.toNat * preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) = 0
+          -- It is the next committee of the state when the slot after it starts a period.
           then (state.nextSyncCommittee altair).value
+          -- Otherwise it is the current committee of the state.
           else (state.currentSyncCommittee altair).value)
+      -- There is none when the slot is the largest 64-bit integer.
       else none := by
   unfold syncCommitteeAtSlot syncCommitteeOfPeriod
   split

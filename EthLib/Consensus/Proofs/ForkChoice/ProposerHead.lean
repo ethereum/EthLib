@@ -335,11 +335,17 @@ private theorem forIn_committees_ok_iff {state justified : BeaconState preset fo
 
 /-- A head is weak exactly when its votes and equivocators weigh below the threshold. -/
 theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
+    -- The test answers `weak` on the head at `root` exactly when the parts below hold.
     store.isHeadWeak config root = .ok weak ↔
+      -- There are the justified state, a threshold, the head's state and block, votes, committees.
       ∃ justified threshold state block votes committees,
+        -- The store holds the state `justified` of the justified checkpoint.
         store.checkpointStates[store.justifiedCheckpoint]? = some justified ∧
+        -- The threshold is `REORG_HEAD_WEIGHT_THRESHOLD` percent of a committee's weight there.
         calculateCommitteeFraction justified config.REORG_HEAD_WEIGHT_THRESHOLD = .ok threshold ∧
+        -- The store holds the state `state` after the head.
         store.blockStates[root]? = some state ∧
+        -- The store holds the head block `block`.
         store.blocks[root]? = some block ∧
         -- Its votes and the balances of its equivocators come from the justified state.
         store.getAttestationScore ⟨root, .pending⟩ justified = .ok votes ∧
@@ -354,6 +360,7 @@ theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
         -- The weight must fit in 64 bits.
         votes.toNat + equivocatorWeight store.equivocatingIndices justified
           (committees.flatMap Array.toList) < 2 ^ 64 ∧
+        -- The head is weak exactly when that weight is less than the threshold.
         weak = decide (votes.toNat + equivocatorWeight store.equivocatingIndices justified
             (committees.flatMap Array.toList) < threshold.toNat) := by
   simp only [isHeadWeak, bind_ok_iff, pure, Except.pure, Except.ok.injEq, checkpointState_ok_iff,
@@ -389,30 +396,45 @@ private theorem ite_ite_eq_ite_or {α : Type} {first second firstNat secondNat :
 
 /-- The exact choice of a proposer. -/
 theorem getProposerHead_ok_iff {headNode chosen : ForkChoiceNode} {slot : Slot} :
+    -- The proposer of `slot` builds on `chosen` from the head `headNode` exactly as follows.
     store.getProposerHead config headNode slot = .ok chosen ↔
       -- The choice answers when the boost has worn off.
       store.proposerBoostRoot ≠ headNode.root ∧
+      -- There are the head and parent blocks and the answer of each test.
       ∃ head parent late shuffling competitive recent onTime weak strong equivocation,
         -- The store holds the head and its parent.
         store.blocks[headNode.root]? = some head ∧
         store.blocks[head.parentRoot]? = some parent ∧
-        -- Each test must answer.
+        -- The test of a late head answers `late`.
         store.isHeadLate headNode.root = .ok late ∧
+        -- The shuffling test answers `shuffling`.
         shufflingAllowsReorg preset fork slot = .ok shuffling ∧
+        -- The FFG test, that head and parent reach one justified checkpoint, answers `competitive`.
         store.isFfgCompetitive headNode.root head.parentRoot = .ok competitive ∧
+        -- The test of recent finality answers `recent`.
         store.isFinalizationOk config slot = .ok recent ∧
+        -- The test that the clock is at or before the re-org cutoff of the slot answers `onTime`.
         store.isProposingOnTime config = .ok onTime ∧
         -- The slot of each block plus one must fit in 64 bits.
         parent.slot.toNat + 1 < 2 ^ 64 ∧
         head.slot.toNat + 1 < 2 ^ 64 ∧
+        -- The test of a weak head answers `weak`.
         store.isHeadWeak config headNode.root = .ok weak ∧
+        -- The test of a strong parent answers `strong`.
         store.isParentStrong config headNode.root = .ok strong ∧
+        -- The test of an equivocating proposer answers `equivocation`.
         store.isProposerEquivocation headNode.root = .ok equivocation ∧
         -- The choice is the parent when either list of tests passes, and the head otherwise.
         chosen =
           -- The first list is for a late head.
-          if (late ∧ shuffling ∧ competitive ∧ recent ∧ onTime ∧
+          if (late ∧
+                -- The shuffling and FFG tests pass.
+                shuffling ∧ competitive ∧
+                -- Finality is recent, and the proposer is on time.
+                recent ∧ onTime ∧
+                -- The parent is one slot before the head, and the head one slot before `slot`.
                 (parent.slot.toNat + 1 = head.slot.toNat ∧ head.slot.toNat + 1 = slot.toNat) ∧
+                -- The head is weak, and the parent strong.
                 weak ∧ strong) ∨
               -- The second list is for a weak head of the previous slot whose proposer equivocated.
               (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
