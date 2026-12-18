@@ -557,8 +557,11 @@ The signer is a validator with `key` in the checked state, and the key is its le
 
 This needs the assumption on the proof calls of the checks of indexed attestations of the run. -/
 theorem AttestationCheck.xmssSignedIn {g a : ForkedBeaconState preset}
+    -- A check in the run of an indexed attestation that names the BLS key `key`.
     {run : Run config checks g a} {key : BLSPubkey} (c : AttestationCheck run key)
+    -- The check is from PQ, and `xmssSigned` relates leanXMSS keys to messages.
     (later : .pq ≤ c.fork) {xmssSigned : XMSSPubkey → Bytes40 → Prop}
+    -- The proof checks of the attestations of attester slashings meet the assumption.
     (sound : checks.xmss.AggregateSoundOn (· ∈ xmssAggregateCalls run) xmssSigned) :
     -- The data and domain of the check are a signing of the run, and the signed root is its root.
     ∃ domain root, (c.indexed.data, domain) ∈ attestationSignings run ∧

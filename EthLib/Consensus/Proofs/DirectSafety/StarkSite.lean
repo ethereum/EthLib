@@ -105,13 +105,20 @@ This needs the assumption on the proof checks of the run, and a genesis built fr
 
 There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
 theorem _root_.EthLib.Consensus.Run.xmssSignedIn_of_vote {g a : ForkedBeaconState preset}
+    -- The run starts at a genesis built from deposits.
     {run : Run config checks g a} (genesis : Genesis config checks g)
+    -- The seed lookahead is shorter than the history of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- A step of the run from `x` to `y`.
     {x y : ForkedBeaconState preset} {step : Step config checks x y} (member : run.Contains step)
+    -- The step starts from PQ, at a validator index and attestation data.
     (pq : .pq ≤ x.fork) {i : ValidatorIndex} {data : AttestationData}
+    -- The step casts the vote of `i` for `data`.
     (vote : (i, data) ∈ step.votes) {xmssSigned : XMSSPubkey → Bytes40 → Prop}
+    -- The proof checks of the blocks of the run meet the assumption.
     (sound : checks.xmss.AggregateSoundOn (· ∈ starkCalls run) xmssSigned) {v : Validator}
+    -- The validator at index `i` of `x` is `v`.
     (found : x.state.validators.data[i.toNat]? = some v) :
     -- The data and domain of the check are a signing of the run, and the signed root is its root.
     ∃ domain root, (data, domain) ∈ starkSignings run ∧

@@ -47,6 +47,7 @@ theorem stateDrift_le_driftWith {g x y : ForkedBeaconState preset}
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork y.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
@@ -82,6 +83,7 @@ theorem stateDrift_le_forkDrift {g x y : ForkedBeaconState preset}
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork y.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
@@ -121,6 +123,7 @@ theorem derivedDrift_le_driftWith {g x y : ForkedBeaconState preset}
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork y.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
@@ -156,6 +159,7 @@ theorem derivedDrift_le_forkDrift {g x y : ForkedBeaconState preset}
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork y.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
@@ -207,6 +211,7 @@ theorem AccountableOrHashEvidence.aprioriWith {g x a b : ForkedBeaconState prese
     -- Neither run crosses into PQ, whose upgrade rewrites the key of every validator.
     (withinA : PqUncrossed x.fork a.fork) (withinB : PqUncrossed x.fork b.fork)
     -- Assume that no two keys of the shared run derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
@@ -260,6 +265,7 @@ theorem AccountableOrHashEvidence.aprioriFork {g x a b : ForkedBeaconState prese
     -- Neither run crosses into PQ, whose upgrade rewrites the key of every validator.
     (withinA : PqUncrossed x.fork a.fork) (withinB : PqUncrossed x.fork b.fork)
     -- Assume that no two keys of the shared run derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.

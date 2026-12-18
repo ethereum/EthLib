@@ -284,26 +284,41 @@ The hypotheses are those of the signed form keyed by BLS key before PQ.
 
 Both runs end before PQ, where its leanXMSS assumptions hold. -/
 theorem accountable_safety_signed_indices_of_lt_pq {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    -- The preset meets the conditions of the proof, and `g` is a genesis from deposits.
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
+    -- Both runs end before PQ.
     (beforeA : a.fork < .pq) (beforeB : b.fork < .pq)
+    -- A relation of BLS keys and messages.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- Each accepted aggregate BLS check of both runs is signed under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- Each accepted check of one BLS signature of both runs is signed under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
+    -- A relation of leanXMSS keys and messages, which no check before PQ reads.
     {xmssSigned : XMSSPubkey → Bytes40 → Prop} :
+    -- The unslashed stake at `x` is bounded by the stake that signed conflicts.
     Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
         3 * Models.stake (indexWeight x.state)
           (signedConflictIndices config g.state.genesisValidatorsRoot signed xmssSigned x) +
+        -- It is at most three times that stake plus twice the larger observed drift.
         2 * max (derivedDrift b.state.finalizedCheckpoint.epoch.toNat left)
           (derivedDrift b.state.finalizedCheckpoint.epoch.toNat right) ∨
+      -- Otherwise the hash objects of the two runs contain hash evidence.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
+      -- Or SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
   obtain ⟨stark, proofs, xmssSingle⟩ :=
     xmssSoundOn_of_lt_pq shared left right beforeA beforeB xmssSigned
@@ -380,32 +395,48 @@ The hypotheses are those of the signed one-third form keyed by BLS key before PQ
 
 Both runs end before PQ, where its leanXMSS assumptions hold. -/
 theorem accountable_safety_signed_third_indices_of_lt_pq {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
+    -- The preset meets the conditions of the proof, and `g` is a genesis from deposits.
     (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
+    -- Both runs end before PQ.
     (beforeA : a.fork < .pq) (beforeB : b.fork < .pq)
+    -- A relation of BLS keys and messages.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- Each accepted aggregate BLS check of both runs is signed under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- Each accepted check of one BLS signature of both runs is signed under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
+    -- A relation of leanXMSS keys and messages, which no check before PQ reads.
     {xmssSigned : XMSSPubkey → Bytes40 → Prop}
+    -- Each state of the left run by one epoch past the later finalized epoch keeps the keys of `x`.
     (stableA : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u a), pre.append post = left →
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →
           StableKeys x u)
+    -- So does each state of the right run by one epoch past the later finalized epoch.
     (stableB : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u)
       (post : Run config checks u b), pre.append post = right →
         (getCurrentEpoch u.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 →
           StableKeys x u) :
+    -- The unslashed stake at `x` is at most three times the stake that signed conflicts.
     Models.stake (indexWeight x.state) (unslashedIndices x.state) ≤
         3 * Models.stake (indexWeight x.state)
           (signedConflictIndices config g.state.genesisValidatorsRoot signed xmssSigned x) ∨
+      -- Otherwise the hash objects of the two runs contain hash evidence.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
+      -- Or SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
   obtain ⟨stark, proofs, xmssSingle⟩ :=
     xmssSoundOn_of_lt_pq shared left right beforeA beforeB xmssSigned

@@ -53,8 +53,11 @@ private theorem leaf_input_injective {s1 s2 : Bytes40} {i1 i2 : UInt64}
 
 /-- Equal VRF leaves come from one secret and one index, or collide in SHAKE256. -/
 theorem computeVrfLeaf_eq_or_collision {s1 s2 : Bytes40} {i1 i2 : UInt64}
+    -- The two leaves are equal.
     (h : computeVrfLeaf s1 i1 = computeVrfLeaf s2 i2) :
+    -- The secrets and the indices are equal.
     (s1 = s2 ∧ i1 = i2) ∨
+      -- Or the two leaf inputs differ, and SHAKE256 at 40 bytes maps them to one output.
       (VRF_LEAF_DOMAIN ++ ⟨s1.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i1.toNat).toArray⟩ ≠
           VRF_LEAF_DOMAIN ++ ⟨s2.toArray⟩ ++ ⟨(ByteOrder.toLE 8 i2.toNat).toArray⟩ ∧
         Keccak.shake256To40
@@ -113,9 +116,13 @@ The collision is on two 56-byte leaf inputs, or on two 80-byte node inputs on th
 
 The search over the two branches finds the node collision. -/
 theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes40} {slot : UInt64} {p q : VRFProof}
+    -- The reveal `p` is valid under the root at the slot.
     (hp : isValidVrfProof vrfRoot slot p = true)
+    -- The reveal `q` is valid under the same root at the same slot.
     (hq : isValidVrfProof vrfRoot slot q = true) :
+    -- The two reveals are equal.
     p = q ∨
+      -- Or their secrets differ and their leaf inputs collide in SHAKE256 at 40 bytes.
       (p[0] ≠ q[0] ∧
         VRF_LEAF_DOMAIN ++ ⟨p[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩ ≠
           VRF_LEAF_DOMAIN ++ ⟨q[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩ ∧
@@ -123,6 +130,7 @@ theorem isValidVrfProof_eq_or_collision {vrfRoot : Bytes40} {slot : UInt64} {p q
             (VRF_LEAF_DOMAIN ++ ⟨p[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩) =
           Keccak.shake256To40
             (VRF_LEAF_DOMAIN ++ ⟨q[0].toArray⟩ ++ ⟨(ByteOrder.toLE 8 slot.toNat).toArray⟩)) ∨
+      -- Or the search finds two different node inputs on the paths with one output.
       ∃ c, Merkle.findCollision (m := Id) (fun _ left right => hashVrfChildren left right)
           ⟨0, slot.toNat⟩ (computeVrfLeaf p[0] slot) (computeVrfLeaf q[0] slot)
           (p.toList.drop 1) (q.toList.drop 1) = some c ∧

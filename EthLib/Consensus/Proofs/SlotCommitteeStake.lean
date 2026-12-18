@@ -107,6 +107,7 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
@@ -261,6 +262,7 @@ theorem quorum_without_slot_of_forkStakeMargin {g x w : ForkedBeaconState preset
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
+    --
     -- Such a pair would be a collision of SHAKE256 at 40 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.

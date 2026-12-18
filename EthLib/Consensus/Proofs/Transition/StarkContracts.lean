@@ -94,14 +94,19 @@ private theorem keys_mapM_ok_iff {state : BeaconState preset fork} {group : List
 
 /-- The statements of the groups of attesters hold their keys, each with the one message. -/
 private theorem statements_mapM_ok_iff {state : BeaconState preset fork}
+    -- Groups of attester indices, and the message of their statements.
     {groups : List (List ValidatorIndex)} {message : Bytes40}
+    -- The statements that the groups give.
     {statements : Array XMSSAggregateStatement} :
+    -- Reading the keys of each group gives the statements exactly when two facts hold.
     (groups.toArray.mapM fun group => do
         let pubkeys ← group.toArray.mapM fun index => do
           return (← liftAccessor (getValidator state index)).xmssPubkey
         return ({ pubkeys, message } : XMSSAggregateStatement)) = .ok statements ↔
+      -- The keys of the statements are those of the groups in the state.
       statements.toList.map (·.pubkeys.toList.map some) =
           groups.map (·.map fun index => state.validators.data[index.toNat]?.map (·.xmssPubkey)) ∧
+        -- Each statement holds the message.
         ∀ statement ∈ statements, statement.message = message := by
   refine array_mapM_ok_iff_of_spec
     (h := fun statement : XMSSAggregateStatement => statement.pubkeys.toList.map some)

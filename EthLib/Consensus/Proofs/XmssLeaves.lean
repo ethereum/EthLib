@@ -422,11 +422,17 @@ theorem XmssDuty.drawnLeaf_ne {counter : XMSSLeafCounter} {duties : List XmssDut
 
 It accepts what the key signs at the leaf of a duty of the list, for every message. -/
 theorem XmssDuty.verify_drawnLeaf {counter : XMSSLeafCounter} {duties : List XmssDuty}
+    -- The duties of the list are different.
     (nodup : duties.Nodup)
+    -- The counter leaves a leaf for each duty of the list.
     (room : counter.nextLeafIndex.toNat + duties.length ≤ XMSS_KEY_LEAVES.toNat)
+    -- The duty is in the list, and `checks` and `prover` verify and sign.
     {duty : XmssDuty} (listed : duty ∈ duties) {checks : XMSSChecks} {prover : XMSSProver}
+    -- The keys `key` and `pubkey` form a key pair for them.
     {key : Bytes32} {pubkey : XMSSPubkey} (pair : checks.KeyPairOn prover key pubkey)
+    -- Any message.
     (message : Bytes40) :
+    -- The checks accept the signature of the message at the duty's leaf.
     checks.verify pubkey message
       (prover.sign key (XmssDuty.drawnLeaf counter duties duty) message) = true :=
   pair _ message (XmssDuty.drawnLeaf_lt_keyLeaves nodup room listed)

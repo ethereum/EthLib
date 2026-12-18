@@ -211,12 +211,18 @@ private theorem decodeClaimEntries_encode (entries : List (XMSSClaim × XMSSSign
 
 /-- The claim-set checks accept a proof when its entries are exactly the claims, each signed. -/
 private theorem claimSet_verifyAggregates_iff
+    -- The check of one leanXMSS signature.
     (verify : XMSSPubkey → Bytes40 → XMSSSignature → Bool)
+    -- The statements and the bytes of a proof.
     (statements : Array XMSSAggregateStatement) (proof : ByteArray) :
+    -- The claim-set checks accept the proof exactly when three facts hold.
     verifyClaimSet verify statements proof = true ↔
+      -- The proof decodes to a list of entries.
       ∃ entries, decodeClaimEntries proof.data.toList = some entries ∧
+        -- Each entry is a claim of the statements with a signature that verifies.
         (∀ entry ∈ entries, entry.1 ∈ XMSSAggregateStatement.claims statements ∧
           verify entry.1.1 entry.1.2 entry.2 = true) ∧
+        -- Each claim of the statements has an entry.
         ∀ claim ∈ XMSSAggregateStatement.claims statements, ∃ entry ∈ entries, entry.1 = claim := by
   unfold verifyClaimSet
   split
@@ -240,12 +246,17 @@ private theorem mem_claims_flatMap {parts : Array (Array XMSSAggregateStatement 
 
 /-- The entries of one statement and its signatures carry its claims, each signed. -/
 private theorem claimSetEntries_singleton {verify : XMSSPubkey → Bytes40 → XMSSSignature → Bool}
+    -- The message of the one statement.
     {message : Bytes40} :
+    -- Take the keys of the statement and their signatures.
     ∀ {pubkeys : List XMSSPubkey} {signatures : List XMSSSignature},
+      -- Each signature verifies for its key and the message.
       List.Forall₂ (fun pubkey signature => verify pubkey message signature = true)
         pubkeys signatures →
+      -- The entries carry the claims of the keys with the message.
       (claimSetEntries #[⟨⟨pubkeys⟩, message⟩] #[⟨signatures⟩]).map (·.1) =
           pubkeys.map (·, message) ∧
+        -- Each entry verifies.
         ∀ entry ∈ claimSetEntries #[⟨⟨pubkeys⟩, message⟩] #[⟨signatures⟩],
           verify entry.1.1 entry.1.2 entry.2 = true
   | [], [], .nil => by simp [claimSetEntries]
@@ -264,12 +275,16 @@ private theorem claimSetEntries_singleton {verify : XMSSPubkey → Bytes40 → X
 
 /-- The entries of statements and their signatures carry their claims, each signed. -/
 private theorem claimSetEntries_spec {verify : XMSSPubkey → Bytes40 → XMSSSignature → Bool} :
+    -- Take statements and the signatures of their keys.
     ∀ {statements : List XMSSAggregateStatement} {signatures : List (Array XMSSSignature)},
+      -- Each signature verifies for its key and the message of its statement.
       List.Forall₂ (fun statement signed => List.Forall₂
           (fun pubkey signature => verify pubkey statement.message signature = true)
           statement.pubkeys.toList signed.toList) statements signatures →
+      -- The entries carry the claims of the statements.
       (claimSetEntries ⟨statements⟩ ⟨signatures⟩).map (·.1) =
           XMSSAggregateStatement.claims ⟨statements⟩ ∧
+        -- Each entry verifies.
         ∀ entry ∈ claimSetEntries ⟨statements⟩ ⟨signatures⟩,
           verify entry.1.1 entry.1.2 entry.2 = true
   | [], [], .nil => by simp [claimSetEntries, XMSSAggregateStatement.claims]

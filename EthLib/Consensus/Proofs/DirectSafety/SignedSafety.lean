@@ -285,14 +285,20 @@ private theorem headerRoots_ne_or_evidence {g a b : ForkedBeaconState preset}
 
 They hold for any check and any relation, since the runs make no such call. -/
 theorem xmssSoundOn_of_lt_pq {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a)
+    -- The right run, and both runs end before PQ.
     (right : Run config checks x b) (beforeA : a.fork < .pq) (beforeB : b.fork < .pq)
+    -- Any relation of leanXMSS keys and messages.
     (xmssSigned : XMSSPubkey → Bytes40 → Prop) :
+    -- The proof checks of the attestations of blocks meet the assumption.
     checks.xmss.AggregateSoundOn
         (· ∈ starkCalls (shared.append left) ∪ starkCalls (shared.append right)) xmssSigned ∧
+      -- So do the proof checks of the attestations of attester slashings.
       checks.xmss.AggregateSoundOn
         (· ∈ xmssAggregateCalls (shared.append left) ∪ xmssAggregateCalls (shared.append right))
         xmssSigned ∧
+      -- So do the leanXMSS checks of the headers of proposer slashings.
       checks.xmss.VerifySoundOn
         (· ∈ xmssVerifyCalls (shared.append left) ∪ xmssVerifyCalls (shared.append right))
         xmssSigned := by
@@ -311,28 +317,43 @@ No two validators share a key at `x`.
 
 Each check before PQ is a BLS check, and each check from PQ a leanXMSS check. -/
 private theorem signedConflict_of_accountable_of_distinct {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a)
+    -- The right run, and a genesis `g` built from deposits.
     (right : Run config checks x b) (genesis : Genesis config checks g)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- When a run reaches PQ, the PQ upgrade lies in the shared prefix.
     (upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x)
+    -- No two validators share a key at `x`.
     (distinctX : PubkeysDistinct x.state)
+    -- A relation of BLS keys and messages.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- Each accepted aggregate BLS check of both runs is signed under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- Each accepted check of one BLS signature of both runs is signed under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
+    -- A relation of leanXMSS keys and messages.
     {xmssSigned : XMSSPubkey → Bytes40 → Prop}
+    -- From PQ: the proofs of the attestations of blocks.
     (stark : checks.xmss.AggregateSoundOn
       (· ∈ starkCalls (shared.append left) ∪ starkCalls (shared.append right)) xmssSigned)
+    -- From PQ: the proofs of the attestations of attester slashings.
     (proofs : checks.xmss.AggregateSoundOn
       (· ∈ xmssAggregateCalls (shared.append left) ∪ xmssAggregateCalls (shared.append right))
       xmssSigned)
+    -- From PQ: the leanXMSS signatures of the headers of proposer slashings.
     (xmssSingle : checks.xmss.VerifySoundOn
       (· ∈ xmssVerifyCalls (shared.append left) ∪ xmssVerifyCalls (shared.append right))
       xmssSigned)
+    -- The key `key` is accountable for the conflict of the two runs.
     {key : BLSPubkey} (member : key ∈ accountableKeys shared left right) :
+    -- The key signed two different roots of two conflicting objects.
     SignedConflict config g.state.genesisValidatorsRoot x signed xmssSigned key ∨
+      -- Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
   classical
   obtain ⟨unslashed, accountable⟩ := Finset.mem_filter.mp member
@@ -564,28 +585,42 @@ Or two keys of the registry derive one legacy key at the upgrade to PQ, a SHAKE2
 
 The hypotheses are those of the signatures of one accountable key. -/
 theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a)
+    -- The right run, and a genesis `g` built from deposits.
     (right : Run config checks x b) (genesis : Genesis config checks g)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- When a run reaches PQ, the PQ upgrade lies in the shared prefix.
     (upgraded : .pq ≤ a.fork ∨ .pq ≤ b.fork → PqInSharedPrefix x)
+    -- A relation of BLS keys and messages.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- Each accepted aggregate BLS check of both runs is signed under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- Each accepted check of one BLS signature of both runs is signed under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
+    -- A relation of leanXMSS keys and messages.
     {xmssSigned : XMSSPubkey → Bytes40 → Prop}
+    -- From PQ: the proofs of the attestations of blocks.
     (stark : checks.xmss.AggregateSoundOn
       (· ∈ starkCalls (shared.append left) ∪ starkCalls (shared.append right)) xmssSigned)
+    -- From PQ: the proofs of the attestations of attester slashings.
     (proofs : checks.xmss.AggregateSoundOn
       (· ∈ xmssAggregateCalls (shared.append left) ∪ xmssAggregateCalls (shared.append right))
       xmssSigned)
+    -- From PQ: the leanXMSS signatures of the headers of proposer slashings.
     (xmssSingle : checks.xmss.VerifySoundOn
       (· ∈ xmssVerifyCalls (shared.append left) ∪ xmssVerifyCalls (shared.append right))
       xmssSigned) :
+    -- Every accountable key is among the keys that signed conflicting objects.
     accountableKeys shared left right ⊆
         signedConflictKeys config g.state.genesisValidatorsRoot signed xmssSigned x ∨
+      -- Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) ∨
+      -- Or the upgrade to PQ of the shared run derives one legacy key from two keys.
       LegacyKeyCollision shared.legacyKeys := by
   classical
   by_cases evidence : SigningEvidence (shared.append left) (shared.append right)
@@ -604,19 +639,29 @@ theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState p
 
 Otherwise SHA-256 collides in the signing roots that the checks of the runs compute. -/
 theorem accountableKeys_subset_signedConflictKeys_of_lt_pq {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a)
+    -- The right run, and a genesis `g` built from deposits.
     (right : Run config checks x b) (genesis : Genesis config checks g)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- Both runs end before PQ.
     (earlyA : a.fork < .pq) (earlyB : b.fork < .pq)
+    -- A relation of BLS keys and messages.
     {signed : BLSPubkey → ByteArray → Prop}
+    -- Each accepted aggregate BLS check of both runs is signed under `signed`.
     (aggregate : checks.AggregateSoundOn
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed)
+    -- Each accepted check of one BLS signature of both runs is signed under `signed`.
     (single : checks.VerifySoundOn
       (· ∈ verifyCalls (shared.append left) ∪ verifyCalls (shared.append right)) signed)
+    -- A relation of leanXMSS keys and messages, which no check before PQ reads.
     {xmssSigned : XMSSPubkey → Bytes40 → Prop} :
+    -- Every accountable key is among the keys that signed conflicting objects.
     accountableKeys shared left right ⊆
         signedConflictKeys config g.state.genesisValidatorsRoot signed xmssSigned x ∨
+      -- Otherwise SHA-256 collides in the signing roots that the checks of the runs compute.
       SigningEvidence (shared.append left) (shared.append right) := by
   classical
   by_cases evidence : SigningEvidence (shared.append left) (shared.append right)

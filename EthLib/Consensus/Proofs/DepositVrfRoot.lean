@@ -106,9 +106,13 @@ theorem getValidatorFromDeposit_vrfRoot (config : Config) (state : BeaconState p
 
 The key is in request form, and the slot is in the tree. -/
 theorem isValidVrfProof_getValidatorFromDeposit (config : Config)
+    -- A state from PQ, a leanXMSS key and the seed of a VRF tree.
     (state : BeaconState preset fork) (pq : .pq ≤ fork) (key : XMSSPubkey) (vrfSeed : Bytes32)
+    -- The 56 bytes after the root in the signature field, then the other deposit fields.
     (rest : Vector UInt8 56) (withdrawalCredentials : Bytes32) (amount : Gwei) (queued : Slot)
+    -- The index of the slot fits the VRF tree.
     {slot : Slot} (inTree : slot.toNat < 2 ^ VRF_TREE_DEPTH.toNat) :
+    -- The validator of the deposit accepts the reveal of the seed at that slot.
     isValidVrfProof
       (getValidatorFromDeposit preset fork (requestPubkey key) withdrawalCredentials amount
         (depositExtras config state
