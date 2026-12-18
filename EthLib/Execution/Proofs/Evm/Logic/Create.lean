@@ -95,7 +95,9 @@ theorem createStep_child
           (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
         (extendMemory evm.memory.size [(start, size)]).cost)) ∧
       -- The caller keeps its running flag, its error and its output.
-      caller.running = evm.running ∧ caller.error = evm.error ∧ caller.output = evm.output ∧
+      caller.running = evm.running ∧
+      caller.error = evm.error ∧
+      caller.output = evm.output ∧
       -- The state records the reads of both accounts, then the nonce of the current account grows.
       ((evm.state.recordAccountRead evm.message.currentTarget).recordAccountRead
         address).incrementNonce fork evm.message.currentTarget = .ok caller.state ∧
@@ -353,7 +355,9 @@ theorem resumeCreate_eq {caller child : Evm fork Nat} {address : Address}
       -- It gets back the gas of the frame.
       after.gas = caller.gas + child.gas ∧
       -- It keeps its running flag, its error and its output.
-      after.running = caller.running ∧ after.error = caller.error ∧ after.output = caller.output ∧
+      after.running = caller.running ∧
+      after.error = caller.error ∧
+      after.output = caller.output ∧
       -- Its state is the one that taking in the frame gives.
       after.state = (incorporateChild fork caller child).state ∧
       -- Its substate is the one that taking in the frame gives.
@@ -461,7 +465,9 @@ theorem createKindWith
             (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
           (extendMemory memory.size [(start, size)]).cost)) ∧
         -- The message comes from the current account, has no target, and runs at the new address.
-        msg.caller = message.currentTarget ∧ msg.target = none ∧ msg.currentTarget = address ∧
+        msg.caller = message.currentTarget ∧
+        msg.target = none ∧
+        msg.currentTarget = address ∧
         -- It has no code address.
         msg.codeAddress = none ∧
         -- The init code is the range of memory that the operands name, once memory grows for it.
@@ -568,7 +574,9 @@ theorem createWith
             (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
           (extendMemory memory.size [(start, size)]).cost)) ∧
         -- The message comes from the current account, has no target, and runs at the new address.
-        msg.caller = message.currentTarget ∧ msg.target = none ∧ msg.currentTarget = address ∧
+        msg.caller = message.currentTarget ∧
+        msg.target = none ∧
+        msg.currentTarget = address ∧
         -- It has no code address.
         msg.codeAddress = none ∧
         -- The init code is the range of memory that the operands name, once memory grows for it.
@@ -656,7 +664,9 @@ theorem create2With
             (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
           (extendMemory memory.size [(start, size)]).cost)) ∧
         -- The message comes from the current account, has no target, and runs at the new address.
-        msg.caller = message.currentTarget ∧ msg.target = none ∧ msg.currentTarget = address ∧
+        msg.caller = message.currentTarget ∧
+        msg.target = none ∧
+        msg.currentTarget = address ∧
         -- It has no code address.
         msg.codeAddress = none ∧
         -- The init code is the range of memory that the operands name, once memory grows for it.

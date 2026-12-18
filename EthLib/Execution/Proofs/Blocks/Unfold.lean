@@ -61,9 +61,11 @@ theorem checkedSystemCall_unfold {fork : Fork}
       if code.size = 0 then throw (.systemContractEmpty target)
       -- It runs the system call.
       let out ← (systemCall env block target data).mapError .aborted
-      -- It fails when the call stops with an error, and gives the output otherwise.
+      -- It reads the error of the call.
       match out.error with
+      -- It fails when the call stops with an error.
       | some error => throw (.systemCallFailed target error)
+      -- It gives the output otherwise.
       | none => return out) := by
   rw [checkedSystemCall, checkedSystemCallWith]
   simp only [liftExcept_except]
@@ -83,6 +85,7 @@ theorem startSystemCalls_unfold {fork : Fork}
         else pure body
       -- Once the history storage contract exists, a call with the parent hash joins the body.
       if HISTORY_STORAGE_CONTRACT.since ≤ fork then do
+        -- It calls the history storage contract with the parent hash, and joins its state.
         let out ← systemCall env body.block HISTORY_STORAGE_CONTRACT.address ⟨parentHash.toArray⟩
         (body.join out.state).mapError .state
       else pure body) := by

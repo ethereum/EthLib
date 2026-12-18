@@ -25,25 +25,13 @@ open EthLib.Execution.Evm (bufferRead)
 
 /-- A pair decodes exactly when both points decode and `q` kills the point of the twist. -/
 theorem decodePair_eq_ok_iff (data : ByteArray) (index : Nat) (p : Point) (q : Point2) :
+    -- The pair at `index` decodes to `p` and `q` exactly when the three checks below pass.
     decodePair data index = .ok (p, q) ↔
-      -- The first point decodes.
-      --
-      -- For `G_1`, EIP-197 says that the encoding and the curve equation are enough.
-      --
-      -- The curve over `Fp` has `q` points, so `q P = O` for each of them.
-      --
-      -- So the code checks the order of the second point only.
+      -- The first point decodes, enough for `G_1` by EIP-197 as the curve over `Fp` has `q` points.
       bytesToG1 (bufferRead data (192 * index) 64) = .ok p ∧
+        -- The second point decodes from the next 128 bytes, where EIP-197 encodes `O` as zeros.
         bytesToG2 (bufferRead data (192 * index + 64) 128) = .ok q ∧
-        -- For `G_2`, EIP-197 also asks that the order of the point be `q`.
-        --
-        -- The code checks that `q Q = O`.
-        --
-        -- So it accepts each point whose order divides `q`, including `O`.
-        --
-        -- EIP-197 encodes `O` as zeros.
-        --
-        -- These points are the multiples of `P2`, so they form `G_2`, as EIP-197 says.
+        -- Only the second point needs `q Q = O`, which puts it in `G_2` of EIP-197, `O` included.
         Fr.modulus • Point2.toPoint q = 0 := by
   unfold decodePair
   cases hp : bytesToG1 (bufferRead data (192 * index) 64) with

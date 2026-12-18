@@ -317,22 +317,27 @@ end Block
 
 /-! ## Every state that a chain reaches -/
 
-/-- An invariant of the storage of a contract holds in every state that a chain reaches.
-
-The account must hold `code` and meet the invariant where the chain starts. -/
-theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
+/-- An invariant of the storage of a contract holds in every state that a chain reaches. -/
+theorem BlockChain.Reaches.goodAt
+    -- The hash of `code` is not that of the empty code, and `code` names no delegate.
+    (hyp : CodeHyp code)
     {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
     -- Each block that the chain takes runs at a fork from Cancun on.
     (hforks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
-    -- At that fork, each call that runs `code` at `address` keeps the invariant.
+    -- Before Glamsterdam, each call that runs `code` at `address` keeps the invariant.
     (frames : ∀ chain fork block, allowed chain fork block → fork < .glamsterdam →
       FramesKeepCode address code fork Nat Inv)
+    -- From Glamsterdam, with the meter of state gas, each such call keeps the invariant too.
     (framesState : ∀ chain fork block, allowed chain fork block → .glamsterdam ≤ fork →
       FramesKeepCode address code fork StateGasMeter Inv)
     -- No system call and no transaction of the block stores a code that collides with `code`.
     (apart : ∀ chain fork block, allowed chain fork block → BlockApart code chain block)
-    {chain chain' : BlockChain} (reaches : chain.Reaches allowed chain')
+    {chain chain' : BlockChain}
+    -- The chain `chain` reaches `chain'` by blocks that `allowed` admits.
+    (reaches : chain.Reaches allowed chain')
+    -- Where the chain starts, the account at `address` holds `code` and its storage meets `Inv`.
     (start : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+    -- In the state of `chain'`, the account at `address` holds `code` and its storage meets `Inv`.
     GoodAt address code Inv (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
   reaches.invariant (P := fun state => GoodAt address code Inv (.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩))
     (fun hallowed transition good => goodAt_stateTransition hyp (hforks _ _ _ hallowed)

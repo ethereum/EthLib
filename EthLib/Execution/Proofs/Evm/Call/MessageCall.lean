@@ -72,6 +72,7 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
         let evm : Evm fork Meter := startFrame message state substate meter
         -- The message calls a precompile, or runs the frame of its code.
         match precompileAddress fork message with
+        -- The target is the precompile at `address`.
         | some address =>
           -- With precompiles disabled, the frame stops at once.
           if message.disablePrecompiles then
@@ -79,16 +80,19 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
           else
             -- Otherwise the precompile runs on the frame.
             match h : runPrecompile fork address evm with
+            -- When the precompile runs, its frame `after` is returned.
             | some after => pure ⟨after, Nat.le_trans (gasHeld_runPrecompile_le h) held⟩
             -- When no precompile runs, the frame stops at once.
             | none => pure ⟨{ evm with running := false }, held⟩
         -- With no precompile, the frame of the code runs.
         | none =>
           match h : runFrame (step fork) (step_decreases fork) message.gas
-              -- Each child is a call when it has a target, else a creation.
+              -- Each child runs from the state and the child substate of its caller.
               (fun caller child _ =>
                 match child.target with
+                -- A child with a target is a call.
                 | some _ => processMessage fork child caller.state caller.substate.child
+                -- A child with no target is a creation.
                 | none => processCreateMessage fork child caller.state caller.substate.child)
               evm held with
           -- An error of the run aborts it, and a frame that ends is returned.

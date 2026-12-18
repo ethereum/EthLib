@@ -46,6 +46,7 @@ theorem jumpStep_of_isValidJumpDest {evm : Evm fork Meter} {destination : U256} 
     jumpStep evm = .ok { evm with
       -- The destination leaves the stack.
       stack := ⟨rest, by
+        -- The new stack is shorter than the old one, so it stays within the limit.
         have := evm.stack.property
         rw [h, List.length_cons] at this
         omega⟩,
@@ -67,6 +68,7 @@ theorem jumpiStep_zero {evm : Evm fork Meter} {destination : U256} {rest : List 
       { evm with
         -- Both words leave the stack.
         stack := ⟨rest, by
+          -- The new stack is shorter than the old one, so it stays within the limit.
           have := evm.stack.property
           rw [h, List.length_cons, List.length_cons] at this
           omega⟩,
@@ -165,6 +167,7 @@ theorem jumpiStep_of_isValidJumpDest {evm : Evm fork Meter} {destination conditi
     jumpiStep evm = .ok { evm with
       -- Both words leave the stack.
       stack := ⟨rest, by
+        -- The new stack is shorter than the old one, so it stays within the limit.
         have := evm.stack.property
         rw [h, List.length_cons, List.length_cons] at this
         omega⟩,

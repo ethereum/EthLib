@@ -160,15 +160,14 @@ theorem checkProofOfWork_of_validateHeader (h : fork < .paris)
   | error e => simp [hp, Except.mapError] at hv
   | ok u => rfl
 
-/-- A header passes every check but the proof of work exactly when each rule holds.
-
-The rules read only the header and its parent, not the body of the block or the state. -/
+/-- A header passes every check but the proof of work exactly when each rule holds. -/
 theorem checkHeaderWithoutSeal_eq_ok_iff :
+    -- The rules read only the header and its parent, not the body of the block or the state.
     checkHeaderWithoutSeal hFork parent header blobSchedule = .ok () ↔
       -- From Paris, the parent is at London or later.
-      --
+      (.paris ≤ fork → .london ≤ parentFork) ∧
       -- The number is at least 1.
-      (.paris ≤ fork → .london ≤ parentFork) ∧ 1 ≤ header.number ∧
+      1 ≤ header.number ∧
       -- From Dencun, with a parent from London, the excess blob gas is the expected one.
       (∀ (h : .dencun ≤ fork) (hLondon : .london ≤ parentFork),
         (header.excessBlobGas h).toNat = expectedExcessBlobGas hLondon h parent blobSchedule) ∧

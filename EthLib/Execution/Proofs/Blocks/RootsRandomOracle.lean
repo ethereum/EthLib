@@ -129,19 +129,18 @@ theorem collision_of_extractIndexed {cache : HashOracle.QueryCache} {first secon
   · exact absurd heq hne
   · exact collision_of_queryIndexedWitnesses hf hwitnesses hfind
 
-/-- Two different lists with one root: probability at most `Q^2 / 2^256`.
-
-Each answer of the oracle is 32 uniform bytes. -/
+/-- Two different lists with one root: probability at most `Q^2 / 2^256`. -/
 theorem prEvent_indexedWins_le
     (adversary : OracleComp (unifSpec + HashOracle) (List ByteArray × List ByteArray)) {Q : Nat}
     -- `Q` bounds the oracle calls of the whole experiment, repeats included.
-    --
-    -- It counts the adversary's calls, the two roots, and the queries at each index.
-    --
-    -- Each index rebuilds both proofs, so the calls grow as the square of the longer length.
-    (hQ : IsQueryBoundP (indexedExperiment adversary) (fun t => t.isRight = true) Q) :
+    (hQ : IsQueryBoundP (indexedExperiment adversary)
+      -- The bound counts the adversary's calls, the two roots, and the queries at each index.
+      (fun t => t.isRight = true)
+      -- Each index rebuilds both proofs, so the calls grow as the square of the longer length.
+      Q) :
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl (indexedExperiment adversary)).run ∅}[
+      -- Each answer is 32 uniform bytes; the adversary wins with probability at most `Q^2 / 2^256`.
       IndexedWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
   have bound := prEvent_experimentWith_le (fun claim : List ByteArray × List ByteArray =>
     extractIndexed claim.1 claim.2) IndexedWins

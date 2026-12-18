@@ -808,6 +808,7 @@ theorem returndatacopy_known
     (fit : offset.toNat + length.toNat ≤ returnData.size)
     -- The frame has 3, 3 gas a word and the growth of memory.
     (hgas : 3 + 3 * wordCount length.toNat + (extendMemory size [(start, length)]).cost ≤ gas) :
+    -- The steps lead from each frame of the first assertion to a frame of the second.
     Hoare fork
       -- A known frame at the counter has the start, the offset and the length on its stack.
       (Known code message pc (start :: offset :: length :: rest) size facts gas state substate
@@ -850,6 +851,7 @@ theorem extcodecopy_known
     -- The frame has 2600 for a cold address or 100 for a warm one, 3 gas a word and the growth.
     (hgas : (if cold then 2600 else 100) + 3 * wordCount length.toNat +
       (extendMemory size [(start, length)]).cost ≤ gas) :
+    -- The steps lead from each frame of the first assertion to a frame of the second.
     Hoare fork
       -- A known frame at the counter has the address, start, offset and length on its stack.
       (Known code message pc (word :: start :: offset :: length :: rest) size facts gas state

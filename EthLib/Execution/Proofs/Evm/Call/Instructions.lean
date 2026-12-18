@@ -177,8 +177,9 @@ theorem byteAtOrZero_resumeCall [GasMeter Meter] {caller child after : Evm fork 
     (h : resumeCall fork caller newAccount outputStart outputSize child = .ok after) (i : Nat) :
     -- The byte at `i` of the memory after the call is the following byte.
     byteAtOrZero after.memory i =
-      -- The copy starts at `outputStart`, with the smaller of `outputSize` and the output size.
+      -- The position `i` is at or after `outputStart`.
       if outputStart.toNat ≤ i ∧
+          -- It is less than `outputStart` plus the smaller of `outputSize` and the output size.
           i < outputStart.toNat + min outputSize.toNat child.output.size then
         -- Inside the copy, it is the byte of the output at the same offset.
         byteAtOrZero child.output (i - outputStart.toNat)
@@ -404,13 +405,11 @@ theorem payCall_message {kind : CallKind} {call : CallOperands}
       ((chargeStateGas_sameContext h2).message.trans (chargeGas_sameContext h1).message)
   · exact (chargeGas_sameContext h1).message
 
-/-- A call fails with an error that does not abort the run in three cases only, in this order.
-
-Each later error that does not abort the run gives a halted frame, not an error. -/
+/-- A call fails with an error that does not abort the run in three cases only, in this order. -/
 theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmError}
     -- The error `e` does not abort the run.
     (halts : e.aborts = false) :
-    -- The step of the call fails with `e` exactly when one of three cases holds.
+    -- The step fails with `e` exactly in three cases; a later such error halts the frame instead.
     callStep kind evm = .error e ↔
       -- First, the stack holds fewer words than the call pops, and the error is an underflow.
       (evm.stack.val.length < (if kind.sendsValue then 7 else 6) ∧ e = .stackUnderflow) ∨
@@ -418,11 +417,13 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
       ∃ call after, popCallOperands kind evm = .ok (call, after) ∧
         -- Second, from Glamsterdam, the call is CALL with value in a static frame.
         ((fork ≥ .glamsterdam ∧ kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0 ∧
+            -- The error is a write in a static context.
             e = .writeInStaticContext) ∨
-          -- Third, from Glamsterdam, the frame holds less gas than the price the call knows.
-          --
-          -- The call knows that price before it reads.
-          (¬(kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0) ∧ fork ≥ .glamsterdam ∧
+          -- Third, the call is not CALL with value in a static frame.
+          (¬(kind = .call ∧ evm.message.isStatic ∧ call.value ≠ 0) ∧
+            -- The fork is Glamsterdam or later.
+            fork ≥ .glamsterdam ∧
+            -- The frame holds less gas than the price that the call knows before it reads.
             GasMeter.gasLeft evm.gas <
               -- The price is the access to the address.
               callBaseCost fork (accessAddress evm call.address).1 +
@@ -431,6 +432,7 @@ theorem callStep_eq_error_iff {kind : CallKind} {evm : Evm fork Meter} {e : EvmE
                 -- It adds the growth of memory.
                 (extendMemory evm.memory.size
                   [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]).cost ∧
+            -- The error is out of gas.
             e = .outOfGas)) := by
   rcases hp : popCallOperands kind evm with e' | ⟨call, after⟩
   · have under := popCallOperands_eq_error_iff.mp hp

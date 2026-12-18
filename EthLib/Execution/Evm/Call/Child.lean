@@ -103,20 +103,32 @@ def incorporateChild (fork : Fork) (caller child : Evm fork Meter) : Evm fork Me
 
 /-- The caller after its child, with the substate that it gets on each side of the error. -/
 theorem incorporateChild_eq (caller child : Evm fork Meter) :
+    -- The caller after its child is the caller with its gas, state and substate replaced.
     incorporateChild fork caller child =
       { caller with
+        -- The meter of the caller absorbs that of the child, with whether the child succeeded.
         gas := GasMeter.absorb caller.gas child.gas child.error.isNone
+        -- The state is the one that the child leaves.
         state := child.state
         substate :=
+          -- A child that succeeds passes on its substate.
           if child.error.isNone then
+            -- The accounts to delete of the child join those of the caller.
             { accountsToDelete :=
                 caller.substate.accountsToDelete.insertMany child.substate.accountsToDelete.toList
+              -- The logs of the child follow those of the caller.
               logs := caller.substate.logs ++ child.substate.logs
+              -- The simulated logs of the child follow those of the caller.
               simulatedLogs := caller.substate.simulatedLogs ++ child.substate.simulatedLogs
+              -- The touched accounts are those of a child that succeeds.
               touchedAccounts := touchedOnSuccess fork caller child
+              -- The refund counter of the child adds to that of the caller.
               refundCounter := caller.substate.refundCounter + child.substate.refundCounter
+              -- The accessed addresses are those of the child.
               accessedAddresses := child.substate.accessedAddresses
+              -- The accessed storage keys are those of the child.
               accessedStorageKeys := child.substate.accessedStorageKeys }
+          -- A child that fails changes only the touched accounts of the caller's substate.
           else { caller.substate with touchedAccounts := touchedOnError fork caller child } } := by
   unfold incorporateChild
   split <;> simp_all

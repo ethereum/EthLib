@@ -557,6 +557,7 @@ theorem mstoreStep_cons {evm : Evm fork Meter} {start value : U256} {rest : List
         { evm with
           -- The operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons] at this
             omega⟩,
@@ -588,6 +589,7 @@ theorem mstore8Step_cons {evm : Evm fork Meter} {start value : U256} {rest : Lis
         { evm with
           -- The operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons] at this
             omega⟩,
@@ -622,6 +624,7 @@ theorem mcopyStep_cons {evm : Evm fork Meter} {destination source length : U256}
           { evm with
             -- The operands leave the stack.
             stack := ⟨rest, by
+              -- The new stack is shorter than the old one, so it stays within the limit.
               have := evm.stack.property
               rw [h, List.length_cons, List.length_cons, List.length_cons] at this
               omega⟩,
@@ -660,6 +663,7 @@ theorem copyToMemory_cons {base : Nat} {data : ByteArray} {evm : Evm fork Meter}
         { evm with
           -- The operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons, List.length_cons] at this
             omega⟩,
@@ -700,6 +704,7 @@ theorem returndatacopyStep_cons {evm : Evm fork Meter} {start offset size : U256
         { evm with
           -- The operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have := evm.stack.property
             rw [h, List.length_cons, List.length_cons, List.length_cons] at this
             omega⟩,

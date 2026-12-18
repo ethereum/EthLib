@@ -141,7 +141,9 @@ def pays (read : U256 → U256) (value : U256) : Bool :=
 /-! ## The loop of the fee -/
 
 /-- The number of the code as a run of 14 bytes, then ten runs of 40 bytes. -/
-theorem CODE_NUMBER_eq : CODE_NUMBER =
+theorem CODE_NUMBER_eq :
+    -- The number of the code equals the sum of runs below.
+    CODE_NUMBER =
     -- The first run holds 14 bytes, and each later run holds 40 bytes, the first byte highest.
     ((((((((((0x3373ffffffffffffffffffffffff * 256 ^ 40 +
     0xfffffffffffffffe1460d35760115f54807fffffffffffffffffffffffffffffffffffffffffffff) * 256 ^ 40 +

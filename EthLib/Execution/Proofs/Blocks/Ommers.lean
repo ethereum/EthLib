@@ -27,14 +27,16 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 /-- The facts that valid ommers give about a block. -/
 theorem validateOmmers_spec {fork : Fork} {config : ChainConfig} {checkSeal : Bool}
     {recent : List RecentBlock} {header : Header fork} {ommers : List ((f : Fork) × Header f)}
+    -- The ommers of the block pass the check.
     (h : validateOmmers config checkSeal recent header ommers = .ok ()) :
     -- The block commits to its ommers by its ommers hash.
     (∃ encoded, encode (ommersItem ommers) = .ok encoded ∧
       keccak256 encoded = header.ommersHash) ∧
-    -- It holds at most two ommers.
+    -- The block holds at most two ommers.
     ommers.length ≤ MAX_OMMERS ∧
-    -- It holds no ommer twice.
+    -- The block holds no ommer twice.
     (∃ hashes, ommers.mapM (headerHash ·.2) = .ok hashes ∧ hashes.Nodup) ∧
+    -- The number of each ommer is at least 1 and below the number of the block.
     ∀ ommer ∈ ommers, 1 ≤ ommer.2.number ∧ ommer.2.number < header.number ∧
       -- Each ommer is one to six blocks older than the block.
       1 ≤ header.number - ommer.2.number ∧ header.number - ommer.2.number ≤ MAX_OMMER_DEPTH ∧
@@ -133,6 +135,7 @@ private theorem exists_unit {P : Unit → Prop} : (∃ u, P u) ↔ P () :=
 /-- The ommers of a block pass the check exactly when every rule of the check holds. -/
 theorem validateOmmers_eq_ok_iff {fork : Fork} {config : ChainConfig} {checkSeal : Bool}
     {recent : List RecentBlock} {header : Header fork} {ommers : List ((f : Fork) × Header f)} :
+    -- The ommers pass the check exactly when the facts below hold.
     validateOmmers config checkSeal recent header ommers = .ok () ↔
       -- The block commits to them by its ommers hash.
       ∃ encoded, Serialization.Rlp.encode (ommersItem ommers) = .ok encoded ∧
@@ -145,8 +148,11 @@ theorem validateOmmers_eq_ok_iff {fork : Fork} {config : ChainConfig} {checkSeal
         ommers.length ≤ MAX_OMMERS ∧
         -- No two ommers have one hash.
         ∃ hashes, ommers.mapM (headerHash ·.2) = .ok hashes ∧ hashes.Nodup ∧
+        -- The header of the block hashes to `blockHash`.
         ∃ blockHash, headerHash header = .ok blockHash ∧
+        -- The headers of the recent blocks hash to `recentHashes`.
         ∃ recentHashes, recent.mapM (fun b => headerHash b.header) = .ok recentHashes ∧
+        -- The ommers of the recent blocks hash to `recentOmmerHashes`.
         ∃ recentOmmerHashes,
           (recent.flatMap fun b => b.ommers.map (headerHash ·.2)).mapM id = .ok recentOmmerHashes ∧
         -- No ommer is the block, a recent block, or an ommer that the recent chain holds.
@@ -155,9 +161,9 @@ theorem validateOmmers_eq_ok_iff {fork : Fork} {config : ChainConfig} {checkSeal
           -- Each ommer is one to six blocks older than the block.
           (1 ≤ header.number - p.1.2.number ∧ header.number - p.1.2.number ≤ MAX_OMMER_DEPTH) ∧
           -- The parent of each ommer is in the recent chain.
-          --
+          p.1.2.parentHash ∈ recentHashes ∧
           -- No ommer is a sibling of the block.
-          p.1.2.parentHash ∈ recentHashes ∧ p.1.2.parentHash ≠ header.parentHash := by
+          p.1.2.parentHash ≠ header.parentHash := by
   unfold validateOmmers
   simp only [bind_ok_iff, exists_unit, ensure_ok_iff, forM_ok_iff, mapError_ok_iff,
     Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, Bool.not_eq_true',
@@ -193,12 +199,11 @@ private theorem headerHash_ne_tooManyOmmers {fork : Fork} {header : Header fork}
   obtain ⟨_, -, h⟩ := mapError_eq_error h
   cases h
 
-/-- The count error comes exactly when every earlier check passes and there are over two ommers.
-
-The error gives the number of ommers. -/
+/-- The count error comes exactly when every earlier check passes and there are over two ommers. -/
 theorem validateOmmers_eq_tooManyOmmers_iff {fork : Fork} {config : ChainConfig} {checkSeal : Bool}
     {recent : List RecentBlock} {header : Header fork} {ommers : List ((f : Fork) × Header f)}
     {n : Nat} :
+    -- The check fails with the count error of `n` exactly when the facts below hold.
     validateOmmers config checkSeal recent header ommers = .error (.tooManyOmmers n) ↔
       -- The error gives the number of ommers, which is more than two.
       n = ommers.length ∧ MAX_OMMERS < ommers.length ∧

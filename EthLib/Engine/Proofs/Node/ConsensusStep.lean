@@ -38,27 +38,28 @@ private theorem terminal_of_chainAt {parent : Hash32} {post : Execution.State.St
   rw [← hLast]
   exact hTerminal b hb
 
-/-- From Bellatrix to Gloas, a request that the model accepts on the chain of the head is valid.
-
-The parent of the payload is the valid head of the node, and it passes the terminal check.
-
-The node does not know the payload as invalid.
-
-The JSON of the request then exists, and the node answers valid, with the payload's block hash. -/
+/-- From Bellatrix to Gloas, a request that the model accepts on the chain of the head is valid. -/
 theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset fork}
     {post : Execution.State.State}
+    -- The fork is Bellatrix or later, and before Hegotá.
     (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The node knows the parent of the payload as valid, with the post-state `post`.
     (hParent : node.validPostState r.executionPayload.parentHash = some post)
+    -- The parent of the payload is the head of the fork choice of the node.
     (hHead : r.executionPayload.parentHash = node.forkchoice.headBlockHash)
-    -- Every parent from Paris on passes it, so only the first payload after the merge needs it.
+    -- The known parent passes the terminal check, as every parent from Paris on does.
     (hTerminal : ∀ b, node.blocks[r.executionPayload.parentHash]? = some b →
       passesTerminalCheck node.transition (node.totalDifficulty r.executionPayload.parentHash)
         b.toRecentBlock = true)
+    -- The node does not know the payload as invalid.
     (hKnown : ∀ b, node.blocks[r.executionPayload.blockHash]? = some b →
       b.validity ≠ .invalid)
+    -- The model of the execution layer on the chain of the parent accepts the request.
     (hAccept : Consensus.ExecutionEngine.verifyAndNotifyNewPayload
       (executionEngine (node.chainAt r.executionPayload.parentHash post)) r = .ok true) :
+    -- The JSON parameters `params` of the request exist.
     ∃ params, newPayloadRequestJson r = some params ∧
+      -- The node answers valid, with the payload's hash as latest valid hash and no reason.
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
         .ok (⟨.valid, some r.executionPayload.blockHash⟩, none) := by
   have hTerminal' := terminal_of_chainAt hParent hTerminal
@@ -82,26 +83,31 @@ theorem newPayloadStep_valid_of_accepts {r : Consensus.NewPayloadRequest preset 
   exact newPayloadStep_valid_of_newPayloadOnChain hCheck hHash (by rw [hParentHash]; exact hParent)
     (by rw [hParentHash]; exact hHead) hKnown (by rw [hParentHash]; exact hOn)
 
-/-- From Bellatrix to Gloas, a payload new to a node is valid on it exactly when the model accepts.
-
-The model is built from the chain of the head, which is the parent of the payload.
-
-That parent passes the terminal check, and the node knows the payload at most as accepted. -/
+/-- From Bellatrix to Gloas, a payload new to a node is valid exactly when the model accepts it. -/
 theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset fork}
     {post : Execution.State.State}
+    -- The fork is Bellatrix or later, and before Hegotá.
     (hFork : .bellatrix ≤ fork ∧ fork < .hegota)
+    -- The node knows the parent of the payload as valid, with the post-state `post`.
     (hParent : node.validPostState r.executionPayload.parentHash = some post)
+    -- The parent of the payload is the head of the fork choice of the node.
     (hHead : r.executionPayload.parentHash = node.forkchoice.headBlockHash)
-    -- Every parent from Paris on passes it, so only the first payload after the merge needs it.
+    -- The known parent passes the terminal check, as every parent from Paris on does.
     (hTerminal : ∀ b, node.blocks[r.executionPayload.parentHash]? = some b →
       passesTerminalCheck node.transition (node.totalDifficulty r.executionPayload.parentHash)
         b.toRecentBlock = true)
+    -- The node knows the payload at most as accepted, a block that has not run.
     (hNew : ∀ b, node.blocks[r.executionPayload.blockHash]? = some b →
       b.validity.isAccepted = true) :
+    -- Some JSON parameters `params` of the request and an answer `answer` of the node exist.
     (∃ params answer,
+        -- The JSON parameters of the request are `params`.
         newPayloadRequestJson r = some params ∧
+        -- The node answers `answer` to them.
         (node.newPayloadStep (newPayloadVersion fork) params).1 = .ok answer ∧
+        -- The status of that answer is valid.
         answer.1.status = .valid) ↔
+      -- The model of the execution layer on the chain of the parent accepts the request.
       Consensus.ExecutionEngine.verifyAndNotifyNewPayload
         (executionEngine (node.chainAt r.executionPayload.parentHash post)) r = .ok true := by
   constructor
@@ -144,29 +150,31 @@ theorem newPayloadStep_valid_iff_accepts {r : Consensus.NewPayloadRequest preset
       newPayloadStep_valid_of_accepts hFork hParent hHead hTerminal hKnown hAccept
     exact ⟨params, _, hJson, hStep, rfl⟩
 
-/-- From Bellatrix, before Gloas, a payload step that passes on the chain of the head is valid.
-
-The parent of the payload is the valid head of the node, and it passes the terminal check.
-
-The node does not know the payload as invalid.
-
-The JSON of the payload request of the block exists, and the node answers valid, with its hash. -/
+/-- From Bellatrix, before Gloas, a payload step that passes on the chain of the head is valid. -/
 theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Config}
     {state after : Consensus.BeaconState preset fork}
     {body : Consensus.BeaconBlockBody preset fork}
-    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam} {post : Execution.State.State}
+    -- The fork is Bellatrix or later, and before Gloas.
+    {bellatrix : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    {post : Execution.State.State}
+    -- The node knows the parent of the payload as valid, with the post-state `post`.
     (hParent : node.validPostState (body.executionPayload bellatrix).parentHash = some post)
+    -- The parent of the payload is the head of the fork choice of the node.
     (hHead : (body.executionPayload bellatrix).parentHash = node.forkchoice.headBlockHash)
-    -- Every parent from Paris on passes it, so only the first payload after the merge needs it.
+    -- The known parent passes the terminal check, as every parent from Paris on does.
     (hTerminal : ∀ b, node.blocks[(body.executionPayload bellatrix).parentHash]? = some b →
       passesTerminalCheck node.transition
         (node.totalDifficulty (body.executionPayload bellatrix).parentHash) b.toRecentBlock = true)
+    -- The node does not know the payload as invalid.
     (hKnown : ∀ b, node.blocks[(body.executionPayload bellatrix).blockHash]? = some b →
       b.validity ≠ .invalid)
+    -- The payload step on the model of the chain of the parent passes, with the state `after`.
     (computed : Consensus.processExecutionPayload config
       (executionEngine (node.chainAt (body.executionPayload bellatrix).parentHash post))
       state body bellatrix = .ok after) :
+    -- The JSON parameters `params` of the payload request of the block exist.
     ∃ params, newPayloadRequestJson (body.newPayloadRequest state bellatrix) = some params ∧
+      -- The node answers valid, with the payload's hash as latest valid hash and no reason.
       (node.newPayloadStep (newPayloadVersion fork) params).1 =
         .ok (⟨.valid, some (body.executionPayload bellatrix).blockHash⟩, none) :=
   -- A passing step means that the model on the chain of the head accepts the payload request.

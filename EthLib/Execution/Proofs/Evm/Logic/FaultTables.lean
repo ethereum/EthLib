@@ -190,21 +190,26 @@ private theorem step_fails_of_haltsOnlyFrame {evm : Evm fork Nat} {op : Op} {tak
   | ok after => exact absurd (moves hwords h) (stuck after)
   | error e => exact ⟨e, halts evm e h, rfl⟩
 
-/-- A stack that the words of the opcode would overflow halts the frame exceptionally.
-
-The opcode runs an instruction of a table whose errors halt only the frame.
-
-It takes `takes` words and leaves `leaves`, by its tables and its immediate byte.
-
-The step is monotone in gas, since it fails with any gas. -/
-theorem stack_overflowG {byte : UInt8} {op : Op} {takes leaves : Nat} (hlt : pc < code.size)
-    (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)
+/-- A stack that the words of the opcode would overflow halts the frame exceptionally. -/
+theorem stack_overflowG {byte : UInt8} {op : Op} {takes leaves : Nat}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (hop : Op.ofByte fork byte = some op)
+    -- The opcode runs an instruction of a table whose errors halt only the frame.
     (htable : HaltsOnlyFrame fork op)
+    -- It takes `takes` words and leaves `leaves`, by its tables and its immediate byte.
     (hwords : op.stackWords (immediateByte code pc) = some (takes, leaves))
+    -- Taking `takes` words and leaving `leaves` would make the stack longer than `STACK_LIMIT`.
     (hover : STACK_LIMIT + takes < stack.length + leaves) :
+    -- The step from the frame at `pc` is monotone in gas, since it fails with any gas.
     SpecG fork (At code message pc stack memory gas state substate returnData)
-      -- The check that fails first depends on the instruction, so the error stays unnamed.
-      (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
+      -- The error `e` does not abort, and stays unnamed since the check that fails first varies.
+      (fun evm => ∃ e, e.aborts = false ∧
+        -- The frame halted on `e`, with the state and the substate it started with.
+        Faulted e state substate evm) :=
   At.faultG_of_fails fun evm hcode hpc hst => by
     subst hcode hpc
     refine step_fails_of_haltsOnlyFrame hlt (by rw [hbyte]; exact hop) htable hwords

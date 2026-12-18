@@ -450,7 +450,9 @@ theorem startSystemCalls_of_empty
       let mid := { body with builder := body.builder.record BEACON_ROOTS_ADDRESS id }
       -- From Pectra, the history storage call follows.
       if .pectra ≤ fork then do
+        -- The history storage call runs with the parent hash as its input and gives `out`.
         let out ← systemCall env mid.block HISTORY_STORAGE_ADDRESS ⟨parentHash.toArray⟩
+        -- The state of `out` joins the body; a failed join gives its state error as an EVM error.
         (mid.join out.state).mapError EvmError.state
       -- Before Pectra, the start calls end there.
       else pure mid) := by

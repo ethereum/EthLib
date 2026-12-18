@@ -104,12 +104,18 @@ theorem Routes.recordAccountRead {state : State.TransactionState} {address : Add
 /-! ## The step of a call along a route -/
 
 /-- The step of a call that sends no value of its own, along a route, up to its checks of gas. -/
-theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
-    {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
-    {route : Route} {cb dc : Nat} {growth : ExtendMemory}
+theorem callStep_of_routes
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The kind of call, the frame, the operands, the code of the callee, its route and prices.
+    {kind : CallKind} {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256}
+    {calleeCode : ByteArray} {route : Route} {cb dc : Nat} {growth : ExtendMemory}
+    -- The stack holds the gas, the address, a zero value for CALL and CALLCODE, and the ranges.
     (hst : evm.stack.val =
       g :: a :: ((if kind.sendsValue then [0] else []) ++ i :: isz :: o :: osz :: rest))
+    -- The account at the address holds the code `calleeCode`.
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
     -- The call pays `cb` for the access to the address.
     (hcb : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) = cb)
@@ -117,27 +123,26 @@ theorem callStep_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
     (hdc : routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route = dc)
     -- It pays `growth` for memory.
     (hgrowth : extendMemory evm.memory.size [(i, isz), (o, osz)] = growth) :
+    -- Some stack holds `rest`, the stack once the operands are popped.
     ∃ stack : Stack, stack.val = rest ∧
+      -- The frame `read` has that stack, and has read and accessed the address.
       let read := { evm with
         stack, state := evm.state.recordAccountRead (toAddressMasked a)
         substate := { evm.substate with
           accessedAddresses := evm.substate.accessedAddresses.insert (toAddressMasked a) } }
+      -- The frame `pre` then follows the route, and reads and accesses any delegate.
       let pre := { read with
         state := routeState read.state route, substate := routeSub read.substate route }
+      -- The charge of the call is the gas passed on, the access and the route, with no value.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost (cb + dc)
+      -- The step of the call gives one of four results, by the gas of the frame.
       callStep kind evm =
-        -- From Glamsterdam, the step first checks the gas for the access and the growth of memory.
-        --
-        -- It fails when the gas does not cover them.
+        -- From Glamsterdam, the step fails when the gas is below the access and the growth.
         if fork ≥ .glamsterdam ∧ evm.gas < cb + growth.cost then .error .outOfGas
-        -- From Glamsterdam, the frame then checks the gas for the route.
-        --
-        -- When the gas does not cover it, the frame halts with only the read of the address.
+        -- Then, from Glamsterdam, gas below the route too halts the frame with the address read.
         else if fork ≥ .glamsterdam ∧ evm.gas < cb + growth.cost + dc then
           .ok (.next (exceptionalHalt read .outOfGas))
-        -- The frame halts with the reads of the route when the gas is below the charge of the call.
-        --
-        -- That charge is the gas passed on, the access, the route and the growth of memory.
+        -- Below the charge of the call and the growth, the frame halts with the reads of the route.
         else if evm.gas < callGas.cost + growth.cost then
           .ok (.next (exceptionalHalt pre .outOfGas))
         -- Otherwise the frame pays the charge, and the step finishes the call along the route.
@@ -320,29 +325,38 @@ def CallSends (kind : CallKind) (message : Message fork) (memory : ByteArray) (g
     -- It keeps the block and the transaction of the current message.
     msg.blockEnv = message.blockEnv ∧ msg.txEnv = message.txEnv
 
-/-- The step of a call that sends no value of its own sends a message along a route.
-
-The calling frame and the message are those that every call builds.
-
-It builds them from the frame after the payment. -/
-theorem callStep_child_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
-    {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
-    {route : Route}
+/-- The step of a call that sends no value of its own sends a message along a route. -/
+theorem callStep_child_of_routes
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The kind of call, the frame, the operands, the code of the callee and its route.
+    {kind : CallKind} {evm : Evm fork Nat} {g a i isz o osz : U256} {rest : List U256}
+    {calleeCode : ByteArray} {route : Route}
     -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
     (hst : evm.stack.val =
       g :: a :: ((if kind.sendsValue then [0] else []) ++ i :: isz :: o :: osz :: rest))
+    -- The account at the address holds the code `calleeCode`.
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
+    -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route)
+    -- The depth of the message, one more than that of the frame, is at most `STACK_DEPTH_LIMIT`.
     (hdepth : evm.message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The gas covers the access to the address, the route and the growth of memory.
     (hgas : callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) +
       routeCost fork (evm.substate.accessedAddresses.insert (toAddressMasked a)) route +
       (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost ≤ evm.gas) :
+    -- Some stack holds `rest`, the stack once the operands are popped.
     ∃ stack : Stack, stack.val = rest ∧
+      -- The growth of memory covers the input range and the output range.
       let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
+      -- The accessed addresses gain the address.
       let accessed := evm.substate.accessedAddresses.insert (toAddressMasked a)
+      -- The route costs `dc`, once the address is accessed.
       let dc := routeCost fork accessed route
+      -- The charge of the call is the gas passed on, the access and the route, with no value.
       let callGas := messageCallGas fork 0 g.toNat evm.gas growth.cost
         (callBaseCost fork (decide (toAddressMasked a ∉ evm.substate.accessedAddresses)) + dc)
+      -- The calling frame `caller` is the frame after the payment, as it waits for its message.
       let caller := callerFrame
         { evm with
           -- The frame pops the operands.
@@ -354,13 +368,17 @@ theorem callStep_child_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
           -- It accesses the address.
           substate := routeSub { evm.substate with accessedAddresses := accessed } route }
         growth.expandBy
+      -- The step hands `caller` and the message that every call builds to the runner.
       callStep kind evm = .ok (.child caller
+        -- The message carries the operands with no value.
         (callMessage kind ⟨g, toAddressMasked a, 0, i, isz, o, osz⟩
+          -- The callee runs the code of the route, says whether it is delegated, and costs `dc`.
           ⟨routeAddr (toAddressMasked a) route, routeCode calleeCode route, route.isSome, dc⟩
           -- The message gets the gas it asks for, at most all but one 64th of the gas left.
-          --
-          -- It gets no reservoir.
-          callGas.subCall 0 caller)
+          callGas.subCall
+          -- It gets no reservoir, and is built from the calling frame.
+          0 caller)
+        -- The caller resumes when the message ends, with `o` and `osz` as its output range.
         (resumeCall fork caller 0 o osz)) := by
   obtain ⟨stack, hstack, h⟩ := callStep_of_routes hfork hst hcode hroute rfl rfl rfl
   refine ⟨stack, hstack, ?_⟩
@@ -389,23 +407,32 @@ theorem callStep_child_of_routes (hfork : .berlin ≤ fork) {kind : CallKind}
 
 /-- A caller with room on its stack resumes from every frame that ends its message. -/
 theorem resumeCall_eq {caller child : Evm fork Nat} {o osz : U256}
+    -- The stack of the caller holds fewer than `STACK_LIMIT` words.
     (hlen : caller.stack.val.length < STACK_LIMIT) :
+    -- The caller resumes from the frame `child` with a frame `after`.
     ∃ after, resumeCall fork caller 0 o osz child = .ok after ∧
+      -- The code and its jump destinations stay.
       after.code = caller.code ∧ after.validJumpDestinations = caller.validJumpDestinations ∧
-      after.message = caller.message ∧ after.pc = caller.pc + 1 ∧
+      -- The message stays.
+      after.message = caller.message ∧
+      -- The counter moves to the next instruction.
+      after.pc = caller.pc + 1 ∧
       -- It pushes 1 for a frame with no error and 0 otherwise.
       after.stack.val = (if child.error.isNone then 1 else 0) :: caller.stack.val ∧
-      -- It writes the start of the output of the frame at the start of its output range.
-      --
-      -- It writes as many bytes as both the output and the range hold.
+      -- It writes the start of the output at `o`, as many bytes as both output and range hold.
       after.memory = memoryWrite caller.memory o.toNat
         (child.output.extract 0 (min osz.toNat child.output.size)) ∧
       -- It gets back the gas of the frame.
       after.gas = caller.gas + child.gas ∧
+      -- The caller keeps its running flag and its error.
+      after.running = caller.running ∧ after.error = caller.error ∧
       -- The caller keeps its own output.
-      after.running = caller.running ∧ after.error = caller.error ∧ after.output = caller.output ∧
+      after.output = caller.output ∧
+      -- The state is that of the caller once it takes in the frame.
       after.state = (incorporateChild fork caller child).state ∧
+      -- The substate is that of the caller once it takes in the frame.
       after.substate = (incorporateChild fork caller child).substate ∧
+      -- The return data is the output of the frame.
       after.returnData = child.output := by
   have hne : caller.stack.val.length ≠ STACK_LIMIT := Nat.ne_of_lt hlen
   unfold resumeCall incorporateChild
@@ -417,57 +444,64 @@ theorem resumeCall_eq {caller child : Evm fork Nat} {o osz : U256}
 variable {code : ByteArray} {message : Message fork} {pc : Nat} {memory : ByteArray} {gas : Nat}
   {state : State.TransactionState} {substate : Substate} {returnData : ByteArray}
 
-/-- A call that sends no value of its own, to `to`, along the route `route`.
-
-The opcode at the program counter runs the step of a call of kind `kind`. -/
-theorem callKindRoute (hfork : .berlin ≤ fork) {kind : CallKind} {byte : UInt8} {op : Op}
+/-- A call that sends no value of its own, to `to`, along the route `route`. -/
+theorem callKindRoute
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    -- The kind of call, the opcode, the assumption on callees, the operands, the code and route.
+    {kind : CallKind} {byte : UInt8} {op : Op}
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     {asked to inputStart inputSize outputStart outputSize : U256} {rest : List U256}
-    {calleeCode : ByteArray} {route : Route} (hlt : pc < code.size) (hbyte : code[pc] = byte)
-    (decoded : Op.ofByte fork byte = some op) (hnone : instruction (Meter := Nat) fork op = none)
+    {calleeCode : ByteArray} {route : Route}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to the opcode `op` at this fork.
+    (decoded : Op.ofByte fork byte = some op)
+    -- The opcode is not among the instructions that send no message.
+    (hnone : instruction (Meter := Nat) fork op = none)
+    -- The opcode at the program counter runs the step of a call of kind `kind`.
     (hrun : messageInstruction (Meter := Nat) fork op = some (callStep kind))
     -- The state holds the code `calleeCode` for `to`.
     (hcode : state.getCode (state.getAccount (toAddressMasked to)).codeHash = .ok calleeCode)
-    -- The route goes from that code to the code that runs.
-    --
-    -- The rules for calls with no delegation are the cases along the code of the address.
+    -- The route leads from that code to the code that runs, and covers calls with no delegation.
     (hroute : Routes fork state calleeCode route)
+    -- The depth of the message, one more than that of the frame, is at most `STACK_DEPTH_LIMIT`.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The gas covers the access to `to`, the price of the route, and the growth of memory.
-    --
-    -- From Glamsterdam a cold access costs 3000 instead of 2600, by EIP-8038, and the rule pays it.
-    (hgas : callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
+    (hgas :
+      -- From Glamsterdam a cold access costs 3000, not 2600, by EIP-8038, and the rule pays it.
+      callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
       routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route +
       (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost ≤
         gas) :
+    -- Under every runner whose frames meet the assumption `callee`, the call runs as below.
     HoareOn fork callee
-      -- The call sends one message.
-      --
-      -- The caller and the message are those of a call along the route.
-      --
-      -- The runner may fail only on that message, with any error, and then the run ends there.
+      -- The runner may fail, with any error, only on the message of a call along the route.
       (CallSends kind message memory gas state substate asked to inputStart inputSize outputStart
+        -- The call sends one message, so a failure of the runner ends the run there.
         outputSize calleeCode route)
-      -- CALL and CALLCODE pop a value, here 0, and DELEGATECALL and STATICCALL pop none.
+      -- The frame at `pc` holds the operands, with a value of 0 only for CALL and CALLCODE.
       (At code message pc (asked :: to :: ((if kind.sendsValue then [0] else []) ++
           inputStart :: inputSize :: outputStart :: outputSize :: rest))
         memory gas state substate returnData)
       -- Otherwise the rule holds for every frame that ends the message and meets the assumption.
       fun after => ∃ caller msg child,
+        -- The caller and the message are those of a call along the route.
         CallSends kind message memory gas state substate asked to inputStart inputSize outputStart
           outputSize calleeCode route caller msg ∧
+        -- The frame `child` meets the assumption, and holds at most the gas of the message.
         callee caller msg child ∧ child.gas ≤ msg.gas ∧
-        -- The caller pushes 1 when the callee ends with no error, and 0 otherwise.
+        -- The caller goes on at `pc + 1`, pushing 1 when the callee ends with no error, else 0.
         At code message (pc + 1) ((if child.error.isNone then 1 else 0) :: rest)
-          -- It writes the start of the output of the callee at the start of the output range.
-          --
-          -- It writes as many bytes as both the output and the range hold.
-          --
-          -- It leaves the rest of memory.
+          -- Memory grows for both ranges, and keeps each byte that the write below does not reach.
           (memoryWrite (memoryExtend memory
             (extendMemory memory.size
               [(inputStart, inputSize), (outputStart, outputSize)]).expandBy)
+            -- It writes the start of the output at the output range, as many bytes as both hold.
             outputStart.toNat (child.output.extract 0 (min outputSize.toNat child.output.size)))
+          -- The caller pays the charge of the call and the growth of memory.
           (gas - ((messageCallGas fork 0 asked.toNat gas
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost
             (callBaseCost fork (decide (toAddressMasked to ∉ substate.accessedAddresses)) +
@@ -475,10 +509,9 @@ theorem callKindRoute (hfork : .berlin ≤ fork) {kind : CallKind} {byte : UInt8
             (extendMemory memory.size [(inputStart, inputSize), (outputStart, outputSize)]).cost) +
             -- The caller gets back the gas that the callee leaves.
             child.gas)
-          -- Its state and substate come from the callee.
-          --
-          -- The rule says nothing more of them, since the callee is arbitrary.
+          -- Its state and substate come from the arbitrary callee, so the rule says no more.
           (incorporateChild fork caller child).state (incorporateChild fork caller child).substate
+          -- Its return data is the output of the callee.
           child.output after := by
   apply HoareOn.of_child
   rintro evm ⟨hc, hj, hm, hpc, hst, hmem, hg, hrun', herr, hout, hs, hss, -⟩

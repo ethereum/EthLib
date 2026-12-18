@@ -1698,8 +1698,10 @@ theorem sstoreStep_eq
         (evm.state.getStorage evm.message.currentTarget (U256.toBeBytes key)) new
         (decide (U256.toBeBytes key ∉
           evm.substate.accessedStorageKeys.getD evm.message.currentTarget ∅)) ∧
-      -- The frame keeps its running flag, its error and its output.
-      after.running = evm.running ∧ after.error = evm.error ∧ after.output = evm.output ∧
+      -- The frame keeps its running flag and its error.
+      after.running = evm.running ∧ after.error = evm.error ∧
+      -- The frame keeps its output.
+      after.output = evm.output ∧
       -- The state is `state'`, the result of the write.
       after.state = state' ∧
       -- The slot joins the accessed keys of the current account.

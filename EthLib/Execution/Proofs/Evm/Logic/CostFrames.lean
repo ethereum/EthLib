@@ -88,28 +88,44 @@ theorem Subroutine.toCost {entry : Nat} {args results : List U256} {room cost : 
     (h ret rest g vret hroom hg).consequence (fun _ h => h) fun _ h =>
       ⟨Nat.le_of_eq h.2.2.2.2.2.2.1.symm, _, h⟩
 
-/-- A call of a subroutine that spends at most `cost`: PUSHn of the address of its block, then JUMP.
-
-The call needs 11 more gas than the block, and spends at most 11 more. -/
+/-- A call of a subroutine that spends at most `cost`: PUSHn of its block address, then JUMP. -/
 theorem callCostSubroutine {n : Fin 33} {entry ret : U256} {args results rest : List U256}
     {room need cost : Nat}
+    -- The block at `entry` is a subroutine that needs `need` gas and spends at most `cost`.
     (h : CostSubroutine code message entry.toNat args results room need cost memory memory' state
       state' substate substate' returnData returnData')
-    (hn : n.val ≠ 0) (hlt : pc < code.size) (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+    -- The push is not PUSH0.
+    (hn : n.val ≠ 0)
+    -- The program counter `pc` lies inside the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is the opcode of PUSHn.
+    (hbyte : code[pc] = 0x5f + UInt8.ofNat n.val)
+    -- That opcode decodes as PUSHn.
     (decoded : Op.decode (0x5f + UInt8.ofNat n.val) = some (.push n))
-    (hword : pushData code pc n = entry) (hjlt : pc + (1 + n) < code.size)
+    -- The `n` bytes after the opcode read as the word `entry`.
+    (hword : pushData code pc n = entry)
+    -- The byte after those `n` bytes lies inside the code.
+    (hjlt : pc + (1 + n) < code.size)
+    -- That byte is `0x56`, the opcode of JUMP.
     (hjump : code[pc + (1 + n)] = 0x56)
-    -- The address of the block is a JUMPDEST of the code, and so is the return address.
+    -- The address of the block is a JUMPDEST of the code.
     (ventry : isValidJumpDest (validJumpDestinations code) entry.toNat = true)
+    -- The return address is a JUMPDEST of the code.
     (vret : isValidJumpDest (validJumpDestinations code) ret.toNat = true)
     -- The stack under the return address leaves room for the words that the block pushes.
     (hroom : args.length + 1 + rest.length + room ≤ STACK_LIMIT)
     -- The stack also has room for the address of the block, below the limit of 1024 words.
     (hpush : args.length + 1 + rest.length < STACK_LIMIT) :
+    -- The steps of the logic bound the gas of the call as below.
     Costs (Step fork)
+      -- The call starts at `pc` with `args` over the return address, and at least `11 + need` gas.
       (fun evm => AtAny code message pc (args ++ ret :: rest) memory state substate returnData
         evm ∧ 11 + need ≤ evm.gas)
-      (AtAny code message ret.toNat (results ++ rest) memory' state' substate' returnData')
+      -- It reaches the return address with `results` over `rest`.
+      (AtAny code message ret.toNat (results ++ rest)
+        -- Memory, state, substate and return data take the primed values that the block leaves.
+        memory' state' substate' returnData')
+      -- It spends at most 11 more than `cost`: 3 for PUSHn and 8 for JUMP.
       (11 + cost) := by
   -- The push and the jump spend 11 and keep the stack, then the block runs.
   have jumped : Costs (Step fork)
@@ -127,17 +143,19 @@ theorem callCostSubroutine {n : Fin 33} {entry ret : U256} {args results rest : 
 
 /-! ## Specifications from every gas above a threshold -/
 
-/-- A specification to a normal halt from every gas from `B` on, over steps monotone in gas.
-
-From a frame with at least `B` gas, the run spends at most `B`. -/
+/-- A specification to a normal halt from every gas from `B` on, over steps monotone in gas. -/
 theorem Costs.of_specG {B : Nat} {Q : Evm fork Nat → Prop}
+    -- From each gas `g` of at least `B`, the frame with `g` gas halts in a frame where `Q` holds.
     (h : ∀ g, B ≤ g →
       SpecG fork (At code message pc stack memory g state substate returnData) Q)
     -- The postcondition is a normal halt, with no error.
     (hok : ∀ evm, Q evm → evm.error = none) :
+    -- The steps monotone in gas bound the gas of the run as below.
     Costs (StepG fork)
+      -- The run starts from that frame with any gas of at least `B`.
       (fun evm => AtAny code message pc stack memory state substate returnData evm ∧
         B ≤ evm.gas)
+      -- It halts in a frame where `Q` holds, and spends at most `B`.
       (fun evm => evm.running = false ∧ Q evm) B := by
   rintro evm ⟨⟨g, hat⟩, hB⟩
   rw [hat.2.2.2.2.2.2.1] at hB ⊢

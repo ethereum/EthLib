@@ -769,9 +769,11 @@ theorem processMessage_static [LawfulGasMeter Meter] (hfork : .paris ≤ fork) :
 theorem processMessage_sameOutside_static [LawfulGasMeter Meter]
     -- The fork is Paris or later: before Paris a call touches the account that it calls.
     (hfork : .paris ≤ fork)
-    -- The message, the state and substate it starts from, and a meter that holds at most its gas.
+    -- The message, the state and substate it starts from, and a meter.
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
-    {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The message is a static message of the state.
     (hmsg : StaticMessage state message) {ended}
     -- The message runs to the frame `ended`.
@@ -785,9 +787,11 @@ theorem processMessage_sameOutside_static [LawfulGasMeter Meter]
 theorem processMessage_touches_static [LawfulGasMeter Meter]
     -- The fork is Byzantium or later.
     (hfork : .byzantium ≤ fork)
-    -- The message, the state and substate it starts from, and a meter that holds at most its gas.
+    -- The message, the state and substate it starts from, and a meter.
     {message : Message fork} {state : TransactionState} {substate : Substate}
-    {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The message is a static message of the state.
     (hmsg : StaticMessage state message) {ended}
     -- The message runs to the frame `ended`.
@@ -879,22 +883,20 @@ theorem destroyTouchedEmptyAccounts_at
       · simp only [he, Bool.false_eq_true, ↓reduceIte]
         exact ih state
 
-/-- From Byzantium, deleting touched empty accounts after a static message only deletes them.
-
-STATICCALL comes from [EIP-214](https://eips.ethereum.org/EIPS/eip-214#specification), at Byzantium.
-
-The deletion is that of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification). -/
+/-- From Byzantium, deleting touched empty accounts after a static message only deletes them. -/
 theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
-    -- The fork is Byzantium or later, which brings STATICCALL.
+    -- The fork has STATICCALL of [EIP-214](https://eips.ethereum.org/EIPS/eip-214#specification).
     (hfork : .byzantium ≤ fork)
-    -- The message, the state and substate it starts from, and a meter that holds at most its gas.
+    -- The message, the state and substate it starts from, and a meter.
     {message : Message fork} {state : TransactionState}
-    {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The message is a static message of the state.
     (hmsg : StaticMessage state message) {ended}
     -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
-    -- The list of addresses whose empty accounts are deleted.
+    -- The deletion list of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification).
     {toDelete : List Address}
     -- If the message succeeds before Paris, the list must hold the substate's touched accounts.
     (hcover : ended.val.error = none → fork < .paris →

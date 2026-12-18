@@ -243,6 +243,7 @@ theorem logStep_cons {evm : Evm fork Meter} {start size : U256}
         return { evm with
           -- The operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have bounded := evm.stack.property
             rw [stack, List.length_cons, List.length_cons, List.length_append] at bounded
             omega⟩
