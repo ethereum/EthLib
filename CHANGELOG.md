@@ -15,6 +15,7 @@ Not yet released.
   The proofs in `EpochUpdates.lean`, `Invariants.lean`, `BalanceNotRaised.lean`, `Committees.lean`, `SyncCommitteeProvenance.lean` and `PartialWithdrawalQueue.lean` read them.
   They replace thirteen walks of a penalty step and seven walks of the fold.
   No existing public statement changes.
+
 - In Lean, eight proofs about the RPC filter and subscription tables and the gossip router maps read `List.lookup_filter_bne_self` and `List.lookup_filter_bne_of_ne` (`Base/Proofs/List.lean`) ([#6781](https://github.com/ethereum/EthLib/pull/6781)).
   After the pairs with a key are filtered out, a lookup finds no value for that key and the same value for every other key.
   The proofs in `Execution/Proofs/Rpc/FilterChanges.lean`, `Execution/Proofs/Rpc/Subscribe.lean`, `Networking/Proofs/Gossip/Router.lean` and `Networking/Proofs/Gossip/Membership.lean` repeated these two list facts by hand.
