@@ -13507,51 +13507,11 @@
    "docstring":
    "The hash of a block access list in RLP form, after the decoder accepts it."},
   {"summary":
-   "Check a block access list in RLP form under the Glamsterdam rules.",
-   "signature": "(block_access_list: bytes, gas_limit: int) -> bool",
-   "sequence_reader": null,
-   "operation": "EthLib.Execution.Blocks.Exports.blockAccessListCheckExport",
-   "method": "block_access_list_check",
-   "errors":
-   [{"type": "EthLib.Serialization.Rlp.RlpError",
-     "codes":
-     [{"constructor": "payloadTooLong", "code": 1},
-      {"constructor": "inputTooShort", "code": 2},
-      {"constructor": "singleByteWithPrefix", "code": 3},
-      {"constructor": "longFormForShortLength", "code": 4},
-      {"constructor": "leadingZeroInLength", "code": 5},
-      {"constructor": "trailingBytes", "code": 6},
-      {"constructor": "leadingZeroInScalar", "code": 7},
-      {"constructor": "listAsScalar", "code": 8},
-      {"constructor": "listAsBytes", "code": 9},
-      {"constructor": "bytesAsList", "code": 10},
-      {"constructor": "wrongLength", "code": 11},
-      {"constructor": "scalarTooLarge", "code": 12},
-      {"constructor": "scalarTooLong", "code": 15},
-      {"constructor": "scalarOutOfRange", "code": 16},
-      {"constructor": "wrongFieldCount", "code": 13},
-      {"constructor": "inField", "code": 14}]},
-    {"type": "EthLib.Execution.Blocks.BlockAccessList.Error",
-     "codes":
-     [{"constructor": "accountsNotAscending", "code": 401},
-      {"constructor": "slotsNotAscending", "code": 402},
-      {"constructor": "slotWithoutChange", "code": 403},
-      {"constructor": "storageChangesNotAscending", "code": 404},
-      {"constructor": "readsNotAscending", "code": 405},
-      {"constructor": "readAndWritten", "code": 406},
-      {"constructor": "balanceChangesNotAscending", "code": 407},
-      {"constructor": "nonceChangesNotAscending", "code": 408},
-      {"constructor": "codeChangesNotAscending", "code": 409},
-      {"constructor": "tooManyItems", "code": 410}]}],
-   "error_class": "BlockError",
-   "docstring":
-   "Check a block access list in RLP form under the Glamsterdam rules."},
-  {"summary":
    "Check a block access list in RLP form at the given fork, from Glamsterdam on.",
    "signature": "(fork: str, block_access_list: bytes, gas_limit: int) -> bool",
    "sequence_reader": null,
-   "operation": "EthLib.Execution.Blocks.Exports.blockAccessListCheckAtExport",
-   "method": "block_access_list_check_at",
+   "operation": "EthLib.Execution.Blocks.Exports.blockAccessListCheckExport",
+   "method": "block_access_list_check",
    "errors":
    [{"type": "EthLib.Serialization.Rlp.RlpError",
      "codes":
