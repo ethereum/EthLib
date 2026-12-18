@@ -4,6 +4,8 @@ public import EthLib.Base.Proofs.List
 public import EthLib.Consensus.Proofs.PayloadTimeliness
 public import EthLib.Consensus.Proofs.Transition.Operations
 public import EthLib.Consensus.Transition.Requests
+import EthLib.Consensus.Proofs.Mutators
+import EthLib.Consensus.Proofs.Transition.FfgStake
 
 /-!
 # Proofs: withdrawal and consolidation requests, and the pending consolidations
@@ -1175,5 +1177,443 @@ theorem foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal
         · have := covered (by omega)
           omega)
     ⟨found, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩ computed
+
+
+/-- Two states with equal registry size and keys find any key at the same index. -/
+theorem find_map_val_eq
+    -- The preset, fork, states, and lookup key.
+    {preset : Preset} {fork : Fork} {state after : BeaconState preset fork}
+    -- Both registries have the same size.
+    (size : after.validators.data.size = state.validators.data.size)
+    -- Every registry position keeps its BLS public key.
+    (kept : ∀ (i : Nat) (old : Validator), state.validators.data[i]? = some old →
+      ∃ new : Validator, after.validators.data[i]? = some new ∧ new.pubkey = old.pubkey)
+    -- The BLS public key being looked up.
+    (key : EthLib.Cryptography.Bls.BLSPubkey) :
+    -- Both lookups return the same underlying index.
+    (findValidatorByPubkey after key).map Fin.val =
+      (findValidatorByPubkey state key).map Fin.val := by
+  -- The predicate the lookup tests has the same truth value at a position.
+  have agree : ∀ i (inside : i < state.validators.data.size),
+      (after.validators.data[i]'(size ▸ inside)).pubkey = key ↔
+        state.validators.data[i].pubkey = key := by
+    intro i inside
+    obtain ⟨new, found, pubkey⟩ := kept i _ (Array.getElem?_eq_getElem inside)
+    have eq : after.validators.data[i]'(size ▸ inside) = new := by
+      rw [Array.getElem?_eq_getElem (size ▸ inside)] at found
+      exact Option.some.inj found
+    rw [eq, pubkey]
+  cases foundState : findValidatorByPubkey state key with
+  | none =>
+    cases foundAfter : findValidatorByPubkey after key with
+    | none => rfl
+    | some position =>
+      exfalso
+      have hit := (Array.findFinIdx?_eq_some_iff.mp foundAfter).1
+      have inside : position.val < state.validators.data.size := size ▸ position.isLt
+      have keyEq : state.validators.data[position.val].pubkey = key :=
+        (agree position.val inside).mp (beq_iff_eq.mp hit)
+      have none := Array.findFinIdx?_eq_none_iff.mp foundState
+        state.validators.data[position.val] (Array.getElem_mem _)
+      exact none (beq_iff_eq.mpr keyEq)
+  | some position =>
+    cases foundAfter : findValidatorByPubkey after key with
+    | none =>
+      exfalso
+      have hit := (Array.findFinIdx?_eq_some_iff.mp foundState).1
+      have inside : position.val < after.validators.data.size := size.symm ▸ position.isLt
+      have keyEq : after.validators.data[position.val].pubkey = key := by
+        have := (agree position.val position.isLt).mpr (beq_iff_eq.mp hit)
+        convert this using 2
+      have none := Array.findFinIdx?_eq_none_iff.mp foundAfter
+        after.validators.data[position.val] (Array.getElem_mem _)
+      exact none (beq_iff_eq.mpr keyEq)
+    | some other =>
+      -- Each position is at most the other, by firstness on both sides.
+      have hitState := Array.findFinIdx?_eq_some_iff.mp foundState
+      have hitAfter := Array.findFinIdx?_eq_some_iff.mp foundAfter
+      have leOne : other.val ≤ position.val := by
+        by_contra gt
+        have inside : position.val < after.validators.data.size :=
+          size.symm ▸ position.isLt
+        have keyEq : after.validators.data[position.val].pubkey = key := by
+          have := (agree position.val position.isLt).mpr (beq_iff_eq.mp hitState.1)
+          convert this using 2
+        exact hitAfter.2 ⟨position.val, inside⟩ (by exact Nat.lt_of_not_le gt)
+          (beq_iff_eq.mpr keyEq)
+      have leTwo : position.val ≤ other.val := by
+        by_contra gt
+        have inside : other.val < state.validators.data.size := size ▸ other.isLt
+        have keyEq : state.validators.data[other.val].pubkey = key :=
+          (agree other.val inside).mp (beq_iff_eq.mp hitAfter.1)
+        exact hitState.2 ⟨other.val, inside⟩ (by exact Nat.lt_of_not_le gt)
+          (beq_iff_eq.mpr keyEq)
+      simp only [Option.map_some]
+      exact congrArg some (Nat.le_antisymm leOne leTwo)
+
+/-- Writing one registry record updates that index and keeps every other position. -/
+theorem kept_of_data_set
+    -- The preset, fork, states, target index, and new record.
+    {preset : Preset} {fork : Fork}
+    {state after : BeaconState preset fork} {index : Nat} {record : Validator}
+    -- The target index is in bounds.
+    (inside : index < state.validators.data.size)
+    -- The new registry equals the old registry updated at `index`.
+    (data : after.validators.data = state.validators.data.set index record inside) :
+    -- The registry size is unchanged.
+    after.validators.data.size = state.validators.data.size ∧
+      -- Position `index` holds `record` and every other position keeps its old record.
+      ∀ (i : Nat) (old : Validator), state.validators.data[i]? = some old →
+        ∃ new : Validator, after.validators.data[i]? = some new ∧
+          (i = index → new = record) ∧ (i ≠ index → new = old) := by
+  refine ⟨by rw [data, Array.size_set], fun i old found => ?_⟩
+  by_cases same : i = index
+  · subst same
+    refine ⟨record, ?_, fun _ => rfl, fun ne => absurd rfl ne⟩
+    rw [data]
+    have inside : i < state.validators.data.size :=
+      Array.getElem?_eq_some_iff.mp found |>.1
+    simp [inside]
+  · refine ⟨old, ?_, fun eq => absurd eq same, fun _ => rfl⟩
+    rw [data, Array.getElem?_set_ne _ (Ne.symm same)]
+    exact found
+
+
+/-- Replaying an accepted consolidation request on its post-state is an exact no-op.
+
+An ignored request leaves the state unchanged, and a same-key switch sets compounding credentials.
+
+A queued consolidation sets an exit epoch below `FAR_FUTURE_EPOCH`, failing freshness. -/
+theorem processConsolidationRequest_replay_noop {preset : Preset} {fork : Fork} {config : Config}
+    {state after : BeaconState preset fork} {electra : .pectra ≤ fork}
+    {request : ConsolidationRequest}
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY)
+    (computed : processConsolidationRequest config state electra request =
+      .ok after) :
+    processConsolidationRequest config after electra request = .ok after := by
+  rcases consolidationRequest_cases computed with rfl |
+    ⟨index, validator, accepted, switched⟩ |
+    ⟨sourceIndex, source, targetIndex, target, accepted, queued⟩
+  · exact computed
+  · -- Same-key switch: the successor validator has compounding credentials,
+    -- so the switch check fails on a replay.
+    obtain ⟨run, rfl⟩ := switchToCompoundingValidator_steps switched
+    obtain ⟨inside, switchedEq⟩ := setValidator_ok run.switchedOk
+    have data : run.result.validators.data =
+        state.validators.data.set index.toNat
+          { run.validator with
+            withdrawalCredentials :=
+              run.validator.withdrawalCredentials.set 0
+                COMPOUNDING_WITHDRAWAL_PREFIX[0] } inside := by
+      have validatorsEq : run.result.validators = run.switched.validators :=
+        queueExcessActiveBalance_validators run.queuedOk
+      rw [validatorsEq, switchedEq]
+      rfl
+    obtain ⟨size, frame⟩ := kept_of_data_set inside data
+    have validatorAt : state.validators.data[index.toNat]? = some run.validator :=
+      getValidator_eq_ok_iff.mp run.validatorOk
+    have pubkeyKept : ∀ (i : Nat) (old : Validator),
+        state.validators.data[i]? = some old →
+        ∃ new : Validator, run.result.validators.data[i]? = some new ∧
+          new.pubkey = old.pubkey := by
+      intro i old found
+      obtain ⟨new, foundNew, atIndex, offIndex⟩ := frame i old found
+      refine ⟨new, foundNew, ?_⟩
+      by_cases same : i = index.toNat
+      · rw [atIndex same]
+        have oldEq : old = run.validator := by
+          rw [same] at found
+          exact Option.some.inj (found.symm.trans validatorAt)
+        rw [oldEq]
+      · rw [offIndex same]
+    have findAfter := find_map_val_eq size pubkeyKept request.sourcePubkey
+    rw [accepted.first] at findAfter
+    obtain ⟨position, foundAfter, positionVal⟩ :
+        ∃ position, findValidatorByPubkey run.result request.sourcePubkey =
+          some position ∧ position.val = index.toNat := by
+      cases found : findValidatorByPubkey run.result request.sourcePubkey with
+      | none => simp [found] at findAfter
+      | some position =>
+        exact ⟨position, rfl, by simpa [found] using findAfter⟩
+    have recordAt : run.result.validators.data[position.val]? =
+        some { run.validator with
+          withdrawalCredentials :=
+            run.validator.withdrawalCredentials.set 0
+              COMPOUNDING_WITHDRAWAL_PREFIX[0] } := by
+      obtain ⟨new, foundNew, atIndex, -⟩ := frame index.toNat validator accepted.found
+      rw [positionVal]
+      rwa [atIndex rfl] at foundNew
+    have checked : ofNatChecked position.val = .ok index :=
+      EthLib.Base.Uint64.ofNatChecked_ok_iff.mpr
+        ⟨positionVal ▸ index.toNat_lt, positionVal.symm⟩
+    have invalid : isValidSwitchToCompoundingRequest run.result request
+        run.result.validators.data[position] = false := by
+      have recordEq : run.result.validators.data[position] =
+          { run.validator with
+            withdrawalCredentials :=
+              run.validator.withdrawalCredentials.set 0
+                COMPOUNDING_WITHDRAWAL_PREFIX[0] } := by
+        rw [Array.getElem?_eq_getElem position.isLt] at recordAt
+        exact Option.some.inj recordAt
+      rw [recordEq]
+      simp [isValidSwitchToCompoundingRequest, hasEth1WithdrawalCredential,
+        ETH1_ADDRESS_WITHDRAWAL_PREFIX, COMPOUNDING_WITHDRAWAL_PREFIX]
+    have sameBeq : (request.sourcePubkey == request.targetPubkey) = true :=
+      beq_iff_eq.mpr accepted.same
+    unfold processConsolidationRequest
+    simp only [sameBeq, ↓reduceIte, bind, Except.bind,
+      pure, Except.pure, foundAfter, liftAccessor, liftArith, Except.mapError,
+      checked, invalid, Bool.false_eq_true, ↓reduceIte]
+  · -- Distinct keys: the source exit epoch is below `FAR_FUTURE_EPOCH`, so replay is a no-op.
+    obtain ⟨run, rfl⟩ := queueConsolidation_steps queued
+    obtain ⟨inside, writtenEq⟩ := setValidator_ok run.writtenOk
+    have data : run.result.validators.data =
+        state.validators.data.set sourceIndex.toNat
+          { source with
+            exitEpoch := run.churn.epoch
+            withdrawableEpoch := run.withdrawal } inside := by
+      have writtenData : run.written.validators.data =
+          state.validators.data.set sourceIndex.toNat
+            { source with
+              exitEpoch := run.churn.epoch
+              withdrawableEpoch := run.withdrawal } inside := by
+        rw [writtenEq]
+        rfl
+      exact writtenData
+    obtain ⟨size, frame⟩ := kept_of_data_set (state := state) inside data
+    have slotEq : run.result.slot = state.slot := by
+      show run.written.slot = state.slot
+      rw [writtenEq]
+      rfl
+    have epochEq : getCurrentEpoch run.result = getCurrentEpoch state :=
+      congrArg (computeEpochAtSlot preset) slotEq
+    -- The churn epoch is after the current epoch and below the far future.
+    have churnAfterCurrent : getCurrentEpoch state < run.churn.epoch := by
+      have first := (computeConsolidationEpochAndUpdateChurn_first
+        run.churned).1
+      rw [UInt64.lt_iff_toNat_lt]
+      omega
+    have churnNotFar : run.churn.epoch ≠ FAR_FUTURE_EPOCH := by
+      have added := (EthLib.Base.Uint64.addChecked_ok_iff.mp run.withdrawalOk).1
+      intro far
+      rw [far] at added
+      have delayPos : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat :=
+        UInt64.lt_iff_toNat_lt.mp delay
+      simp only [FAR_FUTURE_EPOCH, UInt64.toNat_ofNat'] at added
+      omega
+    -- Every position keeps its key, activation epoch, effective balance, and activity.
+    have kept : ∀ (i : Nat) (old : Validator),
+        state.validators.data[i]? = some old →
+        ∃ new : Validator, run.result.validators.data[i]? = some new ∧
+          new.pubkey = old.pubkey ∧
+          new.activationEpoch = old.activationEpoch ∧
+          new.effectiveBalance = old.effectiveBalance ∧
+          isActiveValidator new (getCurrentEpoch state) =
+            isActiveValidator old (getCurrentEpoch state) := by
+      intro i old found
+      obtain ⟨new, foundNew, atIndex, offIndex⟩ := frame i old found
+      by_cases same : i = sourceIndex.toNat
+      · have oldEq : old = source := by
+          rw [same] at found
+          exact Option.some.inj (found.symm.trans accepted.sourceAt)
+        refine ⟨new, foundNew, ?_, ?_, ?_, ?_⟩
+        · rw [atIndex same, oldEq]
+        · rw [atIndex same, oldEq]
+        · rw [atIndex same, oldEq]
+        · rw [atIndex same, oldEq]
+          have far : getCurrentEpoch state < FAR_FUTURE_EPOCH := by
+            have active := accepted.sourceActive
+            simp only [isActiveValidator, accepted.sourceStays, Bool.and_eq_true,
+              decide_eq_true_eq] at active
+            exact active.2
+          simp [isActiveValidator, accepted.sourceStays, churnAfterCurrent, far]
+      · refine ⟨new, foundNew, ?_, ?_, ?_, ?_⟩ <;> rw [offIndex same]
+    have pubkeyKept : ∀ (i : Nat) (old : Validator),
+        state.validators.data[i]? = some old →
+        ∃ new : Validator, run.result.validators.data[i]? = some new ∧
+          new.pubkey = old.pubkey :=
+      fun i old found => by
+        obtain ⟨new, foundNew, pubkey, -, -, -⟩ := kept i old found
+        exact ⟨new, foundNew, pubkey⟩
+    -- The total active balance, and hence the consolidation churn, is the same.
+    obtain ⟨churn, churnOk, churnAbove⟩ := accepted.churn
+    have totalState : ∃ total, getTotalActiveBalance state = .ok total := by
+      cases totalEq : getTotalActiveBalance state with
+      | ok total => exact ⟨total, rfl⟩
+      | error fault =>
+        exfalso
+        simp only [getConsolidationChurnLimit, getBalanceChurnLimit, totalEq, bind,
+          Except.bind] at churnOk
+        split at churnOk <;> cases churnOk
+    obtain ⟨total, totalOk⟩ := totalState
+    have activeEq : ∀ i, isActiveAt run.result (getCurrentEpoch state) i =
+        isActiveAt state (getCurrentEpoch state) i := by
+      intro i
+      cases found : state.validators.data[i]? with
+      | none =>
+        have noneAfter : run.result.validators.data[i]? = none := by
+          rw [Array.getElem?_eq_none_iff] at found ⊢
+          rw [size]
+          exact found
+        simp [isActiveAt, found, noneAfter]
+      | some old =>
+        obtain ⟨new, foundNew, -, -, -, active⟩ := kept i old found
+        simp [isActiveAt, found, foundNew, active]
+    have balanceEq : ∀ i, balanceAt run.result i = balanceAt state i := by
+      intro i
+      cases found : state.validators.data[i]? with
+      | none =>
+        have noneAfter : run.result.validators.data[i]? = none := by
+          rw [Array.getElem?_eq_none_iff] at found ⊢
+          rw [size]
+          exact found
+        simp [balanceAt, found, noneAfter]
+      | some old =>
+        obtain ⟨new, foundNew, -, -, effective, -⟩ := kept i old found
+        simp [balanceAt, found, foundNew, effective]
+    have indicesEq : (getActiveValidatorIndices run.result
+          (getCurrentEpoch state)).toFinset =
+        (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset := by
+      ext index
+      simp only [List.mem_toFinset, mem_getActiveValidatorIndices_iff_isActiveAt,
+        activeEq]
+    have sumEq : sumMarked run.result.validators.data
+          (markIndices run.result.validators.data.size
+            (getActiveValidatorIndices run.result (getCurrentEpoch run.result))) =
+        sumMarked state.validators.data
+          (markIndices state.validators.data.size
+            (getActiveValidatorIndices state (getCurrentEpoch state))) := by
+      rw [epochEq, sumMarked_markIndices_eq_stake, sumMarked_markIndices_eq_stake,
+        indicesEq]
+      apply Finset.sum_congr rfl
+      intro index _
+      exact balanceEq index.toNat
+    have totalAfter : getTotalActiveBalance run.result = .ok total := by
+      rw [getTotalActiveBalance_eq_ok_iff] at totalOk ⊢
+      refine ⟨fun position inside active => ?_, sumEq ▸ totalOk.2.1,
+        by rw [sumEq]; exact totalOk.2.2⟩
+      apply totalOk.1 position (size ▸ inside)
+      have activeAt : isActiveAt run.result (getCurrentEpoch state) position =
+          true := by
+        rw [epochEq] at active
+        exact isActiveAt_eq_true_iff.mpr
+          ⟨run.result.validators.data[position],
+            Array.getElem?_eq_getElem inside, active⟩
+      rw [activeEq] at activeAt
+      obtain ⟨validator, found, isActive⟩ := isActiveAt_eq_true_iff.mp activeAt
+      have eq : state.validators.data[position]'(size ▸ inside) = validator := by
+        rw [Array.getElem?_eq_getElem (size ▸ inside)] at found
+        exact Option.some.inj found
+      rw [eq]
+      exact isActive
+    have churnAfter : getConsolidationChurnLimit config run.result = .ok churn := by
+      unfold getConsolidationChurnLimit getActivationExitChurnLimit
+        getBalanceChurnLimit at churnOk ⊢
+      rw [totalOk] at churnOk
+      rw [totalAfter]
+      exact churnOk
+    -- The replay finds the same source and target positions.
+    have findSource := find_map_val_eq size pubkeyKept request.sourcePubkey
+    rw [accepted.sourceFirst] at findSource
+    obtain ⟨sourcePosition, foundSource, sourcePositionVal⟩ :
+        ∃ position, findValidatorByPubkey run.result request.sourcePubkey =
+          some position ∧ position.val = sourceIndex.toNat := by
+      cases found : findValidatorByPubkey run.result request.sourcePubkey with
+      | none => simp [found] at findSource
+      | some position => exact ⟨position, rfl, by simpa [found] using findSource⟩
+    have findTarget := find_map_val_eq size pubkeyKept request.targetPubkey
+    rw [accepted.targetFirst] at findTarget
+    obtain ⟨targetPosition, foundTarget, targetPositionVal⟩ :
+        ∃ position, findValidatorByPubkey run.result request.targetPubkey =
+          some position ∧ position.val = targetIndex.toNat := by
+      cases found : findValidatorByPubkey run.result request.targetPubkey with
+      | none => simp [found] at findTarget
+      | some position => exact ⟨position, rfl, by simpa [found] using findTarget⟩
+    have sourceChecked : ofNatChecked sourcePosition.val = .ok sourceIndex :=
+      EthLib.Base.Uint64.ofNatChecked_ok_iff.mpr
+        ⟨sourcePositionVal ▸ sourceIndex.toNat_lt, sourcePositionVal.symm⟩
+    have targetChecked : ofNatChecked targetPosition.val = .ok targetIndex :=
+      EthLib.Base.Uint64.ofNatChecked_ok_iff.mpr
+        ⟨targetPositionVal ▸ targetIndex.toNat_lt, targetPositionVal.symm⟩
+    have sourceRecord : run.result.validators.data[sourcePosition] =
+        { source with
+          exitEpoch := run.churn.epoch
+          withdrawableEpoch := run.withdrawal } := by
+      obtain ⟨new, foundNew, atIndex, -⟩ :=
+        frame sourceIndex.toNat source accepted.sourceAt
+      rw [atIndex rfl] at foundNew
+      have elem : run.result.validators.data[sourceIndex.toNat]? =
+          some run.result.validators.data[sourcePosition] := by
+        rw [← sourcePositionVal]
+        exact Array.getElem?_eq_getElem sourcePosition.isLt
+      exact (Option.some.inj (foundNew.symm.trans elem)).symm
+    -- The target is a different position, so its record is unchanged.
+    have indicesNe : targetIndex ≠ sourceIndex := by
+      intro eq
+      apply accepted.different
+      have sourceKey : source.pubkey = request.sourcePubkey := by
+        obtain ⟨position, found, val⟩ :
+            ∃ position, findValidatorByPubkey state request.sourcePubkey =
+              some position ∧ position.val = sourceIndex.toNat := by
+          cases found : findValidatorByPubkey state request.sourcePubkey with
+          | none =>
+            have first := accepted.sourceFirst
+            simp [found] at first
+          | some position =>
+            exact ⟨position, rfl, by simpa [found] using accepted.sourceFirst⟩
+        have hit := (Array.findFinIdx?_eq_some_iff.mp found).1
+        have recordEq : state.validators.data[position] = source := by
+          have sourceAt := accepted.sourceAt
+          have elem : state.validators.data[sourceIndex.toNat]? =
+              some state.validators.data[position] := by
+            rw [← val]
+            exact Array.getElem?_eq_getElem position.isLt
+          exact (Option.some.inj (sourceAt.symm.trans elem)).symm
+        rw [recordEq] at hit
+        exact beq_iff_eq.mp hit
+      have targetKey : target.pubkey = request.targetPubkey := by
+        obtain ⟨position, found, val⟩ :
+            ∃ position, findValidatorByPubkey state request.targetPubkey =
+              some position ∧ position.val = targetIndex.toNat := by
+          cases found : findValidatorByPubkey state request.targetPubkey with
+          | none =>
+            have first := accepted.targetFirst
+            simp [found] at first
+          | some position =>
+            exact ⟨position, rfl, by simpa [found] using accepted.targetFirst⟩
+        have hit := (Array.findFinIdx?_eq_some_iff.mp found).1
+        have recordEq : state.validators.data[position] = target := by
+          have targetAt := accepted.targetAt
+          have elem : state.validators.data[targetIndex.toNat]? =
+              some state.validators.data[position] := by
+            rw [← val]
+            exact Array.getElem?_eq_getElem position.isLt
+          exact (Option.some.inj (targetAt.symm.trans elem)).symm
+        rw [recordEq] at hit
+        exact beq_iff_eq.mp hit
+      have sameRecord : source = target := by
+        have targetAt := accepted.targetAt
+        rw [eq] at targetAt
+        exact Option.some.inj (accepted.sourceAt.symm.trans targetAt)
+      rw [← sourceKey, ← targetKey, sameRecord]
+    have targetRecord : run.result.validators.data[targetPosition] = target := by
+      obtain ⟨new, foundNew, -, offIndex⟩ :=
+        frame targetIndex.toNat target accepted.targetAt
+      rw [offIndex (fun eq => indicesNe (UInt64.toNat_inj.mp eq))] at foundNew
+      have elem : run.result.validators.data[targetIndex.toNat]? =
+          some run.result.validators.data[targetPosition] := by
+        rw [← targetPositionVal]
+        exact Array.getElem?_eq_getElem targetPosition.isLt
+      exact (Option.some.inj (foundNew.symm.trans elem)).symm
+    unfold processConsolidationRequest
+    by_cases full : (run.result.pendingConsolidations electra).data.size =
+        preset.PENDING_CONSOLIDATIONS_LIMIT.toNat
+    · simp [accepted.different, full, pure, Except.pure]
+    · simp [accepted.different, full, churnAfter,
+        UInt64.not_le.mpr churnAbove, foundSource, foundTarget,
+        sourceChecked, targetChecked, sourceRecord, targetRecord,
+        accepted.address, accepted.compounding,
+        churnNotFar, liftAccessor, liftArith, Except.mapError, bind, Except.bind,
+        pure, Except.pure]
 
 end EthLib.Consensus
