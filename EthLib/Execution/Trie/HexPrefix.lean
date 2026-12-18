@@ -84,13 +84,21 @@ inductive HexPrefixError where
   | nonZeroPadding (nibble : Nat)
   deriving DecidableEq, ErrorRepr
 
+/-- A path with the leaf flag that its hex-prefix encoding carries. -/
+structure HexPrefixPath where
+  /-- The nibbles of the path. -/
+  path : List Nibble
+  /-- Whether the path ends at a leaf, rather than at an extension. -/
+  isLeaf : Bool
+  deriving DecidableEq, Repr
+
 /-- The path and the leaf flag that `compact` encodes: the inverse of the encoding.
 
 The Yellow Paper defines only the encoding, so the decoder accepts exactly its outputs.
 
 - Bit 0 of the first nibble is the parity of the path length.
 - Bit 1 is the leaf flag. -/
-def compactToNibbleList (compact : ByteArray) : Except HexPrefixError (List Nibble × Bool) :=
+def compactToNibbleList (compact : ByteArray) : Except HexPrefixError HexPrefixPath :=
   match bytesToNibbleList compact with
   | firstNibble :: secondNibble :: rest =>
     -- The first nibble is `f(t)` or `f(t) + 1`, so at most 3.
@@ -98,10 +106,10 @@ def compactToNibbleList (compact : ByteArray) : Except HexPrefixError (List Nibb
       .error (.invalidFirstNibble firstNibble.val)
     -- An odd path starts at the second nibble, and the leaf flag is a first nibble of 2 or 3.
     else if firstNibble.val % 2 = 1 then
-      .ok (secondNibble :: rest, 2 ≤ firstNibble.val)
+      .ok { path := secondNibble :: rest, isLeaf := 2 ≤ firstNibble.val }
     -- An even path: the second nibble is padding.
     else if secondNibble = 0 then
-      .ok (rest, 2 ≤ firstNibble.val)
+      .ok { path := rest, isLeaf := 2 ≤ firstNibble.val }
     else
       .error (.nonZeroPadding secondNibble.val)
   -- Every byte has two nibbles, so fewer than two nibbles means no byte.

@@ -75,11 +75,11 @@ def decodeNode : Item → Except ProofError InternalNode
     match compactToNibbleList compact, second with
     | .error error, _ => .error (.hexPrefix error)
     -- `(HP(x, 1), I_1)`: a leaf, whose value is bytes.
-    | .ok (path, true), .bytes value => .ok (.leaf path value)
-    | .ok (_, true), .list _ => .error .invalidNode
+    | .ok { path, isLeaf := true }, .bytes value => .ok (.leaf path value)
+    | .ok { isLeaf := true, .. }, .list _ => .error .invalidNode
     -- `(HP(x, 0), n(I, j))` with `i ≠ j`: an extension consumes at least one nibble.
-    | .ok ([], false), _ => .error .emptyExtension
-    | .ok (path, false), child => .ok (.extension path child)
+    | .ok { path := [], isLeaf := false }, _ => .error .emptyExtension
+    | .ok { path, isLeaf := false }, child => .ok (.extension path child)
   -- A branch: 16 children, then its value.
   | .list items =>
     -- `(u(0), ..., u(15), v)`: 17 items, with the value `v` as bytes.

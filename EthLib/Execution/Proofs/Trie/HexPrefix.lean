@@ -94,7 +94,7 @@ theorem bytesToNibbleList_nibbleListToCompact_odd {x : List Nibble} (h : x.lengt
 
 /-- Decoding undoes the encoding, for every path and flag. -/
 theorem compactToNibbleList_nibbleListToCompact (x : List Nibble) (isLeaf : Bool) :
-    compactToNibbleList (nibbleListToCompact x isLeaf) = .ok (x, isLeaf) := by
+    compactToNibbleList (nibbleListToCompact x isLeaf) = .ok { path := x, isLeaf } := by
   unfold compactToNibbleList
   by_cases heven : x.length % 2 = 0
   -- An even path: the first nibble is 2 or 0, and the padding 0 follows it.
@@ -128,7 +128,8 @@ private theorem evenFirstNibble_eq {n : Nibble} (hle : n.val ≤ 3) (heven : n.v
 
 /-- The decoder accepts only encodings: an accepted byte string is the encoding of what it returns. -/
 theorem nibbleListToCompact_of_compactToNibbleList {compact : ByteArray} {x : List Nibble} {isLeaf : Bool}
-    (h : compactToNibbleList compact = .ok (x, isLeaf)) : nibbleListToCompact x isLeaf = compact := by
+    (h : compactToNibbleList compact = .ok { path := x, isLeaf }) :
+    nibbleListToCompact x isLeaf = compact := by
   -- It is enough that the encoding has the nibbles of `compact`.
   apply bytesToNibbleList_injective
   have hlen := length_bytesToNibbleList compact
@@ -144,7 +145,7 @@ theorem nibbleListToCompact_of_compactToNibbleList {compact : ByteArray} {x : Li
       split at h
       -- An odd path: the encoding writes the first nibble, then the whole path.
       · rename_i hodd
-        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        simp only [Except.ok.injEq, HexPrefixPath.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         rw [bytesToNibbleList_nibbleListToCompact_odd (by simp only [List.length_cons]; omega),
           oddFirstNibble_eq (Nat.le_of_not_lt hle) hodd]
@@ -152,7 +153,7 @@ theorem nibbleListToCompact_of_compactToNibbleList {compact : ByteArray} {x : Li
         split at h
         -- An even path: the encoding writes the first nibble, the padding 0, then the path.
         · rename_i hpad
-          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          simp only [Except.ok.injEq, HexPrefixPath.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
           rw [bytesToNibbleList_nibbleListToCompact_even (by omega),
             evenFirstNibble_eq (Nat.le_of_not_lt hle) (by omega), hpad]
@@ -163,7 +164,8 @@ theorem nibbleListToCompact_of_compactToNibbleList {compact : ByteArray} {x : Li
 
 /-- A byte string decodes to a path and a flag exactly when it is their encoding. -/
 theorem compactToNibbleList_eq_ok_iff (compact : ByteArray) (x : List Nibble) (isLeaf : Bool) :
-    compactToNibbleList compact = .ok (x, isLeaf) ↔ nibbleListToCompact x isLeaf = compact :=
+    compactToNibbleList compact = .ok { path := x, isLeaf } ↔
+      nibbleListToCompact x isLeaf = compact :=
   ⟨nibbleListToCompact_of_compactToNibbleList, fun h => by
     subst h
     exact compactToNibbleList_nibbleListToCompact x isLeaf⟩

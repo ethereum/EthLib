@@ -76,7 +76,8 @@ This needs the part to be present exactly from eth/70 on. -/
 theorem readWithPart_withPart {α β : Type} [Codec α] [LawfulCodec α] [Codec β] [LawfulCodec β]
     {version : EthVersion} (i : UInt64) (part : Option α) (x : β)
     (h : part.isSome ↔ EthVersion.eth70 ≤ version) :
-    readWithPart version (withPart i part (Codec.toItem x)) = .ok (i, part, x) := by
+    readWithPart version (withPart i part (Codec.toItem x)) =
+      .ok { requestId := i, part, payload := x } := by
   cases part with
   | none =>
     have hv : version < .eth70 := by
@@ -95,7 +96,7 @@ theorem readWithPart_withPart {α β : Type} [Codec α] [LawfulCodec α] [Codec 
 The part is present exactly from eth/70 on. -/
 theorem readWithPart_eq_ok_iff {α β : Type} [Codec α] [LawfulCodec α] [Codec β] [LawfulCodec β]
     {version : EthVersion} {item : Item} {i : UInt64} {part : Option α} {x : β} :
-    readWithPart version item = .ok (i, part, x) ↔
+    readWithPart version item = .ok { requestId := i, part, payload := x } ↔
       (part.isSome ↔ EthVersion.eth70 ≤ version) ∧ item = withPart i part (Codec.toItem x) := by
   constructor
   · intro h

@@ -174,13 +174,21 @@ def drain (meter : StateGasMeter) : StateGasMeter :=
   -- EIP-8037: the reservoir passes to a child frame in full, and the parent keeps none of it.
   { meter with reservoir := 0 }
 
+/-- The meters of the caller and of the child of a call. -/
+structure CallMeters where
+  /-- The meter of the calling frame. -/
+  caller : StateGasMeter
+  /-- The meter of the child frame. -/
+  child : StateGasMeter
+  deriving DecidableEq, Repr
+
 /-- The caller and the child at the start of a call that passes on `gas` execution gas.
 
 The caller has already paid `gas`.
 
 The child gets the whole reservoir of the caller, which keeps none of it. -/
-def enter (meter : StateGasMeter) (gas : Nat) : StateGasMeter × StateGasMeter :=
-  (meter.drain, start gas meter.reservoir)
+def enter (meter : StateGasMeter) (gas : Nat) : CallMeters :=
+  { caller := meter.drain, child := start gas meter.reservoir }
 
 /-- The caller after a child that never ran: it gets back the gas and the reservoir of the child. -/
 def cancel (caller child : StateGasMeter) : StateGasMeter :=
