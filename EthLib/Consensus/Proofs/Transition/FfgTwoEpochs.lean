@@ -97,9 +97,9 @@ private theorem weighJustificationAndFinalization_of_honest
     {honest : Finset ValidatorIndex}
     -- From Altair, justification counts the unslashed validators with the timely target flag.
     (counted : ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
-      -- Every target index that justification counts for the epoch must include the honest set.
+      -- The target indices of the epoch, once computed, include all of the honest set.
       honest ⊆ indices.toFinset)
-    -- The honest set holds at least two thirds of the active stake of the epoch.
+    -- The honest set holds at least two thirds of the active effective balance of the epoch.
     (quorum : 2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
       3 * stake (fun index => balanceAt state index.toNat) honest) :
@@ -128,10 +128,10 @@ theorem processJustificationAndFinalization_justifiesCurrent
     -- The epoch must be past the first two, so that justification runs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch state)
     {honest : Finset ValidatorIndex}
-    -- Every target index that justification counts for the epoch must include the honest set.
+    -- The target indices of the epoch, once computed, must include all of the honest set.
     (counted : ∀ indices, targetIndices state (getCurrentEpoch state) = .ok indices →
       honest ⊆ indices.toFinset)
-    -- The honest set holds at least two thirds of the active stake of the epoch.
+    -- The honest set holds at least two thirds of the active effective balance of the epoch.
     (quorum : 2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤
       3 * stake (fun index => balanceAt state index.toNat) honest) :
@@ -153,7 +153,7 @@ theorem processJustificationAndFinalization_finalizesTwoEpochs {fork' : Base.For
     (firstComputed : processJustificationAndFinalization first = .ok firstAfter)
     -- Justification must run in the first step, after the first two epochs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch first)
-    -- Every target index that justification counts for the first epoch includes `firstHonest`.
+    -- The target indices of the first epoch, once computed, include all of `firstHonest`.
     (firstCounted : ∀ indices, targetIndices first (getCurrentEpoch first) = .ok indices →
       firstHonest ⊆ indices.toFinset)
     -- The set `firstHonest` holds at least two thirds of the active stake of the first epoch.
@@ -168,7 +168,7 @@ theorem processJustificationAndFinalization_finalizesTwoEpochs {fork' : Base.For
     (next : (getCurrentEpoch second).toNat = (getCurrentEpoch first).toNat + 1)
     -- Justification takes `second` to `secondAfter`.
     (secondComputed : processJustificationAndFinalization second = .ok secondAfter)
-    -- Every target index that justification counts for the second epoch includes `secondHonest`.
+    -- The target indices of the second epoch, once computed, include all of `secondHonest`.
     (secondCounted : ∀ indices, targetIndices second (getCurrentEpoch second) = .ok indices →
       secondHonest ⊆ indices.toFinset)
     -- The set `secondHonest` holds at least two thirds of the active stake of the second epoch.

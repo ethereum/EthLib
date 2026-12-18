@@ -562,7 +562,7 @@ theorem frame_setValidatorAt_of_whole {position : Nat} {validator old : Validato
     (slashed : old.slashed = true → validator.slashed = true)
     -- The new validator exits no later than it withdraws, when every validator of `state` does.
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
-    -- The new effective balance is a whole number of increments, when the preset and `state` are.
+    -- The new effective balance is aligned when the preset and `state` are aligned.
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) :
     -- The write forms a mutator frame.
@@ -606,7 +606,7 @@ theorem frame_setValidator_of_whole {index : ValidatorIndex} {validator old : Va
     (slashed : old.slashed = true → validator.slashed = true)
     -- The new validator exits no later than it withdraws, when every validator of `state` does.
     (le : ExitsOrdered state → validator.exitEpoch ≤ validator.withdrawableEpoch)
-    -- The new effective balance is a whole number of increments, when the preset and `state` are.
+    -- The new effective balance is aligned when the preset and `state` are aligned.
     (whole : MaxEffectiveBalancesAligned preset → EffectiveBalancesAligned state →
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0) :
     -- The write forms a mutator frame.
@@ -2081,7 +2081,7 @@ theorem processOperations_folds_of
     (refl : ∀ state, step state state)
     -- The relation is transitive.
     (trans : ∀ {first second third}, step first second → step second third → step first third)
-    -- Each deposit relates its states, and the deposits run only before Gloas.
+    -- Each deposit before Heze relates its states; the operations run deposits before Gloas.
     (deposit : ∀ {state after} {before : fork < .hegota} {deposit : Deposit},
       processDeposit config checks before state deposit = .ok after → step state after)
     -- Each voluntary exit relates its states, and the exits run at every fork.

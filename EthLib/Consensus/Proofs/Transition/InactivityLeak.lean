@@ -156,11 +156,11 @@ theorem processRewardsAndPenalties_of_leak {config : Config}
             else score.toNat + config.INACTIVITY_SCORE_BIAS.toNat) ∧
           -- No eligible validator earns a reward, and its balance stops at zero.
           balance'.toNat = balance.toNat -
-            -- A validator without the source flag pays the source weight of its base reward.
+            -- A validator outside `source` pays the source weight of its base reward.
             ((if j.toUInt64 ∈ source then 0
                 -- The source weight is 14/64 of the base reward, rounded down.
                 else base.toNat * TIMELY_SOURCE_WEIGHT.toNat / WEIGHT_DENOMINATOR.toNat) +
-              -- A validator without the target flag pays the target weight of its base reward.
+              -- A validator outside `target` pays the target weight of its base reward.
               (if j.toUInt64 ∈ target then 0
                 -- The target weight is 26/64 of the base reward, rounded down.
                 else base.toNat * TIMELY_TARGET_WEIGHT.toNat / WEIGHT_DENOMINATOR.toNat +

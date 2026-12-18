@@ -149,7 +149,7 @@ theorem processParentExecutionPayload_processBlockHeader_paymentStep
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     {block : BeaconBlock preset fork} {parented : BeaconState preset fork}
-    -- Assume the parent payment is fresh, as the builder debt invariant provides.
+    -- Assume the debt invariant: the parent payment is weightless and pays the latest bid or none.
     (fresh : ParentPaymentFresh state gloas)
     -- Assume a latest bid with a value is at the slot of the parent, as a later step provides.
     (bidAt : ValuedBidAtLatestBlock state gloas)

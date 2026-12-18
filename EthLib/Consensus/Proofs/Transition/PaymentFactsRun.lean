@@ -286,7 +286,7 @@ theorem chainSteps_paysQuorum
     {first upgraded last : ForkedBeaconState preset} {middle next : BeaconState preset fork}
     -- The fork of the slot is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
-    -- Steps of a chain lead from the first state to the state before the slot.
+    -- Steps of a chain, which may cross the upgrade to Heze, lead to the state before the slot.
     (before : Relation.ReflTransGen (ChainStep config checks) first ⟨fork, middle⟩)
     -- The slot runs on the state of its fork.
     (computed : advanceSlot config checks middle = .ok next)
@@ -309,7 +309,7 @@ theorem chainSteps_paysQuorum
     ∃ more : List Slot, (next.builderPendingWithdrawals gloas).data.toList =
         (middle.builderPendingWithdrawals gloas).data.toList ++
           more.map (openWithdrawal middle gloas) ∧
-      -- They are exactly the payments of the previous epoch that reach the quorum of the epoch.
+      -- They are exactly the previous epoch's payments reaching the quorum read before payments.
       (∀ slot, slot ∈ more ↔ ReachesQuorum config checks middle gloas slot) ∧
       -- A run of slots and blocks that pay leads from the first state to the last one.
       ∃ released queued, PaymentChain config checks first last released queued ∧

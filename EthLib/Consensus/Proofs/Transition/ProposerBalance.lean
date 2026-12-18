@@ -204,12 +204,12 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
       ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
     -- Before Electra, no deposit of the block may carry its key.
     (undeposited : ∀ before : fork < .pectra,
-      -- Only a deposit to its key, before Electra, raises its balance at once.
+      -- Each deposit carries another key; only a deposit to its key raises its balance at once.
       ∀ deposit ∈ (body.deposits (Nat.lt_trans before (by decide))).data,
         deposit.data.pubkey ≠ validator.pubkey)
     -- From Electra to Fulu, no consolidation request may come from its key either.
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
-      -- Only a request to switch it to compounding credentials, from Electra, lowers it at once.
+      -- Each request is from another key; only a switch to compounding lowers its balance at once.
       ∀ request ∈ (body.executionRequests electra).consolidations.data,
         request.sourcePubkey ≠ validator.pubkey) :
     -- The operations go through the states `slashed`, `caught` and `attested`.

@@ -50,9 +50,9 @@ theorem advanceSlot_release
     {gloas : .glamsterdam ≤ fork}
     -- Assume the parent payment is fresh, as the builder debt invariant gives.
     (fresh : ParentPaymentFresh state gloas)
-    -- Each payment with a positive weight has a positive amount, as along a chain from Gloas.
+    -- Assume a payment with a positive weight has a positive amount, as on a chain from Gloas.
     (paid : WeightedPaymentsFunded state gloas)
-    -- In the genesis epoch, the first half of the window is empty, as along a chain from Gloas.
+    -- Assume the window's first half is empty in the genesis epoch, as on a chain from Gloas.
     (genesis : GenesisFirstHalfEmpty state gloas)
     -- The slot step succeeds with the state `after`.
     (computed : advanceSlot config checks state = .ok after) :
@@ -64,7 +64,7 @@ theorem advanceSlot_release
       (after.slot % preset.SLOTS_PER_EPOCH ≠ 0 → released = []) ∧
       -- At the last slot of an epoch, the epoch transition runs on the state with the slot cached.
       (after.slot % preset.SLOTS_PER_EPOCH = 0 →
-        -- The slot pays exactly the previous epoch's payments that reach the transition's quorum.
+        -- It pays exactly the previous epoch's payments that reach the quorum read before payments.
         ∀ slot, slot ∈ released ↔ ReachesQuorum config checks state gloas slot) := by
   obtain ⟨next, cached, sum, cachedOk, cachedFrame, ⟨inside, rfl⟩ |
     ⟨boundary, pending, settled, pendingOk, before, settledOk, frame⟩⟩ :=

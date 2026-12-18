@@ -49,7 +49,7 @@ theorem processParentExecutionPayload_of_empty_requests {body : BeaconBlockBody 
 
 /-- A full parent settles its builder payment, then runs each list of its requests in order. -/
 theorem applyParentExecutionPayload_ok
-    -- The types of the requests bound their counts, so no step checks them.
+    -- The requests have counts that their types bound, so no step checks them.
     {requests : ExecutionRequests preset fork}
     -- The payload of the parent, with the requests `requests`, takes `state` to `after`.
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :

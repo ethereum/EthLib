@@ -134,9 +134,9 @@ theorem twoThirds_of_leak
     (voting : getTotalBalance state voters = .ok voterTotal)
     -- Each active validator of the final state is a voter or an absent validator.
     (covered : ∀ j (inside : j < state.validators.data.size),
-      -- A validator in the exit queue still counts, but its effective balance has fallen.
+      -- Suppose `j` is active, as one in the exit queue still is with a fallen effective balance.
       isActiveValidator state.validators.data[j] (getCurrentEpoch state) = true →
-        -- Equation 6 assumes an immediate exit in its second term, the ejection at epoch 4,685.
+        -- Then validator `j` is a voter or an absent validator.
         j.toUInt64 ∈ voters ∨ j ∈ absents)
     -- The effective balance of an absent validator in the final state is the last one of its trace.
     (final : ∀ j ∈ absents, ∀ inside : j < state.validators.data.size,
@@ -175,9 +175,9 @@ theorem twoThirds_of_leak
     (strong : 2 * absents.length * threshold ≤ voterTotal.toNat)
     -- With an increment, the threshold exceeds the downward band.
     (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-    -- The leak lasts at least a bound that does not wait for the ejection, whose queue can be long.
+    -- The leak lasts at least a bound without the ejection, immediate at epoch 4,685 in Equation 6.
     (long : leakEpochs (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) bias divisor
-      -- The bound depends on the start bound, threshold, bias, divisor and preset.
+      -- The amount is the start bound plus the downward band and one, less the bound's floor.
       (start + preset.downwardBand + 1 - (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
         -- On mainnet from Bellatrix, a threshold of 16 ETH takes at most 5,488 epochs from 32 ETH.
         epochs) :

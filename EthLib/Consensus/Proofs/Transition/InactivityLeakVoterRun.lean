@@ -45,7 +45,7 @@ theorem cappedFloor_mono {cap low high : Gwei} (le : min low cap ≤ min high ca
     cappedFloor preset cap low ≤ cappedFloor preset cap high :=
   rounded_mono _ (UInt64.le_iff_toNat_le.mp le)
 
-/-- From Altair, a leak run keeps a voter's effective balance above a bound read at the start. -/
+/-- From Altair, a leak run keeps a voter's effective balance at or above a start bound. -/
 theorem effectiveBalance_ge_of_voterRun
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
@@ -92,7 +92,7 @@ theorem effectiveBalance_ge_of_voterRun
     ∃ now, (states epochs).validators.data[index]? = some now ∧
       -- Its effective balance is at least its starting one or its starting rounded capped balance.
       min validator.effectiveBalance.toNat
-        -- The capped balance is the lesser of the balance and the largest effective balance.
+        -- The capped balance is the lesser of balance and cap, rounded down to an increment.
         (cappedFloor preset
           -- The cap there is its largest effective balance at the start.
           (maxEffectiveBalanceAtFork preset fork validator) balance) ≤
@@ -150,7 +150,7 @@ theorem effectiveBalance_ge_of_voterRun
   obtain ⟨current, -, atCurrent, -, -, -, -, low⟩ := kept epochs (Nat.le_refl _)
   exact ⟨current, atCurrent, low⟩
 
-/-- A leak run stops leaking, raises finality, or gives two thirds to stakes read at the start. -/
+/-- A leak run stops leaking, raises finality, or leaves the voters two thirds of the stake. -/
 theorem twoThirds_of_leakRun_start
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
@@ -164,13 +164,13 @@ theorem twoThirds_of_leakRun_start
     (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
     -- The activation balance is at most the compounding cap, in the mainnet and minimal presets.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The caps of the preset are whole numbers of increments, in the mainnet and minimal presets.
+    -- The activation balance and caps are multiples of the increment, as in mainnet and minimal.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The visited states and the states after their epoch slots all belong to one fork.
     {states slotted : Nat → BeaconState preset fork}
-    -- On mainnet an exited validator is ineligible, so the threshold must cover its exit balance.
+    -- The run lasts `epochs` epochs; `threshold` and `start` bound the absent validators.
     {epochs threshold start : Nat}
-    -- The absent validators meet the hypotheses of the bound with the voters' stake at the end.
+    -- The voters and the absent validators are lists of indices, and `keys` gives absent keys.
     {voters : List ValidatorIndex} {absents : List Nat}
     {keys : Nat → Cryptography.Bls.BLSPubkey}
     -- Each voter has a given key and a starting stake.
@@ -192,7 +192,7 @@ theorem twoThirds_of_leakRun_start
     (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ∉ absents)
-    -- While the effective balance of an absent validator is above the threshold, it is eligible.
+    -- An absent validator is eligible above the threshold, so on mainnet it exits at or below it.
     (absent : ∀ j ∈ absents, ∀ t < epochs, ∀ validator,
       (states t).validators.data[j]? = some validator →
         threshold < validator.effectiveBalance.toNat →
@@ -216,7 +216,7 @@ theorem twoThirds_of_leakRun_start
       balance.toNat ≤ start)
     -- The threshold is a whole number of increments.
     (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
-    -- With an increment, the threshold exceeds the downward band.
+    -- The threshold plus one increment exceeds the downward band.
     (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The voters are distinct.
     (distinct : voters.Nodup)
@@ -249,19 +249,19 @@ theorem twoThirds_of_leakRun_start
       -- Its starting stake is at most its effective balance and its rounded capped balance there.
       stake v ≤ min validator.effectiveBalance.toNat
         (cappedFloor preset (maxEffectiveBalanceAtFork preset fork validator) balance))
-    -- The starting stake of the voters is at least twice the threshold per absent validator.
+    -- The voters' stake at the start, not the end, is at least twice the threshold per absent one.
     (strong : 2 * absents.length * threshold ≤ (voters.map stake).sum)
     -- In the final state, `total` only names the total active balance.
     (active : getTotalActiveBalance (states epochs) = .ok total)
     -- In the final state, `voterTotal` only names the total balance of the voters.
     (voting : getTotalBalance (states epochs) voters = .ok voterTotal)
-    -- The only assumption on the final state is that each active validator is a voter or absent.
+    -- Each active validator of the final state is a voter or an absent validator.
     (covered : ∀ j (inside : j < (states epochs).validators.data.size),
       isActiveValidator (states epochs).validators.data[j] (getCurrentEpoch (states epochs)) =
         true → j.toUInt64 ∈ voters ∨ j ∈ absents)
     -- The run lasts at least the number of epochs of the trace bound.
     (long : leakEpochs (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
-      -- That number depends only on the threshold, the starting absent balances and the constants.
+      -- The bias is the score bias; the count depends only on the threshold, `start` and constants.
       config.INACTIVITY_SCORE_BIAS.toNat
       -- Its divisor is the score bias times the penalty quotient.
       (config.INACTIVITY_SCORE_BIAS.toNat *

@@ -278,7 +278,7 @@ def Run.IncludesTargetVote {first last : ForkedBeaconState preset}
 theorem Run.counted_of_included {first last : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The run ends in Altair or a later fork.
+    -- The run goes from `first` to `last`, and `last` is in Altair or a later fork.
     (run : Run config checks first last) (altair : .altair ≤ last.fork)
     -- It stays in one epoch.
     (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)
@@ -348,7 +348,7 @@ theorem Run.counted_of_included {first last : ForkedBeaconState preset}
 theorem Run.currentJustified_of_included {first last after : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The run ends in Altair or a later fork.
+    -- The run goes from `first` to `last`, and `last` is in Altair or a later fork.
     (run : Run config checks first last) (altair : .altair ≤ last.fork)
     -- It stays in one epoch.
     (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)
@@ -385,7 +385,7 @@ theorem Run.finalized_of_included
     {first last nextFirst nextLast after : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The first run ends in Altair or a later fork.
+    -- The first run goes from `first` to `last`, and `last` is in Altair or a later fork.
     (run : Run config checks first last) (altair : .altair ≤ last.fork)
     -- It stays in one epoch.
     (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)

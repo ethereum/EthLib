@@ -49,7 +49,7 @@ theorem effectiveBalance_le_of_leakRun
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The visited states and the states after their epoch slots all belong to one fork.
     {states slotted : Nat → BeaconState preset fork}
-    -- On mainnet an exited validator is ineligible, so the threshold must cover its exit balance.
+    -- The run lasts `epochs` epochs; `threshold` bounds the validator at position `index`.
     {epochs threshold index : Nat}
     {key : Cryptography.Bls.BLSPubkey}
     -- The run visits a state before each epoch transition, and the slot leaving it ends an epoch.
@@ -74,10 +74,10 @@ theorem effectiveBalance_le_of_leakRun
     (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ≠ index)
-    -- In each visited state, the validator at `index` is absent while above the threshold.
+    -- In visited states it is absent above the threshold, so on mainnet it exits at or below it.
     (absent : ∀ t < epochs, ∀ validator,
       (states t).validators.data[index]? = some validator →
-        -- Once its effective balance is at most the threshold, its eligibility does not matter.
+        -- Its effective balance exceeds the threshold; at or below, only its balance must not rise.
         threshold < validator.effectiveBalance.toNat →
         -- While its effective balance is above the threshold, the validator is eligible.
         isEligibleValidator (getPreviousEpoch (states t)) validator = .ok true ∧
@@ -111,8 +111,9 @@ theorem effectiveBalance_le_of_leakRun
       (balance.toNat + preset.downwardBand + 1 -
         -- The threshold plus an increment, the floor of the bound, is subtracted from it.
         (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ epochs) :
-    -- Then the effective balance of the validator at the end of the run is at most the threshold.
+    -- At the end of the run, the registry still holds a validator `now` at `index`.
     ∃ now, (states epochs).validators.data[index]? = some now ∧
+      -- Its effective balance is at most the threshold.
       now.effectiveBalance.toNat ≤ threshold := by
   -- Along the run the validator keeps its position, its key and a balance.
   have present : ∀ t ≤ epochs, ∃ current, (states t).validators.data[index]? = some current ∧
@@ -254,7 +255,6 @@ theorem effectiveBalance_le_of_leakRun
     simp only [balanceAt, held, Option.getD_some]
   have startEffective : effectiveAt 0 = validator.effectiveBalance := by
     simp only [effectiveAt, found, Option.map_some, Option.getD_some]
-  -- Below the threshold, the bound only needs the balance of the validator not to rise.
   have bound := effectiveBalance_le_of_leakEpochs (balance := balanceAt) (settled := settledAt)
     (effective := effectiveAt) (score := scoreAt)
     (largest := maxEffectiveBalanceAtFork preset fork validator) biasPos
@@ -448,7 +448,7 @@ theorem twoThirds_of_leakRun
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The visited states and the states after their epoch slots all belong to one fork.
     {states slotted : Nat → BeaconState preset fork}
-    -- On mainnet an exited validator is ineligible, so the threshold must cover its exit balance.
+    -- The run lasts `epochs` epochs; `threshold` and `start` bound the absent validators.
     {epochs threshold start : Nat}
     -- The voters are meant to be the unslashed attesters of the target, but any list works.
     {voters : List ValidatorIndex} {absents : List Nat}
@@ -469,7 +469,7 @@ theorem twoThirds_of_leakRun
     (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ∉ absents)
-    -- While the effective balance of an absent validator is above the threshold, it is eligible.
+    -- An absent validator is eligible above the threshold, so on mainnet it exits at or below it.
     (absent : ∀ j ∈ absents, ∀ t < epochs, ∀ validator,
       (states t).validators.data[j]? = some validator →
         threshold < validator.effectiveBalance.toNat →
@@ -520,7 +520,7 @@ theorem twoThirds_of_leakRun
     (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
       -- Or the slot that leaves that state raises the finalized epoch.
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
-      -- Otherwise, two thirds: twice the final active balance is at most three times the voters'.
+      -- Or twice the final active balance is at most three times the voters' total balance.
       2 * total.toNat ≤ 3 * voterTotal.toNat := by
   refine (absents_effectiveBalance_le_of_leakRun altair apart bands biasPos quotientPos
     compounding aligned ⟨ends, epochSlot, quiet, within, unnamed, untargeted, absent, started,

@@ -270,7 +270,7 @@ theorem stake_sdiff_processSlot_le_of_run {x y : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork)
     -- The run ends before Gloas.
     (early : y.fork < .glamsterdam)
-    -- An epoch has at least two slots, so the epoch after the current one is not the far future.
+    -- An epoch has at least two slots, so the current epoch is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (cap big : Nat)
     -- The consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
@@ -292,7 +292,7 @@ theorem stake_sdiff_processSlot_le_of_run {x y : ForkedBeaconState preset}
           (((getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset \
             (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset).filter
               fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
-                -- Those counted already exit at `x` at the current epoch of `y`.
+                -- At `x`, the exit epoch of each one counted is the current epoch of `y`.
                 old.exitEpoch.toNat = (getCurrentEpoch y.state).toNat) +
         -- The run adds an allowance that uses `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
         tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap
@@ -318,7 +318,7 @@ theorem LinkWithChurn.le_of_run {x y : ForkedBeaconState preset}
     (electra : .pectra ≤ x.fork)
     -- The run ends before Gloas.
     (early : y.fork < .glamsterdam)
-    -- An epoch has at least two slots, so the epoch after the current one is not the far future.
+    -- An epoch has at least two slots, so the current epoch is not the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (cap big : Nat)
     -- The consolidation churn where each site of the run reads it is at most `cap`.
     (rates : ∀ site ∈ tail.consolidationSites,
@@ -346,7 +346,7 @@ theorem LinkWithChurn.le_of_run {x y : ForkedBeaconState preset}
             (((getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset \
               (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset).filter
                 fun i => ∃ old, x.state.validators.data[i.toNat]? = some old ∧
-                  -- Those counted already exit at `x` at the current epoch of `y`.
+                  -- At `x`, the exit epoch of each one counted is the current epoch of `y`.
                   old.exitEpoch.toNat = (getCurrentEpoch y.state).toNat) +
           -- The run adds an allowance that uses `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`.
           tail.departureAllowance electra config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT.toNat cap

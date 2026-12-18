@@ -990,7 +990,7 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
         -- It earns the flags `earned`, from its inclusion delay and the parent slot.
         getAttestationParticipationFlagIndices state attestation.data
           (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
-        -- Its indexed form passes the signature check.
+        -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
         getIndexedAttestation state attestation = .ok indexed ∧
         isValidIndexedAttestation config checks state indexed = .ok true ∧
         -- The total active balance is `total`.
@@ -1069,7 +1069,7 @@ theorem processAttestationAltair_reads {attestation : Attestation preset fork}
       -- It earns the flags `earned`, from its inclusion delay and the parent slot.
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
-      -- Its indexed form passes the signature check.
+      -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
       getIndexedAttestation state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true ∧
       -- The total active balance is `total`.
@@ -1141,7 +1141,7 @@ theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation pr
       -- It earns the flags `earned`, from its inclusion delay and the parent slot.
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
-      -- Its indexed form passes the signature check.
+      -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
       getIndexedAttestation state attestation = .ok indexed ∧
       isValidIndexedAttestation config checks state indexed = .ok true ∧
       -- The total active balance is `total`.
@@ -1156,7 +1156,7 @@ theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation pr
         else state.previousEpochParticipation altair), 0) = .ok (updated, numerator) ∧
       -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
-      -- The proposer reward is the last step, so a later step of a new fork keeps the statement.
+      -- The new flags are written, and the proposer reward, the last step, gives `after`.
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
         -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.

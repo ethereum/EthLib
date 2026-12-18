@@ -214,7 +214,7 @@ theorem passPendingConsolidations_balanceNotLowered_of_waiting {nextEpoch : Epoc
     ∀ {consolidations : List PendingConsolidation} {state : BeaconState preset fork} {result},
       -- The pass over the consolidations from `state` succeeds with `result`.
       passPendingConsolidations nextEpoch state consolidations = .ok result →
-      -- Each consolidation from the validator finds it not yet withdrawable, so the pass stops.
+      -- For each consolidation from `index`, `nextEpoch` precedes its withdrawable epoch.
       (∀ c ∈ consolidations, c.sourceIndex.toNat = index → ∀ w,
         state.validators.data[index]? = some w → nextEpoch < w.withdrawableEpoch) →
       -- The pass lowers no balance of the validator at `index`.

@@ -267,7 +267,7 @@ theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The genesis fork is Phase0.
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- Genesis from the Eth1 block hash, its timestamp and the deposits gives `state`.
     (computed :
@@ -281,7 +281,7 @@ theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
-      -- The order of the blocks is an assumption on the map from roots to blocks.
+      -- The step meets the bounds on the stake and the order of the blocks of the model.
       SlackStepBounds block forked after) :
     -- Both justified checkpoints are slack-justified, with the active set of an epoch in `last`.
     SlackJustifiedCheckpoints (fun c => activeSetAt last.state c.epoch)
@@ -319,7 +319,7 @@ theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
-    -- The genesis fork is Phase0.
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
     -- Genesis from the Eth1 block hash, its timestamp and the deposits gives `state`.
     (computed :

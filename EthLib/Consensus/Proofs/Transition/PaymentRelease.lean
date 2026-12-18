@@ -357,7 +357,7 @@ theorem settleParentPayment_release
     {gloas : .glamsterdam ≤ fork}
     -- Assume the parent is older than the state's slot, as a later step proves for the payload.
     (older : state.latestBlockHeader.slot < state.slot)
-    -- Assume the parent payment is fresh, as the builder debt invariant gives.
+    -- Assume the debt invariant: the parent payment is weightless and pays the latest bid or none.
     (fresh : ParentPaymentFresh state gloas)
     -- Assume a latest bid with a value is at the parent's slot, as a later step proves.
     (bidMatches : ValuedBidAtLatestBlock state gloas)
@@ -369,9 +369,9 @@ theorem settleParentPayment_release
       released.Sublist [state.latestBlockHeader.slot] ∧
       -- The step queues the payment of the parent when the window holds it with a positive amount.
       (PaymentInWindow state gloas state.latestBlockHeader.slot ∨
-          -- It also queues it when the window has left it with the bid open.
+          -- It also queues it when the window has no position for the slot of the parent.
           (slotPaymentPosition state state.latestBlockHeader.slot = none ∧
-            -- Through the late path, the parent slot may stay open until the header moves.
+            -- That payment is still open, as the late path allows until the header moves.
             PaymentOpen state gloas state.latestBlockHeader.slot) →
         -- In both cases, the step releases exactly the payment of the parent.
         released = [state.latestBlockHeader.slot]) ∧
@@ -486,9 +486,9 @@ theorem processBuilderPendingPayments_release
     {gloas : .glamsterdam ≤ fork}
     -- Assume the parent payment is fresh, as the builder debt invariant gives.
     (fresh : ParentPaymentFresh state gloas)
-    -- Each payment with a positive weight has a positive amount, as along a chain from Gloas.
+    -- Assume a payment with a positive weight has a positive amount, as on a chain from Gloas.
     (paid : WeightedPaymentsFunded state gloas)
-    -- In the genesis epoch, the first half of the window is empty, as along a chain from Gloas.
+    -- Assume the window's first half is empty in the genesis epoch, as on a chain from Gloas.
     (genesis : GenesisFirstHalfEmpty state gloas)
     -- The epoch step of the payments succeeds with the state `after`.
     (computed : processBuilderPendingPayments state gloas = .ok after) {next : Slot}

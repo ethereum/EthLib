@@ -200,9 +200,9 @@ theorem registriesFit_of_upgradeToGloas {pre : BeaconState preset .fusaka}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨.glamsterdam, upgraded⟩ last)
     -- The chain ends by a horizon slot: the slot of the last state is at most `horizon`.
     {horizon : ℕ} (inHorizon : last.state.slot.toNat ≤ horizon)
-    -- The room of the validators stays a premise, since the Fulu registry may be near its limit.
+    -- The validators fit with one epoch's pending deposits per epoch up to that of the horizon.
     (validatorRoom : upgraded.validators.data.size +
-        -- The validators fit with one epoch's pending deposits per epoch up to that of the horizon.
+        -- This room stays a premise, since the Fulu registry may already be near its limit.
         (horizon / preset.SLOTS_PER_EPOCH.toNat - (getCurrentEpoch upgraded).toNat) *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤ 2 ^ 40)
     -- The upgrade makes builders only from the Fulu queue of pending deposits, at most its limit.

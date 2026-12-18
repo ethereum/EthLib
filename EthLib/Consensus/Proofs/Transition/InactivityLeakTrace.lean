@@ -56,9 +56,9 @@ theorem leakEpoch_processEpoch
         consolidation.targetIndex.toNat ≠ index) :
     -- The step is the state after the epoch: its balance, its effective balance and its score.
     ∃ balance settled effective now,
-      -- The trace bound reads the balance, effective balance and score before each epoch.
+      -- The trace bound reads its balance `balance`, score and effective balance before the epoch.
       state.balances.data[index]? = some balance ∧
-      -- It also reads the balance `settled` at the update of the effective balances.
+      -- After the epoch it is `settled`, the balance the trace bound reads at the effective update.
       after.balances.data[index]? = some settled ∧
       -- In a leak the balance does not rise, for any validator: after the epoch it is no higher.
       settled ≤ balance ∧
@@ -76,6 +76,7 @@ theorem leakEpoch_processEpoch
         -- Suppose also that its flags of the previous epoch lack the timely target.
         (∀ flags, (state.previousEpochParticipation altair).data[index]? = some flags →
           hasFlag flags TIMELY_TARGET_FLAG_INDEX = false) →
+        -- Its score is `score` before the epoch and `score'` after it.
         ∃ score score',
           (state.inactivityScores altair).data[index]? = some score ∧
           (after.inactivityScores altair).data[index]? = some score' ∧

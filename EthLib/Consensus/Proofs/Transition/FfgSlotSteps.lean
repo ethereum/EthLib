@@ -102,7 +102,7 @@ theorem advanceSlotAcross_justifiesCurrent {forked after : ForkedBeaconState pre
     -- The epoch must be past the first two, so that justification runs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch forked.state)
     {honest : Finset ValidatorIndex}
-    -- Every target index that justification counts for the epoch must include the honest set.
+    -- The target indices of the epoch, once computed, must include all of the honest set.
     (counted : ∀ indices,
       targetIndices forked.state (getCurrentEpoch forked.state) = .ok indices →
         honest ⊆ indices.toFinset)
@@ -139,7 +139,7 @@ theorem advanceSlotAcross_finalizesTwoEpochs
     (firstLast : (first.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The first epoch must be past the first two, so that justification runs.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch first.state)
-    -- Every target index that justification counts for the first epoch includes `firstHonest`.
+    -- The target indices of the first epoch, once computed, include all of `firstHonest`.
     (firstCounted : ∀ indices,
       targetIndices first.state (getCurrentEpoch first.state) = .ok indices →
         firstHonest ⊆ indices.toFinset)
@@ -158,7 +158,7 @@ theorem advanceSlotAcross_finalizesTwoEpochs
     (secondAdvanced : advanceSlotAcross config checks second = .ok secondAfter)
     -- The slot of `second` is the last slot of the second epoch.
     (secondLast : (second.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    -- Every target index that justification counts for the second epoch includes `secondHonest`.
+    -- The target indices of the second epoch, once computed, include all of `secondHonest`.
     (secondCounted : ∀ indices,
       targetIndices second.state (getCurrentEpoch second.state) = .ok indices →
         secondHonest ⊆ indices.toFinset)
