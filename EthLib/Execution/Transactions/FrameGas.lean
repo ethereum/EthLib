@@ -29,9 +29,9 @@ open EthLib.Serialization.Rlp
 
 /-! ## Prices -/
 
-/-- The base price of a frame transaction under EIP-8141.
+/-- The base price of a frame transaction: `FRAME_TX_INTRINSIC_COST` of EIP-8141.
 
-The frame that verifies a signature pays for recovery separately. -/
+It leaves out the 3000 gas of one signature recovery, which the verifying frame pays. -/
 def FRAME_TX_INTRINSIC_COST : Nat := 9000
 
 /-- The price of each frame: `FRAME_TX_PER_FRAME_COST` of EIP-8141. -/
