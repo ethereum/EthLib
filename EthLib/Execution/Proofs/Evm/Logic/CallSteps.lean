@@ -18,7 +18,7 @@ The outcomes are these:
 - A call at the greatest depth, with at least that price in gas, sends no message.
 - From Pectra, a call fails, or halts the frame, when the state fails to give the delegate code.
 
-Out of scope: a call that sends value, and a creation.
+Out of scope: a creation, and a call that sends value (see `Logic/Call.lean`).
 -/
 
 @[expose] public section

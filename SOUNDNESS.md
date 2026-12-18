@@ -2518,6 +2518,7 @@ The frame may be static, and the message is static when the frame is.
 `Logic.callcodeValueLow` is the rule for CALLCODE when the current account holds less than the value, at every fork from Berlin, with the one-counter meter.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty, and the frame may be static.
+`Logic.callcodeValueSkip` gives the same frame when the balance or the depth stops the call, at the same forks and with the same meter.
 From Pectra, it asks that the code of the address be no delegation.
 `Logic.createStep_child` gives the step of CREATE or CREATE2 that sends its message, from Berlin to before Glamsterdam.
 It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
@@ -2772,6 +2773,8 @@ It also needs the runner of that meter to meet, at every bound, an assumption on
 From Glamsterdam, with one counter, it keeps the state gas of a new account paid, which EIP-8037 refills.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty.
+`Logic.callValueSkip` gives the same frame when the balance or the depth stops the call.
+A call at the greatest depth ends as a call with too little balance does (`finishCall_eq_skip`).
 `meets_paidNoCode` (`Logic/Callee.lean`) proves that the runner ends a message with value to no code with no error.
 Its frame ends in the state that the move of the value gives.
 
@@ -2824,6 +2827,9 @@ That price is the access to the address, the access to the delegate if any, and 
 `Logic.callStep_fails_of_missing` proves that from Pectra such a call fails when the lookup of the code of the delegate fails.
 Instead of failing, the step may halt the frame with an error.
 Each holds for every kind of call with the one-counter meter: the first two from Berlin, the third from Pectra.
+`Logic.callStep_value_fails` and `Logic.callStep_callcode_value_fails` prove the same failure for CALL and CALLCODE with any value, to code that is no delegation.
+Their price is the access to the address, the price of the value and the growth of memory, and for CALL also any new account.
+Both hold at every fork from Berlin with the one-counter meter.
 
 A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
 `processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.
