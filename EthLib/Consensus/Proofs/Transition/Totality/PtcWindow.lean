@@ -273,9 +273,9 @@ theorem processPtcWindow_ok
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The first slot after the drawn epoch is at most `2^64`, so each of its slots fits.
+    -- The first slot after the drawn epoch fits in 64 bits.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
-      preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+      preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- An epoch has at least one slot.
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
     -- The epoch after the seed lookahead, which the step draws, meets the assumptions of the draw.
@@ -298,10 +298,12 @@ theorem processPtcWindow_ok
   have second := Base.Uint64.toNat_add_of_lt secondFits
   have epochNat : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat =
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 := by omega
-  have startFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
-      preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64 := by
+  have endFits : (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1).toNat *
+      preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
     rw [epochNat, ← Nat.succ_mul]
     exact slotRoom
+  -- The slots of the drawn epoch are 64-bit slots, and so is the slot after them.
+  have slotsOk := epochSlots_eq_ok_iff.mpr ⟨endFits, rfl⟩
   -- Each offset of the new epoch of the window names a slot of the epoch after the lookahead.
   have slotOk : ∀ offset < preset.SLOTS_PER_EPOCH.toNat, ∃ slot,
       ptcWindowSlot preset (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1) offset =
@@ -342,7 +344,8 @@ theorem processPtcWindow_ok
       Base.Uint64.addChecked_of_lt sumFits]
   rw [processPtcWindow_eq]
   simp only [liftArith, Base.Uint64.addChecked_of_lt firstFits,
-    Base.Uint64.addChecked_of_lt secondFits, bind, Except.bind, Except.mapError]
+    Base.Uint64.addChecked_of_lt secondFits, slotsOk, bind, Except.bind, Except.mapError, pure,
+    Except.pure]
   obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
       (fun offset => (do
         computePtc state
