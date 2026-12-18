@@ -1199,7 +1199,7 @@ theorem eraFileName_eq {preset : Preset} {config : Config} {first : EraGroup pre
     (hlowest : ∃ g ∈ first :: rest, g.era = lowest)
     -- No group has an era below `lowest`.
     (hle : ∀ g ∈ first :: rest, lowest ≤ g.era) :
-    -- The name fails exactly when the root of the era of `highest` fails, with the same error.
+    -- The name is built from the era root of `highest`, and fails exactly as that root fails.
     eraFileName config first rest = (eraRoot highest.state highest.era).map fun root =>
       -- The name starts with the configuration name, a dash, the digits of `lowest` and a dash.
       config.CONFIG_NAME ++ "-" ++ E2store.eraDigits lowest ++ "-" ++

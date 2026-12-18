@@ -331,7 +331,7 @@ theorem executionWins_of_isValidLightClientHeader_capella
     (deneb : .dencun ≤ fork)
     -- The fork of the headers is before Gloas.
     (beforeGloas : fork < .glamsterdam)
-    -- Two headers, which keep that fork.
+    -- The two headers have that fork.
     {first second : LightClientHeader preset fork}
     -- The first header is valid.
     (firstValid : isValidLightClientHeader config first = .ok true)

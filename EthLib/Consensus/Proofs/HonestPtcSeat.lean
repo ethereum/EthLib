@@ -112,9 +112,9 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned {config : 
     (known : store.blockStates[message.data.beaconBlockRoot]? = some state)
     -- Assume that block state is at the slot of the message.
     (atSlot : message.data.slot = state.slot)
-    -- Assume chain steps with no upgrade reach the state of the duty from a common state `base`.
+    -- Assume chain steps reach the state of the duty, at the same fork, from a common state `base`.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) ⟨fork, base⟩ ⟨fork, duty⟩)
-    -- Assume chain steps with no upgrade reach the state of the block from `base`.
+    -- Assume chain steps reach the state of the block, at the same fork, from `base`.
     (toBlock : Relation.ReflTransGen (ChainStep config checks) ⟨fork, base⟩ ⟨fork, state⟩)
     -- Assume the epoch is at most the last epoch of the lookahead of `base`.
     (lookahead : epoch.toNat ≤

@@ -326,7 +326,7 @@ theorem findCommitteeOf_eq {state : BeaconState preset fork} {epoch : Epoch}
       positions.findSomeM? fun position => do
         -- At each position, the committee of its slot and its index is computed alone.
         let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
-        -- The search stops at the first committee that holds the validator, with its position.
+        -- A committee that holds the validator is returned with its index and slot, else none.
         return if validatorIndex ∈ committee then some (committee, position.2, position.1)
           else none := by
   induction positions with
@@ -357,7 +357,7 @@ theorem getCommitteeAssignment_eq (state : BeaconState preset fork) (epoch : Epo
         (← committeePositions state epoch).findSomeM? fun position => do
           -- At each position of the epoch, the committee is computed alone.
           let committee ← (getBeaconCommittee state position.1 position.2).mapError .accessor
-          -- The search stops at the first committee that holds the validator, with its position.
+          -- A committee that holds the validator is returned with its index and slot, else none.
           return if validatorIndex ∈ committee then some (committee, position.2, position.1)
             else none
       -- A later epoch is too far.
@@ -440,7 +440,7 @@ theorem getCommitteeAssignment_unique {state : BeaconState preset fork} {epoch :
     (assigned :
       getCommitteeAssignment state epoch validatorIndex = .ok (some (committee, index, slot)))
     {otherSlot : Slot} {otherIndex : CommitteeIndex} {otherCommittee : Array ValidatorIndex}
-    -- Any slot of the epoch.
+    -- The slot `otherSlot` is in the epoch.
     (otherEpoch : computeEpochAtSlot preset otherSlot = epoch)
     -- Any index below the count of committees per slot.
     (otherLt : otherIndex < getCommitteeCountPerSlot state epoch)

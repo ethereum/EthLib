@@ -229,7 +229,7 @@ theorem validateLightClientUpdate_proves {config : Config} {checks : SignatureCh
     validateLightClientUpdate_eq_ok_iff.mp accepted
   exact ⟨participants, finality, fun carried => (branch carried).2, empty, signed⟩
 
-/-- The finalized root of an accepted update is a node of the attested state. -/
+/-- An accepted update's finalized root is a node of the attested state, or SHA-256 collides. -/
 theorem validateLightClientUpdate_finalized {config : Config} {checks : SignatureChecks}
     {store : LightClientStore preset fork} {update : LightClientUpdate preset fork}
     {currentSlot : Slot} {genesisValidatorsRoot : Root}
@@ -248,7 +248,7 @@ theorem validateLightClientUpdate_finalized {config : Config} {checks : Signatur
           leaf = ZERO_HASH ∨
         sameSszValue update.finalizedHeader (LightClientHeader.empty preset fork) = false ∧
           SszType.hashTreeRoot update.finalizedHeader.beacon = .ok leaf) ∧
-      -- Take any 32-byte node.
+      -- This holds for any 32-byte node `node`.
       ∀ node : Bytes32,
         -- The node of the value `state` at the index is `node`.
         nodeRoot (SszType.desc α) (SszType.toValue state) gindex = .ok ⟨node.toArray⟩ →
@@ -275,7 +275,7 @@ theorem validateLightClientUpdate_finalized {config : Config} {checks : Signatur
     isValidNormalizedMerkleBranch_value (finalizedRootGindexAtSlot_named indexed) valid state
       rooted read⟩
 
-/-- The next committee root of an accepted update is a node of the attested state. -/
+/-- An accepted update's next committee root is a node of the attested state, or a collision. -/
 theorem validateLightClientUpdate_nextSyncCommittee {config : Config}
     {checks : SignatureChecks} {store : LightClientStore preset fork}
     {update : LightClientUpdate preset fork} {currentSlot : Slot} {genesisValidatorsRoot : Root}
@@ -291,7 +291,7 @@ theorem validateLightClientUpdate_nextSyncCommittee {config : Config}
         update.attestedHeader.beacon.slot = .ok gindex ∧
       -- The leaf is the root of the next committee of the update.
       SszType.hashTreeRoot update.nextSyncCommittee = .ok leaf ∧
-      -- Take any 32-byte node.
+      -- This holds for any 32-byte node `node`.
       ∀ node : Bytes32,
         -- The node of the value `state` at the index is `node`.
         nodeRoot (SszType.desc α) (SszType.toValue state) gindex = .ok ⟨node.toArray⟩ →
@@ -333,7 +333,7 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
     (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
     -- The finalized root sits at its index for the fork of the slot, as the theorems below assume.
     finalizedRootGindexAtSlot (preset := preset) (fork := fork) config slot =
-        -- From Electra that is the deeper index of Electra, and from Gloas that of Gloas.
+        -- From Electra the three are the deeper indices of Electra, and from Gloas those of Gloas.
         .ok (finalizedRootGindex stateFork) ∧
       -- The current committee sits at its index for the fork of the slot.
       currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config slot =
@@ -364,7 +364,7 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
   split_ifs <;>
     simp_all +decide [finalizedRootGindex, currentSyncCommitteeGindex, nextSyncCommitteeGindex]
 
-/-- The finalized root of an accepted update is the finalized root of the attested beacon state. -/
+/-- An accepted update's finalized root is the attested state's one, or SHA-256 collides. -/
 theorem validateLightClientUpdate_finalizedCheckpoint {config : Config}
     {checks : SignatureChecks} {store : LightClientStore preset fork}
     {update : LightClientUpdate preset fork} {currentSlot : Slot} {genesisValidatorsRoot : Root}
@@ -415,7 +415,7 @@ theorem validateLightClientUpdate_finalizedCheckpoint {config : Config}
     bound _ (BeaconState.nodeRoot_finalizedCheckpoint_root altair state
       (fun _ => SszType.sized_of_hashTreeRoot rooted))⟩
 
-/-- The committee of an accepted update is the next sync committee of the attested beacon state. -/
+/-- An accepted update's committee is the attested state's next one, or SHA-256 collides. -/
 theorem validateLightClientUpdate_nextSyncCommittee_state {config : Config}
     {checks : SignatureChecks} {store : LightClientStore preset fork}
     {update : LightClientUpdate preset fork} {currentSlot : Slot} {genesisValidatorsRoot : Root}
@@ -465,7 +465,7 @@ theorem validateLightClientUpdate_nextSyncCommittee_state {config : Config}
     bound node (BeaconState.nodeRoot_nextSyncCommittee altair state
       (fun _ => SszType.sized_of_hashTreeRoot rooted) nodeRooted)⟩
 
-/-- The committee of a new store is the current sync committee of the trusted beacon state. -/
+/-- A new store's committee is the trusted state's current one, or SHA-256 collides. -/
 theorem initializeLightClientStore_currentSyncCommittee {config : Config}
     {trustedBlockRoot : Root} {bootstrap : LightClientBootstrap preset fork}
     {store : LightClientStore preset fork}
@@ -485,7 +485,7 @@ theorem initializeLightClientStore_currentSyncCommittee {config : Config}
     ∃ leaf node, SszType.hashTreeRoot store.currentSyncCommittee = .ok leaf ∧
       -- The root of the current committee of the state is `node`.
       SszType.hashTreeRoot (state.currentSyncCommittee altair) = .ok node ∧
-      -- The branch of the bootstrap proves that the two roots are equal.
+      -- The two roots are equal, as the branch of the bootstrap proves.
       (leaf = node ∨
         -- Or the full node builds a branch `honest` for the state at the index of that fork.
         ∃ honest a b, computeMerkleProof state (currentSyncCommitteeGindex stateFork) = .ok honest ∧

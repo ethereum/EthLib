@@ -91,7 +91,7 @@ theorem Run.Honest.advanceSlotAcross_exists_ok
     (honestRun : run.Honest config honest payloadVote key)
     -- The run starts at a fork from Fulu on.
     (fulu : .fusaka ≤ first.fork)
-    -- As for the slot step after any run, the chain meets its conditions.
+    -- The chain meets its conditions over `epochs` epochs up to `lastEpoch`, as for any run.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
@@ -105,9 +105,9 @@ theorem Run.Honest.advanceSlotAcross_exists_ok
     (activationIncrement : preset.EFFECTIVE_BALANCE_INCREMENT ≤ preset.MIN_ACTIVATION_BALANCE)
     -- The first state keeps the facts of the chain, after `blocks` blocks.
     (holds : ChainHolds config start step budget startEpoch blocks first.state)
-    -- Assume the first state is after its latest block header, so it has no block at its slot.
+    -- Assume one more block fits the count if the first state has no block at its slot yet.
     (room : first.state.latestBlockHeader.slot < first.state.slot →
-      -- Then one more block fits the count, which is of the slots since the first epoch.
+      -- The count is of the slots from the first epoch up to the slot of the first state.
       blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
     -- Assume that the signers hold at most the active balance at each slot step that ends an epoch.
     (signers : run.SignersAtEnds)
@@ -148,7 +148,7 @@ theorem Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary
     (honestRun : run.Honest config honest payloadVote key)
     -- The run starts at a fork from Fulu on.
     (fulu : .fusaka ≤ first.fork)
-    -- As for the slot step after any run, the chain meets its conditions.
+    -- The chain meets its conditions over `epochs` epochs up to `lastEpoch`, as for any run.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
     -- The chain ends by the last epoch of the conditions.
     (fits : startEpoch + epochs ≤ lastEpoch)
@@ -165,9 +165,9 @@ theorem Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary
     -- Assume that one more block fits the count at a first state after its latest block header.
     (room : first.state.latestBlockHeader.slot < first.state.slot →
       blocks + 1 ≤ first.state.slot.toNat + 1 - startEpoch * preset.SLOTS_PER_EPOCH.toNat)
-    -- Assume a condition on the exits, which replaces the two hypotheses on the signers.
+    -- Assume a condition on the exits; it replaces only the two hypotheses on the signers.
     (noExit : ∀ {before after : ForkedBeaconState preset}
-      -- It is for each slot step of the run.
+      -- The condition applies to each slot step `ok` that the run contains.
       (ok : advanceSlotAcross config checks before = .ok after), run.Contains (.slot ok) →
       -- That slot step ends an epoch.
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -179,7 +179,7 @@ theorem Run.Honest.advanceSlotAcross_exists_ok_of_noExitAtBoundary
     (within : (last.state.slot.toNat + 1) / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs)
     -- Assume the condition on the exits in the last state, if the next slot ends an epoch.
     (noExitLast : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      -- A real chain fails it at the end of an epoch in which such a validator exits.
+      -- A real chain fails it when an unslashed validator active in the previous epoch exits.
       NoExitAtBoundary last.state)
     -- If the next slot ends an epoch, the draws of the epoch transition end.
     (draws : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
@@ -259,9 +259,9 @@ theorem Run.Honest.advanceSlotAcross_exists_ok_mainnet_of_noExitAtBoundary
     (room : first.state.latestBlockHeader.slot < first.state.slot →
       blocks + 1 ≤
         first.state.slot.toNat + 1 - startEpoch * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
-    -- Assume a condition on the exits, which replaces the two hypotheses on the signers.
+    -- Assume a condition on the exits; it replaces only the two hypotheses on the signers.
     (noExit : ∀ {before after : ForkedBeaconState Preset.mainnet}
-      -- It is for each slot step of the run.
+      -- The condition applies to each slot step `ok` that the run contains.
       (ok : advanceSlotAcross Config.mainnet checks before = .ok after), run.Contains (.slot ok) →
       -- That slot step ends an epoch.
       (before.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →
@@ -274,7 +274,7 @@ theorem Run.Honest.advanceSlotAcross_exists_ok_mainnet_of_noExitAtBoundary
       startEpoch + 6500)
     -- Assume the condition on the exits in the last state, if the next slot ends an epoch.
     (noExitLast : (last.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →
-      -- A real chain fails it at the end of an epoch in which such a validator exits.
+      -- A real chain fails it when an unslashed validator active in the previous epoch exits.
       NoExitAtBoundary last.state)
     -- If the next slot ends an epoch, the draws of the epoch transition end.
     (draws : (last.state.slot.toNat + 1) % Preset.mainnet.SLOTS_PER_EPOCH.toNat = 0 →

@@ -596,7 +596,7 @@ theorem processSyncCommitteeContributions_spec
         aggregate.syncCommitteeBits.bits[participant.val] = true ↔
           -- Some contribution has some seat in its subcommittee.
           ∃ contribution ∈ contributions, ∃ seat : Fin (syncSubcommitteeSize preset),
-            -- The bit is that seat in the range of bits of the subcommittee.
+            -- The participant is that seat, counted from the first bit of its subcommittee.
             participant.val =
               contribution.subcommitteeIndex.toNat * syncSubcommitteeSize preset + seat.val ∧
             -- The contribution sets the bit of that seat.
@@ -855,7 +855,7 @@ theorem getExecutionRequestsFrom_cons_eq_ok_iff {previous : Option UInt8}
 
 /-- What reading the requests gives, when it succeeds. -/
 theorem getExecutionRequestsFrom_spec :
-    -- This holds for every list of entries, type before the list, start and result.
+    -- This holds for every list of entries, previous type, start `requests` and result.
     ∀ {list : List ByteArray} {previous : Option UInt8}
       {requests result : ExecutionRequests preset fork},
       -- Reading the entries from `requests` gives `result`.
@@ -1011,7 +1011,7 @@ theorem requestSlot_count_eq_zero_iff {requests : ExecutionRequests preset fork}
 
 /-- The bytes of the slots of some request types, in increasing order, read back. -/
 theorem getExecutionRequestsFrom_exists {requests : ExecutionRequests preset fork} :
-    -- This holds for every list of types and entries, type before the list, and start.
+    -- This holds for every list of types, list of entries, previous type and start.
     ∀ {types : List UInt8} {list : List ByteArray} {previous : Option UInt8}
       {start : ExecutionRequests preset fork},
       -- Each entry is its type byte, then the nonempty bytes of the slot of that type.

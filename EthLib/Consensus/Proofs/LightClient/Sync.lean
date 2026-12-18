@@ -147,7 +147,7 @@ theorem applyLightClientUpdate_eq_ok_iff {store after : LightClientStore preset 
     exact eq_comm
   · simp [altair]
 
-/-- The exact conditions under which a forced update succeeds, and the store that it returns. -/
+/-- A forced update succeeds exactly under the conditions below, and returns the store below. -/
 theorem processLightClientStoreForceUpdate_eq_ok_iff
     {store after : LightClientStore preset fork} {currentSlot : Slot} :
     -- The forced update gives the store `after` exactly when the following hold.
@@ -222,7 +222,7 @@ private theorem processLightClientUpdate_eq_bind {config : Config} {checks : Sig
                   store.optimisticHeader.beacon.slot < update.attestedHeader.beacon.slot then
                 update.attestedHeader
               else store.optimisticHeader }
-          -- The update is applied if at least two thirds of the committee sign it.
+          -- Applying the update needs at least two thirds of the committee to sign it.
           if preset.SYNC_COMMITTEE_SIZE.toNat * 2 ≤ active * 3 ∧
               -- It must also finalize a newer header.
               (store.finalizedHeader.beacon.slot < update.finalizedHeader.beacon.slot ∨
@@ -312,7 +312,7 @@ theorem processLightClientUpdate_eq_ok_iff {config : Config} {checks : Signature
         else store.optimisticHeader
       -- The update finalizes a newer header when its finalized slot is after the store's.
       let newer := store.finalizedHeader.beacon.slot < finalized.beacon.slot
-      -- An update is applied if at least two thirds of the committee sign it.
+      -- Applying the update needs at least two thirds of the committee to sign it.
       let applied := preset.SYNC_COMMITTEE_SIZE.toNat * 2 ≤ active * 3 ∧
         -- It must also finalize a newer header.
         (newer ∨
@@ -331,9 +331,9 @@ theorem processLightClientUpdate_eq_ok_iff {config : Config} {checks : Signature
       -- The update passes its checks.
       validateLightClientUpdate config checks store update currentSlot genesisValidatorsRoot =
           .ok () ∧
-        -- Take an applied update; validation implies this part, which stays for callers to read.
+        -- An applied update meets this part, which validation implies but which stays for callers.
         (applied →
-          -- Take also a store that does not know the next committee.
+          -- This case also has a store that does not know the next committee.
           store.isNextSyncCommitteeKnown = false →
           -- The finalized header of the update is then in the period of the store.
           period finalized.beacon.slot = period store.finalizedHeader.beacon.slot) ∧
@@ -361,7 +361,7 @@ theorem processLightClientUpdate_eq_ok_iff {config : Config} {checks : Signature
           optimisticHeader :=
             if applied ∧ newer ∧ optimistic.beacon.slot < finalized.beacon.slot then finalized
             else optimistic
-          -- On a move, `current` becomes the previous count.
+          -- On a move, `current` becomes the previous count, and else the previous count stays.
           previousMaxActiveParticipants :=
             if rotated then current else store.previousMaxActiveParticipants
           -- On a move, the current count starts at zero, and else it is `current`.
@@ -823,7 +823,7 @@ variable {preset : Preset} {fork : Fork}
 private theorem processLightClientUpdate_fields {config : Config} {checks : SignatureChecks}
     {store after : LightClientStore preset fork} {update : LightClientUpdate preset fork}
     {currentSlot : Slot} {genesisValidatorsRoot : Root}
-    -- Processing the update gives the store `after`.
+    -- The store processes the update, at the current slot, into the store `after`.
     (computed : processLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok after) :
     -- `active` counts the signers of the update.
@@ -876,7 +876,7 @@ private theorem processLightClientUpdate_fields {config : Config} {checks : Sign
 theorem processLightClientUpdate_optimisticHeader {config : Config} {checks : SignatureChecks}
     {store after : LightClientStore preset fork} {update : LightClientUpdate preset fork}
     {currentSlot : Slot} {genesisValidatorsRoot : Root}
-    -- Processing the update gives the store `after`.
+    -- The store processes the update, at the current slot, into the store `after`.
     (computed : processLightClientUpdate config checks store update currentSlot
       genesisValidatorsRoot = .ok after) :
     -- `active` counts the signers of the update.
@@ -981,7 +981,7 @@ theorem validateLightClientUpdate_eq_ok_iff {config : Config} {checks : Signatur
       update.finalizedHeader.beacon.slot ≤ update.attestedHeader.beacon.slot ∧
       -- If the store knows a next committee, the period after its own fits in 64 bits.
       (store.isNextSyncCommitteeKnown = true →
-        -- The relevance check below already implies it, as a period is at most its slot.
+        -- The period after the store's fits in 64 bits, as the relevance check below implies.
         (computeSyncCommitteePeriodAtSlot preset store.finalizedHeader.beacon.slot).toNat + 1 <
           2 ^ 64) ∧
       -- The signature period is the period of the store.

@@ -321,7 +321,7 @@ theorem prEvent_finalityWins_le [SampleableType Hash32] (gindex : Nat)
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractFinality queryHash gindex) adversary)).run ∅}[
-        -- The event is a win: two different headers whose branches climb to the root, as defined.
+        -- The event is that the adversary wins, in the sense of the finality game.
         FinalityWins gindex z.1] ≤
       -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
       Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=

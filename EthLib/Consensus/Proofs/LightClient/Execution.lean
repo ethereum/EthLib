@@ -316,7 +316,7 @@ theorem getLcExecutionRoot_execution {config : Config} (capella : .shapella ≤ 
     simp [deneb, started, LightClientError.liftRoot, Except.mapError,
       ExecutionPayloadHeader.toCapella_self, rooted]
 
-/-- From Capella to Fulu, a valid header binds a header with its execution root to its block. -/
+/-- Capella to Fulu: a valid header binds its execution root to its block, or SHA-256 collides. -/
 theorem isValidLightClientHeader_execution_binding {config : Config}
     -- The fork of the header is Capella or later.
     (capella : .shapella ≤ fork)
@@ -332,7 +332,7 @@ theorem isValidLightClientHeader_execution_binding {config : Config}
     (bodyCapella : .shapella ≤ bodyFork)
     -- The fork of the body is before Gloas.
     (bodyBefore : bodyFork < .glamsterdam)
-    -- Take a body of that fork.
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -403,7 +403,7 @@ theorem isValidLightClientHeader_execution_binding {config : Config}
   · exact .inr (.inl ⟨leaf, payloadRoot, honest, a, b, sameRoot, payloadHeaderRooted, built,
       found, rest⟩)
 
-/-- From Capella to Fulu, a valid header carries the execution header of its block. -/
+/-- From Capella to Fulu, a valid header has its block's execution header, or SHA-256 collides. -/
 theorem isValidLightClientHeader_execution_eq {config : Config}
     -- The fork of the header is Capella or later.
     (capella : .shapella ≤ fork)
@@ -417,7 +417,7 @@ theorem isValidLightClientHeader_execution_eq {config : Config}
     -- For a header from Deneb, the slot is also from the Deneb fork epoch on.
     (full : .dencun ≤ fork →
       config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- Take a body of the fork of the header.
+    -- The body `body` is of the fork of the header.
     (body : BeaconBlockBody preset fork)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -512,7 +512,7 @@ theorem isValidLightClientHeader_blobGas_zero {config : Config}
   simp only [nonzero, ↓reduceIte, pure, Except.pure] at valid
   cases valid
 
-/-- From Deneb to Fulu, a valid header carries the blob gas of the payload of its block. -/
+/-- From Deneb to Fulu, a valid header has the blob gas of its payload, or SHA-256 collides. -/
 theorem isValidLightClientHeader_blobGas {config : Config}
     -- The fork of the header is Deneb or later.
     (deneb : .dencun ≤ fork)
@@ -525,7 +525,7 @@ theorem isValidLightClientHeader_blobGas {config : Config}
     (started : config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
     -- The fork schedule must start Capella no later than Deneb.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH)
-    -- Take a body of the fork of the header.
+    -- The body `body` is of the fork of the header.
     (body : BeaconBlockBody preset fork)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -652,7 +652,7 @@ theorem getLcExecutionRoot_toCapella {config : Config} (capella : .shapella ≤ 
   simp [LightClientError.requireFork, altair, gloas, capella, notDeneb, started, bind,
     Except.bind, LightClientError.liftRoot, Except.mapError, rooted]
 
-/-- From Deneb to Fulu, a valid header of a Capella block carries its upgraded payload header. -/
+/-- Deneb to Fulu: a header of a Capella block has its upgraded payload header, or a collision. -/
 theorem isValidLightClientHeader_execution_eq_upgrade_capella {config : Config}
     -- The fork of the header is Deneb or later.
     (deneb : .dencun ≤ fork)
@@ -665,7 +665,7 @@ theorem isValidLightClientHeader_execution_eq_upgrade_capella {config : Config}
     (started : config.CAPELLA_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
     -- The slot of the header is before the Deneb fork epoch.
     (early : computeEpochAtSlot preset header.beacon.slot < config.DENEB_FORK_EPOCH)
-    -- Take a Capella body.
+    -- The body `body` is a Capella body.
     (body : BeaconBlockBody preset .shapella)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -722,7 +722,7 @@ theorem isValidLightClientHeader_execution_eq_upgrade_capella {config : Config}
     exact isValidLightClientHeader_eq_upgrade_toCapella deneb beforeGloas valid early
   · exact .inr collision
 
-/-- From Deneb to Fulu, a valid header of a block from Deneb carries its upgraded payload header. -/
+/-- Deneb to Fulu: a valid header of a Deneb block has its upgraded payload, or SHA-256 collides. -/
 theorem isValidLightClientHeader_execution_eq_upgrade {config : Config}
     -- The fork of the header is Deneb or later.
     (deneb : .dencun ≤ fork)
@@ -741,7 +741,7 @@ theorem isValidLightClientHeader_execution_eq_upgrade {config : Config}
     (bodyDeneb : .dencun ≤ bodyFork)
     -- The fork of the body is before Gloas.
     (bodyBefore : bodyFork < .glamsterdam)
-    -- Take a body of that fork.
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -749,7 +749,7 @@ theorem isValidLightClientHeader_execution_eq_upgrade {config : Config}
     -- The payload of the body gives the payload header `payloadHeader`.
     (made : (body.executionPayload
       ⟨Nat.le_trans (by decide) bodyDeneb, bodyBefore⟩).header = .ok payloadHeader) :
-    -- The header has that payload header upgraded, which keeps every field the two forks share.
+    -- The header has that payload header upgraded; both forks have the same fields, so all stay.
     header.execution ⟨Nat.le_trans (by decide) deneb, beforeGloas⟩ =
         payloadHeader.upgrade fork ∨
       -- Or a first search, over the climbs of the two branches to the body root, names a collision.
@@ -795,7 +795,7 @@ theorem isValidLightClientHeader_execution_eq_upgrade {config : Config}
     (getLcExecutionRoot_execution capella beforeGloas started (fun _ => full))
     (ExecutionPayloadHeader.hashTreeRoot_upgrade bodyDeneb deneb payloadHeader)
 
-/-- From Deneb to Fulu, a valid header carries the blob gas of a block from Deneb to Fulu. -/
+/-- Deneb to Fulu: a valid header has the blob gas of a Deneb to Fulu block, or SHA-256 collides. -/
 theorem isValidLightClientHeader_blobGas_upgrade {config : Config}
     -- The fork of the header is Deneb or later.
     (deneb : .dencun ≤ fork)
@@ -814,7 +814,7 @@ theorem isValidLightClientHeader_blobGas_upgrade {config : Config}
     (bodyDeneb : .dencun ≤ bodyFork)
     -- The fork of the body is before Gloas.
     (bodyBefore : bodyFork < .glamsterdam)
-    -- Take a body of that fork.
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -875,7 +875,7 @@ theorem isValidLightClientHeader_blobGas_upgrade {config : Config}
     simp [ExecutionPayloadHeader.upgrade, bodyDeneb]
   · exact .inr collision
 
-/-- Before Gloas, the upgrade of a valid header carries the upgraded payload header of its block. -/
+/-- Before Gloas, an upgraded valid header has its upgraded payload header, or SHA-256 collides. -/
 theorem LightClientHeader.isValidLightClientHeader_upgrade_execution {config : Config}
     -- The header is at a fork `pre`, upgraded to a fork `post`.
     {pre post : Fork}
@@ -893,7 +893,7 @@ theorem LightClientHeader.isValidLightClientHeader_upgrade_execution {config : C
     -- For a header from Deneb, the slot is also from the Deneb fork epoch on.
     (full : .dencun ≤ pre →
       config.DENEB_FORK_EPOCH ≤ computeEpochAtSlot preset header.beacon.slot)
-    -- Take a body of the fork of the header.
+    -- The body `body` is of the fork of the header.
     (body : BeaconBlockBody preset pre)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -1180,7 +1180,7 @@ theorem rebuildLcExecutionRoot_eq {empty : Bool} {blockHash : Hash32} {branch : 
       else
         -- Otherwise a slice of the branch has 5 nodes when the fork is from Deneb, and 4 otherwise.
         let depth := if .dencun ≤ payloadFork then 5 else 4
-        -- The block hash climbs as field 12 of the execution header; a short slice is an error.
+        -- The block hash climbs as field 12, and a slice below `depth` nodes gives an error.
         LightClientError.liftRoot (computeMerkleBranchRoot blockHash
           -- The slice ends before the last 4 nodes, which climb from node 25 to the body root.
           (branch.extract (branch.length - (4 + depth)) (branch.length - 4)) depth 12) := by
@@ -1353,7 +1353,7 @@ private theorem getLcExecutionRoot_climbs {config : Config}
     rw [four, Nat.sub_self, List.drop_zero]
     exact middle
 
-/-- From Gloas, a valid header of a block from Capella to Fulu rebuilds the root of its payload. -/
+/-- From Gloas, a header of a Capella to Fulu block rebuilds its payload root, or a collision. -/
 theorem getLcExecutionRoot_payloadHeaderRoot {config : Config}
     -- The fork of the header is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -1373,7 +1373,7 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config}
     (bodyCapella : .shapella ≤ bodyFork)
     -- The fork of the body is before Gloas.
     (bodyBefore : bodyFork < .glamsterdam)
-    -- Take a body of that fork.
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)
@@ -1424,7 +1424,7 @@ theorem getLcExecutionRoot_payloadHeaderRoot {config : Config}
   rw [four _ long] at bound
   exact ⟨leaf, payloadRoot, rebuilt, headerRooted, bound⟩
 
-/-- The execution root that a header from Gloas rebuilds, when Capella starts after genesis. -/
+/-- With Capella after genesis, a Gloas header rebuilds its payload root, or SHA-256 collides. -/
 theorem getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero {config : Config}
     -- The fork of the header is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -1442,7 +1442,7 @@ theorem getLcExecutionRoot_payloadHeaderRoot_of_capella_ne_zero {config : Config
     (bodyCapella : .shapella ≤ bodyFork)
     -- The fork of the body is before Gloas.
     (bodyBefore : bodyFork < .glamsterdam)
-    -- Take a body of that fork.
+    -- The body `body` is of that fork.
     (body : BeaconBlockBody preset bodyFork)
     -- Its root is the body root of the beacon header.
     (rooted : SszType.hashTreeRoot body = .ok header.beacon.bodyRoot)

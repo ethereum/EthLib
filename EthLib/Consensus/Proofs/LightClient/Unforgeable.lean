@@ -211,10 +211,10 @@ theorem hashCallBound_iff (adversary : Adversary preset fork) (q qK : ℕ) :
 
 /-- **A light client rarely accepts a forged signature, when every signer proves possession.** -/
 theorem forgeAdvantage_le
-    -- A forger whose signers prove possession, which Ethereum's deposit-signed keys do not.
+    -- The forger's signers prove possession, which Ethereum's deposit-signed keys do not.
     (adversary : Adversary preset fork)
     {q qK : ℕ}
-    -- The forger makes at least one message hash call.
+    -- The bound `q` on message hash calls is at least 1.
     (hq0 : 0 < q)
     -- The count `qK` is at most `r`, the order of the groups.
     (hchar : qK ≤ Fr.modulus)
@@ -279,10 +279,10 @@ def MultiAdversary.toAggregate (adversary : MultiAdversary preset fork n) :
 
 /-- **A light client rarely accepts a forged signature of any of `n` honest members.** -/
 theorem multiForgeAdvantage_le [NeZero n]
-    -- A forger whose signers prove possession, which Ethereum's deposit-signed keys do not.
+    -- The forger's signers prove possession, which Ethereum's deposit-signed keys do not.
     (adversary : MultiAdversary preset fork n)
     {q qK : ℕ}
-    -- The forger makes at least one message hash call.
+    -- The bound `q` on message hash calls is at least 1.
     (hq0 : 0 < q)
     -- The count `qK` is at most `r`, the order of the groups.
     (hchar : qK ≤ Fr.modulus)

@@ -154,18 +154,18 @@ theorem depositHashCallBound_iff (adversary : DepositAdversary preset fork n D) 
     (Deposit.snd_map_multiRunAt adversary.main DepositForgery.toAggregate depositWins)
     fun s => s.msg.calls ≤ q ∧ s.dep.calls ≤ qD
 
-/-- **A light client rarely accepts a forged signature of any of `n` honest keys with deposits.** -/
+/-- **A light client rarely accepts a forgery for any of `n` honest keys, with deposits.** -/
 theorem depositForgeAdvantage_le [NeZero n]
-    -- A forger whose honest keys sign deposits only for themselves, as the game assumes.
+    -- The forger's honest keys sign deposits only for themselves, as the game assumes.
     (adversary : DepositAdversary preset fork n D)
     {q qD : ℕ}
-    -- The forger makes at least one message hash call.
+    -- The bound `q` on message hash calls is at least 1.
     (hq0 : 0 < q)
     -- The count `2 * qD + 1` is at most `r`, the order of the groups.
     (hchar : 2 * qD + 1 ≤ Fr.modulus)
     -- The forger makes at most `q` message and `qD` deposit hash calls, of a key and extra data.
     (hq : DepositHashCallBound adversary q qD) :
-    -- In the deposit game's random oracle model, which idealises Ethereum, this bound holds.
+    -- This holds in the deposit game's random oracle, which idealises Ethereum's signing roots.
     depositForgeAdvantage adversary ≤
       -- This is `n` times the deposit game's bound for one key, for the guessing forger.
       n * (q * coCdhAdvantage Scalar g1 g2
