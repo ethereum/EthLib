@@ -36,7 +36,7 @@ structure Setting (α : Type) where
   /-- The mappings of the setting in a state, latest first. -/
   mappings : KeyState → List (BLSPubkey × α)
   /-- The state with other mappings of the setting. -/
-  withMappings : (state : KeyState) → (mappings : List (BLSPubkey × α)) → KeyState
+  withMappings : (state : KeyState) → (newMappings : List (BLSPubkey × α)) → KeyState
   /-- The default value, which the client fixes at its start. -/
   default : ClientConfig → α
 

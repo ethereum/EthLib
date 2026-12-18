@@ -84,6 +84,16 @@ structure ForkChoiceNodeView where
   payloadDataAvailabilityYesCount : UInt64
   deriving DecidableEq, Repr
 
+/-- The three counts of the votes of the payload committee for a block. -/
+structure PtcCounts where
+  /-- The number of positions with a recorded vote. -/
+  attesterCount : UInt64
+  /-- The number of positions that vote that the payload came on time. -/
+  availabilityYesCount : UInt64
+  /-- The number of positions that vote that the blob data is available. -/
+  dataAvailabilityYesCount : UInt64
+  deriving DecidableEq, Repr
+
 /-- A leaf of the tree, as the heads endpoint gives it. -/
 structure ChainHead where
   /-- The root of the block of the leaf. -/
@@ -193,16 +203,7 @@ def viewLeaves (config : Config) : Except ForkChoiceError (List ForkChoiceNode) 
   -- The source: the leaves of the tree of the fork choice, read as the nodes without a child.
   (viewNodes store config).filterM (isViewLeaf store config)
 
-/-- The three counts of the votes of the payload committee for a block. -/
-structure PtcCounts where
-  /-- The positions with a recorded vote. -/
-  attesterCount : UInt64
-  /-- The positions that vote that the payload came on time. -/
-  availabilityYesCount : UInt64
-  /-- The positions that vote that the blob data is available. -/
-  dataAvailabilityYesCount : UInt64
-
-/-- The three counts of the votes of the payload committee for a block. -/
+/-- The counts of a block from the votes in the store: zero before Gloas or for an unknown root. -/
 def ptcCounts (config : Config) (root : Root) : PtcCounts :=
   -- The source: counts per position of the committee, so a member with two seats counts twice.
   --
